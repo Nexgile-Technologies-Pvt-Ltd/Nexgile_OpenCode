@@ -193,7 +193,7 @@ export const UpdatePreferencesSchema = z.object({
   region: z.string().optional().describe("The user's state/region/province"),
   country: z.string().optional().describe("The user's country"),
   notes: z.string().optional().describe('Additional notes about the user that would be helpful to remember (preferences, context, etc.). Replaces any existing notes.'),
-  includeCoAuthoredBy: z.boolean().optional().describe("Whether to include 'Co-Authored-By: Craft Agent' trailer on git commits. Defaults to true."),
+  includeCoAuthoredBy: z.boolean().optional().describe("Whether to include 'Co-Authored-By: Nexgile Code' trailer on git commits. Defaults to true."),
 });
 
 export const TransformDataSchema = z.object({
@@ -404,7 +404,7 @@ The plan will be displayed to the user in a special formatted view.
 - The conversation will resume when the user responds (accept, modify, or reject the plan)
 - Do NOT include any text or tool calls after SubmitPlan - they will not be executed`,
 
-  config_validate: `Validate Craft Agent configuration files.
+  config_validate: `Validate Nexgile Code configuration files.
 
 Use this after editing configuration files to check for errors before they take effect.
 Returns structured validation results with errors, warnings, and suggestions.
@@ -663,7 +663,7 @@ Requires an explicit sessionId and cannot target your own session. Use list_sess
 
 Use it for durable project knowledge: a decision, a gotcha, a convention, a user preference. Keep notes short. Never rewrite MEMORY.md with Write/Edit — other sessions add notes while you work, and your <project_memory> is a snapshot from when this session started. To correct an outdated note, append the correction. Fails when the session has no project.`,
 
-  create_task: `Create a Craft Agents Task on the kanban board — writes tasks/<slug>/task.yaml and creates its orchestrator session. CREATION ONLY: the task lands in "todo" and is NOT run; starting it is the user's (or an automation's) decision.
+  create_task: `Create a Nexgile Code Task on the kanban board — writes tasks/<slug>/task.yaml and creates its orchestrator session. CREATION ONLY: the task lands in "todo" and is NOT run; starting it is the user's (or an automation's) decision.
 
 Provide title + description (the description becomes the task goal and the initial node prompt). The description is all the agent that later works on the task gets, so make it self-contained: what to do, where (files, links, ids) and the decisions already made. Never point back at this conversation ("as discussed above", "item 3 of the plan"). Optional: acceptanceCriteria (verification rubric), sources / skills (workspace slugs), llmConnection + model, workingDirectory, projectId. When projectId is omitted, the task inherits the invoking session's project.
 

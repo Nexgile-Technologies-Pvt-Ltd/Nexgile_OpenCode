@@ -22,7 +22,7 @@ import { getBrowserToolEnabled } from '../../config/storage.ts'
 import { DOC_REFS } from '../../docs/index.ts'
 
 const GIT_CONVENTIONS_HEADING = '## Git Conventions'
-const CO_AUTHOR_TRAILER = 'Co-Authored-By: Craft Agent <agents-noreply@craft.do>'
+const CO_AUTHOR_TRAILER = 'Co-Authored-By: Nexgile Code <noreply@nexgile.com>'
 
 describe('system prompt guidance', () => {
   it('keeps the default static prompt below the budget', () => {

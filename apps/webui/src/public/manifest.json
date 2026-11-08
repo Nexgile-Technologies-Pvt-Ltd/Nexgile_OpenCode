@@ -1,6 +1,6 @@
 {
-  "name": "Craft Agents",
-  "short_name": "Craft Agents",
+  "name": "Nexgile Code",
+  "short_name": "Nexgile",
   "description": "AI agent interface",
   "start_url": "./",
   "display": "standalone",

@@ -39,7 +39,7 @@ export function groupConnectionsByProvider<T extends LlmConnection>(
   const groups: Record<string, T[]> = {
     'Anthropic': [],
     'Local': [],
-    'Craft Agents Backend': [],
+    'Nexgile Code Backend': [],
   }
   for (const conn of connections) {
     const provider = conn.providerType || 'anthropic'
@@ -48,7 +48,7 @@ export function groupConnectionsByProvider<T extends LlmConnection>(
     } else if (provider === 'pi_compat' && isLocalConnection(conn)) {
       groups['Local'].push(conn)
     } else if (provider === 'pi' || provider === 'pi_compat') {
-      groups['Craft Agents Backend'].push(conn)
+      groups['Nexgile Code Backend'].push(conn)
     }
   }
   return Object.entries(groups).filter(([, conns]) => conns.length > 0)
