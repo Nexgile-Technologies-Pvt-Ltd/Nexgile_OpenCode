@@ -513,6 +513,10 @@ export interface ElectronAPI {
   openFolderDialog(): Promise<string | null>
   /** Ask where to save a text file (native save dialog), then write it. Null when cancelled. */
   saveTextFile(options: SaveTextFileOptions): Promise<{ filePath: string } | null>
+  /** Save the user's feedback on this computer and send it when a feedback endpoint is set (issue #89). */
+  submitFeedback(input: import('@nexgile/shared/feedback').FeedbackInput): Promise<import('@nexgile/shared/feedback').FeedbackSubmitResult>
+  /** Whether feedback is sent somewhere, or only saved on this computer. */
+  getFeedbackStatus(): Promise<{ endpointConfigured: boolean; directory: string }>
 
   // User Preferences
   readPreferences(): Promise<{ content: string; exists: boolean; path: string }>

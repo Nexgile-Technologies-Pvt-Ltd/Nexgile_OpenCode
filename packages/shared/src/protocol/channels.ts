@@ -571,6 +571,11 @@ export const RPC_CHANNELS = {
     EXPORT: 'audit:export',
     VERIFY: 'audit:verify',
   },
+  /** In-app feedback (issue #89), local only */
+  feedback: {
+    SUBMIT: 'feedback:submit',
+    GET_STATUS: 'feedback:getStatus',
+  },
 } as const
 
 // IPC_CHANNELS compat alias removed — all consumers now use RPC_CHANNELS

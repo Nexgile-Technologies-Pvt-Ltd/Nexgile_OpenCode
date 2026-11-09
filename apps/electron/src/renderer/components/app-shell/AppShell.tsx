@@ -146,6 +146,7 @@ import { PanelHeader } from "./PanelHeader"
 import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { CreateProjectDialog } from "../projects/CreateProjectDialog"
+import { FeedbackDialog } from "../feedback/FeedbackDialog"
 import { MessagingDialogHost } from "@/components/messaging/MessagingDialogHost"
 import { EditPopover, getEditConfig, type EditContextKey } from "@/components/ui/EditPopover"
 import SettingsNavigator from "@/pages/settings/SettingsNavigator"
@@ -268,6 +269,7 @@ function AppShellContent({
   const [allSessionsListOpen, setAllSessionsListOpen] = useState(false)
   // Create Project dialog (sidebar, Projects page "New project")
   const [createProjectDialogOpen, setCreateProjectDialogOpen] = useState(false)
+  const [feedbackDialogOpen, setFeedbackDialogOpen] = useState(false)
   // Search palette (sidebar "Search", ⌘K / Ctrl+K)
   const [searchPaletteOpen, setSearchPaletteOpen] = React.useState(false)
   // Rename dialog for a sidebar history row
@@ -2116,6 +2118,7 @@ function AppShellContent({
           onBoard={() => navigate(routes.view.board())}
           onWhatsNew={handleWhatsNewClick}
           onKeyboardShortcuts={onOpenKeyboardShortcuts}
+          onSendFeedback={() => setFeedbackDialogOpen(true)}
         />
       ),
     },
@@ -2282,6 +2285,7 @@ function AppShellContent({
               }
               onOpenSettings={() => handleSettingsClick()}
               settingsActive={settingsModalPage !== null || isSettingsNavigation(navState)}
+              onSendFeedback={() => setFeedbackDialogOpen(true)}
             />
           }
           sidebarWidth={effectiveSidebarAndNavigatorHidden ? 0 : (isSidebarVisible ? sidebarWidth : 0)}
@@ -2865,6 +2869,12 @@ function AppShellContent({
       />
 
       {/* Create Project dialog — prompts for a name so slugs stay meaningful */}
+      <FeedbackDialog
+        open={feedbackDialogOpen}
+        onClose={() => setFeedbackDialogOpen(false)}
+        sessionId={effectiveSessionId ?? undefined}
+        workspaceId={activeWorkspaceId ?? undefined}
+      />
       <CreateProjectDialog
         open={createProjectDialogOpen}
         onCancel={() => setCreateProjectDialogOpen(false)}

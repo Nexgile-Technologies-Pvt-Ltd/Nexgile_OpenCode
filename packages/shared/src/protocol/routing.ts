@@ -216,6 +216,10 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // debug — local debug logging
   RPC_CHANNELS.debug.LOG,
 
+  // feedback — the user's in-app feedback, saved and sent from this computer
+  RPC_CHANNELS.feedback.SUBMIT,
+  RPC_CHANNELS.feedback.GET_STATUS,
+
   // onboarding — local auth setup flow
   RPC_CHANNELS.onboarding.GET_AUTH_STATE,
   RPC_CHANNELS.onboarding.VALIDATE_MCP,

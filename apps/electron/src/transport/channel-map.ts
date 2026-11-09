@@ -207,6 +207,8 @@ export const CHANNEL_MAP = {
   // Folder dialog
   openFolderDialog: invoke(RPC_CHANNELS.dialog.OPEN_FOLDER),
   saveTextFile: invoke(RPC_CHANNELS.dialog.SAVE_TEXT_FILE),
+  submitFeedback: invoke(RPC_CHANNELS.feedback.SUBMIT),
+  getFeedbackStatus: invoke(RPC_CHANNELS.feedback.GET_STATUS),
 
   // Filesystem search
   searchFiles: invoke(RPC_CHANNELS.fs.SEARCH),

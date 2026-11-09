@@ -98,6 +98,8 @@ const EXPECTED_CHANNELS: string[] = [
   'drafts:get',
   'drafts:getAll',
   'drafts:set',
+  'feedback:getStatus',
+  'feedback:submit',
   'file:generateThumbnail',
   'file:openDialog',
   'file:read',

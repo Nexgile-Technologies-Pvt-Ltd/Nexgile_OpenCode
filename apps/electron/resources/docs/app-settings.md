@@ -11,6 +11,7 @@ App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in
 | `defaultThinkingLevel` | Default thinking level for new sessions |
 | `workspaces`, `activeWorkspaceId` | Workspace list and the one shown on launch (see [Workspaces](./workspaces.md)) |
 | `notificationsEnabled` | Desktop notifications, the master switch (default `true`) |
+| `feedbackUrl` | Where **Send feedback** posts feedback as JSON. The `NEXGILE_FEEDBACK_URL` environment variable overrides it. Unset: feedback is only saved under `feedback/user/` in the config folder |
 | `notificationTypes` | Each notification type on or off: `needsInput` (a permission, sign-in or plan is waiting on you), `success` (a task finished), `failure` (a task stopped on an error). Each defaults to `true` |
 | `colorTheme` | Preset theme ID (default `default`, see [Themes](./themes.md)) |
 | `dismissedUpdateVersion` | Update version you chose to skip |
@@ -67,3 +68,7 @@ App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in
 | `includeCoAuthoredBy` | Add a co-author trailer to commits the agent makes |
 | `diffViewer` | Diff layout (`unified` or `split`) |
 | `defaultZoomLevel` | Zoom every window opens at |
+
+## Send feedback
+
+The speech-bubble button at the bottom of the sidebar (also **More › Send feedback**) opens a short form: pick **Something's wrong**, **Idea** or **Other**, write your feedback, and choose whether to include diagnostics (app version, operating system and the open chat's ID, never the chat's content). Each piece of feedback is saved as a JSON file under `feedback/user/` in the config folder. When a feedback endpoint is set (`feedbackUrl` above, or `NEXGILE_FEEDBACK_URL`), it is also sent there as a JSON `POST`; if sending fails, the saved copy stays and the app says why.

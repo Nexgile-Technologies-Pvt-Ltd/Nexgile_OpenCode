@@ -21,6 +21,8 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.window.GET_FOCUS_STATE,
   RPC_CHANNELS.notification.SHOW,
   RPC_CHANNELS.dialog.SAVE_TEXT_FILE,
+  RPC_CHANNELS.feedback.SUBMIT,
+  RPC_CHANNELS.feedback.GET_STATUS,
   RPC_CHANNELS.notification.GET_ENABLED,
   RPC_CHANNELS.notification.SET_ENABLED,
   RPC_CHANNELS.notification.GET_TYPES,
@@ -201,6 +203,43 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
     await writeFile(result.filePath, options.content, 'utf-8')
     lastSaveDirectory = dirname(result.filePath)
     return { filePath: result.filePath }
+  })
+
+  // In-app feedback (issue #89): saved under <config dir>/feedback/user, sent when an endpoint is set
+  const feedbackSettings = async () => {
+    const { join } = await import('path')
+    const { CONFIG_DIR } = await import('@nexgile/shared/config/paths')
+    const { loadStoredConfig } = await import('@nexgile/shared/config/storage')
+    const { resolveFeedbackUrl } = await import('@nexgile/shared/feedback')
+    return {
+      directory: join(CONFIG_DIR, 'feedback', 'user'),
+      endpointUrl: resolveFeedbackUrl(process.env, loadStoredConfig()?.feedbackUrl),
+    }
+  }
+
+  server.handle(RPC_CHANNELS.feedback.GET_STATUS, async () => {
+    const { directory, endpointUrl } = await feedbackSettings()
+    return { endpointConfigured: !!endpointUrl, directory }
+  })
+
+  server.handle(RPC_CHANNELS.feedback.SUBMIT, async (_ctx, input: unknown) => {
+    const { app } = await import('electron')
+    const os = await import('os')
+    const { validateFeedbackInput, createFeedbackRecord, submitFeedback } = await import('@nexgile/shared/feedback')
+    const feedback = validateFeedbackInput(input)
+    const record = createFeedbackRecord(feedback, {
+      appVersion: app.getVersion(),
+      platform: process.platform,
+      arch: process.arch,
+      osVersion: os.release(),
+      electronVersion: process.versions.electron,
+      locale: app.getLocale(),
+    })
+    const { directory, endpointUrl } = await feedbackSettings()
+    const result = await submitFeedback(record, { directory, endpointUrl })
+    const { mainLog } = await import('../logger')
+    mainLog.info('[feedback] submitted', { id: result.id, delivered: result.delivered, deliveryError: result.deliveryError })
+    return result
   })
 
   // Notifications
