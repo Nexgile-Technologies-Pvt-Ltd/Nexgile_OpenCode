@@ -634,6 +634,14 @@ export const CHANNEL_MAP = {
   'debug.onState': listener(RPC_CHANNELS.debug.STATE),
   'debug.onOutput': listener(RPC_CHANNELS.debug.OUTPUT),
 
+  // Language servers (diagnostics for the editor and the Problems view)
+  'lsp.didOpen': invoke(RPC_CHANNELS.lsp.DID_OPEN),
+  'lsp.didChange': invoke(RPC_CHANNELS.lsp.DID_CHANGE),
+  'lsp.didClose': invoke(RPC_CHANNELS.lsp.DID_CLOSE),
+  'lsp.getState': invoke(RPC_CHANNELS.lsp.GET_STATE),
+  'lsp.onDiagnostics': listener(RPC_CHANNELS.lsp.DIAGNOSTICS),
+  'lsp.onStatus': listener(RPC_CHANNELS.lsp.STATUS),
+
   // Browser pane management
   'browserPane.create': invoke(RPC_CHANNELS.browserPane.CREATE),
   'browserPane.destroy': invoke(RPC_CHANNELS.browserPane.DESTROY),

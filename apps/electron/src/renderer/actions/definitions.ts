@@ -214,6 +214,13 @@ export const actions = {
     defaultHotkey: 'mod+shift+d',
     category: 'View',
   },
+  'view.showProblems': {
+    id: 'view.showProblems',
+    label: 'Show Problems',
+    description: 'List the errors and warnings in the files of the session\'s folder',
+    defaultHotkey: 'mod+shift+m',
+    category: 'View',
+  },
   'view.toggleTerminal': {
     id: 'view.toggleTerminal',
     label: 'Toggle Terminal',

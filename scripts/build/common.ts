@@ -529,6 +529,33 @@ export function copyNodePty(config: BuildConfig): void {
 }
 
 /**
+ * Copy the TypeScript/JavaScript language server (#28) and the TypeScript it falls back to when
+ * a folder has none: typescript-language-server (one bundled file) and typescript's package.json
+ * and lib/. They run on the app's own runtime (Electron as Node). electron-builder.yml ships
+ * them from apps/electron/node_modules as extraResources.
+ */
+export function copyLanguageServers(config: BuildConfig): void {
+  const { rootDir, electronDir } = config;
+  const dest = join(electronDir, 'node_modules');
+  for (const [name, parts] of [
+    ['typescript-language-server', ['package.json', 'LICENSE', 'lib']],
+    ['typescript', ['package.json', 'LICENSE.txt', 'ThirdPartyNoticeText.txt', 'lib']],
+  ] as const) {
+    const source = join(rootDir, 'node_modules', name);
+    if (!existsSync(join(source, 'package.json'))) {
+      throw new Error(`${name} not installed at ${source}. Run 'bun install' first.`);
+    }
+    const target = join(dest, name);
+    console.log(`Copying ${name}...`);
+    rmSync(target, { recursive: true, force: true });
+    mkdirSync(target, { recursive: true });
+    for (const part of parts) {
+      if (existsSync(join(source, part))) cpSync(join(source, part), join(target, part), { recursive: true, dereference: true });
+    }
+  }
+}
+
+/**
  * Copy network interceptor source files (Anthropic — runs under Bun via --preload)
  */
 export function copyInterceptor(config: BuildConfig): void {

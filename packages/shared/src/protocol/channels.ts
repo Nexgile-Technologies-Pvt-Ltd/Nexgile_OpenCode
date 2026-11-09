@@ -789,6 +789,21 @@ export const RPC_CHANNELS = {
     /** Server → client push: (key, DebugOutput) */
     OUTPUT: 'debug:output',
   },
+  /** Language servers (issue #28): LSP servers in the desktop app's main process, per editor folder (see protocol/lsp.ts) */
+  lsp: {
+    /** The editor opened a file: (LspTextDocument) → LspOpenResult */
+    DID_OPEN: 'lsp:didOpen',
+    /** An open file was edited: (root, path, version, LspContentChange[]) */
+    DID_CHANGE: 'lsp:didChange',
+    /** The editor closed a file: (root, path) */
+    DID_CLOSE: 'lsp:didClose',
+    /** A folder's servers and diagnostics: (root) → LspRootState */
+    GET_STATE: 'lsp:getState',
+    /** Server → client push: (LspFileDiagnostics) */
+    DIAGNOSTICS: 'lsp:diagnostics',
+    /** Server → client push: (LspServerStatus) */
+    STATUS: 'lsp:status',
+  },
   automations: {
     GET: 'automations:get',
     TEST: 'automations:test',

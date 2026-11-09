@@ -18,6 +18,7 @@ import type { PrWatchSessionState } from './pr-watch'
 import type { OutputLogEntry } from '../output-logs/types'
 import { RPC_CHANNELS } from './channels'
 import type { DebugOutput, DebugSessionState } from './debug'
+import type { LspFileDiagnostics, LspServerStatus } from './lsp'
 import type {
   SessionEvent,
   UnreadSummary,
@@ -104,6 +105,10 @@ export interface BroadcastEventMap {
   // Run and Debug (global; renderers filter by key)
   [RPC_CHANNELS.debug.STATE]: [state: DebugSessionState]
   [RPC_CHANNELS.debug.OUTPUT]: [key: string, output: DebugOutput]
+
+  // Language servers (global; renderers filter by root)
+  [RPC_CHANNELS.lsp.DIAGNOSTICS]: [diagnostics: LspFileDiagnostics]
+  [RPC_CHANNELS.lsp.STATUS]: [status: LspServerStatus]
 
   // Navigation events (per-window)
   [RPC_CHANNELS.notification.NAVIGATE]: [data: { workspaceId: string; sessionId: string }]

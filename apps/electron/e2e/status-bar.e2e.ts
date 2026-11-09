@@ -1,6 +1,6 @@
 /**
- * Status bar (issue #24, E2-7): the focused session's git branch, the problems in the files open
- * in the editor, the agent's state and the editor's file and cursor (KR-16), and the sandbox and
+ * Status bar (issue #24, E2-7): the focused session's git branch, the problems in the workspace
+ * (opening the Problems view, #28), the agent's state and the editor's file and cursor (KR-16), and the sandbox and
  * network state agent commands run with (KR-132, from #11).
  */
 import { execFileSync } from 'node:child_process'
@@ -114,14 +114,14 @@ test('KR-16 / KR-132: shows branch, problems, agent state, file and cursor, and 
   await expect(bar.getByTestId('status-bar-language')).toHaveText('JSON')
   await expect(bar.getByTestId('status-bar-cursor')).toHaveText('Ln 1, Col 1')
 
-  // The problems list jumps to the error
+  // The problems item opens the Problems view (#28), whose row jumps to the error
   await problems.click()
-  const list = window.getByRole('list', { name: 'Problems' })
-  await expect(list).toBeVisible()
-  const first = list.getByRole('button').first()
-  await expect(first).toContainText('broken.json:3:')
+  const view = window.getByTestId('problems-view')
+  await expect(view).toBeVisible()
+  await expect(view.getByTestId('problems-file')).toContainText('broken.json')
+  const first = view.getByTestId('problems-item').first()
+  await expect(first).toContainText('[3, ')
   await first.click()
-  await expect(list).toBeHidden()
   await expect(bar.getByTestId('status-bar-cursor')).toHaveText(/^Ln 3, Col \d+$/)
 
   // Moving the cursor and selecting update the status bar

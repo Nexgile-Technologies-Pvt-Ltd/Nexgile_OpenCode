@@ -300,6 +300,14 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.debug.STATE,
   RPC_CHANNELS.debug.OUTPUT,
 
+  // lsp — language servers are local processes reading this computer's files (#28)
+  RPC_CHANNELS.lsp.DID_OPEN,
+  RPC_CHANNELS.lsp.DID_CHANGE,
+  RPC_CHANNELS.lsp.DID_CLOSE,
+  RPC_CHANNELS.lsp.GET_STATE,
+  RPC_CHANNELS.lsp.DIAGNOSTICS,
+  RPC_CHANNELS.lsp.STATUS,
+
   // chromeBrowser — local server for the Chrome extension, files on this computer
   RPC_CHANNELS.chromeBrowser.GET_STATUS,
   RPC_CHANNELS.chromeBrowser.SET_AGENT_BROWSER,

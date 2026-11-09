@@ -23,6 +23,7 @@ Screens scanned:
 - the session context menu
 - the code editor with a file open, and Quick Open (Cmd/Ctrl+P)
 - the Run and Debug view beside the editor
+- the Problems view beside the editor, listing a language server's error
 - every page of Settings
 
 Keyboard flow checked:

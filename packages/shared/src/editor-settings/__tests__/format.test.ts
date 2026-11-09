@@ -29,6 +29,21 @@ describe('validateEditorSetting', () => {
     expect(validateEditorSetting('editor.quickSuggestions', { other: 'maybe' })).not.toBeNull()
     expect(validateEditorSetting('workbench.startupEditor', 'none')).toContain('not a setting')
   })
+
+  it('checks the language servers list (#28)', () => {
+    expect(validateEditorSetting('languageServers.enabled', false)).toBeNull()
+    expect(validateEditorSetting('languageServers.servers', [
+      { command: 'rust-analyzer', languages: ['rust'] },
+      { id: 'python', name: 'Ruff', command: 'ruff', args: ['server'], extensions: ['.py'], env: { RUFF_LOG: 'warn' }, settings: { ruff: {} } },
+    ])).toBeNull()
+    expect(validateEditorSetting('languageServers.servers', {})).toContain('list of servers')
+    expect(validateEditorSetting('languageServers.servers', [{ languages: ['rust'] }])).toContain('needs a "command"')
+    expect(validateEditorSetting('languageServers.servers', [{ command: 'x' }])).toContain('needs "languages" or "extensions"')
+    expect(validateEditorSetting('languageServers.servers', [{ command: 'x', languages: 'rust' }])).toContain('"languages" must be a list of strings')
+    expect(validateEditorSetting('languageServers.servers', [{ command: 'x', languages: ['a'], env: { A: 1 } }])).toContain('"env"')
+    // Not per language
+    expect(parseEditorSettingsJson('{ "[python]": { "languageServers.enabled": false } }').issues[0]).toContain("can't be set per language")
+  })
 })
 
 describe('parseEditorSettingsJson', () => {

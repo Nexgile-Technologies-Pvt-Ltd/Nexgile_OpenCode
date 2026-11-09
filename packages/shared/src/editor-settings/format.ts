@@ -27,7 +27,57 @@ export type EditorSettingValue = string | number | boolean | null | EditorSettin
 export type EditorSettingsValues = Record<string, unknown>
 
 /** Where a setting takes effect. */
-export type EditorSettingArea = 'editor' | 'files' | 'terminal'
+export type EditorSettingArea = 'editor' | 'files' | 'terminal' | 'languageServers'
+
+/**
+ * A language server from "languageServers.servers" (#28): the program to run over stdio and the
+ * files it serves, e.g. { "command": "rust-analyzer", "languages": ["rust"], "extensions": [".rs"] }.
+ * An entry whose id is a built-in server's ("typescript", "python") replaces it.
+ */
+export interface CustomLanguageServerSetting {
+  /** Defaults to the command's name */
+  id?: string
+  /** Shown in the Problems view */
+  name?: string
+  /** Program on PATH, or a full path */
+  command: string
+  args?: string[]
+  /** Editor language ids, e.g. "rust" */
+  languages?: string[]
+  /** File extensions, e.g. ".rs" */
+  extensions?: string[]
+  env?: Record<string, string>
+  initializationOptions?: unknown
+  /** Answers to the server's workspace/configuration requests, by section */
+  settings?: Record<string, unknown>
+}
+
+const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string')
+
+function validateLanguageServers(value: unknown): string | null {
+  if (!Array.isArray(value)) return 'must be a list of servers'
+  for (const [index, server] of value.entries()) {
+    const where = `entry ${index + 1}`
+    if (!server || typeof server !== 'object' || Array.isArray(server)) return `${where} must be an object`
+    const entry = server as Record<string, unknown>
+    if (typeof entry.command !== 'string' || !entry.command.trim()) return `${where} needs a "command"`
+    for (const key of ['id', 'name'] as const) {
+      if (entry[key] !== undefined && typeof entry[key] !== 'string') return `${where}: "${key}" must be a string`
+    }
+    for (const key of ['args', 'languages', 'extensions'] as const) {
+      if (entry[key] !== undefined && !isStringList(entry[key])) return `${where}: "${key}" must be a list of strings`
+    }
+    if (!(entry.languages as string[] | undefined)?.length && !(entry.extensions as string[] | undefined)?.length) {
+      return `${where} needs "languages" or "extensions"`
+    }
+    if (entry.env !== undefined && (!entry.env || typeof entry.env !== 'object' || Array.isArray(entry.env)
+      || !Object.values(entry.env).every(v => typeof v === 'string'))) return `${where}: "env" must be an object of strings`
+    if (entry.settings !== undefined && (!entry.settings || typeof entry.settings !== 'object' || Array.isArray(entry.settings))) {
+      return `${where}: "settings" must be an object`
+    }
+  }
+  return null
+}
 
 type SpecType =
   | { type: 'boolean' }
@@ -170,6 +220,9 @@ export const EDITOR_SETTING_SPECS: Record<string, EditorSettingSpec> = {
   'terminal.integrated.drawBoldTextInBrightColors': bool('terminal'),
   'terminal.integrated.minimumContrastRatio': num('terminal', 1, 21),
   'terminal.integrated.macOptionIsMeta': bool('terminal'),
+  // ── Language servers (#28): diagnostics in the editor and the Problems view
+  'languageServers.enabled': { type: 'boolean', area: 'languageServers', languageOverridable: false },
+  'languageServers.servers': { type: 'custom', area: 'languageServers', languageOverridable: false, description: 'list of { "command", "args", "languages", "extensions" }', validate: validateLanguageServers },
 }
 
 /** The settings the Editor settings page edits directly (the rest are set in the file or imported). */

@@ -1,6 +1,6 @@
 /**
  * Views of the editor's side panel, chosen from the activity strip at the workbench's edge:
- * Explorer (E2-2), and the views other features add here (Search, Run and Debug). Each view is
+ * Explorer (E2-2), and the views other features add here (Search, Run and Debug, Problems). Each view is
  * a lazily loaded component that gets the folder it works in (use-workbench-root.ts).
  *
  * To add a view: write a component taking SideViewProps and append an entry below; its id is
@@ -8,7 +8,7 @@
  */
 
 import * as React from 'react'
-import { Bug, Files, Search, type LucideIcon } from 'lucide-react'
+import { Bug, CircleAlert, Files, Search, type LucideIcon } from 'lucide-react'
 
 export interface SideViewProps {
   /** Folder the view works in: the focused chat's working directory; null before a chat is focused */
@@ -53,6 +53,13 @@ export const SIDE_VIEWS: SideViewDefinition[] = [
     icon: Bug,
     actionId: 'view.showDebug',
     component: React.lazy(() => import('./DebugView')),
+  },
+  {
+    id: 'problems',
+    labelKey: 'problems.title',
+    icon: CircleAlert,
+    actionId: 'view.showProblems',
+    component: React.lazy(() => import('./ProblemsView')),
   },
 ]
 

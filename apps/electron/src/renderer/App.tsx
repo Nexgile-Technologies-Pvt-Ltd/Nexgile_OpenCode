@@ -93,6 +93,7 @@ import { expandChatContext } from '@/lib/chat-context'
 import '@/lib/context-providers'
 import '@/lib/workbench-bridge'
 import '@/lib/terminal-context'
+import '@/lib/problems-context'
 
 type AppState = 'loading' | 'onboarding' | 'reauth' | 'ready'
 

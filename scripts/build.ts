@@ -30,6 +30,7 @@ import {
   cleanBuildArtifacts,
   copyInterceptor,
   copyInterceptorBundle,
+  copyLanguageServers,
   copyNodePty,
   copyPiAgentServer,
   copyRipgrep,
@@ -128,6 +129,7 @@ async function main(): Promise<void> {
   verifySDKCopy(config)
   copyRipgrep(config)
   copyNodePty(config)
+  copyLanguageServers(config)
   copyInterceptor(config)
   copyInterceptorBundle(config)
 

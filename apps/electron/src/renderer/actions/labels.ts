@@ -47,6 +47,7 @@ export const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'view.toggleTerminal': 'shortcuts.action.toggleTerminal',
   'view.toggleStatusBar': 'shortcuts.action.toggleStatusBar',
   'view.showDebug': 'shortcuts.action.showDebug',
+  'view.showProblems': 'shortcuts.action.showProblems',
   'debug.start': 'shortcuts.action.debugStart',
   'debug.stop': 'shortcuts.action.debugStop',
   'debug.restart': 'shortcuts.action.debugRestart',

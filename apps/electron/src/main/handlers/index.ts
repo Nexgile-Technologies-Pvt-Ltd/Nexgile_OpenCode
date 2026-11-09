@@ -14,6 +14,7 @@ import { registerSettingsGuiHandlers } from './settings'
 import { registerAuditGuiHandlers } from './audit'
 import { registerTerminalHandlers } from './terminal'
 import { registerDebugHandlers } from './debug'
+import { registerLspHandlers } from './lsp'
 
 export function registerGuiRpcHandlers(server: RpcServer, deps: HandlerDeps): void {
   registerSystemGuiHandlers(server, deps)
@@ -26,6 +27,7 @@ export function registerGuiRpcHandlers(server: RpcServer, deps: HandlerDeps): vo
   registerAuditGuiHandlers(server, deps)
   registerTerminalHandlers(server, deps)
   registerDebugHandlers(server, deps)
+  registerLspHandlers(server, deps)
 }
 
 export function registerAllRpcHandlers(server: RpcServer, deps: HandlerDeps, serverCtx?: ServerHandlerContext): void {

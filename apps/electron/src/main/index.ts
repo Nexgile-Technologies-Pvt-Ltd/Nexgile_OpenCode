@@ -97,6 +97,7 @@ import { registerAllRpcHandlers } from './handlers/index'
 import { closeAllTerminals, withTerminalCleanup } from './terminal'
 import { cleanupRpcClientResources } from '@nexgile/server-core/handlers/rpc'
 import { stopAllDebugSessions } from './debug'
+import { releaseLanguageClient, stopAllLanguageServers } from './lsp'
 import type { PlatformServices } from '../runtime/platform'
 import { createElectronPlatform } from './platform'
 import type { HandlerDeps } from './handlers/handler-deps'
@@ -749,6 +750,7 @@ app.whenReady().then(async () => {
             if (cId === clientId) { clientMap.delete(wcId); break }
           }
           cleanupRpcClientResources(clientId)
+          releaseLanguageClient(clientId)
         },
       })
 
@@ -1078,6 +1080,8 @@ async function performQuitCleanup(): Promise<void> {
   closeAllTerminals()
   // End debug sessions (their programs and debug adapters)
   stopAllDebugSessions()
+  // Stop the editor's language servers (shutdown request, then kill), at most 2.5 seconds
+  await Promise.race([stopAllLanguageServers().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))])
 
   // Clean up OAuth flow store (stop periodic cleanup timer)
   if (oauthFlowStore) {

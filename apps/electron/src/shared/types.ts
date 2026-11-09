@@ -327,6 +327,12 @@ import type {
   DebugStartRequest,
   DebugStepCommand,
   DebugVariable,
+  LspContentChange,
+  LspFileDiagnostics,
+  LspOpenResult,
+  LspRootState,
+  LspServerStatus,
+  LspTextDocument,
   DeepLinkNavigation,
   TestAutomationPayload,
   TestAutomationResult,
@@ -1177,6 +1183,18 @@ export interface ElectronAPI {
     launchConfigs(root: string): Promise<DebugLaunchConfigsResult>
     onState(callback: (state: DebugSessionState) => void): () => void
     onOutput(callback: (key: string, output: DebugOutput) => void): () => void
+  }
+
+  // Language servers (#28, desktop only): the editor's open files go to LSP servers per folder
+  lsp: {
+    /** The editor opened a file; returns the servers that took it */
+    didOpen(document: LspTextDocument): Promise<LspOpenResult>
+    didChange(root: string, path: string, version: number, changes: LspContentChange[]): Promise<void>
+    didClose(root: string, path: string): Promise<void>
+    /** The folder's servers and the diagnostics they reported */
+    getState(root: string): Promise<LspRootState>
+    onDiagnostics(callback: (diagnostics: LspFileDiagnostics) => void): () => void
+    onStatus(callback: (status: LspServerStatus) => void): () => void
   }
 
   // LLM Connections (provider configurations)

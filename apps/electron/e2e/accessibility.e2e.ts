@@ -102,7 +102,8 @@ test('main screens have no serious or critical accessibility violations', async 
 
   // Code editor with a file open.
   const [sessionDir] = findSessionDirs(profile.configDir)
-  writeFileSync(join(sessionDir!, 'notes.ts'), 'export const answer = 42\n')
+  // A type error, for the Problems view
+  writeFileSync(join(sessionDir!, 'notes.ts'), 'export const answer: string = 42\n')
   await window.getByRole('button', { name: 'Session info' }).click()
   await window.getByText('notes.ts', { exact: true }).click()
   await window.keyboard.press('Escape')
@@ -121,6 +122,11 @@ test('main screens have no serious or critical accessibility violations', async 
   await window.keyboard.press(`${MOD}+Shift+D`)
   await expect(window.getByTestId('debug-view')).toBeVisible()
   await report.scan('Run and Debug')
+
+  // Problems beside the editor (Cmd/Ctrl+Shift+M), listing the language server's type error.
+  await window.keyboard.press(`${MOD}+Shift+M`)
+  await expect(window.getByTestId('problems-view').getByTestId('problems-item')).toBeVisible({ timeout: 90_000 })
+  await report.scan('Problems')
 
   // Every Settings page.
   await window.getByRole('button', { name: 'Settings' }).first().click()

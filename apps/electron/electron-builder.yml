@@ -144,6 +144,12 @@ mac:
     # staged by the build script)
     - from: node_modules/@lydell
       to: app/node_modules/@lydell
+    # The TypeScript/JavaScript language server and its fallback TypeScript (#28, staged by
+    # the build script's copyLanguageServers)
+    - from: node_modules/typescript-language-server
+      to: app/node_modules/typescript-language-server
+    - from: node_modules/typescript
+      to: app/node_modules/typescript
   # Exclude binaries for other platforms. The first entry repeats a root
   # pattern on purpose (see the linux section).
   files:
@@ -216,6 +222,12 @@ win:
     # staged by the build script)
     - from: node_modules/@lydell
       to: app/node_modules/@lydell
+    # The TypeScript/JavaScript language server and its fallback TypeScript (#28, staged by
+    # the build script's copyLanguageServers)
+    - from: node_modules/typescript-language-server
+      to: app/node_modules/typescript-language-server
+    - from: node_modules/typescript
+      to: app/node_modules/typescript
     - from: vendor/bun/bun.exe
       to: vendor/bun/bun.exe
     - from: resources/bin/win32-${arch}
@@ -277,6 +289,12 @@ linux:
     # staged by the build script)
     - from: node_modules/@lydell
       to: app/node_modules/@lydell
+    # The TypeScript/JavaScript language server and its fallback TypeScript (#28, staged by
+    # the build script's copyLanguageServers)
+    - from: node_modules/typescript-language-server
+      to: app/node_modules/typescript-language-server
+    - from: node_modules/typescript
+      to: app/node_modules/typescript
   # Exclude binaries for other platforms. The first entry repeats a root
   # pattern on purpose: a platform `files` list made only of exclusions makes
   # electron-builder add "**/*", which packaged the whole source tree.

@@ -46,6 +46,7 @@ import { SIDE_VIEWS, getSideView } from './side-views'
 import { useDebugCommands } from './debug-commands'
 import { debugKeyFor } from './debug-store'
 import { useWorkbenchRoot } from './use-workbench-root'
+import { useLanguageClientRoot } from './language-client'
 import { useActionRegistry, type ActionId } from '@/actions'
 import { Spinner } from '@nexgile/ui'
 
@@ -373,6 +374,8 @@ export default function Workbench() {
     root: debugRoot,
     activeFile: activeDebugTab?.kind === 'file' ? activeDebugTab.path ?? null : null,
   })
+  // Language servers run in the focused chat's folder (#28)
+  useLanguageClientRoot(debugRoot)
   const openPaths = React.useMemo(() => getOpenFilePaths(state).sort(), [state])
   const openPathsKey = openPaths.join('\n')
 

@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import {
   clearActiveFile,
+  clearProblems,
   getEditorStatus,
   requestReveal,
   resetEditorStatus,
   setActiveFile,
   setFileProblems,
+  setProblemsRoot,
   subscribeEditorStatus,
   takeReveal,
   type Problem,
@@ -31,6 +33,25 @@ describe('editor status', () => {
     setFileProblems('/a.ts', [])
     expect(getEditorStatus().problems).toEqual([])
     expect(getEditorStatus().errors).toBe(0)
+  })
+
+  it('keeps each reporter\'s problems for a file apart (the editor and language servers)', () => {
+    setFileProblems('/a.ts', [problem('/a.ts', 1, 'error')])
+    setFileProblems('/a.ts', [problem('/a.ts', 2, 'warning')], 'lsp.typescript')
+    setFileProblems('/closed.py', [problem('/closed.py', 4, 'info')], 'lsp.python')
+    expect(getEditorStatus()).toMatchObject({ errors: 1, warnings: 1, infos: 1 })
+    // The editor closing the file drops only its own problems
+    setFileProblems('/a.ts', [])
+    expect(getEditorStatus().problems.map(p => `${p.path}:${p.line}`)).toEqual(['/a.ts:2', '/closed.py:4'])
+    // Switching folders drops every language server's
+    clearProblems('lsp.')
+    expect(getEditorStatus().problems).toEqual([])
+  })
+
+  it('knows the folder the problems are for', () => {
+    expect(getEditorStatus().root).toBeNull()
+    setProblemsRoot('/work')
+    expect(getEditorStatus().root).toBe('/work')
   })
 
   it('notifies listeners and keeps the snapshot stable between changes', () => {

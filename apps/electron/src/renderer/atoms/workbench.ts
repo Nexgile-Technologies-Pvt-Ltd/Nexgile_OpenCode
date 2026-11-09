@@ -14,6 +14,7 @@ import {
   makeFileTab,
   openTab,
   setWorkbenchOpen,
+  showSideView,
   type WorkbenchState,
 } from '@/components/workbench/workbench-state'
 import { requestReveal, type RevealRequest } from '@/lib/editor-status'
@@ -45,4 +46,9 @@ export function openChatInWorkbench(sessionId: string): void {
 
 export function toggleWorkbench(open?: boolean): void {
   update(state => setWorkbenchOpen(state, open ?? !state.open))
+}
+
+/** Show a view of the editor's side panel (opening the editor), e.g. `problems`. */
+export function showWorkbenchSideView(viewId: string): void {
+  update(state => showSideView(state, viewId))
 }

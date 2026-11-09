@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react'
 import type { WorkbenchTextFile } from '@nexgile/shared/protocol'
 import { monaco, languageForPath } from './monaco'
 import { setFileProblems } from '@/lib/editor-status'
+import { trackModel, untrackModel } from './language-client'
 
 export type FileEntryStatus = 'loading' | 'ready' | 'error' | 'binary' | 'tooLarge'
 
@@ -115,6 +116,8 @@ class FileModelStore {
       entry.model = monaco.editor.createModel(content, entry.languageId, monaco.Uri.file(entry.path))
       entry.model.setEOL(monaco.editor.EndOfLineSequence.LF)
       entry.model.onDidChangeContent(() => this.emit())
+      // Open it in the folder's language servers (diagnostics, #28)
+      trackModel(entry.path, entry.model)
     } else if (entry.model.getValue() !== content) {
       // Replace through an edit so undo can step back over a reload from disk.
       entry.model.pushEditOperations([], [{ range: entry.model.getFullModelRange(), text: content }], () => null)
@@ -190,6 +193,7 @@ class FileModelStore {
   release(path: string): void {
     const entry = this.entries.get(path)
     if (!entry) return
+    untrackModel(path)
     entry.model?.dispose()
     this.entries.delete(path)
     setFileProblems(path, [])
