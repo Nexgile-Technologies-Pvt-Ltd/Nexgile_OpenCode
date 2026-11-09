@@ -132,6 +132,8 @@ export async function handlePreToolUseRequest(
     prerequisiteManager: this.prerequisiteManager,
     rtkContext,
     commandTimeout,
+    // Pi runs bash through the profile itself (pi-agent-server/src/profile-shell.ts).
+    shellProfile: this.shellProfile ? { profile: this.shellProfile, wrapBash: false } : undefined,
     onDebug: (msg: string) => this.debug(`PreToolUse(sessionId=${sessionId}): ${msg}`),
   });
 

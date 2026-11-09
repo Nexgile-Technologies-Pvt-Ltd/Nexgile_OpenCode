@@ -6,7 +6,9 @@ import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { EventSink } from '@nexgile/server-core/transport'
+import { getDefaultTerminalProfile } from '@nexgile/shared/terminal/default-profile'
 import { TerminalManager, type SpawnPty } from './terminal-manager'
+import { resolveTerminalShell } from './shell'
 
 export { TerminalManager } from './terminal-manager'
 
@@ -47,6 +49,14 @@ export function resolveSessionCwd(sessionId: string, lookup: TerminalSessionLook
   return homedir()
 }
 
+function safeDefaultProfile() {
+  try {
+    return getDefaultTerminalProfile()
+  } catch {
+    return null
+  }
+}
+
 export function setTerminalSessionLookup(lookup: TerminalSessionLookup | null): void {
   sessions = lookup
 }
@@ -56,6 +66,8 @@ export function getTerminalManager(): TerminalManager {
     manager = new TerminalManager({
       spawn: spawnPty,
       resolveCwd: (sessionId) => resolveSessionCwd(sessionId),
+      // Read on every new terminal, so a Settings change applies to the next one (#32)
+      resolveShell: () => resolveTerminalShell(safeDefaultProfile()),
       appVersion: process.env.NEXGILE_AGENT_VERSION,
     })
   }

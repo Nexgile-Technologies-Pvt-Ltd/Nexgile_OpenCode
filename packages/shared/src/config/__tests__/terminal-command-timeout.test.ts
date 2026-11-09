@@ -55,3 +55,24 @@ describe('terminal command timeout setting (KR-44)', () => {
     expect(JSON.parse(readFileSync(configFile, 'utf-8')).terminalCommandTimeoutSeconds).toBe(0)
   })
 })
+
+describe('default terminal profile setting (#32)', () => {
+  it('persists a profile, switches back to Automatic, and ignores unknown ids', () => {
+    const configDir = mkdtempSync(join(tmpdir(), 'craft-agent-config-terminal-profile-'))
+    const configFile = join(configDir, 'config.json')
+    const lines = runWithConfigDir(configDir, `
+      import { writeFileSync } from 'fs'
+      import { getDefaultTerminalProfileId, setDefaultTerminalProfileId } from '${STORAGE_MODULE_PATH}'
+      writeFileSync(${JSON.stringify(configFile)}, JSON.stringify({ workspaces: [], activeWorkspaceId: null, activeSessionId: null }))
+      console.log(String(getDefaultTerminalProfileId()))
+      setDefaultTerminalProfileId('wsl')
+      console.log(String(getDefaultTerminalProfileId()))
+      try { setDefaultTerminalProfileId('fish'); console.log('accepted') } catch { console.log('rejected') }
+      setDefaultTerminalProfileId(null)
+      console.log(String(getDefaultTerminalProfileId()))
+      writeFileSync(${JSON.stringify(configFile)}, JSON.stringify({ workspaces: [], activeWorkspaceId: null, activeSessionId: null, defaultTerminalProfile: 'nope' }))
+      console.log(String(getDefaultTerminalProfileId()))`)
+    expect(lines).toEqual(['null', 'wsl', 'rejected', 'null', 'null'])
+    expect(JSON.parse(readFileSync(configFile, 'utf-8')).defaultTerminalProfile).toBe('nope')
+  })
+})

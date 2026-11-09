@@ -19,6 +19,7 @@ import {
   type NotificationTypeSettings,
 } from '../notification-types.ts';
 import { isValidCommandTimeoutSeconds, resolveCommandTimeoutSeconds } from '../../agent/core/command-timeout.ts';
+import { isTerminalProfileId, type TerminalProfileId } from '../../terminal/profiles.ts';
 import { normalizeAgentIgnoreSettings, type AgentIgnoreSettings } from '../../ignore/settings.ts';
 
 // Legacy updateApiKey() removed - use setupLlmConnection IPC handler instead.
@@ -572,6 +573,22 @@ export function setTerminalCommandTimeoutSeconds(seconds: number | null): void {
   if (!config) throw new Error('Cannot save the terminal command timeout: config.json is not initialized');
   // 0 = off, so "unset" can keep meaning the default.
   config.terminalCommandTimeoutSeconds = seconds ?? 0;
+  saveConfig(config);
+}
+
+/** The default terminal profile (#32), or null for "Automatic". An unknown stored id counts as Automatic. */
+export function getDefaultTerminalProfileId(): TerminalProfileId | null {
+  const stored = loadStoredConfig()?.defaultTerminalProfile;
+  return isTerminalProfileId(stored) ? stored : null;
+}
+
+/** Set the default terminal profile; null switches back to "Automatic". Throws on an unknown id. */
+export function setDefaultTerminalProfileId(id: TerminalProfileId | null): void {
+  if (id !== null && !isTerminalProfileId(id)) throw new Error(`Unknown terminal profile: ${String(id)}`);
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save the default terminal profile: config.json is not initialized');
+  if (id === null) delete config.defaultTerminalProfile;
+  else config.defaultTerminalProfile = id;
   saveConfig(config);
 }
 

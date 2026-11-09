@@ -54,6 +54,14 @@ export type { SandboxSettings, SandboxStatus };
 import type { NotificationKind, NotificationTypeSettings } from '@nexgile/shared/config/notification-types';
 
 /** A text file the renderer asks the main process to save where the user picks. */
+/** Settings → AI → Terminal: the shells installed on this machine and the default one (#32). */
+export interface TerminalProfilesInfo {
+  platform: string
+  profiles: Array<{ id: string; label: string; path: string; family: 'posix' | 'powershell' | 'cmd' | 'wsl' }>
+  /** The chosen profile; null = Automatic */
+  selected: string | null
+}
+
 export interface SaveTextFileOptions {
   /** Suggested file name, e.g. "my-chat.md" */
   defaultFileName: string
@@ -1057,6 +1065,9 @@ export interface ElectronAPI {
   /** Terminal command timeout in seconds (1–600); null = no limit. */
   getTerminalCommandTimeout(): Promise<number | null>
   setTerminalCommandTimeout(seconds: number | null): Promise<void>
+  /** Installed terminal profiles and the default one (#32); `selected` null = Automatic. */
+  getTerminalProfiles(): Promise<TerminalProfilesInfo>
+  setDefaultTerminalProfile(id: string | null): Promise<void>
   /** Model for Claude subagents whose call names none; null = the session's model */
   getSubagentModel(): Promise<'haiku' | 'sonnet' | null>
   setSubagentModel(model: 'haiku' | 'sonnet' | null): Promise<void>

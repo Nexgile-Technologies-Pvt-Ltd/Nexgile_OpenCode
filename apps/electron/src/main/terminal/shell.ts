@@ -4,6 +4,7 @@
 
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import type { TerminalProfile } from '@nexgile/shared/terminal/profiles'
 
 export interface ShellCommand {
   file: string
@@ -11,7 +12,21 @@ export interface ShellCommand {
 }
 
 /**
- * The user's shell:
+ * The shell of a new terminal: NEXGILE_TERMINAL_SHELL when set, else the default terminal profile
+ * from Settings (#32), else the automatic choice ({@link resolveShell}).
+ */
+export function resolveTerminalShell(
+  profile: TerminalProfile | null,
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (path: string) => boolean = existsSync,
+): ShellCommand {
+  if (!env.NEXGILE_TERMINAL_SHELL?.trim() && profile) return { file: profile.path, args: [...profile.terminalArgs] }
+  return resolveShell(platform, env, exists)
+}
+
+/**
+ * The user's shell when no terminal profile is chosen ("Automatic"):
  * - NEXGILE_TERMINAL_SHELL when set (an absolute path or a command on PATH);
  * - Windows: Windows PowerShell, else ComSpec (cmd.exe);
  * - macOS: $SHELL (zsh by default) as a login shell, as Terminal.app starts it;

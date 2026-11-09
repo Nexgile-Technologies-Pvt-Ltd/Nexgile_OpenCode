@@ -41,6 +41,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.SET_AUTO_COMPACT_WINDOW,
   RPC_CHANNELS.settings.GET_TERMINAL_COMMAND_TIMEOUT,
   RPC_CHANNELS.settings.SET_TERMINAL_COMMAND_TIMEOUT,
+  RPC_CHANNELS.settings.GET_TERMINAL_PROFILES,
+  RPC_CHANNELS.settings.SET_DEFAULT_TERMINAL_PROFILE,
   RPC_CHANNELS.settings.GET_SUBAGENT_MODEL,
   RPC_CHANNELS.settings.SET_SUBAGENT_MODEL,
   RPC_CHANNELS.settings.GET_INTENT_DETECTION,
@@ -110,6 +112,29 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.settings.SET_TERMINAL_COMMAND_TIMEOUT, async (_ctx, seconds: number | null) => {
     const { setTerminalCommandTimeoutSeconds } = await import('@nexgile/shared/config/storage')
     setTerminalCommandTimeoutSeconds(seconds)
+  })
+
+  // Default terminal profile (#32): the installed shells and the choice (null = Automatic). New
+  // terminals and new chats use it.
+  server.handle(RPC_CHANNELS.settings.GET_TERMINAL_PROFILES, async () => {
+    const { getDefaultTerminalProfileId } = await import('@nexgile/shared/config/storage')
+    const { listTerminalProfiles } = await import('@nexgile/shared/terminal/default-profile')
+    return {
+      platform: process.platform,
+      profiles: listTerminalProfiles().map(({ id, label, path, family }) => ({ id, label, path, family })),
+      selected: getDefaultTerminalProfileId(),
+    }
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_DEFAULT_TERMINAL_PROFILE, async (_ctx, id: string | null) => {
+    const { setDefaultTerminalProfileId } = await import('@nexgile/shared/config/storage')
+    const { isTerminalProfileId } = await import('@nexgile/shared/terminal/profiles')
+    const { listTerminalProfiles } = await import('@nexgile/shared/terminal/default-profile')
+    if (id !== null) {
+      if (!isTerminalProfileId(id)) throw new Error(`Unknown terminal profile: ${String(id)}`)
+      if (!listTerminalProfiles().some(profile => profile.id === id)) throw new Error(`Terminal profile not installed: ${id}`)
+    }
+    setDefaultTerminalProfileId(id)
   })
 
   // Default model for Claude subagents; null = the session's model.

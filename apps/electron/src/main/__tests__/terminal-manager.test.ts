@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { TerminalManager, type PtyProcess, type PtySpawnOptions } from '../terminal/terminal-manager'
 import { TerminalScreen, tailOf, MAX_CONTEXT_CHARS } from '../terminal/terminal-screen'
-import { buildShellEnv, resolveShell } from '../terminal/shell'
+import { buildShellEnv, resolveShell, resolveTerminalShell } from '../terminal/shell'
 import { resolveSessionCwd, withTerminalCleanup } from '../terminal'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -201,6 +201,16 @@ describe('resolveShell', () => {
     expect(win.file.toLowerCase()).toContain('powershell.exe')
     expect(win.args).toEqual(['-NoLogo'])
     expect(resolveShell('win32', { ComSpec: 'C:\\Windows\\system32\\cmd.exe' }, () => false)).toEqual({ file: 'C:\\Windows\\system32\\cmd.exe', args: [] })
+  })
+
+  it('starts the default terminal profile (#32), unless NEXGILE_TERMINAL_SHELL overrides it', () => {
+    const wsl = { id: 'wsl' as const, label: 'WSL', path: 'C:\\Windows\\System32\\wsl.exe', family: 'wsl' as const, terminalArgs: [] }
+    const gitBash = { id: 'git-bash' as const, label: 'Git Bash', path: 'C:\\Git\\bin\\bash.exe', family: 'posix' as const, terminalArgs: ['--login', '-i'] }
+    expect(resolveTerminalShell(wsl, 'win32', {}, () => true)).toEqual({ file: wsl.path, args: [] })
+    expect(resolveTerminalShell(gitBash, 'win32', {}, () => true)).toEqual({ file: gitBash.path, args: ['--login', '-i'] })
+    expect(resolveTerminalShell(gitBash, 'win32', { NEXGILE_TERMINAL_SHELL: 'nu' }, () => true)).toEqual({ file: 'nu', args: [] })
+    // Automatic: the previous choice
+    expect(resolveTerminalShell(null, 'linux', { SHELL: '/usr/bin/zsh' }, () => true)).toEqual({ file: '/usr/bin/zsh', args: [] })
   })
 
   it('builds the shell environment', () => {

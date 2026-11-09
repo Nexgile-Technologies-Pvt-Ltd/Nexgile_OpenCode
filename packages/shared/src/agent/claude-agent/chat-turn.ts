@@ -349,6 +349,7 @@ export async function* chatTurn(
               this._agentProfile,
               this.pinnedMemoryPolicy ?? undefined,
               this._agentId,
+              this.shellProfile,
             ),
           },
       // Use sdkCwd for SDK session storage - this is set once at session creation and never changes.
@@ -511,6 +512,8 @@ export async function* chatTurn(
               rtkContext,
               // Read per call, like rtk, so a Settings change reaches running sessions. Claude's Bash takes ms.
               commandTimeout: commandTimeoutContext(getTerminalCommandTimeoutSeconds(), 'ms'),
+              // Default terminal profile (#32): Bash runs in the profile's shell.
+              shellProfile: this.shellProfile ? { profile: this.shellProfile, wrapBash: true } : undefined,
               onDebug: (msg) => this.onDebug?.(msg),
             };
             const baseResult = runPreToolUseChecks(preToolUseInput);

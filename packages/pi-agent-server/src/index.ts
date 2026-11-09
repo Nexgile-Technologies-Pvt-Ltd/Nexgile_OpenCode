@@ -113,6 +113,8 @@ import { addCommandTimeoutNote, appliedCommandTimeout } from '../../shared/src/a
 import { adaptCredentialForPiSdk, type PiCredential } from './adapt-credential.ts';
 import { resolveCraftAgentDir } from './agent-dir.ts';
 import { createSandboxedBashOperations } from './sandboxed-bash.ts';
+import { createProfileBashToolDefinition } from './profile-shell.ts';
+import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
 import { toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
 import { providerEndpointEnv } from './provider-endpoint-env.ts';
@@ -147,6 +149,8 @@ interface InitMessage {
   /** Compact once context reaches this many tokens (config.json `autoCompactWindow`). */
   autoCompactWindow?: number;
   piAuth?: { provider: string; credential: PiCredential };
+  /** Default terminal profile (#32): the bash tool runs commands in this shell. Unset: bash. */
+  shellProfile?: TerminalProfile;
 }
 
 interface RuntimeConfigUpdateMessage {
@@ -694,7 +698,9 @@ async function ensureSession(): Promise<AgentSession> {
   //     objects match nothing → zero tools active.
   const builtinDefs = [
     createReadToolDefinition(cwd),
-    createBashToolDefinition(cwd, { operations: createSandboxedBashOperations(getSessionSandbox()) }),
+    initConfig.shellProfile
+      ? createProfileBashToolDefinition(cwd, initConfig.shellProfile, getSessionSandbox())
+      : createBashToolDefinition(cwd, { operations: createSandboxedBashOperations(getSessionSandbox()) }),
     createEditToolDefinition(cwd),
     createWriteToolDefinition(cwd),
     createGrepToolDefinition(cwd),

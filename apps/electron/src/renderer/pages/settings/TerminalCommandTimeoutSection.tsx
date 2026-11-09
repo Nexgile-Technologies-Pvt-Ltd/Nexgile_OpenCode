@@ -18,6 +18,7 @@ import {
   SettingsMenuSelectRow,
   SettingsInput,
 } from '@/components/settings'
+import { TerminalProfileRow } from './TerminalProfileRow'
 
 /** Timeouts offered as presets (seconds); anything else from 1 to 600 is "Custom". */
 const PRESETS = [30, 60, 120, 300, 600] as const
@@ -97,6 +98,7 @@ export function TerminalCommandTimeoutSection() {
   return (
     <SettingsSection title={t('settings.ai.terminal')} description={t('settings.ai.terminalDesc')}>
       <SettingsCard>
+        <TerminalProfileRow />
         <SettingsMenuSelectRow
           label={t('settings.ai.commandTimeout')}
           description={t('settings.ai.commandTimeoutDesc')}

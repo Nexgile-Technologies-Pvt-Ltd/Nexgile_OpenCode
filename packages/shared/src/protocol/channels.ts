@@ -248,6 +248,8 @@ export const RPC_CHANNELS = {
     SET_AUTO_COMPACT_WINDOW: 'settings:setAutoCompactWindow',
     GET_TERMINAL_COMMAND_TIMEOUT: 'settings:getTerminalCommandTimeout',
     SET_TERMINAL_COMMAND_TIMEOUT: 'settings:setTerminalCommandTimeout',
+    GET_TERMINAL_PROFILES: 'settings:getTerminalProfiles',
+    SET_DEFAULT_TERMINAL_PROFILE: 'settings:setDefaultTerminalProfile',
     GET_SUBAGENT_MODEL: 'settings:getSubagentModel',
     SET_SUBAGENT_MODEL: 'settings:setSubagentModel',
     GET_INTENT_DETECTION: 'settings:getIntentDetection',

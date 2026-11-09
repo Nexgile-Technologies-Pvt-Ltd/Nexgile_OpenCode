@@ -20,6 +20,8 @@
     "./agent/intent": "./src/agent/intent.ts",
     "./account/types": "./src/account/types.ts",
     "./agent/command-timeout": "./src/agent/core/command-timeout.ts",
+    "./terminal/profiles": "./src/terminal/profiles.ts",
+    "./terminal/default-profile": "./src/terminal/default-profile.ts",
     "./agent/model-router": "./src/agent/model-router.ts",
     "./agent/turn-classifier": "./src/agent/turn-classifier.ts",
     "./auth": "./src/auth/index.ts",

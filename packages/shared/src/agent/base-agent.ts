@@ -14,6 +14,8 @@
  */
 
 import { SupervisedReviewGate } from './core/supervised-review.ts';
+import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
+import type { TerminalProfile } from '../terminal/profiles.ts';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -300,6 +302,11 @@ export abstract class BaseAgent implements AgentBackend {
   guardedModeCheck: GuardedModeCheck | null = null;
   /** Supervised mode (#35): pause after each step that edits files until the user reviews. */
   readonly supervisedReview = new SupervisedReviewGate();
+  /**
+   * Default terminal profile (#32) the agent's shell commands run in; null = Automatic (bash, Git
+   * Bash on Windows). Read once per agent, so a Settings change applies to new chats.
+   */
+  readonly shellProfile: TerminalProfile | null = resolveShellProfileSafely();
   /** Subagent model choice (decision model, Claude only): picks a cheaper model for an Agent call. */
   subagentModelPicker: SubagentModelPicker | null = null;
   onPlanSubmitted: PlanCallback | null = null;
@@ -1624,3 +1631,11 @@ ${formattedMessages}
 
 // Re-export for convenience
 export { AbortReason };
+
+function resolveShellProfileSafely(): TerminalProfile | null {
+  try {
+    return getDefaultTerminalProfile();
+  } catch {
+    return null;
+  }
+}

@@ -99,6 +99,8 @@ export {
   setRtkEnabled,
   getTerminalCommandTimeoutSeconds,
   setTerminalCommandTimeoutSeconds,
+  getDefaultTerminalProfileId,
+  setDefaultTerminalProfileId,
   getAgentIgnoreSettings,
   setAgentIgnoreSettings,
   getDecisionLayerSettings,

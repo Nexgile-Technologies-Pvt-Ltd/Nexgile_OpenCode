@@ -67,6 +67,7 @@ import {
 } from './permission-rules.ts';
 import type { PermissionRule } from '../mode-types.ts';
 import { applyCommandTimeout, type CommandTimeoutContext } from './command-timeout.ts';
+import { wrapCommandForBashHost, type TerminalProfile } from '../../terminal/profiles.ts';
 import { checkToolAgainstAgentIgnore } from './ignore-guard.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isFolderTrusted } from '../../config/trusted-folders.ts';
@@ -676,6 +677,12 @@ export interface PreToolUseInput {
   rtkContext?: import('./rtk-rewrite.ts').RtkContext;
   /** Terminal command timeout (Settings): caps Bash `timeout`. Undefined when the setting is off. */
   commandTimeout?: CommandTimeoutContext;
+  /**
+   * Default terminal profile (#32) the agent's commands run in. `wrapBash` (Claude): rewrite the
+   * Bash command so the bash host starts the profile's shell; Pi runs its tool through the
+   * profile itself and only passes the profile so rtk stays off for non-POSIX shells.
+   */
+  shellProfile?: { profile: TerminalProfile; wrapBash: boolean; platform?: NodeJS.Platform };
   /** Debug callback */
   onDebug?: (message: string) => void;
 }
@@ -965,7 +972,9 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // ORIGINAL `input` parameter, so the LLM still believes it ran the original
   // command and our permission system gates the original command — only the
   // SDK's actual execution sees the rewritten form.
-  if (ctx.rtkContext?.enabled && ctx.rtkContext.path) {
+  // rtk rewrites commands for a POSIX shell; PowerShell, cmd and WSL profiles run them as written.
+  const posixShell = !ctx.shellProfile || ctx.shellProfile.profile.family === 'posix';
+  if (posixShell && ctx.rtkContext?.enabled && ctx.rtkContext.path) {
     const rtkResult = rewriteBashWithRtk(
       toolName,
       currentInput,
@@ -986,6 +995,17 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (timeoutResult.modified) {
     currentInput = timeoutResult.input;
     wasModified = true;
+  }
+
+  // 5g3. Default terminal profile (#32, Claude): the Bash tool's host shell starts the profile's
+  // shell with the command. Last, so rtk and the permission checks above see the agent's command.
+  if (ctx.shellProfile?.wrapBash && toolName === 'Bash' && typeof currentInput.command === 'string') {
+    const wrapped = wrapCommandForBashHost(ctx.shellProfile.profile, currentInput.command, ctx.shellProfile.platform ?? process.platform);
+    if (wrapped !== null) {
+      onDebug?.(`Shell profile ${ctx.shellProfile.profile.id}: running Bash through ${ctx.shellProfile.profile.path}`);
+      currentInput = { ...currentInput, command: wrapped };
+      wasModified = true;
+    }
   }
 
   // ============================================================
