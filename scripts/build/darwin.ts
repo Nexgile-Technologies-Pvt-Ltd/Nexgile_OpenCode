@@ -38,38 +38,20 @@ export async function packageDarwin(config: BuildConfig): Promise<string> {
 
   console.log('Packaging app with electron-builder...');
 
-  // Set up environment for electron-builder
-  process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'true';
-
-  // Build electron-builder arguments
-  const builderArgs = ['--mac', `--${arch}`];
-
-  // Add code signing if identity is available
-  if (process.env.APPLE_SIGNING_IDENTITY) {
-    // Strip "Developer ID Application: " prefix if present (electron-builder adds it automatically)
-    const cscName = process.env.APPLE_SIGNING_IDENTITY.replace('Developer ID Application: ', '');
-    console.log(`  Using signing identity: ${cscName}`);
-    process.env.CSC_NAME = cscName;
-  }
-
-  // Add notarization if all credentials are available
-  if (process.env.APPLE_ID && process.env.APPLE_TEAM_ID && process.env.APPLE_APP_SPECIFIC_PASSWORD) {
-    console.log('  Notarization enabled');
-    process.env.NOTARIZE = 'true';
-  }
-
-  // Run electron-builder
-  await $`cd ${electronDir} && npx electron-builder ${builderArgs}`;
+  // Signing and notarization settings come from scripts/release/signing.ts
+  // (config.builderArgs); without them electron-builder produces an unsigned app.
+  const builderArgs = ['--mac', `--${arch}`, ...(config.builderArgs ?? [])];
+  await $`cd ${electronDir} && npx electron-builder --config electron-builder.yml ${builderArgs}`;
 
   // Verify SDK is bundled in the .app before checking artifacts
   const macDir = arch === 'arm64' ? 'mac-arm64' : 'mac';
-  const appPath = join(electronDir, 'release', macDir, 'Craft Agents.app');
+  const appPath = join(electronDir, 'release', macDir, 'Nexgile Code.app');
   console.log('Verifying SDK in packaged app...');
   verifyPackagedSDK(appPath, arch);
 
   // Verify the DMG and ZIP were built (ZIP is used by electron-updater for auto-updates)
-  const dmgName = `Craft-Agents-${arch}.dmg`;
-  const zipName = `Craft-Agents-${arch}.zip`;
+  const dmgName = `Nexgile-Code-${arch}.dmg`;
+  const zipName = `Nexgile-Code-${arch}.zip`;
   const dmgPath = join(electronDir, 'release', dmgName);
   const zipPath = join(electronDir, 'release', zipName);
 
@@ -80,7 +62,7 @@ export async function packageDarwin(config: BuildConfig): Promise<string> {
   }
 
   if (!existsSync(zipPath)) {
-    console.warn(`  Warning: ZIP not found at ${zipPath} (needed for auto-updates)`);
+    throw new Error(`Expected ZIP not found at ${zipPath} (electron-updater installs it on macOS)`);
   }
 
   // Get file sizes

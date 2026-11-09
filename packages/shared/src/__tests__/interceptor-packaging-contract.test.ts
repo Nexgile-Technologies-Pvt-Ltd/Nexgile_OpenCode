@@ -11,13 +11,16 @@ function readRepoFile(relativePath: string): string {
 describe('interceptor packaging contract', () => {
   it('includes interceptor-request-utils.ts in all packaging manifests/scripts', () => {
     const builderYml = readRepoFile('apps/electron/electron-builder.yml');
-    const dmgScript = readRepoFile('apps/electron/scripts/build-dmg.sh');
-    const linuxScript = readRepoFile('apps/electron/scripts/build-linux.sh');
-    const winScript = readRepoFile('apps/electron/scripts/build-win.ps1');
+    // Every platform build (scripts/build.ts, also behind build-dmg.sh, build-linux.sh
+    // and build-win.ps1) stages the interceptor through copyInterceptor().
+    const buildCommon = readRepoFile('scripts/build/common.ts');
+    const buildEntry = readRepoFile('scripts/build.ts');
 
     expect(builderYml).toContain('packages/shared/src/interceptor-request-utils.ts');
-    expect(dmgScript).toContain('interceptor-request-utils.ts');
-    expect(linuxScript).toContain('interceptor-request-utils.ts');
-    expect(winScript).toContain('interceptor-request-utils.ts');
+    expect(buildCommon).toContain("'interceptor-request-utils.ts'");
+    expect(buildEntry).toContain('copyInterceptor(config)');
+    for (const wrapper of ['build-dmg.sh', 'build-linux.sh', 'build-win.ps1']) {
+      expect(readRepoFile(`apps/electron/scripts/${wrapper}`)).toContain('scripts/build.ts');
+    }
   });
 });

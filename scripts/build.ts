@@ -1,0 +1,161 @@
+/**
+ * Build a desktop installer for one platform (issue #5).
+ *
+ *   bun run build [--platform darwin|win32|linux] [--arch x64|arm64] [--release] [--install]
+ *
+ * Defaults to the host platform and architecture. Output goes to
+ * apps/electron/release/ (installers, .blockmap files and the electron-updater
+ * feed file latest-mac.yml / latest.yml / latest-linux.yml), which
+ * scripts/release/publish.ts publishes to the Nexgile update feed.
+ *
+ * Code signing comes from environment variables (scripts/release/signing.ts,
+ * docs/release.md). Without them the build is unsigned, which is fine locally.
+ * --release refuses to build unless signing (and macOS notarization) is fully
+ * configured, and makes electron-builder fail instead of producing an unsigned
+ * macOS or Windows build.
+ *
+ * Steps: bundle Bun and uv, build the app (bun run electron:build), stage the
+ * Agent SDK, ripgrep, node-pty, the network interceptor and the Pi agent server, then
+ * package (and sign) with electron-builder.
+ */
+
+import { mkdtempSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join, resolve } from 'path'
+import {
+  type Arch,
+  type BuildConfig,
+  type Platform,
+  buildElectronApp,
+  cleanBuildArtifacts,
+  copyInterceptor,
+  copyInterceptorBundle,
+  copyNodePty,
+  copyPiAgentServer,
+  copyRipgrep,
+  copySDK,
+  downloadBun,
+  downloadUv,
+  installDependencies,
+  loadEnvFile,
+  verifySDKCopy,
+  verifySubprocessServersExist,
+} from './build/common'
+import { describePlan, planSigning, releaseSigningArgs, type Env } from './release/signing'
+
+export interface BuildArgs {
+  platform: Platform
+  arch: Arch
+  release: boolean
+  install: boolean
+}
+
+export function parseBuildArgs(argv: string[], host: { platform: string; arch: string } = process): BuildArgs {
+  const args: BuildArgs = {
+    platform: host.platform as Platform,
+    arch: host.arch as Arch,
+    release: false,
+    install: false,
+  }
+  for (let i = 0; i < argv.length; i++) {
+    const raw = argv[i]!
+    const [flag, inline] = raw.includes('=') ? [raw.slice(0, raw.indexOf('=')), raw.slice(raw.indexOf('=') + 1)] : [raw, undefined]
+    const value = () => inline ?? argv[++i] ?? ''
+    switch (flag) {
+      case '--platform': args.platform = value() as Platform; break
+      case '--arch': args.arch = value() as Arch; break
+      case '--release': args.release = true; break
+      case '--install': args.install = true; break
+      default: throw new Error(`Unknown option ${raw}`)
+    }
+  }
+  if (!['darwin', 'win32', 'linux'].includes(args.platform)) throw new Error(`Unsupported platform "${args.platform}"`)
+  if (!['x64', 'arm64'].includes(args.arch)) throw new Error(`Unsupported architecture "${args.arch}"`)
+  if (args.platform !== host.platform) {
+    // Native modules, the bundled Bun/uv/ripgrep and code signing all need the target OS.
+    throw new Error(`Build ${args.platform} installers on ${args.platform} (this machine is ${host.platform})`)
+  }
+  return args
+}
+
+/**
+ * electron-builder reads APPLE_API_KEY as a file path. CI secrets hold the .p8
+ * contents, so write them to a private temp file and point the variable at it.
+ */
+export function materialiseAppleApiKey(env: Env): void {
+  const key = env.APPLE_API_KEY?.trim()
+  if (!key || !key.startsWith('-----BEGIN')) return
+  const dir = mkdtempSync(join(tmpdir(), 'nexgile-notary-'))
+  const path = join(dir, `AuthKey_${env.APPLE_API_KEY_ID?.trim() || 'notary'}.p8`)
+  writeFileSync(path, key + '\n', { mode: 0o600 })
+  env.APPLE_API_KEY = path
+}
+
+async function main(): Promise<void> {
+  const args = parseBuildArgs(process.argv.slice(2))
+  const rootDir = resolve(import.meta.dir, '..')
+  const config: BuildConfig = {
+    platform: args.platform,
+    arch: args.arch,
+    rootDir,
+    electronDir: join(rootDir, 'apps', 'electron'),
+  }
+
+  await loadEnvFile(config)
+  materialiseAppleApiKey(process.env)
+
+  const plan = planSigning(args.platform, process.env)
+  const releaseArgs = args.release ? releaseSigningArgs(plan) : []
+  config.builderArgs = [...plan.builderArgs, ...releaseArgs]
+  Object.assign(process.env, plan.env)
+
+  console.log(`=== Building Nexgile Code for ${args.platform}-${args.arch}${args.release ? ' (release)' : ''} ===`)
+  console.log(`Code signing: ${describePlan(plan)}`)
+  if (!args.release && plan.missing.length && args.platform !== 'linux') {
+    console.log('  (not a release build: signing settings that are missing are skipped)')
+  }
+
+  cleanBuildArtifacts(config)
+  if (args.install) await installDependencies(config)
+  await downloadBun(config)
+  await downloadUv(config)
+
+  await buildElectronApp(config)
+
+  copyPiAgentServer(config)
+  verifySubprocessServersExist(config)
+  copySDK(config)
+  verifySDKCopy(config)
+  copyRipgrep(config)
+  copyNodePty(config)
+  copyInterceptor(config)
+  copyInterceptorBundle(config)
+
+  let artifact: string
+  switch (args.platform) {
+    case 'darwin': {
+      const { packageDarwin } = await import('./build/darwin')
+      artifact = await packageDarwin(config)
+      break
+    }
+    case 'win32': {
+      const { packageWindows } = await import('./build/win32')
+      artifact = await packageWindows(config)
+      break
+    }
+    case 'linux': {
+      const { packageLinux } = await import('./build/linux')
+      artifact = await packageLinux(config)
+      break
+    }
+  }
+  console.log(`\nInstaller: ${artifact}`)
+  console.log('Next: bun run scripts/release/verify-signature.ts, then bun run release:publish (docs/release.md)')
+}
+
+if (import.meta.main) {
+  main().catch(error => {
+    console.error(`\nBuild failed: ${error instanceof Error ? error.message : String(error)}`)
+    process.exit(1)
+  })
+}

@@ -3,7 +3,7 @@
  */
 
 import { $ } from 'bun';
-import { existsSync, renameSync, statSync } from 'fs';
+import { existsSync, statSync } from 'fs';
 import { join } from 'path';
 import type { Arch, BuildConfig } from './common';
 
@@ -38,8 +38,14 @@ export async function packageLinux(config: BuildConfig): Promise<string> {
 
   console.log('Packaging app with electron-builder...');
 
-  // Run electron-builder
-  await $`cd ${electronDir} && npx electron-builder --linux --${arch}`;
+  // electron-builder names x64 AppImages "x86_64"; name the file with our arch so the
+  // name in latest-linux.yml, the installers and the docs all match (Nexgile-Code-x64.AppImage).
+  const builderArgs = [
+    '--linux', `--${arch}`,
+    `-c.linux.artifactName=Nexgile-Code-${arch}.\${ext}`,
+    ...(config.builderArgs ?? []),
+  ];
+  await $`cd ${electronDir} && npx electron-builder --config electron-builder.yml ${builderArgs}`;
 
   // Verify SDK is bundled in the unpacked app before checking artifacts
   const unpackedPath = join(electronDir, 'release', 'linux-unpacked');
@@ -50,24 +56,14 @@ export async function packageLinux(config: BuildConfig): Promise<string> {
     console.warn('  linux-unpacked not found, skipping SDK verification');
   }
 
-  // electron-builder uses different arch names: x86_64 for x64, aarch64 for arm64
-  const linuxArch = arch === 'x64' ? 'x86_64' : 'aarch64';
-  const builtName = `Craft-Agents-${linuxArch}.AppImage`;
-  const builtPath = join(electronDir, 'release', builtName);
-
-  if (!existsSync(builtPath)) {
+  const finalPath = join(electronDir, 'release', `Nexgile-Code-${arch}.AppImage`);
+  if (!existsSync(finalPath)) {
     console.error('Contents of release directory:');
     await $`ls -la ${join(electronDir, 'release')}`;
-    throw new Error(`Expected AppImage not found at ${builtPath}`);
+    throw new Error(`Expected AppImage not found at ${finalPath}`);
   }
-
-  // Rename to our standard naming convention
-  const finalName = `Craft-Agents-${arch}.AppImage`;
-  const finalPath = join(electronDir, 'release', finalName);
-
-  if (builtPath !== finalPath) {
-    renameSync(builtPath, finalPath);
-    console.log(`  Renamed ${builtName} -> ${finalName}`);
+  if (!existsSync(join(electronDir, 'release', 'latest-linux.yml'))) {
+    throw new Error('latest-linux.yml was not generated (needed for auto-updates)');
   }
 
   // Get file size

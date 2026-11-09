@@ -137,16 +137,20 @@ mac:
     # WhatsApp worker subprocess (self-contained; Baileys bundled in).
     - from: ../../packages/messaging-whatsapp-worker/dist/worker.cjs
       to: messaging-whatsapp-worker/worker.cjs
-  # Exclude binaries for other platforms
+  # Exclude binaries for other platforms. The first entry repeats a root
+  # pattern on purpose (see the linux section).
   files:
+    - dist/**/*
     - "!**/resources/bin/win32-*/**"
     - "!**/resources/bin/linux-*/**"
   # Use predictable naming for macOS packages (applies to zip; dmg uses its own config below)
   artifactName: "Nexgile-Code-${arch}.${ext}"
-  # Code signing & notarization (disabled by default for local builds)
-  # To enable: set CSC_LINK, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
-  # notarize:
-  #   teamId: ${APPLE_TEAM_ID}
+  # Code signing & notarization: Developer ID signing with the hardened runtime
+  # (above), then notarization with notarytool, which also staples the ticket.
+  # Both are driven by environment variables so local builds stay unsigned:
+  # scripts/build.ts reads them through scripts/release/signing.ts (CSC_LINK,
+  # CSC_KEY_PASSWORD, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID or the
+  # APPLE_API_KEY trio), and `--release` refuses to build without them. See docs/release.md.
 
 dmg:
   # Use predictable naming: Nexgile-Code-arm64.dmg, Nexgile-Code-x64.dmg
@@ -170,6 +174,10 @@ dmg:
 
 win:
   icon: resources/icon.ico
+  # Authenticode signing (Azure Trusted Signing, a .pfx, or a certificate in the
+  # Windows store) and the publisher name electron-updater checks on downloaded
+  # updates are set by scripts/build.ts from environment variables
+  # (scripts/release/signing.ts, docs/release.md). Local builds are unsigned.
   target:
     - target: nsis
       arch:
@@ -177,6 +185,8 @@ win:
   # Use predictable naming: Nexgile-Code-x64.exe
   artifactName: "Nexgile-Code-${arch}.${ext}"
   files:
+    # Repeats a root pattern on purpose (see the linux section)
+    - dist/**/*
     # Exclude binaries for other platforms
     - "!**/resources/bin/darwin-*/**"
     - "!**/resources/bin/linux-*/**"
@@ -216,6 +226,8 @@ nsis:
 
 linux:
   icon: resources/icon.png
+  # Without this the binary inside the AppImage is named after the npm package ("@nexgileelectron")
+  executableName: nexgile-code
   category: Utility
   maintainer: "Nexgile <support@nexgile.com>"
   target:
@@ -237,7 +249,10 @@ linux:
     # WhatsApp worker subprocess (self-contained; Baileys bundled in).
     - from: ../../packages/messaging-whatsapp-worker/dist/worker.cjs
       to: messaging-whatsapp-worker/worker.cjs
-  # Exclude binaries for other platforms
+  # Exclude binaries for other platforms. The first entry repeats a root
+  # pattern on purpose: a platform `files` list made only of exclusions makes
+  # electron-builder add "**/*", which packaged the whole source tree.
   files:
+    - dist/**/*
     - "!**/resources/bin/darwin-*/**"
     - "!**/resources/bin/win32-*/**"
