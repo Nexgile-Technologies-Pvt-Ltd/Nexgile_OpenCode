@@ -266,6 +266,7 @@ const EXPECTED_CHANNELS: string[] = [
   'preferences:read',
   'preferences:write',
   'privacy:getCrashReporting',
+  'privacy:getCredentialStorage',
   'privacy:setCrashReporting',
   'projects:addUrl',
   'projects:changed',

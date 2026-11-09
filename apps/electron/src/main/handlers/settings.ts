@@ -7,6 +7,7 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.SET_NETWORK_PROXY,
   RPC_CHANNELS.privacy.GET_CRASH_REPORTING,
   RPC_CHANNELS.privacy.SET_CRASH_REPORTING,
+  RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE,
   RPC_CHANNELS.tools.GET_ALLOW_REMOTE_EVALUATE,
   RPC_CHANNELS.tools.SET_ALLOW_REMOTE_EVALUATE,
   RPC_CHANNELS.background.GET_SETTINGS,
@@ -41,6 +42,12 @@ export function registerSettingsGuiHandlers(server: RpcServer, _deps: HandlerDep
     const { setConsent, getCrashReportingStatus } = await import('../crash-reporting')
     setConsent(consent)
     return getCrashReportingStatus()
+  })
+
+  // How saved credentials are protected (OS keychain via safeStorage lives in this process)
+  server.handle(RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE, async () => {
+    const { getCredentialManager } = await import('@nexgile/shared/credentials')
+    return getCredentialManager().getProtectionStatus()
   })
 
   // Remote agents running JavaScript in this client's browser (checked in browser-pane-manager/capabilities.ts)

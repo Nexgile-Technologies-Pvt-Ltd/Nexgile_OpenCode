@@ -351,6 +351,7 @@ export const CHANNEL_MAP = {
   // Privacy: crash reporting consent
   getCrashReportingStatus: invoke(RPC_CHANNELS.privacy.GET_CRASH_REPORTING),
   setCrashReportingConsent: invoke(RPC_CHANNELS.privacy.SET_CRASH_REPORTING),
+  getCredentialStorageStatus: invoke(RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE),
   // Background running
   getBackgroundSettings: invoke(RPC_CHANNELS.background.GET_SETTINGS),
   setBackgroundSettings: invoke(RPC_CHANNELS.background.SET_SETTINGS),

@@ -243,6 +243,8 @@ export function createWebApi(options: WebApiOptions): {
     getAllowRemoteEvaluate: () => Promise.resolve(false),
     setAllowRemoteEvaluate: () => Promise.resolve(),
 
+    getCredentialStorageStatus: () => Promise.resolve(null),
+
     // Crash reporting — desktop only
     getCrashReportingStatus: () => Promise.resolve({ consent: 'denied' as const, available: false, privacyPolicyUrl: '' }),
     setCrashReportingConsent: () => Promise.resolve({ consent: 'denied' as const, available: false, privacyPolicyUrl: '' }),

@@ -8,7 +8,7 @@
 import type { CredentialBackend } from './backends/types.ts';
 import type { CredentialId, CredentialType, StoredCredential, CredentialHealthStatus, CredentialHealthIssue } from './types.ts';
 import type { LlmAuthType, LlmProviderType } from '../config/llm-connections.ts';
-import { SecureStorageBackend } from './backends/secure-storage.ts';
+import { SecureStorageBackend, type CredentialProtectionStatus } from './backends/secure-storage.ts';
 import { debug } from '../utils/debug.ts';
 
 export class CredentialManager {
@@ -97,6 +97,13 @@ export class CredentialManager {
     }
 
     this.initialized = true;
+  }
+
+  /** How saved credentials are protected (OS keychain, machine key, or locked). Issue #10. */
+  async getProtectionStatus(): Promise<CredentialProtectionStatus | null> {
+    await this.ensureInitialized();
+    const backend = this.writeBackend;
+    return backend instanceof SecureStorageBackend ? backend.getProtectionStatus() : null;
   }
 
   /** Get the name of the active write backend */

@@ -486,6 +486,17 @@ async function createInitialWindows(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  // Credentials: encrypt with the OS keychain (safeStorage) before anything reads them,
+  // and migrate a machine-key credentials file on first launch (issue #10).
+  try {
+    const { registerOsCredentialProtection } = await import('./credential-keychain')
+    const registration = registerOsCredentialProtection()
+    const status = await getCredentialManager().getProtectionStatus()
+    mainLog.info('[credentials] protection', { ...status, linuxBackend: registration.linuxBackend })
+  } catch (error) {
+    mainLog.error('[credentials] could not set up OS keychain protection', error)
+  }
+
   // Export packaged state as env var so logger.ts (and headless Bun) don't need 'electron'
   process.env.NEXGILE_IS_PACKAGED = app.isPackaged ? 'true' : 'false'
 

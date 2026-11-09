@@ -260,6 +260,13 @@ import type {
 import type { OutputLogChannel, OutputLogEntry } from '@nexgile/shared/output-logs'
 
 /** Native window material the renderer may paint translucently over (see ThemeContext data-vibrancy). */
+/** How saved credentials are protected, shown in Settings > App > Privacy (issue #10). */
+export interface CredentialStorageStatus {
+  mode: 'os-keychain' | 'machine-key' | 'locked'
+  store?: string
+  reason?: 'not-registered' | 'no-secret-store' | 'disabled'
+}
+
 /** Crash reporting consent state shown in the consent prompt and Settings (issue #8). */
 export interface CrashReportingStatus {
   consent: 'granted' | 'denied' | 'unset'
@@ -662,6 +669,8 @@ export interface ElectronAPI {
   // Privacy: crash reporting consent (issue #8)
   getCrashReportingStatus(): Promise<CrashReportingStatus>
   setCrashReportingConsent(consent: 'granted' | 'denied'): Promise<CrashReportingStatus>
+  // How saved credentials are protected (issue #10)
+  getCredentialStorageStatus(): Promise<CredentialStorageStatus | null>
   // Background running (tray / menu bar, launch at login, schedules with the window closed)
   getBackgroundSettings(): Promise<BackgroundSettings>
   /** Applies the given fields and returns the settings as they now stand. */

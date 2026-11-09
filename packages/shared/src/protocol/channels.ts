@@ -356,6 +356,7 @@ export const RPC_CHANNELS = {
   privacy: {
     GET_CRASH_REPORTING: 'privacy:getCrashReporting',
     SET_CRASH_REPORTING: 'privacy:setCrashReporting',
+    GET_CREDENTIAL_STORAGE: 'privacy:getCredentialStorage',
   },
   // Background running: tray / menu bar, launch at login, schedules with the window closed
   background: {

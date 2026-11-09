@@ -7,7 +7,7 @@ This policy explains what data the Nexgile Code desktop app ("the app"), publish
 ## The short version
 
 - Your workspaces, chats, files, sources and settings stay on your computer, in `~/.nexgile/` and the app's data folder.
-- Your API keys and sign-in tokens are stored encrypted on your computer.
+- Your API keys and sign-in tokens are stored encrypted on your computer, with the key kept in your OS keychain (macOS Keychain, Windows DPAPI, or the Linux Secret Service) when one is available.
 - The app talks to the AI provider **you** choose. Your prompts and the files you share with the agent go to that provider, under that provider's terms.
 - Crash reports are **off** until you turn them on. Apart from update checks, they are the only thing the app sends to Nexgile.
 - Nexgile does not sell data, show ads, or run analytics in the app.
@@ -17,7 +17,7 @@ This policy explains what data the Nexgile Code desktop app ("the app"), publish
 | Data | Where | Notes |
 |---|---|---|
 | Workspaces, sessions (chat history), skills, sources, automations | `~/.nexgile/` (or `NEXGILE_CONFIG_DIR`) | Plain files you can read, back up or delete |
-| API keys, OAuth tokens, source credentials | `~/.nexgile/credentials.enc` | Encrypted on disk |
+| API keys, OAuth tokens, source credentials | `~/.nexgile/credentials.enc` | Encrypted on disk. The key is held by the OS keychain when available; otherwise a machine-bound key is used. Settings > App > Privacy shows which. |
 | Built-in browser cookies, window state, logs | The OS app-data folder for `@nexgile/electron` | Logs stay local unless you send them to us yourself |
 
 Deleting these folders removes the data. Uninstalling the app does not delete them automatically.

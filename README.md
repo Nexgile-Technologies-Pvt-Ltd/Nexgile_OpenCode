@@ -211,7 +211,7 @@ Configuration is stored at `~/.nexgile/` (override with `NEXGILE_CONFIG_DIR`).
 ```
 ~/.nexgile/
 ├── config.json              # Main config (workspaces, LLM connections)
-├── credentials.enc          # Encrypted credentials (AES-256-GCM)
+├── credentials.enc          # Encrypted credentials (OS keychain via safeStorage; machine-key AES-256-GCM fallback)
 ├── preferences.json         # User preferences
 ├── theme.json               # App-level theme
 └── workspaces/

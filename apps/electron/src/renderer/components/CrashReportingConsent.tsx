@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useRegisterModal } from '@/context/ModalContext'
 import { SettingsCard, SettingsRow, SettingsSection, SettingsToggle } from '@/components/settings'
-import type { CrashReportingStatus } from '../../shared/types'
+import type { CrashReportingStatus, CredentialStorageStatus } from '../../shared/types'
 
 function hasCrashReportingApi(): boolean {
   return typeof window.electronAPI?.getCrashReportingStatus === 'function'
@@ -82,14 +82,30 @@ export function CrashReportingConsentPrompt() {
   )
 }
 
+function credentialStorageLabel(t: (key: string, options?: Record<string, unknown>) => string, storage: CredentialStorageStatus): string {
+  if (storage.mode === 'os-keychain') {
+    const store = storage.store === 'keychain' ? 'macOS Keychain'
+      : storage.store === 'dpapi' ? 'Windows Credential Protection'
+      : storage.store === 'kwallet' || storage.store?.startsWith('kwallet') ? 'KWallet'
+      : 'Secret Service (GNOME Keyring)'
+    return t('settings.privacy.credentialsKeychain', { store })
+  }
+  if (storage.mode === 'locked') return t('settings.privacy.credentialsLocked')
+  return t('settings.privacy.credentialsFile')
+}
+
 export function PrivacySettingsSection() {
   const { t } = useTranslation()
   const [status, setStatus] = React.useState<CrashReportingStatus | null>(null)
+  const [storage, setStorage] = React.useState<CredentialStorageStatus | null>(null)
 
   React.useEffect(() => {
     if (!hasCrashReportingApi()) return
     window.electronAPI.getCrashReportingStatus().then(setStatus).catch((error) => {
       console.warn('[PrivacySettings] Failed to read consent:', error)
+    })
+    window.electronAPI.getCredentialStorageStatus?.().then(setStorage).catch((error) => {
+      console.warn('[PrivacySettings] Failed to read credential storage:', error)
     })
   }, [])
 
@@ -108,6 +124,13 @@ export function PrivacySettingsSection() {
           checked={status.consent === 'granted'}
           onCheckedChange={(enabled) => { void onChange(enabled) }}
         />
+        {storage && (
+          <SettingsRow label={t('settings.privacy.credentials')} description={credentialStorageLabel(t, storage)}>
+            <span data-testid="credential-storage-mode" className="text-label-sm text-secondary">
+              {storage.mode === 'os-keychain' ? t('settings.privacy.credentialsModeKeychain') : storage.mode === 'locked' ? t('settings.privacy.credentialsModeLocked') : t('settings.privacy.credentialsModeFile')}
+            </span>
+          </SettingsRow>
+        )}
         <SettingsRow label={t('settings.privacy.policy')}>
           <Button variant="secondary" size="md" onClick={() => { void window.electronAPI.openUrl(status.privacyPolicyUrl) }}>
             {t('settings.privacy.openPolicy')}
