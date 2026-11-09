@@ -4,8 +4,9 @@
  * Two ways in:
  * - Pending items: "Add selection to chat" (Cmd/Ctrl+L in the editor) queues an item for a
  *   session; it shows as a chip above the composer and goes out with the next message.
- * - `#provider` tokens typed in the prompt (`#code`, `#current`, later `#terminal`,
- *   `#problems`): each registered provider resolves to an item when the message is sent.
+ * - `#provider` tokens typed in the prompt (`#code`, `#current`, `#git diff`, `#repository`,
+ *   `#folder <path>`, `#url <link>`…): each registered provider resolves to an item when the
+ *   message is sent. A provider can take an argument, the word (or "quoted text") after it.
  *
  * Items are appended to the message as `<context>` blocks, each covered by a collapsed
  * `context` badge so the transcript shows a compact label while the model gets the text.
@@ -26,13 +27,42 @@ export interface ChatContextItem {
   attrs?: Record<string, string>
 }
 
+/** What a provider gets when it resolves one `#token` use. */
+export interface ChatContextRequest {
+  sessionId: string
+  /** The argument typed after the token (`#url https://…` → the URL), if the provider takes one */
+  argument?: string
+}
+
+export interface ChatContextProviderArgument {
+  /** The token is useless without it (`#url`, `#folder`); a bare token is reported as empty. */
+  required: boolean
+  /** Only a following word that matches is taken as the argument (`#git diff`). */
+  pattern?: RegExp
+}
+
 export interface ChatContextProvider {
   /** Token name without `#` */
   id: string
   /** i18n key of the menu description */
   descriptionKey: string
-  /** Resolve to the current context, or null when there is nothing to add (e.g. no selection) */
-  resolve: () => ChatContextItem | null | Promise<ChatContextItem | null>
+  /** Menu label and inserted text when it differs from the id (`git diff` for `#git`) */
+  insertText?: string
+  /** Set when the token takes an argument after it */
+  argument?: ChatContextProviderArgument
+  /** Ask the user for the argument when picked from the menu (e.g. a folder picker); null = cancelled */
+  pickArgument?: () => Promise<string | null>
+  /**
+   * Resolve to the context, or null when there is nothing to add (e.g. no selection).
+   * Throw an Error to report why it failed (shown to the user).
+   */
+  resolve: (request: ChatContextRequest) => ChatContextItem | null | Promise<ChatContextItem | null>
+}
+
+/** One `#token` in a message, with its argument when the provider takes one. */
+export interface ChatContextTokenUse {
+  id: string
+  argument?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -102,17 +132,56 @@ export function listContextProviders(): ChatContextProvider[] {
   return [...providers.values()]
 }
 
+const TOKEN_PATTERN = /(^|[\s(])#([a-z][\w-]*)(?=$|[\s.,;:!?)])/gi
+
 /** `#id` tokens in the message that name a known provider, in order, without duplicates. */
 export function findContextTokens(message: string, knownIds: Iterable<string> = providers.keys()): string[] {
+  return [...new Set(findContextTokenUses(message, knownIds).map(use => use.id))]
+}
+
+/**
+ * Read the argument after a token: a "quoted" or 'quoted' string, or the next run of
+ * non-space characters (trailing sentence punctuation dropped). Spaces only, not newlines.
+ */
+export function readTokenArgument(text: string): string | undefined {
+  const match = /^[ \t]+(?:"([^"\n]+)"|'([^'\n]+)'|(\S+))/.exec(text)
+  if (!match) return undefined
+  const value = match[1] ?? match[2] ?? match[3]!.replace(/[.,;:!?)]+$/, '')
+  return value || undefined
+}
+
+/**
+ * Every use of a known provider's `#token`, in order. Providers that take an argument get
+ * the text after the token; the same token with the same argument is listed once.
+ */
+export function findContextTokenUses(
+  message: string,
+  knownIds: Iterable<string> = providers.keys(),
+  argumentFor: (id: string) => ChatContextProviderArgument | undefined = id => providers.get(id)?.argument,
+): ChatContextTokenUse[] {
   const known = new Set(knownIds)
-  const found: string[] = []
-  const pattern = /(^|[\s(])#([a-z][\w-]*)(?=$|[\s.,;:!?)])/gi
+  const found: ChatContextTokenUse[] = []
+  const pattern = new RegExp(TOKEN_PATTERN.source, TOKEN_PATTERN.flags)
   let match: RegExpExecArray | null
   while ((match = pattern.exec(message)) !== null) {
     const id = match[2]!.toLowerCase()
-    if (known.has(id) && !found.includes(id)) found.push(id)
+    if (!known.has(id)) continue
+    const spec = argumentFor(id)
+    let argument: string | undefined
+    if (spec) {
+      argument = readTokenArgument(message.slice(match.index + match[0].length))
+      if (argument !== undefined && spec.pattern && !spec.pattern.test(argument)) argument = undefined
+    }
+    if (!found.some(use => use.id === id && use.argument === argument)) {
+      found.push(argument === undefined ? { id } : { id, argument })
+    }
   }
   return found
+}
+
+/** How a token use reads in messages to the user: `#url https://…`. */
+export function formatTokenUse(use: ChatContextTokenUse): string {
+  return use.argument ? `#${use.id} ${use.argument}` : `#${use.id}`
 }
 
 // ---------------------------------------------------------------------------
@@ -154,23 +223,36 @@ export function buildMessageWithContext(message: string, items: ChatContextItem[
 /**
  * Everything a session's next message should carry: its pending items plus whatever its
  * `#tokens` resolve to. Tokens whose provider has nothing to give are reported in `empty`
- * so the caller can tell the user (e.g. `#code` with no selection).
+ * (e.g. `#code` with no selection, `#url` with no link) and tokens that failed in `failed`
+ * with the reason, so the caller can tell the user.
  */
-export async function expandChatContext(sessionId: string, message: string): Promise<{ message: string; badges: ContentBadge[]; empty: string[] }> {
+export async function expandChatContext(sessionId: string, message: string): Promise<{
+  message: string
+  badges: ContentBadge[]
+  empty: string[]
+  failed: { token: string; error: string }[]
+}> {
   const items = takePendingContexts(sessionId)
   const empty: string[] = []
-  for (const id of findContextTokens(message)) {
-    const provider = providers.get(id)
-    if (!provider) continue
+  const failed: { token: string; error: string }[] = []
+  const uses = findContextTokenUses(message)
+  // Resolve in parallel (git, network and disk lookups), keep message order.
+  const results = await Promise.all(uses.map(async (use) => {
+    const provider = providers.get(use.id)
+    if (!provider) return { use, item: null }
+    if (provider.argument?.required && !use.argument) return { use, item: null }
     try {
-      const item = await provider.resolve()
-      if (item) items.push(item)
-      else empty.push(id)
-    } catch {
-      empty.push(id)
+      return { use, item: await provider.resolve({ sessionId, argument: use.argument }) }
+    } catch (error) {
+      return { use, item: null, error: error instanceof Error ? error.message : String(error) }
     }
+  }))
+  for (const result of results) {
+    if (result.item) items.push(result.item)
+    else if ('error' in result && result.error) failed.push({ token: formatTokenUse(result.use), error: result.error })
+    else empty.push(result.use.argument ? formatTokenUse(result.use).slice(1) : result.use.id)
   }
-  return { ...buildMessageWithContext(message, items), empty }
+  return { ...buildMessageWithContext(message, items), empty, failed }
 }
 
 let idCounter = 0

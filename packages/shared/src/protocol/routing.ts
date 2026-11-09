@@ -560,6 +560,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.pages.REGENERATE_THUMBNAIL,
   RPC_CHANNELS.pages.CHANGED,
 
+  // chatContext — `#folder`, `#git diff`, `#url`, `#repository` read from the session's working directory
+  RPC_CHANNELS.chatContext.RESOLVE,
+
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live
   RPC_CHANNELS.workbench.READ_TEXT_FILE,

@@ -415,6 +415,7 @@ export const CHANNEL_MAP = {
   getGitBranch: invoke(RPC_CHANNELS.git.GET_BRANCH),
 
   // Workbench (code editor beside the chat)
+  resolveChatContext: invoke(RPC_CHANNELS.chatContext.RESOLVE),
   workbenchReadTextFile: invoke(RPC_CHANNELS.workbench.READ_TEXT_FILE),
   workbenchWriteTextFile: invoke(RPC_CHANNELS.workbench.WRITE_TEXT_FILE),
   workbenchWatchFiles: invoke(RPC_CHANNELS.workbench.WATCH_FILES),

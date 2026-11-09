@@ -311,6 +311,7 @@
         "@nexgile/shared": "workspace:*",
         "heic-convert": "^2.1.0",
         "jose": "^6.0.0",
+        "node-html-parser": "^6.1.0",
         "sharp": "0.34.5",
         "ws": "^8.19.0",
       },

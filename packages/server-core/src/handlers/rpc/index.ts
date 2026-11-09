@@ -33,6 +33,7 @@ import { registerMessagingHandlers } from './messaging'
 import { registerTelemetryHandlers } from './telemetry'
 import { registerAccountHandlers } from './account'
 import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './workbench'
+import { registerChatContextHandlers } from './chat-context'
 
 export function registerCoreRpcHandlers(
   server: RpcServer,
@@ -67,6 +68,7 @@ export function registerCoreRpcHandlers(
   registerTelemetryHandlers(server, deps)
   registerAccountHandlers(server, deps)
   registerWorkbenchHandlers(server, deps)
+  registerChatContextHandlers(server, deps)
 }
 
 /** Per-client server state to drop when a client disconnects (session file watches, PR watches). */

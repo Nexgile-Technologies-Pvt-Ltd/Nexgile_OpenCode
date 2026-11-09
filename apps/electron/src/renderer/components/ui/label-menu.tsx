@@ -48,6 +48,8 @@ export interface InlineLabelMenuProps {
 /** A `#token` context provider offered in the # menu (see lib/chat-context.ts). */
 export interface InlineContextProviderItem {
   id: string
+  /** Shown after `#` when it differs from the id (`git diff`) */
+  label?: string
   description: string
 }
 
@@ -119,7 +121,7 @@ export function InlineLabelMenu({
   const [selectedIndex, setSelectedIndex] = React.useState(0)
   const filteredItems = filterItems(items, filter)
   const filteredStates_ = filterSessionStatuses(states, filter)
-  const filteredContexts = contextProviders.filter(p => p.id.startsWith(filter.toLowerCase()))
+  const filteredContexts = contextProviders.filter(p => p.id.startsWith(filter.toLowerCase()) || (p.label ?? '').startsWith(filter.toLowerCase()))
   const contextCount = filteredContexts.length
 
   // Build a unified flat index for keyboard navigation:
@@ -272,7 +274,7 @@ export function InlineLabelMenu({
                     >
                       <span className="shrink-0 font-mono text-secondary">#</span>
                       <div className="flex-1 min-w-0 truncate">
-                        <span>{provider.id}</span>
+                        <span>{provider.label ?? provider.id}</span>
                         <span className="text-tertiary"> · {provider.description}</span>
                       </div>
                     </div>

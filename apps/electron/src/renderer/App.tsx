@@ -88,6 +88,7 @@ import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
 import { toast } from 'sonner'
 import { expandChatContext } from '@/lib/chat-context'
+import '@/lib/context-providers'
 import '@/lib/workbench-bridge'
 
 type AppState = 'loading' | 'onboarding' | 'reauth' | 'workspace-picker' | 'ready'
@@ -1331,6 +1332,9 @@ export default function App() {
       const context = await expandChatContext(sessionId, rawMessage)
       if (context.empty.length > 0) {
         toast.info(t('workbench.contextEmpty', { providers: context.empty.map(id => `#${id}`).join(', ') }))
+      }
+      for (const failure of context.failed) {
+        toast.error(t('chatContext.failed', { token: failure.token, error: failure.error }))
       }
       const message = context.message
       const externalBadges = context.badges.length > 0 ? [...(rawExternalBadges ?? []), ...context.badges] : rawExternalBadges

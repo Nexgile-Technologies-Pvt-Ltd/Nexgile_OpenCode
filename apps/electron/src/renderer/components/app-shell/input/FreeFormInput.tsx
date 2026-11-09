@@ -1538,11 +1538,27 @@ export function FreeFormInput({
 
   // `#code`, `#current`… context providers offered at the top of the # menu
   const contextProviderItems = React.useMemo(
-    () => listContextProviders().map(provider => ({ id: provider.id, description: t(provider.descriptionKey) })),
+    () => listContextProviders().map(provider => ({
+      id: provider.id,
+      ...(provider.insertText ? { label: provider.insertText } : {}),
+      description: t(provider.descriptionKey),
+    })),
     [t],
   )
-  const handleInlineContextSelect = React.useCallback((providerId: string) => {
-    const { value, cursorPosition } = inlineLabel.replaceTrigger(`#${providerId} `)
+  const handleInlineContextSelect = React.useCallback(async (providerId: string) => {
+    const provider = listContextProviders().find(p => p.id === providerId)
+    // A provider with a picker (#folder) asks for its argument first; cancelling inserts the bare token.
+    let argument: string | null = null
+    if (provider?.pickArgument) {
+      try {
+        argument = await provider.pickArgument()
+      } catch {
+        argument = null
+      }
+    }
+    const token = `#${provider?.insertText ?? providerId}`
+    const quoted = argument ? (/\s/.test(argument) ? ` "${argument}"` : ` ${argument}`) : ''
+    const { value, cursorPosition } = inlineLabel.replaceTrigger(`${token}${quoted} `)
     setInput(value)
     syncToParent(value)
     setTimeout(() => {
