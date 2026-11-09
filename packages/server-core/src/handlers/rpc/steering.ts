@@ -1,0 +1,92 @@
+import { existsSync } from 'fs'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import type { SteeringFile, SteeringFileInput, SteeringListResult, SteeringScope } from '@nexgile/shared/steering'
+import type { HandlerDeps } from '../handler-deps'
+
+export const HANDLED_CHANNELS = [
+  RPC_CHANNELS.steering.LIST,
+  RPC_CHANNELS.steering.GET,
+  RPC_CHANNELS.steering.CREATE,
+  RPC_CHANNELS.steering.SAVE,
+  RPC_CHANNELS.steering.DELETE,
+] as const
+
+function assertScope(scope: unknown): asserts scope is SteeringScope {
+  if (scope !== 'workspace' && scope !== 'global') throw new Error(`Invalid steering scope: ${String(scope)}`)
+}
+
+/**
+ * Steering files (E6-1). Every call names the workspace and the caller's
+ * working directory (the active session's, when there is one): the project
+ * root `.nexgile/steering/` belongs to is resolved from them like a session
+ * does (working directory → workspace default → workspace folder). Global
+ * files live in the config folder's `steering/`.
+ */
+export function registerSteeringHandlers(server: RpcServer, deps: HandlerDeps): void {
+  const log = deps.platform.logger
+
+  async function resolveDirs(workspaceId: string, workingDirectory?: string | null) {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error('Workspace not found')
+    const { resolveNexgileProjectRoot } = await import('@nexgile/shared/nexgile-project')
+    // A thin client may pass a local path that does not exist on this server
+    const effectiveWorkingDir = workingDirectory && existsSync(workingDirectory) ? workingDirectory : undefined
+    const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath: workspace.rootPath, workingDirectory: effectiveWorkingDir })
+    return { workspace, dirs: { projectRoot } }
+  }
+
+  function broadcastChanged(workspaceId: string): void {
+    pushTyped(server, RPC_CHANNELS.steering.CHANGED, { to: 'workspace', workspaceId }, workspaceId)
+  }
+
+  server.handle(RPC_CHANNELS.steering.LIST, async (_ctx, workspaceId: string, workingDirectory?: string | null): Promise<SteeringListResult> => {
+    const { dirs } = await resolveDirs(workspaceId, workingDirectory)
+    const { listSteeringFiles } = await import('@nexgile/shared/steering')
+    return listSteeringFiles(dirs)
+  })
+
+  server.handle(RPC_CHANNELS.steering.GET, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string): Promise<SteeringFile | null> => {
+    assertScope(scope)
+    const { dirs } = await resolveDirs(workspaceId, workingDirectory)
+    const { findSteeringFile } = await import('@nexgile/shared/steering')
+    return findSteeringFile(dirs, scope, name)
+  })
+
+  server.handle(RPC_CHANNELS.steering.CREATE, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, input: SteeringFileInput): Promise<SteeringFile> => {
+    assertScope(scope)
+    const { workspace, dirs } = await resolveDirs(workspaceId, workingDirectory)
+    const { createSteeringFile } = await import('@nexgile/shared/steering')
+    const created = createSteeringFile(dirs, scope, input)
+    log?.info(`STEERING_CREATE: ${scope} ${created.name} → ${created.path}`)
+    broadcastChanged(workspace.id)
+    return created
+  })
+
+  server.handle(RPC_CHANNELS.steering.SAVE, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string, input: SteeringFileInput): Promise<SteeringFile> => {
+    assertScope(scope)
+    const { workspace, dirs } = await resolveDirs(workspaceId, workingDirectory)
+    const { findSteeringFile, saveSteeringFile } = await import('@nexgile/shared/steering')
+    const existing = findSteeringFile(dirs, scope, name)
+    if (!existing) throw new Error(`Steering file not found: ${name}`)
+    if (input.name.toLowerCase() !== existing.name.toLowerCase() && findSteeringFile(dirs, scope, input.name)) {
+      throw new Error(`A ${scope} steering file named "${input.name}" already exists.`)
+    }
+    const saved = saveSteeringFile(existing, input)
+    log?.info(`STEERING_SAVE: ${scope} ${saved.name}`)
+    broadcastChanged(workspace.id)
+    return saved
+  })
+
+  server.handle(RPC_CHANNELS.steering.DELETE, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string): Promise<void> => {
+    assertScope(scope)
+    const { workspace, dirs } = await resolveDirs(workspaceId, workingDirectory)
+    const { findSteeringFile, deleteSteeringFile } = await import('@nexgile/shared/steering')
+    const existing = findSteeringFile(dirs, scope, name)
+    if (!existing) return
+    deleteSteeringFile(dirs, existing)
+    log?.info(`STEERING_DELETE: ${scope} ${existing.name}`)
+    broadcastChanged(workspace.id)
+  })
+}

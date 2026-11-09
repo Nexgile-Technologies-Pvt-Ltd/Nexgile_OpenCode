@@ -7,6 +7,7 @@ import {
   Paperclip,
   ChevronUp,
   ClipboardList,
+  Compass,
   Plus,
 } from 'lucide-react'
 import { Icon_Home, consoleSnippetCommand } from '@nexgile/ui'
@@ -36,6 +37,7 @@ import {
 } from '@/components/ui/context-provider-menu'
 import { useAtomValue } from 'jotai'
 import { specsAtom } from '@/atoms/specs'
+import { useSteeringList } from '@/components/app-shell/SteeringListPanel'
 import type { LabelConfig } from '@nexgile/shared/labels'
 import { parseMentions } from '@/lib/mentions'
 import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-text-input'
@@ -1012,16 +1014,39 @@ export function FreeFormInput({
     onLabelAdd?.(labelId)
   }, [onLabelAdd])
 
-  // `#` context providers: the active project's specs (KR-63) → [spec:<name>] mentions
+  // `#` context providers: the active project's specs (KR-63) → [spec:<name>] mentions,
+  // then its steering files (KR-61) → [steering:<name>], plus [steering:*] for the list of all
   const { specs } = useAtomValue(specsAtom)
-  const contextItems = React.useMemo((): InlineContextItem[] => specs.map(spec => ({
-    type: 'spec' as const,
-    id: spec.name,
-    label: spec.name,
-    description: spec.description,
-    icon: <ClipboardList className="size-4" />,
-    kindLabel: t('chat.contextMenu.spec'),
-  })), [specs, t])
+  const { result: steeringList, reload: reloadSteeringList } = useSteeringList(workspaceId, workingDirectory)
+  const contextItems = React.useMemo((): InlineContextItem[] => {
+    const specItems: InlineContextItem[] = specs.map(spec => ({
+      type: 'spec' as const,
+      id: spec.name,
+      label: spec.name,
+      description: spec.description,
+      icon: <ClipboardList className="size-4" />,
+      kindLabel: t('chat.contextMenu.spec'),
+    }))
+    const steeringFiles = (steeringList?.files ?? []).filter(f => !f.overridden)
+    const steeringItems: InlineContextItem[] = steeringFiles.map(file => ({
+      type: 'steering' as const,
+      id: file.name,
+      label: file.name,
+      description: file.description,
+      icon: <Compass className="size-4" />,
+      kindLabel: t('chat.contextMenu.steering'),
+    }))
+    if (steeringItems.length > 0) {
+      steeringItems.push({
+        type: 'steering' as const,
+        id: '*',
+        label: t('chat.contextMenu.allSteering'),
+        icon: <Compass className="size-4" />,
+        kindLabel: t('chat.contextMenu.steering'),
+      })
+    }
+    return [...specItems, ...steeringItems]
+  }, [specs, steeringList, t])
 
   const inlineLabel = useInlineLabelMenu({
     inputRef: richInputRef,
@@ -1040,6 +1065,12 @@ export function FreeFormInput({
   )
   const contextProviderStatuses = useContextProviderStatuses(contextComposerState, inlineLabel.isOpen)
   const contextArgument = useContextArgumentMenu({ inputRef: richInputRef, ...contextComposerState })
+
+  // Steering files can change on disk without a broadcast (e.g. edited in another tool):
+  // refresh the list each time the `#` menu opens so it offers the current files
+  React.useEffect(() => {
+    if (inlineLabel.isOpen) void reloadSteeringList()
+  }, [inlineLabel.isOpen, reloadSteeringList])
 
   // "Add New Label" handler: cleans up the #trigger text and opens a controlled
   // EditPopover so the user can describe the label before the agent creates it.

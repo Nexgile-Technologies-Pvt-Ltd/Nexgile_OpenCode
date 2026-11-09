@@ -10,7 +10,7 @@
 
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { Archive, Cake, CheckCircle2, ClipboardList, DatabaseZap, Flag, Keyboard, LayoutGrid, ListTodo, MessageSquareHeart, ScrollText, Tag, Workflow, Zap } from "lucide-react"
+import { Archive, Cake, CheckCircle2, ClipboardList, Compass, DatabaseZap, Flag, Keyboard, LayoutGrid, ListTodo, MessageSquareHeart, ScrollText, Tag, Workflow, Zap } from "lucide-react"
 import {
   StyledDropdownMenuItem,
   StyledDropdownMenuSeparator,
@@ -28,12 +28,15 @@ export function SidebarCustomizeMenu({
   onSpecs,
   onAutomations,
   onHooks,
+  onSteering,
 }: {
   onSources: () => void
   onSkills: () => void
   onSpecs: () => void
   onAutomations: () => void
   onHooks: () => void
+  /** Steering files (E6-1) */
+  onSteering?: () => void
 }) {
   const { t } = useTranslation()
   return (
@@ -58,6 +61,12 @@ export function SidebarCustomizeMenu({
         <Workflow />
         <span className="flex-1">{t("sidebar.hooks")}</span>
       </StyledDropdownMenuItem>
+      {onSteering && (
+        <StyledDropdownMenuItem onClick={onSteering}>
+          <Compass />
+          <span className="flex-1">{t("sidebar.steering")}</span>
+        </StyledDropdownMenuItem>
+      )}
     </>
   )
 }

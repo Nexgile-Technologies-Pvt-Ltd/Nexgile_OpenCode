@@ -32,6 +32,7 @@ import {
   isSettingsNavigation,
   isSkillsNavigation,
   isSpecsNavigation,
+  isSteeringNavigation,
   isAutomationsNavigation,
   isProjectsNavigation,
   isPagesNavigation,
@@ -46,6 +47,7 @@ import { SourceInfoPage, ChatPage } from '@/pages'
 import SkillInfoPage from '@/pages/SkillInfoPage'
 import HookInfoPage from '@/pages/HookInfoPage'
 import SpecInfoPage from '@/pages/SpecInfoPage'
+import SteeringInfoPage from '@/pages/SteeringInfoPage'
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
 import { AutomationInfoPage } from '../automations/AutomationInfoPage'
 import ProjectInfoPage from '@/pages/ProjectInfoPage'
@@ -340,6 +342,28 @@ export function MainContentPanel({
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
         <DetailEmptyState message={t("skillsList.noSkillsConfigured")} />
+      </Panel>
+    )
+  }
+
+  // Steering navigator - one steering file, or a hint to pick one
+  if (isSteeringNavigation(navState)) {
+    if (navState.details) {
+      return wrapWithStoplight(
+        <Panel variant="grow" className={className}>
+          <SteeringInfoPage
+            key={`${navState.details.scope}/${navState.details.name}`}
+            scope={navState.details.scope}
+            name={navState.details.name}
+            workspaceId={activeWorkspaceId || ''}
+            workingDirectory={activeSessionWorkingDirectory}
+          />
+        </Panel>
+      )
+    }
+    return wrapWithStoplight(
+      <Panel variant="grow" className={className}>
+        <DetailEmptyState message={t("steering.selectFile")} />
       </Panel>
     )
   }

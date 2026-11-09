@@ -32,6 +32,7 @@ export function isDetailNavState(navState: NavigationState | null): boolean {
     case 'sources':
     case 'skills':
     case 'specs':
+    case 'steering':
     case 'automations':
     case 'hooks':
     case 'projects':

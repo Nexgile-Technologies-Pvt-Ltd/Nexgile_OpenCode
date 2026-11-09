@@ -103,6 +103,8 @@ import type {
   CatalogSettingsView,
 } from '@nexgile/shared/catalog/types';
 export type { CatalogEntry, CatalogInstallResult, CatalogListing, CatalogListingEntry, CatalogRegistryStatus, CatalogSettingsView };
+import type { SteeringFile, SteeringFileInput, SteeringInclusion, SteeringListResult, SteeringScope } from '@nexgile/shared/steering/types';
+export type { SteeringFile, SteeringFileInput, SteeringInclusion, SteeringListResult, SteeringScope };
 
 // Agent ignore settings (E6-4)
 import type { AgentIgnoreSettingsView } from '@nexgile/shared/ignore';
@@ -707,6 +709,13 @@ export interface ElectronAPI {
   openSpecInFinder(workspaceId: string, name: string, workingDirectory?: string): Promise<void>
   /** Live updates when files under a project's .nexgile/specs change */
   onSpecsChanged(callback: (workspaceId: string, projectRoot: string) => void): () => void
+  // Steering files (E6-1). workingDirectory: the active session's, so the project root matches the session's
+  listSteering(workspaceId: string, workingDirectory?: string | null): Promise<SteeringListResult>
+  getSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string): Promise<SteeringFile | null>
+  createSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, input: SteeringFileInput): Promise<SteeringFile>
+  saveSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string, input: SteeringFileInput): Promise<SteeringFile>
+  deleteSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string): Promise<void>
+  onSteeringChanged(callback: (workspaceId: string) => void): () => void
 
   // Statuses (workspace-scoped)
   listStatuses(workspaceId: string): Promise<import('@nexgile/shared/statuses').StatusConfig[]>
@@ -1334,6 +1343,15 @@ export interface SpecsNavigationState {
 }
 
 /**
+ * Steering navigation state (E6-1): the Steering list, or one steering file
+ */
+export interface SteeringNavigationState {
+  navigator: 'steering'
+  details: { type: 'steering'; scope: 'workspace' | 'global'; name: string } | null
+  rightSidebar?: RightSidebarPanel
+}
+
+/**
  * Automations navigation state
  */
 export interface AutomationsNavigationState {
@@ -1399,6 +1417,7 @@ export type NavigationState =
   | SettingsNavigationState
   | SkillsNavigationState
   | SpecsNavigationState
+  | SteeringNavigationState
   | AutomationsNavigationState
   | HooksNavigationState
   | ProjectsNavigationState
@@ -1423,6 +1442,9 @@ export const isSkillsNavigation = (
 export const isSpecsNavigation = (
   state: NavigationState
 ): state is SpecsNavigationState => state.navigator === 'specs'
+export const isSteeringNavigation = (
+  state: NavigationState
+): state is SteeringNavigationState => state.navigator === 'steering'
 
 export const isAutomationsNavigation = (
   state: NavigationState
@@ -1468,6 +1490,12 @@ export const getNavigationStateKey = (state: NavigationState): string => {
       return `specs/spec/${state.details.specName}`
     }
     return 'specs'
+  }
+  if (state.navigator === 'steering') {
+    if (state.details?.type === 'steering') {
+      return `steering/file/${state.details.scope}/${state.details.name}`
+    }
+    return 'steering'
   }
   if (state.navigator === 'automations') {
     if (state.details?.type === 'automation') {
@@ -1545,6 +1573,16 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
       return { navigator: 'specs', details: { type: 'spec', specName } }
     }
     return { navigator: 'specs', details: null }
+  }
+  // Handle steering
+  if (key === 'steering') return { navigator: 'steering', details: null }
+  if (key.startsWith('steering/file/')) {
+    const [scope, ...rest] = key.slice(14).split('/')
+    const name = rest.join('/')
+    if ((scope === 'workspace' || scope === 'global') && name) {
+      return { navigator: 'steering', details: { type: 'steering', scope, name } }
+    }
+    return { navigator: 'steering', details: null }
   }
 
   // Handle automations

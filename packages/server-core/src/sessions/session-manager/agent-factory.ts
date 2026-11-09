@@ -1222,6 +1222,20 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           }),
         }
       },
+      // update_folder_instructions — the folder instructions steering file in the
+      // session's project root (working directory → workspace default → workspace
+      // folder), resolved at call time so a working-directory change applies.
+      updateFolderInstructionsFn: async (input) => {
+        const { resolveNexgileProjectRoot } = await import('@nexgile/shared/nexgile-project')
+        const { updateFolderInstructions } = await import('@nexgile/shared/steering')
+        const projectRoot = resolveNexgileProjectRoot({
+          workspaceRootPath: managed.workspace.rootPath,
+          workingDirectory: managed.workingDirectory,
+        })
+        const result = updateFolderInstructions(projectRoot, input)
+        this.broadcastSteeringChanged(managed.workspace.id)
+        return result
+      },
       // Pages tools (list_pages/get_page/create_page/update_page/
       // write_page_data/delete_page) — grouped callbacks bound to the
       // invoking session's workspace. Storage flows are shared with the

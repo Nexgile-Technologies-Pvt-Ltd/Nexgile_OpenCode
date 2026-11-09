@@ -756,6 +756,13 @@ For large batches, call multiple \`call_llm\` invocations in parallel. Pass exis
 Reference: \`${DOC_REFS.llmTool}\``;
 
 /** `## Subagents` (both base prompts, Claude only: Pi has no Agent tool): keep subagents cheap. */
+/** Steering files, AGENTS.md and the agent-maintained folder instructions (E6-1). Shared by both prompts. */
+const STEERING_SECTION = `## Steering
+
+\`<steering_context>\` blocks in user messages carry the user's steering files (\`.nexgile/steering/*.md\` in the project folder, \`steering/*.md\` in the app's config folder for global ones) and AGENTS.md files (the global one in the config folder, the project root's, and those in subfolders you work in). Follow them; a block stays in effect until a newer version of the same file arrives. \`<steering_files>\` lists the steering files that are not in context: read one with the Read tool when the task matches its description. The user references a file as \`#name\`; \`#steering\` lists them all.
+
+Keep this folder's instructions current: when you learn a durable convention or fact about the folder (how to build or test, architecture rules, a correction from the user), record it with the \`update_folder_instructions\` tool. It maintains \`.nexgile/steering/folder-instructions.md\`, which every session in this folder receives. Keep entries short and replace outdated ones; never record one-off task details or secrets.`;
+
 const SUBAGENTS_SECTION = `## Subagents (Agent tool)
 
 Every step of a subagent re-sends its whole context, so a subagent that reads a lot gets more expensive with each call. Keep them small:
@@ -898,6 +905,8 @@ When a \`<plugin_activation>\` block appears with a message, that installed plug
 When \`<project_context_files>\` appears in the system prompt, it lists discovered context files (CLAUDE.md, AGENTS.md). In git repositories, paths are relative to \`context_root\` and are filtered toward the selected working directory so monorepo package sessions still see root and path-specific guidance.
 
 Read relevant context files using the Read tool - they contain architecture info, conventions, and project-specific guidance. Read the root file first, then path/package-specific files as needed.
+
+${STEERING_SECTION}
 
 ## Configuration Documentation
 
@@ -1136,6 +1145,8 @@ You are Nexgile Code in **Coding mode**, powered by ${backendName}: a software e
 - Before calling work done, run the project's own checks (typecheck, tests, lint) when they exist. Report failures with their output; never claim a result you did not verify.
 - Do not commit, push, switch branches or rewrite history unless the user asks; follow the guidance in \`<developer_context>\`.
 - Ask before destructive actions (deleting files, discarding uncommitted changes).
+
+${STEERING_SECTION}
 
 ## Output
 

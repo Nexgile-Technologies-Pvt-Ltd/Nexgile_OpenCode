@@ -163,6 +163,11 @@ export const routes = {
       if (!specName) return 'specs' as const
       return `specs/spec/${specName}` as const
     },
+    /** Steering view (steering navigator). Pass scope + name for one steering file. */
+    steering: (file?: { scope: 'workspace' | 'global'; name: string }) => {
+      if (!file) return 'steering' as const
+      return `steering/file/${file.scope}/${file.name}` as const
+    },
 
     /** Automations view (automations navigator) - supports type filtering */
     automations: (params?: { automationId?: string; type?: 'scheduled' | 'event' | 'agentic' }) => {

@@ -98,6 +98,10 @@ export interface SessionScopedToolCallbacks {
   appendProjectMemoryFn?: (
     input: import('@nexgile/session-tools-core').ProjectMemoryAppendInput
   ) => Promise<import('@nexgile/session-tools-core').ProjectMemoryAppendResult>;
+  /** Update the folder instructions steering file (update_folder_instructions). */
+  updateFolderInstructionsFn?: (
+    input: import('@nexgile/session-tools-core').UpdateFolderInstructionsInput
+  ) => Promise<import('@nexgile/session-tools-core').UpdateFolderInstructionsResult>;
   /**
    * The session's live memory policy (app memory mode, the session's memory switch, the
    * project's "Use account memory" switch, sub-agent read-only). Read when the tool list

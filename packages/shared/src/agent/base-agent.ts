@@ -15,6 +15,7 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { homedir } from 'node:os';
 
 import type { AgentEvent } from '@nexgile/core/types';
 import type { FileAttachment } from '../utils/files.ts';
@@ -76,6 +77,14 @@ import type { AgentIgnoreChecker } from '../ignore/checker.ts';
 import { resolveSpecMentions } from '../specs/mentions.ts';
 import { resolveNexgileProjectRoot } from '../nexgile-project/paths.ts';
 import { normalizeAgentId } from '../agents/builtin.ts';
+
+// Steering files (E6-1): per-turn context shared by every backend
+import {
+  buildSteeringContext,
+  extractMentionedFilePaths,
+  extractToolInputFilePaths,
+  resolveSteeringMentions,
+} from '../steering/inclusion.ts';
 
 // ============================================================
 // Mini Agent Configuration
@@ -190,6 +199,14 @@ export abstract class BaseAgent implements AgentBackend {
   protected config: BackendConfig;
   protected workingDirectory: string;
   protected _sessionId: string;
+
+  // ============================================================
+  // Steering (per-turn context, see buildSteeringTurnContext)
+  // ============================================================
+  /** Steering blocks already in the conversation (path → content hash); cleared on compaction. */
+  private steeringShown = new Map<string, string>();
+  /** Files the agent read or edited in this session (absolute paths), most recent last. */
+  private steeringTouchedFiles = new Set<string>();
 
   // ============================================================
   // Model Configuration (protected for subclass access)
@@ -835,6 +852,8 @@ ${formattedMessages}
    */
   protected clearSessionForRecovery(): void {
     this.config.onSdkSessionIdCleared?.();
+    // The fresh conversation has none of the steering sent so far
+    this.steeringShown.clear();
     this.debug('Session cleared for recovery');
   }
 
@@ -964,7 +983,7 @@ ${formattedMessages}
     const workDir = this.config.session?.workingDirectory ?? this.workingDirectory;
     // Mentions of files excluded by the agent ignore files are marked, without their path.
     const ignoreChecker = this.getAgentIgnoreChecker();
-    const resolved = resolveFileMentions(withSources, workDir, {
+    const resolved = resolveFileMentions(resolveSteeringMentions(withSources), workDir, {
       excludedBy: (path, isFolder) => ignoreChecker?.check(path, { cwd: expandPath(workDir), isDir: isFolder })?.source ?? null,
     }).trim();
 
@@ -1076,13 +1095,15 @@ ${formattedMessages}
     // around it after mention parsing (session context before, this turn's guidance last), so it
     // can never register a skill or source.
     const directive = this.formatSkillDirective(skillPaths);
+    // Steering files and AGENTS.md that apply to this message (after session context, before the message)
+    const steeringContext = this.buildSteeringTurnContext(message, attachments);
     // Agent ignore files (E6-4): remind the model of the excluded patterns each turn (the
     // tools block them too; the reminder keeps the model from trying).
     // /compact takes no extra text (it would become compaction instructions).
     const isCompactCommand = /^\/compact(\s|$)/i.test(cleanMessage.trim());
     const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
     const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
-    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, directive, specContext, cleanMessage, options?.turnContext, ignoreReminder].filter(Boolean);
+    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, steeringContext, directive, specContext, cleanMessage, options?.turnContext, ignoreReminder].filter(Boolean);
     const effectiveMessage = messageParts.join('\n\n');
 
     // Capture the raw user message for source-activation auto-retry. `cleanMessage`
@@ -1090,9 +1111,71 @@ ${formattedMessages}
     // what we want to resend when an activation forces a turn restart.
     this.setCurrentTurnUserMessage(cleanMessage);
     try {
-      yield* this.chatImpl(effectiveMessage, attachments, options);
+      for await (const event of this.chatImpl(effectiveMessage, attachments, options)) {
+        this.observeEventForSteering(event);
+        yield event;
+      }
     } finally {
       this.setCurrentTurnUserMessage(null);
+    }
+  }
+
+  // ============================================================
+  // Steering (shared across backends)
+  // ============================================================
+
+  /** Most files remembered for fileMatch steering. */
+  private static readonly STEERING_TOUCHED_FILES_MAX = 200;
+
+  /**
+   * Steering context for one user message: always files, fileMatch files for the
+   * files involved (mentioned with [file:…], attached, or read/edited earlier in
+   * the session), manual files referenced as #name / [steering:name], auto files
+   * whose description matches, the AGENTS.md files, and the steering listing.
+   * Blocks already sent in this conversation are not repeated. Never throws.
+   */
+  protected buildSteeringTurnContext(message: string, attachments?: FileAttachment[]): string | null {
+    if (this.isMiniAgent()) return null;
+    // A /compact turn takes no context (text around it would become compaction instructions)
+    if (/^\/compact(\s|$)/i.test(message.trim())) return null;
+    try {
+      const workspaceRootPath = this.config.workspace?.rootPath;
+      if (!workspaceRootPath) return null;
+      const workingDirectory = this.config.session?.workingDirectory;
+      const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath, workingDirectory });
+      const mentionBase = workingDirectory ?? this.workingDirectory;
+      const involvedFiles = [
+        ...extractMentionedFilePaths(message, mentionBase, homedir()),
+        ...(attachments ?? []).map(a => a.path).filter((p): p is string => typeof p === 'string' && p.length > 0),
+        ...this.steeringTouchedFiles,
+      ];
+      const result = buildSteeringContext({ projectRoot, message, involvedFiles, shown: this.steeringShown });
+      if (result.included.length > 0) {
+        this.debug(`[steering] ${result.included.map(i => `${i.name}(${i.reason.kind}${i.sent ? '' : ', unchanged'})`).join(', ')}`);
+      }
+      return result.text;
+    } catch (error) {
+      this.debug(`[steering] Failed to build steering context: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }
+
+  /** Track files the agent touches (fileMatch steering) and forget sent steering after a compaction. */
+  protected observeEventForSteering(event: AgentEvent): void {
+    if (event.type === 'tool_start') {
+      const base = this.config.session?.workingDirectory ?? this.workingDirectory;
+      for (const path of extractToolInputFilePaths(event.input, base)) {
+        this.steeringTouchedFiles.delete(path);
+        this.steeringTouchedFiles.add(path);
+      }
+      while (this.steeringTouchedFiles.size > BaseAgent.STEERING_TOUCHED_FILES_MAX) {
+        const oldest = this.steeringTouchedFiles.values().next().value;
+        if (oldest === undefined) break;
+        this.steeringTouchedFiles.delete(oldest);
+      }
+    } else if (event.type === 'info' && event.compactionTrigger) {
+      // The summary may have dropped steering sent earlier: send it again on the next message
+      this.steeringShown.clear();
     }
   }
 

@@ -10,6 +10,7 @@
  * - Files:   [file:path]
  * - Folders: [folder:path]
  * - Specs:   [spec:name]   (`#spec` context provider; resolved by specs/mentions.ts)
+ * - Steering: [steering:name], [steering:*] (`#steering` context provider; steering/inclusion.ts)
  */
 
 // Simple path join that works in both Node and browser contexts.
@@ -33,6 +34,12 @@ export const WS_ID_CHARS = '[\\w .-]'
  */
 export const SPEC_MENTION_PATTERN = /\[spec:([\w.-]+)\]/
 
+/**
+ * Steering mention: `[steering:<name>]` (a steering file, see steering/inclusion.ts),
+ * or `[steering:*]` for the list of all steering files. Group 1 is the name.
+ */
+export const STEERING_MENTION_PATTERN = /\[steering:([\w.-]+|\*)\]/
+
 // ============================================================================
 // Types
 // ============================================================================
@@ -50,6 +57,8 @@ export interface ParsedMentions {
   folders: string[]
   /** Spec names mentioned via [spec:name] */
   specs: string[]
+  /** Steering names mentioned via [steering:name] (`*` = all steering files) */
+  steering: string[]
 }
 
 // ============================================================================
@@ -80,6 +89,7 @@ export function parseMentions(
     files: [],
     folders: [],
     specs: [],
+    steering: [],
   }
 
   // Match source mentions: [source:slug]
@@ -133,6 +143,15 @@ export function parseMentions(
     const name = match[1]!
     if (!result.specs.includes(name)) {
       result.specs.push(name)
+    }
+  }
+
+  // Match steering mentions: [steering:name] / [steering:*]
+  const steeringPattern = new RegExp(STEERING_MENTION_PATTERN.source, 'g')
+  while ((match = steeringPattern.exec(text)) !== null) {
+    const name = match[1]!
+    if (!result.steering.includes(name)) {
+      result.steering.push(name)
     }
   }
 

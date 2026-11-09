@@ -23,7 +23,7 @@ import {
  * Mention kinds. `@` lists skills, sources, files and folders; the `#` context menu
  * (label-menu.tsx, InlineContextItem) lists context providers such as specs.
  */
-export type MentionItemType = 'skill' | 'source' | 'file' | 'folder' | 'spec'
+export type MentionItemType = 'skill' | 'source' | 'file' | 'folder' | 'spec' | 'steering'
 
 /**
  * Bracket mention text for an item (with a trailing space), e.g. `[spec:dark-mode] `.

@@ -342,6 +342,13 @@ export const CHANNEL_MAP = {
   openSpecInEditor: invoke(RPC_CHANNELS.specs.OPEN_EDITOR),
   openSpecInFinder: invoke(RPC_CHANNELS.specs.OPEN_FINDER),
   onSpecsChanged: listener(RPC_CHANNELS.specs.CHANGED),
+  // Steering
+  listSteering: invoke(RPC_CHANNELS.steering.LIST),
+  getSteering: invoke(RPC_CHANNELS.steering.GET),
+  createSteering: invoke(RPC_CHANNELS.steering.CREATE),
+  saveSteering: invoke(RPC_CHANNELS.steering.SAVE),
+  deleteSteering: invoke(RPC_CHANNELS.steering.DELETE),
+  onSteeringChanged: listener(RPC_CHANNELS.steering.CHANGED),
 
   // Statuses
   listStatuses: invoke(RPC_CHANNELS.statuses.LIST),

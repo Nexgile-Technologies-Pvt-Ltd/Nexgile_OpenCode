@@ -85,7 +85,7 @@ export interface MessageAttachment {
  */
 export interface ContentBadge {
   /** Badge type - used for fallback icon if iconBase64 not available */
-  type: 'source' | 'skill' | 'context' | 'command' | 'file' | 'folder' | 'spec';
+  type: 'source' | 'skill' | 'context' | 'command' | 'file' | 'folder' | 'spec' | 'steering';
   /** Display label (e.g., "Linear", "Commit") */
   label: string;
   /** Original text pattern (e.g., "@linear", "@commit") */

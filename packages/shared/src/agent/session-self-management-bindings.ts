@@ -167,6 +167,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'updateFolderInstructions', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.updateFolderInstructionsFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'pages', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.pages;

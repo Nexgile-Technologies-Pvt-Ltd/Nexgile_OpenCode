@@ -336,6 +336,11 @@ export function broadcastPluginsChanged(this: SessionManager, workspaceId: strin
   sessionLog.info(`Broadcasting plugins changed (${plugins.length} plugins)`)
   this.eventSink(RPC_CHANNELS.plugins.CHANGED, { to: 'workspace', workspaceId }, workspaceId, plugins)
 }
+export function broadcastSteeringChanged(this: SessionManager, workspaceId: string): void {
+  if (!this.eventSink) return
+  sessionLog.info(`Broadcasting steering changed for ${workspaceId}`)
+  this.eventSink(RPC_CHANNELS.steering.CHANGED, { to: 'workspace', workspaceId }, workspaceId)
+}
 
 export function broadcastPagesChanged(this: SessionManager, workspaceId: string, pages: import('@nexgile/shared/pages').LoadedPage[]): void {
   if (!this.eventSink) return

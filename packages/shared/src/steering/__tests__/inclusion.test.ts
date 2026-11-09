@@ -1,0 +1,220 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import {
+  buildSteeringContext,
+  extractKeywords,
+  extractMentionedFilePaths,
+  extractToolInputFilePaths,
+  findNestedAgentsMdFiles,
+  formatSteeringFileForPrompt,
+  parseSteeringReferences,
+  resolveSteeringMentions,
+  scoreAutoMatch,
+  stemWord,
+  toProjectRelativePath,
+} from '../inclusion.ts';
+
+let tmp: string;
+let projectRoot: string;
+let globalDir: string;
+let globalAgentsMdPath: string;
+let workspaceDir: string;
+
+function writeSteering(dir: string, name: string, content: string) {
+  writeFileSync(join(dir, `${name}.md`), content);
+}
+
+function build(message: string, extra: Partial<Parameters<typeof buildSteeringContext>[0]> = {}) {
+  return buildSteeringContext({ projectRoot, message, globalDir, globalAgentsMdPath, ...extra });
+}
+
+beforeEach(() => {
+  tmp = mkdtempSync(join(tmpdir(), 'steering-inclusion-'));
+  projectRoot = join(tmp, 'project');
+  globalDir = join(tmp, 'config', 'steering');
+  globalAgentsMdPath = join(tmp, 'config', 'AGENTS.md');
+  workspaceDir = join(projectRoot, '.nexgile', 'steering');
+  mkdirSync(workspaceDir, { recursive: true });
+  mkdirSync(globalDir, { recursive: true });
+});
+
+afterEach(() => {
+  rmSync(tmp, { recursive: true, force: true });
+});
+
+describe('parseSteeringReferences', () => {
+  const names = ['api-style', 'Security', 'steering'];
+
+  it('finds #name and [steering:name] for existing names only', () => {
+    expect(parseSteeringReferences('Check #api-style and #security. Also #123 and #nothing', names)).toEqual({ names: ['api-style', 'security'], listAll: false });
+    expect(parseSteeringReferences('use [steering:api-style] please', names).names).toEqual(['api-style']);
+  });
+
+  it('ignores # inside words and URLs', () => {
+    expect(parseSteeringReferences('C#api-style or https://x.dev/#security', names).names).toEqual([]);
+    expect(parseSteeringReferences('(#security)', names).names).toEqual(['security']);
+  });
+
+  it('treats #steering and [steering:*] as a request for the listing', () => {
+    expect(parseSteeringReferences('what does #steering say', []).listAll).toBe(true);
+    expect(parseSteeringReferences('[steering:*]', []).listAll).toBe(true);
+    expect(parseSteeringReferences('no listing', []).listAll).toBe(false);
+  });
+
+  it('resolves mention tokens to #name', () => {
+    expect(resolveSteeringMentions('apply [steering:api-style] and [steering:*]')).toBe('apply #api-style and #steering');
+  });
+});
+
+describe('auto matching', () => {
+  it('stems plural and verb forms alike', () => {
+    expect(stemWord('tests')).toBe('test');
+    expect(stemWord('testing')).toBe('test');
+    expect(stemWord('tested')).toBe('test');
+    expect(stemWord('libraries')).toBe('library');
+    expect(stemWord('class')).toBe('class');
+  });
+
+  it('drops stopwords and short words', () => {
+    expect([...extractKeywords('How to use the database migrations in our code')].sort()).toEqual(['database', 'migration']);
+  });
+
+  it('includes a file when two description keywords appear in the message', () => {
+    const description = 'Database schema migrations with Drizzle';
+    expect(scoreAutoMatch(description, 'db', 'Write a migration that adds a column to the database').included).toBe(true);
+    expect(scoreAutoMatch(description, 'db', 'Add a column to the database').included).toBe(false);
+    expect(scoreAutoMatch(description, 'db', 'Make the button blue').matched).toEqual([]);
+  });
+
+  it('needs every keyword when the description has only one', () => {
+    expect(scoreAutoMatch('Deployment', 'ops', 'how does deployment work').included).toBe(false);
+    expect(scoreAutoMatch('Deployment', 'deployment', 'how does deployment work').included).toBe(true);
+    expect(scoreAutoMatch('Kubernetes', 'kubernetes', 'kubernetes pods').included).toBe(true);
+  });
+});
+
+describe('paths', () => {
+  it('maps paths to project-relative form', () => {
+    expect(toProjectRelativePath(projectRoot, join(projectRoot, 'src', 'a.ts'))).toBe('src/a.ts');
+    expect(toProjectRelativePath(projectRoot, 'src/b.ts')).toBe('src/b.ts');
+    expect(toProjectRelativePath(projectRoot, join(tmp, 'outside.ts'))).toBeNull();
+  });
+
+  it('extracts [file:] mentions and tool input paths', () => {
+    expect(extractMentionedFilePaths('see [file:src/a.ts] and [file:/abs/b.ts]', projectRoot)).toEqual([join(projectRoot, 'src/a.ts'), '/abs/b.ts']);
+    expect(extractToolInputFilePaths({ file_path: '/x/y.ts' }, projectRoot)).toEqual(['/x/y.ts']);
+    expect(extractToolInputFilePaths({ path: 'lib/z.py' }, projectRoot)).toEqual([join(projectRoot, 'lib/z.py')]);
+    expect(extractToolInputFilePaths({ command: 'ls' }, projectRoot)).toEqual([]);
+    expect(extractToolInputFilePaths({ url: 'https://x', path: 'https://example.com' }, projectRoot)).toEqual([]);
+  });
+});
+
+describe('formatSteeringFileForPrompt', () => {
+  it('wraps the raw body with name, scope, inclusion and path', () => {
+    const text = formatSteeringFileForPrompt({ name: 'tech', scope: 'workspace', inclusion: 'always', path: '/p/tech.md', body: '\nUse Bun.\n' });
+    expect(text).toBe('<steering name="tech" scope="workspace" inclusion="always" path="/p/tech.md">\nUse Bun.\n</steering>');
+  });
+
+  it('truncates long bodies with a pointer to the file', () => {
+    const text = formatSteeringFileForPrompt({ name: 'big', scope: 'global', inclusion: 'manual', path: '/g/big.md', body: 'x'.repeat(500) }, { maxChars: 100 });
+    expect(text).toContain('truncated: read the full file at /g/big.md');
+    expect(text.length).toBeLessThan(300);
+  });
+});
+
+describe('buildSteeringContext', () => {
+  beforeEach(() => {
+    writeSteering(workspaceDir, 'tech', '---\ninclusion: always\n---\nALWAYS-BODY');
+    writeSteering(workspaceDir, 'react', '---\ninclusion: fileMatch\nfileMatchPattern: "src/components/**/*.tsx"\n---\nFILEMATCH-BODY');
+    writeSteering(workspaceDir, 'release', '---\ninclusion: manual\n---\nMANUAL-BODY');
+    writeSteering(workspaceDir, 'database', '---\ninclusion: auto\ndescription: Database schema migrations\n---\nAUTO-BODY');
+    writeSteering(globalDir, 'tone', '---\ninclusion: always\n---\nGLOBAL-BODY');
+    writeSteering(globalDir, 'release', '---\ninclusion: always\n---\nSHADOWED-GLOBAL');
+  });
+
+  it('includes always files (workspace and global) and lists the rest', () => {
+    const { text, included } = build('hello');
+    expect(text).toContain('ALWAYS-BODY');
+    expect(text).toContain('GLOBAL-BODY');
+    expect(text).not.toContain('MANUAL-BODY');
+    expect(text).not.toContain('FILEMATCH-BODY');
+    expect(text).not.toContain('AUTO-BODY');
+    expect(text).not.toContain('SHADOWED-GLOBAL');
+    expect(text).toContain('<steering_files>');
+    expect(text).toContain('- #database (auto, workspace): Database schema migrations — ');
+    expect(included.map(i => i.name).sort()).toEqual(['tech', 'tone']);
+  });
+
+  it('includes a manual file referenced by #name or [steering:name]', () => {
+    expect(build('follow #release now').text).toContain('MANUAL-BODY');
+    expect(build('follow [steering:release]').text).toContain('MANUAL-BODY');
+  });
+
+  it('includes an auto file when the message matches its description', () => {
+    expect(build('Write a migration for the database schema').text).toContain('AUTO-BODY');
+  });
+
+  it('includes a fileMatch file for matching involved files only', () => {
+    const match = build('fix it', { involvedFiles: [join(projectRoot, 'src/components/Button.tsx')] });
+    expect(match.text).toContain('FILEMATCH-BODY');
+    expect(match.text).toContain('matched="src/components/Button.tsx"');
+    expect(build('fix it', { involvedFiles: [join(projectRoot, 'src/lib/util.ts')] }).text).not.toContain('FILEMATCH-BODY');
+  });
+
+  it('lists every steering file on #steering', () => {
+    const { text } = build('what does #steering contain?');
+    expect(text).toContain('<steering_files requested="true">');
+    for (const name of ['#tech', '#react', '#release', '#database', '#tone']) expect(text).toContain(name);
+    expect(text).toContain(join(workspaceDir, 'release.md'));
+  });
+
+  it('does not resend unchanged files, and resends after an edit', () => {
+    const shown = new Map<string, string>();
+    expect(build('one', { shown }).text).toContain('ALWAYS-BODY');
+    expect(build('two', { shown }).text).toBeNull();
+    writeSteering(workspaceDir, 'tech', '---\ninclusion: always\n---\nALWAYS-EDITED');
+    const third = build('three', { shown }).text;
+    expect(third).toContain('ALWAYS-EDITED');
+    expect(third).not.toContain('GLOBAL-BODY');
+    shown.clear();
+    expect(build('after compaction', { shown }).text).toContain('GLOBAL-BODY');
+  });
+
+  it('caps the size of a turn', () => {
+    writeSteering(workspaceDir, 'huge', `---\ninclusion: always\n---\n${'y'.repeat(50_000)}`);
+    const { text, omitted } = build('hi', { maxChars: 4_000 });
+    expect(text!.length).toBeLessThan(6_000);
+    expect(omitted.length + (text!.includes('truncated') ? 1 : 0)).toBeGreaterThan(0);
+  });
+
+  it('returns null when there is nothing to add', () => {
+    rmSync(join(projectRoot, '.nexgile'), { recursive: true, force: true });
+    rmSync(globalDir, { recursive: true, force: true });
+    expect(build('hi').text).toBeNull();
+  });
+});
+
+describe('AGENTS.md', () => {
+  it('includes the global and root AGENTS.md, and nested ones for involved files', () => {
+    writeFileSync(globalAgentsMdPath, 'GLOBAL-AGENTS');
+    writeFileSync(join(projectRoot, 'AGENTS.md'), 'ROOT-AGENTS');
+    mkdirSync(join(projectRoot, 'packages', 'api', 'src'), { recursive: true });
+    writeFileSync(join(projectRoot, 'packages', 'api', 'agents.md'), 'NESTED-AGENTS');
+    mkdirSync(join(projectRoot, 'packages', 'web'), { recursive: true });
+    writeFileSync(join(projectRoot, 'packages', 'web', 'AGENTS.md'), 'OTHER-NESTED');
+
+    const plain = build('hi').text!;
+    expect(plain).toContain('GLOBAL-AGENTS');
+    expect(plain).toContain('ROOT-AGENTS');
+    expect(plain).not.toContain('NESTED-AGENTS');
+
+    const involved = [join(projectRoot, 'packages', 'api', 'src', 'server.ts')];
+    expect(findNestedAgentsMdFiles(projectRoot, involved).map(n => n.path)).toEqual([join(projectRoot, 'packages', 'api', 'agents.md')]);
+    const nested = build('hi', { involvedFiles: involved }).text!;
+    expect(nested).toContain('NESTED-AGENTS');
+    expect(nested).toContain('name="packages/api/agents.md"');
+    expect(nested).not.toContain('OTHER-NESTED');
+  });
+});

@@ -373,6 +373,12 @@ export interface SessionToolContext {
    */
   readMemory?(input: MemoryReadInput): Promise<MemoryReadResult>;
 
+  /**
+   * Update the folder instructions (`.nexgile/steering/folder-instructions.md` in the
+   * session's project root) — update_folder_instructions. Injected by SessionManager.
+   */
+  updateFolderInstructions?(input: UpdateFolderInstructionsInput): Promise<UpdateFolderInstructionsResult>;
+
   // ============================================================
   // Pages (list_pages / get_page / create_page / update_page /
   //        write_page_data / delete_page)
@@ -594,6 +600,23 @@ export interface MemoryReadInput {
 export interface MemoryReadResult {
   /** Markdown text of the memories, or a note saying there are none. */
   text: string;
+}
+
+/** Input for update_folder_instructions. */
+export interface UpdateFolderInstructionsInput {
+  /** `## <section>` the content goes under (default "Learned facts"). */
+  section?: string;
+  /** Markdown content; with mode `replace`, an empty string removes the section. */
+  content: string;
+  /** `append` (default) adds to the end of the section, `replace` replaces its body. */
+  mode?: 'append' | 'replace';
+}
+
+/** Result of update_folder_instructions. */
+export interface UpdateFolderInstructionsResult {
+  path: string;
+  section: string;
+  action: 'appended' | 'replaced' | 'removed' | 'created';
 }
 
 /** Result of project_memory_append. */

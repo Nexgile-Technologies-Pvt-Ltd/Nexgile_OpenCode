@@ -163,6 +163,8 @@ export type {
   ProjectMemoryAppendResult,
   MemoryReadInput,
   MemoryReadResult,
+  UpdateFolderInstructionsInput,
+  UpdateFolderInstructionsResult,
   // Pages types
   PagesToolCallbacks,
   OfficeHost,

@@ -144,6 +144,7 @@ import {
   isSettingsNavigation,
   isSkillsNavigation,
   isSpecsNavigation,
+  isSteeringNavigation,
   isAutomationsNavigation,
   isProjectsNavigation,
   isPagesNavigation,
@@ -158,6 +159,7 @@ import { SpecsListPanel } from "./SpecsListPanel"
 import { NewSpecDialog } from "../specs/NewSpecDialog"
 import { useSpecActions } from "../specs/useSpecActions"
 import { useSpecs } from "@/hooks/useSpecs"
+import { SteeringListPanel, NewSteeringFileButton } from "./SteeringListPanel"
 import { AutomationsListPanel } from "../automations/AutomationsListPanel"
 import { ProjectsListPanel } from "./ProjectsListPanel"
 import { HooksListPanel } from "./HooksListPanel"
@@ -1693,6 +1695,10 @@ function AppShellContent({
   const handleSpecsClick = useCallback(() => {
     navigate(routes.view.specs())
   }, [])
+  // Handler for steering view
+  const handleSteeringClick = useCallback(() => {
+    navigate(routes.view.steering())
+  }, [])
 
   // Handlers for automations view
   const handleAutomationsClick = useCallback(() => {
@@ -2158,6 +2164,10 @@ function AppShellContent({
     if (isSpecsNavigation(navState)) {
       return t("specs.title")
     }
+    // Steering navigator
+    if (isSteeringNavigation(navState)) {
+      return t("sidebar.steering")
+    }
 
     // Projects navigator
     if (isProjectsNavigation(navState)) {
@@ -2239,7 +2249,7 @@ function AppShellContent({
       id: 'nav:customize',
       title: t("sidebar.customize"),
       icon: <Briefcase />,
-      active: isSourcesNavigation(navState) || isSkillsNavigation(navState) || isAutomationsNavigation(navState) || isHooksNavigation(navState) || isSpecsNavigation(navState),
+      active: isSourcesNavigation(navState) || isSkillsNavigation(navState) || isAutomationsNavigation(navState) || isHooksNavigation(navState) || isSpecsNavigation(navState) || isSteeringNavigation(navState),
       dataTutorial: "sources-nav",
       menu: (
         <SidebarCustomizeMenu
@@ -2248,6 +2258,7 @@ function AppShellContent({
           onSpecs={handleSpecsClick}
           onAutomations={handleAutomationsClick}
           onHooks={handleHooksClick}
+          onSteering={handleSteeringClick}
         />
       ),
     },
@@ -2567,6 +2578,10 @@ function AppShellContent({
                       onClick={() => setNewSpecOpen(true)}
                     />
                   )}
+                  {/* New steering file (only for steering mode) */}
+                  {isSteeringNavigation(navState) && activeWorkspaceId && (
+                    <NewSteeringFileButton workspaceId={activeWorkspaceId} workingDirectory={activeSessionWorkingDirectory} />
+                  )}
                   {/* Add Automation button (only for automations mode) */}
                   {isAutomationsNavigation(navState) && activeWorkspace && (
                     <EditPopover
@@ -2636,6 +2651,14 @@ function AppShellContent({
                 onOpenInEditor={(spec) => void specActions.openInEditor(spec.name)}
                 onShowInFolder={(spec) => void specActions.showInFolder(spec.name)}
                 canRevealLocally={!activeWorkspace?.remoteServer}
+              />
+            )}
+            {isSteeringNavigation(navState) && activeWorkspaceId && (
+              /* Steering files (workspace + global) */
+              <SteeringListPanel
+                workspaceId={activeWorkspaceId}
+                workingDirectory={activeSessionWorkingDirectory}
+                selected={navState.details ? { scope: navState.details.scope, name: navState.details.name } : null}
               />
             )}
             {isProjectsNavigation(navState) && activeWorkspaceId && (

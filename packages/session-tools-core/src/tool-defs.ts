@@ -49,6 +49,7 @@ import { handleListBackgroundTasks } from './handlers/list-background-tasks.ts';
 import { handleCreateTask } from './handlers/create-task.ts';
 import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-memory.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
+import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -331,6 +332,12 @@ export const ProjectMemoryAppendSchema = z.object({
 
 export const MemoryReadSchema = z.object({
   scope: z.enum(['all', 'account', 'project']).optional().describe('Which memory to read: account (what is known about the user), project (this project\'s MEMORY.md) or all (default)'),
+});
+
+export const UpdateFolderInstructionsSchema = z.object({
+  section: z.string().max(120).optional().describe('Heading of the section to update (a "## " heading; default "Learned facts"). Matched case-insensitively; created when missing'),
+  content: z.string().max(4000).describe('Markdown to add (append) or the new section body (replace). With mode "replace", an empty string removes the section'),
+  mode: z.enum(['append', 'replace']).optional().describe('"append" (default) adds the content at the end of the section; "replace" replaces the section body'),
 });
 
 // Pages tools
@@ -781,6 +788,10 @@ Use it for durable project knowledge: a decision, a gotcha, a convention, a user
 
 The memories in the system prompt are a snapshot from when the session started; call this to see notes other sessions added since, or, as a sub-agent, to read the memory of the session that spawned you.`,
 
+  update_folder_instructions: `Keep this folder's instructions current. Updates .nexgile/steering/folder-instructions.md in the session's project folder: an "always" steering file that every session working in this folder receives with each message.
+
+Call it when you learn something durable about the folder that future sessions need: how to build, test or run it, an architecture rule, a naming or style convention, a correction or preference the user stated. Organize entries under "## " sections (e.g. "Build and test", "Conventions"); use mode "append" to add a short bullet, "replace" to rewrite a section that is outdated (an empty content removes it). Keep it concise; do not record one-off task details, guesses or secrets. The user can edit the file in the Steering panel.`,
+
   create_task: `Create a Nexgile Code Task on the kanban board — writes tasks/<slug>/task.yaml and creates its orchestrator session. CREATION ONLY: the task lands in "todo" and is NOT run; starting it is the user's (or an automation's) decision.
 
 Provide title + description (the description becomes the task goal and the initial node prompt). The description is all the agent that later works on the task gets, so make it self-contained: what to do, where (files, links, ids) and the decisions already made. Never point back at this conversation ("as discussed above", "item 3 of the plan"). Optional: acceptanceCriteria (verification rubric), sources / skills (workspace slugs), llmConnection + model, workingDirectory, projectId. When projectId is omitted, the task inherits the invoking session's project.
@@ -971,6 +982,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'create_task', description: TOOL_DESCRIPTIONS.create_task, inputSchema: CreateTaskSchema, executionMode: 'registry', safeMode: 'block', handler: handleCreateTask },
   { name: 'project_memory_append', description: TOOL_DESCRIPTIONS.project_memory_append, inputSchema: ProjectMemoryAppendSchema, executionMode: 'registry', safeMode: 'block', handler: handleProjectMemoryAppend },
   { name: 'memory_read', description: TOOL_DESCRIPTIONS.memory_read, inputSchema: MemoryReadSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleMemoryRead },
+  { name: 'update_folder_instructions', description: TOOL_DESCRIPTIONS.update_folder_instructions, inputSchema: UpdateFolderInstructionsSchema, executionMode: 'registry', safeMode: 'block', handler: handleUpdateFolderInstructions },
   // Pages tools (registry — use the grouped ctx.pages callbacks from SessionManager)
   { name: 'list_pages', description: TOOL_DESCRIPTIONS.list_pages, inputSchema: ListPagesSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListPages },
   { name: 'get_page', description: TOOL_DESCRIPTIONS.get_page, inputSchema: GetPageSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleGetPage },
@@ -1042,6 +1054,8 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   delete_page: 'always',
   project_memory_append: 'project',
   memory_read: 'always',
+  // Folder instructions (steering): the agent keeps the folder's conventions current
+  update_folder_instructions: 'always',
   // The agent turns a source on with source_test, which restarts the turn with the source's tools;
   // the `sources` tools below join from the next turn once a source is enabled.
   source_test: 'always',

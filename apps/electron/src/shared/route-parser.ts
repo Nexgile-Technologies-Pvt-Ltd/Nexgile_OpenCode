@@ -37,7 +37,7 @@ export interface ParsedRoute {
 // Compound Route Types (new format)
 // =============================================================================
 
-export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'specs' | 'automations' | 'hooks' | 'projects' | 'pages' | 'workflows' | 'settings'
+export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'specs' | 'steering' | 'automations' | 'hooks' | 'projects' | 'pages' | 'workflows' | 'settings'
 
 export interface ParsedCompoundRoute {
   /** The navigator type */
@@ -65,8 +65,18 @@ export interface ParsedCompoundRoute {
  * Known prefixes that indicate a compound route
  */
 const COMPOUND_ROUTE_PREFIXES = [
-  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'specs', 'automations', 'hooks', 'projects', 'pages', 'workflows', 'settings'
+  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'specs', 'steering', 'automations', 'hooks', 'projects', 'pages', 'workflows', 'settings'
 ]
+
+/** `{scope}/{name}` id of a steering file route. */
+export function parseSteeringRouteId(id: string): { scope: 'workspace' | 'global'; name: string } | null {
+  const slash = id.indexOf('/')
+  if (slash < 0) return null
+  const scope = id.slice(0, slash)
+  const name = id.slice(slash + 1)
+  if ((scope !== 'workspace' && scope !== 'global') || !name) return null
+  return { scope, name }
+}
 
 /**
  * Check if a route is a compound route (new format)
@@ -204,6 +214,19 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
       return {
         navigator: 'specs',
         details: { type: 'spec', id: segments[2] },
+      }
+    }
+    return null
+  }
+  // Steering navigator: steering, steering/file/{workspace|global}/{name}
+  if (first === 'steering') {
+    if (segments.length === 1) {
+      return { navigator: 'steering', details: null }
+    }
+    if (segments[1] === 'file' && (segments[2] === 'workspace' || segments[2] === 'global') && segments[3]) {
+      return {
+        navigator: 'steering',
+        details: { type: 'steering', id: `${segments[2]}/${segments[3]}` },
       }
     }
     return null
@@ -388,6 +411,10 @@ export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
     if (!parsed.details) return 'hooks'
     return `hooks/hook/${parsed.details.id}`
   }
+  if (parsed.navigator === 'steering') {
+    if (!parsed.details) return 'steering'
+    return `steering/file/${parsed.details.id}`
+  }
 
   if (parsed.navigator === 'projects') {
     if (!parsed.details) return 'projects'
@@ -544,6 +571,13 @@ function convertCompoundToViewRoute(compound: ParsedCompoundRoute): ParsedRoute 
       return { type: 'view', name: 'hooks', params: {} }
     }
     return { type: 'view', name: 'hook-info', id: compound.details.id, params: {} }
+  }
+  // Steering
+  if (compound.navigator === 'steering') {
+    if (!compound.details) {
+      return { type: 'view', name: 'steering', params: {} }
+    }
+    return { type: 'view', name: 'steering-info', id: compound.details.id, params: {} }
   }
 
   // Projects
@@ -729,6 +763,11 @@ function convertCompoundToNavigationState(compound: ParsedCompoundRoute): Naviga
   if (compound.navigator === 'hooks') {
     return hooksNavigationState(compound.details?.id)
   }
+  // Steering
+  if (compound.navigator === 'steering') {
+    const ref = compound.details ? parseSteeringRouteId(compound.details.id) : null
+    return { navigator: 'steering', details: ref ? { type: 'steering', ...ref } : null }
+  }
 
   // Projects
   if (compound.navigator === 'projects') {
@@ -850,6 +889,12 @@ function convertParsedRouteToNavigationState(parsed: ParsedRoute): NavigationSta
       return { navigator: 'hooks', details: null }
     case 'hook-info':
       return hooksNavigationState(parsed.id)
+    case 'steering':
+      return { navigator: 'steering', details: null }
+    case 'steering-info': {
+      const ref = parsed.id ? parseSteeringRouteId(parsed.id) : null
+      return { navigator: 'steering', details: ref ? { type: 'steering', ...ref } : null }
+    }
     case 'projects':
       return { navigator: 'projects', details: null }
     case 'project-info':
@@ -998,6 +1043,12 @@ function navigationStateToCompoundRoute(state: NavigationState): ParsedCompoundR
     return {
       navigator: 'hooks',
       details: state.details ? { type: 'hook', id: `${state.details.scope}/${state.details.hookId}` } : null,
+    }
+  }
+  if (state.navigator === 'steering') {
+    return {
+      navigator: 'steering',
+      details: state.details ? { type: 'steering', id: `${state.details.scope}/${state.details.name}` } : null,
     }
   }
 

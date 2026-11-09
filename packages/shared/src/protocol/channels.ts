@@ -385,6 +385,15 @@ export const RPC_CHANNELS = {
     // Push: (workspaceId, projectRoot) when files under a project's .nexgile/specs change
     CHANGED: 'specs:changed',
   },
+  // Steering files (E6-1): .nexgile/steering (workspace) and ~/.nexgile/steering (global)
+  steering: {
+    LIST: 'steering:list',
+    GET: 'steering:get',
+    CREATE: 'steering:create',
+    SAVE: 'steering:save',
+    DELETE: 'steering:delete',
+    CHANGED: 'steering:changed',
+  },
   statuses: {
     LIST: 'statuses:list',
     REORDER: 'statuses:reorder',

@@ -511,6 +511,10 @@ export class SessionManager implements ISessionManager {
     return configWatcher.broadcastPagesChanged.call(this, workspaceId, pages)
   }
 
+  broadcastSteeringChanged(workspaceId: string): void {
+    return configWatcher.broadcastSteeringChanged.call(this, workspaceId)
+  }
+
   broadcastDefaultPermissionsChanged(): void {
     return configWatcher.broadcastDefaultPermissionsChanged.call(this)
   }
