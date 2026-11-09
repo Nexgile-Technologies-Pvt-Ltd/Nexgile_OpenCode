@@ -382,6 +382,9 @@ export const RPC_CHANNELS = {
     DELETE: 'specs:delete',
     OPEN_EDITOR: 'specs:openEditor',
     OPEN_FINDER: 'specs:openFinder',
+    // Workflow gates (E5-2): approve the current document / reopen an approved one
+    APPROVE_PHASE: 'specs:approvePhase',
+    REOPEN_PHASE: 'specs:reopenPhase',
     // Push: (workspaceId, projectRoot) when files under a project's .nexgile/specs change
     CHANGED: 'specs:changed',
   },

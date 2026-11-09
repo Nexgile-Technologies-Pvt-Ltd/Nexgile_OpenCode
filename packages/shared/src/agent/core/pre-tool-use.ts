@@ -76,6 +76,7 @@ import {
   folderScopeRememberKey,
   getFolderScopeViolation,
 } from './folder-scope.ts';
+import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
 
 // ============================================================
 // TYPES
@@ -866,6 +867,15 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     if (!prereqResult.allowed) {
       return { type: 'block', reason: prereqResult.blockReason!, source: 'prerequisite' };
     }
+  }
+
+  // ============================================================
+  // 3b. SPEC APPROVAL GATES (E5-2): no spec document past an unapproved phase
+  // ============================================================
+  const specGate = checkSpecWriteGate(toolName, input, workingDirectory || workspaceRootPath);
+  if (specGate.blocked) {
+    onDebug?.(`Spec gate: blocking ${toolName} — ${specGate.reason}`);
+    return { type: 'block', reason: specGate.reason };
   }
 
   // ============================================================

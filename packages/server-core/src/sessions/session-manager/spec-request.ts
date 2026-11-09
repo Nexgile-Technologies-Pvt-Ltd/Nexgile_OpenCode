@@ -7,13 +7,25 @@
  * spec folder with starter documents (feature: requirements.md, bugfix:
  * bugfix.md, plus design.md and tasks.md) and tells the agent, for that turn,
  * where it is and what to write first.
+ *
+ * Workflow gates (E5-2): the session that writes a spec is bound to it (the
+ * spec's workflow.json names it), so approvals made on the spec page reach it.
+ * A short approval reply in that session ("looks good, go ahead") approves the
+ * current document and tells the agent which one to write next.
  */
 
 import { RPC_CHANNELS, type SendMessageOptions } from '@nexgile/shared/protocol'
 import { BUGFIX_AGENT_ID, isSpecWritingAgentId } from '@nexgile/shared/agents'
-import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
+import { NEXGILE_PROJECT_DIR_NAME, NEXGILE_SPECS_DIR_NAME, resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import {
+  approveSpecPhase,
+  bindSpecSession,
+  buildPhasePrompt,
   createSpec,
+  currentPhase,
+  findSpecForSession,
+  isApprovalReply,
+  isGatedFlow,
   nextAvailableSpecName,
   parseSpecMentions,
   specExists,
@@ -88,13 +100,16 @@ export function prepareSpecRequest(
   // A retry of the request turn (auth refresh, source activation) reuses the spec it created
   if (managed.specRequestName) {
     const visibleUserMessages = managed.messages.filter(m => m.role === 'user' && !m.hidden).length
-    if (visibleUserMessages > 1 || !specExists(projectRoot, managed.specRequestName)) return null
+    if (visibleUserMessages > 1) return prepareSpecWorkflowTurn.call(this, managed, message, projectRoot)
+    if (!specExists(projectRoot, managed.specRequestName)) return null
     return formatSpecRequestContext(managed.specRequestName, managed.specRequestType ?? type, getSpecDir(projectRoot, managed.specRequestName))
   }
 
   // Only the first message, and not when it works on an existing spec ("+" / Review prompts)
   const visibleUserMessages = managed.messages.filter(m => m.role === 'user' && !m.hidden).length
-  if (visibleUserMessages !== 1 || parseSpecMentions(message).length > 0) return null
+  if (visibleUserMessages !== 1 || parseSpecMentions(message).length > 0) {
+    return prepareSpecWorkflowTurn.call(this, managed, message, projectRoot)
+  }
   const request = plainRequestText(message)
   if (!request) return null
 
@@ -102,6 +117,7 @@ export function prepareSpecRequest(
     const name = nextAvailableSpecName(projectRoot, specNameFromRequest(message))
     const spec = createSpec(projectRoot, name, type, {
       description: request.length > SPEC_DESCRIPTION_CHARS ? `${request.slice(0, SPEC_DESCRIPTION_CHARS - 1)}…` : request,
+      sessionId: managed.id,
     })
     managed.specRequestName = spec.name
     managed.specRequestType = type
@@ -110,6 +126,58 @@ export function prepareSpecRequest(
     return formatSpecRequestContext(spec.name, type, spec.path)
   } catch (error) {
     sessionLog.warn(`Session ${managed.id}: could not create the spec for the request:`, error)
+    return null
+  }
+}
+
+/** Whether the agent's last reply asked the user to review or approve something. */
+function lastReplyAskedForReview(managed: ManagedSession): boolean {
+  for (let i = managed.messages.length - 1; i >= 0; i--) {
+    const m = managed.messages[i]!
+    if (m.role === 'assistant' && !m.hidden && m.content.trim()) return /\b(?:review|approv)/i.test(m.content)
+  }
+  return false
+}
+
+/**
+ * A later turn of a spec-writing session: bind the spec it mentions, and when the user's
+ * reply approves the document under review, record the approval and return the turn context
+ * for the next step.
+ */
+export function prepareSpecWorkflowTurn(
+  this: SessionManager,
+  managed: ManagedSession,
+  message: string,
+  projectRoot: string,
+): string | null {
+  try {
+    // A session that works on one spec ("+" / Review prompts, #spec) is the one approvals go to
+    const mentions = parseSpecMentions(message).filter(name => specExists(projectRoot, name))
+    if (mentions.length === 1) {
+      bindSpecSession(projectRoot, mentions[0]!, managed.id)
+      return null
+    }
+    if (!isApprovalReply(message) || !lastReplyAskedForReview(managed)) return null
+    const spec = findSpecForSession(projectRoot, managed.id)
+    const workflow = spec?.workflow
+    if (!spec || !workflow || !isGatedFlow(workflow.flow)) return null
+    const phase = currentPhase(workflow)
+    if (!phase) return null
+    const approved = approveSpecPhase(projectRoot, spec.name, phase)
+    sessionLog.info(`Session ${managed.id}: the user approved ${SPEC_DOC_FILE_NAMES[phase]} of spec "${spec.name}" in chat`)
+    this.eventSink?.(RPC_CHANNELS.specs.CHANGED, { to: 'workspace', workspaceId: managed.workspace.id }, managed.workspace.id, projectRoot)
+    const next = currentPhase(approved)
+    const specDir = `${NEXGILE_PROJECT_DIR_NAME}/${NEXGILE_SPECS_DIR_NAME}/${spec.name}`
+    return [
+      `<spec_gate spec="${escapeAttr(spec.name)}" approved="${SPEC_DOC_FILE_NAMES[phase]}"${next ? ` next="${SPEC_DOC_FILE_NAMES[next]}"` : ''}>`,
+      `The user's message approves ${SPEC_DOC_FILE_NAMES[phase]}; the approval is recorded in the spec's workflow.json.`,
+      next
+        ? buildPhasePrompt({ specName: spec.name, specDir, state: approved }, next)
+        : `Every document of the spec is approved. Do not start implementing tasks unless the user asks.`,
+      `</spec_gate>`,
+    ].join('\n')
+  } catch (error) {
+    sessionLog.warn(`Session ${managed.id}: spec workflow update failed:`, error)
     return null
   }
 }

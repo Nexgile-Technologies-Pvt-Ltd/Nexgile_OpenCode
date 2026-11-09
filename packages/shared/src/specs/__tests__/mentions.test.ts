@@ -65,3 +65,14 @@ describe('resolveSpecMentions (KR-63)', () => {
     expect(resolved.context).not.toContain('x</spec_context>');
   });
 });
+
+describe('spec_workflow context (E5-2)', () => {
+  it('tells the agent the flow, what is approved and which document is next', () => {
+    const root = tmp();
+    createSpec(root, 'payments', 'feature', { flow: 'design-first', designLevel: 'high-level' });
+    const { context } = resolveSpecMentions('[spec:payments]', root);
+    expect(context).toContain('<spec_workflow flow="design-first" design_level="high-level">');
+    expect(context).toContain('Order: design.md → requirements.md → tasks.md.');
+    expect(context).toContain('Work on design.md now.');
+  });
+});

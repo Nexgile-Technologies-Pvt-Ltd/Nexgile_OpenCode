@@ -4,6 +4,8 @@
  * Tabs for Requirements (or Bugfix) / Design / Tasks, each rendered as markdown, with the
  * tasks' progress. A floating "Review" button (KR-73) starts a new Spec agent session that
  * reviews and refines the document shown. Updates live when the spec's files change.
+ * Above the tabs, the spec's workflow (E5-2): each document's approval gate, with Approve on
+ * the document waiting for it; approving sends the next step to the spec's chat.
  */
 
 import * as React from 'react'
@@ -18,11 +20,15 @@ import { SpecMenu } from '@/components/specs/SpecMenu'
 import { SpecTypeIcon } from '@/components/specs/NewSpecDialog'
 import { EarsCheck } from '@/components/specs/EarsCheck'
 import { BugfixCheck } from '@/components/specs/BugfixCheck'
+import { SpecWorkflowBar } from '@/components/specs/SpecWorkflowBar'
+import { useAtomValue } from 'jotai'
+import { sessionMetaMapAtom } from '@/atoms/sessions'
+import { useAppShellContext } from '@/context/AppShellContext'
 import { BUGFIX_AGENT_ID } from '@nexgile/shared/agents'
 import { useSpecActions } from '@/components/specs/useSpecActions'
 import { useStartSpecSession } from '@/hooks/useStartSpecSession'
 import { routes, navigate } from '@/lib/navigate'
-import type { SpecDetail, SpecDocKind } from '@nexgile/shared/specs/types'
+import { SPEC_DOC_FILE_NAMES, type SpecDetail, type SpecDocKind } from '@nexgile/shared/specs/types'
 
 interface SpecInfoPageProps {
   specName: string
@@ -47,6 +53,9 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
   const canRevealLocally = true
   const actions = useSpecActions(workspaceId, workingDirectory)
   const startSpecSession = useStartSpecSession()
+  const { onSendMessage } = useAppShellContext()
+  const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
+  const [gateBusy, setGateBusy] = useState(false)
 
   useEffect(() => {
     let isMounted = true
@@ -108,6 +117,45 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
     }
   }, [spec, shownDoc, startSpecSession, workingDirectory, t])
 
+  // Approve the current document: unlocks the next one, and the spec's chat (or a new one) is
+  // told to write it
+  const handleApprove = useCallback(async (phase: SpecDocKind) => {
+    if (!spec) return
+    setGateBusy(true)
+    try {
+      const result = await window.electronAPI.approveSpecPhase(workspaceId, spec.name, phase, workingDirectory)
+      if (result.spec) setSpec(result.spec)
+      toast.success(t('specs.workflow.approvedToast', { file: SPEC_DOC_FILE_NAMES[phase] }))
+      if (result.sessionId && sessionMetaMap.has(result.sessionId)) {
+        navigate(routes.view.allSessions(result.sessionId))
+        onSendMessage(result.sessionId, result.message)
+      } else {
+        await startSpecSession({
+          prompt: result.message,
+          workingDirectory,
+          ...(spec.type === 'bugfix' ? { agentId: BUGFIX_AGENT_ID } : {}),
+        })
+      }
+    } catch (err) {
+      toast.error(t('specs.workflow.approveFailed'), { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setGateBusy(false)
+    }
+  }, [spec, workspaceId, workingDirectory, sessionMetaMap, onSendMessage, startSpecSession, t])
+
+  const handleReopen = useCallback(async (phase: SpecDocKind) => {
+    if (!spec) return
+    setGateBusy(true)
+    try {
+      const updated = await window.electronAPI.reopenSpecPhase(workspaceId, spec.name, phase, workingDirectory)
+      if (updated) setSpec(updated)
+    } catch (err) {
+      toast.error(t('specs.workflow.reopenFailed'), { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setGateBusy(false)
+    }
+  }, [spec, workspaceId, workingDirectory, t])
+
   const handleDelete = useCallback(async () => {
     if (await actions.deleteSpec(specName)) navigate(routes.view.specs())
   }, [actions, specName])
@@ -146,6 +194,17 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
               meta={<span>{spec.type === 'bugfix' ? t('specs.type.bugfix') : t('specs.type.feature')}</span>}
               tagline={spec.description}
             />
+
+            {spec.workflow && (
+              <SpecWorkflowBar
+                workflow={spec.workflow}
+                docExists={kind => spec.docs.some(d => d.kind === kind && d.exists)}
+                busy={gateBusy}
+                onApprove={phase => void handleApprove(phase)}
+                onReopen={phase => void handleReopen(phase)}
+                onSelect={setActiveKind}
+              />
+            )}
 
             <Tabs value={shownKind ?? undefined} onValueChange={(value) => setActiveKind(value as SpecDocKind)}>
               <TabsList aria-label={t('specs.documents')}>

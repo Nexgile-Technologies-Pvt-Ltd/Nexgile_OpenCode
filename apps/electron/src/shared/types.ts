@@ -690,6 +690,8 @@ export interface ElectronAPI {
   deleteSpec(workspaceId: string, name: string, workingDirectory?: string): Promise<void>
   openSpecInEditor(workspaceId: string, name: string, kind?: import('@nexgile/shared/specs/types').SpecDocKind, workingDirectory?: string): Promise<void>
   openSpecInFinder(workspaceId: string, name: string, workingDirectory?: string): Promise<void>
+  approveSpecPhase(workspaceId: string, name: string, phase: import('@nexgile/shared/specs/types').SpecDocKind, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecPhaseApprovalResult>
+  reopenSpecPhase(workspaceId: string, name: string, phase: import('@nexgile/shared/specs/types').SpecDocKind, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecDetail | null>
   /** Live updates when files under a project's .nexgile/specs change */
   onSpecsChanged(callback: (workspaceId: string, projectRoot: string) => void): () => void
   // Steering files (E6-1). workingDirectory: the active session's, so the project root matches the session's

@@ -96,3 +96,41 @@ describe('prepareSpecRequest with the Bug Fix agent (E5-5, KR-71)', () => {
     expect(readFileSync(join(dir, 'tasks.md'), 'utf-8')).toContain('- [ ] 1. Write a failing test that reproduces the bug')
   })
 })
+
+describe('spec workflow turns (E5-2: approval gates)', () => {
+  it('binds the session that writes a new spec, and a short approval reply approves the current document', () => {
+    const { workspaceRoot, pushed, managed, run } = setup('spec', 1)
+    run('Dark mode toggle for the editor')
+    const dir = join(workspaceRoot, '.nexgile', 'specs', 'dark-mode-toggle-for-the-editor')
+    expect(JSON.parse(readFileSync(join(dir, 'workflow.json'), 'utf-8'))).toMatchObject({ flow: 'requirements-first', sessionId: 's1' })
+
+    const messages = managed.messages as Array<Record<string, unknown>>
+    messages.push({ role: 'assistant', content: 'I wrote requirements.md. Please review it and approve it.' }, { role: 'user', content: 'looks good' })
+    pushed.length = 0
+    const context = run('Looks good, go ahead')
+    expect(context).toContain('<spec_gate spec="dark-mode-toggle-for-the-editor" approved="requirements.md" next="design.md">')
+    expect(context).toContain('Write .nexgile/specs/dark-mode-toggle-for-the-editor/design.md')
+    expect(JSON.parse(readFileSync(join(dir, 'workflow.json'), 'utf-8')).approvals.requirements).toBeDefined()
+    expect(pushed).toEqual([{ channel: 'specs:changed', args: ['ws1', workspaceRoot] }])
+  })
+
+  it('does not treat feedback, or a reply to a question that asked for no review, as an approval', () => {
+    const { workspaceRoot, managed, run } = setup('spec', 1)
+    run('Dark mode toggle for the editor')
+    const messages = managed.messages as Array<Record<string, unknown>>
+    messages.push({ role: 'assistant', content: 'Please review requirements.md.' }, { role: 'user', content: '' })
+    expect(run('Looks good but change requirement 2')).toBeNull()
+    messages.push({ role: 'assistant', content: 'Should the toggle also follow the OS theme?' }, { role: 'user', content: '' })
+    expect(run('yes')).toBeNull()
+    const state = JSON.parse(readFileSync(join(workspaceRoot, '.nexgile', 'specs', 'dark-mode-toggle-for-the-editor', 'workflow.json'), 'utf-8'))
+    expect(state.approvals).toEqual({})
+  })
+
+  it('binds an existing spec mentioned in a spec-writing session', () => {
+    const { workspaceRoot, run } = setup('spec', 1)
+    createSpec(workspaceRoot, 'existing', 'feature', { flow: 'design-first', designLevel: 'low-level' })
+    expect(run('Write the documents of [spec:existing]')).toBeNull()
+    const state = JSON.parse(readFileSync(join(workspaceRoot, '.nexgile', 'specs', 'existing', 'workflow.json'), 'utf-8'))
+    expect(state).toMatchObject({ flow: 'design-first', designLevel: 'low-level', sessionId: 's1' })
+  })
+})

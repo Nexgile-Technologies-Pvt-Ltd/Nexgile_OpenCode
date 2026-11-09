@@ -19,6 +19,8 @@ import {
 } from './types.ts';
 import { buildRequirementsTemplate } from './ears.ts';
 import { buildBugfixDesignTemplate, buildBugfixTasksTemplate, buildBugfixTemplate } from './bugfix.ts';
+import { approvePhase, buildDesignTemplate, createWorkflowState, defaultFlowForType, flowPhases, reopenPhase, type DesignLevel, type SpecWorkflowState } from './flows.ts';
+import { readWorkflowState, writeWorkflowState } from './workflow-store.ts';
 
 /** Longest spec folder name that createSpec produces. */
 const MAX_SPEC_NAME_LENGTH = 64;
@@ -122,16 +124,28 @@ function detectSpecType(dir: string): SpecType {
   return hasBugfix && !hasRequirements ? 'bugfix' : 'feature';
 }
 
+/** The spec's documents in workflow order: Design-First shows design.md first (E5-2). */
+function docKindsOf(type: SpecType, workflow: SpecSummary['workflow']): readonly SpecDocKind[] {
+  if (workflow && workflow.flow !== 'quick') {
+    const phases = flowPhases(workflow.flow);
+    const kinds = SPEC_DOC_KINDS_BY_TYPE[type];
+    if (phases.length === kinds.length && phases.every(p => kinds.includes(p))) return phases;
+  }
+  return SPEC_DOC_KINDS_BY_TYPE[type];
+}
+
 function buildSummary(dir: string, name: string, contents?: Partial<Record<SpecDocKind, string>>): SpecSummary {
   const type = detectSpecType(dir);
-  const docs: SpecDocInfo[] = SPEC_DOC_KINDS_BY_TYPE[type].map(kind => {
+  const workflow = readWorkflowState(dir) ?? undefined;
+  const docs: SpecDocInfo[] = docKindsOf(type, workflow).map(kind => {
     const path = join(dir, SPEC_DOC_FILE_NAMES[kind]);
     const updatedAt = mtimeOf(path);
     return { kind, fileName: SPEC_DOC_FILE_NAMES[kind], path, exists: updatedAt !== undefined, ...(updatedAt !== undefined ? { updatedAt } : {}) };
   });
   const updatedAt = Math.max(mtimeOf(dir) ?? 0, ...docs.map(d => d.updatedAt ?? 0));
-  const tasks = contents?.tasks ?? (docs[2]?.exists ? readText(docs[2].path) : undefined);
-  const mainDoc = docs[0]!;
+  const tasksDoc = docs.find(d => d.kind === 'tasks');
+  const tasks = contents?.tasks ?? (tasksDoc?.exists ? readText(tasksDoc.path) : undefined);
+  const mainDoc = docs.find(d => d.kind === 'requirements' || d.kind === 'bugfix') ?? docs[0]!;
   const main = contents?.[mainDoc.kind] ?? (mainDoc.exists ? readText(mainDoc.path) : undefined);
   const description = main ? extractDescription(main) : undefined;
   return {
@@ -142,6 +156,7 @@ function buildSummary(dir: string, name: string, contents?: Partial<Record<SpecD
     updatedAt,
     taskProgress: tasks ? countTaskProgress(tasks) : { done: 0, total: 0 },
     ...(description ? { description } : {}),
+    ...(workflow ? { workflow } : {}),
   };
 }
 
@@ -198,8 +213,10 @@ export function nextAvailableSpecName(projectRoot: string, base: string): string
   }
 }
 
-function starterDocument(kind: SpecDocKind, title: string, description: string | undefined, type: SpecType = 'feature'): string {
+function starterDocument(kind: SpecDocKind, title: string, description: string | undefined, type: SpecType = 'feature', designLevel?: DesignLevel): string {
   const intro = description?.trim() || '';
+  // A chosen design level (Design-First) gets the High-Level or Low-Level design layout (E5-2)
+  if (kind === 'design' && type === 'feature' && designLevel) return buildDesignTemplate(title, designLevel);
   // A bug spec's design is the fix design, its tasks reproduce, fix and guard (E5-5)
   if (type === 'bugfix' && kind === 'design') return buildBugfixDesignTemplate(title);
   if (type === 'bugfix' && kind === 'tasks') return buildBugfixTasksTemplate();
@@ -249,9 +266,12 @@ export function createSpec(projectRoot: string, name: string, type: SpecType, op
   if (existsSync(dir)) throw new Error(`A spec named "${slug}" already exists`);
   mkdirSync(dir, { recursive: true });
   const title = name.trim() || slug;
+  const flow = type === 'bugfix' ? 'bugfix' : options.flow && options.flow !== 'bugfix' ? options.flow : defaultFlowForType(type);
+  const workflow = createWorkflowState(flow, { designLevel: options.designLevel });
   for (const kind of SPEC_DOC_KINDS_BY_TYPE[type]) {
-    writeFileSync(join(dir, SPEC_DOC_FILE_NAMES[kind]), starterDocument(kind, title, options.description, type), 'utf-8');
+    writeFileSync(join(dir, SPEC_DOC_FILE_NAMES[kind]), starterDocument(kind, title, options.description, type, workflow.designLevel), 'utf-8');
   }
+  writeWorkflowState(dir, options.sessionId ? { ...workflow, sessionId: options.sessionId } : workflow);
   return buildSummary(dir, slug);
 }
 
@@ -260,4 +280,43 @@ export function deleteSpec(projectRoot: string, name: string): boolean {
   if (!specExists(projectRoot, name)) return false;
   rmSync(getSpecDir(projectRoot, name), { recursive: true, force: true });
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Workflow and approval gates (E5-2)
+// ---------------------------------------------------------------------------
+
+/** A spec's workflow; specs made before workflows get their type's default flow. */
+export function getSpecWorkflow(projectRoot: string, name: string): SpecWorkflowState | null {
+  const dir = getSpecDir(projectRoot, name);
+  if (!existsSync(dir)) return null;
+  return readWorkflowState(dir) ?? createWorkflowState(defaultFlowForType(detectSpecType(dir)));
+}
+
+function updateSpecWorkflow(projectRoot: string, name: string, change: (state: SpecWorkflowState) => SpecWorkflowState): SpecWorkflowState {
+  const state = getSpecWorkflow(projectRoot, name);
+  if (!state) throw new Error(`Spec not found: ${name}`);
+  const next = change(state);
+  writeWorkflowState(getSpecDir(projectRoot, name), next);
+  return next;
+}
+
+/** Record the user's approval of the spec's current phase (throws SpecGateError for any other phase). */
+export function approveSpecPhase(projectRoot: string, name: string, phase: SpecDocKind): SpecWorkflowState {
+  return updateSpecWorkflow(projectRoot, name, state => approvePhase(state, phase));
+}
+
+/** Withdraw the approval of a phase and every later one, so it can be revised. */
+export function reopenSpecPhase(projectRoot: string, name: string, phase: SpecDocKind): SpecWorkflowState {
+  return updateSpecWorkflow(projectRoot, name, state => reopenPhase(state, phase));
+}
+
+/** Remember the chat session that writes the spec: approvals made on the spec page are sent to it. */
+export function bindSpecSession(projectRoot: string, name: string, sessionId: string): SpecWorkflowState {
+  return updateSpecWorkflow(projectRoot, name, state => (state.sessionId === sessionId ? state : { ...state, sessionId }));
+}
+
+/** The spec a chat session writes (the one whose workflow names the session), or null. */
+export function findSpecForSession(projectRoot: string, sessionId: string): SpecSummary | null {
+  return listSpecs(projectRoot).find(spec => spec.workflow?.sessionId === sessionId) ?? null;
 }

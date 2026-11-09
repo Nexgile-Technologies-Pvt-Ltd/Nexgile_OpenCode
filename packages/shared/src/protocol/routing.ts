@@ -563,6 +563,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.specs.GET,
   RPC_CHANNELS.specs.CREATE,
   RPC_CHANNELS.specs.DELETE,
+  RPC_CHANNELS.specs.APPROVE_PHASE,
+  RPC_CHANNELS.specs.REOPEN_PHASE,
   RPC_CHANNELS.specs.CHANGED,
   // steering — files live in the project folder / config folder of the workspace's server
   RPC_CHANNELS.steering.LIST,

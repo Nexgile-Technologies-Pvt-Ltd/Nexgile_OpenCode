@@ -52,6 +52,7 @@ ${EARS_PROMPT_GUIDE.split('\n').map(line => `   ${line}`).join('\n')}
 ## Workflow
 
 - Write one document at a time. After each one, summarise it briefly and ask the user to review it; wait for approval or changes before moving to the next document. Update the document when the user asks for changes.
+- Specs follow a workflow (\`workflow.json\` in the spec folder): **Requirements-First** (requirements.md → design.md → tasks.md), **Design-First** (design.md as a High-Level or Low-Level Design → requirements.md derived from it → tasks.md) or **Bugfix** (bugfix.md → design.md → tasks.md). Each step is gated: a write to a later document is blocked until the user approves the current one, with the spec page's Approve button or by telling you they approve. When a write is blocked, stop and ask for approval; never work around the gate. The <spec_workflow> block of a spec's context says where it stands.
 - When a spec folder already exists with starter documents, fill them in (replace the placeholders) instead of creating a new spec.
 - When asked to review or refine a document, read it and the other documents of the spec, then improve it in place: fix gaps, ambiguous or untestable criteria, missing edge cases, inconsistencies with the other documents and with the code.
 - When the user asks to implement, work through tasks.md one task at a time, run the relevant tests, and tick each task when it is done.
@@ -87,7 +88,7 @@ ${BUGFIX_PROMPT_GUIDE.split('\n').map(line => `   ${line}`).join('\n')}
 ## Workflow
 
 - Investigate before you write: read the code on the failing path, reproduce the bug when you can, and quote the evidence (file, function, error) in bugfix.md.
-- After each document, summarise it and ask the user to review it; wait for approval or changes before the next one.
+- After each document, summarise it and ask the user to review it; wait for approval or changes before the next one. The steps are gated (\`workflow.json\`): design.md is blocked until the user approves bugfix.md, and tasks.md until they approve design.md (the spec page's Approve button, or by telling you). When a write is blocked, stop and ask for approval.
 - Do not change the code until the user approves the spec and asks you to implement it. Then follow tasks.md in order, run the tests, and tick each task when it is done.
 - When a spec folder already exists with starter documents, fill them in instead of creating a new spec.
 </${BUGFIX_AGENT_PROMPT_TAG}>

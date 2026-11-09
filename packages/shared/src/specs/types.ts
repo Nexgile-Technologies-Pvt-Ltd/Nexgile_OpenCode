@@ -10,6 +10,8 @@
  * Pure types only: safe to import from the renderer.
  */
 
+import type { DesignLevel, SpecFlow, SpecWorkflowState } from './flows.ts';
+
 /** A feature spec starts from requirements; a bugfix spec starts from a bug analysis. */
 export type SpecType = 'feature' | 'bugfix';
 
@@ -62,6 +64,8 @@ export interface SpecSummary {
   taskProgress: SpecTaskProgress;
   /** First paragraph of the first document's introduction, when there is one */
   description?: string;
+  /** Workflow and approval gates (E5-2), from the spec's workflow.json; absent for specs without one */
+  workflow?: SpecWorkflowState;
 }
 
 export interface SpecDetail extends SpecSummary {
@@ -72,6 +76,22 @@ export interface SpecDetail extends SpecSummary {
 export interface CreateSpecOptions {
   /** Short description of the feature or bug, written into the starter documents */
   description?: string;
+  /** Workflow (E5-2): defaults to requirements-first (feature) or bugfix (bug) */
+  flow?: SpecFlow;
+  /** Design-First: High-Level or Low-Level design */
+  designLevel?: DesignLevel;
+  /** The chat session that writes the spec */
+  sessionId?: string;
+}
+
+/** `specs:approvePhase` result (E5-2). */
+export interface SpecPhaseApprovalResult {
+  /** The spec after the approval */
+  spec: SpecDetail | null;
+  /** Message for the spec's chat: the approval and what to write next */
+  message: string;
+  /** The chat session bound to the spec (workflow.json), when there is one */
+  sessionId?: string;
 }
 
 /** `specs:list` result: the project root the specs were read from, and its specs. */
@@ -87,6 +107,10 @@ export interface CreateSpecInput {
   name: string;
   type: SpecType;
   description?: string;
+  /** Workflow (E5-2); defaults by type */
+  flow?: SpecFlow;
+  /** Design-First: High-Level or Low-Level design */
+  designLevel?: DesignLevel;
   /** Working directory whose project root gets the spec (the active session's) */
   workingDirectory?: string;
 }

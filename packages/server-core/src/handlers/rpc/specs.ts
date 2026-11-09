@@ -2,7 +2,7 @@ import { existsSync, readdirSync, watch, type FSWatcher } from 'fs'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getProjectNexgileDir, getProjectSpecsDir, NEXGILE_PROJECT_DIR_NAME, NEXGILE_SPECS_DIR_NAME, resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
-import type { CreateSpecInput, SpecDocKind, SpecsListResult } from '@nexgile/shared/specs'
+import type { CreateSpecInput, SpecDocKind, SpecPhaseApprovalResult, SpecsListResult } from '@nexgile/shared/specs'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 
@@ -13,6 +13,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.specs.DELETE,
   RPC_CHANNELS.specs.OPEN_EDITOR,
   RPC_CHANNELS.specs.OPEN_FINDER,
+  RPC_CHANNELS.specs.APPROVE_PHASE,
+  RPC_CHANNELS.specs.REOPEN_PHASE,
 ] as const
 
 /** Most project spec folders watched at once (the oldest watch is dropped beyond this). */
@@ -165,8 +167,10 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
     const workspace = requireWorkspace(workspaceId)
     if (input?.type !== 'feature' && input?.type !== 'bugfix') throw new Error(`Invalid spec type: ${String(input?.type)}`)
     const projectRoot = projectRootFor(workspace.rootPath, input.workingDirectory)
-    const { createSpec } = await import('@nexgile/shared/specs')
-    const spec = createSpec(projectRoot, input.name ?? '', input.type, { description: input.description })
+    const { createSpec, isSpecFlow } = await import('@nexgile/shared/specs')
+    if (input.flow !== undefined && !isSpecFlow(input.flow)) throw new Error(`Invalid spec flow: ${String(input.flow)}`)
+    const designLevel = input.designLevel === 'high-level' || input.designLevel === 'low-level' ? input.designLevel : undefined
+    const spec = createSpec(projectRoot, input.name ?? '', input.type, { description: input.description, flow: input.flow, designLevel })
     log.info(`SPECS_CREATE: Created ${input.type} spec "${spec.name}" in ${spec.path}`)
     ensureWatch(projectRoot, workspaceId)
     broadcastChanged([workspaceId], projectRoot)
@@ -198,5 +202,30 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
     const workspace = requireWorkspace(workspaceId)
     const { getSpecDir } = await import('@nexgile/shared/specs')
     await deps.platform.showItemInFolder?.(getSpecDir(projectRootFor(workspace.rootPath, workingDirectory), name))
+  })
+
+  // Approve the spec's current document (E5-2): unlocks the next one and returns the message
+  // that tells the spec's chat what to write next
+  server.handle(RPC_CHANNELS.specs.APPROVE_PHASE, async (_ctx, workspaceId: string, name: string, phase: SpecDocKind, workingDirectory?: string): Promise<SpecPhaseApprovalResult> => {
+    const workspace = requireWorkspace(workspaceId)
+    const projectRoot = projectRootFor(workspace.rootPath, workingDirectory)
+    const { approveSpecPhase, buildApprovalMessage, loadSpec } = await import('@nexgile/shared/specs')
+    const workflow = approveSpecPhase(projectRoot, name, phase)
+    log.info(`SPECS_APPROVE: Approved ${phase} of spec "${name}" in ${projectRoot}`)
+    broadcastChanged([workspaceId], projectRoot)
+    const specDir = `${NEXGILE_PROJECT_DIR_NAME}/${NEXGILE_SPECS_DIR_NAME}/${name}`
+    const message = `${buildApprovalMessage({ specName: name, specDir, state: workflow }, phase)}\n\n[spec:${name}]`
+    return { spec: loadSpec(projectRoot, name), message, ...(workflow.sessionId ? { sessionId: workflow.sessionId } : {}) }
+  })
+
+  // Reopen an approved document for changes: withdraws its approval and every later one
+  server.handle(RPC_CHANNELS.specs.REOPEN_PHASE, async (_ctx, workspaceId: string, name: string, phase: SpecDocKind, workingDirectory?: string) => {
+    const workspace = requireWorkspace(workspaceId)
+    const projectRoot = projectRootFor(workspace.rootPath, workingDirectory)
+    const { reopenSpecPhase, loadSpec } = await import('@nexgile/shared/specs')
+    reopenSpecPhase(projectRoot, name, phase)
+    log.info(`SPECS_REOPEN: Reopened ${phase} of spec "${name}" in ${projectRoot}`)
+    broadcastChanged([workspaceId], projectRoot)
+    return loadSpec(projectRoot, name)
   })
 }

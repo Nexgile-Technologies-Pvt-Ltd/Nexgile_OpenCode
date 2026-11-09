@@ -3,7 +3,7 @@
  * Design-First flows with approval gates, Analyze Requirements, running tasks.md with live
  * status, Quick Spec and Sync Files.
  *
- * Rows: KR-69 (EARS), KR-71 (bugfix specs).
+ * Rows: KR-67 (Requirements-First), KR-68 (Design-First), KR-69 (EARS), KR-71 (bugfix specs).
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -77,6 +77,16 @@ async function chooseAgent(window: Page, name: RegExp): Promise<void> {
 /** The spec folder the server created for this turn (from its <spec_request> context). */
 function specRequestPath(body: any): string | null {
   return /<spec_request [^>]*path="([^"]+)"/.exec(allMessagesText(body))?.[1] ?? null
+}
+
+/** A `write` tool call of the fake model. */
+function writeCall(path: string, content: string) {
+  return { name: 'write', arguments: { path, content } }
+}
+
+/** Contents of a spec's workflow.json. */
+function readWorkflow(specDir: string): any {
+  return JSON.parse(readFileSync(join(specDir, 'workflow.json'), 'utf-8'))
 }
 
 /** Open a spec's page from the Specs panel. */
@@ -233,6 +243,148 @@ test('the Bug Fix agent writes a bugfix spec: current, expected and unchanged be
   await expect(window.getByRole('button', { name: 'Agent' })).toHaveAttribute('data-agent', 'bugfix')
   await openSpec(window, 'search-ignores-accents')
   await expect(window.getByTestId('bugfix-check').getByText('0 of 4 sections written')).toBeVisible()
+
+  expect(pageErrors).toEqual([])
+})
+
+test('Requirements-First: design.md is locked until the user approves requirements.md in the chat (KR-67)', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  const roots = [profile.home, profile.configDir]
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  const REQUEST = 'Share notes by link'
+  let dir = ''
+  respond = (body) => {
+    if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+    const user = lastUserText(body)
+    if (lastMessageRole(body) === 'tool') {
+      if (user.includes(REQUEST)) return { content: 'I wrote requirements.md. Please review it and approve it.' }
+      if (user.includes('go ahead')) return { content: 'I wrote design.md. Please review it and approve it.' }
+      return undefined
+    }
+    if (user.includes(REQUEST)) {
+      dir = specRequestPath(body) ?? ''
+      if (!dir) return undefined
+      // The agent writes requirements.md, then tries to run ahead to design.md
+      return { toolCalls: [
+        writeCall(`${dir}/requirements.md`, '# Requirements Document: Share notes\n\n## Requirements\n\n### Requirement 1: Link\n\n#### Acceptance Criteria\n\n1. WHEN the user clicks Share THEN THE system SHALL copy a link\n'),
+        writeCall(`${dir}/design.md`, '# Design Document: Share notes\n\nEARLY DESIGN\n'),
+      ] }
+    }
+    if (user.includes('go ahead') && dir) return { toolCalls: [writeCall(`${dir}/design.md`, '# Design Document: Share notes\n\nAPPROVED DESIGN\n')] }
+    return undefined
+  }
+
+  await chooseAgent(window, /^Spec/)
+  await expect(window.getByRole('button', { name: 'Agent' })).toHaveAttribute('data-agent', 'spec')
+  await useExecuteMode(window)
+  await sendPrompt(window, REQUEST)
+
+  // The spec runs Requirements-First, bound to this chat
+  await expect(transcriptMessage(window, 'I wrote requirements.md. Please review it and approve it.')).toBeVisible({ timeout: 90_000 })
+  const specDir = findSpecDir(roots, 'share-notes-by-link')!
+  expect(readWorkflow(specDir)).toMatchObject({ flow: 'requirements-first', approvals: {} })
+  expect(readWorkflow(specDir).sessionId).toBeTruthy()
+
+  // requirements.md was written; design.md was blocked by the gate, even in Execute mode
+  expect(readFileSync(join(specDir, 'requirements.md'), 'utf-8')).toContain('copy a link')
+  expect(readFileSync(join(specDir, 'design.md'), 'utf-8')).not.toContain('EARLY DESIGN')
+  const gated = toolResultTexts(chatRequests().at(-1)!.body).join('\n')
+  expect(gated).toContain('waiting for the user to approve requirements.md')
+
+  // The spec page shows requirements.md waiting for approval and design.md / tasks.md locked
+  await openSpec(window, 'share-notes-by-link')
+  const bar = window.getByTestId('spec-workflow')
+  await expect(bar).toHaveAttribute('data-current-phase', 'requirements')
+  await expect(bar.locator('[data-workflow-phase="design"]')).toHaveAttribute('data-state', 'locked')
+  await expect(bar.getByText('Waiting for your approval of requirements.md')).toBeVisible()
+
+  // Approving in the chat unlocks design.md, and the agent is told to write it
+  await window.getByRole('button', { name: REPLY, exact: true }).first().click()
+  const before = chatRequests().length
+  await sendPrompt(window, 'Looks good, go ahead')
+  await expect(transcriptMessage(window, 'I wrote design.md. Please review it and approve it.')).toBeVisible({ timeout: 90_000 })
+  const approvalTurn = chatRequests().slice(before).find(r => lastUserText(r.body).includes('go ahead'))!
+  expect(allMessagesText(approvalTurn.body)).toContain('<spec_gate spec="share-notes-by-link" approved="requirements.md" next="design.md">')
+  expect(readWorkflow(specDir).approvals.requirements).toBeTruthy()
+  await expect.poll(() => readFileSync(join(specDir, 'design.md'), 'utf-8')).toContain('APPROVED DESIGN')
+
+  await openSpec(window, 'share-notes-by-link')
+  await expect(bar).toHaveAttribute('data-current-phase', 'design')
+  await expect(bar.locator('[data-workflow-phase="requirements"]')).toHaveAttribute('data-state', 'approved')
+
+  expect(pageErrors).toEqual([])
+})
+
+test('Design-First: a Low-Level Design comes first, and Approve on the spec page unlocks requirements.md (KR-68)', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  const roots = [profile.home, profile.configDir]
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  let dir = ''
+  respond = (body) => {
+    if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+    const user = lastUserText(body)
+    if (lastMessageRole(body) === 'tool') {
+      if (user.includes('Draft both documents')) return { content: 'I wrote design.md. Please review it and approve it.' }
+      if (user.includes('I approve design.md')) return { content: 'I wrote requirements.md from the design.' }
+      return undefined
+    }
+    if (user.includes('Draft both documents')) {
+      return { toolCalls: [
+        writeCall(`${dir}/design.md`, '# Design Document: Payments\n\n## Modules and Files\n\nLLD CONTENT\n'),
+        writeCall(`${dir}/requirements.md`, '# Requirements Document: Payments\n\nEARLY REQUIREMENTS\n'),
+      ] }
+    }
+    if (user.includes('I approve design.md')) {
+      return { toolCalls: [writeCall(`${dir}/requirements.md`, '# Requirements Document: Payments\n\nDERIVED REQUIREMENTS\n')] }
+    }
+    return undefined
+  }
+
+  // The "+" dialog offers Requirements-First and Design-First; Design-First asks High-Level or Low-Level
+  const specDir = await createSpecFromPanel(window, roots, { name: 'Payments', slug: 'payments', description: 'Pay for a plan by card', flow: 'Design-First', designLevel: 'Low-Level' })
+  dir = specDir
+  expect(readWorkflow(specDir)).toMatchObject({ flow: 'design-first', designLevel: 'low-level', approvals: {} })
+  expect(readFileSync(join(specDir, 'design.md'), 'utf-8')).toContain('Low-Level Design')
+
+  // The agent is asked for the design first, and its spec context carries the workflow
+  await expect(transcriptMessage(window, REPLY)).toHaveText(REPLY, { timeout: 90_000 })
+  const firstTurn = chatRequests().find(r => lastUserText(r.body).includes('start with design.md as a Low-Level Design'))!
+  expect(allMessagesText(firstTurn.body)).toContain('<spec_workflow flow="design-first" design_level="low-level">')
+  await expect.poll(() => readWorkflow(specDir).sessionId).toBeTruthy()
+
+  // requirements.md is locked until design.md is approved
+  await useExecuteMode(window)
+  await sendPrompt(window, 'Draft both documents now')
+  await expect(transcriptMessage(window, 'I wrote design.md. Please review it and approve it.')).toBeVisible({ timeout: 90_000 })
+  expect(readFileSync(join(specDir, 'design.md'), 'utf-8')).toContain('LLD CONTENT')
+  expect(readFileSync(join(specDir, 'requirements.md'), 'utf-8')).not.toContain('EARLY REQUIREMENTS')
+  expect(toolResultTexts(chatRequests().at(-1)!.body).join('\n')).toContain('waiting for the user to approve design.md')
+
+  // The spec page lists Design first and approves it with its button
+  await openSpec(window, 'payments')
+  const tabs = window.getByRole('tablist', { name: 'Spec documents' }).getByRole('tab')
+  await expect(tabs.first()).toContainText('Design')
+  const bar = window.getByTestId('spec-workflow')
+  await expect(bar).toHaveAttribute('data-flow', 'design-first')
+  await expect(bar).toContainText('Low-Level Design')
+  await expect(bar).toHaveAttribute('data-current-phase', 'design')
+  await bar.getByRole('button', { name: 'Approve design.md' }).click()
+
+  // The approval goes to the spec's chat, which now may write requirements.md
+  await expect(transcriptMessage(window, 'I wrote requirements.md from the design.')).toBeVisible({ timeout: 90_000 })
+  expect(readWorkflow(specDir).approvals.design).toBeTruthy()
+  await expect.poll(() => readFileSync(join(specDir, 'requirements.md'), 'utf-8')).toContain('DERIVED REQUIREMENTS')
+  const approveTurn = chatRequests().find(r => lastUserText(r.body).includes('I approve design.md'))!
+  expect(lastUserText(approveTurn.body)).toContain('requirements.md')
+
+  // An approved document can be reopened for changes, which locks the later ones again
+  await openSpec(window, 'payments')
+  await expect(bar).toHaveAttribute('data-current-phase', 'requirements')
+  await bar.getByRole('button', { name: 'Reopen design.md for changes' }).click()
+  await expect(bar).toHaveAttribute('data-current-phase', 'design')
+  expect(readWorkflow(specDir).approvals).toEqual({})
 
   expect(pageErrors).toEqual([])
 })

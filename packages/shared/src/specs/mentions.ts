@@ -13,6 +13,7 @@ import { SPEC_MENTION_PATTERN } from '../mentions/index.ts';
 import { loadSpec } from './storage.ts';
 import { lintEarsRequirements, parseRequirementsMd } from './ears.ts';
 import { validateBugfixMd } from './bugfix.ts';
+import { currentPhase, describeWorkflow, flowPhases, isGatedFlow } from './flows.ts';
 import type { SpecDetail } from './types.ts';
 
 /** Per-document cap on injected characters. */
@@ -20,7 +21,7 @@ export const SPEC_CONTEXT_MAX_DOC_CHARS = 24_000;
 /** Cap on all injected spec content of one message. */
 export const SPEC_CONTEXT_MAX_TOTAL_CHARS = 60_000;
 
-const SPEC_CONTEXT_TAGS = ['spec_context', 'spec_document', 'ears_check', 'bugfix_check'] as const;
+const SPEC_CONTEXT_TAGS = ['spec_context', 'spec_document', 'ears_check', 'bugfix_check', 'spec_workflow'] as const;
 
 /** Spec names mentioned via `[spec:<name>]`, in order, without duplicates. */
 export function parseSpecMentions(text: string): string[] {
@@ -60,6 +61,21 @@ export function formatSpecContext(spec: SpecDetail, options: FormatSpecContextOp
     lines.push(body.trimEnd());
     if (truncated) lines.push(`[… truncated: ${content.length - limit} more characters. Read the file for the rest.]`);
     lines.push('</spec_document>');
+  }
+  // Workflow and approval gates (E5-2): which document is next and what waits for approval.
+  const workflow = spec.workflow;
+  if (workflow) {
+    const files = Object.fromEntries(spec.docs.map(d => [d.kind, d.fileName]));
+    const order = flowPhases(workflow.flow).map(p => files[p] ?? p).join(' → ');
+    lines.push(`<spec_workflow flow="${workflow.flow}"${workflow.designLevel ? ` design_level="${workflow.designLevel}"` : ''}>`);
+    lines.push(`${describeWorkflow(workflow)}. Order: ${order}.`);
+    const current = currentPhase(workflow);
+    if (isGatedFlow(workflow.flow) && current) {
+      const approved = flowPhases(workflow.flow).filter(p => workflow.approvals[p]).map(p => files[p] ?? p);
+      if (approved.length) lines.push(`Approved: ${approved.join(', ')}.`);
+      lines.push(`Work on ${files[current] ?? current} now. Later documents are locked until the user approves it: when it is ready, ask them to review and approve it.`);
+    }
+    lines.push('</spec_workflow>');
   }
   // EARS form of the requirements (E5-3): point the agent at criteria to rewrite.
   const requirements = spec.contents.requirements;

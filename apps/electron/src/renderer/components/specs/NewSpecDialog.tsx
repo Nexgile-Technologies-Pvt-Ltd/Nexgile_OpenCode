@@ -1,7 +1,8 @@
 /**
  * NewSpecDialog — the Specs panel's "+" (KR-66).
  *
- * Asks Feature or Bug, a name and a short description, then creates the spec folder
+ * Asks Feature or Bug (and for a feature, Requirements-First or Design-First with a High-Level
+ * or Low-Level design), a name and a short description, then creates the spec folder
  * (`.nexgile/specs/<name>/` with its starter documents) and starts a new session with the
  * Spec agent whose first prompt asks it to write the spec's documents.
  */
@@ -27,6 +28,8 @@ import { BUGFIX_AGENT_ID } from '@nexgile/shared/agents'
 import { cn } from '@/lib/utils'
 import type { SpecType } from '@nexgile/shared/specs/types'
 import { SpecTypeToggle } from './SpecTypeToggle'
+import { SpecFlowPicker, type FeatureSpecFlow } from './SpecFlowPicker'
+import type { DesignLevel } from '@nexgile/shared/specs/flows'
 
 export interface NewSpecDialogProps {
   open: boolean
@@ -42,17 +45,24 @@ export function buildWriteSpecPrompt(
   specName: string,
   type: SpecType,
   request: string,
+  flow: FeatureSpecFlow = 'requirements-first',
+  designLevel: DesignLevel = 'high-level',
 ): string {
   const mention = `[spec:${specName}]`
-  return type === 'bugfix'
-    ? t('specs.prompt.writeBugfix', { mention, request })
-    : t('specs.prompt.writeFeature', { mention, request })
+  if (type === 'bugfix') return t('specs.prompt.writeBugfix', { mention, request })
+  if (flow === 'design-first') {
+    const level = designLevel === 'low-level' ? t('specs.designLevel.lowLevel') : t('specs.designLevel.highLevel')
+    return t('specs.prompt.writeFeatureDesignFirst', { mention, request, level })
+  }
+  return t('specs.prompt.writeFeature', { mention, request })
 }
 
 export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirectory }: NewSpecDialogProps) {
   const { t } = useTranslation()
   const startSpecSession = useStartSpecSession()
   const [type, setType] = React.useState<SpecType>('feature')
+  const [flow, setFlow] = React.useState<FeatureSpecFlow>('requirements-first')
+  const [designLevel, setDesignLevel] = React.useState<DesignLevel>('high-level')
   const [name, setName] = React.useState('')
   const [description, setDescription] = React.useState('')
   const [submitting, setSubmitting] = React.useState(false)
@@ -63,6 +73,8 @@ export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirector
   React.useEffect(() => {
     if (!open) return
     setType('feature')
+    setFlow('requirements-first')
+    setDesignLevel('high-level')
     setName('')
     setDescription('')
     setSubmitting(false)
@@ -80,11 +92,13 @@ export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirector
         name: name.trim(),
         type,
         description: description.trim() || undefined,
+        // Requirements-First or Design-First (E5-2); bug specs always use the bugfix flow
+        ...(type === 'feature' ? { flow, ...(flow === 'design-first' ? { designLevel } : {}) } : {}),
         workingDirectory,
       })
       onOpenChange(false)
       await startSpecSession({
-        prompt: buildWriteSpecPrompt(t, spec.name, type, description.trim() || name.trim()),
+        prompt: buildWriteSpecPrompt(t, spec.name, type, description.trim() || name.trim(), flow, designLevel),
         workingDirectory,
         // Bug specs are written by the Bug Fix agent (E5-5)
         ...(type === 'bugfix' ? { agentId: BUGFIX_AGENT_ID } : {}),
@@ -112,6 +126,9 @@ export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirector
           }}
         >
           <SpecTypeToggle value={type} onChange={setType} />
+          {type === 'feature' && (
+            <SpecFlowPicker flow={flow} designLevel={designLevel} onFlowChange={setFlow} onDesignLevelChange={setDesignLevel} />
+          )}
           <Input
             ref={nameRef}
             aria-label={t('specs.nameLabel')}

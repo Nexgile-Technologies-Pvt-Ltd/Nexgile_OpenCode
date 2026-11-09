@@ -334,6 +334,8 @@ export const CHANNEL_MAP = {
   deleteSpec: invoke(RPC_CHANNELS.specs.DELETE),
   openSpecInEditor: invoke(RPC_CHANNELS.specs.OPEN_EDITOR),
   openSpecInFinder: invoke(RPC_CHANNELS.specs.OPEN_FINDER),
+  approveSpecPhase: invoke(RPC_CHANNELS.specs.APPROVE_PHASE),
+  reopenSpecPhase: invoke(RPC_CHANNELS.specs.REOPEN_PHASE),
   onSpecsChanged: listener(RPC_CHANNELS.specs.CHANGED),
   // Steering
   listSteering: invoke(RPC_CHANNELS.steering.LIST),

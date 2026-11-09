@@ -12,7 +12,13 @@ import {
   nextAvailableSpecName,
   slugifySpecName,
   specExists,
+  approveSpecPhase,
+  bindSpecSession,
+  findSpecForSession,
+  getSpecWorkflow,
+  reopenSpecPhase,
 } from '../storage.ts';
+import { SpecGateError } from '../flows.ts';
 
 const dirs: string[] = [];
 function tmp(): string {
@@ -144,5 +150,46 @@ describe('nextAvailableSpecName / deleteSpec', () => {
     expect(deleteSpec(root, 'my-feature')).toBe(true);
     expect(specExists(root, 'my-feature')).toBe(false);
     expect(deleteSpec(root, 'my-feature')).toBe(false);
+  });
+});
+
+describe('spec workflows (E5-2)', () => {
+  it('records the flow on creation; Design-First lists design.md first with the chosen design layout', () => {
+    const root = tmp();
+    const feature = createSpec(root, 'Sign in', 'feature', { sessionId: 'chat-1' });
+    expect(feature.workflow).toMatchObject({ flow: 'requirements-first', sessionId: 'chat-1', approvals: {} });
+    expect(feature.docs.map(d => d.kind)).toEqual(['requirements', 'design', 'tasks']);
+
+    const design = createSpec(root, 'Payments', 'feature', { flow: 'design-first', designLevel: 'low-level' });
+    expect(design.workflow).toMatchObject({ flow: 'design-first', designLevel: 'low-level' });
+    expect(design.docs.map(d => d.kind)).toEqual(['design', 'requirements', 'tasks']);
+    expect(readFileSync(join(design.path, 'design.md'), 'utf-8')).toContain('Low-Level Design');
+
+    const bug = createSpec(root, 'Crash', 'bugfix', { flow: 'design-first' });
+    expect(bug.workflow?.flow).toBe('bugfix');
+  });
+
+  it('approves only the current document, reopens and binds sessions', () => {
+    const root = tmp();
+    createSpec(root, 'sign-in', 'feature');
+    expect(() => approveSpecPhase(root, 'sign-in', 'design')).toThrow(SpecGateError);
+    expect(approveSpecPhase(root, 'sign-in', 'requirements').approvals.requirements).toBeDefined();
+    expect(loadSpec(root, 'sign-in')?.workflow?.approvals.requirements).toBeDefined();
+    approveSpecPhase(root, 'sign-in', 'design');
+    expect(reopenSpecPhase(root, 'sign-in', 'requirements').approvals).toEqual({});
+
+    expect(findSpecForSession(root, 'chat-9')).toBeNull();
+    bindSpecSession(root, 'sign-in', 'chat-9');
+    expect(findSpecForSession(root, 'chat-9')?.name).toBe('sign-in');
+  });
+
+  it('gives specs made before workflows their type\'s default flow', () => {
+    const root = tmp();
+    const spec = createSpec(root, 'old', 'bugfix');
+    rmSync(join(spec.path, 'workflow.json'));
+    expect(loadSpec(root, 'old')?.workflow).toBeUndefined();
+    expect(getSpecWorkflow(root, 'old')?.flow).toBe('bugfix');
+    approveSpecPhase(root, 'old', 'bugfix');
+    expect(loadSpec(root, 'old')?.workflow?.approvals.bugfix).toBeDefined();
   });
 });
