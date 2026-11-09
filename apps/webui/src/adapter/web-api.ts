@@ -252,6 +252,14 @@ export function createWebApi(options: WebApiOptions): {
     getBackgroundSettings: () => Promise.resolve({ keepRunningInBackground: false, launchAtLogin: false, schedulesPaused: false }),
     setBackgroundSettings: () => Promise.resolve({ keepRunningInBackground: false, launchAtLogin: false, schedulesPaused: false }),
 
+    // Keyboard shortcuts: keybindings.json belongs to the desktop app's own config dir, so the
+    // web UI uses the defaults and shows the shortcuts page read-only
+    getKeybindings: () => Promise.resolve({ path: '', overrides: {}, issues: [], editable: false }),
+    updateKeybinding: () => Promise.reject(new Error('Keyboard shortcuts can only be changed in the desktop app')),
+    resetAllKeybindings: () => Promise.reject(new Error('Keyboard shortcuts can only be changed in the desktop app')),
+    openKeybindingsFile: () => Promise.reject(new Error('Keyboard shortcuts can only be changed in the desktop app')),
+    onKeybindingsChanged: () => () => {},
+
     // Transport state
     getTransportConnectionState: () => Promise.resolve(client.getConnectionState() as TransportConnectionState),
     onTransportConnectionStateChanged: (cb: (state: TransportConnectionState) => void) => {

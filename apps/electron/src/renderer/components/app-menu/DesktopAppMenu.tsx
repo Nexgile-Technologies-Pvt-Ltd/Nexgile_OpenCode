@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import * as Icons from "lucide-react"
 import { isMac } from "@/lib/platform"
-import { useActionLabel } from "@/actions"
+import { actions, useActionLabel, useActionRegistry, type ActionId } from "@/actions"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -35,6 +35,8 @@ import type { AppMenuProps } from "./types"
 type MenuActionHandlers = {
   toggleFocusMode?: () => void
   toggleSidebar?: () => void
+  /** Current shortcut of a registry action (user overrides included), so the menu never shows a stale default */
+  actionShortcut?: (actionId: string) => string | null | undefined
 }
 
 const roleHandlers: Record<string, () => void> = {
@@ -78,7 +80,10 @@ function renderSubmenuItem(
   }
 
   const Icon = getIcon(item.icon)
-  const shortcut = getShortcutDisplay(item, isMac)
+  const registryShortcut = item.type === 'action' && item.actionId
+    ? actionHandlers.actionShortcut?.(item.actionId)
+    : undefined
+  const shortcut = registryShortcut !== undefined ? registryShortcut : getShortcutDisplay(item, isMac)
 
   if (item.type === 'role') {
     const handler = roleHandlers[item.role]
@@ -174,9 +179,11 @@ export function DesktopAppMenu({
     window.electronAPI.isDebugMode().then(setIsDebugMode)
   }, [])
 
+  const { getHotkeyDisplay } = useActionRegistry()
   const actionHandlers: MenuActionHandlers = {
     toggleFocusMode: onToggleFocusMode,
     toggleSidebar: onToggleSidebar,
+    actionShortcut: (actionId) => (actionId in actions ? getHotkeyDisplay(actionId as ActionId) : undefined),
   }
 
   return (

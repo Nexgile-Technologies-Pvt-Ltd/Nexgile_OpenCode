@@ -11,7 +11,7 @@ import {
 import { isPermissionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
 import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
 import { cn } from '@/lib/utils'
-import { actionHotkeyKeys } from './action-hotkey'
+import { useActionHotkeyKeys } from './action-hotkey'
 import { MODE_CHIP_TONE, knownMode } from './composer-styles'
 
 interface ComposerModeChipProps {
@@ -55,7 +55,7 @@ export function ComposerModeChip({ permissionMode, onPermissionModeChange, sessi
 
   // A mode this build does not know (newer server) renders as Ask instead of crashing the input
   const shownMode = knownMode(optimisticMode)
-  const cycleKeys = actionHotkeyKeys('chat.cyclePermissionMode')
+  const cycleKeys = useActionHotkeyKeys('chat.cyclePermissionMode')
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

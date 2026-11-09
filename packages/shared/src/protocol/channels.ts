@@ -365,6 +365,14 @@ export const RPC_CHANNELS = {
     GET_SETTINGS: 'background:getSettings',
     SET_SETTINGS: 'background:setSettings',
   },
+  // User keyboard-shortcut overrides in <config dir>/keybindings.json (KR-17)
+  keybindings: {
+    GET: 'keybindings:get',
+    UPDATE: 'keybindings:update',
+    RESET_ALL: 'keybindings:resetAll',
+    OPEN_FILE: 'keybindings:openFile',
+    CHANGED: 'keybindings:changed',
+  },
   appearance: {
     GET_RICH_TOOL_DESCRIPTIONS: 'appearance:getRichToolDescriptions',
     SET_RICH_TOOL_DESCRIPTIONS: 'appearance:setRichToolDescriptions',

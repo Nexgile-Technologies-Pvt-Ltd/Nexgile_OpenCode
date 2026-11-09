@@ -4,6 +4,7 @@
  */
 
 import type { ThemeOverrides } from '../config/index'
+import type { KeybindingsState } from '../keybindings/format'
 import type { LoadedSource } from '../sources/types'
 import type { LoadedSkill } from '../skills/types'
 import type { LoadedProject } from '../projects/types'
@@ -47,6 +48,9 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.theme.SYSTEM_CHANGED]: [isDark: boolean]
   [RPC_CHANNELS.theme.PREFERENCES_CHANGED]: [preferences: { mode: string; colorTheme: string; font: string; motion?: string }]
   [RPC_CHANNELS.theme.WORKSPACE_THEME_CHANGED]: [data: { workspaceId: string; themeId: string | null }]
+
+  // keybindings.json changed (written from the app or edited by hand), global
+  [RPC_CHANNELS.keybindings.CHANGED]: [state: KeybindingsState]
 
   // Update broadcasts (global)
   [RPC_CHANNELS.update.AVAILABLE]: [info: UpdateInfo]

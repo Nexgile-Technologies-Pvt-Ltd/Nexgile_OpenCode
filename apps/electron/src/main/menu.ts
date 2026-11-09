@@ -9,8 +9,23 @@ import { mainLog, isDebugMode } from './logger'
 import { resetZoomOfFocusedWindow } from './zoom'
 import { getDocsIndexPath, getDocsIndexUrl } from '@nexgile/shared/docs'
 import { existsSync } from 'fs'
+import { getKeybindingsState } from './keybindings'
+import { toElectronAccelerator } from '@nexgile/shared/keybindings'
 
 type ClientResolver = (webContentsId: number) => string | undefined
+
+/**
+ * Accelerator shown for a registry action: the user's keybindings.json override when there is one
+ * (undefined when they removed the shortcut), otherwise the built-in default. These items use
+ * registerAccelerator: false, so this only keeps the menu's labels in step with the real keys.
+ */
+function actionAccelerator(actionId: string | undefined, fallback: string): string | undefined {
+  if (!actionId) return fallback || undefined
+  const overrides = getKeybindingsState().overrides
+  if (!(actionId in overrides)) return fallback || undefined
+  const hotkey = overrides[actionId]
+  return hotkey ? toElectronAccelerator(hotkey, process.platform === 'darwin') : undefined
+}
 
 // Store references for rebuilding menu
 let cachedWindowManager: WindowManager | null = null
@@ -89,7 +104,7 @@ export async function rebuildMenu(): Promise<void> {
         { type: 'separator' as const },
         {
           label: i18n.t("menu.settings"),
-          accelerator: 'CmdOrCtrl+,',
+          accelerator: actionAccelerator('app.settings', 'CmdOrCtrl+,'),
           registerAccelerator: false,  // Action registry handles the keyboard shortcut
           click: () => sendToRenderer(RPC_CHANNELS.menu.OPEN_SETTINGS)
         },
@@ -98,7 +113,7 @@ export async function rebuildMenu(): Promise<void> {
         { role: 'hideOthers' as const },
         { role: 'unhide' as const },
         { type: 'separator' as const },
-        { role: 'quit' as const, label: i18n.t('menu.quitCraftAgents') }
+        quitMenuItem(),
       ]
     }] : []),
 
@@ -108,13 +123,13 @@ export async function rebuildMenu(): Promise<void> {
       submenu: [
         {
           label: i18n.t("menu.newChat"),
-          accelerator: 'CmdOrCtrl+N',
+          accelerator: actionAccelerator('app.newChat', 'CmdOrCtrl+N'),
           registerAccelerator: false,  // Action registry handles the keyboard shortcut
           click: () => sendToRenderer(RPC_CHANNELS.menu.NEW_CHAT)
         },
         {
           label: i18n.t("menu.newWindow"),
-          accelerator: 'CmdOrCtrl+Shift+N',
+          accelerator: actionAccelerator('app.newWindow', 'CmdOrCtrl+Shift+N'),
           registerAccelerator: false,  // Action registry handles the keyboard shortcut
           click: () => {
             const focused = BrowserWindow.getFocusedWindow()
@@ -241,7 +256,7 @@ export async function rebuildMenu(): Promise<void> {
         },
         {
           label: i18n.t("menu.keyboardShortcuts"),
-          accelerator: 'CmdOrCtrl+/',
+          accelerator: actionAccelerator('app.keyboardShortcuts', 'CmdOrCtrl+/'),
           registerAccelerator: false,  // Action registry handles the keyboard shortcut
           click: () => sendToRenderer(RPC_CHANNELS.menu.KEYBOARD_SHORTCUTS)
         },
@@ -275,6 +290,18 @@ export async function rebuildMenu(): Promise<void> {
 
   const menu = Menu.buildFromTemplate(template)
   Menu.setApplicationMenu(menu)
+}
+
+/**
+ * App > Quit. Unlike the other items, the quit role registers its own Cmd+Q, so a rebound or
+ * removed app.quit shortcut has to change (or switch off) the role's accelerator too.
+ */
+function quitMenuItem(): Electron.MenuItemConstructorOptions {
+  const item: Electron.MenuItemConstructorOptions = { role: 'quit', label: i18n.t('menu.quitCraftAgents') }
+  const overrides = getKeybindingsState().overrides
+  if (!('app.quit' in overrides)) return item
+  const accelerator = actionAccelerator('app.quit', 'CmdOrCtrl+Q')
+  return accelerator ? { ...item, accelerator } : { ...item, registerAccelerator: false }
 }
 
 /** Menu channels that are main→renderer push events in BroadcastEventMap */
@@ -332,7 +359,7 @@ function toElectronMenuItem(item: MenuItem): Electron.MenuItemConstructorOptions
   if (item.type === 'action') {
     return {
       label: i18n.t(item.labelKey),
-      accelerator: item.shortcut,
+      accelerator: actionAccelerator(item.actionId, item.shortcut),
       registerAccelerator: false,  // Action registry handles the keyboard shortcut
       click: () => sendToRenderer(item.ipcChannel as MenuBroadcastChannel),
     }

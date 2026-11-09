@@ -1,6 +1,13 @@
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import type { KeybindingChange } from '@nexgile/shared/keybindings'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from './handler-deps'
+import {
+  getKeybindingsState,
+  onKeybindingsChanged,
+  refreshKeybindings,
+  startKeybindingsWatcher,
+} from '../keybindings'
 
 export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.power.SET_KEEP_AWAKE,
@@ -13,7 +20,21 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.background.GET_SETTINGS,
   RPC_CHANNELS.background.SET_SETTINGS,
   RPC_CHANNELS.settings.SET_BROWSER_SITE_POLICY,
+  RPC_CHANNELS.keybindings.GET,
+  RPC_CHANNELS.keybindings.UPDATE,
+  RPC_CHANNELS.keybindings.RESET_ALL,
+  RPC_CHANNELS.keybindings.OPEN_FILE,
 ] as const
+
+function parseKeybindingChange(change: unknown): KeybindingChange {
+  const value = change as Partial<{ kind: string; key: unknown; defaultKey: unknown }> | null
+  if (value?.kind === 'set' && typeof value.key === 'string') return { kind: 'set', key: value.key }
+  if (value?.kind === 'unbind') {
+    return { kind: 'unbind', defaultKey: typeof value.defaultKey === 'string' ? value.defaultKey : null }
+  }
+  if (value?.kind === 'reset') return { kind: 'reset' }
+  throw new Error('Invalid keybinding change')
+}
 
 // ============================================================
 // GUI-only settings (require Electron-specific APIs)
@@ -86,5 +107,45 @@ export function registerSettingsGuiHandlers(server: RpcServer, deps: HandlerDeps
     const saved = setBrowserSitePolicy(policy)
     deps.browserPaneManager?.setSitePolicy(saved)
     return saved
+  })
+
+  registerKeybindingsHandlers(server)
+}
+
+// ============================================================
+// Keybindings (KR-17): keybindings.json in the local config dir
+// ============================================================
+
+function registerKeybindingsHandlers(server: RpcServer): void {
+  // Every window re-renders its shortcuts, and the macOS menu shows the new accelerators
+  onKeybindingsChanged((state) => {
+    server.push(RPC_CHANNELS.keybindings.CHANGED, { to: 'all' }, state)
+    void import('../menu').then(({ rebuildMenu }) => rebuildMenu()).catch(() => {})
+  })
+
+  server.handle(RPC_CHANNELS.keybindings.GET, async () => {
+    // Watch from the first read, so edits made by hand in an editor apply live
+    startKeybindingsWatcher()
+    return getKeybindingsState()
+  })
+
+  server.handle(RPC_CHANNELS.keybindings.UPDATE, async (_ctx, command: unknown, change: unknown) => {
+    if (typeof command !== 'string' || !command.trim()) throw new Error('Invalid keybinding command')
+    const { updateKeybinding } = await import('@nexgile/shared/keybindings/storage')
+    return refreshKeybindings(updateKeybinding(command.trim(), parseKeybindingChange(change)))
+  })
+
+  server.handle(RPC_CHANNELS.keybindings.RESET_ALL, async () => {
+    const { resetAllKeybindings } = await import('@nexgile/shared/keybindings/storage')
+    return refreshKeybindings(resetAllKeybindings())
+  })
+
+  server.handle(RPC_CHANNELS.keybindings.OPEN_FILE, async () => {
+    const { ensureKeybindingsFile } = await import('@nexgile/shared/keybindings/storage')
+    const { shell } = await import('electron')
+    const path = ensureKeybindingsFile()
+    const error = await shell.openPath(path)
+    if (error) throw new Error(error)
+    return path
   })
 }

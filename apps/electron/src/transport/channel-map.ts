@@ -358,6 +358,13 @@ export const CHANNEL_MAP = {
   getBackgroundSettings: invoke(RPC_CHANNELS.background.GET_SETTINGS),
   setBackgroundSettings: invoke(RPC_CHANNELS.background.SET_SETTINGS),
 
+  // Keyboard shortcuts (keybindings.json)
+  getKeybindings: invoke(RPC_CHANNELS.keybindings.GET),
+  updateKeybinding: invoke(RPC_CHANNELS.keybindings.UPDATE),
+  resetAllKeybindings: invoke(RPC_CHANNELS.keybindings.RESET_ALL),
+  openKeybindingsFile: invoke(RPC_CHANNELS.keybindings.OPEN_FILE),
+  onKeybindingsChanged: listener(RPC_CHANNELS.keybindings.CHANGED),
+
   // Appearance settings
   getRichToolDescriptions: invoke(RPC_CHANNELS.appearance.GET_RICH_TOOL_DESCRIPTIONS),
   setRichToolDescriptions: invoke(RPC_CHANNELS.appearance.SET_RICH_TOOL_DESCRIPTIONS),

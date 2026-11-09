@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/dialog"
 import { useRegisterModal } from "@/context/ModalContext"
 import { isMac } from "@/lib/platform"
-import { actionsByCategory, useActionLabel, type ActionId } from "@/actions"
+import { actionsByCategory, useActionLabel, useActionRegistry, type ActionId } from "@/actions"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 
 interface KeyboardShortcutsDialogProps {
@@ -70,16 +70,11 @@ function useComponentSpecificSections(): ShortcutSection[] {
  * Renders a shortcut row for an action from the registry
  */
 function ActionShortcutRow({ actionId }: { actionId: ActionId }) {
-  const { label, hotkey } = useActionLabel(actionId)
+  const { label } = useActionLabel(actionId)
+  // One keycap per key of the current binding (user overrides included)
+  const keys = useActionRegistry().getHotkeyKeys(actionId)
 
-  if (!hotkey) return null
-
-  // Split hotkey into individual keys for display
-  // Mac: symbols are concatenated (⌘⇧N) - need smart splitting
-  // Windows: separated by + (Ctrl+Shift+N) - split on +
-  const keys = isMac
-    ? hotkey.match(/[⌘⇧⌥←→]|Tab|Esc|./g) || []
-    : hotkey.split('+')
+  if (keys.length === 0) return null
 
   return (
     <div className="flex min-h-row-menu items-center justify-between gap-3">

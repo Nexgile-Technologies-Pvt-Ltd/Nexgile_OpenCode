@@ -680,6 +680,14 @@ export interface ElectronAPI {
   /** Applies the given fields and returns the settings as they now stand. */
   setBackgroundSettings(patch: Partial<BackgroundSettings>): Promise<BackgroundSettings>
 
+  // Keyboard shortcuts: user overrides in <config dir>/keybindings.json (KR-17)
+  getKeybindings(): Promise<import('@nexgile/shared/keybindings').KeybindingsState>
+  updateKeybinding(command: string, change: import('@nexgile/shared/keybindings').KeybindingChange): Promise<import('@nexgile/shared/keybindings').KeybindingsState>
+  resetAllKeybindings(): Promise<import('@nexgile/shared/keybindings').KeybindingsState>
+  /** Creates keybindings.json if needed and opens it in the default editor; resolves to its path. */
+  openKeybindingsFile(): Promise<string>
+  onKeybindingsChanged(callback: (state: import('@nexgile/shared/keybindings').KeybindingsState) => void): () => void
+
   // Tools settings
   getBrowserToolEnabled(): Promise<boolean>
   // Remote agents running JavaScript in the local built-in browser (issue #9; default off)

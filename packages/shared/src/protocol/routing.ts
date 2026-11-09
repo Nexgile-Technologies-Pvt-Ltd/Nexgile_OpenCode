@@ -73,6 +73,13 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.system.HOME_DIR,
   RPC_CHANNELS.system.IS_DEBUG_MODE,
 
+  // keybindings — per-device keyboard shortcuts in the local config dir, edited by the desktop app
+  RPC_CHANNELS.keybindings.GET,
+  RPC_CHANNELS.keybindings.UPDATE,
+  RPC_CHANNELS.keybindings.RESET_ALL,
+  RPC_CHANNELS.keybindings.OPEN_FILE,
+  RPC_CHANNELS.keybindings.CHANGED,
+
   // theme — app/OS-level preferences, not workspace content
   RPC_CHANNELS.theme.GET_SYSTEM_PREFERENCE,
   RPC_CHANNELS.theme.SYSTEM_CHANGED,
