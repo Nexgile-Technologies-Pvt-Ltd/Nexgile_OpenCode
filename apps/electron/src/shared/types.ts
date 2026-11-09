@@ -515,6 +515,8 @@ export interface ElectronAPI {
   onMenuOpenOutput(callback: () => void): () => void
   onMenuToggleFocusMode(callback: () => void): () => void
   onMenuToggleSidebar(callback: () => void): () => void
+  onMenuToggleSidebarPosition(callback: () => void): () => void
+  onMenuToggleEditorPosition(callback: () => void): () => void
 
   // Deep link navigation listener (for external nexgilecode:// URLs)
   onDeepLinkNavigate(callback: (nav: DeepLinkNavigation) => void): () => void

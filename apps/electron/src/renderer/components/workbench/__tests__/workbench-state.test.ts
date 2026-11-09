@@ -5,6 +5,8 @@ import {
   createInitialWorkbenchState,
   getActiveTab,
   getOpenFilePaths,
+  getWorkbenchDragWidth,
+  getWorkbenchPaneWidth,
   makeChatTab,
   makeFileTab,
   moveTab,
@@ -85,5 +87,24 @@ describe('workbench state', () => {
     expect(state.groups[0]!.tabs).toHaveLength(1)
     expect(state.groups[0]!.activeTabId).toBe('file:/x')
     expect(state.activeGroupId).toBe('g1')
+  })
+})
+
+describe('workbench pane width', () => {
+  it('clamps the saved width to the room there is', () => {
+    expect(getWorkbenchPaneWidth(500, 800)).toBe(500)
+    expect(getWorkbenchPaneWidth(900, 800)).toBe(800)
+    expect(getWorkbenchPaneWidth(100, 800)).toBe(MIN_WORKBENCH_WIDTH)
+  })
+
+  it('grows when its chat-facing edge is dragged towards the chat, on either side', () => {
+    // Right of the chat: the left edge is the resize edge — dragging left widens it
+    expect(getWorkbenchDragWidth('right', 500, 1000, 900, 2000)).toBe(600)
+    expect(getWorkbenchDragWidth('right', 500, 1000, 1100, 2000)).toBe(400)
+    // Left of the chat: the right edge is the resize edge — dragging right widens it
+    expect(getWorkbenchDragWidth('left', 500, 500, 600, 2000)).toBe(600)
+    expect(getWorkbenchDragWidth('left', 500, 500, 400, 2000)).toBe(400)
+    // Never past the room there is
+    expect(getWorkbenchDragWidth('left', 500, 500, 2000, 700)).toBe(700)
   })
 })

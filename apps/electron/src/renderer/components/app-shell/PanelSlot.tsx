@@ -10,23 +10,34 @@
  * Each PanelSlot overrides AppShellContext to inject a per-panel close button
  * into PanelHeader's rightSidebarButton slot. All panels are equal — closing
  * any panel removes it from the stack. A reactive effect handles window close
- * when the stack becomes empty.
+ * when the stack becomes empty. In a split view a panel menu beside the close button moves the
+ * panel left or right in the stack (also the panel.moveLeft / panel.moveRight actions).
  *
  * Material (design spec §7.1): the paper card is its own absolutely-positioned layer under the
  * content, so a FLIP can scale the card while the content only translates (PanelStackContainer).
- * The first panel joins the list into one card (`isJoinedToNavigator`: square inner corners, the
- * list's hairline is the divider).
+ * The panel beside the list joins it into one card (`joinedToNavigator`: square inner corners, the
+ * list's hairline is the divider) — the first panel with the list on the left, the last with it on
+ * the right.
  */
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSetAtom } from 'jotai'
 import { cn } from '@/lib/utils'
-import { X, ChevronLeft } from 'lucide-react'
+import { X, ChevronLeft, Columns2, ArrowLeft, ArrowRight } from 'lucide-react'
 import { parseRouteToNavigationState } from '../../../shared/route-parser'
-import { closePanelAtom, focusedPanelIdAtom, type PanelStackEntry } from '@/atoms/panel-stack'
+import { closePanelAtom, focusedPanelIdAtom, movePanelAtom, type PanelStackEntry } from '@/atoms/panel-stack'
 import { useAppShellContext, AppShellProvider } from '@/context/AppShellContext'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuShortcut,
+  StyledDropdownMenuContent,
+  StyledDropdownMenuItem,
+  StyledDropdownMenuSeparator,
+} from '@/components/ui/styled-dropdown'
+import { useActionLabel } from '@/actions'
 import { MainContentPanel } from './MainContentPanel'
 import { PANEL_GAP, PANEL_MIN_WIDTH, RADIUS_EDGE, RADIUS_INNER } from './panel-constants'
 
@@ -46,10 +57,13 @@ interface PanelSlotProps {
   isSidebarAndNavigatorHidden: boolean
   /** Whether this panel's left corners touch the window edge (no sidebar/navigator before it) */
   isAtLeftEdge: boolean
-  /** Whether this panel's right corners touch the window edge (no right sidebar after it) */
+  /** Whether this panel's right corners touch the window edge (nothing after it) */
   isAtRightEdge: boolean
-  /** The list sits directly to the left: the two read as one paper card */
-  isJoinedToNavigator?: boolean
+  /** The list sits directly on this side: the two read as one paper card */
+  joinedToNavigator?: 'left' | 'right' | null
+  /** Position in the stack and the stack's size (panel menu: what it can move to) */
+  index?: number
+  count?: number
   /** Flex-grow weight for proportional sizing */
   proportion: number
   /** Optional sash element rendered before this panel */
@@ -67,7 +81,9 @@ export function PanelSlot({
   isSidebarAndNavigatorHidden,
   isAtLeftEdge,
   isAtRightEdge,
-  isJoinedToNavigator = false,
+  joinedToNavigator = null,
+  index = 0,
+  count = 1,
   proportion,
   sash,
   isCompact,
@@ -91,16 +107,61 @@ export function PanelSlot({
     closePanel(entry.id)
   }, [closePanel, entry.id])
 
-  // Build close button for PanelHeader (via context override)
+  const movePanel = useSetAtom(movePanelAtom)
+  const moveLeftHotkey = useActionLabel('panel.moveLeft').hotkey
+  const moveRightHotkey = useActionLabel('panel.moveRight').hotkey
+
+  // Build close button for PanelHeader (via context override); in a split view the panel menu
+  // (move left / right, close) sits before it.
   const closeButton = useMemo(() => {
-    return (
+    const close = (
       <PanelHeaderCenterButton
         icon={<X className="h-4 w-4" />}
         onClick={handleClose}
         tooltip={t("common.close")}
       />
     )
-  }, [handleClose, t])
+    if (isCompact || count < 2) return close
+    return (
+      <span className="flex items-center gap-1">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <PanelHeaderCenterButton
+              icon={<Columns2 className="h-4 w-4" />}
+              aria-label={t("panel.menu")}
+              data-panel-menu=""
+            />
+          </DropdownMenuTrigger>
+          <StyledDropdownMenuContent align="end" sideOffset={8} minWidth="min-w-48">
+            <StyledDropdownMenuItem
+              disabled={index <= 0}
+              onClick={() => movePanel({ id: entry.id, direction: -1 })}
+              data-panel-move="left"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              {t("panel.moveLeft")}
+              {moveLeftHotkey && <DropdownMenuShortcut className="pl-6">{moveLeftHotkey}</DropdownMenuShortcut>}
+            </StyledDropdownMenuItem>
+            <StyledDropdownMenuItem
+              disabled={index >= count - 1}
+              onClick={() => movePanel({ id: entry.id, direction: 1 })}
+              data-panel-move="right"
+            >
+              <ArrowRight className="h-3.5 w-3.5" />
+              {t("panel.moveRight")}
+              {moveRightHotkey && <DropdownMenuShortcut className="pl-6">{moveRightHotkey}</DropdownMenuShortcut>}
+            </StyledDropdownMenuItem>
+            <StyledDropdownMenuSeparator />
+            <StyledDropdownMenuItem onClick={handleClose}>
+              <X className="h-3.5 w-3.5" />
+              {t("panel.close")}
+            </StyledDropdownMenuItem>
+          </StyledDropdownMenuContent>
+        </DropdownMenu>
+        {close}
+      </span>
+    )
+  }, [handleClose, t, isCompact, count, index, movePanel, entry.id, moveLeftHotkey, moveRightHotkey])
 
   // Build back button for compact mode — closes the panel to reveal the session list.
   // Same PanelHeaderCenterButton style as X and share, just on the left side.
@@ -138,6 +199,7 @@ export function PanelSlot({
   // Corner radii: edge corners (touching window boundary) vs interior corners; the corners that
   // meet the list are square. Compact mode panels run flush to the viewport floor — no rounded bottom.
   // Desktop panels run flush to the window edges (the title row is their header): square corners.
+  const isJoinedToNavigator = joinedToNavigator !== null
   const radii: React.CSSProperties = !isCompact ? { borderRadius: 0 } : {
     borderTopLeftRadius: isJoinedToNavigator ? 0 : RADIUS_INNER,
     borderBottomLeftRadius: isCompact || isJoinedToNavigator ? 0 : (isAtLeftEdge ? RADIUS_EDGE : RADIUS_INNER),
@@ -154,6 +216,8 @@ export function PanelSlot({
         ref={panelRef}
         onPointerDown={handlePointerDown}
         data-panel-role="content"
+        data-panel-id={entry.id}
+        data-panel-route={entry.route}
         data-panel-edge-right={isAtRightEdge && !isCompact ? "" : undefined}
         data-compact={isCompact || undefined}
         className={cn('h-full relative isolate @container/panel', isLifted ? 'z-[1]' : 'z-0')}
@@ -168,8 +232,9 @@ export function PanelSlot({
               } as React.CSSProperties
             : {}
           ),
-          // Joined to the list: pull left over the flex gap so the two cards meet.
-          ...(isJoinedToNavigator ? { marginLeft: -PANEL_GAP } : {}),
+          // Joined to the list: pull over the flex gap so the two cards meet.
+          ...(joinedToNavigator === 'left' ? { marginLeft: -PANEL_GAP } : {}),
+          ...(joinedToNavigator === 'right' ? { marginRight: -PANEL_GAP } : {}),
           ...(isOnly
             ? { flexGrow: 1, minWidth: 0 }
             : { flexGrow: proportion, flexShrink: 1, flexBasis: 0, minWidth: PANEL_MIN_WIDTH }

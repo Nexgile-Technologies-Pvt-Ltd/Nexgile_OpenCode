@@ -1,6 +1,7 @@
 /**
- * The workbench's place in the shell: the panel at the window's right edge, beside the chat
- * panels, with a resize edge. Its toolbar is part of the desktop title-bar row.
+ * The workbench's place in the shell: a panel beside the chat panels — on their right by default,
+ * or on their left (View → Move Editor Left) — with a resize edge on the side facing them. Its
+ * toolbar is part of the desktop title-bar row.
  *
  * Kept small and eagerly loaded; the editor itself (Monaco) loads on first open. Also owns
  * the workbench's persistence (per workspace) and its global actions.
@@ -15,6 +16,8 @@ import * as storage from '@/lib/local-storage'
 import { useAction } from '@/actions'
 import { updateWorkbenchAtom, workbenchStateAtom, WORKBENCH_UPDATE_EVENT } from '@/atoms/workbench'
 import { focusedPanelRouteAtom } from '@/atoms/panel-stack'
+import type { ShellSide } from '@/components/app-shell/shell-layout'
+import { PANEL_SCROLL_END_PADDING } from '@/components/app-shell/panel-constants'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { addPendingContext } from '@/lib/chat-context'
 import { getActiveEditor, selectionContextItem } from '@/lib/workbench-bridge'
@@ -27,8 +30,11 @@ import {
   setWorkbenchOpen,
   setWorkbenchWidth,
   splitTabRight,
-  MIN_WORKBENCH_WIDTH,
+  getWorkbenchDragWidth,
+  getWorkbenchPaneWidth,
 } from './workbench-state'
+
+export { getWorkbenchPaneWidth }
 
 const Workbench = React.lazy(() => import('./Workbench'))
 
@@ -61,7 +67,31 @@ function useWorkbenchPersistence(workspaceId: string | null | undefined) {
   }, [state, workspaceId])
 }
 
-export function WorkbenchPane({ maxWidth }: { maxWidth: number }) {
+interface WorkbenchPaneProps {
+  maxWidth: number
+  /** Side of the chat panels the pane sits on */
+  position?: ShellSide
+  /** CSS flex order in the panel stack (shell-layout.ts) */
+  order?: number
+  /** The pane is the leftmost column: its header insets past the title-bar controls there */
+  isAtLeftEdge?: boolean
+  /** The pane is the rightmost column: its header insets past the window actions */
+  isAtRightEdge?: boolean
+  /**
+   * The pane is the outer column on its side (the sidebar is on the other edge): it stays in view
+   * when the columns overflow the window, and the chat panels scroll beneath it.
+   */
+  sticky?: boolean
+}
+
+export function WorkbenchPane({
+  maxWidth,
+  position = 'right',
+  order,
+  isAtLeftEdge = false,
+  isAtRightEdge = position === 'right',
+  sticky = position === 'right',
+}: WorkbenchPaneProps) {
   const { t } = useTranslation()
   const state = useAtomValue(workbenchStateAtom)
   const update = useSetAtom(updateWorkbenchAtom)
@@ -108,35 +138,48 @@ export function WorkbenchPane({ maxWidth }: { maxWidth: number }) {
     if (tab) update(s => splitTabRight(s, s.activeGroupId, tab.id))
   }, { enabled: () => state.open && !!getActiveTab(state) }, [state])
 
-  // Drag the pane's left edge to resize.
+  // Drag the edge facing the chat panels to resize.
   const startResize = React.useCallback((e: React.PointerEvent) => {
     e.preventDefault()
     const startX = e.clientX
-    const startWidth = state.width
-    const onMove = (ev: PointerEvent) => update(s => setWorkbenchWidth(s, Math.min(maxWidth, startWidth + (startX - ev.clientX))))
+    // Start from the rendered width (the saved one may be clamped to the window)
+    const startWidth = getWorkbenchPaneWidth(state.width, maxWidth)
+    const onMove = (ev: PointerEvent) => update(s => setWorkbenchWidth(s, getWorkbenchDragWidth(position, startWidth, startX, ev.clientX, maxWidth)))
     const onUp = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
-  }, [state.width, maxWidth, update])
+  }, [state.width, maxWidth, update, position])
 
   if (!state.open) return null
-  const width = Math.max(MIN_WORKBENCH_WIDTH, Math.min(state.width, maxWidth))
+  const width = getWorkbenchPaneWidth(state.width, maxWidth)
   return (
     <aside
       aria-label={t('workbench.title')}
-      // Right-edge panel: its header insets past the title-bar actions and caption buttons (index.css)
-      data-panel-edge-right=""
-      className="relative h-full shrink-0 bg-paper shadow-elev-0 overflow-hidden"
-      style={{ width }}
+      data-panel-role="editor"
+      data-editor-position={position}
+      // Edge columns: the header insets past the title-bar controls on that side (index.css)
+      data-panel-edge-left={isAtLeftEdge ? '' : undefined}
+      data-panel-edge-right={isAtRightEdge ? '' : undefined}
+      className={`${sticky ? 'sticky z-[3]' : 'relative'} h-full shrink-0 bg-paper shadow-elev-0 overflow-hidden`}
+      style={{
+        width,
+        order,
+        // Pinned to its window edge (the scroller runs PANEL_SCROLL_END_PADDING past the right one)
+        ...(sticky ? { [position]: position === 'right' ? PANEL_SCROLL_END_PADDING : 0 } : {}),
+      }}
     >
       <div
         role="separator"
         aria-orientation="vertical"
         aria-label={t('workbench.resize')}
-        className="absolute left-0 top-0 bottom-0 w-1.5 -ml-0.5 z-10 cursor-col-resize hover:bg-accent/30"
+        className={
+          position === 'right'
+            ? 'absolute left-0 top-0 bottom-0 w-1.5 -ml-0.5 z-10 cursor-col-resize hover:bg-accent/30'
+            : 'absolute right-0 top-0 bottom-0 w-1.5 -mr-0.5 z-10 cursor-col-resize hover:bg-accent/30'
+        }
         onPointerDown={startResize}
       />
       <React.Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner /></div>}>

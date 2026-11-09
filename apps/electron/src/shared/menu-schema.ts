@@ -194,6 +194,30 @@ export const VIEW_MENU: MenuSection = {
       ipcChannel: RPC_CHANNELS.menu.TOGGLE_SIDEBAR,
       icon: 'PanelLeft',
     },
+    // No default shortcut. The in-app menu names the move ("Move Sidebar Right"); the native
+    // menu, which is not rebuilt when the layout changes, uses the toggle label.
+    {
+      type: 'action',
+      id: 'toggleSidebarPosition',
+      actionId: 'view.toggleSidebarPosition',
+      labelKey: 'menu.toggleSidebarPosition',
+      shortcut: '',
+      shortcutDisplayMac: '',
+      shortcutDisplayOther: '',
+      ipcChannel: RPC_CHANNELS.menu.TOGGLE_SIDEBAR_POSITION,
+      icon: 'ArrowLeftRight',
+    },
+    {
+      type: 'action',
+      id: 'toggleEditorPosition',
+      actionId: 'view.toggleEditorPosition',
+      labelKey: 'menu.toggleEditorPosition',
+      shortcut: '',
+      shortcutDisplayMac: '',
+      shortcutDisplayOther: '',
+      ipcChannel: RPC_CHANNELS.menu.TOGGLE_EDITOR_POSITION,
+      icon: 'Columns2',
+    },
   ],
 }
 

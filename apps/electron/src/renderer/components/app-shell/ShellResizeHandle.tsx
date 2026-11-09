@@ -2,7 +2,8 @@
  * ShellResizeHandle — the drag handle on a seam of the shell (sidebar | list, list | content).
  * A transparent hit area with a hairline gradient that follows the pointer (useResizeGradient).
  * Presentational: AppShell owns the widths and the drag loop. Seams move with the layout at once —
- * they are not animated (spec §6.1: no `left` animation).
+ * they are not animated (spec §6.1: no `left` animation). With the sidebar on the right the seams
+ * are measured from the shell's right edge (`from="right"`).
  */
 
 import * as React from "react"
@@ -15,8 +16,10 @@ import {
 
 interface ShellResizeHandleProps {
   handleRef: React.RefObject<HTMLDivElement>
-  /** Left edge of the hit area, in px from the shell's left edge */
-  left: number
+  /** Near edge of the hit area, in px from the shell's `from` edge */
+  offset: number
+  /** Shell edge `offset` is measured from (the edge the sidebar sits on) */
+  from?: "left" | "right"
   /** Pointer Y inside the handle while hovered/dragged (drives the gradient), null when idle */
   hoverY: number | null
   onHoverYChange: (y: number | null) => void
@@ -27,7 +30,8 @@ interface ShellResizeHandleProps {
 
 export function ShellResizeHandle({
   handleRef,
-  left,
+  offset,
+  from = "left",
   hoverY,
   onHoverYChange,
   keepHoverOnLeave,
@@ -44,12 +48,13 @@ export function ShellResizeHandle({
         }
       }}
       onMouseLeave={() => { if (!keepHoverOnLeave) onHoverYChange(null) }}
+      data-shell-resize-handle={from}
       className="absolute cursor-col-resize z-panel flex justify-center"
       style={{
         width: PANEL_SASH_HIT_WIDTH,
         top: PANEL_STACK_VERTICAL_OVERFLOW,
         bottom: PANEL_STACK_VERTICAL_OVERFLOW,
-        left,
+        [from]: offset,
       }}
     >
       <div

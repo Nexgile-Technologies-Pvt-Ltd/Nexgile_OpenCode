@@ -1,0 +1,242 @@
+/**
+ * Movable side bar and panels (issue #84, E13-2, KR-19).
+ *
+ * The sidebar moves from the left to the right window edge (app menu, Settings → Appearance) and
+ * stays resizable there; the choice survives a restart. Content panels move left / right in the
+ * panel stack (panel menu, keyboard), and the code editor moves to the other side of the chat.
+ */
+import type { Locator, Page } from '@playwright/test'
+import { expect, test } from './support/fixtures'
+import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { sendPrompt, setUpFakeModel, startNewSession, transcriptMessage } from './support/chat'
+import { closeSettings, openSettingsPage } from './support/settings-dialog'
+
+const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
+
+type Box = { x: number; y: number; width: number; height: number }
+
+async function box(locator: Locator): Promise<Box> {
+  const b = await locator.boundingBox()
+  expect(b, 'element has a box').not.toBeNull()
+  return b!
+}
+
+const right = (b: Box) => b.x + b.width
+
+/** Overlap of two boxes (0 when they don't touch). */
+function overlapArea(a: Box, b: Box): number {
+  const w = Math.min(right(a), right(b)) - Math.max(a.x, b.x)
+  const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
+  return w > 0 && h > 0 ? w * h : 0
+}
+
+const sidebar = (window: Page) => window.locator('[data-panel-role="sidebar"]')
+const contentPanels = (window: Page) => window.locator('[data-panel-role="content"]')
+const editorPane = (window: Page) => window.locator('[data-panel-role="editor"]')
+
+/** Routes of the content panels, left to right on screen. */
+async function panelRoutesOnScreen(window: Page): Promise<string[]> {
+  return window.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('[data-panel-role="content"]')]
+      .map(el => ({ x: el.getBoundingClientRect().x, route: el.dataset.panelRoute ?? '' }))
+      .sort((a, b) => a.x - b.x)
+      .map(p => p.route))
+}
+
+/** The title-bar row's buttons in the sidebar never sit under the floating window actions. */
+async function expectTitleBarClear(window: Page): Promise<void> {
+  const actions = window.locator('[data-titlebar-actions]')
+  if (!(await actions.isVisible())) return
+  const actionsBox = await box(actions)
+  const navButtons = window.locator('[data-titlebar-nav] button')
+  for (let i = 0; i < await navButtons.count(); i++) {
+    expect(overlapArea(await box(navButtons.nth(i)), actionsBox)).toBe(0)
+  }
+  // Nor do the header buttons of whatever column is at the window's right edge.
+  const edgeButtons = window.locator('[data-panel-edge-right] [data-panel-header] button')
+  for (let i = 0; i < await edgeButtons.count(); i++) {
+    const b = edgeButtons.nth(i)
+    if (await b.isVisible()) expect(overlapArea(await box(b), actionsBox)).toBe(0)
+  }
+}
+
+let llm: FakeLlmServer
+
+test.beforeEach(async () => {
+  llm = await startFakeLlmServer({ reply: 'Noted.' })
+})
+
+test.afterEach(async () => {
+  await llm.close()
+})
+
+test('moves the sidebar, panels and the editor, and keeps the layout after a restart', async ({ launch }) => {
+  const first = await launch()
+  const { window } = first
+  await setUpFakeModel(window, llm)
+  await startNewSession(window)
+  await sendPrompt(window, 'Hello there')
+  await expect(transcriptMessage(window, 'Noted.')).toBeVisible({ timeout: 60_000 })
+
+  const viewportWidth = await window.evaluate(() => document.documentElement.clientWidth)
+
+  // Default: the sidebar at the window's left edge, the chat to its right.
+  let sidebarBox = await box(sidebar(window))
+  let chatBox = await box(contentPanels(window).first())
+  expect(sidebarBox.x).toBeLessThanOrEqual(1)
+  expect(right(sidebarBox)).toBeLessThanOrEqual(chatBox.x + 1)
+
+  // App menu → View → Move Sidebar Right.
+  await window.getByRole('button', { name: 'Nexgile Code menu' }).click()
+  await window.getByRole('menuitem', { name: 'View' }).click()
+  await window.getByRole('menuitem', { name: 'Move Sidebar Right' }).click()
+  await expect(window.locator('[data-shell-desktop][data-sidebar-position="right"]')).toBeVisible()
+
+  // Mirrored: the sidebar is flush with the window's right edge and the chat sits left of it.
+  sidebarBox = await box(sidebar(window))
+  chatBox = await box(contentPanels(window).first())
+  expect(Math.abs(right(sidebarBox) - viewportWidth)).toBeLessThanOrEqual(1)
+  expect(right(chatBox)).toBeLessThanOrEqual(sidebarBox.x + 1)
+  expect(chatBox.x).toBeLessThanOrEqual(1)
+  // The sidebar's title row clears the window actions that now float over it.
+  await expect(window.locator('[data-titlebar-nav="right"]')).toBeVisible()
+  await expectTitleBarClear(window)
+  // The menu now offers the way back.
+  await window.getByRole('button', { name: 'Nexgile Code menu' }).click()
+  await window.getByRole('menuitem', { name: 'View' }).click()
+  await expect(window.getByRole('menuitem', { name: 'Move Sidebar Left' })).toBeVisible()
+  await window.keyboard.press('Escape')
+  await window.keyboard.press('Escape')
+  await expect(window.getByRole('menuitem', { name: 'Move Sidebar Left' })).toBeHidden()
+
+  // Resizing works from the right: dragging the seam left widens the sidebar.
+  const widthBefore = sidebarBox.width
+  const handle = window.locator('[data-shell-resize-handle="right"]').first()
+  const handleBox = await box(handle)
+  // The seam sits between the chat and the sidebar
+  expect(handleBox.x).toBeGreaterThan(right(chatBox) - 10)
+  expect(right(handleBox)).toBeLessThan(sidebarBox.x + 10)
+  const startX = handleBox.x + handleBox.width / 2
+  const y = handleBox.y + handleBox.height / 2
+  await window.mouse.move(startX, y)
+  await window.mouse.down()
+  await window.mouse.move(startX - 30, y, { steps: 3 })
+  await window.mouse.move(startX - 60, y, { steps: 3 })
+  await window.mouse.up()
+  // (the width follows the pointer: the seam is centred in the gap, so allow its few pixels)
+  await expect.poll(async () => (await box(sidebar(window))).width).toBeGreaterThan(widthBefore + 55)
+  sidebarBox = await box(sidebar(window))
+  expect(sidebarBox.width).toBeLessThan(widthBefore + 65)
+  expect(Math.abs(right(sidebarBox) - viewportWidth)).toBeLessThanOrEqual(1)
+  const resizedWidth = Math.round(sidebarBox.width)
+
+  // Hidden on the right, its toggle floats at the top-right and brings it back on that side.
+  await window.keyboard.press(`${MOD}+b`)
+  await expect(window.locator('[data-titlebar-floating-toggle="right"]')).toBeVisible()
+  await expectTitleBarClear(window)
+  await window.locator('[data-titlebar-floating-toggle="right"] button').click()
+  await expect(window.locator('[data-titlebar-floating-toggle]')).toHaveCount(0)
+  await expect.poll(async () => Math.round(right(await box(sidebar(window))))).toBe(viewportWidth)
+
+  expect(first.pageErrors).toEqual([])
+  await first.app.close()
+
+  // After a restart the sidebar is still on the right, at the width it was given.
+  const second = await launch()
+  const win = second.window
+  await expect(win.locator('[data-shell-desktop][data-sidebar-position="right"]')).toBeVisible({ timeout: 60_000 })
+  await win.locator('[data-session-id] > button').first().click()
+  await expect(transcriptMessage(win, 'Noted.')).toBeVisible()
+  await expect.poll(async () => Math.round(right(await box(sidebar(win))))).toBe(viewportWidth)
+  sidebarBox = await box(sidebar(win))
+  expect(Math.round(sidebarBox.width)).toBe(resizedWidth)
+  expect(right(await box(contentPanels(win).first()))).toBeLessThanOrEqual(sidebarBox.x + 1)
+
+  // A second chat in a new panel (Cmd/Ctrl+T) opens beside the first.
+  const firstRoute = (await panelRoutesOnScreen(win))[0]
+  await win.keyboard.press(`${MOD}+t`)
+  await expect(contentPanels(win)).toHaveCount(2)
+  const order = await panelRoutesOnScreen(win)
+  expect(order[0]).toBe(firstRoute)
+  const secondRoute = order[1]
+  expect(secondRoute).not.toBe(firstRoute)
+
+  // Panel menu → Move Panel Right swaps them.
+  await win.locator(`[data-panel-route="${firstRoute}"] [data-panel-menu]`).first().click()
+  await expect(win.getByRole('menuitem', { name: 'Move Panel Left' })).toBeDisabled()
+  await win.getByRole('menuitem', { name: 'Move Panel Right' }).click()
+  await expect.poll(() => panelRoutesOnScreen(win)).toEqual([secondRoute, firstRoute])
+  // …and the keyboard moves the focused (moved) panel back.
+  await win.keyboard.press(`${MOD}+Alt+Shift+ArrowLeft`)
+  await expect.poll(() => panelRoutesOnScreen(win)).toEqual([firstRoute, secondRoute])
+  // The URL, which restores the panels, keeps the order.
+  await win.keyboard.press(`${MOD}+Alt+Shift+ArrowRight`)
+  await expect.poll(() => panelRoutesOnScreen(win)).toEqual([secondRoute, firstRoute])
+  await expect.poll(() => win.evaluate(() => {
+    const panels = new URL(document.location.href).searchParams.get('panels') ?? ''
+    return panels.split(',').map(p => p.replace(/:[\d.]+$/, ''))
+  })).toEqual([secondRoute, firstRoute])
+  await win.keyboard.press(`${MOD}+Alt+Shift+ArrowLeft`)
+  await expect.poll(() => panelRoutesOnScreen(win)).toEqual([firstRoute, secondRoute])
+
+  // The panel menu also closes a panel. Back to one chat, so the editor fits beside it.
+  await win.locator(`[data-panel-route="${secondRoute}"] [data-panel-menu]`).first().click()
+  await win.getByRole('menuitem', { name: 'Close Panel' }).click()
+  await expect(contentPanels(win)).toHaveCount(1)
+
+  // The code editor opens right of the chat (between it and the sidebar), then moves to its left.
+  await win.keyboard.press(`${MOD}+e`)
+  await expect(editorPane(win)).toBeVisible()
+  let editorBox = await box(editorPane(win))
+  let chat = await box(contentPanels(win).first())
+  expect(editorBox.x).toBeGreaterThanOrEqual(right(chat) - 1)
+  expect(right(editorBox)).toBeLessThanOrEqual((await box(sidebar(win))).x + 1)
+  await expectTitleBarClear(win)
+
+  await win.locator('[data-editor-move]').click()
+  await expect(editorPane(win)).toHaveAttribute('data-editor-position', 'left')
+  editorBox = await box(editorPane(win))
+  chat = await box(contentPanels(win).first())
+  // Leftmost column now, flush with the window's left edge, the chat after it
+  expect(editorBox.x).toBeLessThanOrEqual(1)
+  expect(right(editorBox)).toBeLessThanOrEqual(chat.x + 1)
+  expect(right(chat)).toBeLessThanOrEqual((await box(sidebar(win))).x + 1)
+  // Its resize edge moved to the side facing the chat (its right edge): dragging it left narrows
+  // the editor, dragging it back right widens it again (it starts at the most the window allows).
+  const resizer = editorPane(win).getByRole('separator', { name: 'Resize editor' })
+  const resizerBox = await box(resizer)
+  expect(Math.abs(right(resizerBox) - right(editorBox))).toBeLessThanOrEqual(4)
+  const editorWidth = editorBox.width
+  const dragEditorEdge = async (dx: number) => {
+    const b = await box(resizer)
+    await win.mouse.move(b.x + b.width / 2, b.y + 200)
+    await win.mouse.down()
+    await win.mouse.move(b.x + b.width / 2 + dx, b.y + 200, { steps: 4 })
+    await win.mouse.up()
+  }
+  await dragEditorEdge(-80)
+  await expect.poll(async () => (await box(editorPane(win))).width).toBeLessThan(editorWidth - 75)
+  expect((await box(editorPane(win))).width).toBeGreaterThan(editorWidth - 85)
+  await dragEditorEdge(40)
+  await expect.poll(async () => (await box(editorPane(win))).width).toBeGreaterThan(editorWidth - 45)
+  expect((await box(editorPane(win))).width).toBeLessThan(editorWidth - 35)
+  await expectTitleBarClear(win)
+
+  // Settings → Appearance moves the sidebar back to the left; the editor stays left of the chat.
+  await openSettingsPage(win, 'Appearance')
+  await win.getByRole('radiogroup', { name: 'Sidebar position' }).getByRole('radio', { name: 'Left' }).click()
+  await expect(win.getByRole('radiogroup', { name: 'Code editor position' }).getByRole('radio', { name: 'Left' })).toHaveAttribute('aria-checked', 'true')
+  await closeSettings(win)
+  await expect(win.locator('[data-shell-desktop][data-sidebar-position="left"]')).toBeVisible()
+  sidebarBox = await box(sidebar(win))
+  editorBox = await box(editorPane(win))
+  chat = await box(contentPanels(win).first())
+  expect(sidebarBox.x).toBeLessThanOrEqual(1)
+  expect(editorBox.x).toBeGreaterThanOrEqual(right(sidebarBox) - 1)
+  expect(right(editorBox)).toBeLessThanOrEqual(chat.x + 1)
+  // The chat is the rightmost column now: its header clears the window actions
+  await expect(contentPanels(win).first()).toHaveAttribute('data-panel-edge-right', '')
+  await expectTitleBarClear(win)
+
+  expect(second.pageErrors).toEqual([])
+})

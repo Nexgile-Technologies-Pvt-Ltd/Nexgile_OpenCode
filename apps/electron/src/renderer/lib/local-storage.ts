@@ -15,6 +15,7 @@ export const KEYS = {
   sidebarWidth: 'sidebar-width',
   sessionListWidth: 'session-list-width',
   sidebarMode: 'sidebar-mode',
+  sidebarPosition: 'sidebar-position', // Which window edge the sidebar (and list) sit on: 'left' | 'right'
   listFilter: 'list-filter',
   labelFilter: 'label-filter',
   viewFilters: 'view-filters', // Per-view filter map: { [viewKey]: { statuses, labels } }
@@ -63,6 +64,8 @@ export const KEYS = {
   workbenchLayout: 'workbench-layout',
   // In-task update status: version whose "Updated to …" notice was dismissed
   updateNoticeDismissedVersion: 'update-notice-dismissed-version',
+  // Which side of the chat panels the code editor sits on: 'left' | 'right' (global)
+  editorPosition: 'editor-position',
 
   // Workspace navigation state (workspace-scoped via suffix = workspaceSlug)
   // Stores the full URL search string so switching back restores panels/focus/sidebar

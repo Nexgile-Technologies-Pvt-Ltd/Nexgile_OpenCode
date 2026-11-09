@@ -4,8 +4,12 @@
  * Desktop has no TopBar band: the sidebar's first row and the panel headers run to the window
  * top and act as the title bar. These pieces float in that 48px row:
  * - TitleBarNav — app menu, sidebar toggle, back / forward (the sidebar's first row; with the
- *   sidebar hidden only the toggle floats, and the first panel header insets past it).
+ *   sidebar hidden only the toggle floats, and the header beside it insets past it).
  * - TitleBarActions — code editor and browser toggles, top-right, just left of the Windows caption buttons.
+ *
+ * The sidebar can sit on either window edge (shell-layout.ts). Whatever column is leftmost clears
+ * the macOS traffic lights; whatever column is rightmost clears TitleBarActions and the caption
+ * buttons — with the sidebar on the right that is the sidebar's own first row.
  *
  * The compact (mobile) layout keeps TopBar.
  */
@@ -20,6 +24,7 @@ import { TopBarButton } from "../ui/TopBarButton"
 import { PanelLeftRounded } from "../icons/PanelLeftRounded"
 import { AppMenu, type AppMenuProps } from "../AppMenu"
 import { TITLE_BAR_HEIGHT, TITLE_BAR_OVERLAY_WIDTH } from "../../../shared/window-chrome"
+import type { ShellSide } from "./shell-layout"
 
 /** Space the macOS traffic lights take at the row's left edge (Electron window only) */
 export const TITLE_BAR_STOPLIGHT_INSET = isMac && !isWebUI ? 86 : 0
@@ -29,8 +34,24 @@ export const TITLE_BAR_CAPTION_INSET = isWindows && !isWebUI ? TITLE_BAR_OVERLAY
 const TITLE_BAR_CONTROLS_Z = 'calc(var(--z-panel) + 1)'
 /** First glyph of the row lands on the 16px gutter (28px buttons pad 6px) */
 const ROW_EDGE_PADDING = 10
+/** Title-bar icon buttons (TopBarButton) are 28px square */
+const BUTTON_SIZE = 28
+/** Width of TitleBarNav's four buttons with their 2px gaps */
+const NAV_BUTTONS_WIDTH = 4 * BUTTON_SIZE + 3 * 2
+/** TitleBarActions' width (two buttons, gap, padding), reserved before it has measured itself */
+const ACTIONS_RESERVE = 8 + 2 * BUTTON_SIZE + 4 + ROW_EDGE_PADDING
+/**
+ * With the sidebar on the right, its first row also holds TitleBarActions and (Windows) the caption
+ * buttons: the sidebar is never narrower than that row.
+ */
+export const TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH =
+  ROW_EDGE_PADDING + NAV_BUTTONS_WIDTH + 8 + ACTIONS_RESERVE + TITLE_BAR_CAPTION_INSET
+/** Trailing padding of the rightmost header, past the inset the shell publishes */
+const TRAILING_INSET = `calc(var(--titlebar-right-inset, 0px) + ${ROW_EDGE_PADDING}px)`
 
 interface TitleBarNavProps {
+  /** Window edge the sidebar sits on: the row clears the traffic lights (left) or the window actions (right) */
+  side?: ShellSide
   appMenu: AppMenuProps
   onToggleSidebar: () => void
   onBack: () => void
@@ -41,6 +62,7 @@ interface TitleBarNavProps {
 
 /** The sidebar's first row: ☰ app menu · sidebar toggle · back · forward. Draggable. */
 export function TitleBarNav({
+  side = "left",
   appMenu,
   onToggleSidebar,
   onBack,
@@ -54,11 +76,16 @@ export function TitleBarNav({
 
   return (
     <div
-      className="titlebar-drag-region flex shrink-0 items-center gap-0.5"
-      style={{ height: TITLE_BAR_HEIGHT, paddingLeft: TITLE_BAR_STOPLIGHT_INSET || ROW_EDGE_PADDING, paddingRight: ROW_EDGE_PADDING }}
+      data-titlebar-nav={side}
+      className="titlebar-drag-region flex shrink-0 items-center gap-0.5 overflow-hidden"
+      style={{
+        height: TITLE_BAR_HEIGHT,
+        paddingLeft: side === "left" ? TITLE_BAR_STOPLIGHT_INSET || ROW_EDGE_PADDING : ROW_EDGE_PADDING,
+        paddingRight: side === "left" ? ROW_EDGE_PADDING : TRAILING_INSET,
+      }}
     >
       <AppMenu {...appMenu} triggerIcon={<TextAlignStart className="size-4" strokeWidth={1.75} />} />
-      <SidebarToggleButton onToggleSidebar={onToggleSidebar} />
+      <SidebarToggleButton onToggleSidebar={onToggleSidebar} side={side} />
       <Tooltip>
         <TooltipTrigger asChild>
           <TopBarButton onClick={onBack} disabled={!canGoBack} aria-label={t("common.back")}>
@@ -79,13 +106,14 @@ export function TitleBarNav({
   )
 }
 
-function SidebarToggleButton({ onToggleSidebar }: { onToggleSidebar: () => void }) {
+function SidebarToggleButton({ onToggleSidebar, side }: { onToggleSidebar: () => void; side: ShellSide }) {
   const { t } = useTranslation()
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <TopBarButton onClick={onToggleSidebar} aria-label={t("menu.toggleSidebar")}>
-          <PanelLeftRounded className="size-4" />
+          {/* The glyph's panel stripe points at the edge the sidebar sits on */}
+          <PanelLeftRounded className={side === "right" ? "size-4 -scale-x-100" : "size-4"} />
         </TopBarButton>
       </TooltipTrigger>
       <TooltipContent side="bottom">{t("menu.toggleSidebar")}</TooltipContent>
@@ -94,16 +122,54 @@ function SidebarToggleButton({ onToggleSidebar }: { onToggleSidebar: () => void 
 }
 
 /** Width the floating toggle takes, so the first panel header can inset its title past it */
-export const TITLE_BAR_FLOATING_TOGGLE_INSET = (TITLE_BAR_STOPLIGHT_INSET || ROW_EDGE_PADDING) + 28 + 8
+export const TITLE_BAR_FLOATING_TOGGLE_INSET = (TITLE_BAR_STOPLIGHT_INSET || ROW_EDGE_PADDING) + BUTTON_SIZE + 8
 
-/** With the sidebar hidden, its toggle floats in the first panel header's leading inset. */
-export function TitleBarFloatingToggle({ onToggleSidebar }: { onToggleSidebar: () => void }) {
+/** Leading inset of the leftmost header when only the traffic lights sit there (macOS; 0 elsewhere) */
+export const TITLE_BAR_STOPLIGHT_HEADER_INSET = TITLE_BAR_STOPLIGHT_INSET ? TITLE_BAR_STOPLIGHT_INSET - 2 : 0
+
+/**
+ * Width the floating toggle adds to the rightmost header's trailing inset when the sidebar is
+ * hidden on the right: the gap before the button and the button (the actions or caption buttons follow).
+ */
+export function titleBarFloatingToggleWidth(hasActions: boolean): number {
+  return 8 + BUTTON_SIZE + (hasActions ? 0 : TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING)
+}
+
+interface TitleBarFloatingToggleProps {
+  onToggleSidebar: () => void
+  /** Edge the hidden sidebar comes back on: the toggle floats in that corner */
+  side?: ShellSide
+  /** Right side: width of what sits between the toggle and the window's right edge (actions, caption buttons) */
+  rightOffset?: number
+}
+
+/** With the sidebar hidden, its toggle floats in the header row at the sidebar's edge. */
+export function TitleBarFloatingToggle({ onToggleSidebar, side = "left", rightOffset = 0 }: TitleBarFloatingToggleProps) {
+  if (side === "right") {
+    const hasActions = rightOffset > TITLE_BAR_CAPTION_INSET
+    return (
+      <div
+        data-titlebar-floating-toggle="right"
+        className="fixed top-0 flex items-center"
+        style={{
+          height: TITLE_BAR_HEIGHT,
+          right: hasActions ? rightOffset : TITLE_BAR_CAPTION_INSET,
+          paddingLeft: 8,
+          paddingRight: hasActions ? 0 : TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING,
+          zIndex: TITLE_BAR_CONTROLS_Z,
+        }}
+      >
+        <SidebarToggleButton onToggleSidebar={onToggleSidebar} side="right" />
+      </div>
+    )
+  }
   return (
     <div
+      data-titlebar-floating-toggle="left"
       className="fixed top-0 left-0 flex items-center"
       style={{ height: TITLE_BAR_HEIGHT, paddingLeft: TITLE_BAR_STOPLIGHT_INSET || ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
     >
-      <SidebarToggleButton onToggleSidebar={onToggleSidebar} />
+      <SidebarToggleButton onToggleSidebar={onToggleSidebar} side="left" />
     </div>
   )
 }
@@ -138,8 +204,9 @@ const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
 function captionBackgroundLayers(paper: string): string[] {
   const layers: string[] = []
   for (const el of document.elementsFromPoint(window.innerWidth - 24, 8)) {
-    // The panel at the window's right edge paints its surface on a non-hit-testable layer
-    if (el.closest("[data-panel-edge-right]")) {
+    // The panel at the window's right edge paints its surface on a non-hit-testable layer (the
+    // sidebar, when it is on the right, sits flush on the canvas: hit-testing finds that)
+    if (el.closest('[data-panel-edge-right]:not([data-panel-role="sidebar"])')) {
       layers.push(paper)
       break
     }
@@ -248,6 +315,7 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, editorOpen, onTo
   return (
     <div
       ref={ref}
+      data-titlebar-actions=""
       className="fixed top-0 flex items-center gap-1 pl-2"
       style={{ height: TITLE_BAR_HEIGHT, right: TITLE_BAR_CAPTION_INSET, paddingRight: TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
     >

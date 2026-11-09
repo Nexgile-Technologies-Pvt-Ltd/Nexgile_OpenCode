@@ -143,6 +143,20 @@ export const actions = {
     defaultHotkey: 'mod+e',
     category: 'View',
   },
+  'view.toggleSidebarPosition': {
+    id: 'view.toggleSidebarPosition',
+    label: 'Toggle Sidebar Position',
+    description: 'Move the sidebar and the list to the other side of the window',
+    defaultHotkey: null,
+    category: 'View',
+  },
+  'view.toggleEditorPosition': {
+    id: 'view.toggleEditorPosition',
+    label: 'Toggle Editor Position',
+    description: 'Move the code editor to the other side of the chat panels',
+    defaultHotkey: null,
+    category: 'View',
+  },
   'view.toggleFocusMode': {
     id: 'view.toggleFocusMode',
     label: 'Toggle Focus Mode',
@@ -218,6 +232,20 @@ export const actions = {
     label: 'Focus Previous Panel',
     description: 'Move focus to the previous panel',
     defaultHotkey: 'mod+shift+[',
+    category: 'Navigation',
+  },
+  'panel.moveLeft': {
+    id: 'panel.moveLeft',
+    label: 'Move Panel Left',
+    description: 'Move the focused panel one place to the left',
+    defaultHotkey: 'mod+alt+shift+left',
+    category: 'Navigation',
+  },
+  'panel.moveRight': {
+    id: 'panel.moveRight',
+    label: 'Move Panel Right',
+    description: 'Move the focused panel one place to the right',
+    defaultHotkey: 'mod+alt+shift+right',
     category: 'Navigation',
   },
 

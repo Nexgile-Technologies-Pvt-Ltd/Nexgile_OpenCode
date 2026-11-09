@@ -272,6 +272,47 @@ export const resizePanelsAtom = atom(
   }
 )
 
+/**
+ * Index a panel lands on when moved one step left (-1) or right (+1), or null when it can't move
+ * (unknown id, already at that end).
+ */
+export function getPanelMoveTarget(stack: PanelStackEntry[], id: string, direction: -1 | 1): number | null {
+  const from = stack.findIndex(p => p.id === id)
+  if (from === -1) return null
+  const to = from + direction
+  return to >= 0 && to < stack.length ? to : null
+}
+
+/** Reorder the panel stack: `toIndex` is the panel's index once moved (clamped). */
+export function movePanel(stack: PanelStackEntry[], id: string, toIndex: number): PanelStackEntry[] {
+  const from = stack.findIndex(p => p.id === id)
+  if (from === -1) return stack
+  const to = Math.max(0, Math.min(stack.length - 1, toIndex))
+  if (to === from) return stack
+  const next = [...stack]
+  const [entry] = next.splice(from, 1)
+  next.splice(to, 0, entry)
+  return next
+}
+
+/**
+ * Move a content panel left or right in the stack (it keeps its width and focus). Takes either a
+ * step (`direction`) or a target index (`toIndex`, e.g. a drop). Returns whether the order changed.
+ */
+export const movePanelAtom = atom(
+  null,
+  (get, set, { id, direction, toIndex }: { id: string; direction?: -1 | 1; toIndex?: number }): boolean => {
+    const stack = get(panelStackAtom)
+    const target = toIndex ?? (direction ? getPanelMoveTarget(stack, id, direction) : null)
+    if (target === null || target === undefined) return false
+    const next = movePanel(stack, id, target)
+    if (next === stack) return false
+    set(panelStackAtom, next)
+    set(focusedPanelIdAtom, id)
+    return true
+  }
+)
+
 export const updateFocusedPanelRouteAtom = atom(
   null,
   (get, set, route: ViewRoute) => {

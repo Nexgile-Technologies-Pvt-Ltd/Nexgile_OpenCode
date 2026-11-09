@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
+import { useAtomValue, useSetAtom } from "jotai"
 import * as Icons from "lucide-react"
 import { isMac } from "@/lib/platform"
 import { actions, useActionLabel, useActionRegistry, type ActionId } from "@/actions"
+import {
+  editorPositionAtom,
+  sidebarPositionAtom,
+  toggleEditorPositionAtom,
+  toggleSidebarPositionAtom,
+} from "@/atoms/layout"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -37,6 +44,10 @@ type MenuActionHandlers = {
   toggleSidebar?: () => void
   /** Current shortcut of a registry action (user overrides included), so the menu never shows a stale default */
   actionShortcut?: (actionId: string) => string | null | undefined
+  toggleSidebarPosition?: () => void
+  toggleEditorPosition?: () => void
+  /** Per-item label override (i18n key), e.g. a toggle named after what it does now */
+  labelKeys?: Partial<Record<string, string>>
 }
 
 const roleHandlers: Record<string, () => void> = {
@@ -104,11 +115,15 @@ function renderSubmenuItem(
       ? actionHandlers.toggleFocusMode
       : item.id === 'toggleSidebar'
         ? actionHandlers.toggleSidebar
-        : undefined
+        : item.id === 'toggleSidebarPosition'
+          ? actionHandlers.toggleSidebarPosition
+          : item.id === 'toggleEditorPosition'
+            ? actionHandlers.toggleEditorPosition
+            : undefined
     return (
-      <StyledDropdownMenuItem key={item.id} onClick={handler}>
+      <StyledDropdownMenuItem key={item.id} onClick={handler} data-menu-item={item.id}>
         {Icon && <Icon className="h-3.5 w-3.5" />}
-        {t(item.labelKey)}
+        {t(actionHandlers.labelKeys?.[item.id] ?? item.labelKey)}
         {shortcut && <DropdownMenuShortcut className="pl-6">{shortcut}</DropdownMenuShortcut>}
       </StyledDropdownMenuItem>
     )
@@ -179,11 +194,22 @@ export function DesktopAppMenu({
     window.electronAPI.isDebugMode().then(setIsDebugMode)
   }, [])
 
+  const sidebarPosition = useAtomValue(sidebarPositionAtom)
+  const editorPosition = useAtomValue(editorPositionAtom)
+  const toggleSidebarPosition = useSetAtom(toggleSidebarPositionAtom)
+  const toggleEditorPosition = useSetAtom(toggleEditorPositionAtom)
+
   const { getHotkeyDisplay } = useActionRegistry()
   const actionHandlers: MenuActionHandlers = {
     toggleFocusMode: onToggleFocusMode,
     toggleSidebar: onToggleSidebar,
     actionShortcut: (actionId) => (actionId in actions ? getHotkeyDisplay(actionId as ActionId) : undefined),
+    toggleSidebarPosition,
+    toggleEditorPosition,
+    labelKeys: {
+      toggleSidebarPosition: sidebarPosition === "left" ? "menu.moveSidebarRight" : "menu.moveSidebarLeft",
+      toggleEditorPosition: editorPosition === "left" ? "menu.moveEditorRight" : "menu.moveEditorLeft",
+    },
   }
 
   return (

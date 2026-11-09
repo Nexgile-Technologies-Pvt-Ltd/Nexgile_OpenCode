@@ -173,6 +173,26 @@ export function setWorkbenchWidth(state: WorkbenchState, width: number): Workben
   return { ...state, width: Math.max(MIN_WORKBENCH_WIDTH, Math.round(width)) }
 }
 
+/** The pane's rendered width: its saved width within [MIN_WORKBENCH_WIDTH, maxWidth]. */
+export function getWorkbenchPaneWidth(width: number, maxWidth: number): number {
+  return Math.max(MIN_WORKBENCH_WIDTH, Math.min(width, maxWidth))
+}
+
+/**
+ * New width while dragging the pane's resize edge — the edge facing the chat panels: its left edge
+ * when the pane sits right of the chat, its right edge when it sits left of it.
+ */
+export function getWorkbenchDragWidth(
+  position: 'left' | 'right',
+  startWidth: number,
+  startX: number,
+  x: number,
+  maxWidth: number,
+): number {
+  const delta = position === 'right' ? startX - x : x - startX
+  return Math.min(maxWidth, startWidth + delta)
+}
+
 /** The tab shown in the active group, if any. */
 export function getActiveTab(state: WorkbenchState): WorkbenchTab | null {
   const group = activeGroup(state)

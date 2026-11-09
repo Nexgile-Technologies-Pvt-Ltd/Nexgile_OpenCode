@@ -93,6 +93,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.menu.OPEN_OUTPUT]: []
   [RPC_CHANNELS.menu.TOGGLE_FOCUS_MODE]: []
   [RPC_CHANNELS.menu.TOGGLE_SIDEBAR]: []
+  [RPC_CHANNELS.menu.TOGGLE_SIDEBAR_POSITION]: []
+  [RPC_CHANNELS.menu.TOGGLE_EDITOR_POSITION]: []
 
   // Messaging gateway broadcasts
   [RPC_CHANNELS.messaging.BINDING_CHANGED]: [workspaceId: string]

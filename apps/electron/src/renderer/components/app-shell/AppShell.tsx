@@ -39,7 +39,19 @@ import {
 // SessionStatusIcons no longer used - icons come from dynamic sessionStatuses
 import { SourceAvatar } from "@/components/ui/source-avatar"
 import { TopBar } from "./TopBar"
-import { TitleBarNav, TitleBarActions, TitleBarFloatingToggle, TITLE_BAR_FLOATING_TOGGLE_INSET, TITLE_BAR_CAPTION_INSET } from "./TitleBar"
+import {
+  TitleBarNav,
+  TitleBarActions,
+  TitleBarFloatingToggle,
+  TITLE_BAR_FLOATING_TOGGLE_INSET,
+  TITLE_BAR_CAPTION_INSET,
+  TITLE_BAR_STOPLIGHT_INSET,
+  TITLE_BAR_STOPLIGHT_HEADER_INSET,
+  TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH,
+  titleBarFloatingToggleWidth,
+} from "./TitleBar"
+import { computeShellLayout } from "./shell-layout"
+import { sidebarPositionAtom, editorPositionAtom, toggleSidebarPositionAtom, toggleEditorPositionAtom } from "@/atoms/layout"
 import { SquarePenRounded } from "../icons/SquarePenRounded"
 import { McpIcon } from "../icons/McpIcon"
 import { cn } from "@/lib/utils"
@@ -72,8 +84,8 @@ import { SessionList, type ChatGroupingMode } from "./SessionList"
 import { MainContentPanel } from "./MainContentPanel"
 import { BoardListToggle } from "./kanban/BoardListToggle"
 import { PanelStackContainer } from "./PanelStackContainer"
-import { WorkbenchPane } from "@/components/workbench/WorkbenchPane"
-import { workbenchOpenAtom, toggleWorkbench } from "@/atoms/workbench"
+import { WorkbenchPane, getWorkbenchPaneWidth } from "@/components/workbench/WorkbenchPane"
+import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench } from "@/atoms/workbench"
 import { CompactSessionListFilter } from "./CompactSessionListFilter"
 import type { ChatDisplayHandle } from "./ChatDisplay"
 import type { SidebarItem as SidebarNavItem } from "./LeftSidebar"
@@ -107,7 +119,7 @@ import { DEFAULT_PERMISSION_MODES } from "@nexgile/shared/agent/modes"
 import { RtkUpdatePrompt } from "@/components/RtkUpdateDialog"
 import { CrashReportingConsentPrompt } from "@/components/CrashReportingConsent"
 import { skillsAtom } from "@/atoms/skills"
-import { panelStackAtom, panelCountAtom, focusedPanelIdAtom, focusedSessionIdAtom, focusNextPanelAtom, focusPrevPanelAtom, parseSessionIdFromRoute } from "@/atoms/panel-stack"
+import { panelStackAtom, panelCountAtom, focusedPanelIdAtom, focusedSessionIdAtom, focusNextPanelAtom, focusPrevPanelAtom, movePanelAtom, parseSessionIdFromRoute } from "@/atoms/panel-stack"
 import { type SessionStatusId, type SessionStatus, statusConfigsToSessionStatuses } from "@/config/session-status-config"
 import { useStatuses } from "@/hooks/useStatuses"
 import { useLabels } from "@/hooks/useLabels"
@@ -256,10 +268,19 @@ function AppShellContent({
   const [isSidebarVisible, setIsSidebarVisible] = React.useState(() => {
     return storage.get(storage.KEYS.sidebarVisible, !defaultCollapsed)
   })
-  const [sidebarWidth, setSidebarWidth] = React.useState(() => {
+  const [sidebarWidthSetting, setSidebarWidth] = React.useState(() => {
     // The sidebar holds the session history: 288px by default (resizable 180–400)
     return storage.get(storage.KEYS.sidebarWidth, 288)
   })
+  // Movable shell (View → Move Sidebar Right / Move Editor Left): persisted layout preferences
+  const sidebarPosition = useAtomValue(sidebarPositionAtom)
+  const editorPosition = useAtomValue(editorPositionAtom)
+  const toggleSidebarPosition = useSetAtom(toggleSidebarPositionAtom)
+  const toggleEditorPosition = useSetAtom(toggleEditorPositionAtom)
+  const sidebarOnRight = sidebarPosition === "right"
+  // On the right the sidebar's first row also holds the window actions: it never gets narrower than that row
+  const minSidebarWidth = sidebarOnRight ? Math.max(180, TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH) : 180
+  const sidebarWidth = Math.min(Math.max(sidebarWidthSetting, minSidebarWidth), 400)
   // Desktop title bar: width of the top-right window actions (+ Windows caption buttons) that the
   // header of the panel at the window's right edge insets past (TitleBarActions reports it)
   const [titleBarRightInset, setTitleBarRightInset] = React.useState(0)
@@ -386,6 +407,33 @@ function AppShellContent({
   const terminalDockSessions = useAtomValue(terminalDockSessionsAtom)
   const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
   const showTitleBarActions = isSessionsNavigation(navState) && navState.viewMode !== "board" && !!navState.details
+
+  // Desktop shell arrangement (shell-layout.ts): sidebar and list on either window edge, the code
+  // editor on either side of the chat panels. Decides which headers clear the title-bar controls.
+  const editorVisible = !isAutoCompact && workbenchOpen
+  const shellLayout = React.useMemo(() => computeShellLayout({
+    sidebarPosition,
+    editorPosition,
+    hasSidebar: !effectiveSidebarAndNavigatorHidden && isSidebarVisible,
+    hasNavigator: !effectiveSidebarAndNavigatorHidden && !isNavigatorCollapsed,
+    editorOpen: editorVisible,
+  }), [sidebarPosition, editorPosition, effectiveSidebarAndNavigatorHidden, isSidebarVisible, isNavigatorCollapsed, editorVisible])
+  // Something sits at the window's top-left that the leftmost header must clear: the floating
+  // sidebar toggle (sidebar hidden on the left) or the macOS traffic lights
+  const leadingTitleBarInset = !sidebarOnRight || TITLE_BAR_STOPLIGHT_INSET > 0
+  const floatingSidebarToggle = !isSidebarVisible || effectiveSidebarAndNavigatorHidden
+  // The rightmost header clears the window actions / caption buttons, and the floating sidebar
+  // toggle when the hidden sidebar belongs on the right
+  const titleBarTrailingInset = (showTitleBarActions ? titleBarRightInset : TITLE_BAR_CAPTION_INSET)
+    + (sidebarOnRight && floatingSidebarToggle ? titleBarFloatingToggleWidth(showTitleBarActions) : 0)
+  // Leave the chat at least a panel's minimum width beside the sidebar and list.
+  const editorMaxWidth = Math.max(320, shellWidth
+    - (effectiveSidebarAndNavigatorHidden ? 0 : (isSidebarVisible ? sidebarWidth : 0) + (isNavigatorCollapsed ? 0 : sessionListWidth))
+    - PANEL_MIN_WIDTH - 3 * PANEL_GAP)
+  const workbenchWidthSetting = useAtomValue(workbenchStateAtom).width
+  const editorPaneWidth = editorVisible ? getWorkbenchPaneWidth(workbenchWidthSetting, editorMaxWidth) : 0
+  // Popovers opened from sidebar rows anchor just inside the content, beside the sidebar
+  const sidebarPopoverAnchorX: React.CSSProperties = sidebarOnRight ? { right: sidebarWidth + 20 } : { left: sidebarWidth + 20 }
 
   // Derive source filter from navigation state (only when in sources navigator)
   const sourceFilter: SourceFilter | null = isSourcesNavigation(navState) ? navState.filter ?? null : null
@@ -984,6 +1032,20 @@ function AppShellContent({
   useAction('panel.focusNext', focusNextPanel, { enabled: () => panelCount > 1 })
   useAction('panel.focusPrev', focusPrevPanel, { enabled: () => panelCount > 1 })
 
+  // Move the focused panel within the stack (also in each panel's menu)
+  const movePanel = useSetAtom(movePanelAtom)
+  const focusedPanelIdForMove = useAtomValue(focusedPanelIdAtom)
+  useAction('panel.moveLeft', () => {
+    if (focusedPanelIdForMove) movePanel({ id: focusedPanelIdForMove, direction: -1 })
+  }, { enabled: () => panelCount > 1 }, [focusedPanelIdForMove, movePanel])
+  useAction('panel.moveRight', () => {
+    if (focusedPanelIdForMove) movePanel({ id: focusedPanelIdForMove, direction: 1 })
+  }, { enabled: () => panelCount > 1 }, [focusedPanelIdForMove, movePanel])
+
+  // Sidebar / editor side (View menu, Settings → Appearance)
+  useAction('view.toggleSidebarPosition', () => toggleSidebarPosition())
+  useAction('view.toggleEditorPosition', () => toggleEditorPosition())
+
   // New chat
   useAction('app.newChat', () => handleNewChat())
   useAction('app.newChatInPanel', () => handleNewChat(true))
@@ -1099,9 +1161,13 @@ function AppShellContent({
   React.useEffect(() => {
     if (!isResizing) return
 
+    // Widths grow away from the sidebar's edge: from the shell's left, or (sidebar on the right) its right
+    const shellRight = shellRef.current?.getBoundingClientRect().right ?? window.innerWidth
+    const fromEdge = (clientX: number) => sidebarOnRight ? shellRight - clientX : clientX
+
     const handleMouseMove = (e: MouseEvent) => {
       if (isResizing === 'sidebar') {
-        const newWidth = Math.min(Math.max(e.clientX, 180), 400)
+        const newWidth = Math.min(Math.max(fromEdge(e.clientX), minSidebarWidth), 400)
         setSidebarWidth(newWidth)
         if (resizeHandleRef.current) {
           const rect = resizeHandleRef.current.getBoundingClientRect()
@@ -1109,7 +1175,7 @@ function AppShellContent({
         }
       } else if (isResizing === 'session-list') {
         const offset = isSidebarVisible ? sidebarWidth : 0
-        const newWidth = Math.min(Math.max(e.clientX - offset, 240), 480)
+        const newWidth = Math.min(Math.max(fromEdge(e.clientX) - offset, 240), 480)
         setSessionListWidth(newWidth)
         if (sessionListHandleRef.current) {
           const rect = sessionListHandleRef.current.getBoundingClientRect()
@@ -1141,6 +1207,8 @@ function AppShellContent({
     sidebarWidth,
     sessionListWidth,
     isSidebarVisible,
+    sidebarOnRight,
+    minSidebarWidth,
   ])
 
   // Spring transition config - shared between sidebar and header
@@ -1511,6 +1579,16 @@ function AppShellContent({
     })
     return cleanup
   }, [])
+
+  // Listen for the sidebar / editor side toggles from the native menu (View)
+  React.useEffect(() => {
+    const offSidebar = window.electronAPI.onMenuToggleSidebarPosition?.(() => toggleSidebarPosition())
+    const offEditor = window.electronAPI.onMenuToggleEditorPosition?.(() => toggleEditorPosition())
+    return () => {
+      offSidebar?.()
+      offEditor?.()
+    }
+  }, [toggleSidebarPosition, toggleEditorPosition])
 
   // Listen for sidebar toggle from menu (View → Toggle Sidebar)
   React.useEffect(() => {
@@ -2251,10 +2329,11 @@ function AppShellContent({
         />
         ) : null}
 
-      {/* === OUTER LAYOUT: Unified Panel Stack | Right Sidebar === */}
+      {/* === OUTER LAYOUT: Unified Panel Stack (sidebar · list · panels · editor, in either order) === */}
       <div
         ref={shellRef}
         data-shell-desktop={isAutoCompact ? undefined : ""}
+        data-sidebar-position={sidebarPosition}
         className="flex items-stretch relative"
         style={{
           height: '100%',
@@ -2263,9 +2342,16 @@ function AppShellContent({
           paddingLeft: 0,
           gap: PANEL_GAP,
           ...(isAutoCompact ? {} : {
-            '--titlebar-right-inset': `${showTitleBarActions ? titleBarRightInset : TITLE_BAR_CAPTION_INSET}px`,
-            // Leading inset of the first header when the sidebar is hidden: the floating toggle
-            '--titlebar-left-inset': `${TITLE_BAR_FLOATING_TOGGLE_INSET}px`,
+            // The panel scroller runs a few px past the window's right edge (its scrollbar gutter).
+            // Clip that instead of letting it overflow into #root, which focus-into-view can then
+            // scroll (a row focused in a sidebar on the right nudged the whole window left).
+            overflowX: 'clip',
+            // Trailing inset of the rightmost header: the window actions and caption buttons, plus
+            // the floating sidebar toggle when the hidden sidebar belongs on the right
+            '--titlebar-right-inset': `${titleBarTrailingInset}px`,
+            // Leading inset of the leftmost header: the floating sidebar toggle (sidebar hidden on the
+            // left), otherwise just the macOS traffic lights
+            '--titlebar-left-inset': `${sidebarOnRight ? TITLE_BAR_STOPLIGHT_HEADER_INSET : TITLE_BAR_FLOATING_TOGGLE_INSET}px`,
           }),
         } as React.CSSProperties}
       >
@@ -2275,6 +2361,7 @@ function AppShellContent({
               paneRef={sidebarRef}
               titleBar={
                 <TitleBarNav
+                  side={sidebarPosition}
                   appMenu={{
                     onNewChat: () => handleNewChat(),
                     onNewWindow: () => window.electronAPI.menuNewWindow(),
@@ -2326,7 +2413,7 @@ function AppShellContent({
             >
             <PanelHeader
               title={isSidebarVisible ? listTitle : undefined}
-              compensateForStoplight={!isSidebarVisible}
+              compensateForStoplight={shellLayout.leftmost === 'navigator' && leadingTitleBarInset}
               badge={automationFilter?.automationType === 'scheduled' ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -2576,28 +2663,33 @@ function AppShellContent({
           }
           navigatorWidth={isAutoCompact ? sessionListWidth : (effectiveSidebarAndNavigatorHidden || isNavigatorCollapsed ? 0 : sessionListWidth)}
           isSidebarAndNavigatorHidden={effectiveSidebarAndNavigatorHidden}
-          // The code editor, when open, takes the window's right edge (and the title-bar inset)
-          isRightSidebarVisible={!isAutoCompact && workbenchOpen}
+          layout={shellLayout}
+          leadingInset={leadingTitleBarInset}
+          editorWidth={editorPaneWidth}
+          // Code editor beside the chat (hidden in compact layouts, which have room for one panel)
+          editorSlot={!isAutoCompact ? (
+            <WorkbenchPane
+              maxWidth={editorMaxWidth}
+              position={editorPosition}
+              order={shellLayout.order.editor}
+              isAtLeftEdge={shellLayout.leftmost === 'editor' && leadingTitleBarInset}
+              isAtRightEdge={shellLayout.rightmost === 'editor'}
+              // On the edge opposite the sidebar it stays put while the chat panels scroll (overflow)
+              sticky={sidebarPosition !== editorPosition}
+            />
+          ) : undefined}
           isCompact={isAutoCompact}
           isResizing={!!isResizing}
           animateLayout={animateShellLayout}
         />
 
-        {/* Code editor beside the chat (hidden in compact layouts, which have room for one panel) */}
-        {!isAutoCompact && (
-          <WorkbenchPane
-            // Leave the chat at least a panel's minimum width beside the sidebar and list.
-            maxWidth={Math.max(320, shellWidth
-              - (effectiveSidebarAndNavigatorHidden ? 0 : (isSidebarVisible ? sidebarWidth : 0) + (isNavigatorCollapsed ? 0 : sessionListWidth))
-              - PANEL_MIN_WIDTH - 3 * PANEL_GAP)}
-          />
-        )}
-
-        {/* Seam handles (absolute, hidden in focused mode) — instant, never animated */}
+        {/* Seam handles (absolute, hidden in focused mode) — instant, never animated. Measured from
+            the edge the sidebar sits on. */}
         {!effectiveSidebarAndNavigatorHidden && (
           <ShellResizeHandle
             handleRef={resizeHandleRef}
-            left={isSidebarVisible ? sidebarWidth + (PANEL_GAP / 2) - PANEL_SASH_HALF_HIT_WIDTH : -PANEL_GAP}
+            from={sidebarPosition}
+            offset={isSidebarVisible ? sidebarWidth + (PANEL_GAP / 2) - PANEL_SASH_HALF_HIT_WIDTH : -PANEL_GAP}
             hoverY={sidebarHandleY}
             onHoverYChange={setSidebarHandleY}
             keepHoverOnLeave={!!isResizing}
@@ -2609,7 +2701,8 @@ function AppShellContent({
         {!effectiveSidebarAndNavigatorHidden && !isNavigatorCollapsed && (
           <ShellResizeHandle
             handleRef={sessionListHandleRef}
-            left={(isSidebarVisible ? sidebarWidth + PANEL_GAP : PANEL_EDGE_INSET) + sessionListWidth - PANEL_SASH_HALF_HIT_WIDTH}
+            from={sidebarPosition}
+            offset={(isSidebarVisible ? sidebarWidth + PANEL_GAP : PANEL_EDGE_INSET) + sessionListWidth - PANEL_SASH_HALF_HIT_WIDTH}
             hoverY={sessionListHandleY}
             onHoverYChange={setSessionListHandleY}
             keepHoverOnLeave={isResizing === 'session-list'}
@@ -2638,8 +2731,12 @@ function AppShellContent({
               onInsetChange={setTitleBarRightInset}
             />
           )}
-          {(!isSidebarVisible || effectiveSidebarAndNavigatorHidden) && (
-            <TitleBarFloatingToggle onToggleSidebar={handleToggleSidebarFromPointer} />
+          {floatingSidebarToggle && (
+            <TitleBarFloatingToggle
+              onToggleSidebar={handleToggleSidebarFromPointer}
+              side={sidebarPosition}
+              rightOffset={showTitleBarActions ? titleBarRightInset : 0}
+            />
           )}
         </>
       )}
@@ -2663,7 +2760,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ ...sidebarPopoverAnchorX, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -2683,7 +2780,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ ...sidebarPopoverAnchorX, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -2719,7 +2816,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ ...sidebarPopoverAnchorX, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -2743,7 +2840,7 @@ function AppShellContent({
               trigger={
                 <div
                   className="fixed w-0 h-0 pointer-events-none"
-                  style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                  style={{ ...sidebarPopoverAnchorX, top: editPopoverAnchorY.current }}
                   aria-hidden="true"
                 />
               }
@@ -2760,7 +2857,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ ...sidebarPopoverAnchorX, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -2776,7 +2873,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ ...sidebarPopoverAnchorX, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -2792,7 +2889,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ ...sidebarPopoverAnchorX, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }

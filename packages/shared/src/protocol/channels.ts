@@ -168,6 +168,8 @@ export const RPC_CHANNELS = {
     OPEN_OUTPUT: 'menu:openOutput',
     TOGGLE_FOCUS_MODE: 'menu:toggleFocusMode',
     TOGGLE_SIDEBAR: 'menu:toggleSidebar',
+    TOGGLE_SIDEBAR_POSITION: 'menu:toggleSidebarPosition',
+    TOGGLE_EDITOR_POSITION: 'menu:toggleEditorPosition',
     QUIT: 'menu:quit',
     MINIMIZE: 'menu:minimize',
     MAXIMIZE: 'menu:maximize',

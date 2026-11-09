@@ -188,6 +188,8 @@ export function createWebApi(options: WebApiOptions): {
     onMenuOpenOutput: () => () => {},
     onMenuToggleFocusMode: () => () => {},
     onMenuToggleSidebar: () => () => {},
+    onMenuToggleSidebarPosition: () => () => {},
+    onMenuToggleEditorPosition: () => () => {},
     onDeepLinkNavigate: () => () => {},
     onOpenDocs: () => () => {},
 

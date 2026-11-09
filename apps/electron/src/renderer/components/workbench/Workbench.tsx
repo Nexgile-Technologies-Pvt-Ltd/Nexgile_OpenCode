@@ -11,11 +11,12 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { Columns2, FileCode2, FolderOpen, MessageSquare, MessageSquareText, X } from 'lucide-react'
+import { ArrowLeftRight, Columns2, FileCode2, FolderOpen, MessageSquare, MessageSquareText, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { getPathBasename } from '@/lib/platform'
 import { updateWorkbenchAtom, workbenchStateAtom } from '@/atoms/workbench'
+import { editorPositionAtom, toggleEditorPositionAtom } from '@/atoms/layout'
 import { TITLE_BAR_HEIGHT } from '../../../shared/window-chrome'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { AppShellProvider, useAppShellContext } from '@/context/AppShellContext'
@@ -299,6 +300,10 @@ export default function Workbench() {
     previousPaths.current = openPaths
   }, [openPaths])
 
+  const editorPosition = useAtomValue(editorPositionAtom)
+  const toggleEditorPosition = useSetAtom(toggleEditorPositionAtom)
+  const moveLabel = t(editorPosition === 'left' ? 'menu.moveEditorRight' : 'menu.moveEditorLeft')
+
   const handleOpenFile = React.useCallback(async () => {
     try {
       const paths = await window.electronAPI.openFileDialog()
@@ -326,6 +331,16 @@ export default function Workbench() {
           onClick={() => { void handleOpenFile() }}
         >
           <FolderOpen className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          aria-label={moveLabel}
+          title={moveLabel}
+          data-editor-move=""
+          className="titlebar-no-drag p-1 rounded hover:bg-fill-hover text-muted-foreground"
+          onClick={() => toggleEditorPosition()}
+        >
+          <ArrowLeftRight className="h-3.5 w-3.5" />
         </button>
         <button
           type="button"

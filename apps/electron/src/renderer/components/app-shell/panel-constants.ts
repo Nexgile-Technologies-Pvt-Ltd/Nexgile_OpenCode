@@ -15,6 +15,12 @@ export const RADIUS_INNER = 12
 /** Minimum width for any content panel */
 export const PANEL_MIN_WIDTH = 440
 
+/**
+ * The panel scroller runs this far past the window's right edge (its scrollbar gutter), padded back
+ * so the content still ends at the window edge. Sticky columns pinned to the right offset by it.
+ */
+export const PANEL_SCROLL_END_PADDING = 8
+
 /** Extra vertical space reserved in panel stack for box-shadows. */
 export const PANEL_STACK_VERTICAL_OVERFLOW = 8
 

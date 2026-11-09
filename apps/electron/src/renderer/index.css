@@ -115,6 +115,12 @@ html[data-scenic] .field-surface {
 [data-panel-edge-right] [data-panel-header] {
   padding-right: calc(var(--titlebar-right-inset, 0px) + 10px);
 }
+/* The sidebar and the editor can move (shell-layout.ts). Content panels and the list get their
+   leading inset through StoplightContext; the editor, when it is the leftmost column, takes the
+   same --titlebar-left-inset here (floating sidebar toggle, macOS traffic lights). */
+[data-panel-edge-left] [data-panel-header] {
+  padding-left: max(var(--titlebar-left-inset, 0px), 12px);
+}
 /* Desktop composer: the controls row under the card reads as plain text — regular weight, and the
    permission mode as its colored label without a tinted pill (the fill returns on hover / open). */
 [data-composer-detached] button {
