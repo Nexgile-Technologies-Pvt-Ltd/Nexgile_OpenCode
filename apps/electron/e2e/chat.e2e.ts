@@ -42,8 +42,7 @@ test('sets up a custom OpenAI-compatible endpoint, chats with it, and keeps the 
   expect(connectionTest?.body?.model).toBe(MODEL)
   await window.getByRole('button', { name: 'Get Started' }).click()
 
-  // New session, send a message, see the streamed reply.
-  await window.getByRole('button', { name: /New Session/ }).first().click()
+  // The app opens on the new-session view: send a message, see the streamed reply.
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
   await expect(window.getByRole('button', { name: MODEL })).toBeVisible()
   await window.locator('[contenteditable="true"]').first().click()
@@ -63,9 +62,8 @@ test('sets up a custom OpenAI-compatible endpoint, chats with it, and keeps the 
 
   // After a restart the session is still listed and its messages load from disk.
   const second = await launch()
-  await expect(second.window.getByText('No sessions yet')).toBeHidden()
-  await second.window.getByRole('button', { name: /^All Sessions/ }).click()
-  await second.window.locator('[id^="item-"]').first().click()
+  // The session is listed in the sidebar history; open it from there.
+  await second.window.locator('[data-session-id] > button').first().click()
   await expect(transcriptMessage(second.window, PROMPT)).toHaveText(PROMPT)
   await expect(transcriptMessage(second.window, REPLY)).toHaveText(REPLY)
   expect(second.pageErrors).toEqual([])
