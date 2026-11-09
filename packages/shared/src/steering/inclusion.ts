@@ -18,6 +18,10 @@
  * included; an AGENTS.md in a subfolder is included when a file below that
  * subfolder is involved.
  *
+ * `#[[file:path]]` and `#[[folder:path]]` inside a steering file are replaced by
+ * the referenced content (file-references.ts) when the file is added, so the
+ * agent always gets the current text of the referenced files.
+ *
  * A file whose rendered text was already sent earlier in the conversation is
  * not sent again (the caller keeps the `shown` map and clears it on compaction).
  */
@@ -25,6 +29,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'path';
 import { matchesAnyGlob, normalizeGlobPath } from '../utils/glob-match.ts';
+import { expandSteeringReferences, type SteeringReference } from './file-references.ts';
 import { getGlobalAgentsMdPath, loadEffectiveSteeringFiles } from './storage.ts';
 import type { SteeringFile, SteeringIncludeReason } from './types.ts';
 
@@ -32,6 +37,8 @@ import type { SteeringFile, SteeringIncludeReason } from './types.ts';
 export const STEERING_TURN_MAX_CHARS = 32_000;
 /** Characters of one steering file's body added to a turn (longer bodies are cut, with a pointer to the file). */
 export const STEERING_FILE_MAX_CHARS = 16_000;
+/** Characters of `#[[file:]]` / `#[[folder:]]` content added to one turn, on top of STEERING_TURN_MAX_CHARS. */
+export const STEERING_REFERENCES_TURN_MAX_CHARS = 100_000;
 /** AGENTS.md files read for a turn are capped like the system prompt's context files. */
 const AGENTS_MD_MAX_BYTES = 64 * 1024;
 /** Nested AGENTS.md files included per turn. */
@@ -288,24 +295,55 @@ export interface SteeringPromptSource {
   description?: string;
 }
 
+export interface SteeringReferenceOptions {
+  /** Paths in `#[[file:…]]` / `#[[folder:…]]` are relative to this folder. */
+  projectRoot: string;
+  /** The agent ignore files: matching files and folders are not included (project-relative path). */
+  isIgnored?: (relativePath: string) => boolean;
+  /** Characters the referenced content may add. */
+  maxChars?: number;
+}
+
+export interface RenderedSteeringFile {
+  text: string;
+  /** The `#[[file:]]` / `#[[folder:]]` references the body has (empty when not expanded). */
+  references: SteeringReference[];
+  /** Characters of referenced content in `text`. */
+  referencedChars: number;
+}
+
 /**
  * Turn a steering file into prompt text: its body (raw Markdown) wrapped in a
  * `<steering>` block with name, scope, inclusion mode and path. Bodies longer
- * than `maxChars` are cut with a pointer to the file.
+ * than `maxChars` are cut with a pointer to the file. With `references`, each
+ * `#[[file:path]]` / `#[[folder:path]]` in the body is replaced by the
+ * referenced content (within `references.maxChars`).
  *
- * This is the one place a steering file becomes prompt text: later features
- * (e.g. expanding `#[[file:path]]` references) extend it here.
+ * This is the one place a steering file becomes prompt text.
  */
-export function formatSteeringFileForPrompt(
+export function renderSteeringFileForPrompt(
   file: SteeringPromptSource,
-  options: { reason?: SteeringIncludeReason; maxChars?: number } = {},
-): string {
+  options: { reason?: SteeringIncludeReason; maxChars?: number; references?: SteeringReferenceOptions } = {},
+): RenderedSteeringFile {
   const maxChars = options.maxChars ?? STEERING_FILE_MAX_CHARS;
   let body = file.body.replace(/^\s*\n/, '').replace(/\s+$/, '');
   if (body.length > maxChars) {
     body = `${body.slice(0, maxChars)}\n\n[… truncated: read the full file at ${file.path}]`;
   }
-  // Keep the block well-formed even if the body quotes a closing tag
+  let references: SteeringReference[] = [];
+  let referencedChars = 0;
+  if (options.references) {
+    const room = options.references.maxChars ?? STEERING_REFERENCES_TURN_MAX_CHARS;
+    const expanded = expandSteeringReferences(body, {
+      projectRoot: options.references.projectRoot,
+      ...(options.references.isIgnored ? { isIgnored: options.references.isIgnored } : {}),
+      limits: { maxTotalBytes: Math.max(0, room) },
+    });
+    body = expanded.content;
+    references = expanded.references;
+    referencedChars = expanded.referencedChars;
+  }
+  // Keep the block well-formed even if the body (or a referenced file) quotes a closing tag
   body = body.replace(/<\/steering>/gi, '<\\/steering>');
   const attrs = [
     `name="${escapeAttr(file.name)}"`,
@@ -318,7 +356,15 @@ export function formatSteeringFileForPrompt(
     attrs.push(`matched="${escapeAttr(reason.files!.slice(0, 5).join(', '))}"`);
   }
   if (reason?.kind === 'auto') attrs.push('matched="description"');
-  return `<steering ${attrs.join(' ')}>\n${body}\n</steering>`;
+  return { text: `<steering ${attrs.join(' ')}>\n${body}\n</steering>`, references, referencedChars };
+}
+
+/** `renderSteeringFileForPrompt`, text only. */
+export function formatSteeringFileForPrompt(
+  file: SteeringPromptSource,
+  options: { reason?: SteeringIncludeReason; maxChars?: number; references?: SteeringReferenceOptions } = {},
+): string {
+  return renderSteeringFileForPrompt(file, options).text;
 }
 
 /** One line of the steering listing. */
@@ -345,6 +391,8 @@ export interface SteeringTurnInput {
    * skip unchanged files and updated with what this turn sends. Omit to send everything.
    */
   shown?: Map<string, string>;
+  /** The agent ignore files (project-relative path): `#[[file:]]` / `#[[folder:]]` content they match is left out. */
+  isIgnored?: (relativePath: string) => boolean;
   /** Overrides for tests. */
   globalDir?: string;
   globalAgentsMdPath?: string;
@@ -359,6 +407,8 @@ export interface SteeringIncluded {
   reason: SteeringIncludeReason;
   /** False when the same content was already sent earlier in the conversation. */
   sent: boolean;
+  /** `#[[file:]]` / `#[[folder:]]` references expanded into the block. */
+  references?: SteeringReference[];
 }
 
 export interface SteeringTurnResult {
@@ -444,6 +494,7 @@ export function buildSteeringContext(input: SteeringTurnInput): SteeringTurnResu
   // Render within the budget, skipping blocks the conversation already has
   const budget = input.maxChars ?? STEERING_TURN_MAX_CHARS;
   let used = 0;
+  let referencesLeft = STEERING_REFERENCES_TURN_MAX_CHARS;
   const blocks: string[] = [];
   const included: SteeringIncluded[] = [];
   const omitted: string[] = [];
@@ -454,14 +505,23 @@ export function buildSteeringContext(input: SteeringTurnInput): SteeringTurnResu
       omitted.push(source.path);
       continue;
     }
-    const block = formatSteeringFileForPrompt(source, { reason, maxChars: Math.min(STEERING_FILE_MAX_CHARS, remaining - 200) });
+    // References are expanded in steering files (AGENTS.md files are shown as written)
+    const references = reason.kind === 'agents-md'
+      ? undefined
+      : { projectRoot, maxChars: referencesLeft, ...(input.isIgnored ? { isIgnored: input.isIgnored } : {}) };
+    const rendered = renderSteeringFileForPrompt(source, { reason, maxChars: Math.min(STEERING_FILE_MAX_CHARS, remaining - 200), ...(references ? { references } : {}) });
+    const block = rendered.text;
     const hash = hashText(block.replace(/ matched="[^"]*"/, ''));
     const alreadySent = input.shown?.get(source.path) === hash;
     includedPaths.add(resolve(source.path));
-    included.push({ name: source.name, path: source.path, scope: source.scope, inclusion: source.inclusion, reason, sent: !alreadySent });
+    included.push({
+      name: source.name, path: source.path, scope: source.scope, inclusion: source.inclusion, reason, sent: !alreadySent,
+      ...(rendered.references.length > 0 ? { references: rendered.references } : {}),
+    });
     if (alreadySent) continue;
     blocks.push(block);
-    used += block.length;
+    used += block.length - rendered.referencedChars;
+    referencesLeft -= rendered.referencedChars;
     input.shown?.set(source.path, hash);
   }
 

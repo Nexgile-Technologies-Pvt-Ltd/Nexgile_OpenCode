@@ -45,6 +45,21 @@ export interface SteeringFile {
   overridden?: boolean;
   /** Front matter could not be parsed as YAML (a lenient line parser was used). */
   frontMatterWarning?: string;
+  /** `#[[file:path]]` / `#[[folder:path]]` references in the body (set by the steering GET call). */
+  references?: SteeringFileReference[];
+}
+
+/** A `#[[file:path]]` or `#[[folder:path]]` reference in a steering file (E6-3). */
+export interface SteeringFileReference {
+  kind: 'file' | 'folder';
+  /** The path as written. */
+  target: string;
+  /** Absolute path it resolved to. */
+  path: string;
+  /** False when nothing exists at the path (or it is the wrong kind). */
+  found: boolean;
+  /** True when the agent ignore files exclude it (its content is not included). */
+  ignored?: boolean;
 }
 
 /** Fields a user (or the app) writes to a steering file. */

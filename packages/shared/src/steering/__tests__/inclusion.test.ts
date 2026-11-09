@@ -196,6 +196,67 @@ describe('buildSteeringContext', () => {
   });
 });
 
+describe('#[[file:]] and #[[folder:]] references in steering files (KR-101)', () => {
+  beforeEach(() => {
+    mkdirSync(join(projectRoot, 'api'), { recursive: true });
+    mkdirSync(join(projectRoot, 'src', 'components'), { recursive: true });
+    writeFileSync(join(projectRoot, 'api', 'openapi.yaml'), 'openapi: 3.1.0 # API-SPEC-TEXT\n');
+    writeFileSync(join(projectRoot, 'src', 'components', 'Button.tsx'), 'export const Button = () => null // BUTTON-TEXT\n');
+    writeFileSync(join(projectRoot, 'src', 'components', '.env'), 'SECRET=1\n');
+    writeSteering(workspaceDir, 'api', '---\ninclusion: always\n---\nFollow #[[file:api/openapi.yaml]].\nComponents: #[[folder:src/components]]\nGone: #[[file:missing.md]]');
+  });
+
+  it('replaces references with the referenced content when the file is included', () => {
+    const { text, included } = build('hi');
+    expect(text).toContain('<referenced_file path="api/openapi.yaml">\nopenapi: 3.1.0 # API-SPEC-TEXT\n</referenced_file>');
+    expect(text).toContain('<referenced_folder path="src/components">');
+    expect(text).toContain('BUTTON-TEXT');
+    expect(text).toContain('[file not found: missing.md]');
+    expect(text).not.toContain('#[[file:');
+    const api = included.find(i => i.name === 'api')!;
+    expect(api.references?.map(r => [r.kind, r.target, r.found])).toEqual([
+      ['file', 'api/openapi.yaml', true],
+      ['folder', 'src/components', true],
+      ['file', 'missing.md', false],
+    ]);
+  });
+
+  it('leaves out files the agent ignore files exclude', () => {
+    const { text } = build('hi', { isIgnored: rel => rel.endsWith('.env') });
+    expect(text).toContain('BUTTON-TEXT');
+    expect(text).not.toContain('SECRET=1');
+  });
+
+  it('resends the steering file when a referenced file changes', () => {
+    const shown = new Map<string, string>();
+    expect(build('hi', { shown }).text).toContain('API-SPEC-TEXT');
+    expect(build('again', { shown }).text ?? '').not.toContain('API-SPEC-TEXT');
+    writeFileSync(join(projectRoot, 'api', 'openapi.yaml'), 'openapi: 3.1.0 # API-SPEC-V2\n');
+    expect(build('third', { shown }).text).toContain('API-SPEC-V2');
+  });
+
+  it('does not count referenced content against the steering size budget, and caps it per turn', () => {
+    writeFileSync(join(projectRoot, 'api', 'openapi.yaml'), 'z'.repeat(40_000));
+    writeSteering(workspaceDir, 'zz-after', '---\ninclusion: always\n---\nAFTER-BODY');
+    const { text, omitted } = build('hi', { maxChars: 4_000 });
+    expect(text!.includes('z'.repeat(40_000))).toBe(true);
+    expect(text!.includes('AFTER-BODY')).toBe(true);
+    expect(omitted).toEqual([]);
+    const rendered = formatSteeringFileForPrompt(
+      { name: 'x', scope: 'workspace', inclusion: 'always', path: '/x.md', body: '#[[file:api/openapi.yaml]]' },
+      { references: { projectRoot, maxChars: 100 } },
+    );
+    expect(rendered).toContain('truncated="true"');
+    expect(rendered.length).toBeLessThan(400);
+  });
+
+  it('keeps references in AGENTS.md as written', () => {
+    writeFileSync(join(projectRoot, 'AGENTS.md'), 'See #[[file:api/openapi.yaml]]');
+    const { text } = build('hi');
+    expect(text).toContain('See #[[file:api/openapi.yaml]]');
+  });
+});
+
 describe('AGENTS.md', () => {
   it('includes the global and root AGENTS.md, and nested ones for involved files', () => {
     writeFileSync(globalAgentsMdPath, 'GLOBAL-AGENTS');

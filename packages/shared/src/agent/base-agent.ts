@@ -1367,7 +1367,15 @@ ${formattedMessages}
         ...(attachments ?? []).map(a => a.path).filter((p): p is string => typeof p === 'string' && p.length > 0),
         ...this.steeringTouchedFiles,
       ];
-      const result = buildSteeringContext({ projectRoot, message, involvedFiles, shown: this.steeringShown });
+      const ignoreChecker = this.getAgentIgnoreChecker();
+      const result = buildSteeringContext({
+        projectRoot,
+        message,
+        involvedFiles,
+        shown: this.steeringShown,
+        // #[[file:]] / #[[folder:]] references never bring in files the agent ignore files exclude
+        ...(ignoreChecker ? { isIgnored: (relativePath: string) => ignoreChecker.isIgnored(relativePath, { cwd: projectRoot }) } : {}),
+      });
       if (result.included.length > 0) {
         this.debug(`[steering] ${result.included.map(i => `${i.name}(${i.reason.kind}${i.sent ? '' : ', unchanged'})`).join(', ')}`);
       }

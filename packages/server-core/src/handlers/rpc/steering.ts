@@ -37,6 +37,17 @@ export function registerSteeringHandlers(server: RpcServer, deps: HandlerDeps): 
     return { workspace, dirs: { projectRoot } }
   }
 
+  /** The agent ignore files of a project root, as a project-relative path filter. */
+  async function projectIgnoreFilter(workspaceRootPath: string, projectRoot: string): Promise<((relativePath: string) => boolean) | undefined> {
+    try {
+      const { getAgentIgnoreChecker } = await import('@nexgile/shared/ignore')
+      const checker = getAgentIgnoreChecker({ workspaceRootPath, projectRoot })
+      return (relativePath: string) => checker.isIgnored(relativePath, { cwd: projectRoot })
+    } catch {
+      return undefined
+    }
+  }
+
   function broadcastChanged(workspaceId: string): void {
     pushTyped(server, RPC_CHANNELS.steering.CHANGED, { to: 'workspace', workspaceId }, workspaceId)
   }
@@ -49,9 +60,13 @@ export function registerSteeringHandlers(server: RpcServer, deps: HandlerDeps): 
 
   server.handle(RPC_CHANNELS.steering.GET, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string): Promise<SteeringFile | null> => {
     assertScope(scope)
-    const { dirs } = await resolveDirs(workspaceId, workingDirectory)
-    const { findSteeringFile } = await import('@nexgile/shared/steering')
-    return findSteeringFile(dirs, scope, name)
+    const { workspace, dirs } = await resolveDirs(workspaceId, workingDirectory)
+    const { findSteeringFile, findSteeringReferences } = await import('@nexgile/shared/steering')
+    const file = findSteeringFile(dirs, scope, name)
+    if (!file) return null
+    // #[[file:]] / #[[folder:]] references, so the page can show which ones resolve (E6-3)
+    const isIgnored = await projectIgnoreFilter(workspace.rootPath, dirs.projectRoot)
+    return { ...file, references: findSteeringReferences(file.body, dirs.projectRoot, isIgnored) }
   })
 
   server.handle(RPC_CHANNELS.steering.CREATE, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, input: SteeringFileInput): Promise<SteeringFile> => {
@@ -67,7 +82,7 @@ export function registerSteeringHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.steering.SAVE, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string, input: SteeringFileInput): Promise<SteeringFile> => {
     assertScope(scope)
     const { workspace, dirs } = await resolveDirs(workspaceId, workingDirectory)
-    const { findSteeringFile, saveSteeringFile } = await import('@nexgile/shared/steering')
+    const { findSteeringFile, findSteeringReferences, saveSteeringFile } = await import('@nexgile/shared/steering')
     const existing = findSteeringFile(dirs, scope, name)
     if (!existing) throw new Error(`Steering file not found: ${name}`)
     if (input.name.toLowerCase() !== existing.name.toLowerCase() && findSteeringFile(dirs, scope, input.name)) {
@@ -76,7 +91,8 @@ export function registerSteeringHandlers(server: RpcServer, deps: HandlerDeps): 
     const saved = saveSteeringFile(existing, input)
     log?.info(`STEERING_SAVE: ${scope} ${saved.name}`)
     broadcastChanged(workspace.id)
-    return saved
+    const isIgnored = await projectIgnoreFilter(workspace.rootPath, dirs.projectRoot)
+    return { ...saved, references: findSteeringReferences(saved.body, dirs.projectRoot, isIgnored) }
   })
 
   server.handle(RPC_CHANNELS.steering.DELETE, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string): Promise<void> => {

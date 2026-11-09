@@ -7,3 +7,4 @@
 export * from './types.ts';
 export * from './storage.ts';
 export * from './inclusion.ts';
+export * from './file-references.ts';

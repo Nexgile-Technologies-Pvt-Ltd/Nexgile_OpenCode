@@ -3,7 +3,8 @@
  *
  * Shows where the file lives and its content, and lets the user change the
  * inclusion mode, file pattern (fileMatch) and description, edit the body, and
- * delete the file. Saving writes the front matter and body back to the file.
+ * delete the file. The `#[[file:]]` / `#[[folder:]]` references in the body are
+ * listed with whether each one resolves (E6-3). Saving writes the front matter and body back to the file.
  */
 
 import * as React from 'react'
@@ -254,8 +255,26 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
                 className="min-h-64 font-mono text-mono-ui"
                 aria-label={t('steering.field.content')}
               />
+              <p className="mt-1.5 text-label-sm text-tertiary">{t('steering.contentHelp')}</p>
             </div>
           </Info_Section>
+
+          {file.references && file.references.length > 0 && (
+            <Info_Section title={t('steering.fileReferences')}>
+              <Info_Table>
+                {file.references.map((ref, index) => (
+                  <Info_Table.Row key={`${ref.kind}:${ref.target}:${index}`} label={t(`steering.referenceKind.${ref.kind}`)}>
+                    <div className="flex min-w-0 items-center gap-2" data-steering-reference={ref.target}>
+                      <span className="font-mono text-mono-ui [overflow-wrap:anywhere]">{ref.target}</span>
+                      <span className={ref.found && !ref.ignored ? 'text-label-sm text-success' : 'text-label-sm text-destructive'}>
+                        {!ref.found ? t('steering.referenceMissing') : ref.ignored ? t('steering.referenceIgnored') : t('steering.referenceFound')}
+                      </span>
+                    </div>
+                  </Info_Table.Row>
+                ))}
+              </Info_Table>
+            </Info_Section>
+          )}
         </Info_Page.Content>
       )}
 
