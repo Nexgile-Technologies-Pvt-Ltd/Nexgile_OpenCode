@@ -73,6 +73,8 @@ Sentry.init({
 import { setupI18n, i18n, SUPPORTED_LANGUAGE_CODES, type LanguageCode } from '@nexgile/shared/i18n'
 import { getPersistedUiLanguage, setPersistedUiLanguage } from '@nexgile/shared/config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
+import { ChromeBrowserBridge, defaultExtensionInstallDir } from './chrome-extension'
+import { setChromeBrowserBridge } from './chrome-extension/instance'
 import { registerDefaultZoomIpc } from './zoom'
 setupI18n()
 const persistedUiLanguage = getPersistedUiLanguage()
@@ -795,6 +797,16 @@ app.whenReady().then(async () => {
         createSessionManager: () => {
           const sm = new SessionManager()
           sm.setBrowserPaneManager(browserPaneManager!)
+          // "Your Chrome" (issue #75): when chosen in Settings › Browser, browser_tool runs in the
+          // user's Chrome through the Nexgile Code extension instead of the built-in browser
+          const chromeBrowser = new ChromeBrowserBridge({
+            extensionSourceDir: join(__dirname, 'resources', 'chrome-extension'),
+            extensionInstallDir: defaultExtensionInstallDir(CONFIG_DIR),
+            workspaceForSession: (sessionId) => sm.sessions.get(sessionId)?.workspace.id ?? null,
+          })
+          setChromeBrowserBridge(chromeBrowser)
+          sm.setBrowserPaneFnsOverride((sessionId) => chromeBrowser.paneFnsFor(sessionId))
+          void chromeBrowser.apply()
           // Page preview posters: offscreen capture is Electron-main-only. On
           // capture, nudge the watcher so the pages:changed push carries the
           // fresh thumbnail pointer to open grids.

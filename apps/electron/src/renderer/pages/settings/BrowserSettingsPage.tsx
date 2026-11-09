@@ -2,6 +2,7 @@
  * BrowserSettingsPage
  *
  * Settings for the built-in browser the agent uses.
+ * - Which browser the agent uses: the built-in one or the user's own Chrome (issue #75, CW-53)
  * - Import cookies from Chrome, Edge or Firefox (issue #74, CW-52)
  */
 
@@ -12,7 +13,7 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
 import { Spinner } from '@nexgile/ui'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
-import type { CookieImportResult, CookieImportSource } from '../../../shared/types'
+import type { AgentBrowserChoice, ChromeBrowserStatus, CookieImportResult, CookieImportSource } from '../../../shared/types'
 import {
   SettingsPage,
   SettingsSection,
@@ -21,6 +22,7 @@ import {
   SettingsRow,
   SettingsInput,
   SettingsMenuSelect,
+  SettingsSegmentedControl,
 } from '@/components/settings'
 
 export const meta: DetailsPageMeta = {
@@ -30,6 +32,109 @@ export const meta: DetailsPageMeta = {
 
 function parseSites(input: string): string[] {
   return input.split(/[\s,]+/).map(s => s.trim()).filter(Boolean)
+}
+
+function AgentBrowserSection() {
+  const { t } = useTranslation()
+  const [status, setStatus] = useState<ChromeBrowserStatus | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const refresh = useCallback(async () => {
+    try {
+      setStatus(await window.electronAPI.chromeBrowser.getStatus())
+    } catch (err) {
+      console.error('[BrowserSettings] Failed to read the Chrome connection:', err)
+    }
+  }, [])
+
+  useEffect(() => { void refresh() }, [refresh])
+
+  // While waiting for Chrome, show the connection as soon as the extension pairs
+  useEffect(() => {
+    if (status?.agentBrowser !== 'chrome') return
+    const timer = setInterval(() => { void refresh() }, 1500)
+    return () => clearInterval(timer)
+  }, [status?.agentBrowser, refresh])
+
+  const run = useCallback(async (action: () => Promise<ChromeBrowserStatus | string>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await action()
+      if (typeof result !== 'string') setStatus(result)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }, [])
+
+  const choose = (browser: AgentBrowserChoice) => run(() => window.electronAPI.chromeBrowser.setAgentBrowser(browser))
+
+  const copyCode = async () => {
+    if (!status?.connectionCode) return
+    await navigator.clipboard.writeText(status.connectionCode)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+
+  const chrome = status?.agentBrowser === 'chrome'
+
+  return (
+    <SettingsSection title={t('settings.browser.agentBrowser')} description={t('settings.browser.agentBrowserDesc')}>
+      <SettingsCard>
+        <SettingsRow label={t('settings.browser.agentBrowserLabel')}>
+          <SettingsSegmentedControl<AgentBrowserChoice>
+            value={status?.agentBrowser ?? 'builtin'}
+            onValueChange={(value) => { void choose(value) }}
+            aria-label={t('settings.browser.agentBrowserLabel')}
+            options={[
+              { value: 'builtin', label: t('settings.browser.builtInOption') },
+              { value: 'chrome', label: t('settings.browser.chromeOption') },
+            ]}
+          />
+        </SettingsRow>
+        {chrome && status && (
+          <>
+            <SettingsRow
+              label={t('settings.browser.chromeStatus')}
+              description={status.connected ? t('settings.browser.chromeConnectedDesc') : t('settings.browser.chromeWaitingDesc')}
+            >
+              <span role="status" aria-label={t('settings.browser.chromeStatus')} className={status.connected ? 'text-label font-medium text-success' : 'text-label text-tertiary'}>
+                {status.connected ? t('settings.browser.chromeConnected') : status.listening ? t('settings.browser.chromeWaiting') : t('settings.browser.chromeNotListening')}
+              </span>
+            </SettingsRow>
+            <SettingsRow label={t('settings.browser.connectionCode')} description={t('settings.browser.connectionCodeDesc')}>
+              <code data-testid="chrome-connection-code" className="max-w-[260px] truncate rounded bg-fill-hover px-2 py-1 font-mono text-label-sm">
+                {status.connectionCode ?? '—'}
+              </code>
+              <Button variant="secondary" size="md" onClick={() => { void copyCode() }} disabled={!status.connectionCode}>
+                {copied ? t('settings.browser.copied') : t('settings.browser.copyCode')}
+              </Button>
+            </SettingsRow>
+            <SettingsRow label={t('settings.browser.installExtension')} description={t('settings.browser.installExtensionSteps', { folder: status.extensionDir })}>
+              <Button variant="secondary" size="md" onClick={() => { void run(() => window.electronAPI.chromeBrowser.showExtensionFolder()) }} disabled={busy}>
+                {t('settings.browser.showExtensionFolder')}
+              </Button>
+            </SettingsRow>
+            <SettingsCardFooter>
+              {error && <span className="mr-auto text-label-sm text-destructive">{error}</span>}
+              <Button variant="ghost" size="md" onClick={() => { void run(() => window.electronAPI.chromeBrowser.resetConnectionCode()) }} disabled={busy}>
+                {t('settings.browser.newCode')}
+              </Button>
+            </SettingsCardFooter>
+          </>
+        )}
+        {!chrome && error && (
+          <SettingsCardFooter>
+            <span className="mr-auto text-label-sm text-destructive">{error}</span>
+          </SettingsCardFooter>
+        )}
+      </SettingsCard>
+    </SettingsSection>
+  )
 }
 
 function CookieImportSection() {
@@ -144,6 +249,7 @@ export default function BrowserSettingsPage() {
       description={t('settings.browser.description')}
       actions={<HeaderMenu route={routes.view.settings('browser')} />}
     >
+      <AgentBrowserSection />
       <CookieImportSection />
     </SettingsPage>
   )

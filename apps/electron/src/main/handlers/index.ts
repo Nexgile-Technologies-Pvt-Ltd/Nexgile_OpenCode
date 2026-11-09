@@ -8,6 +8,7 @@ import { registerSystemGuiHandlers } from './system'
 import { registerWorkspaceGuiHandlers } from './workspace'
 import { registerBrowserHandlers } from './browser'
 import { registerBrowserCookieHandlers } from './browser-cookies'
+import { registerChromeBrowserHandlers } from './chrome-browser'
 import { registerSettingsGuiHandlers } from './settings'
 import { registerAuditGuiHandlers } from './audit'
 
@@ -16,6 +17,7 @@ export function registerGuiRpcHandlers(server: RpcServer, deps: HandlerDeps): vo
   registerWorkspaceGuiHandlers(server, deps)
   registerBrowserHandlers(server, deps)
   registerBrowserCookieHandlers(server, deps)
+  registerChromeBrowserHandlers(server, deps)
   registerSettingsGuiHandlers(server, deps)
   registerAuditGuiHandlers(server, deps)
 }

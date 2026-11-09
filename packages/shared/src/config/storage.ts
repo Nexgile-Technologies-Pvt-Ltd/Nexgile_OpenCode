@@ -73,6 +73,10 @@ export {
   setExtendedPromptCache,
   getBrowserToolEnabled,
   setBrowserToolEnabled,
+  getAgentBrowser,
+  setAgentBrowser,
+  getChromeExtensionToken,
+  setChromeExtensionToken,
   getAllowRemoteEvaluate,
   setAllowRemoteEvaluate,
   getEnable1MContext,
@@ -95,7 +99,7 @@ export {
   setGitBashPath,
   clearGitBashPath,
 } from './storage/preferences.ts';
-export type { SubagentModel, CrashReportingConsent } from './storage/preferences.ts';
+export type { SubagentModel, CrashReportingConsent, AgentBrowser } from './storage/preferences.ts';
 export {
   generateWorkspaceId,
   findWorkspaceIcon,

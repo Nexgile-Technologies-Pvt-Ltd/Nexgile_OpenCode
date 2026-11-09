@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Nexgile Code",
+  "short_name": "Nexgile",
+  "version": "1.0.0",
+  "description": "Lets the Nexgile Code desktop app use this Chrome for agent browsing, in tabs it opens itself.",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAseDICi3xmhe3agREp+BYx2zODF8wWgo4qRmOu17aEgOLn0xI6WSSydabQtM8OUrJ8Cb/8/FlpcgWoefb+O4bWQLXC8MbGHEg+3Cbu32C1mxj7zsze348rbGRXidAPaFOXrAgLkdcqiOcYtZJV+GwEibWaekpecg7aXf9huXEQF6xf7QICZ48ZN4StkyyaRVZqtCd4ATlBz8aztLu5i3Ho1nInuQcFijmpw4zyJoHqJ1uZKCk+6M8qb0fbBy+VrElzLlqE12O90m9VkL4PH+qgeN7tOi3Bd6lC7JJrVjM8Jdyo8YNFyUJkowqVhOraLW5PMqJqvAMnaRjFQJ5ci3QkQIDAQAB",
+  "permissions": ["debugger", "tabs", "tabGroups", "storage", "alarms", "downloads"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "Nexgile Code",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+  },
+  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+}

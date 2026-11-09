@@ -462,6 +462,12 @@ export const CHANNEL_MAP = {
   'browserCookies.listSources': invoke(RPC_CHANNELS.browserCookies.LIST_SOURCES),
   'browserCookies.import': invoke(RPC_CHANNELS.browserCookies.IMPORT),
 
+  // The user's own Chrome as the agent's browser
+  'chromeBrowser.getStatus': invoke(RPC_CHANNELS.chromeBrowser.GET_STATUS),
+  'chromeBrowser.setAgentBrowser': invoke(RPC_CHANNELS.chromeBrowser.SET_AGENT_BROWSER),
+  'chromeBrowser.resetConnectionCode': invoke(RPC_CHANNELS.chromeBrowser.RESET_CODE),
+  'chromeBrowser.showExtensionFolder': invoke(RPC_CHANNELS.chromeBrowser.SHOW_EXTENSION_FOLDER),
+
   // LLM Connections
   listLlmConnections: invoke(RPC_CHANNELS.llmConnections.LIST),
   listLlmConnectionsWithStatus: invoke(RPC_CHANNELS.llmConnections.LIST_WITH_STATUS),

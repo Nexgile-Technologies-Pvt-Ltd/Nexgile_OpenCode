@@ -495,8 +495,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       }
 
       sessionLog.info('[browser-pane] BPF registering browserPaneFns', { sessionId: sid })
-      mergeSessionScopedToolCallbacks(sid, {
-        browserPaneFns: {
+      const builtInBrowserFns: BrowserPaneFns = {
           openPanel: async (options) => {
             const instanceId = options?.background
               ? await bpm.createForSessionAsync(sid, { show: false, workspaceId })
@@ -724,8 +723,13 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
             const instanceId = await resolveSessionBrowserInstance('browser_detect_challenge')
             return bpm.detectSecurityChallenge(instanceId)
           },
-        } satisfies BrowserPaneFns,
+        }
+      // Each command asks the host which browser to use, so a switch in Settings (built-in browser
+      // or the user's Chrome through the extension, issue #75) applies to running sessions too.
+      const routedBrowserFns = new Proxy(builtInBrowserFns, {
+        get: (target, prop) => Reflect.get(this.browserPaneFnsOverride?.(sid) ?? target, prop),
       })
+      mergeSessionScopedToolCallbacks(sid, { browserPaneFns: routedBrowserFns })
     }
 
     // Signal that the agent instance is ready (unblocks title generation)

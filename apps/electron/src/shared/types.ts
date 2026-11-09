@@ -154,6 +154,8 @@ export interface BrowserEmptyStateLaunchResult {
 // Cookie import (issue #74): kept in a file without imports so end-to-end tests can use it
 export type { CookieImportBrowser, CookieImportSource, CookieImportRequest, CookieImportResult } from './cookie-import-types'
 import type { CookieImportSource, CookieImportRequest, CookieImportResult } from './cookie-import-types'
+export type { AgentBrowserChoice, ChromeBrowserStatus } from './chrome-browser-types'
+import type { AgentBrowserChoice, ChromeBrowserStatus } from './chrome-browser-types'
 
 export type TransportMode = 'local' | 'remote'
 
@@ -826,6 +828,15 @@ export interface ElectronAPI {
   browserCookies: {
     listSources(): Promise<CookieImportSource[]>
     import(request: CookieImportRequest): Promise<CookieImportResult>
+  }
+
+  // The user's own Chrome as the agent's browser (issue #75)
+  chromeBrowser: {
+    getStatus(): Promise<ChromeBrowserStatus>
+    setAgentBrowser(browser: AgentBrowserChoice): Promise<ChromeBrowserStatus>
+    resetConnectionCode(): Promise<ChromeBrowserStatus>
+    /** Copies the extension to its folder and opens it in the file manager; resolves with the path */
+    showExtensionFolder(): Promise<string>
   }
 
   // LLM Connections (provider configurations)

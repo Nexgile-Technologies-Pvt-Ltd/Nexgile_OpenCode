@@ -8,6 +8,7 @@ import {
   type AuthRequest,
   type AuthResult,
   resolveKeepBackgroundTasksAlive,
+  type BrowserPaneFns,
 } from '@nexgile/shared/agent'
 import { resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { PrivilegedExecutionBroker } from '@nexgile/server-core/services'
@@ -180,6 +181,12 @@ export class SessionManager implements ISessionManager {
     topicName: string
   }) => Promise<void>
   browserPaneManager: IBrowserPaneManager | null = null
+  /**
+   * When set and it returns functions for a session, the agent's browser_tool uses them instead of
+   * the browser pane manager: the desktop app routes it to the user's own Chrome (issue #75).
+   * Checked on every command, so switching browsers in Settings applies to running sessions.
+   */
+  browserPaneFnsOverride: ((sessionId: string) => BrowserPaneFns | null) | null = null
   enqueuePageThumbnailFn?: (req: { workspaceId: string; workspaceRootPath: string; slug: string }) => void
   rpcServer: RpcServer | null = null
   remoteBpms = new Map<string, RemoteBrowserPaneManager>()
@@ -305,6 +312,10 @@ export class SessionManager implements ISessionManager {
 
   setEventSink(sink: EventSink): void {
     this.eventSink = sink
+  }
+
+  setBrowserPaneFnsOverride(fn: ((sessionId: string) => BrowserPaneFns | null) | null): void {
+    this.browserPaneFnsOverride = fn
   }
 
   setBrowserPaneManager(bpm: IBrowserPaneManager): void {

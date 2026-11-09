@@ -473,6 +473,13 @@ export const RPC_CHANNELS = {
     LIST_SOURCES: 'browser-cookies:list-sources',
     IMPORT: 'browser-cookies:import',
   },
+  /** The user's own Chrome as the agent's browser, through the extension (issue #75) */
+  chromeBrowser: {
+    GET_STATUS: 'chrome-browser:get-status',
+    SET_AGENT_BROWSER: 'chrome-browser:set-agent-browser',
+    RESET_CODE: 'chrome-browser:reset-code',
+    SHOW_EXTENSION_FOLDER: 'chrome-browser:show-extension-folder',
+  },
   automations: {
     GET: 'automations:get',
     TEST: 'automations:test',

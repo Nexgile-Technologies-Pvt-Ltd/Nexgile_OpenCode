@@ -55,6 +55,8 @@ export interface StoredConfig {
   richToolDescriptions?: boolean;  // Add intent/action metadata to all tool calls (default: true)
   // Tools
   browserToolEnabled?: boolean;  // Enable built-in browser tool (default: true). Disable for Playwright/Puppeteer.
+  agentBrowser?: 'builtin' | 'chrome';  // Browser the agent drives: the built-in one (default) or the user's Chrome through the extension (issue #75)
+  chromeExtensionToken?: string;  // Pairing token the Chrome extension must present (part of the connection code)
   allowRemoteEvaluate?: boolean;  // Allow remote agents to call `browser_tool evaluate` on local browser (default: false, issue #9).
   // Prompt caching & context
   extendedPromptCache?: boolean;  // Use 1h prompt cache TTL instead of 5m (default: false)

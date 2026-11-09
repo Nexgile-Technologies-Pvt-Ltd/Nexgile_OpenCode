@@ -224,6 +224,12 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
   RPC_CHANNELS.browserCookies.IMPORT,
 
+  // chromeBrowser — local server for the Chrome extension, files on this computer
+  RPC_CHANNELS.chromeBrowser.GET_STATUS,
+  RPC_CHANNELS.chromeBrowser.SET_AGENT_BROWSER,
+  RPC_CHANNELS.chromeBrowser.RESET_CODE,
+  RPC_CHANNELS.chromeBrowser.SHOW_EXTENSION_FOLDER,
+
   // gitbash — Windows-specific local
   RPC_CHANNELS.gitbash.CHECK,
   RPC_CHANNELS.gitbash.BROWSE,

@@ -274,6 +274,36 @@ export function setExtendedPromptCache(enabled: boolean): void {
   saveConfig(config);
 }
 
+export type AgentBrowser = 'builtin' | 'chrome';
+
+/**
+ * Which browser the agent's browser_tool drives: the built-in one (default) or the user's own Chrome
+ * through the Nexgile Code extension (issue #75).
+ */
+export function getAgentBrowser(): AgentBrowser {
+  return loadStoredConfig()?.agentBrowser === 'chrome' ? 'chrome' : 'builtin';
+}
+
+export function setAgentBrowser(browser: AgentBrowser): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  config.agentBrowser = browser;
+  saveConfig(config);
+}
+
+/** Pairing token for the Chrome extension, or undefined before the first pairing. */
+export function getChromeExtensionToken(): string | undefined {
+  const token = loadStoredConfig()?.chromeExtensionToken;
+  return typeof token === 'string' && token.length >= 16 ? token : undefined;
+}
+
+export function setChromeExtensionToken(token: string): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  config.chromeExtensionToken = token;
+  saveConfig(config);
+}
+
 /**
  * Get whether the built-in browser tool is enabled.
  * When disabled, browser_tool is not included in session tools.
