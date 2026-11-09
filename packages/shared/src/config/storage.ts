@@ -49,6 +49,9 @@ export type { StoredConfig, CrashReportingSettings } from './storage/config-file
 export {
   getNotificationsEnabled,
   setNotificationsEnabled,
+  getNotificationTypeSettings,
+  setNotificationTypeEnabled,
+  isNotificationKindEnabled,
   getAutoCapitalisation,
   setAutoCapitalisation,
   getSendMessageKey,

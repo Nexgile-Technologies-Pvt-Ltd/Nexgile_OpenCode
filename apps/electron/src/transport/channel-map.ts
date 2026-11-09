@@ -302,6 +302,8 @@ export const CHANNEL_MAP = {
   showNotification: invoke(RPC_CHANNELS.notification.SHOW),
   getNotificationsEnabled: invoke(RPC_CHANNELS.notification.GET_ENABLED),
   setNotificationsEnabled: invoke(RPC_CHANNELS.notification.SET_ENABLED),
+  getNotificationTypes: invoke(RPC_CHANNELS.notification.GET_TYPES),
+  setNotificationTypeEnabled: invoke(RPC_CHANNELS.notification.SET_TYPE_ENABLED),
 
   // Input settings
   getAutoCapitalisation: invoke(RPC_CHANNELS.input.GET_AUTO_CAPITALISATION),

@@ -2,7 +2,8 @@
  * Notification Service
  *
  * Handles native OS notifications and app badge count.
- * - Shows notifications when new messages arrive (when app is not focused)
+ * - Shows notifications when a task needs your input, finishes or fails (when app is not focused)
+ * - Each of those three types has its own switch (Settings > App), checked here
  * - Updates dock badge count with total unread messages
  * - Clicking notification navigates to the relevant session
  */
@@ -14,6 +15,35 @@ import { mainLog } from './logger'
 import { RPC_CHANNELS } from '../shared/types'
 import type { WindowManager } from './window-manager'
 import type { EventSink } from '@nexgile/server-core/transport'
+import { isNotificationKindEnabled } from '@nexgile/shared/config/storage'
+import type { NotificationKind } from '@nexgile/shared/config/notification-types'
+
+/** One notification the app showed or held back, newest last (kept for diagnostics and tests). */
+export interface NotificationRecord {
+  title: string
+  body: string
+  sessionId: string
+  kind?: NotificationKind
+  shown: boolean
+  /** Why it was not shown, when `shown` is false. */
+  reason?: 'type-disabled' | 'unsupported'
+  at: number
+}
+
+const MAX_RECENT_NOTIFICATIONS = 50
+const recentNotifications: NotificationRecord[] = []
+// Readable from the main process (end-to-end tests read it through `app.evaluate`).
+;(globalThis as { __nexgileRecentNotifications?: NotificationRecord[] }).__nexgileRecentNotifications = recentNotifications
+
+function recordNotification(record: NotificationRecord): void {
+  recentNotifications.push(record)
+  if (recentNotifications.length > MAX_RECENT_NOTIFICATIONS) recentNotifications.shift()
+}
+
+/** Notifications shown or held back since launch, oldest first. */
+export function getRecentNotifications(): readonly NotificationRecord[] {
+  return recentNotifications
+}
 
 type ClientResolver = (webContentsId: number) => string | undefined
 
@@ -50,14 +80,23 @@ export function setNotificationEventSink(sink: EventSink, resolver?: ClientResol
  * @param body - Notification body (e.g., message preview)
  * @param workspaceId - Workspace ID for navigation
  * @param sessionId - Session ID for navigation
+ * @param kind - Notification type; when given, it is shown only if that type is switched on
  */
 export function showNotification(
   title: string,
   body: string,
   workspaceId: string,
-  sessionId: string
+  sessionId: string,
+  kind?: NotificationKind,
 ): void {
+  if (kind && !isNotificationKindEnabled(kind)) {
+    recordNotification({ title, body, sessionId, kind, shown: false, reason: 'type-disabled', at: Date.now() })
+    mainLog.info('Notification not shown (type switched off):', { kind, sessionId })
+    return
+  }
+
   if (!Notification.isSupported()) {
+    recordNotification({ title, body, sessionId, kind, shown: false, reason: 'unsupported', at: Date.now() })
     mainLog.info('Notifications not supported on this platform')
     return
   }
@@ -77,7 +116,8 @@ export function showNotification(
   })
 
   notification.show()
-  mainLog.info('Notification shown:', { title, sessionId })
+  recordNotification({ title, body, sessionId, kind, shown: true, at: Date.now() })
+  mainLog.info('Notification shown:', { title, sessionId, kind })
 }
 
 /**

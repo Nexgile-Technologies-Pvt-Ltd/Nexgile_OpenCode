@@ -29,6 +29,7 @@ import { NavigationProvider } from '@/contexts/NavigationContext'
 import { navigate, routes } from './lib/navigate'
 import { attachmentFromContentRef, toDraftRef } from './lib/drafts'
 import { stripMarkdown } from './utils/text'
+import { classifyTurnEnd } from './utils/notification-kind'
 import { coerceInputText } from './lib/input-text'
 import { getSessionsToRefreshAfterStaleReconnect } from './lib/reconnect-recovery'
 import { formatSessionLoadFailure, shouldTreatSessionLoadFailureAsTransportFallback } from './lib/session-load'
@@ -874,7 +875,7 @@ export default function App() {
               const promptBody = isAdminPrompt
                 ? `Admin approval required: ${effect.request.appName || effect.request.toolName}`
                 : `Permission required: ${effect.request.toolName}`
-              showSessionNotification(notifySession, promptBody)
+              showSessionNotification(notifySession, promptBody, 'needsInput')
             }
             break
           }
@@ -915,6 +916,17 @@ export default function App() {
               next.set(sessionId, [...existingQueue, effect.request])
               return next
             })
+
+            // The agent is paused until the user enters a credential
+            const credentialSession = store.get(sessionAtomFamily(sessionId))
+            if (credentialSession && !credentialSession.hidden) {
+              const sourceName = effect.request.sourceName || effect.request.sourceSlug
+              showSessionNotification(
+                credentialSession,
+                sourceName ? t('notifications.credentialRequired', { source: sourceName }) : undefined,
+                'needsInput',
+              )
+            }
             break
           }
           case 'restore_input': {
@@ -1052,14 +1064,18 @@ export default function App() {
           // Show notification on complete (when window is not focused)
           // Skip hidden sessions (mini-agent sessions) - they shouldn't trigger notifications
           if (event.type === 'complete' && !updatedSession.hidden) {
-            // Get the last assistant/plan message as preview
+            // Success, failure (ended on an error) or needs input (ended on a plan / sign-in)
+            const kind = classifyTurnEnd(updatedSession.messages)
+            // Preview: the error for a failure, else the last answer or plan
             const lastMessage = updatedSession.messages.findLast(
-              m => (m.role === 'assistant' || m.role === 'plan') && !m.isIntermediate
+              kind === 'failure'
+                ? m => m.role === 'error'
+                : m => (m.role === 'assistant' || m.role === 'plan' || m.role === 'auth-request') && !m.isIntermediate
             )
             // Strip markdown so OS notifications display clean plain text
             const rawPreview = lastMessage?.content?.substring(0, 200) || undefined
             const preview = rawPreview ? stripMarkdown(rawPreview).substring(0, 100) || undefined : undefined
-            showSessionNotification(updatedSession, preview)
+            showSessionNotification(updatedSession, preview, kind)
 
             // In-app complement to the OS notification: when a *background*
             // session (one not shown in any open panel) finishes, queue a chip
@@ -1115,6 +1131,7 @@ export default function App() {
     updateSessionDirect,
     replaceLoadedSession,
     showSessionNotification,
+    t,
     initializeSessions,
     addSession,
     removeSession,

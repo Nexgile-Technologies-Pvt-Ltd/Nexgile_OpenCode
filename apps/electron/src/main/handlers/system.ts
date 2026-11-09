@@ -22,6 +22,8 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.notification.SHOW,
   RPC_CHANNELS.notification.GET_ENABLED,
   RPC_CHANNELS.notification.SET_ENABLED,
+  RPC_CHANNELS.notification.GET_TYPES,
+  RPC_CHANNELS.notification.SET_TYPE_ENABLED,
   RPC_CHANNELS.menu.QUIT,
   RPC_CHANNELS.menu.NEW_WINDOW,
   RPC_CHANNELS.menu.MINIMIZE,
@@ -175,9 +177,22 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
   })
 
   // Notifications
-  server.handle(RPC_CHANNELS.notification.SHOW, async (_ctx, title: string, body: string, workspaceId: string, sessionId: string) => {
+  server.handle(RPC_CHANNELS.notification.SHOW, async (_ctx, title: string, body: string, workspaceId: string, sessionId: string, kind?: string) => {
     const { showNotification } = await import('../notifications')
-    showNotification(title, body, workspaceId, sessionId)
+    const { isNotificationKind } = await import('@nexgile/shared/config/notification-types')
+    showNotification(title, body, workspaceId, sessionId, isNotificationKind(kind) ? kind : undefined)
+  })
+
+  server.handle(RPC_CHANNELS.notification.GET_TYPES, async () => {
+    const { getNotificationTypeSettings } = await import('@nexgile/shared/config/storage')
+    return getNotificationTypeSettings()
+  })
+
+  server.handle(RPC_CHANNELS.notification.SET_TYPE_ENABLED, async (_ctx, kind: string, enabled: boolean) => {
+    const { isNotificationKind } = await import('@nexgile/shared/config/notification-types')
+    if (!isNotificationKind(kind)) throw new Error(`Unknown notification type: ${kind}`)
+    const { setNotificationTypeEnabled } = await import('@nexgile/shared/config/storage')
+    setNotificationTypeEnabled(kind, enabled === true)
   })
 
   server.handle(RPC_CHANNELS.notification.GET_ENABLED, async () => {

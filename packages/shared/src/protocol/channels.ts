@@ -316,6 +316,8 @@ export const RPC_CHANNELS = {
     NAVIGATE: 'notification:navigate',
     GET_ENABLED: 'notification:getEnabled',
     SET_ENABLED: 'notification:setEnabled',
+    GET_TYPES: 'notification:getTypes',
+    SET_TYPE_ENABLED: 'notification:setTypeEnabled',
   },
   input: {
     GET_AUTO_CAPITALISATION: 'input:getAutoCapitalisation',

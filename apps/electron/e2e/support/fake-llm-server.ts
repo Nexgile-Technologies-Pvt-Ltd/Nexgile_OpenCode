@@ -35,6 +35,8 @@ export interface FakeTurn {
   content?: string
   /** Tool calls to make. The agent runs them and sends the results in its next request. */
   toolCalls?: FakeToolCall[]
+  /** Fail the request with this HTTP status and error message instead of answering. */
+  error?: { status: number; message: string }
 }
 
 export interface FakeLlmOptions {
@@ -71,6 +73,12 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
       if (req.method === 'POST' && path.endsWith('/chat/completions')) {
         const model = body?.model ?? defaultModel
         const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
+        const scripted: FakeTurn | undefined = body?.stream ? options.respond?.(body) : undefined
+        if (scripted?.error) {
+          res.writeHead(scripted.error.status, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ error: { message: scripted.error.message, type: 'invalid_request_error', code: null } }))
+          return
+        }
         if (body?.stream) {
           res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
           const send = (delta: object, finishReason: string | null, extra: object = {}) => {
@@ -83,7 +91,7 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
               ...extra,
             })}\n\n`)
           }
-          const turn: FakeTurn = options.respond?.(body) ?? { content: options.reply }
+          const turn: FakeTurn = scripted ?? { content: options.reply }
           send({ role: 'assistant', content: '' }, null)
           // Stream word by word so the app's incremental rendering is exercised.
           if (turn.content) for (const piece of turn.content.split(/(?<= )/)) send({ content: piece }, null)

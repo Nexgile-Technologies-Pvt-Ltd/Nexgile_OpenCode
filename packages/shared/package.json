@@ -22,6 +22,7 @@
     "./auth/types": "./src/auth/types.ts",
     "./config": "./src/config/index.ts",
     "./config/paths": "./src/config/paths.ts",
+    "./config/notification-types": "./src/config/notification-types.ts",
     "./config/legacy-config-migration": "./src/config/legacy-config-migration.ts",
     "./docs": "./src/docs/index.ts",
     "./docs/doc-links": "./src/docs/doc-links.ts",

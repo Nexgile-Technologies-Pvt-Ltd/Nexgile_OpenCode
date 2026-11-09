@@ -137,6 +137,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.notification.NAVIGATE,
   RPC_CHANNELS.notification.GET_ENABLED,
   RPC_CHANNELS.notification.SET_ENABLED,
+  RPC_CHANNELS.notification.GET_TYPES,
+  RPC_CHANNELS.notification.SET_TYPE_ENABLED,
 
   // input — local input preferences
   RPC_CHANNELS.input.GET_AUTO_CAPITALISATION,

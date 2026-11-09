@@ -33,6 +33,13 @@ import {
 } from '@/components/settings'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
 import { PrivacySettingsSection } from '@/components/CrashReportingConsent'
+import { NOTIFICATION_KINDS, type NotificationKind, type NotificationTypeSettings } from '@nexgile/shared/config/notification-types'
+
+const NOTIFICATION_TYPE_LABELS: Record<NotificationKind, { label: string; description: string }> = {
+  needsInput: { label: 'settings.notifications.needsInput', description: 'settings.notifications.needsInputDesc' },
+  success: { label: 'settings.notifications.success', description: 'settings.notifications.successDesc' },
+  failure: { label: 'settings.notifications.failure', description: 'settings.notifications.failureDesc' },
+}
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -98,6 +105,7 @@ export default function AppSettingsPage() {
 
   // Notifications state
   const [notificationsEnabled, setNotificationsEnabled] = useState(true)
+  const [notificationTypes, setNotificationTypes] = useState<NotificationTypeSettings>({ needsInput: true, success: true, failure: true })
 
   // Power state
   const [keepAwakeEnabled, setKeepAwakeEnabled] = useState(false)
@@ -129,13 +137,15 @@ export default function AppSettingsPage() {
   const loadSettings = useCallback(async () => {
     if (!window.electronAPI) return
     try {
-      const [notificationsOn, keepAwakeOn, browserToolOn, proxySettings] = await Promise.all([
+      const [notificationsOn, notificationTypeSettings, keepAwakeOn, browserToolOn, proxySettings] = await Promise.all([
         window.electronAPI.getNotificationsEnabled(),
+        window.electronAPI.getNotificationTypes(),
         window.electronAPI.getKeepAwakeWhileRunning(),
         window.electronAPI.getBrowserToolEnabled(),
         window.electronAPI.getNetworkProxySettings(),
       ])
       setNotificationsEnabled(notificationsOn)
+      setNotificationTypes(notificationTypeSettings)
       setKeepAwakeEnabled(keepAwakeOn)
       setBrowserToolEnabled(browserToolOn)
       const form = toProxyFormState(proxySettings)
@@ -153,6 +163,11 @@ export default function AppSettingsPage() {
   const handleNotificationsEnabledChange = useCallback(async (enabled: boolean) => {
     setNotificationsEnabled(enabled)
     await window.electronAPI.setNotificationsEnabled(enabled)
+  }, [])
+
+  const handleNotificationTypeChange = useCallback(async (kind: NotificationKind, enabled: boolean) => {
+    setNotificationTypes(prev => ({ ...prev, [kind]: enabled }))
+    await window.electronAPI.setNotificationTypeEnabled(kind, enabled)
   }, [])
 
   const handleKeepAwakeEnabledChange = useCallback(async (enabled: boolean) => {
@@ -215,6 +230,18 @@ export default function AppSettingsPage() {
           checked={notificationsEnabled}
           onCheckedChange={handleNotificationsEnabledChange}
         />
+        {/* One switch per type (CW-68, KR-39), indented under the master switch that gates them */}
+        {NOTIFICATION_KINDS.map(kind => (
+          <SettingsToggle
+            key={kind}
+            className="pl-8"
+            label={t(NOTIFICATION_TYPE_LABELS[kind].label)}
+            description={t(NOTIFICATION_TYPE_LABELS[kind].description)}
+            checked={notificationsEnabled && notificationTypes[kind]}
+            disabled={!notificationsEnabled}
+            onCheckedChange={(enabled) => handleNotificationTypeChange(kind, enabled)}
+          />
+        ))}
         <SettingsToggle
           label={t("settings.power.keepScreenAwake")}
           description={t("settings.power.keepScreenAwakeDesc")}

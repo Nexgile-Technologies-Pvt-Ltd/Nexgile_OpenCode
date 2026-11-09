@@ -10,7 +10,8 @@ App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in
 | `defaultLlmConnection` | Slug of the connection new sessions use |
 | `defaultThinkingLevel` | Default thinking level for new sessions |
 | `workspaces`, `activeWorkspaceId` | Workspace list and the one shown on launch (see [Workspaces](./workspaces.md)) |
-| `notificationsEnabled` | Desktop notifications when a task finishes (default `true`) |
+| `notificationsEnabled` | Desktop notifications, the master switch (default `true`) |
+| `notificationTypes` | Each notification type on or off: `needsInput` (a permission, sign-in or plan is waiting on you), `success` (a task finished), `failure` (a task stopped on an error). Each defaults to `true` |
 | `colorTheme` | Preset theme ID (default `default`, see [Themes](./themes.md)) |
 | `dismissedUpdateVersion` | Update version you chose to skip |
 | `autoCapitalisation` | Capitalize the first letter as you type (default `true`) |
@@ -29,7 +30,7 @@ App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in
 
 | Screen | What it changes |
 |---|---|
-| **App** | Notifications, keep awake, software updates |
+| **App** | Notifications (and each type: needs your input, task finished, task failed), keep awake, software updates |
 | **AI** | Connections, default model, thinking level, context and caching |
 | **Appearance** | Theme, font, zoom, tool icons |
 | **Input** | Send key, spell check, auto-capitalization |

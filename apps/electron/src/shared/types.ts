@@ -49,6 +49,7 @@ export type {
 // Auth types for onboarding
 import type { AuthState, SetupNeeds } from '@nexgile/shared/auth/types';
 import type { AuthType } from '@nexgile/shared/config/types';
+import type { NotificationKind, NotificationTypeSettings } from '@nexgile/shared/config/notification-types';
 export type { AuthState, SetupNeeds, AuthType };
 
 // Credential health types
@@ -591,9 +592,12 @@ export interface ElectronAPI {
   getLogoUrl(serviceUrl: string, provider?: string): Promise<string | null>
 
   // Notifications
-  showNotification(title: string, body: string, workspaceId: string, sessionId: string): Promise<void>
+  /** `kind` picks the per-type switch that gates it (needs input, success, failure). */
+  showNotification(title: string, body: string, workspaceId: string, sessionId: string, kind?: NotificationKind): Promise<void>
   getNotificationsEnabled(): Promise<boolean>
   setNotificationsEnabled(enabled: boolean): Promise<void>
+  getNotificationTypes(): Promise<NotificationTypeSettings>
+  setNotificationTypeEnabled(kind: NotificationKind, enabled: boolean): Promise<void>
 
   // Input settings
   getAutoCapitalisation(): Promise<boolean>

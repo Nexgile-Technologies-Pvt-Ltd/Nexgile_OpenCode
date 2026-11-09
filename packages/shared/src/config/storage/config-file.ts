@@ -34,6 +34,7 @@ export interface StoredConfig {
   activeSessionId: string | null;  // Currently active session (primary scope)
   // Notifications
   notificationsEnabled?: boolean;  // Desktop notifications for task completion (default: true)
+  notificationTypes?: Partial<Record<import('../notification-types.ts').NotificationKind, boolean>>;  // Per-type switches under the master toggle (each defaults to true)
   // Appearance
   colorTheme?: string;  // ID of selected preset theme (e.g., 'dracula', 'nord'). Default: 'default'
   // Auto-update

@@ -11,6 +11,12 @@ import {
   type DecisionLayerStoredSettings,
 } from '../../decisions/settings.ts';
 import { loadConfigDefaults, loadStoredConfig, saveConfig } from './config-file.ts';
+import {
+  NOTIFICATION_KINDS,
+  resolveNotificationTypeSettings,
+  type NotificationKind,
+  type NotificationTypeSettings,
+} from '../notification-types.ts';
 
 // Legacy updateApiKey() removed - use setupLlmConnection IPC handler instead.
 
@@ -41,6 +47,33 @@ export function setNotificationsEnabled(enabled: boolean): void {
   if (!config) return;
   config.notificationsEnabled = enabled;
   saveConfig(config);
+}
+
+/**
+ * Get the on/off state of each notification type ("needs your input", success, failure).
+ * A type missing from config.json is on.
+ */
+export function getNotificationTypeSettings(): NotificationTypeSettings {
+  return resolveNotificationTypeSettings(loadStoredConfig()?.notificationTypes);
+}
+
+/**
+ * Turn one notification type on or off. The other types keep their state.
+ */
+export function setNotificationTypeEnabled(kind: NotificationKind, enabled: boolean): void {
+  if (!NOTIFICATION_KINDS.includes(kind)) throw new Error(`Unknown notification type: ${kind}`);
+  const config = loadStoredConfig();
+  if (!config) return;
+  config.notificationTypes = { ...resolveNotificationTypeSettings(config.notificationTypes), [kind]: enabled };
+  saveConfig(config);
+}
+
+/**
+ * Whether a notification of this type may be shown: desktop notifications are on
+ * and this type is on.
+ */
+export function isNotificationKindEnabled(kind: NotificationKind): boolean {
+  return getNotificationsEnabled() && getNotificationTypeSettings()[kind];
 }
 
 /**

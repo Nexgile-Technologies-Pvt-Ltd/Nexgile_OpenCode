@@ -3,13 +3,15 @@
  *
  * Handles native OS notifications and badge Canvas rendering.
  * - Tracks window focus state
- * - Shows notifications for new messages when window is unfocused
+ * - Shows "needs your input", success and failure notifications when window is unfocused
  * - Renders badge icons via Canvas API (main process drives badge count directly)
  */
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import type { Session } from '../../shared/types'
+import type { NotificationKind } from '@nexgile/shared/config/notification-types'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { useTranslation } from 'react-i18next'
 
 /**
  * Draw a badge onto an icon image using Canvas
@@ -129,8 +131,23 @@ interface UseNotificationsOptions {
 interface UseNotificationsResult {
   /** Whether the window is currently focused */
   isWindowFocused: boolean
-  /** Show a notification for a session */
-  showSessionNotification: (session: Session, messagePreview?: string) => void
+  /**
+   * Show a notification for a session. `kind` is its type: the main process
+   * drops it when that type is switched off in settings.
+   */
+  showSessionNotification: (session: Session, messagePreview: string | undefined, kind: NotificationKind) => void
+}
+
+const NOTIFICATION_TITLE_KEYS: Record<NotificationKind, string> = {
+  needsInput: 'notifications.titleNeedsInput',
+  success: 'notifications.titleSuccess',
+  failure: 'notifications.titleFailure',
+}
+
+const NOTIFICATION_FALLBACK_BODY_KEYS: Record<NotificationKind, string> = {
+  needsInput: 'notifications.bodyNeedsInput',
+  success: 'notifications.bodySuccess',
+  failure: 'notifications.bodyFailure',
 }
 
 export function useNotifications({
@@ -138,6 +155,7 @@ export function useNotifications({
   onNavigateToSession,
   enabled = true,
 }: UseNotificationsOptions): UseNotificationsResult {
+  const { t } = useTranslation()
   const [isWindowFocused, setIsWindowFocused] = useState(true)
   const onNavigateToSessionRef = useRef(onNavigateToSession)
 
@@ -215,7 +233,7 @@ export function useNotifications({
   }, [hasGuiChannels])
 
   // Show notification for a session
-  const showSessionNotification = useCallback((session: Session, messagePreview?: string) => {
+  const showSessionNotification = useCallback((session: Session, messagePreview: string | undefined, kind: NotificationKind) => {
     // Don't show notification if disabled in settings
     if (!enabled) return
     // Don't show notification if window is focused
@@ -225,17 +243,18 @@ export function useNotifications({
     // Don't show if server doesn't have GUI notification handlers
     if (!hasGuiChannels) return
 
-    // Get session title for notification
-    const title = session.name || 'New message'
+    // Title names the type, then the session: "Needs your input: Fix login"
+    const sessionTitle = session.name || t('session.defaultTitle')
+    const title = t(NOTIFICATION_TITLE_KEYS[kind], { title: sessionTitle })
 
     // Get message preview (truncate if needed)
-    let body = messagePreview || 'Nexgile Code has a new message for you'
+    let body = messagePreview || t(NOTIFICATION_FALLBACK_BODY_KEYS[kind])
     if (body.length > 100) {
       body = body.substring(0, 97) + '...'
     }
 
-    window.electronAPI.showNotification(title, body, workspaceId, session.id)
-  }, [enabled, isWindowFocused, workspaceId, hasGuiChannels])
+    window.electronAPI.showNotification(title, body, workspaceId, session.id, kind)
+  }, [enabled, isWindowFocused, workspaceId, hasGuiChannels, t])
 
   return {
     isWindowFocused,
