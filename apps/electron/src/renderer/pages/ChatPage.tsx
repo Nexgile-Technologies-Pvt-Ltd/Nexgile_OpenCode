@@ -12,7 +12,6 @@ import { AlertCircle } from 'lucide-react'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { BrowserDock } from '@/components/browser/BrowserDock'
 import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
-import { TerminalDock } from '@/components/terminal/TerminalDock'
 import { cn } from '@/lib/utils'
 import { browserDockSessionsAtom, browserDockTabsAtom, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from '@/atoms/source-control-dock'
@@ -31,6 +30,9 @@ import { usePrWatch } from '@/hooks/usePrWatch'
 // Model resolution: connection.defaultModel (no hardcoded defaults)
 import { resolveEffectiveConnectionSlug, isSessionConnectionUnavailable } from '@config/llm-connections'
 import { TaskUpdateStatusBar } from '@/components/app-shell/update-status/TaskUpdateStatusBar'
+
+// The terminal (xterm) loads on first use, not at startup
+const TerminalDock = React.lazy(() => import('@/components/terminal/TerminalDock').then(m => ({ default: m.TerminalDock })))
 
 export interface ChatPageProps {
   sessionId: string
@@ -602,7 +604,9 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
         />
         {/* The session's terminal, under the transcript (title bar terminal button / Ctrl+`) */}
         {terminalDockOpen && (
-          <TerminalDock sessionId={sessionId} onClose={closeTerminalDock} />
+          <React.Suspense fallback={null}>
+            <TerminalDock sessionId={sessionId} onClose={closeTerminalDock} />
+          </React.Suspense>
         )}
       </div>
       {/* The session's browser, docked beside the transcript (title bar globe) */}

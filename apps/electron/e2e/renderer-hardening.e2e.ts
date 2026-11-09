@@ -80,6 +80,10 @@ test('the main window is sandboxed and runs under the production CSP, and the ap
   await expect(transcriptMessage(window, 'Hardening check reply.')).toBeVisible({ timeout: 90_000 })
   await expect(window.getByText('const answer').first()).toBeVisible()
   await expect(window.getByRole('table').first()).toBeVisible()
+  // The diagram renderer loads on first use and draws the diagram under the CSP
+  const diagram = window.getByRole('button', { name: 'Open Mermaid diagram fullscreen' }).first()
+  await expect(diagram.locator('svg').first()).toBeVisible()
+  await expect(diagram).toContainText('Start')
   await window.waitForTimeout(2_000)
 
   expect(cspViolations).toEqual([])
