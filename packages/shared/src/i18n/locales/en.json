@@ -1268,7 +1268,7 @@
   "settings.ai.decisions.localServerUnreachable": "Not reachable at {{url}}. Start the server, then re-check.",
   "settings.ai.decisions.model": "Model",
   "settings.ai.decisions.modelDesc": "Pinned model id. Leave empty for the provider default.",
-  "settings.ai.decisions.privacyNote": "Text the agent passes to decide is sent to this provider. Every call is logged to ~/.craft-agent/logs/decisions.jsonl without the text itself.",
+  "settings.ai.decisions.privacyNote": "Text the agent passes to decide is sent to this provider. Every call is logged to ~/.nexgile/logs/decisions.jsonl without the text itself.",
   "settings.ai.decisions.recheck": "Re-check",
   "settings.ai.decisions.removeKey": "Remove key",
   "settings.ai.decisions.reuseConnection": "Use key from {{name}}",
@@ -1384,7 +1384,7 @@
   "settings.appearance.title": "Appearance",
   "settings.appearance.toolHeader": "Tool",
   "settings.appearance.toolIcons": "Tool Icons",
-  "settings.appearance.toolIconsDesc": "Icons shown next to CLI commands in chat activity. Stored in ~/.craft-agent/tool-icons/.",
+  "settings.appearance.toolIconsDesc": "Icons shown next to CLI commands in chat activity. Stored in ~/.nexgile/tool-icons/.",
   "settings.appearance.useDefault": "Use Default",
   "settings.appearance.useDefaultWithTheme": "Use Default ({{theme}})",
   "settings.appearance.usingBundledFallback": "using bundled fallback",
@@ -1563,7 +1563,7 @@
   "settings.permissions.noCustomPermissions": "No custom permissions configured.",
   "settings.permissions.noCustomPermissionsDesc": "Create a permissions.json file in your workspace to add custom rules.",
   "settings.permissions.noDefaultPermissions": "No default permissions found.",
-  "settings.permissions.noDefaultPermissionsDesc": "Default permissions should be at ~/.craft-agent/permissions/default.json",
+  "settings.permissions.noDefaultPermissionsDesc": "Default permissions should be at ~/.nexgile/permissions/default.json",
   "settings.permissions.title": "Permissions",
   "settings.permissions.workspaceCustomizations": "Workspace Customizations",
   "settings.permissions.workspaceCustomizationsDesc": "Workspace-level patterns that extend the app defaults above.",
@@ -2072,7 +2072,7 @@
   "toast.webhookReplayCompleted": "Webhook replay completed",
   "toast.workspaceReconnected": "Workspace reconnected",
   "toolbar.escapeToInterrupt": "Press <kbd>Esc</kbd> again to interrupt",
-  "transport.authFailed": "Authentication failed. Verify CRAFT_SERVER_TOKEN.",
+  "transport.authFailed": "Authentication failed. Verify NEXGILE_SERVER_TOKEN.",
   "transport.connecting": "Connecting to remote server",
   "transport.connectingDesc": "Connecting to {{url}}...",
   "transport.defaultStatus": "Remote server connection status",
@@ -2144,5 +2144,5 @@
   "workspace.selectWorkspaceDesc": "Choose a workspace on this server, or create a new one.",
   "workspace.selectWorkspacePlaceholder": "Select a workspace...",
   "workspace.serverAuthToken": "Server authentication token",
-  "workspace.underDefaultFolder": "under .craft-agent folder"
+  "workspace.underDefaultFolder": "under .nexgile folder"
 }

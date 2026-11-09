@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
 import { ClaudeEventAdapter, DETACHED_TOOL_CALL_RESULT, buildWindowsSkillsDirError, type ClaudeAdapterCallbacks } from '../backend/claude/event-adapter.ts';
-import type { AgentEvent } from '@craft-agent/core/types';
+import type { AgentEvent } from '@nexgile/core/types';
 
 // Helper: create default callbacks
 function createCallbacks(overrides?: Partial<ClaudeAdapterCallbacks>): ClaudeAdapterCallbacks {

@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SettingsManager } from '@earendil-works/pi-coding-agent';
 import {
-  CRAFT_PI_EPHEMERAL_MAX_BACKOFF_MS,
-  CRAFT_PI_EPHEMERAL_QUERY_DEADLINE_MS,
-  CRAFT_PI_EPHEMERAL_RETRY_SETTINGS,
-  CRAFT_PI_RETRY_SETTINGS,
+  NEXGILE_PI_EPHEMERAL_MAX_BACKOFF_MS,
+  NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
+  NEXGILE_PI_EPHEMERAL_RETRY_SETTINGS,
+  NEXGILE_PI_RETRY_SETTINGS,
   compactionReserveFor,
   createCraftSettingsManager,
 } from './session-settings.ts';
@@ -22,17 +22,17 @@ describe('createCraftSettingsManager', () => {
     expect(settings.getRetryEnabled()).toBe(true);
     expect(settings.getRetrySettings()).toEqual({
       enabled: true,
-      maxRetries: CRAFT_PI_RETRY_SETTINGS.maxRetries,
-      baseDelayMs: CRAFT_PI_RETRY_SETTINGS.baseDelayMs,
-      maxAgentDelayMs: CRAFT_PI_RETRY_SETTINGS.maxAgentDelayMs,
+      maxRetries: NEXGILE_PI_RETRY_SETTINGS.maxRetries,
+      baseDelayMs: NEXGILE_PI_RETRY_SETTINGS.baseDelayMs,
+      maxAgentDelayMs: NEXGILE_PI_RETRY_SETTINGS.maxAgentDelayMs,
     });
   });
 
   it('enables provider-level (pre-stream) retries that the SDK leaves off by default', () => {
     const settings = createCraftSettingsManager();
     expect(settings.getProviderRetrySettings()).toMatchObject({
-      maxRetries: CRAFT_PI_RETRY_SETTINGS.provider.maxRetries,
-      maxRetryDelayMs: CRAFT_PI_RETRY_SETTINGS.provider.maxRetryDelayMs,
+      maxRetries: NEXGILE_PI_RETRY_SETTINGS.provider.maxRetries,
+      maxRetryDelayMs: NEXGILE_PI_RETRY_SETTINGS.provider.maxRetryDelayMs,
     });
     // Documents the SDK default this policy overrides. If a future SDK turns
     // provider retries on by itself, this assertion is the cue to revisit.
@@ -43,18 +43,18 @@ describe('createCraftSettingsManager', () => {
     const settings = createCraftSettingsManager('ephemeral');
     expect(settings.getRetrySettings()).toEqual({
       enabled: true,
-      maxRetries: CRAFT_PI_EPHEMERAL_RETRY_SETTINGS.maxRetries,
-      baseDelayMs: CRAFT_PI_EPHEMERAL_RETRY_SETTINGS.baseDelayMs,
-      maxAgentDelayMs: CRAFT_PI_EPHEMERAL_RETRY_SETTINGS.maxAgentDelayMs,
+      maxRetries: NEXGILE_PI_EPHEMERAL_RETRY_SETTINGS.maxRetries,
+      baseDelayMs: NEXGILE_PI_EPHEMERAL_RETRY_SETTINGS.baseDelayMs,
+      maxAgentDelayMs: NEXGILE_PI_EPHEMERAL_RETRY_SETTINGS.maxAgentDelayMs,
     });
     expect(settings.getProviderRetrySettings()).toMatchObject({
-      maxRetries: CRAFT_PI_EPHEMERAL_RETRY_SETTINGS.provider.maxRetries,
-      maxRetryDelayMs: CRAFT_PI_EPHEMERAL_RETRY_SETTINGS.provider.maxRetryDelayMs,
+      maxRetries: NEXGILE_PI_EPHEMERAL_RETRY_SETTINGS.provider.maxRetries,
+      maxRetryDelayMs: NEXGILE_PI_EPHEMERAL_RETRY_SETTINGS.provider.maxRetryDelayMs,
     });
-    expect(CRAFT_PI_EPHEMERAL_MAX_BACKOFF_MS).toBe(66_000);
-    expect(CRAFT_PI_EPHEMERAL_QUERY_DEADLINE_MS).toBe(115_000);
-    expect(CRAFT_PI_EPHEMERAL_MAX_BACKOFF_MS).toBeLessThan(
-      CRAFT_PI_EPHEMERAL_QUERY_DEADLINE_MS,
+    expect(NEXGILE_PI_EPHEMERAL_MAX_BACKOFF_MS).toBe(66_000);
+    expect(NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS).toBe(115_000);
+    expect(NEXGILE_PI_EPHEMERAL_MAX_BACKOFF_MS).toBeLessThan(
+      NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
     );
   });
 

@@ -7,14 +7,14 @@
  * holds its own registry subscriptions, so it runs whether or not a window shows the session.
  */
 
-import { RPC_CHANNELS, type PrAutoFixResult, type PrDetails, type PrMergeMethod, type PrWatchSessionState } from '@craft-agent/shared/protocol'
-import { getWorkspaceByNameOrId } from '@craft-agent/shared/config'
+import { RPC_CHANNELS, type PrAutoFixResult, type PrDetails, type PrMergeMethod, type PrWatchSessionState } from '@nexgile/shared/protocol'
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import type {
   PrBindToolResult,
   PrUnbindToolResult,
   PrAutoMergeToolResult,
-} from '@craft-agent/session-tools-core'
-import { pushTyped, type RpcServer } from '@craft-agent/server-core/transport'
+} from '@nexgile/session-tools-core'
+import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { AUTO_FIX_CLIENT_ID, createAutoFixMonitor, type AutoFixMonitor } from '../../pr-watch/auto-fix'
 import { createPrWatchOps } from '../../pr-watch/operations'
@@ -58,7 +58,7 @@ const resolveWorkspaceRootPath = (workspaceId: string) => getWorkspaceByNameOrId
  * the refresh manager; a source without a stored credential is skipped without touching it.
  */
 async function loadGitHubSources(workspaceRootPath: string): Promise<GitHubSourceLike[]> {
-  const { loadWorkspaceSources, getSourceCredentialManager, TokenRefreshManager } = await import('@craft-agent/shared/sources')
+  const { loadWorkspaceSources, getSourceCredentialManager, TokenRefreshManager } = await import('@nexgile/shared/sources')
   const credentials = getSourceCredentialManager()
   const refresh = new TokenRefreshManager(credentials)
   return loadWorkspaceSources(workspaceRootPath)

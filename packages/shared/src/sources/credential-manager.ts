@@ -24,8 +24,8 @@ import {
   type MicrosoftService,
 } from './types.ts';
 import { buildAuthorizationHeader } from './api-tools.ts';
-import type { ApiCredential } from '@craft-agent/session-tools-core/api-auth';
-import { isMultiHeaderCredential, parseStoredApiCredential } from '@craft-agent/session-tools-core/api-auth';
+import type { ApiCredential } from '@nexgile/session-tools-core/api-auth';
+import { isMultiHeaderCredential, parseStoredApiCredential } from '@nexgile/session-tools-core/api-auth';
 import type { CredentialId, StoredCredential } from '../credentials/types.ts';
 import { getCredentialManager } from '../credentials/index.ts';
 import { CraftOAuth, getMcpBaseUrl, prepareMcpOAuth, exchangeMcpOAuth, type OAuthCallbacks, type OAuthTokens } from '../auth/oauth.ts';
@@ -76,19 +76,19 @@ export interface AuthResult {
 /**
  * API credential types (string for simple auth, object for basic auth or multi-header).
  *
- * Defined in @craft-agent/session-tools-core/api-auth so the source_test
+ * Defined in @nexgile/session-tools-core/api-auth so the source_test
  * validator and this runtime share one parser and one header builder (OSS #1067).
  */
 export type {
   ApiCredential,
   BasicAuthCredential,
   MultiHeaderCredential,
-} from '@craft-agent/session-tools-core/api-auth';
+} from '@nexgile/session-tools-core/api-auth';
 export {
   isMultiHeaderCredential,
   parseStoredApiCredential,
   serializeHeaderCredential,
-} from '@craft-agent/session-tools-core/api-auth';
+} from '@nexgile/session-tools-core/api-auth';
 
 /**
  * SourceCredentialManager - unified credential operations for sources
@@ -239,7 +239,7 @@ export class SourceCredentialManager {
   /**
    * Get API credential for a source, parsed into the shape the request path
    * expects: basic auth object, header map, or bare string. Parsing lives in
-   * @craft-agent/session-tools-core/api-auth and is shared with source_test.
+   * @nexgile/session-tools-core/api-auth and is shared with source_test.
    */
   async getApiCredential(source: LoadedSource): Promise<ApiCredential | null> {
     const cred = await this.load(source);

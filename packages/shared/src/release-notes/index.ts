@@ -1,7 +1,7 @@
 /**
  * Release Notes Utilities
  *
- * Loads release notes from bundled assets and syncs them to ~/.craft-agent/release-notes/.
+ * Loads release notes from bundled assets and syncs them to ~/.nexgile/release-notes/.
  * Follows the same pattern as docs/index.ts.
  *
  * Source content lives in apps/electron/resources/release-notes/*.md.
@@ -21,7 +21,7 @@ let releaseNotesInitialized = false;
  * Only versioned files (`X.Y.Z.md`) are release notes. The resources folder also
  * ships `next.md`, the pending-notes template that accumulates bullets between
  * releases; without this filter it loaded as version "next", was synced to
- * ~/.craft-agent/release-notes/, and hit the semver sort as NaN.
+ * ~/.nexgile/release-notes/, and hit the semver sort as NaN.
  */
 const RELEASE_NOTE_FILENAME = /^\d+\.\d+\.\d+\.md$/;
 
@@ -42,8 +42,8 @@ function loadBundledReleaseNotes(): Record<string, string> {
   const assetsDir = getAssetsDir();
   const notes: Record<string, string> = {};
 
-  // Try bundled assets first, fall back to ~/.craft-agent/release-notes/
-  // (Docker/remote server may not have CRAFT_BUNDLED_ASSETS_ROOT set,
+  // Try bundled assets first, fall back to ~/.nexgile/release-notes/
+  // (Docker/remote server may not have NEXGILE_BUNDLED_ASSETS_ROOT set,
   // but initializeReleaseNotes() copies files to the config dir at startup)
   let dir = assetsDir;
   if (!existsSync(dir)) {

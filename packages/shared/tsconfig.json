@@ -23,10 +23,10 @@
     "noPropertyAccessFromIndexSignature": false,
     "baseUrl": ".",
     "paths": {
-      "@craft-agent/core": ["../core/src/index.ts"],
-      "@craft-agent/core/*": ["../core/src/*"],
-      "@craft-agent/shared": ["./src/index.ts"],
-      "@craft-agent/shared/*": ["./src/*"]
+      "@nexgile/core": ["../core/src/index.ts"],
+      "@nexgile/core/*": ["../core/src/*"],
+      "@nexgile/shared": ["./src/index.ts"],
+      "@nexgile/shared/*": ["./src/*"]
     }
   },
   "include": ["src/**/*"],

@@ -16,14 +16,14 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { AgentEvent } from '@craft-agent/core/types';
+import type { AgentEvent } from '@nexgile/core/types';
 import type { FileAttachment } from '../utils/files.ts';
 import { expandPath } from '../utils/paths.ts';
 import { buildTransferredSessionContext } from './conversation-summary.ts';
 import { createdPrUrl } from '../pr-watch/rules.ts';
 import { getSessionScopedToolCallbacks } from './session-scoped-tool-callback-registry.ts';
 import type { ThinkingLevel } from './thinking-levels.ts';
-import type { AgentProfile } from '@craft-agent/session-tools-core';
+import type { AgentProfile } from '@nexgile/session-tools-core';
 import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from './thinking-levels.ts';
 import type { PermissionMode } from './mode-manager.ts';
 import type { LoadedSource } from '../sources/types.ts';

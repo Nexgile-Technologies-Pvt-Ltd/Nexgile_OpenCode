@@ -5,7 +5,7 @@
  * Pure functions that return new state - no side effects.
  */
 
-import { withoutRetractedMessages } from '@craft-agent/core/types'
+import { withoutRetractedMessages } from '@nexgile/core/types'
 import type { SessionState, StreamingState, TextDeltaEvent, TextCompleteEvent, TextDiscardEvent, MessagesRetractedEvent } from '../types'
 import type { Message } from '../../../shared/types'
 import {

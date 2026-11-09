@@ -68,7 +68,7 @@ import { resolvePiModel, isDeniedMiniModelId } from './model-resolution.ts';
 import { pickProviderAppropriateMiniModel } from './pick-mini-model.ts';
 import { queryMiniModel } from './mini-model-query.ts';
 import {
-  CRAFT_PI_EPHEMERAL_QUERY_DEADLINE_MS,
+  NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
   createCraftSettingsManager,
 } from './session-settings.ts';
 import {
@@ -435,18 +435,18 @@ function shouldPreferCustomEndpoint(): boolean {
  */
 function setInterceptorApiHints(model: { api?: string; provider?: string; baseUrl?: string } | undefined): void {
   if (!model) {
-    delete process.env.CRAFT_PI_MODEL_API;
-    delete process.env.CRAFT_PI_MODEL_PROVIDER;
-    delete process.env.CRAFT_PI_MODEL_BASE_URL;
+    delete process.env.NEXGILE_PI_MODEL_API;
+    delete process.env.NEXGILE_PI_MODEL_PROVIDER;
+    delete process.env.NEXGILE_PI_MODEL_BASE_URL;
     return;
   }
 
-  process.env.CRAFT_PI_MODEL_API = model.api || '';
-  process.env.CRAFT_PI_MODEL_PROVIDER = model.provider || '';
-  process.env.CRAFT_PI_MODEL_BASE_URL = model.baseUrl || '';
+  process.env.NEXGILE_PI_MODEL_API = model.api || '';
+  process.env.NEXGILE_PI_MODEL_PROVIDER = model.provider || '';
+  process.env.NEXGILE_PI_MODEL_BASE_URL = model.baseUrl || '';
 
   debugLog(
-    `[interceptor-hint] api=${process.env.CRAFT_PI_MODEL_API || '-'} provider=${process.env.CRAFT_PI_MODEL_PROVIDER || '-'} baseUrl=${process.env.CRAFT_PI_MODEL_BASE_URL || '-'}`,
+    `[interceptor-hint] api=${process.env.NEXGILE_PI_MODEL_API || '-'} provider=${process.env.NEXGILE_PI_MODEL_PROVIDER || '-'} baseUrl=${process.env.NEXGILE_PI_MODEL_BASE_URL || '-'}`,
   );
 }
 
@@ -1184,7 +1184,7 @@ function runEphemeralLlmQuery(
 ): Promise<LLMQueryResult> {
   return ephemeralQueries.run(
     id,
-    CRAFT_PI_EPHEMERAL_QUERY_DEADLINE_MS,
+    NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
     lifecycle => queryLlm(request, lifecycle),
   );
 }

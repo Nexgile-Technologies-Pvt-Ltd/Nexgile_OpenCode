@@ -8,7 +8,7 @@
 
 import * as React from 'react'
 import { X } from 'lucide-react'
-import type { Message } from '@craft-agent/core/types'
+import type { Message } from '@nexgile/core/types'
 import { ChatDisplay } from '@/components/app-shell/ChatDisplay'
 import { ChatHeader } from '@/components/app-shell/chat-header/ChatHeader'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'

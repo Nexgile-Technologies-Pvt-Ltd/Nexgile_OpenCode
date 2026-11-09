@@ -9,7 +9,7 @@
  * session's persisted PRs without a live fetch.
  */
 
-import type { PrWatchToolCallbacks } from '@craft-agent/session-tools-core'
+import type { PrWatchToolCallbacks } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { PrWatchRegistry } from '../services/pr-watch/registry'
 import type { AutoFixMonitor } from './auto-fix'

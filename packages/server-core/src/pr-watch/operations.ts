@@ -12,16 +12,16 @@
  * Credentials and GitHub calls stay in the registry; results are plain data (no tokens).
  */
 
-import type { PrAutoFixResult, PrMergeMethod, PrMonitorState, PrSummary, PrWatchSessionState } from '@craft-agent/shared/protocol'
-import { canFixLocally, prEntryId } from '@craft-agent/shared/pr-watch'
-import { getWorkspaceByNameOrId } from '@craft-agent/shared/config'
+import type { PrAutoFixResult, PrMergeMethod, PrMonitorState, PrSummary, PrWatchSessionState } from '@nexgile/shared/protocol'
+import { canFixLocally, prEntryId } from '@nexgile/shared/pr-watch'
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import type {
   PrAutoMergeToolResult,
   PrBindToolResult,
   PrToolStatus,
   PrToolStatusResult,
   PrUnbindToolResult,
-} from '@craft-agent/session-tools-core'
+} from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { resolveRepo as defaultResolveRepo, type RepoInfo } from '../services/pr-watch/local-git'
 import { parsePrReference } from '../services/pr-watch/pr-ref'

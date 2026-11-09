@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test'
-import { AUTOMATIONS_LOAD_ISSUES_KEY } from '@craft-agent/shared/protocol'
+import { AUTOMATIONS_LOAD_ISSUES_KEY } from '@nexgile/shared/protocol'
 import { parseAutomationsConfig, getUnattachedLoadIssues, getEventDisplayName } from '../types'
 import { computeNextRuns } from '../utils'
 

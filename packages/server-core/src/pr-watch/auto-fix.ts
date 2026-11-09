@@ -20,8 +20,8 @@
  * One fix turn at a time per session; the prompt keeps the agent local (no push, no replies).
  */
 
-import type { PrWatchSessionState } from '@craft-agent/shared/protocol'
-import { AUTO_FIX_INTERVAL_MS, autoFixApplies, autoFixMessage, canFixLocally, hasNewReviewFeedback } from '@craft-agent/shared/pr-watch'
+import type { PrWatchSessionState } from '@nexgile/shared/protocol'
+import { AUTO_FIX_INTERVAL_MS, autoFixApplies, autoFixMessage, canFixLocally, hasNewReviewFeedback } from '@nexgile/shared/pr-watch'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { parsePrReference } from '../services/pr-watch/pr-ref'
 import type { PrWatchRegistry } from '../services/pr-watch/registry'

@@ -2,13 +2,13 @@ import { useState, useCallback, useEffect, useRef, useMemo } from "react"
 import { startOfDay } from "date-fns"
 
 import { searchLog } from "@/lib/logger"
-import { parseLabelEntry, matchesLabelFilter } from "@craft-agent/shared/labels"
-import type { LabelConfig } from "@craft-agent/shared/labels"
-import { fuzzyScore } from "@craft-agent/shared/search"
+import { parseLabelEntry, matchesLabelFilter } from "@nexgile/shared/labels"
+import type { LabelConfig } from "@nexgile/shared/labels"
+import { fuzzyScore } from "@nexgile/shared/search"
 import { getSessionTitle, getSessionStatus } from "@/utils/session"
 import { buildSessionFamilies, flatRow, flattenFamilies, type SessionFamily, type SessionListRow } from "@/utils/session-tree"
 import type { SessionMeta } from "@/atoms/sessions"
-import type { ViewConfig } from "@craft-agent/shared/views"
+import type { ViewConfig } from "@nexgile/shared/views"
 import type { SessionFilter } from "@/contexts/NavigationContext"
 
 // ---------------------------------------------------------------------------

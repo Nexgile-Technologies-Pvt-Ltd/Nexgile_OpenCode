@@ -4,7 +4,7 @@
  */
 
 const AGENT_GOAL =
-  'Add the Craft workspace folder (`.craft-agent/`) and `/reference` to the repo\'s `.gitignore`, then ' +
+  'Add the Craft workspace folder (`.nexgile/`) and `/reference` to the repo\'s `.gitignore`, then ' +
   'remove both from the index with `git rm -r --cached`, so they stop showing up in `git status`.'
 
 export const TASK_SPEC_SAMPLES = {
@@ -13,7 +13,7 @@ export const TASK_SPEC_SAMPLES = {
     id: 'gitignore-the-workspace',
     title: 'Gitignore the Craft workspace and /reference',
     goal: AGENT_GOAL,
-    acceptance_criteria: '- `.gitignore` lists `.craft-agent/` and `/reference`\n- `git status` shows neither folder\n- No other file changes',
+    acceptance_criteria: '- `.gitignore` lists `.nexgile/` and `/reference`\n- `git status` shows neither folder\n- No other file changes',
     nodes: [{ id: 'main', title: 'Gitignore the Craft workspace and /reference', prompt: AGENT_GOAL }],
   },
   'ship-the-release': {

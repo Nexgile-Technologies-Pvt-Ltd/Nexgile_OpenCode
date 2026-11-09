@@ -458,7 +458,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.pages.EXECUTE_ACTION,
   RPC_CHANNELS.pages.CANCEL_ACTION,
   // Sharing runs on the workspace server: it holds the page files, the vault
-  // token, and evaluates the CRAFT_FEATURE_PAGES_SHARING flag.
+  // token, and evaluates the NEXGILE_FEATURE_PAGES_SHARING flag.
   RPC_CHANNELS.pages.GET_SHARE_CAPABILITIES,
   RPC_CHANNELS.pages.GET_SHARE_DATA_SCAN,
   RPC_CHANNELS.pages.PUBLISH,

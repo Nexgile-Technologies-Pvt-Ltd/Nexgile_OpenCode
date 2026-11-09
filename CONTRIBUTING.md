@@ -106,11 +106,11 @@ craft-agents-oss/
 │   ├── cli/                        # Terminal client for the headless server
 │   └── viewer/                     # Web viewer for shared session transcripts
 └── packages/
-    ├── core/                       # @craft-agent/core - Shared types
-    ├── shared/                     # @craft-agent/shared - Business logic
-    ├── ui/                         # @craft-agent/ui - React components
-    ├── server-core/                # @craft-agent/server-core - RPC transport, handlers, session management
-    ├── server/                     # @craft-agent/server - Standalone headless server
+    ├── core/                       # @nexgile/core - Shared types
+    ├── shared/                     # @nexgile/shared - Business logic
+    ├── ui/                         # @nexgile/ui - React components
+    ├── server-core/                # @nexgile/server-core - RPC transport, handlers, session management
+    ├── server/                     # @nexgile/server - Standalone headless server
     ├── pi-agent-server/            # Pi agent subprocess (JSONL over stdio)
     ├── session-tools-core/         # Session-scoped tool implementations
     ├── messaging-gateway/          # Telegram, WhatsApp and Lark messaging gateway

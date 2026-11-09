@@ -4,7 +4,7 @@
  */
 
 import { execFile } from 'node:child_process'
-import type { GitHubRepo, RepoListing } from '@craft-agent/shared/protocol'
+import type { GitHubRepo, RepoListing } from '@nexgile/shared/protocol'
 
 const LIST_LIMIT = 100
 const CACHE_MS = 60_000

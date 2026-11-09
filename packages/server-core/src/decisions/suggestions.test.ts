@@ -10,9 +10,9 @@ import {
   readDecisionLog,
   resolveDecisionEndpoint,
   type DecisionClientResolution,
-} from '@craft-agent/shared/decisions'
-import type { LoadedSkill } from '@craft-agent/shared/skills'
-import type { LoadedSource } from '@craft-agent/shared/sources'
+} from '@nexgile/shared/decisions'
+import type { LoadedSkill } from '@nexgile/shared/skills'
+import type { LoadedSource } from '@nexgile/shared/sources'
 import {
   buildSuggestionRequest,
   candidatesUsedBy,

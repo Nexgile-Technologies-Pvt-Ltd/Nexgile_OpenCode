@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import type { PrSummary, PrWatchState } from '@craft-agent/shared/protocol'
+import type { PrSummary, PrWatchState } from '@nexgile/shared/protocol'
 import { nextPollDelay, POLL } from './schedule'
 
 const summary: PrSummary = {

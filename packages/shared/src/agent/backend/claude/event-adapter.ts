@@ -14,7 +14,7 @@
  */
 
 import type { SDKMessage, SDKAssistantMessageError } from '@anthropic-ai/claude-agent-sdk';
-import type { AgentEvent, ContextUsageSnapshot } from '@craft-agent/core/types';
+import type { AgentEvent, ContextUsageSnapshot } from '@nexgile/core/types';
 import { contextAfterCompaction, contextFromClaude } from '../../context-usage.ts';
 import { createAgentError, type AgentError } from '../../errors.ts';
 import { BaseEventAdapter } from '../base-event-adapter.ts';

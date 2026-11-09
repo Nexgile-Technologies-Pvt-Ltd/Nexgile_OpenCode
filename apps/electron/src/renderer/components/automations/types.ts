@@ -4,7 +4,7 @@
  * UI-specific types for the automations components.
  *
  * ARCHITECTURE NOTE: These types are mirrored from packages/shared/src/automations/types.ts.
- * The renderer runs in a browser context and CANNOT import from @craft-agent/shared,
+ * The renderer runs in a browser context and CANNOT import from @nexgile/shared,
  * which uses Node.js APIs (crypto, fs, etc.). Additionally, the automations package is not
  * exported as a package entry point. These types must be manually kept in sync.
  * See apps/electron/CLAUDE.md "Common Mistake: Node.js APIs in Renderer".
@@ -12,8 +12,8 @@
 
 import { computeNextRuns } from './utils'
 import type { PermissionMode } from '../../../shared/types'
-import type { ThinkingLevel } from '@craft-agent/shared/agent/thinking-levels'
-import { AUTOMATIONS_LOAD_ISSUES_KEY, type AutomationLoadIssue } from '@craft-agent/shared/protocol'
+import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import { AUTOMATIONS_LOAD_ISSUES_KEY, type AutomationLoadIssue } from '@nexgile/shared/protocol'
 import { DEFAULT_WEBHOOK_METHOD } from './constants'
 
 // ============================================================================

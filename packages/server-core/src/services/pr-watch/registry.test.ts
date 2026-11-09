@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import type { BoundPr, PrEntry, PrWatchSessionState } from '@craft-agent/shared/protocol'
+import type { BoundPr, PrEntry, PrWatchSessionState } from '@nexgile/shared/protocol'
 import { GitHubRequestError } from './github-client'
 import type { GqlPullRequestSummary, GqlRepoMergeSettings } from './github-queries'
 import type { LocalStatus, RepoInfo } from './local-git'

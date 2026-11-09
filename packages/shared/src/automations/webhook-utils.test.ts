@@ -7,8 +7,8 @@ import { expandWebhookAction, executeWebhookRequest } from './webhook-utils.ts';
 import type { WebhookAction } from './types.ts';
 
 const env = {
-  CRAFT_WH_SESSION_ID: 'sess-123',
-  CRAFT_WH_EVENT: 'LabelAdd',
+  NEXGILE_WH_SESSION_ID: 'sess-123',
+  NEXGILE_WH_EVENT: 'LabelAdd',
   API_TOKEN: 'tok-secret',
 };
 
@@ -16,7 +16,7 @@ describe('expandWebhookAction', () => {
   it('expands URL templates', () => {
     const action: WebhookAction = {
       type: 'webhook',
-      url: 'https://api.example.com/hook/${CRAFT_WH_SESSION_ID}',
+      url: 'https://api.example.com/hook/${NEXGILE_WH_SESSION_ID}',
     };
     const result = expandWebhookAction(action, env);
     expect(result.url).toBe('https://api.example.com/hook/sess-123');
@@ -26,7 +26,7 @@ describe('expandWebhookAction', () => {
     const action: WebhookAction = {
       type: 'webhook',
       url: 'https://api.example.com',
-      headers: { 'X-Event': '${CRAFT_WH_EVENT}', 'X-Static': 'unchanged' },
+      headers: { 'X-Event': '${NEXGILE_WH_EVENT}', 'X-Static': 'unchanged' },
     };
     const result = expandWebhookAction(action, env);
     expect(result.headers).toEqual({ 'X-Event': 'LabelAdd', 'X-Static': 'unchanged' });
@@ -36,7 +36,7 @@ describe('expandWebhookAction', () => {
     const action: WebhookAction = {
       type: 'webhook',
       url: 'https://api.example.com',
-      body: 'session=${CRAFT_WH_SESSION_ID}',
+      body: 'session=${NEXGILE_WH_SESSION_ID}',
       bodyFormat: 'raw',
     };
     const result = expandWebhookAction(action, env);
@@ -47,7 +47,7 @@ describe('expandWebhookAction', () => {
     const action: WebhookAction = {
       type: 'webhook',
       url: 'https://api.example.com',
-      body: { id: '${CRAFT_WH_SESSION_ID}', event: '${CRAFT_WH_EVENT}' },
+      body: { id: '${NEXGILE_WH_SESSION_ID}', event: '${NEXGILE_WH_EVENT}' },
     };
     const result = expandWebhookAction(action, env);
     expect(result.body).toEqual({ id: 'sess-123', event: 'LabelAdd' });
@@ -57,7 +57,7 @@ describe('expandWebhookAction', () => {
     const action: WebhookAction = {
       type: 'webhook',
       url: 'https://api.example.com',
-      auth: { type: 'basic', username: '${CRAFT_WH_SESSION_ID}', password: '${API_TOKEN}' },
+      auth: { type: 'basic', username: '${NEXGILE_WH_SESSION_ID}', password: '${API_TOKEN}' },
     };
     const result = expandWebhookAction(action, env);
     expect(result.auth).toEqual({ type: 'basic', username: 'sess-123', password: 'tok-secret' });
@@ -92,17 +92,17 @@ describe('expandWebhookAction', () => {
 describe('variable values', () => {
   // A session name is user/agent-controlled text
   const valueEnv = {
-    CRAFT_SESSION_NAME: 'Fix "login"\nfor $CRAFT_WH_SECRET',
-    CRAFT_WH_SECRET: 'wh-secret',
+    NEXGILE_SESSION_NAME: 'Fix "login"\nfor $NEXGILE_WH_SECRET',
+    NEXGILE_WH_SECRET: 'wh-secret',
   };
   const action: WebhookAction = {
     type: 'webhook',
     url: 'https://api.example.com/hook',
-    body: { text: 'Session ${CRAFT_SESSION_NAME}', '${CRAFT_WH_SECRET}': ['$CRAFT_SESSION_NAME'] },
+    body: { text: 'Session ${NEXGILE_SESSION_NAME}', '${NEXGILE_WH_SECRET}': ['$NEXGILE_SESSION_NAME'] },
   };
   const expectedBody = {
-    text: 'Session Fix "login"\nfor $CRAFT_WH_SECRET',
-    'wh-secret': ['Fix "login"\nfor $CRAFT_WH_SECRET'],
+    text: 'Session Fix "login"\nfor $NEXGILE_WH_SECRET',
+    'wh-secret': ['Fix "login"\nfor $NEXGILE_WH_SECRET'],
   };
 
   const realFetch = globalThis.fetch;

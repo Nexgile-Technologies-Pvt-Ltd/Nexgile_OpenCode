@@ -1,5 +1,5 @@
 {
-  "name": "@craft-agent/server",
+  "name": "@nexgile/server",
   "version": "0.15.8",
   "description": "Standalone headless Craft Agent server (Bun runtime)",
   "type": "module",
@@ -25,10 +25,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@craft-agent/core": "workspace:*",
-    "@craft-agent/messaging-gateway": "workspace:*",
-    "@craft-agent/server-core": "workspace:*",
-    "@craft-agent/shared": "workspace:*"
+    "@nexgile/core": "workspace:*",
+    "@nexgile/messaging-gateway": "workspace:*",
+    "@nexgile/server-core": "workspace:*",
+    "@nexgile/shared": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.8.2",

@@ -6,7 +6,7 @@
 
 import * as React from 'react'
 import { ChevronLeft, Circle, CircleCheck, CircleDot, X } from 'lucide-react'
-import type { LabelConfig } from '@craft-agent/shared/labels'
+import type { LabelConfig } from '@nexgile/shared/labels'
 import { AppShellProvider } from '@/context/AppShellContext'
 import { ChatHeader } from '@/components/app-shell/chat-header/ChatHeader'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'

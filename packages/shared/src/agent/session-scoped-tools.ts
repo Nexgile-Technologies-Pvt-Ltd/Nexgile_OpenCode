@@ -5,7 +5,7 @@
  * instance of these tools with session-specific callbacks and state.
  *
  * This file is a thin adapter that wraps the shared handlers from
- * @craft-agent/session-tools-core for use with the Claude SDK.
+ * @nexgile/session-tools-core for use with the Claude SDK.
  *
  * All tool definitions, schemas, and handlers live in session-tools-core.
  * This adapter only handles:
@@ -32,7 +32,7 @@ import {
   type ToolResult,
   type AuthRequest,
   type SessionToolFilterOptions,
-} from '@craft-agent/session-tools-core';
+} from '@nexgile/session-tools-core';
 import { createLLMTool, type LLMQueryRequest, type LLMQueryResult } from './llm-tool.ts';
 import { createSpawnSessionTool, type SpawnSessionFn } from './spawn-session-tool.ts';
 import { createBrowserTools, type BrowserPaneFns } from './browser-tools.ts';
@@ -54,7 +54,7 @@ export type {
   GoogleService,
   SlackService,
   MicrosoftService,
-} from '@craft-agent/session-tools-core';
+} from '@nexgile/session-tools-core';
 
 // Re-export browser pane types for session manager wiring
 export type { BrowserPaneFns } from './browser-tools.ts';

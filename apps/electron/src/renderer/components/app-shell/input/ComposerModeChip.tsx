@@ -8,7 +8,7 @@ import {
   permissionModeCommandsFor,
   type SlashCommandId,
 } from '@/components/ui/slash-command-menu'
-import { isPermissionMode, type PermissionMode } from '@craft-agent/shared/agent/modes'
+import { isPermissionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
 import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
 import { cn } from '@/lib/utils'
 import { actionHotkeyKeys } from './action-hotkey'

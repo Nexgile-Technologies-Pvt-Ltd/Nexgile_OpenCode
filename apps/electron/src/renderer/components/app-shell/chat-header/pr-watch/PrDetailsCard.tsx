@@ -32,7 +32,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
-import { Spinner } from '@craft-agent/ui'
+import { Spinner } from '@nexgile/ui'
 import { Switch } from '@/components/ui/switch'
 import { CardButton } from '@/components/ui/card-button'
 import type { PrAutoFixView, PrAutoMergeChange } from '@/hooks/usePrWatch'

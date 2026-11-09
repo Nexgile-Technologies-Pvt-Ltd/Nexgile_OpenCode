@@ -7,19 +7,19 @@
 # Run (use --user to match host UID/GID for volume permissions):
 #   docker run --rm -p 9100:9100 \
 #     --user $(id -u):$(id -g) \
-#     -e HOME=/home/craftagents \
-#     -e CRAFT_SERVER_TOKEN=<secret> \
+#     -e HOME=/home/nexgilecode \
+#     -e NEXGILE_SERVER_TOKEN=<secret> \
 #     craft-agent-server
 #
 # Run with TLS + mounted config:
 #   docker run --rm -p 9100:9100 \
 #     --user $(id -u):$(id -g) \
-#     -e HOME=/home/craftagents \
-#     -e CRAFT_SERVER_TOKEN=<secret> \
-#     -e CRAFT_RPC_TLS_CERT=/certs/cert.pem \
-#     -e CRAFT_RPC_TLS_KEY=/certs/key.pem \
+#     -e HOME=/home/nexgilecode \
+#     -e NEXGILE_SERVER_TOKEN=<secret> \
+#     -e NEXGILE_RPC_TLS_CERT=/certs/cert.pem \
+#     -e NEXGILE_RPC_TLS_KEY=/certs/key.pem \
 #     -v /path/to/certs:/certs:ro \
-#     -v ~/.craft-agent:/home/craftagents/.craft-agent \
+#     -v ~/.nexgile:/home/nexgilecode/.nexgile \
 #     craft-agent-server
 # =============================================================================
 
@@ -41,8 +41,8 @@ RUN apt-get update && \
 
 # Create non-root user (Claude Code SDK refuses to run as root).
 # At runtime, override with --user $(id -u):$(id -g) to match host permissions.
-RUN groupadd -r craftagents && \
-    useradd -r -g craftagents -m -d /home/craftagents -s /bin/bash craftagents
+RUN groupadd -r nexgilecode && \
+    useradd -r -g nexgilecode -m -d /home/nexgilecode -s /bin/bash nexgilecode
 
 WORKDIR /app
 
@@ -89,28 +89,28 @@ RUN bun run scripts/build-wa-worker.ts
 # so low-RAM build hosts (e.g. 4GB VPS) can complete the build.
 RUN NODE_OPTIONS="--max-old-space-size=4096" bunx vite build --config apps/webui/vite.config.ts
 
-# Pre-create .craft-agent so Docker named volumes inherit the correct permissions.
-RUN mkdir -p /home/craftagents/.craft-agent
+# Pre-create .nexgile so Docker named volumes inherit the correct permissions.
+RUN mkdir -p /home/nexgilecode/.nexgile
 
-# Make app world-readable so any --user can run it. Home dir is writable for .craft-agent.
+# Make app world-readable so any --user can run it. Home dir is writable for .nexgile.
 # Use find to only touch files/dirs missing the read bit — much faster than chmod -R on the
 # entire tree (node_modules alone has hundreds of thousands of entries).
 RUN find /app -not -perm -o=r -exec chmod o+r {} + && \
     find /app -type d -not -perm -o=x -exec chmod o+x {} + && \
-    chmod -R 777 /home/craftagents
+    chmod -R 777 /home/nexgilecode
 
-USER craftagents
+USER nexgilecode
 
-ENV CRAFT_RPC_HOST=0.0.0.0
-ENV CRAFT_RPC_PORT=9100
-ENV CRAFT_WEBUI_DIR=/app/apps/webui/dist
-ENV CRAFT_BUNDLED_ASSETS_ROOT=/app/apps/electron
+ENV NEXGILE_RPC_HOST=0.0.0.0
+ENV NEXGILE_RPC_PORT=9100
+ENV NEXGILE_WEBUI_DIR=/app/apps/webui/dist
+ENV NEXGILE_BUNDLED_ASSETS_ROOT=/app/apps/electron
 # WhatsApp worker — Bun cannot run the CJS worker, so we point the adapter at
-# system `node` (installed above). If CRAFT_BUNDLED_ASSETS_ROOT changes, update
-# CRAFT_MESSAGING_WA_WORKER to match; the default in packages/server resolves
-# against CRAFT_BUNDLED_ASSETS_ROOT, but the layout above flattens to /app.
-ENV CRAFT_MESSAGING_WA_WORKER=/app/packages/messaging-whatsapp-worker/dist/worker.cjs
-ENV CRAFT_MESSAGING_NODE_BIN=node
+# system `node` (installed above). If NEXGILE_BUNDLED_ASSETS_ROOT changes, update
+# NEXGILE_MESSAGING_WA_WORKER to match; the default in packages/server resolves
+# against NEXGILE_BUNDLED_ASSETS_ROOT, but the layout above flattens to /app.
+ENV NEXGILE_MESSAGING_WA_WORKER=/app/packages/messaging-whatsapp-worker/dist/worker.cjs
+ENV NEXGILE_MESSAGING_NODE_BIN=node
 
 EXPOSE 9100
 

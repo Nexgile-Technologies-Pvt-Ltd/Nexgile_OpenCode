@@ -24,7 +24,7 @@ describe('getAutoCompactWindow', () => {
          console.log(String(getAutoCompactWindow()))
        }`,
     ], {
-      env: { ...process.env, CRAFT_CONFIG_DIR: configDir },
+      env: { ...process.env, NEXGILE_CONFIG_DIR: configDir },
       stdout: 'pipe',
       stderr: 'pipe',
     })

@@ -10,7 +10,7 @@ import {
   normalizeDecisionLayerSettings,
   resolveDecisionEndpoint,
   type DecisionClientResolution,
-} from '@craft-agent/shared/decisions'
+} from '@nexgile/shared/decisions'
 
 const QUESTIONS = {
   topic: { type: 'choice' as const, instructions: 'Which topic?', criteria: { billing: 'money', shipping: 'delivery' } },

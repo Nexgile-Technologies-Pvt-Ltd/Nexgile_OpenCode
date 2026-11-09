@@ -5,7 +5,7 @@
  * card's Refresh, re-subscribing when a window shows), which refresh at once.
  */
 
-import type { PrWatchState } from '@craft-agent/shared/protocol'
+import type { PrWatchState } from '@nexgile/shared/protocol'
 
 export const POLL = {
   /** Checks running: results land within minutes */
