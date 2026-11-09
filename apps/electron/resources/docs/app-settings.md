@@ -15,6 +15,7 @@ App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in
 | `notificationTypes` | Each notification type on or off: `needsInput` (a permission, sign-in or plan is waiting on you), `success` (a task finished), `failure` (a task stopped on an error). Each defaults to `true` |
 | `colorTheme` | Preset theme ID (default `default`, see [Themes](./themes.md)) |
 | `dismissedUpdateVersion` | Update version you chose to skip |
+| `updateHoldVersion` | Set after you install an earlier version: the release the app won't update back to on its own. Cleared by **Check Now** or when a newer release comes out |
 | `autoCapitalisation` | Capitalize the first letter as you type (default `true`) |
 | `sendMessageKey` | `enter` or `cmd-enter` |
 | `spellCheck` | Spell check in the composer (default `false`) |
@@ -40,6 +41,23 @@ App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in
 | **Labels** | Labels and auto-apply rules |
 | **Shortcuts** | Keyboard shortcuts |
 | **Preferences** | The fields in `preferences.json` |
+
+## Updates
+
+Nexgile Code updates only from Nexgile's release server, `https://code.nexgile.com/releases`. **Settings > App > About** has:
+
+- **Check Now**: looks for a newer release, downloads it, and shows **Restart to Update**. The app also checks once at launch and downloads a newer release in the background.
+- **Install a different version**: lists every published release (from `releases/versions.json`). Pick one and click **Install**; when it has downloaded, click **Restart to Update** to switch to it. After you go back to an earlier release, the app stays on it: the launch check won't reinstall the release you left. A newer release than that one, or a click on **Check Now**, updates as usual.
+
+To install a specific release from the command line:
+
+```bash
+curl -fsSL https://code.nexgile.com/install-app.sh | bash -s -- 0.15.7       # macOS, Linux
+```
+
+```powershell
+$env:NEXGILE_VERSION = "0.15.7"; irm https://code.nexgile.com/install-app.ps1 | iex   # Windows
+```
 
 ## Preferences
 

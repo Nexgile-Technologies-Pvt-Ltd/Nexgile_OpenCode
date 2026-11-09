@@ -166,6 +166,8 @@ export function createWebApi(options: WebApiOptions): {
     installUpdate: () => Promise.resolve(),
     dismissUpdate: () => Promise.resolve(),
     getDismissedUpdateVersion: () => Promise.resolve(null),
+    listUpdateVersions: () => Promise.resolve({ currentVersion: '', versions: [] }),
+    installUpdateVersion: () => Promise.reject(new Error('Not available in the web UI')),
     onUpdateAvailable: () => () => {},
     onUpdateDownloadProgress: () => () => {},
     // Output panel and log export — desktop only

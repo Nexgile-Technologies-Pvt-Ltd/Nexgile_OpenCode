@@ -107,6 +107,8 @@ export const CHANNEL_MAP = {
   installUpdate: invoke(RPC_CHANNELS.update.INSTALL),
   dismissUpdate: invoke(RPC_CHANNELS.update.DISMISS),
   getDismissedUpdateVersion: invoke(RPC_CHANNELS.update.GET_DISMISSED),
+  listUpdateVersions: invoke(RPC_CHANNELS.update.LIST_VERSIONS),
+  installUpdateVersion: invoke(RPC_CHANNELS.update.INSTALL_VERSION),
   onUpdateAvailable: listener(RPC_CHANNELS.update.AVAILABLE),
   onUpdateDownloadProgress: listener(RPC_CHANNELS.update.DOWNLOAD_PROGRESS),
 

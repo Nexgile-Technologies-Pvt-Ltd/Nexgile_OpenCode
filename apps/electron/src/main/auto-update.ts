@@ -2,8 +2,12 @@
  * Auto-update module using electron-updater
  *
  * Handles checking for updates, downloading, and installing via the standard
- * electron-updater library. Updates are served from https://thecraftagents.com/electron/latest
- * using the generic provider (YAML manifests + binaries on R2/S3).
+ * electron-updater library. Updates come only from the Nexgile release area
+ * (https://code.nexgile.com/releases, see @nexgile/shared/nexgile-services) using the
+ * generic provider: /releases/latest/ holds the newest release's latest*.yml manifests
+ * and installers, /releases/<version>/ the same for each published version (used to
+ * install an earlier version), and /releases/versions.json lists them.
+ * NEXGILE_SITE_URL / NEXGILE_UPDATE_URL point the app at another host (tests, staging).
  *
  * Platform behavior:
  * - macOS: Downloads zip, extracts and swaps app bundle atomically
@@ -20,12 +24,16 @@ import { platform } from 'os'
 import * as path from 'path'
 import * as fs from 'fs'
 import { mainLog, autoUpdateLog } from './logger'
-import { getAppVersion } from '@nexgile/shared/version'
+import { getAppVersion, listPublishedVersions, compareVersions, type PublishedVersion } from '@nexgile/shared/version'
+import { getNexgileUpdateFeedUrl, getNexgileVersionFeedUrl } from '@nexgile/shared/nexgile-services'
 import {
   getDismissedUpdateVersion,
   clearDismissedUpdateVersion,
   getLastLaunchedVersion,
   setLastLaunchedVersion,
+  getUpdateHoldVersion,
+  setUpdateHoldVersion,
+  clearUpdateHoldVersion,
 } from '@nexgile/shared/config'
 import { readJsonFileSync } from '@nexgile/shared/utils/files'
 import { RPC_CHANNELS, type UpdateInfo } from '../shared/types'
@@ -198,6 +206,29 @@ autoUpdater.autoDownload = true
 // Install on app quit (if update is downloaded but user hasn't clicked "Restart")
 autoUpdater.autoInstallOnAppQuit = true
 
+/** Point electron-updater at the newest Nexgile release (the normal state). */
+function useLatestReleaseFeed(): void {
+  autoUpdater.allowDowngrade = false
+  autoUpdater.setFeedURL({ provider: 'generic', url: getNexgileUpdateFeedUrl() })
+}
+
+useLatestReleaseFeed()
+
+// Unpackaged runs (dev, end-to-end tests) skip updates unless NEXGILE_FORCE_DEV_UPDATES=1.
+// A packaged app reads its updater cache settings from app-update.yml (written by
+// electron-builder from `publish`); an unpackaged one gets the same file written here.
+if (process.env.NEXGILE_FORCE_DEV_UPDATES === '1') {
+  autoUpdater.forceDevUpdateConfig = true
+  const devConfigPath = path.join(app.getPath('userData'), 'dev-app-update.yml')
+  try {
+    fs.mkdirSync(path.dirname(devConfigPath), { recursive: true })
+    fs.writeFileSync(devConfigPath, `provider: generic\nurl: ${getNexgileUpdateFeedUrl()}\nupdaterCacheDirName: nexgile-code-updater\n`)
+    autoUpdater.updateConfigPath = devConfigPath
+  } catch (error) {
+    mainLog.warn('[auto-update] Could not write dev update config:', error)
+  }
+}
+
 // Use the logger for electron-updater internal logging
 autoUpdater.logger = {
   info: (msg: unknown) => mainLog.info('[electron-updater]', msg),
@@ -249,7 +280,8 @@ autoUpdater.on('update-available', (info) => {
     ...updateInfo,
     available: true,
     latestVersion: info.version,
-    downloadState: 'downloading',
+    // A check without auto-download (launch check while an update is held) only reports it
+    downloadState: autoUpdater.autoDownload ? 'downloading' : 'idle',
     downloadProgress: 0,
   }
   broadcastUpdateInfo()
@@ -333,6 +365,8 @@ function checkElectronUpdaterState(): { ready: boolean; version?: string } {
 interface CheckOptions {
   /** If true, automatically start download when update is found (default: true) */
   autoDownload?: boolean
+  /** The user asked (Settings > Check Now): lifts the hold set after installing an earlier version */
+  manual?: boolean
 }
 
 /**
@@ -395,7 +429,10 @@ function checkForExistingDownload(): { exists: boolean; version?: string } {
  * @param options.autoDownload - If false, only checks without downloading (for manual "Check Now")
  */
 export async function checkForUpdates(options: CheckOptions = {}): Promise<UpdateInfo> {
-  const { autoDownload = true } = options
+  const { autoDownload = true, manual = false } = options
+
+  if (manual) clearUpdateHoldVersion()
+  useLatestReleaseFeed()
 
   // Temporarily override autoDownload for this check if needed
   // (e.g., manual check from settings shouldn't auto-download on metered connections)
@@ -531,10 +568,24 @@ export interface UpdateOnLaunchResult {
 export async function checkForUpdatesOnLaunch(): Promise<UpdateOnLaunchResult> {
   autoUpdateLog.info('Checking for updates on launch...')
 
-  const info = await checkForUpdates({ autoDownload: true })
+  // After the user installed an earlier version, don't update straight back to the
+  // release they left; a newer one than that updates as usual.
+  const heldVersion = getUpdateHoldVersion()
+  const info = await checkForUpdates({ autoDownload: heldVersion === null })
 
   if (!info.available) {
     return { action: 'none' }
+  }
+
+  if (heldVersion !== null && info.latestVersion) {
+    if (compareVersions(info.latestVersion, heldVersion) <= 0) {
+      mainLog.info(`[auto-update] ${info.latestVersion} is held after a downgrade, not downloading`)
+      return { action: 'skipped', reason: 'held', version: info.latestVersion }
+    }
+    clearUpdateHoldVersion()
+    autoUpdater.downloadUpdate().catch(error => autoUpdateLog.error('Download after hold failed', error))
+    updateInfo = { ...updateInfo, downloadState: 'downloading', downloadProgress: 0 }
+    broadcastUpdateInfo()
   }
 
   // Check if this version was dismissed by user
@@ -550,4 +601,65 @@ export async function checkForUpdatesOnLaunch(): Promise<UpdateOnLaunchResult> {
 
   // Download in progress — will notify when ready via update-downloaded event
   return { action: 'downloading', version: info.latestVersion }
+}
+
+// ─── Earlier versions (downgrade) ─────────────────────────────────────────────
+
+export interface AvailableVersions {
+  currentVersion: string
+  /** Published Nexgile releases, newest first */
+  versions: PublishedVersion[]
+}
+
+/** Every published Nexgile release (from /releases/versions.json), newest first. */
+export async function listAvailableVersions(): Promise<AvailableVersions> {
+  return { currentVersion: getAppVersion(), versions: await listPublishedVersions() }
+}
+
+/**
+ * Download a specific published release (usually an earlier one) from
+ * /releases/<version>/ so "Restart to update" installs it. Installing an earlier
+ * version holds the newest release so the launch check doesn't undo the downgrade.
+ */
+export async function installVersion(version: string): Promise<UpdateInfo> {
+  const target = version.replace(/^v/, '')
+  const current = getAppVersion()
+  if (target === current) {
+    throw new Error(`Nexgile Code ${current} is already installed`)
+  }
+  const { versions } = await listAvailableVersions()
+  if (!versions.some(v => v.version === target)) {
+    throw new Error(`${target} is not a published Nexgile Code release`)
+  }
+  const newest = versions[0]!.version
+
+  autoUpdateLog.info(`Installing Nexgile Code ${target} (current ${current}, newest ${newest})`)
+  const previousAutoDownload = autoUpdater.autoDownload
+  autoUpdater.autoDownload = true
+  autoUpdater.allowDowngrade = true
+  autoUpdater.setFeedURL({ provider: 'generic', url: getNexgileVersionFeedUrl(target) })
+  try {
+    const result = await autoUpdater.checkForUpdates()
+    if (!result?.isUpdateAvailable || result.updateInfo.version !== target) {
+      throw new Error(`The ${target} release could not be found on the update server`)
+    }
+    await result.downloadPromise
+    if (compareVersions(target, newest) < 0) {
+      setUpdateHoldVersion(newest)
+    } else {
+      clearUpdateHoldVersion()
+    }
+  } catch (error) {
+    updateInfo = {
+      ...updateInfo,
+      downloadState: 'error',
+      error: error instanceof Error ? error.message : String(error),
+    }
+    broadcastUpdateInfo()
+    throw error
+  } finally {
+    autoUpdater.autoDownload = previousAutoDownload
+    useLatestReleaseFeed()
+  }
+  return getUpdateInfo()
 }

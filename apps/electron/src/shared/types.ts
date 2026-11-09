@@ -434,6 +434,10 @@ export interface ElectronAPI {
   installUpdate(): Promise<void>
   dismissUpdate(version: string): Promise<void>
   getDismissedUpdateVersion(): Promise<string | null>
+  /** Published Nexgile releases, newest first, and the running version */
+  listUpdateVersions(): Promise<{ currentVersion: string; versions: Array<{ version: string; date?: string; notes?: string }> }>
+  /** Download a specific published release (e.g. an earlier one); then installUpdate() restarts into it */
+  installUpdateVersion(version: string): Promise<UpdateInfo>
   onUpdateAvailable(callback: (info: UpdateInfo) => void): () => void
   onUpdateDownloadProgress(callback: (progress: number) => void): () => void
 

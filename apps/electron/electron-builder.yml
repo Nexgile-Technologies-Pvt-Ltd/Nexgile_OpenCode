@@ -82,9 +82,13 @@ extraMetadata:
   main: dist/main.cjs
 
 # Auto-update: electron-updater fetches from this URL for update manifests (.yml files)
+# Update feed (issue #1): the release pipeline uploads each build to
+# https://code.nexgile.com/releases/<version>/ and copies it to releases/latest/.
+# The app sets this URL at runtime too (packages/shared/src/nexgile-services.ts),
+# so NEXGILE_UPDATE_URL can redirect it and older versions stay installable.
 publish:
   provider: generic
-  url: https://thecraftagents.com/electron/latest
+  url: https://code.nexgile.com/releases/latest
 
 # Disable ASAR to avoid decompression overhead and click delays
 asar: false

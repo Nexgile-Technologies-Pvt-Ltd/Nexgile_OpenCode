@@ -139,6 +139,10 @@ export const RPC_CHANNELS = {
     INSTALL: 'update:install',
     DISMISS: 'update:dismiss',
     GET_DISMISSED: 'update:getDismissed',
+    /** Published Nexgile releases (for installing an earlier version) */
+    LIST_VERSIONS: 'update:listVersions',
+    /** Download a specific published release so "Restart to update" installs it */
+    INSTALL_VERSION: 'update:installVersion',
     AVAILABLE: 'update:available',
     DOWNLOAD_PROGRESS: 'update:downloadProgress',
   },

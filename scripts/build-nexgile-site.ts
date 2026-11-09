@@ -7,12 +7,13 @@
  * Output:
  *   docs/index.html, docs/<page>/index.html   Product docs rendered from apps/electron/resources/docs/*.md
  *   auth/callback/index.html                  OAuth relay page (Slack and self-hosted callbacks)
+ *   install-app.sh, install-app.ps1           Command-line installers (read the releases/ feed)
  *
  * Upload the output folder to the static host behind https://code.nexgile.com.
  * The release pipeline adds the update feed under releases/.
  */
 
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'fs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'fs'
 import { basename, join, resolve } from 'path'
 import { Marked } from 'marked'
 
@@ -95,6 +96,8 @@ export interface BuildSiteResult {
   pages: string[]
   /** The OAuth relay page */
   relayPage: string
+  /** Command-line installers copied to the site root */
+  installers: string[]
 }
 
 const RELAY_PAGE_ENTRY = join(import.meta.dir, 'nexgile-site', 'oauth-relay-page.ts')
@@ -152,7 +155,13 @@ export async function buildNexgileSite(options: { docsDir?: string; outDir?: str
   const relayPage = join(relayDir, 'index.html')
   writeFileSync(relayPage, relayPageHtml(await bundleRelayScript()))
 
-  return { outDir, pages, relayPage }
+  const installers = ['install-app.sh', 'install-app.ps1'].map(name => {
+    const target = join(outDir, name)
+    copyFileSync(join(REPO_ROOT, 'scripts', name), target)
+    return target
+  })
+
+  return { outDir, pages, relayPage, installers }
 }
 
 if (import.meta.main) {
@@ -160,4 +169,5 @@ if (import.meta.main) {
   const result = await buildNexgileSite({ outDir })
   console.log(`✓ Built ${result.pages.length} docs pages into ${join(result.outDir, 'docs')}`)
   console.log(`✓ Built the OAuth relay page at ${result.relayPage}`)
+  console.log(`✓ Copied the installers: ${result.installers.join(', ')}`)
 }

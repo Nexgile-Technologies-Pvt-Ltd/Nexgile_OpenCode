@@ -1,0 +1,98 @@
+/**
+ * scripts/install-app.sh installs Nexgile Code from the Nexgile release feed
+ * (issue #1): the newest release by default, or a given version. Runs the real
+ * script against a local stand-in for https://code.nexgile.com/releases on Linux.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { createHash } from 'crypto'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join, resolve } from 'path'
+
+const SCRIPT = resolve(import.meta.dir, '..', 'install-app.sh')
+const APPIMAGE = 'Nexgile-Code-x64.AppImage'
+const linuxX64 = process.platform === 'linux' && process.arch === 'x64'
+
+const releases: Record<string, Buffer> = {
+  '0.15.7': Buffer.from('#!/bin/sh\necho 0.15.7\n'),
+  '0.15.8': Buffer.from('#!/bin/sh\necho 0.15.8\n'),
+}
+const requests: string[] = []
+let server: ReturnType<typeof Bun.serve> | null = null
+
+function feed(version: string): string {
+  const file = releases[version]!
+  const sha512 = createHash('sha512').update(file).digest('base64')
+  return `version: ${version}\nfiles:\n  - url: ${APPIMAGE}\n    sha512: ${sha512}\n    size: ${file.length}\n    arch: x64\npath: ${APPIMAGE}\nsha512: ${sha512}\n`
+}
+
+beforeAll(() => {
+  server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch(req) {
+      const path = new URL(req.url).pathname
+      requests.push(path)
+      const match = /^\/releases\/([^/]+)\/(latest-linux\.yml|Nexgile-Code-x64\.AppImage)$/.exec(path)
+      const version = match?.[1] === 'latest' ? '0.15.8' : match?.[1]
+      if (!match || !version || !releases[version]) return new Response('not found', { status: 404 })
+      return match[2] === 'latest-linux.yml' ? new Response(feed(version)) : new Response(releases[version])
+    },
+  })
+})
+
+afterAll(() => { server?.stop(true) })
+
+/** Runs the script (asynchronously: the release server lives in this process). */
+async function install(args: string[]): Promise<{ exitCode: number; output: string; home: string }> {
+  const home = mkdtempSync(join(tmpdir(), 'nexgile-install-'))
+  const run = Bun.spawn(['bash', SCRIPT, ...args], {
+    env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: home, NEXGILE_RELEASES_URL: `http://127.0.0.1:${server!.port}/releases` },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const [stdout, stderr, exitCode] = await Promise.all([new Response(run.stdout).text(), new Response(run.stderr).text(), run.exited])
+  return { exitCode, output: stdout + stderr, home }
+}
+
+describe.skipIf(!linuxX64)('install-app.sh', () => {
+  it('installs the newest release from the Nexgile feed and verifies its checksum', async () => {
+    requests.length = 0
+    const { exitCode, output, home } = await install([])
+    try {
+      expect(output).toContain('Checksum verified')
+      expect(exitCode).toBe(0)
+      expect(requests).toEqual(['/releases/latest/latest-linux.yml', `/releases/latest/${APPIMAGE}`])
+      expect(readFileSync(join(home, '.nexgile', 'app', APPIMAGE), 'utf-8')).toContain('0.15.8')
+      const launcher = readFileSync(join(home, '.local', 'bin', 'nexgile-code'), 'utf-8')
+      expect(launcher).toContain(`.nexgile/app/${APPIMAGE}`)
+      expect(launcher).toContain('https://code.nexgile.com/install-app.sh')
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  it('installs a given earlier version', async () => {
+    requests.length = 0
+    const { exitCode, output, home } = await install(['v0.15.7'])
+    try {
+      expect(exitCode).toBe(0)
+      expect(output).toContain('Version: 0.15.7')
+      expect(requests).toEqual(['/releases/0.15.7/latest-linux.yml', `/releases/0.15.7/${APPIMAGE}`])
+      expect(readFileSync(join(home, '.nexgile', 'app', APPIMAGE), 'utf-8')).toContain('0.15.7')
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  it('stops on an unknown version without installing anything', async () => {
+    const { exitCode, output, home } = await install(['9.9.9'])
+    try {
+      expect(exitCode).not.toBe(0)
+      expect(output).toContain('/releases/9.9.9/latest-linux.yml')
+      expect(existsSync(join(home, '.nexgile', 'app', APPIMAGE))).toBe(false)
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  }, 30_000)
+})

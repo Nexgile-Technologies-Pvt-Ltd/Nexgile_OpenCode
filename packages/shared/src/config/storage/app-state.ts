@@ -61,6 +61,34 @@ export function setLastLaunchedVersion(version: string): void {
 }
 
 // ============================================
+// Auto-Update Hold (after installing an earlier version)
+// ============================================
+
+/**
+ * Release the app must not update back to automatically. Set when the user
+ * installs an earlier version, so the launch check doesn't undo the downgrade.
+ * A newer release than this one, or a manual "Check Now", updates as usual.
+ */
+export function getUpdateHoldVersion(): string | null {
+  const config = loadStoredConfig();
+  return config?.updateHoldVersion ?? null;
+}
+
+export function setUpdateHoldVersion(version: string): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  config.updateHoldVersion = version;
+  saveConfig(config);
+}
+
+export function clearUpdateHoldVersion(): void {
+  const config = loadStoredConfig();
+  if (!config || config.updateHoldVersion === undefined) return;
+  delete config.updateHoldVersion;
+  saveConfig(config);
+}
+
+// ============================================
 // Setup Deferred (user skipped onboarding)
 // ============================================
 

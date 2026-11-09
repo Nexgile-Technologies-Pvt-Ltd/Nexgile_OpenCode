@@ -30,7 +30,9 @@ import {
   SettingsRow,
   SettingsToggle,
   SettingsInput,
+  SettingsMenuSelect,
 } from '@/components/settings'
+import { toast } from 'sonner'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
 import { PrivacySettingsSection } from '@/components/CrashReportingConsent'
 import { NOTIFICATION_KINDS, type NotificationKind, type NotificationTypeSettings } from '@nexgile/shared/config/notification-types'
@@ -136,6 +138,41 @@ export default function AppSettingsPage() {
       setIsCheckingForUpdates(false)
     }
   }, [updateChecker])
+
+  // Installing a specific (usually earlier) Nexgile release
+  const [otherVersions, setOtherVersions] = useState<Array<{ version: string; date?: string }> | null>(null)
+  const [versionsError, setVersionsError] = useState<string | null>(null)
+  const [selectedVersion, setSelectedVersion] = useState('')
+  const [isInstallingVersion, setIsInstallingVersion] = useState(false)
+
+  useEffect(() => {
+    if (!isElectron) return
+    let cancelled = false
+    window.electronAPI.listUpdateVersions()
+      .then(({ currentVersion, versions }) => {
+        if (cancelled) return
+        setOtherVersions(versions.filter(v => v.version !== currentVersion))
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setVersionsError(error instanceof Error ? error.message : String(error))
+      })
+    return () => { cancelled = true }
+  }, [isElectron])
+
+  const handleInstallVersion = useCallback(async () => {
+    if (!selectedVersion) return
+    setIsInstallingVersion(true)
+    try {
+      // When the download is ready the app's update toast and the "Restart to update" row below appear
+      await window.electronAPI.installUpdateVersion(selectedVersion)
+    } catch (error) {
+      toast.error(t("settings.about.installVersionFailed", { version: selectedVersion }), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    } finally {
+      setIsInstallingVersion(false)
+    }
+  }, [selectedVersion, t])
 
   // Load settings on mount
   const loadSettings = useCallback(async () => {
@@ -419,6 +456,35 @@ export default function AppSettingsPage() {
                   t("settings.about.checkNow")
                 )}
               </Button>
+            </SettingsRow>
+          )}
+          {isElectron && (
+            <SettingsRow
+              label={t("settings.about.installVersion")}
+              description={versionsError ? `${t("settings.about.versionsUnavailable")}: ${versionsError}` : t("settings.about.installVersionDesc")}
+            >
+              <div className="flex items-center gap-2">
+                <SettingsMenuSelect
+                  value={selectedVersion}
+                  onValueChange={setSelectedVersion}
+                  placeholder={t("settings.about.chooseVersion")}
+                  aria-label={t("settings.about.chooseVersion")}
+                  disabled={!otherVersions?.length || isInstallingVersion}
+                  options={(otherVersions ?? []).map(v => ({
+                    value: v.version,
+                    label: `v${v.version}`,
+                    ...(v.date ? { description: v.date.slice(0, 10) } : {}),
+                  }))}
+                />
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onClick={handleInstallVersion}
+                  disabled={!selectedVersion || isInstallingVersion}
+                >
+                  {isInstallingVersion ? <><Spinner />{t("settings.about.install")}</> : t("settings.about.install")}
+                </Button>
+              </div>
             </SettingsRow>
           )}
           {isElectron && updateChecker.isReadyToInstall && updateChecker.updateInfo?.latestVersion && (

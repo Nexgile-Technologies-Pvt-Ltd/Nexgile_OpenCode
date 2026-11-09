@@ -21,6 +21,8 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.output.GET_LOGS_INFO,
   RPC_CHANNELS.output.EXPORT_LOGS,
   RPC_CHANNELS.output.OPEN_LOGS_FOLDER,
+  RPC_CHANNELS.update.LIST_VERSIONS,
+  RPC_CHANNELS.update.INSTALL_VERSION,
   RPC_CHANNELS.badge.REFRESH,
   RPC_CHANNELS.badge.SET_ICON,
   RPC_CHANNELS.window.GET_FOCUS_STATE,
@@ -56,7 +58,17 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
   // Auto-update handlers
   server.handle(RPC_CHANNELS.update.CHECK, async () => {
     const { checkForUpdates } = await import('../auto-update')
-    return checkForUpdates({ autoDownload: true })
+    return checkForUpdates({ autoDownload: true, manual: true })
+  })
+
+  server.handle(RPC_CHANNELS.update.LIST_VERSIONS, async () => {
+    const { listAvailableVersions } = await import('../auto-update')
+    return listAvailableVersions()
+  })
+
+  server.handle(RPC_CHANNELS.update.INSTALL_VERSION, async (_ctx, version: string) => {
+    const { installVersion } = await import('../auto-update')
+    return installVersion(version)
   })
 
   server.handle(RPC_CHANNELS.update.GET_INFO, async () => {

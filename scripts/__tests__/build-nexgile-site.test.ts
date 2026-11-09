@@ -59,4 +59,20 @@ describe('buildNexgileSite', () => {
       rmSync(outDir, { recursive: true, force: true })
     }
   })
+
+  it('publishes the command-line installers, which read the Nexgile release feed', async () => {
+    const outDir = mkdtempSync(join(tmpdir(), 'nexgile-site-'))
+    try {
+      const { installers } = await buildNexgileSite({ outDir })
+      expect(installers).toEqual([join(outDir, 'install-app.sh'), join(outDir, 'install-app.ps1')])
+      for (const file of installers) {
+        const text = readFileSync(file, 'utf-8')
+        expect(text).toContain('https://code.nexgile.com/releases')
+        expect(text).not.toContain('thecraftagents.com')
+        expect(text).not.toMatch(/craft/i)
+      }
+    } finally {
+      rmSync(outDir, { recursive: true, force: true })
+    }
+  })
 })
