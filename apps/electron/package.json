@@ -27,7 +27,7 @@
     "start": "bun run build && electron .",
     "start:win": "bun run build:win && electron .",
     "dev": "vite dev",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
     "dist:mac": "cd ../.. && bun run build --platform=darwin --arch=arm64",
     "dist:mac:x64": "cd ../.. && bun run build --platform=darwin --arch=x64",
     "dist:win": "cd ../.. && bun run build --platform=win32 --arch=x64",
