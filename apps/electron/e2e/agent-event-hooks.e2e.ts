@@ -222,8 +222,10 @@ test('agent-event hooks run their actions, add output to the context and block p
   const history = readFileSync(join(workspaceDir, 'hooks-history.jsonl'), 'utf-8').trim().split('\n').map(line => JSON.parse(line))
   const runsOf = (hookId: string) => history.filter(run => run.hookId === hookId && run.source === 'event')
   expect(runsOf('session-start')).toHaveLength(1)
-  expect(runsOf('shell-guard').map(run => run.ok)).toEqual([false, true])
-  expect(runsOf('shell-guard')[0]).toMatchObject({ trigger: 'preToolUse', exitCode: 2, toolName: 'Bash' })
+  // The two tool-call hook runs happen in parallel, so they can be recorded in either order.
+  const shellGuardRuns = runsOf('shell-guard')
+  expect(shellGuardRuns.map(run => run.ok).sort()).toEqual([false, true])
+  expect(shellGuardRuns.find(run => !run.ok)).toMatchObject({ trigger: 'preToolUse', exitCode: 2, toolName: 'Bash' })
   expect(runsOf('post-read')).toHaveLength(1)
   expect(runsOf('stop-check').map(run => run.ok)).toEqual([false, true, true, true])
 
