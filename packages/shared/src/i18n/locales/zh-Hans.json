@@ -2828,8 +2828,6 @@
   "settings.shortcuts.resetToDefaultFor": "将{{action}}恢复默认",
   "settings.shortcuts.saveFailed": "无法保存快捷键",
   "settings.shortcuts.title": "快捷键",
-  "settings.tools.allowRemoteEvaluate": "允许远程智能体运行 JavaScript",
-  "settings.tools.allowRemoteEvaluateDesc": "允许远程服务器工作区中的智能体在内置浏览器中运行脚本，而你可能已在其中登录网站。默认关闭。",
   "settings.tools.builtInBrowser": "内置浏览器",
   "settings.tools.builtInBrowserDesc": "如果使用外部浏览器工具 (如 Playwright、Puppeteer 或浏览器 MCP 服务器) 则禁用。",
   "settings.tools.title": "工具",

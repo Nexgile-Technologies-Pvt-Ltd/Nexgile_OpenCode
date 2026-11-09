@@ -9,8 +9,8 @@
  *
  * - workspaces that pointed at a remote server are removed from the workspace
  *   list (kept in `removed-remote-workspaces.json`, see removeRemoteWorkspaces)
- * - the old `serverConfig` (server mode port, TLS paths, access token) is
- *   dropped from config.json
+ * - the old `serverConfig` (server mode port, TLS paths, access token) and
+ *   the remote-agent `allowRemoteEvaluate` switch are dropped from config.json
  * - stored messaging bot tokens (`messaging_bearer` credentials) are deleted
  *
  * Each step is independent and never throws: a failure is logged and startup
@@ -31,11 +31,16 @@ export interface RemovedSurfacesResult {
   removedMessagingCredentials: number
 }
 
+/** config.json keys that only made sense with a remote server or server mode. */
+const LEGACY_SERVER_KEYS = ['serverConfig', 'allowRemoteEvaluate'] as const
+
 /** Drop the legacy server-mode settings from config.json. Returns true when something was removed. */
 export function removeLegacyServerConfig(): boolean {
-  const config = loadStoredConfig() as (ReturnType<typeof loadStoredConfig> & { serverConfig?: unknown }) | null
-  if (!config || !('serverConfig' in config)) return false
-  delete config.serverConfig
+  const config = loadStoredConfig() as (ReturnType<typeof loadStoredConfig> & Record<string, unknown>) | null
+  if (!config) return false
+  const present = LEGACY_SERVER_KEYS.filter(key => key in config)
+  if (present.length === 0) return false
+  for (const key of present) delete config[key]
   saveConfig(config)
   return true
 }

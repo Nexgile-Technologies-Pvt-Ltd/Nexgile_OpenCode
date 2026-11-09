@@ -905,8 +905,6 @@ export interface ElectronAPI {
   // Tools settings
   getBrowserToolEnabled(): Promise<boolean>
   // Remote agents running JavaScript in the local built-in browser (issue #9; default off)
-  getAllowRemoteEvaluate(): Promise<boolean>
-  setAllowRemoteEvaluate(allowed: boolean): Promise<void>
   setBrowserToolEnabled(enabled: boolean): Promise<void>
   getComputerUseSettings(): Promise<import('@nexgile/shared/computer-use/types').ComputerUseSettings>
   setComputerUseSettings(patch: Partial<import('@nexgile/shared/computer-use/types').ComputerUseSettings>): Promise<import('@nexgile/shared/computer-use/types').ComputerUseSettings>

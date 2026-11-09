@@ -83,8 +83,6 @@ export {
   getOfficeAddinsSettings,
   getOfficeAddinsEnabled,
   setOfficeAddinsSettings,
-  getAllowRemoteEvaluate,
-  setAllowRemoteEvaluate,
   getEnable1MContext,
   setEnable1MContext,
   getAutoCompactWindow,

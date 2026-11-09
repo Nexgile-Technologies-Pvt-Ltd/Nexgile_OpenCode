@@ -77,6 +77,7 @@ describe('cleanUpRemovedSurfaces', () => {
       activeWorkspaceId: 'ws-remote',
       activeSessionId: null,
       serverConfig: { enabled: true, port: 9100, token: 'server-token' },
+      allowRemoteEvaluate: true,
     })
 
     const { out, logs } = run(configDir, 'return await cleanUpRemovedSurfaces(log)')
@@ -86,6 +87,7 @@ describe('cleanUpRemovedSurfaces', () => {
     expect(config.workspaces.map((w: any) => w.id)).toEqual(['ws-local'])
     expect(config.activeWorkspaceId).toBe('ws-local')
     expect('serverConfig' in config).toBe(false)
+    expect('allowRemoteEvaluate' in config).toBe(false)
 
     const backup = JSON.parse(readFileSync(join(configDir, 'removed-remote-workspaces.json'), 'utf-8'))
     expect(backup).toHaveLength(1)

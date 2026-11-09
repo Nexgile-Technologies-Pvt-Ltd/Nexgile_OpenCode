@@ -20,8 +20,6 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.sandbox.GET_SETTINGS,
   RPC_CHANNELS.sandbox.SET_SETTINGS,
   RPC_CHANNELS.sandbox.GET_STATUS,
-  RPC_CHANNELS.tools.GET_ALLOW_REMOTE_EVALUATE,
-  RPC_CHANNELS.tools.SET_ALLOW_REMOTE_EVALUATE,
   RPC_CHANNELS.background.GET_SETTINGS,
   RPC_CHANNELS.background.SET_SETTINGS,
   RPC_CHANNELS.settings.SET_BROWSER_SITE_POLICY,
@@ -96,17 +94,6 @@ export function registerSettingsGuiHandlers(server: RpcServer, deps: HandlerDeps
     const { getSandboxBackend, resetSandboxBackendDetection, statusFor } = await import('@nexgile/shared/sandbox')
     if (options?.recheck) resetSandboxBackendDetection()
     return statusFor(getSandboxSettings(), await getSandboxBackend())
-  })
-
-  // Remote agents running JavaScript in this client's browser (checked in browser-pane-manager/capabilities.ts)
-  server.handle(RPC_CHANNELS.tools.GET_ALLOW_REMOTE_EVALUATE, async () => {
-    const { getAllowRemoteEvaluate } = await import('@nexgile/shared/config/storage')
-    return getAllowRemoteEvaluate()
-  })
-
-  server.handle(RPC_CHANNELS.tools.SET_ALLOW_REMOTE_EVALUATE, async (_ctx, allowed: boolean) => {
-    const { setAllowRemoteEvaluate } = await import('@nexgile/shared/config/storage')
-    setAllowRemoteEvaluate(allowed === true)
   })
 
   // Set network proxy settings (requires Electron session proxy)

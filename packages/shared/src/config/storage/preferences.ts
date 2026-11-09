@@ -29,7 +29,6 @@ import { normalizeAgentIgnoreSettings, type AgentIgnoreSettings } from '../../ig
 // - getAnthropicBaseUrl/setAnthropicBaseUrl -> use connection.baseUrl
 // - getCustomModel/setCustomModel -> use connection.defaultModel
 
-
 /**
  * Get whether desktop notifications are enabled.
  * Defaults to true if not set.
@@ -375,32 +374,6 @@ export function setBrowserToolEnabled(enabled: boolean): void {
   // Clear session tool caches so all sessions pick up the change immediately.
   // Lazy import to avoid circular dependency (storage ← session-scoped-tools ← storage).
   import('../../agent/session-scoped-tools.ts').then(m => m.invalidateAllSessionToolsCaches()).catch(() => {});
-}
-
-/**
- * Whether remote agents may call `browser_tool evaluate <expression>` against this
- * desktop client's local browser. The check is enforced inside the local capability
- * dispatcher; the remote server cannot override it.
- *
- * Defaults to false (issue #9): the built-in browser holds the user's signed-in
- * sessions, so running arbitrary page scripts for an agent on another machine is
- * opt-in. Users can turn it on in Settings → App ("Allow remote agents to run
- * JavaScript"). An explicit value in config.json always wins.
- */
-export function getAllowRemoteEvaluate(): boolean {
-  const config = loadStoredConfig();
-  if (config?.allowRemoteEvaluate !== undefined) {
-    return config.allowRemoteEvaluate;
-  }
-  const defaults = loadConfigDefaults();
-  return defaults.defaults.allowRemoteEvaluate;
-}
-
-export function setAllowRemoteEvaluate(allowed: boolean): void {
-  const config = loadStoredConfig();
-  if (!config) return;
-  config.allowRemoteEvaluate = allowed;
-  saveConfig(config);
 }
 
 /**

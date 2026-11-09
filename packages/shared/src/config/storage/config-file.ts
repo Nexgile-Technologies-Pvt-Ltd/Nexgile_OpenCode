@@ -57,7 +57,6 @@ export interface StoredConfig {
   browserToolEnabled?: boolean;  // Enable built-in browser tool (default: true). Disable for Playwright/Puppeteer.
   agentBrowser?: 'builtin' | 'chrome';  // Browser the agent drives: the built-in one (default) or the user's Chrome through the extension (issue #75)
   chromeExtensionToken?: string;  // Pairing token the Chrome extension must present (part of the connection code)
-  allowRemoteEvaluate?: boolean;  // Allow remote agents to call `browser_tool evaluate` on local browser (default: false, issue #9).
   officeAddins?: OfficeAddinsSettings;  // Excel/PowerPoint add-ins bridge (issue #71). Default: off.
   computerUse?: Partial<import('../../computer-use/types.ts').ComputerUseSettings>;  // Computer use: on/off, mode, allowed and blocked apps (default: off)
   // Prompt caching & context
@@ -137,7 +136,6 @@ export const FALLBACK_CONFIG_DEFAULTS: ConfigDefaults = {
     richToolDescriptions: true,
     extendedPromptCache: false,
     browserToolEnabled: true,
-    allowRemoteEvaluate: false,
   },
   workspaceDefaults: {
     thinkingLevel: 'medium',

@@ -2820,8 +2820,6 @@
   "settings.shortcuts.resetToDefaultFor": "{{action}} visszaállítása alapértelmezettre",
   "settings.shortcuts.saveFailed": "Nem sikerült menteni a billentyűparancsot",
   "settings.shortcuts.title": "Billentyűparancsok",
-  "settings.tools.allowRemoteEvaluate": "Távoli ügynökök futtathatnak JavaScriptet",
-  "settings.tools.allowRemoteEvaluateDesc": "Engedélyezi, hogy a távoli szerveren lévő munkaterületek ügynökei szkripteket futtassanak a beépített böngészőben, ahol be lehetsz jelentkezve weboldalakra. Alapértelmezetten ki van kapcsolva.",
   "settings.tools.builtInBrowser": "Beépített böngésző",
   "settings.tools.builtInBrowserDesc": "Tiltsd le, ha külső böngészőeszközöket használsz, például Playwright, Puppeteer vagy böngésző MCP szervereket.",
   "settings.tools.title": "Eszközök",

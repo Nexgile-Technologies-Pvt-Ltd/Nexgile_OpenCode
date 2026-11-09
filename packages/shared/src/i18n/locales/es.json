@@ -2820,8 +2820,6 @@
   "settings.shortcuts.resetToDefaultFor": "Restablecer {{action}} al valor predeterminado",
   "settings.shortcuts.saveFailed": "No se pudo guardar el atajo",
   "settings.shortcuts.title": "Atajos",
-  "settings.tools.allowRemoteEvaluate": "Permitir que agentes remotos ejecuten JavaScript",
-  "settings.tools.allowRemoteEvaluateDesc": "Permite que los agentes de espacios de trabajo en un servidor remoto ejecuten scripts en el navegador integrado, donde puedes tener sesiones iniciadas en sitios web. Desactivado por defecto.",
   "settings.tools.builtInBrowser": "Navegador integrado",
   "settings.tools.builtInBrowserDesc": "Desactiva si usas herramientas de navegador externas como Playwright, Puppeteer o servidores MCP de navegador.",
   "settings.tools.title": "Herram.",

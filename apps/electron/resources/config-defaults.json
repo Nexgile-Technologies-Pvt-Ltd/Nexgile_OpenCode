@@ -10,8 +10,7 @@
     "keepAwakeWhileRunning": false,
     "richToolDescriptions": true,
     "extendedPromptCache": false,
-    "browserToolEnabled": true,
-    "allowRemoteEvaluate": false
+    "browserToolEnabled": true
   },
   "workspaceDefaults": {
     "thinkingLevel": "think",

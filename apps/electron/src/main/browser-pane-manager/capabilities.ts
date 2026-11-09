@@ -6,7 +6,6 @@
  */
 
 import type { BrowserInstanceInfo } from '../../shared/types'
-import { getAllowRemoteEvaluate } from '@nexgile/shared/config'
 import { CodedError } from '@nexgile/shared/protocol'
 import type { BrowserInstanceSnapshot } from '@nexgile/server-core/handlers'
 import type { BrowserCapabilityRequest, ScreenshotResultWire } from '@nexgile/server-core/transport'
@@ -266,11 +265,11 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
     case 'evaluate': {
       const [instanceId, expression] = args as [string, string]
       this.requireOwnedInstance(instanceId, ownerKey)
-      if (!getAllowRemoteEvaluate()) {
-        throw new CodedError('BROWSER_REMOTE_EVALUATE_BLOCKED',
-          'JavaScript evaluation from remote agents is disabled in this client.')
-      }
-      return this.evaluate(instanceId, expression)
+      // Nexgile Code is desktop-only (issue #7): local agents use the in-process browser
+      // manager, so nothing legitimate reaches this path. Page scripts are never run here.
+      void expression
+      throw new CodedError('BROWSER_REMOTE_EVALUATE_BLOCKED',
+        'JavaScript evaluation from remote agents is not supported.')
     }
 
     // -- Clipboard -----------------------------------------------------------

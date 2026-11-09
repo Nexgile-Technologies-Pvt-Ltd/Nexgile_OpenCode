@@ -562,8 +562,6 @@ export const RPC_CHANNELS = {
   tools: {
     GET_BROWSER_TOOL_ENABLED: 'tools:getBrowserToolEnabled',
     SET_BROWSER_TOOL_ENABLED: 'tools:setBrowserToolEnabled',
-    GET_ALLOW_REMOTE_EVALUATE: 'tools:getAllowRemoteEvaluate',
-    SET_ALLOW_REMOTE_EVALUATE: 'tools:setAllowRemoteEvaluate',
     GET_COMPUTER_USE_SETTINGS: 'tools:getComputerUseSettings',
     SET_COMPUTER_USE_SETTINGS: 'tools:setComputerUseSettings',
   },

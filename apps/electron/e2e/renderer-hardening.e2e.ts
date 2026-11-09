@@ -4,7 +4,7 @@ import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-serve
 import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
 
 // Issue #9: sandboxed renderer, production CSP without 'unsafe-eval' or the
-// DevTools origin, and remote JavaScript evaluation off by default.
+// DevTools origin. (Remote JavaScript evaluation went away with remote agents in #7.)
 
 const REPLY = [
   'Hardening check reply.',
@@ -108,21 +108,4 @@ test('opening a link goes through the main-process bridge and its URL check', as
   const blocked = await window.evaluate(() => (globalThis as any).electronAPI.openUrl('javascript:alert(1)').then(() => 'opened', (e: Error) => e.message))
   expect(blocked).not.toBe('opened')
   expect(await opened()).toHaveLength(1)
-})
-
-test('remote agents cannot run JavaScript in the built-in browser unless the user allows it', async ({ launch, profile }) => {
-  const { window } = await launch()
-  await window.getByText('Setup later').click()
-  expect(await window.evaluate(() => (globalThis as any).electronAPI.getAllowRemoteEvaluate())).toBe(false)
-
-  await window.locator('button:has(svg.lucide-settings)').first().click()
-  const row = window.locator('div', { hasText: /^Allow remote agents to run JavaScript/ }).filter({ has: window.getByRole('switch') }).last()
-  const toggle = row.getByRole('switch')
-  await expect(toggle).not.toBeChecked()
-  await toggle.click()
-  await expect(toggle).toBeChecked()
-  const { readFileSync } = await import('node:fs')
-  const { join } = await import('node:path')
-  await expect.poll(() => JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')).allowRemoteEvaluate).toBe(true)
-  expect(await window.evaluate(() => (globalThis as any).electronAPI.getAllowRemoteEvaluate())).toBe(true)
 })

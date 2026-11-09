@@ -45,6 +45,10 @@ test('shows no remote-server, server-mode or messaging surface', async ({ launch
   await expect(nav.getByRole('button', { name: 'App', exact: true })).toBeVisible()
   await expect(nav.getByRole('button', { name: 'Messaging', exact: true })).toHaveCount(0)
   await expect(nav.getByRole('button', { name: 'Server', exact: true })).toHaveCount(0)
+  // Settings > App: no switch for remote agents (there are none)
+  await nav.getByRole('button', { name: 'App', exact: true }).click()
+  await expect(window.getByRole('dialog').getByText('Built-in browser', { exact: true })).toBeVisible()
+  await expect(window.getByRole('dialog').getByText(/remote agents|remote-server/i)).toHaveCount(0)
   await window.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
   await expect(window.getByRole('dialog')).toBeHidden()
 
@@ -85,6 +89,7 @@ test('clears a remote-server workspace and old server-mode settings on startup',
   })
   config.activeWorkspaceId = 'ws-remote-e2e'
   config.serverConfig = { enabled: true, host: '0.0.0.0', port: 9100, token: 'server-token' }
+  config.allowRemoteEvaluate = true
   writeFileSync(configPath, JSON.stringify(config, null, 2))
 
   const { window, pageErrors } = await launch()
@@ -94,6 +99,7 @@ test('clears a remote-server workspace and old server-mode settings on startup',
   expect(after.workspaces.map((w: { id: string }) => w.id)).toEqual(localIds)
   expect(localIds).toContain(after.activeWorkspaceId)
   expect('serverConfig' in after).toBe(false)
+  expect('allowRemoteEvaluate' in after).toBe(false)
 
   const backupPath = join(profile.configDir, 'removed-remote-workspaces.json')
   expect(existsSync(backupPath)).toBe(true)

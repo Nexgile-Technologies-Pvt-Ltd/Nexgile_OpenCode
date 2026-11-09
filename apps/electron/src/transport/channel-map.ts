@@ -493,8 +493,6 @@ export const CHANNEL_MAP = {
   // Tools settings
   getBrowserToolEnabled: invoke(RPC_CHANNELS.tools.GET_BROWSER_TOOL_ENABLED),
   setBrowserToolEnabled: invoke(RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED),
-  getAllowRemoteEvaluate: invoke(RPC_CHANNELS.tools.GET_ALLOW_REMOTE_EVALUATE),
-  setAllowRemoteEvaluate: invoke(RPC_CHANNELS.tools.SET_ALLOW_REMOTE_EVALUATE),
   getComputerUseSettings: invoke(RPC_CHANNELS.tools.GET_COMPUTER_USE_SETTINGS),
   setComputerUseSettings: invoke(RPC_CHANNELS.tools.SET_COMPUTER_USE_SETTINGS),
 
