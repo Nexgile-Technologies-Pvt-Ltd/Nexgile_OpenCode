@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from 'bun:test'
-import { mkdtempSync, rmSync } from 'fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { resolveBackendContext } from '@nexgile/shared/agent/backend'
+import { CONFIG_DIR } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import { buildRestartRequiredSignature } from './runtime-config.ts'
@@ -197,34 +198,75 @@ describe('refreshConnectionRuntime', () => {
     expect(agent.updateRuntimeConfig).toHaveBeenCalledTimes(1)
   })
 
-  it('records customModels with the per-model supportsImages flag in the IPC payload', async () => {
-    // End-to-end shape check: when the session's connection resolves to a
-    // pi_compat connection with explicit per-model `supportsImages`, the
-    // helper must forward that field on `customModels` so the Pi subprocess
-    // can re-register the model with `input: ['text', 'image']`.
-    const agent = createAgentStub()
-    injectSession(sm, 'shape-check', tmpRoot, 'slug-A', agent)
+  describe('with a pi_compat connection in the app config', () => {
+    // The test run's config dir is a throwaway folder (scripts/test-preload.ts),
+    // so this writes a real config.json there and restores it afterwards.
+    // Before, this test only passed on machines whose own ~/.nexgile happened to
+    // have a default connection.
+    const configFile = join(CONFIG_DIR, 'config.json')
+    let previousConfig: string | null = null
 
-    await sm.refreshConnectionRuntime('slug-A')
-
-    expect(agent.updateRuntimeConfig).toHaveBeenCalledTimes(1)
-    const payload = agent.updateRuntimeConfig.mock.calls[0]?.[0]
-    expect(payload).toBeDefined()
-    expect(payload).toMatchObject({
-      model: expect.any(String),
-      runtime: expect.any(Object),
+    beforeEach(() => {
+      previousConfig = existsSync(configFile) ? readFileSync(configFile, 'utf-8') : null
+      writeFileSync(configFile, JSON.stringify({
+        workspaces: [],
+        activeWorkspaceId: null,
+        activeSessionId: null,
+        llmConnections: [{
+          slug: 'pi-compat-images',
+          name: 'Custom Endpoint',
+          providerType: 'pi_compat',
+          authType: 'api_key_with_endpoint',
+          baseUrl: 'http://localhost:8080',
+          customEndpoint: { api: 'openai-completions' },
+          defaultModel: 'vision-model',
+          models: [
+            { id: 'vision-model', name: 'vision-model', shortName: 'vision-model', supportsImages: true },
+            { id: 'text-model', name: 'text-model', shortName: 'text-model', supportsImages: false },
+            { id: 'long-context', name: 'long-context', shortName: 'long-context', contextWindow: 200000 },
+            'plain-model',
+          ],
+          createdAt: 1,
+        }],
+      }), 'utf-8')
     })
-    // The runtime envelope mirrors what `pi-agent.ts:requestRuntimeConfigUpdate`
-    // unpacks — `customModels` shape preserves `supportsImages` when set.
-    if (payload.runtime?.customModels) {
-      for (const m of payload.runtime.customModels) {
-        if (typeof m === 'object') {
-          expect(typeof m.id).toBe('string')
-          if ('supportsImages' in m) {
-            expect(typeof m.supportsImages).toBe('boolean')
-          }
-        }
-      }
-    }
+
+    afterEach(() => {
+      if (previousConfig === null) rmSync(configFile, { force: true })
+      else writeFileSync(configFile, previousConfig, 'utf-8')
+    })
+
+    it('records customModels with the per-model supportsImages flag in the IPC payload', async () => {
+      // End-to-end shape check: when the session's connection resolves to a
+      // pi_compat connection with explicit per-model `supportsImages`, the
+      // helper must forward that field on `customModels` so the Pi subprocess
+      // can re-register the model with `input: ['text', 'image']`.
+      const agent = createAgentStub()
+      injectSession(sm, 'shape-check', tmpRoot, 'pi-compat-images', agent)
+
+      await sm.refreshConnectionRuntime('pi-compat-images')
+
+      expect(agent.updateRuntimeConfig).toHaveBeenCalledTimes(1)
+      const payload = agent.updateRuntimeConfig.mock.calls[0]?.[0]
+      // The runtime envelope mirrors what `pi-agent.ts:requestRuntimeConfigUpdate`
+      // unpacks: `customModels` keeps `supportsImages` (true and false) and
+      // `contextWindow` when set, and plain ids stay strings.
+      expect(payload).toEqual({
+        model: expect.any(String),
+        providerType: 'pi_compat',
+        authType: expect.any(String),
+        runtime: {
+          baseUrl: 'http://localhost:8080',
+          piAuthProvider: undefined,
+          customEndpoint: { api: 'openai-completions' },
+          customModels: [
+            { id: 'vision-model', supportsImages: true },
+            { id: 'text-model', supportsImages: false },
+            { id: 'long-context', contextWindow: 200000 },
+            'plain-model',
+          ],
+        },
+      })
+    })
   })
 })

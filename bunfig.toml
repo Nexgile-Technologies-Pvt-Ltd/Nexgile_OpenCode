@@ -1,5 +1,11 @@
 preload = ["./packages/shared/src/unified-network-interceptor.ts"]
 
+# `bun test` ignores the top-level preload above and uses this one instead.
+# It gives the run a throwaway config dir so tests never read or write the
+# developer's real ~/.nexgile.
+[test]
+preload = ["./scripts/test-preload.ts"]
+
 # Use the hoisted linker so transitive deps resolve at top-level node_modules.
 # Vite + esbuild bundling expects this layout; bun's default isolated linker
 # leaves only declared deps at the workspace root, which breaks renderer imports

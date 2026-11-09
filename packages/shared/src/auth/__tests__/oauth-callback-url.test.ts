@@ -1,4 +1,4 @@
-import { describe, it, expect, mock, beforeEach } from 'bun:test'
+import { describe, it, expect, mock, beforeEach, afterAll } from 'bun:test'
 
 /**
  * Tests that all OAuth prepare functions correctly support callbackUrl
@@ -7,7 +7,13 @@ import { describe, it, expect, mock, beforeEach } from 'bun:test'
 
 // Mock fetch globally to prevent real HTTP requests during metadata discovery
 const mockFetch = mock(() => Promise.resolve(new Response('Not Found', { status: 404 })))
+const originalFetch = globalThis.fetch
 globalThis.fetch = mockFetch as any
+// Every test file shares one process: put the real fetch back so later files
+// (for example the web server tests, which make real HTTP calls) are unaffected.
+afterAll(() => {
+  globalThis.fetch = originalFetch
+})
 
 import { prepareGoogleOAuth } from '../google-oauth'
 
