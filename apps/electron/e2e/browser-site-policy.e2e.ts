@@ -27,7 +27,7 @@ test.afterEach(async () => {
 
 /** Settings > Browser (the settings page, not the window's Browser button). */
 async function openBrowserSettings(window: Page): Promise<void> {
-  await window.getByRole('button', { name: 'Settings' }).click()
+  await window.getByRole('button', { name: 'Settings', exact: true }).click()
   await window.getByRole('dialog').getByRole('button', { name: 'Browser', exact: true }).click()
   await expect(window.getByText('Site access', { exact: true })).toBeVisible()
 }
