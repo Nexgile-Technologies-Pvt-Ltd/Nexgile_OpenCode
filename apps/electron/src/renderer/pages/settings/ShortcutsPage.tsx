@@ -97,6 +97,7 @@ const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'view.toggleSidebarPosition': 'menu.toggleSidebarPosition',
   'view.toggleEditorPosition': 'menu.toggleEditorPosition',
   'view.toggleWorkbench': 'shortcuts.action.toggleWorkbench',
+  'view.showExplorer': 'shortcuts.action.showExplorer',
   'view.toggleFocusMode': 'shortcuts.action.toggleFocusMode',
   'editor.addSelectionToChat': 'shortcuts.action.addSelectionToChat',
   'editor.newChatWithSelection': 'shortcuts.action.newChatWithSelection',

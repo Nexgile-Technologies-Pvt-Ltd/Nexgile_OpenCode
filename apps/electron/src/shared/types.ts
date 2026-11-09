@@ -918,6 +918,10 @@ export interface ElectronAPI {
   /** Replace the set of files this window watches (its open editor tabs) */
   workbenchWatchFiles(paths: string[]): Promise<void>
   onWorkbenchFilesChanged(callback: (paths: string[]) => void): () => void
+  workbenchReadDirectory(dir: string): Promise<import('@nexgile/shared/protocol').WorkbenchDirListing>
+  workbenchExplorerStatus(root: string): Promise<import('@nexgile/shared/protocol').WorkbenchExplorerStatus>
+  workbenchWatchFolders(folders: string[]): Promise<void>
+  onWorkbenchFoldersChanged(callback: (folders: string[]) => void): () => void
 
   // Git operations
   getGitBranch(dirPath: string): Promise<string | null>

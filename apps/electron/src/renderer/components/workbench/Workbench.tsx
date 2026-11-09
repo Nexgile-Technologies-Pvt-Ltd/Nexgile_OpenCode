@@ -31,7 +31,9 @@ import {
   moveTab,
   openTab,
   splitTabRight,
+  setSideWidth,
   setWorkbenchOpen,
+  showSideView,
   type EditorGroup,
   type WorkbenchTab,
 } from './workbench-state'
@@ -39,6 +41,10 @@ import { CodeEditor } from './CodeEditor'
 import { fileModels, useFileModelsVersion } from './file-models'
 import { MarkdownReviewTab, markdownReviewPathsAtom } from './MarkdownReviewTab'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
+import { SIDE_VIEWS, getSideView } from './side-views'
+import { useWorkbenchRoot } from './use-workbench-root'
+import { useActionRegistry, type ActionId } from '@/actions'
+import { Spinner } from '@nexgile/ui'
 
 export type ChatTabStatus = 'working' | 'attention' | 'unread' | 'idle'
 
@@ -274,6 +280,83 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
   )
 }
 
+/** The narrow strip of view buttons at the workbench's edge: Explorer, Search, Run and Debug… */
+function ActivityStrip({ current }: { current: string | null }) {
+  const { t } = useTranslation()
+  const update = useSetAtom(updateWorkbenchAtom)
+  const { getHotkeyDisplay } = useActionRegistry()
+  return (
+    <nav aria-label={t('workbench.views')} className="flex w-10 shrink-0 flex-col items-center gap-0.5 border-r border-separator py-1.5" data-testid="workbench-activity">
+      {SIDE_VIEWS.map(view => {
+        const label = t(view.labelKey)
+        const hotkey = view.actionId ? getHotkeyDisplay(view.actionId as ActionId) : null
+        const Icon = view.icon
+        const active = current === view.id
+        return (
+          <button
+            key={view.id}
+            type="button"
+            aria-label={label}
+            aria-pressed={active}
+            title={hotkey ? `${label} (${hotkey})` : label}
+            data-side-view={view.id}
+            className={cn(
+              'relative flex size-8 items-center justify-center rounded hover:bg-fill-hover',
+              active ? 'text-foreground bg-fill-hover' : 'text-muted-foreground',
+            )}
+            onClick={() => update(s => showSideView(s, view.id, true))}
+          >
+            {active && <span aria-hidden className="absolute -left-1 top-1.5 bottom-1.5 w-0.5 rounded-full bg-accent" />}
+            <Icon className="h-4 w-4" />
+          </button>
+        )
+      })}
+    </nav>
+  )
+}
+
+/** The side panel showing the chosen view, with a resize edge facing the editor groups. */
+function SidePanel({ viewId, width }: { viewId: string; width: number }) {
+  const { t } = useTranslation()
+  const update = useSetAtom(updateWorkbenchAtom)
+  const view = getSideView(viewId)
+  const { root, sessionId } = useWorkbenchRoot()
+  const startResize = React.useCallback((e: React.PointerEvent) => {
+    e.preventDefault()
+    const startX = e.clientX
+    const onMove = (ev: PointerEvent) => update(s => setSideWidth(s, width + ev.clientX - startX))
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }, [update, width])
+  if (!view) return null
+  const View = view.component
+  return (
+    <div
+      role="region"
+      aria-label={t(view.labelKey)}
+      data-testid="workbench-side-panel"
+      data-side-view={view.id}
+      className="relative shrink-0 min-w-0 max-w-[50%] border-r border-separator"
+      style={{ width }}
+    >
+      <React.Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner /></div>}>
+        <View root={root} sessionId={sessionId} />
+      </React.Suspense>
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('workbench.resizeSidePanel')}
+        className="absolute right-0 top-0 bottom-0 z-10 w-1.5 -mr-1 cursor-col-resize hover:bg-accent/30"
+        onPointerDown={startResize}
+      />
+    </div>
+  )
+}
+
 export default function Workbench() {
   const { t } = useTranslation()
   const state = useAtomValue(workbenchStateAtom)
@@ -353,9 +436,13 @@ export default function Workbench() {
         </button>
       </div>
       <div className="flex-1 min-h-0 flex">
-        {state.groups.map(group => (
-          <EditorGroupView key={group.id} group={group} isActive={group.id === state.activeGroupId} canSplit={state.groups.length < 3} />
-        ))}
+        <ActivityStrip current={state.sideView} />
+        {state.sideView && getSideView(state.sideView) && <SidePanel viewId={state.sideView} width={state.sideWidth} />}
+        <div className="flex-1 min-w-0 flex">
+          {state.groups.map(group => (
+            <EditorGroupView key={group.id} group={group} isActive={group.id === state.activeGroupId} canSplit={state.groups.length < 3} />
+          ))}
+        </div>
       </div>
     </div>
   )

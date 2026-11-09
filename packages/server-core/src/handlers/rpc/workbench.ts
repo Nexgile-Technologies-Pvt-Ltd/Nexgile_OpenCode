@@ -13,6 +13,8 @@ import { dirname } from 'path'
 import {
   RPC_CHANNELS,
   WORKBENCH_MAX_TEXT_BYTES,
+  type WorkbenchDirListing,
+  type WorkbenchExplorerStatus,
   type WorkbenchTextFile,
   type WorkbenchWriteOptions,
   type WorkbenchWriteResult,
@@ -20,6 +22,7 @@ import {
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { pushTyped } from '@nexgile/server-core/transport'
 import { getWorkspaceAllowedDirs, validateFilePath } from '../utils'
+import { getExplorerStatus, readExplorerDirectory } from '../../services/explorer'
 import type { HandlerDeps } from '../handler-deps'
 import type { RequestContext as HandlerContext } from '../../transport/types'
 
@@ -27,7 +30,13 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.workbench.READ_TEXT_FILE,
   RPC_CHANNELS.workbench.WRITE_TEXT_FILE,
   RPC_CHANNELS.workbench.WATCH_FILES,
+  RPC_CHANNELS.workbench.READ_DIRECTORY,
+  RPC_CHANNELS.workbench.EXPLORER_STATUS,
+  RPC_CHANNELS.workbench.WATCH_FOLDERS,
 ] as const
+
+/** Most folders one client watches for the explorer (its expanded folders) */
+export const MAX_WATCHED_FOLDERS = 300
 
 /** Folders the editor may open files from, for the caller's workspace. */
 export function getWorkbenchAllowedDirs(deps: HandlerDeps, workspaceId: string | null | undefined): string[] {
@@ -75,13 +84,20 @@ interface ClientWatchState {
 }
 
 const clientWatches = new Map<string, ClientWatchState>()
+/** The explorer's folder watches, per client (separate from the open files' watches) */
+const clientFolderWatches = new Map<string, ClientWatchState>()
 
-export function cleanupWorkbenchWatchForClient(clientId: string): void {
-  const state = clientWatches.get(clientId)
+function closeWatchState(watches: Map<string, ClientWatchState>, clientId: string): void {
+  const state = watches.get(clientId)
   if (!state) return
   for (const watcher of state.watchers.values()) watcher.close()
   if (state.timer) clearTimeout(state.timer)
-  clientWatches.delete(clientId)
+  watches.delete(clientId)
+}
+
+export function cleanupWorkbenchWatchForClient(clientId: string): void {
+  closeWatchState(clientWatches, clientId)
+  closeWatchState(clientFolderWatches, clientId)
 }
 
 export function registerWorkbenchHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -168,6 +184,70 @@ export function registerWorkbenchHandlers(server: RpcServer, deps: HandlerDeps):
         current.watchers.set(path, watcher)
       } catch {
         // File does not exist (yet): nothing to watch.
+      }
+    }
+  })
+
+  // Explorer: list one folder of the tree.
+  server.handle(RPC_CHANNELS.workbench.READ_DIRECTORY, async (ctx, dir: string): Promise<WorkbenchDirListing> => {
+    await validateFilePath(dir, getWorkbenchAllowedDirs(deps, callerWorkspaceId(ctx, deps)))
+    return readExplorerDirectory(dir)
+  })
+
+  // Explorer: git status of the changed files under the explorer's folder.
+  server.handle(RPC_CHANNELS.workbench.EXPLORER_STATUS, async (ctx, root: string): Promise<WorkbenchExplorerStatus> => {
+    await validateFilePath(root, getWorkbenchAllowedDirs(deps, callerWorkspaceId(ctx, deps)))
+    return getExplorerStatus(root)
+  })
+
+  // Explorer: watch the expanded folders (and the repository's git folder) without recursing, so
+  // a large tree (node_modules…) costs nothing until it is opened. Each call replaces the set.
+  server.handle(RPC_CHANNELS.workbench.WATCH_FOLDERS, async (ctx, folders: string[]) => {
+    const clientId = ctx.clientId
+    const allowed = getWorkbenchAllowedDirs(deps, callerWorkspaceId(ctx, deps))
+    let state = clientFolderWatches.get(clientId)
+    if (!state) {
+      state = { watchers: new Map(), pending: new Set(), timer: null }
+      clientFolderWatches.set(clientId, state)
+    }
+    const wanted = new Set<string>()
+    for (const folder of Array.isArray(folders) ? folders.slice(0, MAX_WATCHED_FOLDERS) : []) {
+      if (typeof folder !== 'string') continue
+      try {
+        await validateFilePath(folder, allowed)
+        // Keyed by the path the client sent, so the push names folders the way the tree does
+        wanted.add(folder)
+      } catch {
+        // Not allowed or malformed: just don't watch it.
+      }
+    }
+    for (const [folder, watcher] of state.watchers) {
+      if (!wanted.has(folder)) {
+        watcher.close()
+        state.watchers.delete(folder)
+      }
+    }
+    const current = state
+    for (const folder of wanted) {
+      if (current.watchers.has(folder)) continue
+      try {
+        const watcher = watch(folder, { persistent: false }, () => {
+          current.pending.add(folder)
+          if (current.timer) clearTimeout(current.timer)
+          current.timer = setTimeout(() => {
+            const changed = [...current.pending]
+            current.pending.clear()
+            current.timer = null
+            pushTyped(server, RPC_CHANNELS.workbench.FOLDERS_CHANGED, { to: 'client', clientId }, changed)
+          }, 150)
+        })
+        watcher.on('error', () => {
+          watcher.close()
+          current.watchers.delete(folder)
+        })
+        current.watchers.set(folder, watcher)
+      } catch {
+        // Folder does not exist (any more): nothing to watch.
       }
     }
   })

@@ -15,7 +15,6 @@ import { Spinner } from '@nexgile/ui'
 import * as storage from '@/lib/local-storage'
 import { useAction } from '@/actions'
 import { updateWorkbenchAtom, workbenchStateAtom, WORKBENCH_UPDATE_EVENT } from '@/atoms/workbench'
-import { focusedPanelRouteAtom } from '@/atoms/panel-stack'
 import type { ShellSide } from '@/components/app-shell/shell-layout'
 import { PANEL_SCROLL_END_PADDING } from '@/components/app-shell/panel-constants'
 import { useAppShellContext } from '@/context/AppShellContext'
@@ -23,12 +22,14 @@ import { addPendingContext } from '@/lib/chat-context'
 import { getActiveEditor, selectionContextItem } from '@/lib/workbench-bridge'
 import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
 import { navigate, routes } from '@/lib/navigate'
-import { parseRouteToNavigationState } from '../../../shared/route-parser'
+import { useFocusedChatSessionId } from './use-workbench-root'
+import { requestExplorerFocus } from './explorer/focus-request'
 import {
   getActiveTab,
   normalizeWorkbenchState,
   setWorkbenchOpen,
   setWorkbenchWidth,
+  showSideView,
   splitTabRight,
   getWorkbenchDragWidth,
   getWorkbenchPaneWidth,
@@ -37,16 +38,6 @@ import {
 export { getWorkbenchPaneWidth }
 
 const Workbench = React.lazy(() => import('./Workbench'))
-
-/** Session shown in the focused chat panel, if any. */
-function useFocusedChatSessionId(): string | null {
-  const route = useAtomValue(focusedPanelRouteAtom)
-  return React.useMemo(() => {
-    if (!route) return null
-    const nav = parseRouteToNavigationState(route)
-    return nav?.navigator === 'sessions' && nav.details?.type === 'session' ? nav.details.sessionId : null
-  }, [route])
-}
 
 /** Load the workspace's workbench layout and save changes back (tabs and width, not file contents). */
 function useWorkbenchPersistence(workspaceId: string | null | undefined) {
@@ -110,6 +101,10 @@ export function WorkbenchPane({
   }, [update])
 
   useAction('view.toggleWorkbench', () => update(s => setWorkbenchOpen(s, !s.open)))
+  useAction('view.showExplorer', () => {
+    update(s => showSideView(s, 'explorer'))
+    requestExplorerFocus()
+  })
 
   const hasSelection = () => !!getActiveEditor()?.getSelection()
   useAction('editor.addSelectionToChat', () => {

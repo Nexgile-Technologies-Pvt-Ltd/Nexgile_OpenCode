@@ -500,6 +500,10 @@ export const CHANNEL_MAP = {
   workbenchWriteTextFile: invoke(RPC_CHANNELS.workbench.WRITE_TEXT_FILE),
   workbenchWatchFiles: invoke(RPC_CHANNELS.workbench.WATCH_FILES),
   onWorkbenchFilesChanged: listener(RPC_CHANNELS.workbench.FILES_CHANGED),
+  workbenchReadDirectory: invoke(RPC_CHANNELS.workbench.READ_DIRECTORY),
+  workbenchExplorerStatus: invoke(RPC_CHANNELS.workbench.EXPLORER_STATUS),
+  workbenchWatchFolders: invoke(RPC_CHANNELS.workbench.WATCH_FOLDERS),
+  onWorkbenchFoldersChanged: listener(RPC_CHANNELS.workbench.FOLDERS_CHANGED),
   listCodingRepos: invoke(RPC_CHANNELS.git.LIST_REPOS),
   createCodingWorktree: invoke(RPC_CHANNELS.git.CREATE_WORKTREE),
 

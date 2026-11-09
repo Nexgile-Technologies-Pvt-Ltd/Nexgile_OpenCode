@@ -13,7 +13,12 @@ import {
   normalizeWorkbenchState,
   openTab,
   splitTabRight,
+  setSideWidth,
+  showSideView,
+  DEFAULT_SIDE_WIDTH,
   MAX_EDITOR_GROUPS,
+  MAX_SIDE_WIDTH,
+  MIN_SIDE_WIDTH,
   MIN_WORKBENCH_WIDTH,
 } from '../workbench-state'
 
@@ -87,6 +92,40 @@ describe('workbench state', () => {
     expect(state.groups[0]!.tabs).toHaveLength(1)
     expect(state.groups[0]!.activeTabId).toBe('file:/x')
     expect(state.activeGroupId).toBe('g1')
+    // Saved before the side panel existed: it stays hidden
+    expect(state.sideView).toBeNull()
+    expect(state.sideWidth).toBe(DEFAULT_SIDE_WIDTH)
+  })
+})
+
+describe('workbench side panel', () => {
+  it('starts hidden', () => {
+    const state = createInitialWorkbenchState()
+    expect(state.sideView).toBeNull()
+    expect(state.sideWidth).toBe(DEFAULT_SIDE_WIDTH)
+  })
+
+  it('shows a view, opening the workbench, and hides it when its button is chosen again', () => {
+    let state = createInitialWorkbenchState()
+    state = showSideView(state, 'search')
+    expect(state.open).toBe(true)
+    expect(state.sideView).toBe('search')
+    state = showSideView(state, 'search', true)
+    expect(state.sideView).toBeNull()
+    state = showSideView(state, 'search', true)
+    expect(state.sideView).toBe('search')
+    // A shortcut (no toggle) never hides it
+    expect(showSideView(state, 'search').sideView).toBe('search')
+  })
+
+  it('keeps the chosen view and its width in range across a reload', () => {
+    const saved = { ...createInitialWorkbenchState(), sideView: 'explorer', sideWidth: 5000 }
+    const state = normalizeWorkbenchState(JSON.parse(JSON.stringify(saved)))
+    expect(state.sideView).toBe('explorer')
+    expect(normalizeWorkbenchState({ ...saved, sideView: null }).sideView).toBeNull()
+    expect(state.sideWidth).toBe(MAX_SIDE_WIDTH)
+    expect(setSideWidth(state, 10).sideWidth).toBe(MIN_SIDE_WIDTH)
+    expect(setSideWidth(state, MAX_SIDE_WIDTH)).toBe(state)
   })
 })
 

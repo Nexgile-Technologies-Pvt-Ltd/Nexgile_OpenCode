@@ -30,12 +30,19 @@ export interface WorkbenchState {
   activeGroupId: string
   /** Pane width in px */
   width: number
+  /** View shown in the side panel at the editor's left (side-views.tsx); null when it is hidden */
+  sideView: string | null
+  /** Side panel width in px */
+  sideWidth: number
 }
 
 /** Most groups side by side; more would be unusably narrow beside the chat. */
 export const MAX_EDITOR_GROUPS = 3
 export const DEFAULT_WORKBENCH_WIDTH = 640
 export const MIN_WORKBENCH_WIDTH = 320
+export const DEFAULT_SIDE_WIDTH = 240
+export const MIN_SIDE_WIDTH = 160
+export const MAX_SIDE_WIDTH = 600
 
 export function fileTabId(path: string): string {
   return `file:${path}`
@@ -61,7 +68,15 @@ function newGroupId(): string {
 
 export function createInitialWorkbenchState(): WorkbenchState {
   const id = newGroupId()
-  return { open: false, groups: [{ id, tabs: [], activeTabId: null }], activeGroupId: id, width: DEFAULT_WORKBENCH_WIDTH }
+  return {
+    open: false,
+    groups: [{ id, tabs: [], activeTabId: null }],
+    activeGroupId: id,
+    width: DEFAULT_WORKBENCH_WIDTH,
+    // Hidden until chosen from the activity strip or a shortcut, so files open at full width
+    sideView: null,
+    sideWidth: DEFAULT_SIDE_WIDTH,
+  }
 }
 
 function activeGroup(state: WorkbenchState): EditorGroup {
@@ -229,5 +244,25 @@ export function normalizeWorkbenchState(raw: unknown): WorkbenchState {
   const finalGroups = nonEmpty.length > 0 ? nonEmpty : fresh.groups
   const activeGroupId = finalGroups.some(g => g.id === value.activeGroupId) ? value.activeGroupId! : finalGroups[0]!.id
   const width = typeof value.width === 'number' && Number.isFinite(value.width) ? Math.max(MIN_WORKBENCH_WIDTH, value.width) : DEFAULT_WORKBENCH_WIDTH
-  return { open: value.open === true, groups: finalGroups, activeGroupId, width }
+  const sideView = typeof value.sideView === 'string' && value.sideView ? value.sideView : null
+  const sideWidth = typeof value.sideWidth === 'number' && Number.isFinite(value.sideWidth) ? clampSideWidth(value.sideWidth) : DEFAULT_SIDE_WIDTH
+  return { open: value.open === true, groups: finalGroups, activeGroupId, width, sideView, sideWidth }
+}
+
+export function clampSideWidth(width: number): number {
+  return Math.round(Math.min(MAX_SIDE_WIDTH, Math.max(MIN_SIDE_WIDTH, width)))
+}
+
+/**
+ * Show a view in the side panel (and the workbench). With `toggle`, choosing the view that is
+ * already showing hides the panel, like the activity bar of an IDE.
+ */
+export function showSideView(state: WorkbenchState, viewId: string, toggle = false): WorkbenchState {
+  if (toggle && state.open && state.sideView === viewId) return { ...state, sideView: null }
+  return { ...state, open: true, sideView: viewId }
+}
+
+export function setSideWidth(state: WorkbenchState, width: number): WorkbenchState {
+  const sideWidth = clampSideWidth(width)
+  return sideWidth === state.sideWidth ? state : { ...state, sideWidth }
 }

@@ -30,6 +30,7 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.sessions.FILES_CHANGED]: [sessionId: string]
   // Workbench: open editor files changed on disk (to the watching client only)
   [RPC_CHANNELS.workbench.FILES_CHANGED]: [paths: string[]]
+  [RPC_CHANNELS.workbench.FOLDERS_CHANGED]: [folders: string[]]
 
   // Domain change broadcasts (global via broadcastToAll)
   [RPC_CHANNELS.sources.CHANGED]: [workspaceId: string, sources: LoadedSource[]]

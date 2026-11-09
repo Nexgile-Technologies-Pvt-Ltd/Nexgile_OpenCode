@@ -558,6 +558,14 @@ export const RPC_CHANNELS = {
     WATCH_FILES: 'workbench:watchFiles',
     /** Push to the watching client: absolute paths that changed on disk */
     FILES_CHANGED: 'workbench:filesChanged',
+    /** Explorer: one folder's entries, with the ones git ignores marked */
+    READ_DIRECTORY: 'workbench:readDirectory',
+    /** Explorer: git status of every changed file under a folder, keyed by path relative to it */
+    EXPLORER_STATUS: 'workbench:explorerStatus',
+    /** Replace the set of folders the calling client watches (the explorer's expanded folders) */
+    WATCH_FOLDERS: 'workbench:watchFolders',
+    /** Push to the watching client: watched folders whose entries changed on disk */
+    FOLDERS_CHANGED: 'workbench:foldersChanged',
   },
   /** Source Control view: see protocol/source-control.ts. Each call takes the session's folder. */
   sourceControl: {

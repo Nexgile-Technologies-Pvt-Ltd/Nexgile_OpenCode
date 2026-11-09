@@ -143,6 +143,13 @@ export const actions = {
     defaultHotkey: 'mod+e',
     category: 'View',
   },
+  'view.showExplorer': {
+    id: 'view.showExplorer',
+    label: 'Show Explorer',
+    description: 'Show the folder tree, with git status, beside the code editor',
+    defaultHotkey: 'mod+shift+e',
+    category: 'View',
+  },
   'view.toggleSidebarPosition': {
     id: 'view.toggleSidebarPosition',
     label: 'Toggle Sidebar Position',
