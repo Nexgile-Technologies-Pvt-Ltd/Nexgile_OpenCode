@@ -607,6 +607,17 @@ export abstract class BaseAgent implements AgentBackend {
     }
   }
 
+  /**
+   * True when this message starts the session's conversation: no assistant reply and no earlier
+   * user message in the session's history. (The SDK session id is not a signal: a prewarmed
+   * backend can have one before the first message.)
+   */
+  private isFirstMessageOfSession(): boolean {
+    const history = this.config.getRecoveryMessages?.();
+    if (!history) return !this.config.session?.sdkSessionId;
+    return !history.some(m => m.type === 'assistant') && history.filter(m => m.type === 'user').length <= 1;
+  }
+
   /** Queue hook output for the next message the agent receives. */
   protected queueHookContext(context: string | null | undefined): void {
     if (context) this.pendingHookContext.push(context);
@@ -1247,7 +1258,7 @@ ${formattedMessages}
     } else {
       if (!this.sessionStartHooksDone) {
         this.sessionStartHooksDone = true;
-        if (!this.config.session?.sdkSessionId) {
+        if (this.isFirstMessageOfSession()) {
           const sessionStart = await this.runAgentHookEvent('sessionStart');
           if (sessionStart?.context) hookContextParts.push(sessionStart.context);
         }
