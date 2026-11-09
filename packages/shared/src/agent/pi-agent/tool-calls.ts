@@ -1,0 +1,463 @@
+/**
+ * Tool calls from the subprocess: pre-tool-use checks, routing and session tools.
+ *
+ * Part of PiAgent, split out of pi-agent.ts (issue #90). Functions that take
+ * `this: PiAgent` are the bodies of PiAgent methods; the class delegates to them.
+ */
+
+import { setLastPlanFilePath, getSessionScopedToolCallbacks } from '../session-scoped-tools.ts'
+import { attachSessionSelfManagementBindings } from '../session-self-management-bindings.ts'
+import { SESSION_TOOL_NAMES } from '../backend/pi/session-tool-defs.ts'
+import { SESSION_TOOL_REGISTRY, type ToolResult as SessionToolResult } from '@nexgile/session-tools-core'
+import { createClaudeContext, type SessionToolContext } from '../claude-context.ts'
+import { getPermissionModeDiagnostics } from '../mode-manager.ts'
+import { getSessionDataPath, getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
+import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
+import { getRtkPath } from '../core/rtk-detector.ts'
+import { getRtkEnabled, getRtkExcludeCommands } from '../../config/storage.ts'
+import type { RtkContext } from '../core/rtk-rewrite.ts'
+import { extractWorkspaceSlug } from '../../utils/workspace.ts'
+import { executeBrowserToolCommand } from '../browser-tool-runtime.ts'
+import { saveBinaryResponse } from '../../utils/binary-detection.ts'
+import { mapBrowserToolErrorCode } from './helpers.ts'
+import type { PiAgent } from '../pi-agent.ts'
+
+/**
+ * Handle a pre_tool_use_request from the subprocess.
+ * Runs the centralized permission pipeline and sends the decision back.
+ */
+export async function handlePreToolUseRequest(
+  this: PiAgent,
+  req: {
+  requestId: string;
+  toolName: string;
+  toolCallId?: string;
+  input: Record<string, unknown>;
+},
+): Promise<void> {
+  const { requestId, toolName, toolCallId, input } = req;
+  const turnSignal = this.turnAbort.signal;
+  const debugSessionId = this.config.session?.id || this._sessionId;
+  this.debug(`PreToolUse request from subprocess: ${toolName} (${requestId}, sessionId=${debugSessionId})`);
+
+  // Capture metadata BEFORE centralized checks strip it out.
+  // This bridge is deterministic and avoids relying solely on side-channel store lookups.
+  const preIntent = typeof input._intent === 'string' ? input._intent : undefined;
+  const preDisplayName = typeof input._displayName === 'string' ? input._displayName : undefined;
+  if (toolCallId && (preIntent || preDisplayName)) {
+    this.preToolMetadataByCallId.set(toolCallId, {
+      intent: preIntent,
+      displayName: preDisplayName,
+      capturedAt: Date.now(),
+    });
+    this.debug(`Captured pre-tool metadata for ${toolName} (${toolCallId}, sessionId=${debugSessionId}): intent=${!!preIntent}, displayName=${!!preDisplayName}`);
+  }
+
+  // Report PreToolUse to the AutomationSystem (matched only — agent events run no actions, #1117)
+  await this.emitAutomationEvent('PreToolUse', {
+    hook_event_name: 'PreToolUse',
+    tool_name: toolName,
+    tool_input: input,
+  });
+
+  const rootPath = this.config.workspace.rootPath ?? this.workingDirectory;
+  const workspaceSlug = extractWorkspaceSlug(rootPath, this.config.workspace.id);
+  const sessionId = this.config.session?.id || this._sessionId;
+  const plansFolderPath = sessionId
+    ? getSessionPlansPath(rootPath, sessionId)
+    : undefined;
+  const dataFolderPath = sessionId
+    ? getSessionDataPath(rootPath, sessionId)
+    : undefined;
+
+  // Build RTK context fresh per call so toggling the preference takes
+  // effect without restart. `getRtkPath()` is cached per process.
+  const rtkContext: RtkContext | undefined = getRtkEnabled()
+    ? { enabled: true, path: getRtkPath(), exclude: getRtkExcludeCommands() }
+    : undefined;
+
+  // Recomputed per run: activating a source changes the active slugs.
+  const buildCheckInput = (): PreToolUseInput => ({
+    toolName,
+    input,
+    sessionId,
+    permissionMode: this.permissionManager.getPermissionMode(),
+    workspaceRootPath: rootPath,
+    workspaceId: workspaceSlug,
+    plansFolderPath,
+    dataFolderPath,
+    workingDirectory: this.config.session?.workingDirectory,
+    activeSourceSlugs: Array.from(this.sourceManager.getActiveSlugs()),
+    allSourceSlugs: this.sourceManager.getAllSources().map(s => s.config.slug),
+    hasSourceActivation: !!this.onSourceActivationRequest,
+    permissionManager: this.permissionManager,
+    prerequisiteManager: this.prerequisiteManager,
+    rtkContext,
+    onDebug: (msg: string) => this.debug(`PreToolUse(sessionId=${sessionId}): ${msg}`),
+  });
+
+  let checkResult = runPreToolUseChecks(buildCheckInput());
+
+  // Activate an inactive source first, then run the whole pipeline again so the
+  // result (including an Ask-mode prompt) is handled like any other. Previously the
+  // re-run only knew allow/modify/block and turned a required prompt into an allow.
+  if (checkResult.type === 'source_activation_needed') {
+    const { sourceSlug, sourceExists } = checkResult;
+    this.debug(`PreToolUse(sessionId=${sessionId}): Source "${sourceSlug}" not active, attempting activation...`);
+
+    if (this.onSourceActivationRequest) {
+      try {
+        const activated = await this.onSourceActivationRequest(sourceSlug);
+        if (!activated) {
+          const reason = sourceExists
+            ? `Source "${sourceSlug}" is not active. Activate it by @mentioning it in your message or via the source icon at the bottom of the input field.`
+            : `Source "${sourceSlug}" is not available yet. It needs to be created and configured first.`;
+          this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason });
+          return;
+        }
+        this.debug(`PreToolUse(sessionId=${sessionId}): Source "${sourceSlug}" activated successfully`);
+        this.eventQueue.enqueue({
+          type: 'source_activated' as const,
+          sourceSlug,
+          originalMessage: this.getCurrentTurnUserMessage() ?? '',
+        });
+      } catch (err) {
+        const reason = sourceExists
+          ? `Source "${sourceSlug}" could not be activated: ${err}`
+          : `Source "${sourceSlug}" is not available yet. It needs to be created and configured first.`;
+        this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason });
+        return;
+      }
+    }
+
+    checkResult = runPreToolUseChecks(buildCheckInput());
+    if (checkResult.type === 'source_activation_needed') {
+      this.send({
+        type: 'pre_tool_use_response',
+        requestId,
+        action: 'block',
+        reason: `Source "${checkResult.sourceSlug}" is still not active.`,
+      });
+      return;
+    }
+  }
+
+  // Guarded-mode risk check (decision model) on the final result, after any source activation;
+  // skipped without any await outside Guarded mode.
+  if (needsGuardedModeCheck(checkResult, { sessionId, toolName }, this.guardedModeCheck)) {
+    checkResult = await applyGuardedModeCheck(checkResult, buildCheckInput(), this.guardedModeCheck, { signal: turnSignal });
+  }
+
+  switch (checkResult.type) {
+    case 'allow':
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'allow' });
+      return;
+
+    case 'modify':
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.input });
+      return;
+
+    case 'block': {
+      const diagnostics = getPermissionModeDiagnostics(sessionId);
+      this.debug(`__PERMISSION_BLOCK__${JSON.stringify({
+        sessionId,
+        toolName,
+        effectiveMode: diagnostics.permissionMode,
+        modeVersion: diagnostics.modeVersion,
+        changedBy: diagnostics.lastChangedBy,
+        changedAt: diagnostics.lastChangedAt,
+        reason: checkResult.reason,
+      })}`);
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: checkResult.reason });
+      return;
+    }
+
+    case 'call_llm_intercept':
+    case 'spawn_session_intercept':
+      // These tools are proxy tools handled via tool_execute_request — just allow
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'allow' });
+      return;
+
+    case 'prompt': {
+      if (!this.onPermissionRequest) {
+        // Nobody can answer the prompt: deny, as ClaudeAgent does.
+        this.send({
+          type: 'pre_tool_use_response',
+          requestId,
+          action: 'block',
+          reason: 'Permission required, but no permission handler is available. Denied for safety.',
+        });
+        return;
+      }
+
+      const permRequestId = `pi-perm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      this.debug(`PreToolUse(sessionId=${sessionId}): Prompting user for ${toolName} - ${checkResult.description}`);
+
+      // Wait for user response via pendingPermissions
+      const permissionPromise = new Promise<boolean>((resolve) => {
+        this.pendingPermissions.set(permRequestId, {
+          resolve,
+          toolName,
+          remember: checkResult.remember,
+        });
+      });
+
+      this.onPermissionRequest({
+        requestId: permRequestId,
+        toolName,
+        command: checkResult.command,
+        description: checkResult.description,
+        type: checkResult.promptType,
+        appName: checkResult.appName,
+        reason: checkResult.reason,
+        impact: checkResult.impact,
+        requiresSystemPrompt: checkResult.requiresSystemPrompt,
+        // "Always Allow" only has something to remember when the check produced a key.
+        canRemember: checkResult.promptType === 'admin_approval' ? undefined : !!checkResult.remember,
+        rememberForMinutes: checkResult.rememberForMinutes,
+        commandHash: checkResult.commandHash,
+        approvalTtlSeconds: checkResult.approvalTtlSeconds,
+      });
+
+      const allowed = await permissionPromise;
+      this.pendingPermissions.delete(permRequestId);
+
+      if (!allowed) {
+        this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: 'Permission denied by user.' });
+        return;
+      }
+
+      if (checkResult.modifiedInput) {
+        this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.modifiedInput });
+      } else {
+        this.send({ type: 'pre_tool_use_response', requestId, action: 'allow' });
+      }
+      return;
+    }
+  }
+}
+
+/**
+ * Handle a tool_execute_request from the subprocess.
+ * Routes proxy tool calls (MCP, API, session) to the appropriate handler.
+ *
+ * The subprocess expects responses in the format:
+ *   { content: string; isError: boolean }
+ */
+export async function handleToolExecuteRequest(
+  this: PiAgent,
+  request: {
+  requestId: string;
+  toolName: string;
+  toolCallId?: string;
+  args: Record<string, unknown>;
+},
+): Promise<void> {
+  // Prerequisite check: block source tools until guide.md is read
+  const prereqResult = this.prerequisiteManager.checkPrerequisites(request.toolName);
+  if (!prereqResult.allowed) {
+    this.send({
+      type: 'tool_execute_response',
+      requestId: request.requestId,
+      result: { content: prereqResult.blockReason!, isError: true },
+    });
+    return;
+  }
+
+  try {
+    // The approved args no longer carry `_intent`; the pre-tool-use bridge kept it by call id.
+    const intent = request.toolCallId ? this.preToolMetadataByCallId.get(request.toolCallId)?.intent : undefined;
+    const result = await this.routeToolCall(request.toolName, request.args, intent);
+    this.send({
+      type: 'tool_execute_response',
+      requestId: request.requestId,
+      result,
+    });
+  } catch (error) {
+    this.send({
+      type: 'tool_execute_response',
+      requestId: request.requestId,
+      result: {
+        content: error instanceof Error ? error.message : String(error),
+        isError: true,
+      },
+    });
+  }
+}
+
+/**
+ * Route a proxy tool call to the appropriate handler based on tool name.
+ *
+ * - Session tools (SubmitPlan, config_validate, etc.) -> session-tools-core handlers
+ * - call_llm -> preExecuteCallLlm (BaseAgent)
+ * - mcp__* tools -> MCP server proxy (TODO)
+ * - api_* tools -> API source proxy (TODO)
+ *
+ * Returns { content: string; isError: boolean } matching subprocess protocol.
+ */
+export async function routeToolCall(
+  this: PiAgent,
+  toolName: string,
+  args: Record<string, unknown>,
+  intent?: string,
+): Promise<{ content: string; isError: boolean }> {
+  // Session-scoped tools — strip mcp__session__ prefix added by the Pi SDK
+  // registration (tools are registered as mcp__session__SubmitPlan, etc.)
+  const strippedName = toolName.startsWith('mcp__session__')
+    ? toolName.slice('mcp__session__'.length)
+    : toolName;
+
+  if (SESSION_TOOL_NAMES.has(strippedName)) {
+    return this.executeSessionTool(strippedName, args);
+  }
+
+  // MCP source tools — route through centralized pool
+  if (this.mcpPool?.isProxyTool(toolName)) {
+    return this.mcpPool.callTool(toolName, args, { intent });
+  }
+
+  // Unknown tool
+  return {
+    content: `Unknown proxy tool: ${toolName}`,
+    isError: true,
+  };
+}
+
+/**
+ * Get or create a SessionToolContext for executing session-scoped tools.
+ * Cached per agent instance since the workspace/session don't change.
+ */
+export function getSessionToolContext(this: PiAgent): SessionToolContext {
+  if (this._sessionToolContext) return this._sessionToolContext;
+
+  const sessionId = this.config.session?.id || '';
+  const workspacePath = this.config.workspace.rootPath;
+  const workspaceId = this.config.workspace.id;
+
+  this._sessionToolContext = createClaudeContext({
+    sessionId,
+    workspacePath,
+    workspaceId,
+    onPlanSubmitted: (planPath: string) => {
+      setLastPlanFilePath(sessionId, planPath);
+      this.onPlanSubmitted?.(planPath);
+    },
+    onAuthRequest: (request: unknown) => {
+      this.onAuthRequest?.(request as any);
+    },
+  });
+
+  // Attach session self-management bindings (lazy getters from callback registry)
+  attachSessionSelfManagementBindings(this._sessionToolContext, sessionId);
+
+  return this._sessionToolContext;
+}
+
+/**
+ * Execute a session-scoped tool by name.
+ * Uses the canonical registry from @nexgile/session-tools-core.
+ */
+export async function executeSessionTool(
+  this: PiAgent,
+  toolName: string,
+  args: Record<string, unknown>,
+): Promise<{ content: string; isError: boolean }> {
+  try {
+    // call_llm uses the shared pre-execution pipeline from BaseAgent
+    if (toolName === 'call_llm') {
+      try {
+        const result = await this.preExecuteCallLlm(args);
+        return { content: result.text || '(Model returned empty response)', isError: false };
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        return { content: `call_llm failed: ${msg}`, isError: true };
+      }
+    }
+
+    // spawn_session uses the shared pre-execution pipeline from BaseAgent
+    if (toolName === 'spawn_session') {
+      try {
+        const result = await this.preExecuteSpawnSession(args);
+        return { content: JSON.stringify(result, null, 2), isError: false };
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        return { content: `spawn_session failed: ${msg}`, isError: true };
+      }
+    }
+
+    // browser_tool — single CLI-like tool for all browser actions
+    if (toolName === 'browser_tool') {
+      const callbacks = getSessionScopedToolCallbacks(this._sessionId);
+      const browserFns = callbacks?.browserPaneFns;
+      if (!browserFns) {
+        return { content: 'Browser window controls are not available. This tool requires the desktop app.', isError: true };
+      }
+
+      try {
+        const result = await executeBrowserToolCommand({
+          command: (args.command as string | string[]) ?? '',
+          fns: browserFns,
+          sessionId: this._sessionId,
+        });
+
+        let content = result.output;
+        if (result.image) {
+          const sessionPath = getSessionPath(this.config.workspace.rootPath, this._sessionId);
+          const imageBuffer = Buffer.from(result.image.data, 'base64');
+          const ext = result.image.mimeType === 'image/jpeg' ? 'jpg' : 'png';
+          const saved = saveBinaryResponse(sessionPath, `browser-screenshot.${ext}`, imageBuffer, result.image.mimeType);
+
+          if (saved.type === 'file_download') {
+            content += [
+              '',
+              `Saved screenshot: ${saved.path}`,
+              '',
+              '```image-preview',
+              JSON.stringify({
+                src: saved.path,
+                title: 'Browser Screenshot',
+              }, null, 2),
+              '```',
+            ].join('\n');
+          } else {
+            content += `\n\n[Screenshot captured (${Math.round(result.image.sizeBytes / 1024)}KB ${result.image.mimeType}) but failed to save: ${saved.error}]`;
+          }
+        }
+
+        return { content, isError: false };
+      } catch (error) {
+        // Branch on `err.code` (string), not `instanceof CodedError` — the
+        // transport reconstructs a plain Error on the receiving side, so
+        // class identity is lost across the wire.
+        const rawCode = (error as { code?: unknown } | null)?.code;
+        const code = typeof rawCode === 'string' ? rawCode : '';
+        const msg = error instanceof Error ? error.message : String(error);
+        const friendly = mapBrowserToolErrorCode(code) ?? msg;
+        return { content: friendly, isError: true };
+      }
+    }
+
+    const def = SESSION_TOOL_REGISTRY.get(toolName);
+    if (!def) {
+      return { content: `Unknown session tool: ${toolName}`, isError: true };
+    }
+    if (!def.handler) {
+      return {
+        content: `Session tool '${toolName}' is backend-executed (${def.executionMode}) but has no PiAgent adapter implementation.`,
+        isError: true,
+      };
+    }
+
+    const ctx = this.getSessionToolContext();
+    const result: SessionToolResult = await def.handler(ctx, args);
+
+    // Convert ToolResult to subprocess response format
+    const text = result.content.map(c => c.text).join('\n');
+    return { content: text, isError: !!result.isError };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    this.debug(`Session tool ${toolName} failed: ${msg}`);
+    return { content: `Session tool error: ${msg}`, isError: true };
+  }
+}

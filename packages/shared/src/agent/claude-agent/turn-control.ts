@@ -1,0 +1,225 @@
+/**
+ * Steering, tool handoff, interrupting and stopping turns.
+ *
+ * Part of ClaudeAgent, split out of claude-agent.ts (issue #90). Functions that take
+ * `this: ClaudeAgent` are the bodies of ClaudeAgent methods; the class delegates to them.
+ */
+
+import { query } from '@anthropic-ai/claude-agent-sdk'
+import { estimateTokensDensityAware, guardLargeResult, tokenLimitFor } from '../../utils/large-response.ts'
+import type { RedirectMetadata } from '../backend/types.ts'
+import type { SdkAutomationInput } from '../../automations/index.ts'
+import { blockWithReason } from '../mode-manager.ts'
+import { getSessionPath } from '../../sessions/storage.ts'
+import { AbortReason } from '../core/index.ts'
+import { HANDOFF_RESULT_WAIT_MS, STOPPED_TURN_RESULT_WAIT_MS } from './constants.ts'
+import type { ClaudeAgent } from '../claude-agent.ts'
+
+export function clearHistory(this: ClaudeAgent): void {
+  this.pendingSteers.pause();
+  // Clear session to start fresh conversation
+  this.sessionId = null;
+  // Clear pinned state so next chat() will capture fresh values
+  this.pinnedPreferencesPrompt = null;
+  this.pinnedIncludeCoAuthoredBy = null;
+  this.pinnedProjectContext = null;
+  this.preferencesDriftNotified = false;
+}
+
+/**
+ * Redirect mid-stream via additionalContext injection.
+ * Stores the message; the next PreToolUse hook injects it into the conversation.
+ * If no tool call fires before the turn ends, yields steer_undelivered so the
+ * session layer can re-queue the message.
+ */
+export function redirect(this: ClaudeAgent, message: string, metadata?: RedirectMetadata): boolean {
+  if (!this.currentQuery || !this.currentQueryAbortController) {
+    // Not actively streaming — fall back to abort + queue
+    this.forceAbort(AbortReason.Redirect);
+    return false;
+  }
+  this.debug(`Steering mid-stream: "${message.slice(0, 100)}"`);
+  if (this.pendingSteers.enqueue({ message, ...metadata })) return true;
+  this.forceAbort(AbortReason.Redirect);
+  return false;
+}
+
+/**
+ * PostToolUse, Coding mode: pin the PR a Bash `gh pr create` printed (`BaseAgent.pinCreatedPr`)
+ * and tell the model through `additionalContext`, so it doesn't pin it again with pr_bind.
+ */
+export async function pinCreatedPrHook(this: ClaudeAgent, input: SdkAutomationInput): Promise<{
+  continue: boolean;
+  hookSpecificOutput?: { hookEventName: 'PostToolUse'; additionalContext: string };
+}> {
+  if (input.hook_event_name !== 'PostToolUse' || input.tool_name !== 'Bash') return { continue: true };
+  // Typed as a string for automations; for Bash the SDK passes { stdout, stderr, interrupted }.
+  const response: unknown = input.tool_response;
+  const output = typeof response === 'string'
+    ? response
+    : [(response as { stdout?: unknown } | null)?.stdout, (response as { stderr?: unknown } | null)?.stderr]
+        .filter((part): part is string => typeof part === 'string')
+        .join('\n');
+  const note = await this.pinCreatedPr(input.tool_input?.command, output);
+  return note ? { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: note } } : { continue: true };
+}
+
+/**
+ * PostToolUse: replace a large MCP tool output with the saved-file form (summary or preview)
+ * via `updatedToolOutput` (SDK 0.3.280+). The replacement keeps the SDK's shape, an array of
+ * content blocks (an object makes the SDK fail the call), with non-text blocks kept as they are.
+ * Only outputs over the size limit change for the model; media in small outputs is still only
+ * extracted for the session's copy.
+ */
+export async function guardLargeMcpToolOutput(this: ClaudeAgent, input: SdkAutomationInput): Promise<{
+  continue: boolean;
+  hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
+}> {
+  if (input.hook_event_name !== 'PostToolUse' || !input.tool_name?.startsWith('mcp__')) return { continue: true };
+  const sessionId = this.config.session?.id;
+  if (!sessionId) return { continue: true };
+  // Typed as a string for automations; for MCP tools the SDK passes the content-block array.
+  const response: unknown = input.tool_response;
+  const blocks = Array.isArray(response) ? response as Array<{ type?: unknown; text?: unknown }> : null;
+  const isText = (block: { type?: unknown; text?: unknown }) => block?.type === 'text' && typeof block.text === 'string';
+  const text = typeof response === 'string' ? response : blocks ? blocks.filter(isText).map(block => block.text as string).join('\n') : '';
+  const contextWindow = this.usageTracker.getContextWindow();
+  if (!text || estimateTokensDensityAware(text) <= tokenLimitFor(contextWindow)) return { continue: true };
+  const toolInput = (input.tool_input ?? {}) as Record<string, unknown>;
+  const guarded = await guardLargeResult(text, {
+    sessionPath: getSessionPath(this.workspaceRootPath, sessionId),
+    toolName: input.tool_name,
+    input: toolInput,
+    intent: typeof toolInput._intent === 'string' ? toolInput._intent : undefined,
+    summarize: this.getSummarizeCallback(),
+    contextWindow,
+  });
+  if (!guarded) return { continue: true };
+  const updatedToolOutput = blocks ? [{ type: 'text', text: guarded }, ...blocks.filter(block => !isText(block))] : guarded;
+  return { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput } };
+}
+
+/**
+ * Interrupt the current query because control is being handed to the UI.
+ *
+ * For Claude, handoff boundaries (auth requests, plan submission) should use
+ * the SDK's cooperative interrupt path instead of aborting the underlying
+ * AbortController mid-control-write.
+ */
+export function interruptForHandoff(this: ClaudeAgent, reason: AbortReason): void {
+  this.lastAbortReason = reason;
+  this.pendingSteers.pause(); // Retain accepted messages for host recovery.
+
+  if (!this.currentQuery) {
+    return;
+  }
+
+  // Asked from inside the handing-off tool (SubmitPlan, an auth tool): interrupting before it
+  // returns makes the SDK store the call as rejected ("The user doesn't want to proceed with
+  // this tool use…"), which the model then takes for the user's refusal. Wait for its result.
+  if (this.toolHandoff) {
+    this.toolHandoff.interrupt = true;
+    this.toolHandoff.timer ??= setTimeout(() => this.releaseToolHandoff(), this.handoffResultWaitMs ?? HANDOFF_RESULT_WAIT_MS);
+    return;
+  }
+
+  this.interruptCurrentQuery();
+}
+
+/**
+ * Stop the running turn but keep the persistent query, and with it the session's background
+ * agents, Workflows and shells, alive, like Esc in Claude Code. A Stop used to hard-abort the
+ * query, killing the background agents of a task step the user only meant to steer, so their
+ * work had to be redone (found 2026-10-11).
+ *
+ * The turn ends for the host at once. The CLI is interrupted cooperatively and still finishes
+ * the turn with a `result`, which the consumer drops. If that never comes, or the interrupt
+ * fails, the query is hard-stopped after all. Returns false without a live keep-alive turn: the
+ * caller then uses forceAbort.
+ */
+export function stopTurn(this: ClaudeAgent, reason: AbortReason = AbortReason.UserStop): boolean {
+  const query = this.currentQuery;
+  if (!query || !this.persistentInput || !this.activeTurnChannel) return false;
+  this.lastAbortReason = reason;
+  if (this.activeTurnState) this.activeTurnState.aborted = true;
+  this.activeTurnChannel.end();
+  this.activeTurnChannel = null;
+  this.activeTurnState = null;
+  this.pendingSteers.pause(); // Retain accepted messages for host recovery.
+  if (this.toolHandoff?.timer) clearTimeout(this.toolHandoff.timer);
+  this.toolHandoff = null;
+
+  if (this.stoppedTurn) clearTimeout(this.stoppedTurn.fallback);
+  const stopped = {
+    fallback: setTimeout(() => {
+      if (this.stoppedTurn !== stopped) return;
+      this.debug('[bg-lifecycle] stopped turn did not end; hard-stopping the query');
+      this.teardownPersistentQuery('stopped-turn-unresponsive');
+    }, this.stoppedTurnResultWaitMs ?? STOPPED_TURN_RESULT_WAIT_MS),
+  };
+  this.stoppedTurn = stopped;
+  void query.interrupt().catch((error) => {
+    if (this.stoppedTurn !== stopped) return;
+    this.debug(`[bg-lifecycle] stop interrupt failed, hard-stopping the query: ${error instanceof Error ? error.message : String(error)}`);
+    this.teardownPersistentQuery('stop-interrupt-failed');
+  });
+  return true;
+}
+
+/**
+ * PreToolUse answer for a call to a source the session has not enabled. The call is refused with
+ * `continue: true`, so the turn goes on: `continue: false` ended the whole turn, with no reply and
+ * nothing re-sent (craft-agents-oss#1102). After a successful activation the turn restarts with the
+ * source's tools, as for source_test: the drain fires `source_activated` once the refused call's
+ * result is in, and the host re-sends the request.
+ */
+export async function answerInactiveSourceCall(this: ClaudeAgent, sourceSlug: string, sourceExists: boolean) {
+  if (!sourceExists) {
+    return blockWithReason(`Source "${sourceSlug}" could not be connected. It may need re-authentication, or the server may be unreachable. Check the source in the sidebar for details.`);
+  }
+  if (!this.onSourceActivationRequest) {
+    return blockWithReason(`Source "${sourceSlug}" is available but not enabled for this session. Please enable it in the sources panel.`);
+  }
+  this.onDebug?.(`Source "${sourceSlug}" not active, attempting auto-enable...`);
+  try {
+    if (!await this.onSourceActivationRequest(sourceSlug)) {
+      return blockWithReason(`Source "${sourceSlug}" could not be activated. It may require authentication. Please check the source status and authenticate if needed.`);
+    }
+  } catch (error) {
+    return blockWithReason(`Failed to activate source "${sourceSlug}": ${error instanceof Error ? error.message : 'Unknown error'}`);
+  }
+  const userMessage = this.getCurrentTurnUserMessage();
+  if (!userMessage) {
+    this.onDebug?.(`Source "${sourceSlug}" auto-enabled; no request to re-send, its tools arrive next turn`);
+    return blockWithReason(`Source "${sourceSlug}" has been activated. Its tools are available from the next turn.`);
+  }
+  this.onDebug?.(`Source "${sourceSlug}" auto-enabled, restarting the turn with its tools`);
+  this.setPendingSourceActivationRestart({ sourceSlug, userMessage });
+  return blockWithReason(`Source "${sourceSlug}" has been activated. This request restarts with its tools in a moment; do not try other tool names meanwhile.`);
+}
+
+/**
+ * Force-abort the current query using the SDK's AbortController.
+ * This immediately stops processing (SIGTERM/SIGKILL) without waiting for graceful shutdown.
+ * Use this when you need instant termination (e.g., queuing a new message).
+ *
+ * @param reason - Why the abort is happening (affects UI feedback)
+ */
+export function forceAbort(this: ClaudeAgent, reason: AbortReason = AbortReason.UserStop): void {
+  this.lastAbortReason = reason;
+  if (this.activeTurnState) this.activeTurnState.aborted = true;
+  // Keep-alive: end the stopped turn now, not when the killed CLI finally exits (seconds later).
+  if (this.activeTurnChannel) {
+    this.activeTurnChannel.end();
+    this.activeTurnChannel = null;
+    this.activeTurnState = null;
+  }
+  this.pendingSteers.pause(); // Retain accepted messages for host recovery.
+  if (this.toolHandoff?.timer) clearTimeout(this.toolHandoff.timer);
+  this.toolHandoff = null; // the hard abort supersedes a deferred handoff interrupt
+  if (this.currentQueryAbortController) {
+    this.currentQueryAbortController.abort(reason);
+    this.currentQueryAbortController = null;
+  }
+  this.currentQuery = null;
+}

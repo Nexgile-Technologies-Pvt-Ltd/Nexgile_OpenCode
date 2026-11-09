@@ -1,0 +1,297 @@
+/**
+ * One chat turn through the Pi subprocess (chatImpl).
+ *
+ * Part of PiAgent, split out of pi-agent.ts (issue #90). Functions that take
+ * `this: PiAgent` are the bodies of PiAgent methods; the class delegates to them.
+ */
+
+import type { AgentEvent } from '@nexgile/core/types'
+import type { FileAttachment } from '../../utils/files.ts'
+import type { ChatOptions } from '../backend/types.ts'
+import { AbortReason } from '../backend/types.ts'
+import { SourceActivationDrainController } from '../source-activation-drain.ts'
+import type { ThinkingLevel } from '../thinking-levels.ts'
+import { getSystemPrompt } from '../../prompts/system.ts'
+import { formatPreferencesForPrompt, getCoAuthorPreference } from '../../config/preferences.ts'
+import { mergeSessionScopedToolCallbacks } from '../session-scoped-tools.ts'
+import { getPermissionModeDiagnostics } from '../mode-manager.ts'
+import { getSessionPlansPath } from '../../sessions/storage.ts'
+import type { PiAgent } from '../pi-agent.ts'
+
+// ============================================================
+// Chat (AsyncGenerator backed by the subprocess event queue)
+// ============================================================
+
+export async function* chatImpl(
+  this: PiAgent,
+  messageParam: string,
+  attachments?: FileAttachment[],
+  options?: ChatOptions,
+): AsyncGenerator<AgentEvent> {
+  let message = messageParam;
+  const compactMatch = message.trim().match(/^\/compact(?:\s+([\s\S]+))?$/i);
+  const compactEpoch = this.compactionEpoch;
+  // Reset state for new turn
+  this._isProcessing = true;
+  this.abortReason = undefined;
+  this.turnAbort = new AbortController();
+  this.eventQueue.reset();
+  this.adapter.startTurn();
+
+  // Fire UserPromptSubmit hook event (fire-and-forget)
+  this.emitAutomationEvent('UserPromptSubmit', {
+    hook_event_name: 'UserPromptSubmit',
+    prompt: message,
+  });
+
+  // Refresh session-scoped tool callbacks (for SubmitPlan, source auth, etc.)
+  // IMPORTANT: merge (don't replace) so SessionManager-provided browserPaneFns
+  // survives across turns.
+  const sessionId = this.config.session?.id;
+  if (sessionId) {
+    mergeSessionScopedToolCallbacks(sessionId, {
+      onPlanSubmitted: (planPath) => this.onPlanSubmitted?.(planPath),
+      onAuthRequest: (request) => this.onAuthRequest?.(request),
+      queryFn: (request) => this.queryLlm(request),
+    });
+  }
+
+  // A per-turn thinking override (adaptive thinking) is sent before the prompt and the
+  // session level restored when the turn ends (Pi applies thinking per subprocess session).
+  let turnThinkingOverride: ThinkingLevel | undefined;
+  try {
+    // Ensure subprocess is spawned and ready
+    try {
+      await this.ensureSubprocess();
+    } catch (subprocessError) {
+      const errorMsg = subprocessError instanceof Error ? subprocessError.message : String(subprocessError);
+      this.debug(`Failed to spawn Pi subprocess: ${errorMsg}`);
+
+      // If resume failed, clear and try fresh
+      if (this.piSessionId && !options?.isRetry) {
+        this.piSessionId = null;
+        this.killSubprocess();
+        this.clearSessionForRecovery();
+        this.clearPinnedPromptSnapshot();
+
+        const recoveryContext = this.buildRecoveryContext();
+        if (recoveryContext) {
+          message = recoveryContext + message;
+          this.debug('Injected recovery context into message');
+        }
+
+        await this.ensureSubprocess();
+      } else {
+        throw subprocessError;
+      }
+    }
+
+    if (compactMatch) {
+      if (compactEpoch !== this.compactionEpoch) throw new Error('Compaction aborted');
+      const customInstructions = compactMatch[1]?.trim() || undefined;
+      const compactResult = await this.requestCompact(customInstructions);
+      if (compactEpoch !== this.compactionEpoch) throw new Error('Compaction aborted');
+      this.resetPrerequisiteState();
+      yield* this.adapter.adaptContextUsage(compactResult, true, compactResult.estimatedTokensAfter);
+      // A consumer can stop between yielded occupancy and success.
+      if (compactEpoch !== this.compactionEpoch) throw new Error('Compaction aborted');
+      yield {
+        type: 'info',
+        message: `Compacted context to fit within limits (from ~${compactResult.tokensBefore.toLocaleString()} tokens)`,
+        compactionTrigger: 'manual',
+      };
+      yield { type: 'complete' };
+      return;
+    }
+
+    // Build system prompt from a pinned session snapshot. Pi folds stable
+    // blocks into its cached system prefix, so changing these mid-session
+    // would silently churn cache and diverge from Claude's behavior.
+    const currentPreferencesPrompt = formatPreferencesForPrompt();
+    const currentIncludeCoAuthoredBy = getCoAuthorPreference();
+    const currentProjectContext = this.resolveProjectContext();
+
+    if (this.pinnedPreferencesPrompt === null) {
+      this.pinnedPreferencesPrompt = currentPreferencesPrompt;
+      this.pinnedIncludeCoAuthoredBy = currentIncludeCoAuthoredBy;
+      this.pinnedProjectContext = currentProjectContext;
+    } else {
+      const preferencesDrifted = currentPreferencesPrompt !== this.pinnedPreferencesPrompt;
+      const coAuthorDrifted = currentIncludeCoAuthoredBy !== this.pinnedIncludeCoAuthoredBy;
+      const projectDrifted = JSON.stringify(currentProjectContext) !== JSON.stringify(this.pinnedProjectContext);
+      if ((preferencesDrifted || coAuthorDrifted || projectDrifted) && !this.promptDriftNotified) {
+        yield {
+          type: 'info',
+          message: 'Note: System prompt context changed since this session started. Start a new session to apply preference or project-memory changes.',
+        };
+        this.promptDriftNotified = true;
+      }
+    }
+
+    const systemPrompt = getSystemPrompt(
+      this.pinnedPreferencesPrompt ?? undefined,
+      this.config.debugMode,
+      this.config.workspace.rootPath,
+      this.config.session?.workingDirectory,
+      this.config.systemPromptPreset,
+      'Nexgile Code Backend', // backendName
+      this.pinnedIncludeCoAuthoredBy ?? undefined,
+      this.pinnedProjectContext ?? undefined,
+      this._agentProfile,
+    );
+
+    // Build context from sources
+    const sourceContext = this.sourceManager.formatSourceState({ activeOnly: this._agentProfile === 'coding' });
+
+    const promptModeDiagnostics = getPermissionModeDiagnostics(this._sessionId)
+    this.debug(
+      `[ModeSnapshot] sessionId=${this._sessionId} chatPrompt mode=${promptModeDiagnostics.permissionMode} ` +
+      `modeVersion=${promptModeDiagnostics.modeVersion} changedBy=${promptModeDiagnostics.lastChangedBy} changedAt=${promptModeDiagnostics.lastChangedAt}`
+    )
+
+    // Build context parts using centralized PromptBuilder, split into stable
+    // vs volatile (issue #862). Stable blocks (workspace capabilities, working
+    // directory) stay in the cached system prefix; volatile blocks (date/time,
+    // session_state, source state) ride the user-message tail so a per-turn
+    // re-stamp doesn't invalidate the prompt cache. buildVolatileContextParts
+    // consumes the one-shot mode-change signal, so it is called exactly once.
+    const plansFolderPath = getSessionPlansPath(this.config.workspace.rootPath, this._sessionId);
+    const stableParts = this.promptBuilder.buildStableContextParts();
+    const volatileParts = this.promptBuilder.buildVolatileContextParts(
+      { plansFolderPath },
+      sourceContext
+    );
+
+    // Process attachments
+    const attachmentParts: string[] = [];
+    const images: Array<{ type: string; data: string; mimeType: string }> = [];
+    for (const att of attachments || []) {
+      if (att.mimeType?.startsWith('image/') && att.base64) {
+        images.push({
+          type: 'image',
+          data: att.base64,
+          mimeType: att.mimeType,
+        });
+      } else if (att.mimeType?.startsWith('image/') && (att.storedPath || att.path)) {
+        attachmentParts.push(`[Attached image: ${att.name}]\n[Stored at: ${att.storedPath || att.path}]`);
+      } else if (att.mimeType === 'application/pdf' && att.storedPath) {
+        attachmentParts.push(`[Attached PDF: ${att.name}]\n[Stored at: ${att.storedPath}]`);
+      } else if (att.storedPath) {
+        let pathInfo = `[Attached file: ${att.name}]\n[Stored at: ${att.storedPath}]`;
+        if (att.markdownPath) {
+          pathInfo += `\n[Markdown version: ${att.markdownPath}]`;
+        }
+        attachmentParts.push(pathInfo);
+      }
+    }
+
+    // System prompt carries only stable context (issue #862): the system block
+    // is pi-ai's cache prefix before all history, so anything volatile here
+    // re-stamps the prefix every turn and drops cacheRead to 0. Volatile blocks
+    // ride the user-message tail instead — exactly as the Claude path already
+    // does (buildTextPrompt / buildSDKUserMessage append context to the tail).
+    const fullSystemPrompt = [
+      systemPrompt,
+      ...stableParts,
+    ].filter(Boolean).join('\n\n');
+
+    // User message: volatile context + attachments + the actual message
+    // (skill read directive is already prepended to message by BaseAgent.chat())
+    const userParts = [
+      ...volatileParts,
+      ...attachmentParts,
+      message,
+    ].filter(Boolean);
+    const userMessage = userParts.join('\n\n');
+
+    if (options?.thinkingOverride && options.thinkingOverride !== this._thinkingLevel) {
+      turnThinkingOverride = options.thinkingOverride;
+      this.send({ type: 'set_thinking_level', level: turnThinkingOverride });
+    }
+
+    // The session tools follow the session's state (a project assigned, the Coding profile's
+    // source tools), which can change without a source change
+    this.syncProxyTools();
+
+    // Send prompt to subprocess
+    const turnId = `turn-${++this.rpcIdCounter}`;
+    this.send({
+      type: 'prompt',
+      id: turnId,
+      message: userMessage,
+      systemPrompt: fullSystemPrompt,
+      images: images.length > 0 ? images : undefined,
+    });
+
+    // Yield events as they arrive. The source-activation drain controller
+    // captures a pending restart on the first triggering tool_result and
+    // drains sibling tool_results from the same parallel-tool batch before
+    // firing `source_activated` + `forceAbort` — Pi's subprocess only picks
+    // up new proxy tools on the next handlePrompt, so the restart is needed
+    // here too. Without the drain, sibling tool_results from parallel
+    // source_test calls are lost (#790).
+    const sourceActivationDrain = new SourceActivationDrainController('fire-on-non-tool-result');
+    for await (const event of this.eventQueue.drain()) {
+      // Pre-yield check: when we're past capture and the incoming event is
+      // not a tool_result, fire BEFORE yielding it (the event belongs to
+      // the about-to-be-aborted next turn — letting it through would leak
+      // a fragment of the cancelled response into the session journal).
+      const preFire = sourceActivationDrain.shouldFireBeforeEvent(event);
+      if (preFire) {
+        this.debug(`source_test activated "${preFire.sourceSlug}", drained sibling tool_results, restarting turn`);
+        yield preFire;
+        this.forceAbort(AbortReason.SourceActivated);
+        return;
+      }
+
+      if (sourceActivationDrain.observe(event, () => this.consumePendingSourceActivationRestart())) {
+        yield event;
+        continue;
+      }
+
+      yield event;
+    }
+
+    // Stream-end fallback: queue drained naturally with a captured restart
+    // still pending. Fire and return (no further events expected).
+    const sourceActivationFireAtEnd = sourceActivationDrain.shouldFireAtBoundary();
+    if (sourceActivationFireAtEnd) {
+      this.debug(`source_test activated "${sourceActivationFireAtEnd.sourceSlug}", stream ended with pending restart, restarting turn`);
+      yield sourceActivationFireAtEnd;
+      this.forceAbort(AbortReason.SourceActivated);
+      return;
+    }
+  } catch (error) {
+    if (compactMatch) yield { type: 'compaction_failed' };
+    if (error instanceof Error && error.message.includes('abort')) {
+      if (compactMatch) yield { type: 'complete' };
+      if (this.abortReason === AbortReason.PlanSubmitted) {
+        return;
+      }
+      if (this.abortReason === AbortReason.AuthRequest) {
+        return;
+      }
+      return;
+    }
+
+    const errorObj = error instanceof Error ? error : new Error(String(error));
+    const typedError = this.parsePiError(errorObj);
+
+    if (typedError.code !== 'unknown_error') {
+      yield { type: 'typed_error', error: typedError };
+    } else {
+      yield { type: 'error', message: errorObj.message };
+    }
+
+    yield { type: 'complete' };
+  } finally {
+    this._isProcessing = false;
+    if (turnThinkingOverride) {
+      try {
+        this.send({ type: 'set_thinking_level', level: this._thinkingLevel });
+      } catch (error) {
+        this.debug(`Could not restore thinking level after the turn: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+}

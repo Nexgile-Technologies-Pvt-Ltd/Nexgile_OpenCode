@@ -28,11 +28,12 @@ const EXPECTED: Record<string, string> = {
 describe('pi-agent browser_tool error mapping (contract)', () => {
   for (const [code, expectedFragment] of Object.entries(EXPECTED)) {
     it(`maps ${code} to a friendly agent message`, () => {
-      // The mapping function lives in pi-agent.ts but is private. We reach it
-      // via the dynamic import — if it's renamed, the test should still detect
-      // missing coverage in a follow-up integration test.
+      // The mapping function lives in pi-agent/helpers.ts (split out of
+      // pi-agent.ts, issue #90) and is not re-exported. We check its source text
+      // — if it's renamed, the test should still detect missing coverage in a
+      // follow-up integration test.
       const piAgentSource = require('node:fs').readFileSync(
-        require('node:path').join(__dirname, '..', 'pi-agent.ts'),
+        require('node:path').join(__dirname, '..', 'pi-agent', 'helpers.ts'),
         'utf-8',
       ) as string
 

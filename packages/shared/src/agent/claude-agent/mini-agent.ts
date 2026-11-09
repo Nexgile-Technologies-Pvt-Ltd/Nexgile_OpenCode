@@ -1,0 +1,169 @@
+/**
+ * Mini-agent config, mini completions, spawn cwd and branch fallback context.
+ *
+ * Part of ClaudeAgent, split out of claude-agent.ts (issue #90). Functions that take
+ * `this: ClaudeAgent` are the bodies of ClaudeAgent methods; the class delegates to them.
+ */
+
+import { query } from '@anthropic-ai/claude-agent-sdk'
+import { getTextCompletionOptions } from '../options.ts'
+import { type MiniAgentConfig, MINI_AGENT_TOOLS, MINI_AGENT_MCP_KEYS } from '../base-agent.ts'
+import { isAdaptiveThinkingAlwaysOnModel, getDefaultSummarizationModel } from '../../config/models.ts'
+import type { FileAttachment } from '../../utils/files.ts'
+import type { LLMQueryRequest, LLMQueryResult } from '../llm-tool.ts'
+import { consumeLlmQueryMessages } from '../claude-llm-query.ts'
+import { debug } from '../../utils/debug.ts'
+import { generateConversationSummary } from '../conversation-summary.ts'
+import type { AgentEvent } from '@nexgile/core/types'
+import type { ClaudeAgent } from '../claude-agent.ts'
+
+/**
+ * Get mini agent configuration for provider-specific application.
+ * Returns centralized config from BaseAgent constants.
+ */
+export function getMiniAgentConfig(this: ClaudeAgent): MiniAgentConfig {
+  const enabled = this.isMiniAgent();
+  return {
+    enabled,
+    tools: enabled ? MINI_AGENT_TOOLS : [],
+    mcpServerKeys: enabled ? MINI_AGENT_MCP_KEYS : [],
+    minimizeThinking: enabled,
+  };
+}
+
+// ============================================================
+// Mini Completion (for title generation and other quick tasks)
+// ============================================================
+
+/**
+ * Run a simple text completion using Claude SDK.
+ * No tools, empty system prompt - just text in → text out.
+ * Uses the same auth infrastructure as the main agent.
+ */
+export async function runMiniCompletion(this: ClaudeAgent, prompt: string): Promise<string | null> {
+  if (!this.config.miniModel) {
+    throw new Error('ClaudeAgent.runMiniCompletion: config.miniModel is required');
+  }
+  const model = this.config.miniModel;
+
+  const options = {
+    ...getTextCompletionOptions(this.config.envOverrides),
+    model,
+    maxTurns: 1,
+    systemPrompt: 'Reply with ONLY the requested text. No explanation.', // Minimal - no Claude Code preset
+    // The mini model can be adaptive-only (Haiku 5.5): those reject `disabled`.
+    ...(isAdaptiveThinkingAlwaysOnModel(model)
+      ? { thinking: { type: 'adaptive' as const }, effort: 'low' as const }
+      : { thinking: { type: 'disabled' as const } }),
+  };
+
+  let result = '';
+  for await (const msg of query({ prompt, options })) {
+    if (msg.type === 'assistant') {
+      for (const block of msg.message.content) {
+        if (block.type === 'text') {
+          result += block.text;
+        }
+      }
+    }
+  }
+
+  return result.trim() || null;
+}
+
+/**
+ * Recover from a branch-fork session whose parent cwd is no longer
+ * reachable on this machine, or whose SDK fork spawn failed before
+ * establishing a child session.
+ *
+ * `isPreSpawn` selects the user-facing status text only — the recovery
+ * mechanics are identical for pre-spawn (cwd missing on disk before the
+ * SDK runs) and post-failure (anything that broke the fork attempt
+ * after spawn).
+ */
+export async function* recoverFromStaleBranchFork(
+  this: ClaudeAgent,
+  userMessage: string,
+  attachments: FileAttachment[] | undefined,
+  isPreSpawn: boolean,
+): AsyncGenerator<AgentEvent> {
+  debug('[ClaudeAgent] Recovering from stale branch fork', {
+    isPreSpawn,
+    sessionId: this.config.session?.id,
+    parent: this.branchFromSdkSessionId,
+    parentCwd: this.branchFromSdkCwd,
+  });
+
+  this.sessionId = null;
+  this.branchFromSdkSessionId = null;
+  this.branchFromSdkCwd = null;
+  this.branchFromSdkTurnId = null;
+  this.pinnedPreferencesPrompt = null;
+  this.pinnedIncludeCoAuthoredBy = null;
+  this.pinnedProjectContext = null;
+  this.preferencesDriftNotified = false;
+  // Atomic on-disk persistence: clears all four fork fields at once. This
+  // supersedes onSdkSessionIdCleared, which only persists sdkSessionId and
+  // would leave the branchFromSdk* fields on disk to reload next launch.
+  this.config.onBranchForkInvalidated?.();
+
+  let retryMessage = userMessage;
+  const summary = await this.generateBranchFallbackContext();
+  if (summary) {
+    retryMessage = `<branch_context_summary>\nThis is a branched conversation. The SDK-level fork is unavailable on this machine; here is a summary of the parent conversation:\n\n${summary}\n</branch_context_summary>\n\n${userMessage}`;
+  } else {
+    const recoveryContext = this.buildRecoveryContext();
+    if (recoveryContext) retryMessage = recoveryContext + userMessage;
+  }
+
+  const statusMessage = isPreSpawn
+    ? 'Branch source unavailable on this machine, restoring context from history...'
+    : 'Branch fork failed, restoring context from history...';
+  yield { type: 'info', message: statusMessage };
+  yield* this.chat(retryMessage, attachments, { isRetry: true });
+}
+
+/**
+ * Generate a mini-summarized fallback context from parent conversation messages.
+ * Called when SDK-level branch fork fails and we need to inject parent context
+ * into the retry without overflowing the context window with raw messages.
+ */
+export async function generateBranchFallbackContext(this: ClaudeAgent): Promise<string | null> {
+  const messages = this.config.getBranchFallbackMessages?.();
+  if (!messages || messages.length === 0) return null;
+
+  try {
+    return await generateConversationSummary(messages, this.runMiniCompletion.bind(this));
+  } catch (error) {
+    debug(`[ClaudeAgent] Branch fallback mini summary failed: ${error}`);
+    return null;
+  }
+}
+
+// ============================================================
+// queryLlm — Agent-native LLM query for call_llm tool (OAuth path)
+// ============================================================
+
+export async function queryLlm(this: ClaudeAgent, request: LLMQueryRequest): Promise<LLMQueryResult> {
+  const model = request.model ?? this.config.miniModel ?? getDefaultSummarizationModel();
+
+  const options = {
+    ...getTextCompletionOptions(this.config.envOverrides),
+    model,
+    // Reasoning-model outputs (Opus extended thinking) can span multiple SDK-counted
+    // turns even with no tools exposed. Tool surface here is empty (only the SDK's own
+    // StructuredOutput tool when outputFormat is set), so no tool-use loop risk.
+    maxTurns: 10,
+    systemPrompt: request.systemPrompt ?? 'Reply with ONLY the requested text. No explanation.',
+    ...(request.maxTokens ? { maxTokens: request.maxTokens } : {}),
+    ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
+    ...(request.outputSchema ? {
+      outputFormat: { type: 'json_schema' as const, schema: request.outputSchema },
+    } : {}),
+  };
+
+  return consumeLlmQueryMessages(
+    query({ prompt: request.prompt, options }),
+    (msg) => this.debug(msg),
+  );
+}

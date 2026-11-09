@@ -13,11 +13,18 @@
  */
 
 import { describe, it, expect } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
+// PiAgent's code is pi-agent.ts plus its method modules in pi-agent/ (issue #90).
+const piAgentDir = join(__dirname, '..', 'pi-agent')
+const readPiAgentSource = () => [
+  readFileSync(join(__dirname, '..', 'pi-agent.ts'), 'utf-8'),
+  ...readdirSync(piAgentDir).filter((f) => f.endsWith('.ts')).map((f) => readFileSync(join(piAgentDir, f), 'utf-8')),
+].join('\n')
+
 describe('pi-agent browser_tool toggle (contract)', () => {
-  const piAgentSource = readFileSync(join(__dirname, '..', 'pi-agent.ts'), 'utf-8')
+  const piAgentSource = readPiAgentSource()
   const proxyDefsSource = readFileSync(join(__dirname, '..', 'backend', 'pi', 'session-tool-defs.ts'), 'utf-8')
 
   it('registers session tools through the shared proxy-defs helper', () => {

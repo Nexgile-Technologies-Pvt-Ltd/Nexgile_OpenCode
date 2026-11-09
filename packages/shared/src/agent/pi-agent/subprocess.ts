@@ -1,0 +1,318 @@
+/**
+ * Starting the Pi subprocess, its stderr buffer and the proxy tool definitions sent to it.
+ *
+ * Part of PiAgent, split out of pi-agent.ts (issue #90). Functions that take
+ * `this: PiAgent` are the bodies of PiAgent methods; the class delegates to them.
+ */
+
+import { spawn } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import { getProxyEnvVars } from '../../config/proxy-env.ts'
+import { getBackendRuntime } from '../backend/internal/driver-types.ts'
+import {
+  loadProjectById,
+  getProjectAssetsPath,
+  listProjectAssets,
+  getProjectMemoryPath,
+  loadProjectMemory,
+} from '../../projects/storage.ts'
+import type { ProjectPromptContext } from '../../projects/types.ts'
+import { getCredentialManager } from '../../credentials/manager.ts'
+import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
+import { SESSION_BACKEND_TOOL_NAMES } from '@nexgile/session-tools-core'
+import type { ProxyToolDef } from '../../mcp/mcp-pool.ts'
+import { join } from 'path'
+import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
+import { PI_BACKEND_SESSION_TOOL_NAMES } from './helpers.ts'
+import { PiAgent } from '../pi-agent.ts'
+
+/**
+ * Look up the bound project (if any) and return a snapshot for system-prompt injection.
+ * Mirrors ClaudeAgent.resolveProjectContext — safe to call on every turn since the
+ * project config file is small.
+ */
+export function resolveProjectContext(this: PiAgent): ProjectPromptContext | null {
+  const projectId = this.config.session?.projectId;
+  if (!projectId) return null;
+
+  try {
+    const root = this.config.workspace.rootPath;
+    const project = loadProjectById(root, projectId);
+    if (!project) return null;
+    const slug = project.config.slug;
+    return {
+      name: project.config.name,
+      description: project.config.description,
+      details: project.config.details,
+      assetsPath: getProjectAssetsPath(root, slug),
+      assets: listProjectAssets(root, slug).map((a) => ({
+        filename: a.filename,
+        mimeType: a.mimeType,
+        sizeBytes: a.sizeBytes,
+      })),
+      memoryPath: getProjectMemoryPath(root, slug),
+      memoryContent: loadProjectMemory(root, slug) ?? undefined,
+    };
+  } catch (error) {
+    this.debug(`[resolveProjectContext] Failed to load project ${projectId}: ${error instanceof Error ? error.message : error}`);
+    return null;
+  }
+}
+
+export function recordStderr(this: PiAgent, chunk: string): void {
+  if (!chunk) return;
+  // If a single chunk is larger than the cap, keep only its tail so the
+  // buffer always holds the most-recent output even in pathological cases.
+  const effective = chunk.length > PiAgent.STDERR_BUFFER_MAX_BYTES
+    ? chunk.slice(chunk.length - PiAgent.STDERR_BUFFER_MAX_BYTES)
+    : chunk;
+  this.stderrBuffer.push(effective);
+  this.stderrBufferBytes += effective.length;
+  // Drop oldest chunks until we're back under the cap, but always keep at
+  // least one entry so a single-chunk tail survives.
+  while (this.stderrBufferBytes > PiAgent.STDERR_BUFFER_MAX_BYTES && this.stderrBuffer.length > 1) {
+    const dropped = this.stderrBuffer.shift()!;
+    this.stderrBufferBytes -= dropped.length;
+  }
+}
+
+/**
+ * Guardrail: ensure every backend-mode session tool from core is implemented here.
+ * This fails fast in development/CI instead of surfacing as runtime "Unknown session tool".
+ */
+export function assertBackendSessionToolParity(this: PiAgent): void {
+  const missing = [...SESSION_BACKEND_TOOL_NAMES].filter(
+    (name) => !PI_BACKEND_SESSION_TOOL_NAMES.has(name),
+  );
+
+  if (missing.length > 0) {
+    throw new Error(
+      `PiAgent missing backend session tool implementations: ${missing.join(', ')}`,
+    );
+  }
+}
+
+// ============================================================
+// Subprocess Management
+// ============================================================
+
+/**
+ * Ensure the subprocess is spawned and ready.
+ * Lazy initialization -- spawns on first use.
+ */
+export async function ensureSubprocess(this: PiAgent): Promise<void> {
+  if (this.subprocess && this.subprocessReady) {
+    await this.subprocessReady;
+    return;
+  }
+
+  await this.spawnSubprocess();
+}
+
+/**
+ * Spawn the pi-agent-server subprocess and set up JSONL communication.
+ */
+export async function spawnSubprocess(this: PiAgent): Promise<void> {
+  const runtime = getBackendRuntime(this.config);
+  const piServerPath = runtime.paths?.piServer;
+  if (!piServerPath) {
+    throw new Error('piServerPath not configured. Cannot spawn Pi subprocess.');
+  }
+
+  const nodePath = runtime.paths?.node || process.execPath;
+  const cwd = this.resolvedCwd();
+
+  this.debug(`Spawning Pi subprocess: ${nodePath} ${piServerPath}`);
+  this.resetSubprocessErrorDedup();
+
+  // Set up ready promise before spawning
+  this.subprocessReady = new Promise<void>((resolve) => {
+    this.subprocessReadyResolve = resolve;
+  });
+
+  // Build session ID and session dir path upfront (used for spawn env + init command)
+  const sessionId = this.config.session?.id || `agent-${Date.now()}`;
+  const sessionDir = this.config.session
+    ? join(this.config.workspace.rootPath, 'sessions', sessionId)
+    : undefined;
+
+  // Build spawn args — optionally preload the network interceptor
+  // for tool metadata injection/capture across all API formats.
+  const args = [piServerPath];
+  const interceptorPath = runtime.paths?.interceptor;
+  if (interceptorPath) {
+    args.unshift('--require', interceptorPath);
+  }
+
+  // Resolve credentials before spawning so we can derive AWS env vars
+  // from the same fetch that produces piAuth (single source of truth).
+
+  // For Copilot OAuth: preemptively refresh the short-lived Copilot token
+  // before fetching credentials, so getPiAuth() picks up a fresh token.
+  // refreshAndPushTokens guards this.subprocess internally — safe to call pre-spawn.
+  if (this.config.authType === 'oauth' && runtime.piAuthProvider === 'github-copilot') {
+    const slug = this.config.connectionSlug || 'pi';
+    const stored = await getCredentialManager().getLlmOAuth(slug);
+    if (stored?.refreshToken && (!stored.expiresAt || stored.expiresAt < Date.now() + 5 * 60_000)) {
+      this.debug('Copilot token expired or expiring soon — refreshing before session start');
+      await this.refreshAndPushTokens();
+    }
+  }
+
+  // Retrieve auth credentials for the subprocess.
+  // Custom endpoint mode must NOT fall back to global API keys — keyless local endpoints
+  // are valid, and non-local endpoints should fail explicitly instead of using unrelated creds.
+  const piAuth = await this.getPiAuth();
+  const isCustomEndpointMode = !!runtime.customEndpoint;
+  const legacyApiKey = (!piAuth && !isCustomEndpointMode) ? await this.getApiKey() : undefined;
+  if (isCustomEndpointMode && !piAuth) {
+    this.debug('Custom endpoint mode: no provider credential configured, sending empty API key');
+  }
+
+  // Derive AWS env vars from the piAuth credential (single fetch, no race).
+  const awsEnv = this.buildAwsEnv(piAuth, runtime);
+
+  // Spawn the subprocess
+  const child = spawn(nodePath, args, {
+    cwd,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    env: {
+      ...process.env,
+      ...getProxyEnvVars(),
+      ...this.config.envOverrides,
+      ...awsEnv,
+      // Pass session dir for cross-process toolMetadataStore
+      ...(sessionDir ? { NEXGILE_SESSION_DIR: sessionDir } : {}),
+      // Propagate debug mode
+      NEXGILE_DEBUG: (process.argv.includes('--debug') || process.env.NEXGILE_DEBUG === '1') ? '1' : '0',
+    },
+  });
+
+  this.subprocess = child;
+
+  // Set up readline for JSONL parsing from stdout
+  this.readline = createInterface({
+    input: child.stdout!,
+    crlfDelay: Infinity,
+  });
+
+  this.readline.on('line', (line: string) => {
+    this.handleLine(line);
+  });
+
+  // Always capture stderr into a bounded ring buffer so callers (e.g. the
+  // connection-test timeout path in factory.ts) can surface it on failure.
+  // Keep the NEXGILE_DEBUG-gated log for interactive dev work.
+  child.stderr?.on('data', (data: Buffer) => {
+    const text = data.toString();
+    this.recordStderr(text);
+    const trimmed = text.trim();
+    if (trimmed) {
+      this.debug(`[subprocess stderr] ${trimmed}`);
+    }
+  });
+
+  // Handle subprocess exit
+  child.on('exit', (code, signal) => {
+    this.handleSubprocessExit(code, signal);
+  });
+
+  child.on('error', (error) => {
+    this.debug(`Subprocess error: ${error.message}`);
+    this.resetSubprocessErrorDedup();
+    this.eventQueue.enqueue({ type: 'error', message: `Pi subprocess error: ${error.message}` });
+    this.eventQueue.complete();
+  });
+
+  const sessionPath = this.config.session
+    ? getSessionPath(this.config.workspace.rootPath, sessionId)
+    : '';
+  const plansFolderPath = getSessionPlansPath(this.config.workspace.rootPath, sessionId);
+  const workingDirectory = this.config.session?.workingDirectory || cwd;
+
+  // Send init command (flat structure matching subprocess InboundMessage type)
+  this.send({
+    type: 'init',
+    apiKey: legacyApiKey || '',
+    model: this._model,
+    cwd,
+    thinkingLevel: this._thinkingLevel,
+    workspaceRootPath: this.config.workspace.rootPath,
+    sessionId,
+    sessionPath,
+    workingDirectory,
+    plansFolderPath,
+    miniModel: this.config.miniModel,
+    providerType: this.config.providerType,
+    authType: this.config.authType,
+    workspaceId: this.config.workspace.id,
+    piAuth,
+    baseUrl: runtime.baseUrl,
+    customEndpoint: runtime.customEndpoint,
+    customModels: runtime.customModels,
+    autoCompactWindow: this.config.autoCompactWindow,
+    // Branch params for Pi SDK session fork
+    branchFromSdkSessionId: this.config.session?.branchFromSdkSessionId,
+    branchFromSessionPath: this.config.session?.branchFromSessionPath,
+    branchFromSdkTurnId: this.config.session?.branchFromSdkTurnId,
+  });
+
+  // Wait for subprocess to report ready
+  await this.subprocessReady;
+  this.debug('Pi subprocess is ready');
+
+  // Ensure auto-compaction is explicitly enabled for embedded sessions.
+  // PI defaults this to enabled, but we set it proactively for clarity and resilience.
+  try {
+    const enabled = await this.requestSetAutoCompaction(true);
+    this.debug(`PI auto-compaction enabled: ${enabled}`);
+  } catch (error) {
+    this.debug(`Failed to configure PI auto-compaction (continuing): ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  this.assertBackendSessionToolParity();
+  this.sentProxyTools = null;
+  this.syncProxyTools();
+}
+
+/**
+ * The tools the subprocess serves through the main process: the session tools (SubmitPlan,
+ * source auth, call_llm, etc., executed here when the model calls them) and the sources' tools
+ * from the pool.
+ */
+export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
+  // Same visibility filters as Claude (session-scoped-tools.ts): feature flags, the
+  // "Built-in browser" setting and the agent profile (coding mode).
+  const sessionToolDefs = getSessionToolProxyDefs({
+    profile: this._agentProfile,
+    hasEnabledSources: this.sourceManager.getIntendedSlugs().size > 0,
+    hasProject: !!this.config.session?.projectId,
+  });
+
+  // Patch call_llm description with provider-specific model hint
+  if (this.config.miniModel) {
+    const callLlmDef = sessionToolDefs.find(d => d.name === 'mcp__session__call_llm');
+    if (callLlmDef) {
+      callLlmDef.description += `\n\nDefault fast model for this session: ${this.config.miniModel}. Omit the model parameter to use it automatically.`;
+    }
+  }
+
+  return [...sessionToolDefs, ...(this.mcpPool?.getProxyToolDefs() ?? [])];
+}
+
+/**
+ * Send the subprocess its proxy tools when they changed since the last send. It replaces its set
+ * with them and builds its Pi session again at the next prompt, so a tool that drops out (a
+ * source turned off, the Coding profile's source tools once no source is left) is gone from then
+ * on: before, the subprocess merged them into what it had, and a call to a turned-off source's
+ * tool turned the source back on.
+ */
+export function syncProxyTools(this: PiAgent): void {
+  if (!this.subprocess?.stdin?.writable) return;
+  const tools = this.buildProxyToolDefs();
+  const json = JSON.stringify(tools);
+  if (json === this.sentProxyTools) return;
+  this.send({ type: 'register_tools', tools });
+  this.sentProxyTools = json;
+  this.debug(`Sent ${tools.length} proxy tools to the subprocess`);
+}
