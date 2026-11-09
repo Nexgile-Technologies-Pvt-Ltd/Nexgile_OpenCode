@@ -71,6 +71,42 @@ export interface SpecSummary {
 export interface SpecDetail extends SpecSummary {
   /** Contents of the documents that exist, by kind */
   contents: Partial<Record<SpecDocKind, string>>;
+  /** The correctness properties in properties.md and their test results (E5-9), when the file exists */
+  propertyTests?: PropertyTestEntry[];
+}
+
+/** A property-based test's result as properties.md records it (E5-9, KR-77). */
+export type PropertyTestStatus = 'passed' | 'failed' | 'not_testable' | 'not_run';
+
+/** One correctness property of a spec, as properties.md records it now (the agent fills in Test and Status). */
+export interface PropertyTestEntry {
+  /** `P1.2` for requirement 1, criterion 2 */
+  id: string;
+  criterion: string;
+  /** The universally quantified statement the test checks */
+  statement: string;
+  /** Where the test is (file and test name), once written */
+  test: string | null;
+  status: PropertyTestStatus;
+  /** What the Status line says beyond the status itself (a counterexample, a reason) */
+  detail: string | null;
+}
+
+/** `specs:preparePropertyTests` result (E5-9): properties.md is written, and the agent turn's prompt. */
+export interface SpecPropertyTestsPrepared {
+  /** properties.md, relative to the project root */
+  propertiesFile: string;
+  /** requirements.md or bugfix.md */
+  sourceFile: string;
+  /** Number of properties (one per acceptance criterion) */
+  count: number;
+  /** The property-based testing library for the project, e.g. fast-check */
+  library: string;
+  language: string;
+  /** Whether the library is already a dependency of the project */
+  installed: boolean;
+  /** The message that asks the agent to write and run the tests */
+  prompt: string;
 }
 
 export interface CreateSpecOptions {

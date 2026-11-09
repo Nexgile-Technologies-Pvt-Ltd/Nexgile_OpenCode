@@ -12,6 +12,8 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 - **Custom agents** — Define agents in `.nexgile/agents/<id>.md` or `.json` (for one project) or `~/.nexgile/agents/` (for every workspace): instructions, plus optional model, tools, permission mode, tools that run without asking or are always blocked, files added to the context, MCP sources to turn on, hooks that run only while the agent is selected, and a welcome message. The **Agent** chip in the composer now groups Built-in, User and Workspace agents, a star makes an agent the default for new chats, and **New agent…** creates an agent file from a template. Type `/` to pick an agent from the **Agents** section, or send `/agent-id your message` to switch and send in one go. Workspace agents load once the project folder is trusted.
 
+- **Property-based tests from a spec** — A spec's Requirements (or Bugfix) tab has an optional **Generate property tests** step. Each acceptance criterion becomes a correctness property in the spec's `properties.md` (for example "for every quantity that is zero or negative, the cart shall reject the item"), then a chat starts in which the agent writes one property-based test per property with the project's library (fast-check, Hypothesis, proptest, rapid, jqwik or FsCheck, installed if missing), runs them and records each test and its result in `properties.md`. The tab lists the properties as passed, failed (with the counterexample found), not testable or not run.
+
 ## Improvements
 
 ## Bug Fixes

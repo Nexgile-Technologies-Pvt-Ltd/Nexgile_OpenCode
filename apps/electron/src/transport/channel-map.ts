@@ -355,6 +355,7 @@ export const CHANNEL_MAP = {
   stopSpecTasks: invoke(RPC_CHANNELS.specs.STOP_TASKS),
   syncSpecFiles: invoke(RPC_CHANNELS.specs.SYNC_FILES),
   onSpecsSynced: listener(RPC_CHANNELS.specs.SYNCED),
+  prepareSpecPropertyTests: invoke(RPC_CHANNELS.specs.PREPARE_PROPERTY_TESTS),
   onSpecsChanged: listener(RPC_CHANNELS.specs.CHANGED),
   // Steering
   listSteering: invoke(RPC_CHANNELS.steering.LIST),

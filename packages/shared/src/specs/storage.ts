@@ -21,6 +21,7 @@ import { buildRequirementsTemplate } from './ears.ts';
 import { buildBugfixDesignTemplate, buildBugfixTasksTemplate, buildBugfixTemplate } from './bugfix.ts';
 import { approvePhase, buildDesignTemplate, createWorkflowState, defaultFlowForType, flowPhases, reopenPhase, type DesignLevel, type SpecWorkflowState } from './flows.ts';
 import { readWorkflowState, writeWorkflowState } from './workflow-store.ts';
+import { parsePropertiesDoc, PROPERTIES_FILE_NAME } from './property-tests.ts';
 
 /** Longest spec folder name that createSpec produces. */
 const MAX_SPEC_NAME_LENGTH = 64;
@@ -191,7 +192,12 @@ export function loadSpec(projectRoot: string, name: string): SpecDetail | null {
     const text = readText(join(dir, SPEC_DOC_FILE_NAMES[kind]));
     if (text !== undefined) contents[kind] = text;
   }
-  return { ...buildSummary(dir, name, contents), contents };
+  const properties = readText(join(dir, PROPERTIES_FILE_NAME));
+  return {
+    ...buildSummary(dir, name, contents),
+    contents,
+    ...(properties !== undefined ? { propertyTests: parsePropertiesDoc(properties) } : {}),
+  };
 }
 
 /** Whether a spec folder of this name exists. */

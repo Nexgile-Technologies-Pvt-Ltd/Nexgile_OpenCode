@@ -23,11 +23,12 @@ import { BugfixCheck } from '@/components/specs/BugfixCheck'
 import { SpecWorkflowBar } from '@/components/specs/SpecWorkflowBar'
 import { RequirementsAnalysis } from '@/components/specs/RequirementsAnalysis'
 import { SpecTasksPanel } from '@/components/specs/SpecTasksPanel'
+import { SpecPropertyTestsPanel } from '@/components/specs/SpecPropertyTestsPanel'
 import { buildAnalyzeRequirementsPrompt, type RequirementsAnalysis as RequirementsAnalysisResult } from '@nexgile/shared/specs/analyze'
 import { useAtomValue } from 'jotai'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { BUGFIX_AGENT_ID } from '@nexgile/shared/agents'
+import { BUGFIX_AGENT_ID, DEFAULT_AGENT_ID } from '@nexgile/shared/agents'
 import { useSpecActions } from '@/components/specs/useSpecActions'
 import { useStartSpecSession } from '@/hooks/useStartSpecSession'
 import { routes, navigate } from '@/lib/navigate'
@@ -181,6 +182,22 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
       toast.error(t('specs.sync.failedShort'), { description: err instanceof Error ? err.message : undefined })
     }
   }, [spec, workspaceId, workingDirectory, t])
+
+  // Property-based tests (E5-9): properties.md is written from the acceptance criteria, then an
+  // agent writes and runs one property-based test per property and records the results there
+  const handleGeneratePropertyTests = useCallback(async () => {
+    if (!spec) return
+    setGateBusy(true)
+    try {
+      const prepared = await window.electronAPI.prepareSpecPropertyTests(workspaceId, spec.name, workingDirectory)
+      await startSpecSession({ prompt: `${prepared.prompt}\n\n[spec:${spec.name}]`, workingDirectory, agentId: DEFAULT_AGENT_ID })
+      toast.success(t('specs.properties.started', { file: prepared.propertiesFile, library: prepared.library }))
+    } catch (err) {
+      toast.error(t('specs.properties.failed'), { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setGateBusy(false)
+    }
+  }, [spec, workspaceId, workingDirectory, startSpecSession, t])
 
   const handleStopTasks = useCallback(async () => {
     if (!spec) return
@@ -345,6 +362,13 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
             )}
             {shownDoc?.kind === 'bugfix' && shownContent !== undefined && (
               <BugfixCheck markdown={shownContent} />
+            )}
+            {(shownDoc?.kind === 'requirements' || shownDoc?.kind === 'bugfix') && shownContent !== undefined && (
+              <SpecPropertyTestsPanel
+                properties={spec.propertyTests}
+                busy={gateBusy}
+                onGenerate={() => void handleGeneratePropertyTests()}
+              />
             )}
           </Info_Page.Content>
         )}

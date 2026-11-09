@@ -734,6 +734,8 @@ export interface ElectronAPI {
   runSpecTasks(workspaceId: string, name: string, input?: import('@nexgile/shared/specs/types').SpecRunTasksInput): Promise<import('@nexgile/shared/specs/types').SpecRunTasksResult>
   syncSpecFiles(workspaceId: string, name: string, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecSyncFilesStarted>
   onSpecsSynced(callback: (workspaceId: string, result: import('@nexgile/shared/specs/types').SpecSyncFilesResult) => void): () => void
+  /** Property-based tests (E5-9): write the spec's properties.md and get the prompt for the agent turn */
+  prepareSpecPropertyTests(workspaceId: string, name: string, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecPropertyTestsPrepared>
   stopSpecTasks(workspaceId: string, name: string, workingDirectory?: string): Promise<boolean>
   reopenSpecPhase(workspaceId: string, name: string, phase: import('@nexgile/shared/specs/types').SpecDocKind, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecDetail | null>
   /** Live updates when files under a project's .nexgile/specs change */

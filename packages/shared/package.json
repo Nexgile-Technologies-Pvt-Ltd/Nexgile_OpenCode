@@ -149,7 +149,8 @@
     "./agent/tool-categories": "./src/agent/tool-categories.ts",
     "./custom-agents": "./src/custom-agents/index.ts",
     "./custom-agents/types": "./src/custom-agents/types.ts",
-    "./steering/generate": "./src/steering/generate.ts"
+    "./steering/generate": "./src/steering/generate.ts",
+    "./specs/property-tests": "./src/specs/property-tests.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",

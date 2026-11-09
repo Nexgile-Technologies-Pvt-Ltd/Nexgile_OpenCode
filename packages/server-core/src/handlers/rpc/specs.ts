@@ -3,7 +3,7 @@ import { dirname, join } from 'path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getProjectNexgileDir, getProjectSpecsDir, NEXGILE_PROJECT_DIR_NAME, NEXGILE_SPECS_DIR_NAME, resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
-import type { CreateSpecInput, SpecDocKind, SpecPhaseApprovalResult, SpecRunTasksInput, SpecRunTasksResult, SpecSyncFilesResult, SpecSyncFilesStarted, SpecsListResult } from '@nexgile/shared/specs'
+import type { CreateSpecInput, SpecDocKind, SpecPhaseApprovalResult, SpecPropertyTestsPrepared, SpecRunTasksInput, SpecRunTasksResult, SpecSyncFilesResult, SpecSyncFilesStarted, SpecsListResult } from '@nexgile/shared/specs'
 import { waitForTurnReply } from './tasks'
 import { SpecTaskRunController, type SpecRunSessions } from '../../specs/spec-task-runner'
 import { getTaskRunner } from './task-runners'
@@ -22,6 +22,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.specs.RUN_TASKS,
   RPC_CHANNELS.specs.STOP_TASKS,
   RPC_CHANNELS.specs.SYNC_FILES,
+  RPC_CHANNELS.specs.PREPARE_PROPERTY_TESTS,
 ] as const
 
 /** Most project spec folders watched at once (the oldest watch is dropped beyond this). */
@@ -342,5 +343,30 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
       }
     })()
     return { sessionId: session.id }
+  })
+
+  // Property-based tests (E5-9, KR-77): every acceptance criterion of requirements.md (or
+  // bugfix.md) becomes a correctness property in properties.md, and the prompt asks the agent to
+  // write one property-based test per property with the project's library, run them, and record
+  // each result in properties.md (the spec page shows them).
+  server.handle(RPC_CHANNELS.specs.PREPARE_PROPERTY_TESTS, async (_ctx, workspaceId: string, name: string, workingDirectory?: string): Promise<SpecPropertyTestsPrepared> => {
+    const workspace = requireWorkspace(workspaceId)
+    const projectRoot = projectRootFor(workspace.rootPath, workingDirectory)
+    const { loadSpec } = await import('@nexgile/shared/specs')
+    const { preparePropertyTests } = await import('@nexgile/shared/specs/property-tests')
+    const spec = loadSpec(projectRoot, name)
+    if (!spec) throw new Error(`Spec not found: ${name}`)
+    const plan = preparePropertyTests(spec.path, projectRoot, spec.name)
+    log.info(`SPECS_PROPERTY_TESTS: Spec "${name}": ${plan.properties.length} properties with ${plan.framework.library}`)
+    broadcastChanged([workspaceId], projectRoot)
+    return {
+      propertiesFile: `${NEXGILE_PROJECT_DIR_NAME}/${NEXGILE_SPECS_DIR_NAME}/${spec.name}/properties.md`,
+      sourceFile: plan.sourceFile,
+      count: plan.properties.length,
+      library: plan.framework.library,
+      language: plan.framework.language,
+      installed: plan.framework.installed,
+      prompt: plan.prompt,
+    }
   })
 }

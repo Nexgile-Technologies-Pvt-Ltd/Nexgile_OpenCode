@@ -462,6 +462,7 @@ const EXPECTED_CHANNELS: string[] = [
   'specs:list',
   'specs:openEditor',
   'specs:openFinder',
+  'specs:preparePropertyTests',
   'specs:reopenPhase',
   'specs:runTasks',
   'specs:stopTasks',
