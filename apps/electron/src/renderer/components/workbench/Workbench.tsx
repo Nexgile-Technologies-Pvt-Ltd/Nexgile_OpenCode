@@ -150,46 +150,60 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
         update(state => moveTab(state, groupId, tabId, group.id))
       }}
     >
-      <div role="tablist" aria-label={t('workbench.openEditors')} className="flex items-stretch h-9 shrink-0 overflow-x-auto border-b border-separator">
-        {group.tabs.map(tab => {
-          const selected = tab.id === group.activeTabId
-          return (
-            <div
-              key={tab.id}
-              role="tab"
-              aria-selected={selected}
-              tabIndex={selected ? 0 : -1}
-              draggable
-              title={tab.path ?? undefined}
-              data-tab-id={tab.id}
-              onDragStart={(e) => e.dataTransfer.setData('application/x-workbench-tab', JSON.stringify({ groupId: group.id, tabId: tab.id }))}
-              onClick={() => update(state => activateTab(state, group.id, tab.id))}
-              onAuxClick={(e) => { if (e.button === 1) requestClose(tab) }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') update(state => activateTab(state, group.id, tab.id))
-                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-                  const index = group.tabs.findIndex(x => x.id === tab.id)
-                  const next = group.tabs[(index + (e.key === 'ArrowRight' ? 1 : -1) + group.tabs.length) % group.tabs.length]
-                  if (next) update(state => activateTab(state, group.id, next.id))
-                }
-              }}
-              className={cn(
-                'group/tab flex items-center gap-1.5 pl-3 pr-1 max-w-[220px] text-xs cursor-pointer select-none border-r border-separator',
-                selected ? 'bg-background text-foreground' : 'text-muted-foreground hover:bg-fill-hover',
-              )}
-            >
-              <TabLabel tab={tab} />
-              <button
-                type="button"
-                aria-label={t('workbench.closeTab')}
-                className="ml-0.5 p-0.5 rounded hover:bg-fill-pressed opacity-60 group-hover/tab:opacity-100"
-                onClick={(e) => { e.stopPropagation(); requestClose(tab) }}
+      <div className="flex items-stretch h-9 shrink-0 border-b border-separator">
+        <div role="tablist" aria-label={t('workbench.openEditors')} className="flex items-stretch min-w-0 overflow-x-auto">
+          {group.tabs.map(tab => {
+            const selected = tab.id === group.activeTabId
+            return (
+              <div
+                key={tab.id}
+                draggable
+                title={tab.path ?? undefined}
+                data-tab-id={tab.id}
+                onDragStart={(e) => e.dataTransfer.setData('application/x-workbench-tab', JSON.stringify({ groupId: group.id, tabId: tab.id }))}
+                onAuxClick={(e) => { if (e.button === 1) requestClose(tab) }}
+                className={cn(
+                  'group/tab flex shrink-0 items-center pr-1 max-w-[220px] text-xs cursor-pointer select-none border-r border-separator',
+                  selected ? 'bg-background text-foreground' : 'text-muted-foreground hover:bg-fill-hover',
+                )}
               >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          )
-        })}
+                <div
+                  role="tab"
+                  aria-selected={selected}
+                  aria-keyshortcuts="Delete"
+                  tabIndex={selected ? 0 : -1}
+                  className="flex h-full min-w-0 items-center gap-1.5 pl-3 -outline-offset-2"
+                  onClick={() => update(state => activateTab(state, group.id, tab.id))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') update(state => activateTab(state, group.id, tab.id))
+                    // Delete closes the tab (the close button is for the mouse)
+                    if (e.key === 'Delete') { e.preventDefault(); requestClose(tab) }
+                    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                      const index = group.tabs.findIndex(x => x.id === tab.id)
+                      const next = group.tabs[(index + (e.key === 'ArrowRight' ? 1 : -1) + group.tabs.length) % group.tabs.length]
+                      if (next) update(state => activateTab(state, group.id, next.id))
+                    }
+                  }}
+                >
+                  <TabLabel tab={tab} />
+                </div>
+                {/* Mouse target only: a tab list may hold only tabs, so it is hidden from assistive
+                    tech and the Tab order; the keyboard closes a tab with Delete. */}
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  title={t('workbench.closeTab')}
+                  data-testid="tab-close"
+                  className="ml-0.5 flex size-6 shrink-0 items-center justify-center rounded hover:bg-fill-pressed opacity-60 group-hover/tab:opacity-100"
+                  onClick={(e) => { e.stopPropagation(); requestClose(tab) }}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )
+          })}
+        </div>
         <div className="flex-1" />
         {activeTab && (
           <div className="flex items-center gap-0.5 px-1">

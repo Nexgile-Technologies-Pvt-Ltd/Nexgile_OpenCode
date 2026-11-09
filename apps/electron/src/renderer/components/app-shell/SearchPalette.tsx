@@ -368,9 +368,9 @@ function PaletteRow({
   const unread = item.kind === "session" && hasUnreadMeta(item.meta)
 
   return (
+    // The row: the option (icon and title) and, beside it, the trailing actions. An option must
+    // not contain interactive content, so the actions menu is its sibling, not its child.
     <div
-      role="option"
-      aria-selected={active}
       data-palette-index={index}
       onMouseMove={onHover}
       onClick={onActivate}
@@ -379,22 +379,24 @@ function PaletteRow({
         active && "bg-fill-selected",
       )}
     >
-      <span className="relative flex size-5 shrink-0 items-center justify-center text-secondary">
-        <ItemIcon item={item} />
-        {item.kind === "session" && (item.needsYou || unread) && (
-          <span
-            aria-hidden="true"
-            className={cn("absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-floating", item.needsYou ? "bg-info-solid" : "bg-accent-solid")}
-          />
+      <div role="option" aria-selected={active} className="flex min-w-0 flex-1 items-center gap-3 self-stretch">
+        <span className="relative flex size-5 shrink-0 items-center justify-center text-secondary">
+          <ItemIcon item={item} />
+          {item.kind === "session" && (item.needsYou || unread) && (
+            <span
+              aria-hidden="true"
+              className={cn("absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-floating", item.needsYou ? "bg-info-solid" : "bg-accent-solid")}
+            />
+          )}
+        </span>
+        <span className="min-w-0 flex-1 truncate">{item.title}</span>
+        {item.kind === "session" && item.meta.isArchived && (
+          <span className="shrink-0 text-label-sm text-tertiary">{t("sidebar.archived")}</span>
         )}
-      </span>
-      <span className="min-w-0 flex-1 truncate">{item.title}</span>
-      {item.kind === "session" && item.meta.isArchived && (
-        <span className="shrink-0 text-label-sm text-tertiary">{t("sidebar.archived")}</span>
-      )}
-      {item.kind === "scheduled" && !item.automation.enabled && (
-        <span className="shrink-0 text-label-sm text-tertiary">{t("searchPalette.paused")}</span>
-      )}
+        {item.kind === "scheduled" && !item.automation.enabled && (
+          <span className="shrink-0 text-label-sm text-tertiary">{t("searchPalette.paused")}</span>
+        )}
+      </div>
       <span className={cn("flex shrink-0 items-center gap-1 text-secondary", !(active || menuOpen) && "invisible")}>
         {item.kind === "session" && (
           <DropdownMenu modal={true} open={menuOpen} onOpenChange={onMenuOpenChange}>
@@ -402,6 +404,9 @@ function PaletteRow({
               <button
                 type="button"
                 tabIndex={-1}
+                // Mouse-only shortcut, hidden from assistive tech: a listbox may hold only options.
+                // Alt+Enter opens the same menu for the active result from the keyboard.
+                aria-hidden="true"
                 onClick={(e) => e.stopPropagation()}
                 aria-label={t("session.actionsFor", { title: item.title })}
                 className="flex size-7 items-center justify-center rounded-md hover:bg-fill-pressed hover:text-foreground"

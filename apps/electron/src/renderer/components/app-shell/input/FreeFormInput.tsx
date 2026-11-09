@@ -1723,7 +1723,7 @@ export function FreeFormInput({
             Match the AppShell pattern (which already uses spread). */}
         {addLabelEditConfig && (
           <EditPopover
-            trigger={<span className="absolute top-0 left-0 w-0 h-0 overflow-hidden" />}
+            trigger={<span aria-hidden="true" className="absolute top-0 left-0 w-0 h-0 overflow-hidden" />}
             open={addLabelPopoverOpen}
             onOpenChange={setAddLabelPopoverOpen}
             {...addLabelEditConfig}
@@ -2038,25 +2038,24 @@ function WorkingDirectoryBadge({
       sessionFolderPath={sessionFolderPath}
       workspaceId={workspaceId}
       renderTrigger={({ open, hasFolder, folderName, workingDirectory: wd, homeDir, gitBranch }) => (
-        <span className="shrink min-w-0 overflow-hidden">
-          <FreeFormInputContextBadge
-            icon={<Icon_Home className="h-4 w-4" />}
-            label={folderName ?? t('chat.workInFolder')}
-            isExpanded={isEmptySession}
-            hasSelection={hasFolder}
-            showChevron={true}
-            isOpen={open}
-            tooltip={
-              hasFolder ? (
-                <span className="flex flex-col gap-0.5">
-                  <span className="font-medium">{t("chat.workingDirectory")}</span>
-                  <span className="text-label-sm text-secondary">{formatPathForDisplay(wd, homeDir)}</span>
-                  {gitBranch && <span className="text-label-sm text-secondary">{t("chat.onBranch", { branch: gitBranch })}</span>}
-                </span>
-              ) : t("chat.chooseWorkingDirectory")
-            }
-          />
-        </span>
+        <FreeFormInputContextBadge
+          className="min-w-0 overflow-hidden"
+          icon={<Icon_Home className="h-4 w-4" />}
+          label={folderName ?? t('chat.workInFolder')}
+          isExpanded={isEmptySession}
+          hasSelection={hasFolder}
+          showChevron={true}
+          isOpen={open}
+          tooltip={
+            hasFolder ? (
+              <span className="flex flex-col gap-0.5">
+                <span className="font-medium">{t("chat.workingDirectory")}</span>
+                <span className="text-label-sm text-secondary">{formatPathForDisplay(wd, homeDir)}</span>
+                {gitBranch && <span className="text-label-sm text-secondary">{t("chat.onBranch", { branch: gitBranch })}</span>}
+              </span>
+            ) : t("chat.chooseWorkingDirectory")
+          }
+        />
       )}
     />
   )

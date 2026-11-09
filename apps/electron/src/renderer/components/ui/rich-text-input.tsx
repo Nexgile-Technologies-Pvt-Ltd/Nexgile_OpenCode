@@ -802,6 +802,8 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
           onCompositionEnd={handleCompositionEnd}
           aria-disabled={disabled}
           aria-placeholder={Array.isArray(placeholder) ? placeholder[0] : placeholder}
+          // Accessible name: the placeholder unless the caller passes its own aria-label
+          aria-label={Array.isArray(placeholder) ? placeholder[0] : placeholder}
           role="textbox"
           aria-multiline="true"
           {...restProps}

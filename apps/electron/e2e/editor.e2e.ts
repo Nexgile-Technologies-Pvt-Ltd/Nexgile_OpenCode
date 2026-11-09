@@ -5,12 +5,13 @@
  * KR-26 (send an editor selection to chat with Cmd/Ctrl+L and Cmd/Ctrl+Shift+L),
  * KR-58 (`#code`), KR-60 (`#current`) and KR-40 (chat in an editor tab with a live status dot).
  */
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { sendPrompt, setUpFakeModel, startNewSession, transcriptMessage } from './support/chat'
+import { findSessionDirs } from './support/session-dirs'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -23,23 +24,6 @@ const SAMPLE = [
   'export const answer = 42',
   '',
 ].join('\n')
-
-/** Session data folders under the profile's config dir (each has a session.jsonl). */
-function findSessionDirs(root: string): string[] {
-  const found: string[] = []
-  const walk = (dir: string, depth: number) => {
-    if (depth > 6) return
-    let entries: string[] = []
-    try { entries = readdirSync(dir) } catch { return }
-    if (entries.includes('session.jsonl')) found.push(dir)
-    for (const entry of entries) {
-      const full = join(dir, entry)
-      try { if (statSync(full).isDirectory()) walk(full, depth + 1) } catch { /* ignore */ }
-    }
-  }
-  walk(root, 0)
-  return found
-}
 
 /** Text of the visible lines of the first editor showing `name` (Monaco renders nbsp for spaces). */
 async function editorText(window: Page, nth = 0): Promise<string> {
@@ -111,7 +95,9 @@ test('edits a session file in the editor and sends selections and files to chat'
   await workbench.getByRole('button', { name: 'Split editor right' }).click()
   await expect(workbench.getByTestId('workbench-group')).toHaveCount(2)
   await expect.poll(() => editorText(window, 1)).toContain('answer = 43')
-  await workbench.getByTestId('workbench-group').nth(1).getByRole('button', { name: 'Close tab' }).click()
+  // The keyboard closes a tab with Delete.
+  await workbench.getByTestId('workbench-group').nth(1).getByRole('tab', { name: /sample\.ts/ }).focus()
+  await window.keyboard.press('Delete')
   await expect(workbench.getByTestId('workbench-group')).toHaveCount(1)
 
   // Cmd/Ctrl+L adds the selection to the focused chat as a chip (KR-26).
