@@ -501,6 +501,13 @@ export class ClaudeAgent extends BaseAgent {
     return turnControl.guardLargeMcpToolOutput.call(this, input)
   }
 
+  filterIgnoredSearchOutput(input: SdkAutomationInput): Promise<{
+    continue: boolean;
+    hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
+  }> {
+    return turnControl.filterIgnoredSearchOutput.call(this, input)
+  }
+
   override interruptForHandoff(reason: AbortReason): void {
     return turnControl.interruptForHandoff.call(this, reason)
   }

@@ -389,6 +389,11 @@ export const RPC_CHANNELS = {
     GET_ENABLE_1M_CONTEXT: 'caching:getEnable1MContext',
     SET_ENABLE_1M_CONTEXT: 'caching:setEnable1MContext',
   },
+  agentIgnore: {
+    GET_SETTINGS: 'agentIgnore:getSettings',
+    SET_SETTINGS: 'agentIgnore:setSettings',
+    SAVE_GLOBAL_FILE: 'agentIgnore:saveGlobalFile',
+  },
   rtk: {
     GET_ENABLED: 'rtk:getEnabled',
     SET_ENABLED: 'rtk:setEnabled',

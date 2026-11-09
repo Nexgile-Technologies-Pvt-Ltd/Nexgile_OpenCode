@@ -82,4 +82,17 @@ describe('resolveFileMentions', () => {
         .toBe('[skill:commit] [source:github] do work')
     })
   })
+
+  it('marks files excluded by the agent ignore files without their path (E6-4)', () => {
+    const result = resolveFileMentions('check [file:secrets/token.txt] and [file:src/a.ts]', '/project', {
+      excludedBy: (path) => (path.startsWith('/project/secrets') ? '.nexgileignore' : null),
+    })
+    expect(result).toBe('check [Mentioned file: token.txt (excluded by .nexgileignore; do not read or search it)] and [Mentioned file: a.ts (at /project/src/a.ts)]')
+    expect(result).not.toContain('/project/secrets')
+  })
+
+  it('marks excluded folders too', () => {
+    const result = resolveFileMentions('[folder:secrets]', '/project', { excludedBy: (_path, isFolder) => (isFolder ? 'global ignore' : null) })
+    expect(result).toBe('[Mentioned folder: secrets (excluded by global ignore; do not read or search it)]')
+  })
 })

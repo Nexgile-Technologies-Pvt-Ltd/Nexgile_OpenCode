@@ -16,6 +16,7 @@ import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
+import { buildPiIgnoreResultFilter } from '../core/ignore-guard.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getRtkEnabled, getRtkExcludeCommands, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { commandTimeoutContext } from '../core/command-timeout.ts'
@@ -173,15 +174,30 @@ export async function handlePreToolUseRequest(
   const captureCheckpoint = (finalInput: Record<string, unknown>) =>
     captureCheckpointForToolUse(sessionId, toolName, finalInput, (msg) => this.debug(msg));
 
+  // Search / list tools (grep, find, ls): the subprocess drops result lines that point at
+  // paths excluded by the agent ignore files (E6-4).
+  const ignoreFilterFor = (finalInput: Record<string, unknown>) => {
+    try {
+      const ignoreFilter = buildPiIgnoreResultFilter(toolName, finalInput, {
+        workspaceRootPath: rootPath,
+        workingDirectory: this.config.session?.workingDirectory,
+      });
+      return ignoreFilter ? { ignoreFilter } : {};
+    } catch (error) {
+      this.debug(`PreToolUse(sessionId=${sessionId}): agent ignore filter failed: ${error instanceof Error ? error.message : String(error)}`);
+      return {};
+    }
+  };
+
   switch (checkResult.type) {
     case 'allow':
       await captureCheckpoint(input);
-      this.send({ type: 'pre_tool_use_response', requestId, action: 'allow' });
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'allow', ...ignoreFilterFor(input) });
       return;
 
     case 'modify':
       await captureCheckpoint(checkResult.input);
-      this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.input });
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.input, ...ignoreFilterFor(checkResult.input) });
       return;
 
     case 'block': {
@@ -258,9 +274,9 @@ export async function handlePreToolUseRequest(
 
       await captureCheckpoint(checkResult.modifiedInput ?? input);
       if (checkResult.modifiedInput) {
-        this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.modifiedInput });
+        this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.modifiedInput, ...ignoreFilterFor(checkResult.modifiedInput) });
       } else {
-        this.send({ type: 'pre_tool_use_response', requestId, action: 'allow' });
+        this.send({ type: 'pre_tool_use_response', requestId, action: 'allow', ...ignoreFilterFor(input) });
       }
       return;
     }

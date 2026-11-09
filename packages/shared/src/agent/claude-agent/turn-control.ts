@@ -13,6 +13,9 @@ import { blockWithReason } from '../mode-manager.ts'
 import { getSessionPath } from '../../sessions/storage.ts'
 import { AbortReason } from '../core/index.ts'
 import { HANDOFF_RESULT_WAIT_MS, STOPPED_TURN_RESULT_WAIT_MS } from './constants.ts'
+import { filterClaudeSearchToolResponse } from '../core/ignore-guard.ts'
+import { getAgentIgnoreChecker } from '../../ignore/loader.ts'
+import { expandPath } from '../../utils/paths.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { commandTimeoutNote, isCommandTimeoutMessage } from '../core/command-timeout.ts'
@@ -145,6 +148,32 @@ export async function guardLargeMcpToolOutput(this: ClaudeAgent, input: SdkAutom
   if (!guarded) return { continue: true };
   const updatedToolOutput = blocks ? [{ type: 'text', text: guarded }, ...blocks.filter(block => !isText(block))] : guarded;
   return { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput } };
+}
+
+/**
+ * PostToolUse: drop paths excluded by the agent ignore files (E6-4) from the
+ * built-in Glob / Grep results via `updatedToolOutput` (same shape, counts
+ * updated). Direct access to an ignored path is blocked earlier, in PreToolUse.
+ */
+export async function filterIgnoredSearchOutput(this: ClaudeAgent, input: SdkAutomationInput): Promise<{
+  continue: boolean;
+  hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
+}> {
+  if (input.hook_event_name !== 'PostToolUse' || (input.tool_name !== 'Glob' && input.tool_name !== 'Grep')) return { continue: true };
+  try {
+    const workingDirectory = this.config.session?.workingDirectory ? expandPath(this.config.session.workingDirectory) : undefined;
+    const checker = getAgentIgnoreChecker({ workspaceRootPath: this.workspaceRootPath, workingDirectory });
+    const updatedToolOutput = filterClaudeSearchToolResponse(
+      input.tool_name,
+      input.tool_response as unknown,
+      checker,
+      workingDirectory ?? this.workspaceRootPath,
+    );
+    if (!updatedToolOutput) return { continue: true };
+    return { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput } };
+  } catch {
+    return { continue: true };
+  }
 }
 
 /**

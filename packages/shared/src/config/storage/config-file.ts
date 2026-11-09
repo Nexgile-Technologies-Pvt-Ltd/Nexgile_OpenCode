@@ -69,6 +69,9 @@ export interface StoredConfig {
   rtkExcludeCommands?: string[];  // Base commands never routed through rtk, e.g. ["grep", "cat"] (default: none)
   // Tools
   terminalCommandTimeoutSeconds?: number;  // Max run time of one agent shell command, 1–600 s; 0 = no limit (default when unset: 120). See agent/core/command-timeout.ts
+  // Agent ignore files (E6-4): project-root ignore files the agent honours, in order (default: [".nexgileignore"])
+  agentIgnoreFiles?: string[];
+  agentIgnoreGlobalFile?: boolean;  // Also honour <config dir>/nexgileignore (default: true)
   // Decision layer (Jev / TypeSafe System One) — opt-in, off by default. See src/decisions/.
   decisionLayer?: DecisionLayerStoredSettings;
   // Crash reporting: opt-in consent (issue #8). Nothing is sent to Sentry unless consent is 'granted'.

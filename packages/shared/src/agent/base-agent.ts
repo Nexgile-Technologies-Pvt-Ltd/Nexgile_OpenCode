@@ -70,6 +70,9 @@ import { buildTitlePrompt, buildRegenerateTitlePrompt, validateTitle } from '../
 // Skill extraction for Codex/Copilot backends (Claude uses native SDK Skill tool)
 import { parseMentions, resolveSkillMentions, resolveSourceMentions, resolveFileMentions } from '../mentions/index.ts';
 import { loadAllSkills } from '../skills/storage.ts';
+// Agent ignore files (E6-4)
+import { buildAgentIgnoreReminder, getAgentIgnoreChecker } from '../ignore/loader.ts';
+import type { AgentIgnoreChecker } from '../ignore/checker.ts';
 
 // ============================================================
 // Mini Agent Configuration
@@ -945,7 +948,11 @@ ${formattedMessages}
     const withSkills = resolveSkillMentions(message, skillNames);
     const withSources = resolveSourceMentions(withSkills);
     const workDir = this.config.session?.workingDirectory ?? this.workingDirectory;
-    const resolved = resolveFileMentions(withSources, workDir).trim();
+    // Mentions of files excluded by the agent ignore files are marked, without their path.
+    const ignoreChecker = this.getAgentIgnoreChecker();
+    const resolved = resolveFileMentions(withSources, workDir, {
+      excludedBy: (path, isFolder) => ignoreChecker?.check(path, { cwd: expandPath(workDir), isDir: isFolder })?.source ?? null,
+    }).trim();
 
     // If user sent only skill mentions with no other text, add a directive
     const cleanMessage = (!resolved && skillPaths.size > 0)
@@ -959,6 +966,24 @@ ${formattedMessages}
       cleanMessage,
       missingSkills: parsed.invalidSkills || []
     };
+  }
+
+  /**
+   * The agent ignore checker for this session's project root (E6-4), or null
+   * when it cannot be built. Files are mtime-cached, so this is cheap per turn.
+   */
+  protected getAgentIgnoreChecker(): AgentIgnoreChecker | null {
+    try {
+      const workspaceRootPath = this.config.workspace?.rootPath ?? this.workingDirectory;
+      const workingDirectory = this.config.session?.workingDirectory;
+      return getAgentIgnoreChecker({
+        workspaceRootPath: expandPath(workspaceRootPath),
+        workingDirectory: workingDirectory ? expandPath(workingDirectory) : undefined,
+      });
+    } catch (error) {
+      this.debug(`[agent-ignore] Could not load ignore files: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
   }
 
   /**
@@ -1018,7 +1043,13 @@ ${formattedMessages}
     // around it after mention parsing (session context before, this turn's guidance last), so it
     // can never register a skill or source.
     const directive = this.formatSkillDirective(skillPaths);
-    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, directive, cleanMessage, options?.turnContext].filter(Boolean);
+    // Agent ignore files (E6-4): remind the model of the excluded patterns each turn (the
+    // tools block them too; the reminder keeps the model from trying).
+    // /compact takes no extra text (it would become compaction instructions).
+    const isCompactCommand = /^\/compact(\s|$)/i.test(cleanMessage.trim());
+    const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
+    const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
+    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, directive, cleanMessage, options?.turnContext, ignoreReminder].filter(Boolean);
     const effectiveMessage = messageParts.join('\n\n');
 
     // Capture the raw user message for source-activation auto-retry. `cleanMessage`

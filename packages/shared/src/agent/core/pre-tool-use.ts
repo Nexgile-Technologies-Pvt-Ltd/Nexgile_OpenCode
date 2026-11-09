@@ -13,8 +13,8 @@
  * 2. Source blocking: Block tools from inactive MCP sources
  * 3. Prerequisite check: Block source tools until guide.md is read
  * 4. call_llm detection: Intercept mcp__session__call_llm
- * 5. Input transforms: Path expansion, config validation, skill qualification, metadata stripping,
- *    rtk rewrite, terminal command timeout
+ * 5. Input transforms: Path expansion, agent ignore files, config validation, skill qualification,
+ *    metadata stripping, rtk rewrite, terminal command timeout
  * 6. Ask-mode prompt decision: Determine if user approval is needed
  *
  * Permission rules (issue #13, `permission-rules.ts`) cut across these: a deny rule
@@ -67,6 +67,7 @@ import {
 } from './permission-rules.ts';
 import type { PermissionRule } from '../mode-types.ts';
 import { applyCommandTimeout, type CommandTimeoutContext } from './command-timeout.ts';
+import { checkToolAgainstAgentIgnore } from './ignore-guard.ts';
 
 // ============================================================
 // TYPES
@@ -880,6 +881,19 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (pathResult.modified) {
     currentInput = pathResult.input;
     wasModified = true;
+  }
+
+  // 5a2. Agent ignore files (.nexgileignore, the global nexgileignore, agentIgnoreFiles):
+  // block file tools on ignored paths, searches inside ignored folders, and Bash
+  // commands that name an ignored path (best-effort). Never fails the pipeline.
+  try {
+    const ignoreBlock = checkToolAgainstAgentIgnore(toolName, currentInput, { workspaceRootPath, workingDirectory });
+    if (ignoreBlock) {
+      onDebug?.(`Agent ignore: blocking ${toolName} on ${ignoreBlock.match.relativePath} (${ignoreBlock.match.source}: ${ignoreBlock.match.pattern})`);
+      return { type: 'block', reason: ignoreBlock.reason };
+    }
+  } catch (error) {
+    onDebug?.(`Agent ignore check failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   // 5b. Config-domain Bash guard (block direct labels/automations path operations unless using craft-agent)

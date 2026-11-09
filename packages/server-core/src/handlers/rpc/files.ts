@@ -8,6 +8,7 @@ import type { StoredAttachment } from '@nexgile/core/types'
 import { readFileAttachment, validateImageForClaudeAPI, IMAGE_LIMITS } from '@nexgile/shared/utils'
 import { getSessionAttachmentsPath, validateSessionId } from '@nexgile/shared/sessions'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { getAgentIgnoreChecker } from '@nexgile/shared/ignore'
 import { resizeImageForAPI, inspectImageBuffer, isHeicMime, isHeicBuffer, decodeHeicToJpeg } from '@nexgile/server-core/services'
 import { sanitizeFilename, validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { MarkItDown } from 'markitdown-js'
@@ -476,6 +477,16 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
     const lowerQuery = query.toLowerCase()
     const results: Array<{ name: string; path: string; type: 'file' | 'directory'; relativePath: string }> = []
 
+    // Agent ignore files (E6-4): files the agent may not use are not offered for @ mentions.
+    // The search folder is the session's working directory, i.e. the project root.
+    let ignoreChecker: ReturnType<typeof getAgentIgnoreChecker> | null = null
+    try {
+      const checker = getAgentIgnoreChecker({ projectRoot: basePath })
+      ignoreChecker = checker.hasRules ? checker : null
+    } catch (err) {
+      deps.platform.logger.warn('[FS_SEARCH] could not load agent ignore files:', err)
+    }
+
     try {
       // BFS queue: each entry is a relative path prefix ('' for root)
       let queue = ['']
@@ -508,6 +519,8 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
 
             const relativePath = relDir ? `${relDir}/${name}` : name
             const isDir = entry.isDirectory()
+            // Excluded by the agent ignore files: neither offered nor searched
+            if (ignoreChecker?.isIgnored(join(basePath, relativePath), { isDir })) continue
 
             // Queue subdirectories for next BFS level
             if (isDir) {

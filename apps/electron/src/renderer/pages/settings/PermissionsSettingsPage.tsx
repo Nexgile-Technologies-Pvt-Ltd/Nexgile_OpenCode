@@ -33,6 +33,7 @@ import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopo
 import { getDocUrl } from '@nexgile/shared/docs/doc-links'
 import { routes } from '@/lib/navigate'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { AgentIgnoreSettings } from './AgentIgnoreSettings'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -288,6 +289,8 @@ export default function PermissionsSettingsPage() {
 
           {/* Per-tool connector permissions (issue #13) */}
           {activeWorkspaceId && <ConnectorToolPermissions workspaceId={activeWorkspaceId} />}
+          {/* Agent ignore files (.nexgileignore, global nexgileignore) */}
+          <AgentIgnoreSettings />
 
           {/* Default Permissions Section */}
           <SettingsSection

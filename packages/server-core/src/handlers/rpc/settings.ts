@@ -50,6 +50,9 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.GET_NETWORK_PROXY,
   RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY,
   RPC_CHANNELS.dialog.OPEN_FOLDER,
+  RPC_CHANNELS.agentIgnore.GET_SETTINGS,
+  RPC_CHANNELS.agentIgnore.SET_SETTINGS,
+  RPC_CHANNELS.agentIgnore.SAVE_GLOBAL_FILE,
   RPC_CHANNELS.rtk.GET_ENABLED,
   RPC_CHANNELS.rtk.SET_ENABLED,
   RPC_CHANNELS.rtk.GET_STATUS,
@@ -386,6 +389,32 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.caching.SET_ENABLE_1M_CONTEXT, async (_ctx, enabled: boolean) => {
     const { setEnable1MContext } = await import('@nexgile/shared/config/storage')
     setEnable1MContext(enabled)
+  })
+
+  // ============================================================
+  // Agent ignore files (E6-4)
+  // ============================================================
+
+  // Which ignore files the agent honours, plus the global ignore file's content
+  server.handle(RPC_CHANNELS.agentIgnore.GET_SETTINGS, async () => {
+    const { getAgentIgnoreSettings } = await import('@nexgile/shared/config/storage')
+    const { readAgentIgnoreSettingsView } = await import('@nexgile/shared/ignore')
+    return readAgentIgnoreSettingsView(getAgentIgnoreSettings())
+  })
+
+  // Update the ignore file names and/or the global file toggle
+  server.handle(RPC_CHANNELS.agentIgnore.SET_SETTINGS, async (_ctx, patch: { files?: unknown; globalFile?: unknown }) => {
+    const { setAgentIgnoreSettings } = await import('@nexgile/shared/config/storage')
+    const { readAgentIgnoreSettingsView } = await import('@nexgile/shared/ignore')
+    return readAgentIgnoreSettingsView(setAgentIgnoreSettings(patch ?? {}))
+  })
+
+  // Write the global ignore file (<config dir>/nexgileignore)
+  server.handle(RPC_CHANNELS.agentIgnore.SAVE_GLOBAL_FILE, async (_ctx, content: string) => {
+    const { getAgentIgnoreSettings } = await import('@nexgile/shared/config/storage')
+    const { readAgentIgnoreSettingsView, writeGlobalIgnoreFile } = await import('@nexgile/shared/ignore')
+    writeGlobalIgnoreFile(typeof content === 'string' ? content : '')
+    return readAgentIgnoreSettingsView(getAgentIgnoreSettings())
   })
 
   // ============================================================

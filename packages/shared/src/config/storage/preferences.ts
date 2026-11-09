@@ -18,6 +18,7 @@ import {
   type NotificationTypeSettings,
 } from '../notification-types.ts';
 import { isValidCommandTimeoutSeconds, resolveCommandTimeoutSeconds } from '../../agent/core/command-timeout.ts';
+import { normalizeAgentIgnoreSettings, type AgentIgnoreSettings } from '../../ignore/settings.ts';
 
 // Legacy updateApiKey() removed - use setupLlmConnection IPC handler instead.
 
@@ -468,6 +469,32 @@ export function getRtkExcludeCommands(): string[] {
   const value = loadStoredConfig()?.rtkExcludeCommands;
   if (!Array.isArray(value)) return [];
   return value.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0).map(entry => entry.trim());
+}
+
+/**
+ * The ignore files the agent honours (`agentIgnoreFiles` / `agentIgnoreGlobalFile`
+ * in config.json, see `ignore/settings.ts`). Defaults: `.nexgileignore` and the global file.
+ */
+export function getAgentIgnoreSettings(): AgentIgnoreSettings {
+  const config = loadStoredConfig();
+  return normalizeAgentIgnoreSettings({ files: config?.agentIgnoreFiles, globalFile: config?.agentIgnoreGlobalFile });
+}
+
+/** Update the agent ignore settings (each field optional) and return the normalized result. */
+export function setAgentIgnoreSettings(patch: { files?: unknown; globalFile?: unknown }): AgentIgnoreSettings {
+  const config = loadStoredConfig();
+  if (!config) {
+    throw new Error('Cannot save agent ignore settings: config.json is not initialized');
+  }
+  const current = normalizeAgentIgnoreSettings({ files: config.agentIgnoreFiles, globalFile: config.agentIgnoreGlobalFile });
+  const next = normalizeAgentIgnoreSettings({
+    files: patch.files !== undefined ? patch.files : current.files,
+    globalFile: typeof patch.globalFile === 'boolean' ? patch.globalFile : current.globalFile,
+  });
+  config.agentIgnoreFiles = next.files;
+  config.agentIgnoreGlobalFile = next.globalFile;
+  saveConfig(config);
+  return next;
 }
 
 /**

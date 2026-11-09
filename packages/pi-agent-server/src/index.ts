@@ -106,7 +106,8 @@ import {
 } from './system-prompt-override.ts';
 import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS } from './compaction-wait.ts';
-import type { PiCompactResult, PiContextUsagePayload, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
+import type { PiCompactResult, PiContextUsagePayload, PiIgnoreResultFilter, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
+import { applyIgnoreResultFilter } from './ignore-result-filter.ts';
 import { createLargeResultGateClient } from './large-result-gate.ts';
 import { addCommandTimeoutNote, appliedCommandTimeout } from '../../shared/src/agent/core/command-timeout.ts';
 import { adaptCredentialForPiSdk, type PiCredential } from './adapt-credential.ts';
@@ -164,7 +165,7 @@ type InboundMessage =
   /** The whole proxy tool set: it replaces the previous one. */
   | { type: 'register_tools'; tools: ProxyToolDef[] }
   | { type: 'tool_execute_response'; requestId: string; result: { content: string; isError: boolean } }
-  | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string }
+  | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter }
   | PiLargeResultGateResponse
   | { type: 'abort' }
   | { type: 'mini_completion'; id: string; prompt: string }
@@ -301,7 +302,8 @@ let initConfig: Extract<InboundMessage, { type: 'init' }> | null = null;
 let currentUserMessage = '';
 
 // Pending promises for async handshakes
-const pendingPreToolUse = new Map<string, { resolve: (response: { action: string; input?: Record<string, unknown>; reason?: string }) => void }>();
+type PreToolUseResponse = { action: string; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter };
+const pendingPreToolUse = new Map<string, { resolve: (response: PreToolUseResponse) => void }>();
 const pendingToolExecutions = new Map<string, { resolve: (result: { content: string; isError: boolean }) => void }>();
 
 // Pending session MCP tool calls for completion detection
@@ -813,6 +815,7 @@ async function requestPreToolUseApproval(
   sdkToolName: string,
   input: Record<string, unknown>,
   toolCallId?: string,
+  onIgnoreFilter?: (filter: PiIgnoreResultFilter) => void,
 ): Promise<Record<string, unknown>> {
   const requestId = `pi-ptu-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -824,13 +827,14 @@ async function requestPreToolUseApproval(
     input,
   });
 
-  const response = await new Promise<{ action: string; input?: Record<string, unknown>; reason?: string }>((resolve) => {
+  const response = await new Promise<PreToolUseResponse>((resolve) => {
     pendingPreToolUse.set(requestId, { resolve });
   });
 
   if (response.action === 'block') {
     throw new Error(response.reason || `Tool "${sdkToolName}" is not allowed`);
   }
+  if (response.ignoreFilter) onIgnoreFilter?.(response.ignoreFilter);
 
   return response.action === 'modify' && response.input ? response.input : input;
 }
@@ -863,7 +867,8 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     }
 
     // Send to main process for permission checking + transforms
-    inputObj = await requestPreToolUseApproval(sdkToolName, inputObj, toolCallId);
+    let ignoreFilter: PiIgnoreResultFilter | undefined;
+    inputObj = await requestPreToolUseApproval(sdkToolName, inputObj, toolCallId, (filter) => { ignoreFilter = filter; });
 
     // Metadata is for Craft UI only. Keep a final defensive strip here so the
     // upstream Pi tool implementation always receives clean executable args,
@@ -874,12 +879,14 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     // timeout set (or lowered) bash's `timeout` and the command ran past it, Pi has killed it and
     // fails the call with "Command timed out after N seconds"; add which setting that was.
     const appliedTimeout = appliedCommandTimeout(sdkToolName, params as Record<string, unknown>, inputObj);
-    let result: Awaited<ReturnType<typeof originalExecute>>;
+    let rawResult: Awaited<ReturnType<typeof originalExecute>>;
     try {
-      result = await originalExecute(toolCallId, inputObj, signal, onUpdate, ctx);
+      rawResult = await originalExecute(toolCallId, inputObj, signal, onUpdate, ctx);
     } catch (error) {
       throw addCommandTimeoutNote(error, appliedTimeout);
     }
+    // Search / list results: drop paths excluded by the agent ignore files (E6-4)
+    const result = ignoreFilter ? applyIgnoreResultFilter(rawResult, ignoreFilter) : rawResult;
 
     // --- Post-execute: large response summarization ---
 
@@ -1534,7 +1541,7 @@ function handlePreToolUseResponse(msg: Extract<InboundMessage, { type: 'pre_tool
   const pending = pendingPreToolUse.get(msg.requestId);
   if (pending) {
     pendingPreToolUse.delete(msg.requestId);
-    pending.resolve({ action: msg.action, input: msg.input, reason: msg.reason });
+    pending.resolve({ action: msg.action, input: msg.input, reason: msg.reason, ignoreFilter: msg.ignoreFilter });
   } else {
     debugLog(`No pending pre_tool_use for requestId: ${msg.requestId}`);
   }

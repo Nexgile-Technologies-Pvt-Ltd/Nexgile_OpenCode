@@ -93,6 +93,8 @@ export {
   setRtkEnabled,
   getTerminalCommandTimeoutSeconds,
   setTerminalCommandTimeoutSeconds,
+  getAgentIgnoreSettings,
+  setAgentIgnoreSettings,
   getDecisionLayerSettings,
   setDecisionLayerSettings,
   getGitBashPath,

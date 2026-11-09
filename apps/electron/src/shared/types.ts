@@ -75,6 +75,10 @@ export type { LoadedSource, FolderSourceConfig, SourceConnectionStatus };
 import type { LoadedSkill, SkillMetadata } from '@nexgile/shared/skills/types';
 export type { LoadedSkill, SkillMetadata };
 
+// Agent ignore settings (E6-4)
+import type { AgentIgnoreSettingsView } from '@nexgile/shared/ignore';
+export type { AgentIgnoreSettingsView };
+
 // Resource bundle types (cross-workspace export/import)
 import type { ExportResourcesOptions, ExportResult, ResourceImportMode, ResourceBundle, ResourceImportResult } from '@nexgile/shared/resources';
 import type { ReviewAction, TurnReview } from '@nexgile/shared/review';
@@ -704,6 +708,11 @@ export interface ElectronAPI {
   setExtendedPromptCache(enabled: boolean): Promise<void>
   getEnable1MContext(): Promise<boolean>
   setEnable1MContext(enabled: boolean): Promise<void>
+
+  // Agent ignore files (.nexgileignore, global nexgileignore, agentIgnoreFiles)
+  getAgentIgnoreSettings(): Promise<AgentIgnoreSettingsView>
+  setAgentIgnoreSettings(patch: { files?: string[]; globalFile?: boolean }): Promise<AgentIgnoreSettingsView>
+  saveGlobalIgnoreFile(content: string): Promise<AgentIgnoreSettingsView>
 
   // RTK token optimization
   getRtkEnabled(): Promise<boolean>

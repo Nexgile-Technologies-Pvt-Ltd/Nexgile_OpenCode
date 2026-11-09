@@ -588,13 +588,16 @@ export async function* chatTurn(
         // renders a detached placeholder sensibly (`isDetachedToolCallResult`).
         // Coding mode: a Bash `gh pr create` pins the PR it opened (pinCreatedPrHook). A Bash
         // command that ran past the terminal command timeout is stopped if the CLI moved it to the
-        // background, and the model is told (enforceCommandTimeoutHook). Hooks run in parallel on
-        // the original output; the Bash ones only add context.
+        // background, and the model is told (enforceCommandTimeoutHook). Glob / Grep results drop
+        // paths excluded by the agent ignore files (filterIgnoredSearchOutput). Hooks run in
+        // parallel on the original output; they act on different tools.
         PostToolUse: [{
           hooks: [
             async (input) => this.guardLargeMcpToolOutput(input),
             async (input) => this.pinCreatedPrHook(input),
             async (input) => this.enforceCommandTimeoutHook(input),
+            // Agent ignore files (E6-4): Glob / Grep results without excluded paths
+            async (input) => this.filterIgnoredSearchOutput(input),
           ],
         }],
 

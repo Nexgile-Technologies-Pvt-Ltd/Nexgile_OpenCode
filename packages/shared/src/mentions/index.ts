@@ -191,20 +191,38 @@ export function resolveSourceMentions(text: string): string {
  *
  * Leaves other mention types ([skill:...], [source:...]) untouched.
  */
-export function resolveFileMentions(text: string, workingDirectory: string): string {
+export function resolveFileMentions(
+  text: string,
+  workingDirectory: string,
+  options: {
+    /**
+     * Agent ignore files (E6-4): the ignore file excluding a mentioned path, or null.
+     * An excluded file or folder is named without its path and marked as excluded,
+     * so the model does not read it.
+     */
+    excludedBy?: (resolvedPath: string, isFolder: boolean) => string | null
+  } = {},
+): string {
+  const mark = (kind: 'file' | 'folder', name: string, resolved: string): string => {
+    const excludedBy = options.excludedBy?.(resolved, kind === 'folder') ?? null
+    const label = kind === 'file' ? 'Mentioned file' : 'Mentioned folder'
+    return excludedBy
+      ? `[${label}: ${name} (excluded by ${excludedBy}; do not read or search it)]`
+      : `[${label}: ${name} (at ${resolved})]`
+  }
   return text
     .replace(/\[file:([^\]]+)\]/g, (_match, filePath: string) => {
       const resolved = filePath.startsWith('/') || filePath.startsWith('~')
         ? filePath
         : joinPath(workingDirectory, filePath)
       const name = filePath.split('/').pop() || filePath
-      return `[Mentioned file: ${name} (at ${resolved})]`
+      return mark('file', name, resolved)
     })
     .replace(/\[folder:([^\]]+)\]/g, (_match, folderPath: string) => {
       const resolved = folderPath.startsWith('/') || folderPath.startsWith('~')
         ? folderPath
         : joinPath(workingDirectory, folderPath)
       const name = folderPath.split('/').pop() || folderPath
-      return `[Mentioned folder: ${name} (at ${resolved})]`
+      return mark('folder', name, resolved)
     })
 }

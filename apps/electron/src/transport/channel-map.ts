@@ -382,6 +382,9 @@ export const CHANNEL_MAP = {
   setEnable1MContext: invoke(RPC_CHANNELS.caching.SET_ENABLE_1M_CONTEXT),
 
   // RTK token optimization
+  getAgentIgnoreSettings: invoke(RPC_CHANNELS.agentIgnore.GET_SETTINGS),
+  setAgentIgnoreSettings: invoke(RPC_CHANNELS.agentIgnore.SET_SETTINGS),
+  saveGlobalIgnoreFile: invoke(RPC_CHANNELS.agentIgnore.SAVE_GLOBAL_FILE),
   getRtkEnabled: invoke(RPC_CHANNELS.rtk.GET_ENABLED),
   setRtkEnabled: invoke(RPC_CHANNELS.rtk.SET_ENABLED),
   getRtkStatus: invoke(RPC_CHANNELS.rtk.GET_STATUS),

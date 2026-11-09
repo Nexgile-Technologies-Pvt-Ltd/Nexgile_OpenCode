@@ -96,7 +96,8 @@
     "./audit/types": "./src/audit/types.ts",
     "./output-logs": "./src/output-logs/index.ts",
     "./keybindings": "./src/keybindings/index.ts",
-    "./keybindings/storage": "./src/keybindings/storage.ts"
+    "./keybindings/storage": "./src/keybindings/storage.ts",
+    "./ignore": "./src/ignore/index.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",

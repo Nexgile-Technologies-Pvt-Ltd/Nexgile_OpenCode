@@ -1,0 +1,271 @@
+/**
+ * Agent ignore checker: decides whether the agent may touch a path, from the
+ * ignore files the agent honours (`.nexgileignore`, the global
+ * `<config dir>/nexgileignore`, and any extra names in the `agentIgnoreFiles`
+ * setting such as `.gitignore`).
+ *
+ * The checker is built from a plain, serializable snapshot so the Pi agent
+ * subprocess can rebuild it to filter tool results. It reads no config and
+ * imports nothing from the app (only `node:path` / `node:fs`).
+ *
+ * Path rules:
+ * - Inside the project root, a path is matched relative to the project root
+ *   against the global rules first and then the project files' rules (later
+ *   rules win, so a project `!pattern` can re-include a globally ignored path,
+ *   like git's `core.excludesFile` vs `.gitignore`).
+ * - Outside the project root, only the global file's UNANCHORED patterns (no
+ *   `/` except a trailing one, e.g. `*.key`, `secrets/`, `.env`) apply, matched
+ *   against the path's names at any depth. Project files never apply there.
+ * - The app's own files are never blocked: everything under the exempt roots
+ *   (the app config folder with sessions, plans, data, skills…) unless it lies
+ *   inside the project root, the workspace's internal entries when the
+ *   workspace folder is the project root, and the project's `.nexgile/` folder
+ *   unless a pattern names `.nexgile` explicitly.
+ */
+
+import { statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { matchIgnoreRules, parseIgnoreFile, type IgnoreRule } from './matcher.ts';
+
+/** One ignore file's content, as captured in a snapshot. */
+export interface IgnoreSourceSnapshot {
+  /** Display label used in messages, e.g. `.nexgileignore` or `~/.nexgile/nexgileignore`. */
+  label: string;
+  /** The global (user-level) ignore file. */
+  global: boolean;
+  /** File content (gitignore syntax). */
+  content: string;
+}
+
+/** Everything the checker needs, as plain JSON. */
+export interface AgentIgnoreSnapshot {
+  /** Absolute project root the patterns are relative to. */
+  projectRoot: string;
+  /** In precedence order: global first, then the project files in setting order. */
+  sources: IgnoreSourceSnapshot[];
+  /** Absolute folders/files whose content is never ignored (unless inside the project root). */
+  exemptRoots: string[];
+  /** Absolute paths inside the project root that are never ignored (app-internal workspace entries). */
+  internalPaths: string[];
+  /** Top-level names in the project root only patterns naming them can ignore (`.nexgile`). */
+  protectedNames: string[];
+  /** Case-insensitive matching (macOS / Windows file systems). */
+  nocase: boolean;
+}
+
+export interface AgentIgnoreMatch {
+  /** Path relative to the project root (or to the file system root outside it), forward slashes. */
+  relativePath: string;
+  /** The deciding pattern as written. */
+  pattern: string;
+  /** Label of the ignore file the pattern comes from. */
+  source: string;
+}
+
+export interface CheckPathOptions {
+  /** Folder a relative path is resolved against (defaults to the project root). */
+  cwd?: string;
+  /** Whether the path is a directory; when omitted the file system is asked. */
+  isDir?: boolean;
+}
+
+/** Expand `~`, strip a leading `@` (Pi strips it too) and resolve against `cwd`. */
+export function resolveToolPath(path: string, cwd: string): string {
+  let p = path.trim();
+  if (p.startsWith('@')) p = p.slice(1);
+  if (p === '~') p = homedir();
+  else if (p.startsWith('~/') || p.startsWith('~\\')) p = resolve(homedir(), p.slice(2));
+  return isAbsolute(p) ? resolve(p) : resolve(cwd, p);
+}
+
+function isInside(child: string, parent: string, nocase: boolean): boolean {
+  const c = nocase ? child.toLowerCase() : child;
+  const p = nocase ? parent.toLowerCase() : parent;
+  if (c === p) return true;
+  const prefix = p.endsWith(sep) ? p : p + sep;
+  return c.startsWith(prefix);
+}
+
+function toPosix(path: string): string {
+  return path.split(sep).join('/');
+}
+
+function statIsDir(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+const ruleCache = new Map<string, IgnoreRule[]>();
+
+function parseCached(source: IgnoreSourceSnapshot, nocase: boolean): IgnoreRule[] {
+  const key = `${nocase ? 'i' : 's'}\u0000${source.label}\u0000${source.content}`;
+  let rules = ruleCache.get(key);
+  if (!rules) {
+    rules = parseIgnoreFile(source.content, { source: source.label, nocase });
+    if (ruleCache.size > 64) ruleCache.clear();
+    ruleCache.set(key, rules);
+  }
+  return rules;
+}
+
+export class AgentIgnoreChecker {
+  readonly snapshot: AgentIgnoreSnapshot;
+  readonly projectRoot: string;
+  /** All rules in precedence order (global first). */
+  readonly rules: readonly IgnoreRule[];
+  /** Global unanchored rules: the only ones that apply outside the project root. */
+  private readonly outsideRules: readonly IgnoreRule[];
+  private readonly globalLabels: Set<string>;
+
+  constructor(snapshot: AgentIgnoreSnapshot) {
+    this.snapshot = snapshot;
+    this.projectRoot = resolve(snapshot.projectRoot);
+    const rules: IgnoreRule[] = [];
+    this.globalLabels = new Set();
+    for (const source of snapshot.sources) {
+      if (source.global) this.globalLabels.add(source.label);
+      rules.push(...parseCached(source, snapshot.nocase));
+    }
+    this.rules = rules;
+    this.outsideRules = rules.filter((rule) => !rule.anchored && rule.source !== undefined && this.globalLabels.has(rule.source));
+  }
+
+  /** True when there is at least one pattern to enforce. */
+  get hasRules(): boolean {
+    return this.rules.some((rule) => !rule.negate);
+  }
+
+  /**
+   * The match that excludes `path` from the agent, or null when the agent may
+   * use it. `path` may be absolute, `~`-relative or relative to `options.cwd`.
+   */
+  check(path: string, options: CheckPathOptions = {}): AgentIgnoreMatch | null {
+    if (!this.hasRules || typeof path !== 'string' || !path.trim()) return null;
+    const nocase = this.snapshot.nocase;
+    const abs = resolveToolPath(path, options.cwd ?? this.projectRoot);
+    const isDir = () => options.isDir ?? statIsDir(abs);
+
+    if (isInside(abs, this.projectRoot, nocase)) {
+      const rel = toPosix(relative(this.projectRoot, abs));
+      if (!rel) return null; // the project root itself
+      if (this.snapshot.internalPaths.some((internal) => isInside(abs, internal, nocase))) return null;
+      const first = rel.split('/')[0]!;
+      const protectedName = this.snapshot.protectedNames.find((name) => (nocase ? name.toLowerCase() === first.toLowerCase() : name === first));
+      const rules = protectedName
+        ? this.rules.filter((rule) => rule.pattern.includes(protectedName))
+        : this.rules;
+      return this.decide(rules, rel, isDir());
+    }
+
+    if (this.snapshot.exemptRoots.some((root) => isInside(abs, root, nocase))) return null;
+    if (this.outsideRules.length === 0) return null;
+    // Outside the project only unanchored global patterns apply, at any depth.
+    const rel = toPosix(abs).replace(/^[A-Za-z]:/, '').replace(/^\/+/, '');
+    return this.decide(this.outsideRules, rel, isDir());
+  }
+
+  isIgnored(path: string, options: CheckPathOptions = {}): boolean {
+    return this.check(path, options) !== null;
+  }
+
+  private decide(rules: readonly IgnoreRule[], rel: string, isDir: boolean): AgentIgnoreMatch | null {
+    const decision = matchIgnoreRules(rules, rel, isDir);
+    if (!decision.ignored || !decision.rule) return null;
+    return { relativePath: rel, pattern: decision.rule.pattern, source: decision.rule.source ?? 'ignore file' };
+  }
+
+  /**
+   * The ignore files and their patterns, for telling the model what to avoid.
+   * Comment and blank lines are left out; at most `maxPatterns` in total.
+   */
+  describe(maxPatterns = 60): Array<{ label: string; patterns: string[] }> {
+    const out: Array<{ label: string; patterns: string[] }> = [];
+    let count = 0;
+    for (const source of this.snapshot.sources) {
+      const patterns = parseCached(source, this.snapshot.nocase).map((rule) => rule.pattern);
+      if (patterns.length === 0) continue;
+      const room = Math.max(0, maxPatterns - count);
+      out.push({ label: source.label, patterns: patterns.slice(0, room) });
+      count += Math.min(patterns.length, room);
+      if (count >= maxPatterns) break;
+    }
+    return out;
+  }
+}
+
+/** An empty checker (no rules): every path is allowed. */
+export function emptyAgentIgnoreChecker(projectRoot: string): AgentIgnoreChecker {
+  return new AgentIgnoreChecker({
+    projectRoot,
+    sources: [],
+    exemptRoots: [],
+    internalPaths: [],
+    protectedNames: [],
+    nocase: false,
+  });
+}
+
+/** The block message for a tool that touched an ignored path. */
+export function formatIgnoreBlockReason(match: AgentIgnoreMatch, toolName?: string): string {
+  const what = toolName ? `${toolName} on \`${match.relativePath}\`` : `\`${match.relativePath}\``;
+  return [
+    `Blocked: ${what} is excluded by ${match.source} (pattern \`${match.pattern}\`).`,
+    'Files matched by the agent ignore files must not be read, searched, listed or changed. Do not try to access them another way; continue without them or ask the user.',
+  ].join('\n');
+}
+
+// ============================================================
+// Result filtering (search / list tool output)
+// ============================================================
+
+/**
+ * Remove lines that point at ignored paths from a search or listing output.
+ *
+ * `kind`:
+ * - `paths`: one path per line (Glob / find results, absolute or relative to `baseDir`),
+ *   a trailing `/` marks a directory.
+ * - `entries`: names inside `baseDir` (ls), a trailing `/` marks a directory.
+ * - `grep`: `path:line: text` / `path-line- text` lines (Pi grep), `path:line:text`
+ *   or `path:count` (ripgrep), paths relative to `baseDir` or absolute.
+ *
+ * Lines that do not look like a path (notices, blank lines) are kept. Returns
+ * the filtered text and how many lines were removed.
+ */
+export function filterIgnoredOutput(
+  checker: AgentIgnoreChecker,
+  text: string,
+  kind: 'paths' | 'entries' | 'grep',
+  baseDir: string,
+): { text: string; removed: number } {
+  if (!checker.hasRules || !text) return { text, removed: 0 };
+  let removed = 0;
+  const kept: string[] = [];
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('[')) {
+      kept.push(line);
+      continue;
+    }
+    let candidate: string | null = trimmed;
+    if (kind === 'grep') {
+      const m = /^(.+?)(?::(\d+)(?::|$)|-(\d+)-)/.exec(trimmed);
+      candidate = m ? m[1]! : null;
+    }
+    if (candidate === null || candidate === '--') {
+      kept.push(line);
+      continue;
+    }
+    const isDir = candidate.endsWith('/');
+    const clean = isDir ? candidate.slice(0, -1) : candidate;
+    if (clean && checker.isIgnored(clean, { cwd: baseDir, ...(isDir ? { isDir: true } : {}) })) {
+      removed++;
+      continue;
+    }
+    kept.push(line);
+  }
+  return { text: kept.join('\n'), removed };
+}
