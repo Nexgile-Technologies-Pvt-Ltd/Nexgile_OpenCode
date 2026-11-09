@@ -27,6 +27,7 @@ import { registerPagesHandlers } from './pages'
 import { registerSkillsHandlers } from './skills'
 import { registerPluginsHandlers } from './plugins'
 import { registerCatalogHandlers } from './catalog'
+import { registerSpecsHandlers } from './specs'
 import { registerSourcesHandlers } from './sources'
 import { registerStatusesHandlers } from './statuses'
 import { registerSystemCoreHandlers } from './system'
@@ -67,6 +68,7 @@ export function registerCoreRpcHandlers(
   registerSkillsHandlers(server, deps)
   registerPluginsHandlers(server, deps)
   registerCatalogHandlers(server, deps)
+  registerSpecsHandlers(server, deps)
   registerSourcesHandlers(server, deps)
   registerStatusesHandlers(server, deps)
   registerSystemCoreHandlers(server, deps)

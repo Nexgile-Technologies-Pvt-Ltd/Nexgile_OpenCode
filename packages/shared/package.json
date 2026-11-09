@@ -111,7 +111,12 @@
     "./keybindings/storage": "./src/keybindings/storage.ts",
     "./ignore": "./src/ignore/index.ts",
     "./hooks": "./src/hooks/index.ts",
-    "./hooks/types": "./src/hooks/types.ts"
+    "./hooks/types": "./src/hooks/types.ts",
+    "./specs": "./src/specs/index.ts",
+    "./specs/types": "./src/specs/types.ts",
+    "./agents": "./src/agents/index.ts",
+    "./agents/builtin": "./src/agents/builtin.ts",
+    "./agents/prompt": "./src/agents/prompt.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",

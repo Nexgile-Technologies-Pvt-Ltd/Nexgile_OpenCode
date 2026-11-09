@@ -83,6 +83,8 @@ export interface Session {
   memoryEnabled?: boolean
   /** Sub-agent: reads the parent's memory, read-only */
   memoryReadOnly?: boolean
+  /** Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent). Undefined = default. */
+  agentId?: string
   /** Coding mode: PRs pinned to this session (chat-header PR carousel; see pr_bind / pr_unbind) */
   boundPrs?: BoundPr[]
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id */
@@ -167,6 +169,8 @@ export interface CreateSessionOptions {
   memoryEnabled?: boolean
   /** Sub-agent: read the parent's memory, read-only (spawn_session children). */
   memoryReadOnly?: boolean
+  /** Agent the session runs as (agents/builtin.ts, e.g. 'spec'). Omitted/'default' = the default agent. */
+  agentId?: string
   sessionStatus?: SessionStatus
   labels?: string[]
   isFlagged?: boolean
@@ -472,6 +476,7 @@ export type SessionEvent =
   | { type: 'plan_submitted'; sessionId: string; message: Message }
   | { type: 'sources_changed'; sessionId: string; enabledSourceSlugs: string[] }
   | { type: 'coding_mode_changed'; sessionId: string; codingMode: boolean }
+  | { type: 'agent_changed'; sessionId: string; agentId: string | null }
   | { type: 'labels_changed'; sessionId: string; labels: string[] }
   | { type: 'project_id_changed'; sessionId: string; projectId: string | null }
   | { type: 'connection_changed'; sessionId: string; connectionSlug: string; supportsBranching?: boolean }
@@ -523,6 +528,12 @@ export interface SendMessageOptions {
    * e.g. the tasks:generate authoring turn.
    */
   thinkingLevel?: ThinkingLevel
+  /**
+   * Spec agent sessions: the type of spec the user's request starts ('feature' or 'bugfix').
+   * The first message of a Spec agent session that does not mention a spec ([spec:name]) is the
+   * spec request: the server creates the spec folder and tells the agent to write it.
+   */
+  specType?: import('../specs/types').SpecType
 }
 
 // ---------------------------------------------------------------------------
@@ -543,6 +554,8 @@ export type SessionCommand =
   | { type: 'setThinkingLevel'; level: ThinkingLevel }
   | { type: 'setCodingMode'; enabled: boolean }
   | { type: 'setMemoryEnabled'; enabled: boolean }
+  /** Switch the session's agent ('default' or null = default agent). Applies from the next turn. */
+  | { type: 'setAgent'; agentId: string | null }
   /** Coding mode is fixed once a session has messages: continue in a new session with it switched. Returns `{ sessionId }`. */
   | { type: 'continueInNewSession'; codingMode: boolean }
   | { type: 'updateWorkingDirectory'; dir: string }

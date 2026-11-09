@@ -69,6 +69,7 @@ import {
   isSourcesNavigation,
   isSettingsNavigation,
   isSkillsNavigation,
+  isSpecsNavigation,
   isAutomationsNavigation,
   isProjectsNavigation,
   isHooksNavigation,
@@ -95,7 +96,7 @@ export type { Route }
 
 // Re-export navigation state types for consumers
 export type { NavigationState, SessionFilter }
-export { isSessionsNavigation, isSourcesNavigation, isSettingsNavigation, isSkillsNavigation, isAutomationsNavigation, isHooksNavigation, isProjectsNavigation, isPagesNavigation }
+export { isSessionsNavigation, isSourcesNavigation, isSettingsNavigation, isSkillsNavigation, isSpecsNavigation, isAutomationsNavigation, isHooksNavigation, isProjectsNavigation, isPagesNavigation }
 
 // =============================================================================
 // Context

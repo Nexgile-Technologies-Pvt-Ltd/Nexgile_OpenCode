@@ -688,6 +688,15 @@ export interface ElectronAPI {
   addCatalogRegistry(name: string, url: string): Promise<CatalogSettingsView>
   removeCatalogRegistry(registryId: string): Promise<CatalogSettingsView>
   setCatalogRegistryEnabled(registryId: string, enabled: boolean): Promise<CatalogSettingsView>
+  // Specs (.nexgile/specs/<name>/ of the project root for a working directory; see @nexgile/shared/specs)
+  listSpecs(workspaceId: string, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecsListResult | null>
+  getSpec(workspaceId: string, name: string, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecDetail | null>
+  createSpec(workspaceId: string, input: import('@nexgile/shared/specs/types').CreateSpecInput): Promise<import('@nexgile/shared/specs/types').SpecSummary>
+  deleteSpec(workspaceId: string, name: string, workingDirectory?: string): Promise<void>
+  openSpecInEditor(workspaceId: string, name: string, kind?: import('@nexgile/shared/specs/types').SpecDocKind, workingDirectory?: string): Promise<void>
+  openSpecInFinder(workspaceId: string, name: string, workingDirectory?: string): Promise<void>
+  /** Live updates when files under a project's .nexgile/specs change */
+  onSpecsChanged(callback: (workspaceId: string, projectRoot: string) => void): () => void
 
   // Statuses (workspace-scoped)
   listStatuses(workspaceId: string): Promise<import('@nexgile/shared/statuses').StatusConfig[]>
@@ -1306,6 +1315,15 @@ export interface SkillsNavigationState {
 }
 
 /**
+ * Specs navigation state (`.nexgile/specs/<name>/` of the active project)
+ */
+export interface SpecsNavigationState {
+  navigator: 'specs'
+  details: { type: 'spec'; specName: string } | null
+  rightSidebar?: RightSidebarPanel
+}
+
+/**
  * Automations navigation state
  */
 export interface AutomationsNavigationState {
@@ -1357,6 +1375,7 @@ export type NavigationState =
   | SourcesNavigationState
   | SettingsNavigationState
   | SkillsNavigationState
+  | SpecsNavigationState
   | AutomationsNavigationState
   | HooksNavigationState
   | ProjectsNavigationState
@@ -1377,6 +1396,10 @@ export const isSettingsNavigation = (
 export const isSkillsNavigation = (
   state: NavigationState
 ): state is SkillsNavigationState => state.navigator === 'skills'
+
+export const isSpecsNavigation = (
+  state: NavigationState
+): state is SpecsNavigationState => state.navigator === 'specs'
 
 export const isAutomationsNavigation = (
   state: NavigationState
@@ -1412,6 +1435,12 @@ export const getNavigationStateKey = (state: NavigationState): string => {
       return `skills/skill/${state.details.skillSlug}`
     }
     return 'skills'
+  }
+  if (state.navigator === 'specs') {
+    if (state.details?.type === 'spec') {
+      return `specs/spec/${state.details.specName}`
+    }
+    return 'specs'
   }
   if (state.navigator === 'automations') {
     if (state.details?.type === 'automation') {
@@ -1473,6 +1502,16 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
       return { navigator: 'skills', details: { type: 'skill', skillSlug } }
     }
     return { navigator: 'skills', details: null }
+  }
+
+  // Handle specs
+  if (key === 'specs') return { navigator: 'specs', details: null }
+  if (key.startsWith('specs/spec/')) {
+    const specName = key.slice(11)
+    if (specName) {
+      return { navigator: 'specs', details: { type: 'spec', specName } }
+    }
+    return { navigator: 'specs', details: null }
   }
 
   // Handle automations

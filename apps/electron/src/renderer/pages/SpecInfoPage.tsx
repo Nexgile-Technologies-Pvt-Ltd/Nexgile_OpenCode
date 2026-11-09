@@ -1,0 +1,196 @@
+/**
+ * SpecInfoPage — one spec's documents (E5).
+ *
+ * Tabs for Requirements (or Bugfix) / Design / Tasks, each rendered as markdown, with the
+ * tasks' progress. A floating "Review" button (KR-73) starts a new Spec agent session that
+ * reviews and refines the document shown. Updates live when the spec's files change.
+ */
+
+import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { MessageSquareText } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Info_Page, Info_Section, Info_Markdown, Info_HeaderMenu } from '@/components/info'
+import { SpecMenu } from '@/components/specs/SpecMenu'
+import { SpecTypeIcon } from '@/components/specs/NewSpecDialog'
+import { useSpecActions } from '@/components/specs/useSpecActions'
+import { useStartSpecSession } from '@/hooks/useStartSpecSession'
+import { useActiveWorkspace } from '@/context/AppShellContext'
+import { routes, navigate } from '@/lib/navigate'
+import type { SpecDetail, SpecDocKind } from '@nexgile/shared/specs/types'
+
+interface SpecInfoPageProps {
+  specName: string
+  workspaceId: string
+  /** Working directory of the active session: the spec is read from its project root */
+  workingDirectory?: string
+}
+
+/** Translation key of a document's tab / name. */
+export function specDocLabelKey(kind: SpecDocKind): string {
+  return `specs.doc.${kind}`
+}
+
+export default function SpecInfoPage({ specName, workspaceId, workingDirectory }: SpecInfoPageProps) {
+  const { t } = useTranslation()
+  const [spec, setSpec] = useState<SpecDetail | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [activeKind, setActiveKind] = useState<SpecDocKind | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  const activeWorkspace = useActiveWorkspace()
+  const canRevealLocally = !activeWorkspace?.remoteServer
+  const actions = useSpecActions(workspaceId, workingDirectory)
+  const startSpecSession = useStartSpecSession()
+
+  useEffect(() => {
+    let isMounted = true
+    setLoading(true)
+    setError(null)
+
+    const load = async (initial: boolean) => {
+      try {
+        const loaded = await window.electronAPI.getSpec(workspaceId, specName, workingDirectory)
+        if (!isMounted) return
+        setSpec(loaded)
+        if (initial && !loaded) setError(t('specs.notFound'))
+        if (loaded) setError(null)
+      } catch (err) {
+        if (!isMounted) return
+        if (initial) setError(err instanceof Error ? err.message : t('specs.loadFailed'))
+      } finally {
+        if (isMounted && initial) setLoading(false)
+      }
+    }
+
+    void load(true)
+    const unsubscribe = window.electronAPI.onSpecsChanged((changedWorkspaceId) => {
+      if (changedWorkspaceId === workspaceId) void load(false)
+    })
+    return () => {
+      isMounted = false
+      unsubscribe?.()
+    }
+  }, [workspaceId, specName, workingDirectory, t])
+
+  // Default tab: the first document of the spec's type
+  const shownKind: SpecDocKind | null = useMemo(() => {
+    if (!spec) return null
+    if (activeKind && spec.docs.some(d => d.kind === activeKind)) return activeKind
+    return spec.docs[0]?.kind ?? null
+  }, [spec, activeKind])
+
+  const shownDoc = spec?.docs.find(d => d.kind === shownKind)
+  const shownContent = shownKind ? spec?.contents[shownKind] : undefined
+
+  const handleReview = useCallback(async () => {
+    if (!spec || !shownDoc) return
+    setReviewing(true)
+    try {
+      await startSpecSession({
+        prompt: t('specs.prompt.review', {
+          document: t(specDocLabelKey(shownDoc.kind)),
+          file: shownDoc.fileName,
+          mention: `[spec:${spec.name}]`,
+        }),
+        workingDirectory,
+      })
+    } catch (err) {
+      toast.error(t('specs.reviewFailed'), { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setReviewing(false)
+    }
+  }, [spec, shownDoc, startSpecSession, workingDirectory, t])
+
+  const handleDelete = useCallback(async () => {
+    if (await actions.deleteSpec(specName)) navigate(routes.view.specs())
+  }, [actions, specName])
+
+  const progress = spec?.taskProgress
+
+  return (
+    <div className="relative h-full">
+      <Info_Page
+        loading={loading}
+        error={error ?? undefined}
+        empty={!spec && !loading && !error ? t('specs.notFound') : undefined}
+      >
+        <Info_Page.Header
+          actions={
+            <Info_HeaderMenu>
+              <SpecMenu
+                onOpenInEditor={() => void actions.openInEditor(specName, shownKind ?? undefined)}
+                onShowInFolder={() => void actions.showInFolder(specName)}
+                canReveal={canRevealLocally}
+                onDelete={() => void handleDelete()}
+              />
+            </Info_HeaderMenu>
+          }
+        />
+
+        {spec && (
+          <Info_Page.Content className="pb-16">
+            <Info_Page.Hero
+              avatar={
+                <div className="flex size-full items-center justify-center bg-fill-hover text-secondary">
+                  <SpecTypeIcon type={spec.type} />
+                </div>
+              }
+              title={spec.name}
+              meta={<span>{spec.type === 'bugfix' ? t('specs.type.bugfix') : t('specs.type.feature')}</span>}
+              tagline={spec.description}
+            />
+
+            <Tabs value={shownKind ?? undefined} onValueChange={(value) => setActiveKind(value as SpecDocKind)}>
+              <TabsList aria-label={t('specs.documents')}>
+                {spec.docs.map(doc => (
+                  <TabsTrigger key={doc.kind} value={doc.kind} data-doc-exists={doc.exists ? 'true' : 'false'}>
+                    {t(specDocLabelKey(doc.kind))}
+                    {doc.kind === 'tasks' && progress && progress.total > 0 && (
+                      <span className="tabular-nums text-tertiary">{progress.done}/{progress.total}</span>
+                    )}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+
+            {shownDoc && (
+              <Info_Section
+                title={shownDoc.fileName}
+                description={shownDoc.kind === 'tasks' && progress && progress.total > 0
+                  ? t('specs.taskProgressLong', { done: progress.done, total: progress.total })
+                  : undefined}
+              >
+                <div data-spec-doc={shownDoc.kind}>
+                  <Info_Markdown mode="full" fullscreen>
+                    {shownContent ?? t('specs.docMissing', { file: shownDoc.fileName })}
+                  </Info_Markdown>
+                </div>
+              </Info_Section>
+            )}
+          </Info_Page.Content>
+        )}
+      </Info_Page>
+
+      {spec && shownDoc && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-end px-6">
+          <Button
+            type="button"
+            variant="primary"
+            aria-label={t('specs.review')}
+            title={t('specs.reviewTooltip', { document: t(specDocLabelKey(shownDoc.kind)) })}
+            disabled={reviewing}
+            onClick={() => void handleReview()}
+            className="pointer-events-auto shadow-elev-2"
+          >
+            <MessageSquareText className="size-4" aria-hidden />
+            {t('specs.review')}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,92 @@
+/**
+ * Specs (E5): structured feature and bugfix specifications that live in the
+ * project's `.nexgile/specs/<name>/` folder (the Nexgile equivalent of Kiro specs).
+ *
+ *   <projectRoot>/.nexgile/specs/<name>/
+ *     ├── requirements.md   (feature specs)   or   bugfix.md   (bugfix specs)
+ *     ├── design.md
+ *     └── tasks.md          (numbered checkbox tasks: `- [ ] 1. …`, `- [x] 1.1 …`)
+ *
+ * Pure types only: safe to import from the renderer.
+ */
+
+/** A feature spec starts from requirements; a bugfix spec starts from a bug analysis. */
+export type SpecType = 'feature' | 'bugfix';
+
+export const SPEC_TYPES: readonly SpecType[] = ['feature', 'bugfix'] as const;
+
+/** One spec document, named after its file (`<kind>.md`). */
+export type SpecDocKind = 'requirements' | 'bugfix' | 'design' | 'tasks';
+
+/** File name of each spec document. */
+export const SPEC_DOC_FILE_NAMES: Record<SpecDocKind, string> = {
+  requirements: 'requirements.md',
+  bugfix: 'bugfix.md',
+  design: 'design.md',
+  tasks: 'tasks.md',
+};
+
+/** The documents of a spec of each type, in workflow order. */
+export const SPEC_DOC_KINDS_BY_TYPE: Record<SpecType, readonly SpecDocKind[]> = {
+  feature: ['requirements', 'design', 'tasks'],
+  bugfix: ['bugfix', 'design', 'tasks'],
+};
+
+export interface SpecDocInfo {
+  kind: SpecDocKind;
+  /** e.g. `requirements.md` */
+  fileName: string;
+  /** Absolute path of the document (whether or not it exists yet) */
+  path: string;
+  exists: boolean;
+  /** Last modification time (ms), when the document exists */
+  updatedAt?: number;
+}
+
+/** Checkbox count of tasks.md: `- [x]` done out of all `- [ ]` / `- [x]` items. */
+export interface SpecTaskProgress {
+  done: number;
+  total: number;
+}
+
+export interface SpecSummary {
+  /** Folder name under `.nexgile/specs/` (the spec's id) */
+  name: string;
+  type: SpecType;
+  /** Absolute path of the spec folder */
+  path: string;
+  /** The spec's documents for its type, in workflow order */
+  docs: SpecDocInfo[];
+  /** Latest modification time (ms) of the folder or any of its documents */
+  updatedAt: number;
+  taskProgress: SpecTaskProgress;
+  /** First paragraph of the first document's introduction, when there is one */
+  description?: string;
+}
+
+export interface SpecDetail extends SpecSummary {
+  /** Contents of the documents that exist, by kind */
+  contents: Partial<Record<SpecDocKind, string>>;
+}
+
+export interface CreateSpecOptions {
+  /** Short description of the feature or bug, written into the starter documents */
+  description?: string;
+}
+
+/** `specs:list` result: the project root the specs were read from, and its specs. */
+export interface SpecsListResult {
+  /** The folder `.nexgile/` lives in (session working directory, workspace default or workspace folder) */
+  projectRoot: string;
+  specs: SpecSummary[];
+}
+
+/** `specs:create` input. */
+export interface CreateSpecInput {
+  /** Free-form name; the folder name is its slug */
+  name: string;
+  type: SpecType;
+  description?: string;
+  /** Working directory whose project root gets the spec (the active session's) */
+  workingDirectory?: string;
+}

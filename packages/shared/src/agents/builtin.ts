@@ -1,0 +1,72 @@
+/**
+ * Built-in agents a session can run as (stored on the session as `agentId`).
+ *
+ * `default` is the normal assistant (no extra prompt). `spec` is the Spec agent
+ * (E5): spec-driven development in `.nexgile/specs/`. Its system-prompt section
+ * comes from ./prompt.ts. Custom agents (#68) extend this list with entries of
+ * the same shape.
+ *
+ * Pure data: safe to import from the renderer (the composer's agent picker).
+ */
+
+export const DEFAULT_AGENT_ID = 'default';
+export const SPEC_AGENT_ID = 'spec';
+
+/**
+ * Ids reserved for built-in agents (present or planned). Any other `agentId` names a custom agent,
+ * resolved by the custom-agents code; an id nothing resolves behaves like the default agent.
+ */
+export const RESERVED_AGENT_IDS: readonly string[] = [DEFAULT_AGENT_ID, SPEC_AGENT_ID, 'bugfix', 'quick-spec'];
+
+export type BuiltinAgentId = typeof DEFAULT_AGENT_ID | typeof SPEC_AGENT_ID;
+
+export interface AgentDefinition {
+  /** Stable id, stored on sessions (`agentId`) */
+  id: string;
+  /** English display name (the renderer shows `agents.<id>.name` when translated) */
+  name: string;
+  /** English one-line description (renderer: `agents.<id>.description`) */
+  description: string;
+  /** Icon hint: a lucide icon name in kebab-case */
+  icon: string;
+  /** True for agents that ship with the app */
+  builtin: boolean;
+  /** Picker group (the composer's agent picker lists entries by group: built-in first, then custom) */
+  group?: 'builtin' | 'custom';
+}
+
+export const BUILTIN_AGENTS: readonly AgentDefinition[] = [
+  {
+    id: DEFAULT_AGENT_ID,
+    name: 'Default',
+    description: 'The general assistant: chat, research and changes.',
+    icon: 'bot',
+    builtin: true,
+    group: 'builtin',
+  },
+  {
+    id: SPEC_AGENT_ID,
+    name: 'Spec',
+    description: 'Plans a feature or bug fix as a spec: requirements or bug analysis, design, then tasks.',
+    icon: 'clipboard-list',
+    builtin: true,
+    group: 'builtin',
+  },
+];
+
+export function getBuiltinAgent(id: string | null | undefined): AgentDefinition | undefined {
+  return BUILTIN_AGENTS.find(agent => agent.id === id);
+}
+
+export function isBuiltinAgentId(id: unknown): id is BuiltinAgentId {
+  return typeof id === 'string' && BUILTIN_AGENTS.some(agent => agent.id === id);
+}
+
+/**
+ * The agent id to store on a session: `default` (and empty) is stored as
+ * undefined, so sessions that never pick an agent keep an unchanged header.
+ */
+export function normalizeAgentId(id: string | null | undefined): string | undefined {
+  const trimmed = typeof id === 'string' ? id.trim() : '';
+  return trimmed && trimmed !== DEFAULT_AGENT_ID ? trimmed : undefined;
+}

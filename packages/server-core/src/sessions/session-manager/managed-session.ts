@@ -189,6 +189,14 @@ export interface ManagedSession {
   memoryEnabled?: boolean
   // Sub-agent spawned by another session: reads the parent's memory, never writes it
   memoryReadOnly?: boolean
+  // Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent; undefined = default)
+  agentId?: string
+  // Runtime: the agent changed after the conversation started; the next turn carries a one-time
+  // notice with the new agent's instructions (the system prompt is pinned per session)
+  pendingAgentSwitch?: boolean
+  // Runtime: the spec this Spec agent session's first message created (see spec-request.ts)
+  specRequestName?: string
+  specRequestType?: import('@nexgile/shared/specs').SpecType
   // Coding mode: PRs pinned to this session (chat-header PR carousel; see pr_bind / pr_unbind)
   boundPrs?: BoundPr[]
   // Coding mode: per-PR monitor state (auto-fix toggle + what it last acted on), keyed by PR id

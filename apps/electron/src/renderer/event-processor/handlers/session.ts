@@ -13,6 +13,7 @@ import type {
   TypedErrorEvent,
   SourcesChangedEvent,
   CodingModeChangedEvent,
+  AgentChangedEvent,
   LabelsChangedEvent,
   ProjectIdChangedEvent,
   SessionStatusChangedEvent,
@@ -726,6 +727,26 @@ export function handleSourcesChanged(
       session: {
         ...session,
         enabledSourceSlugs: event.enabledSourceSlugs,
+      },
+      streaming,
+    },
+    effects: [],
+  }
+}
+
+/**
+ * Handle agent_changed - the session's agent (composer agent picker, Specs panel)
+ */
+export function handleAgentChanged(
+  state: SessionState,
+  event: AgentChangedEvent
+): ProcessResult {
+  const { session, streaming } = state
+  return {
+    state: {
+      session: {
+        ...session,
+        agentId: event.agentId ?? undefined,
       },
       streaming,
     },

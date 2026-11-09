@@ -342,6 +342,11 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
           throw new Error(`Invalid memory value: ${String(command.enabled)}. Expected a boolean`)
         }
         return sessionManager.setSessionMemoryEnabled(sessionId, command.enabled)
+      case 'setAgent':
+        if (command.agentId !== null && typeof command.agentId !== 'string') {
+          throw new Error(`Invalid agent id: ${String(command.agentId)}. Expected a string or null`)
+        }
+        return sessionManager.setSessionAgent(sessionId, command.agentId)
       case 'continueInNewSession':
         return sessionManager.continueSessionInNewSession(sessionId, command.codingMode === true)
       case 'updateWorkingDirectory':

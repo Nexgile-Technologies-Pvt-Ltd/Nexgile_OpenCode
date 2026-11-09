@@ -65,6 +65,8 @@ import { MarkdownReviewOverlay } from '@/components/markdown-review/MarkdownRevi
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { getSessionTitle } from '@/utils/session'
 import { extractBadges } from '@/lib/mentions'
+import { SPEC_AGENT_ID } from '@nexgile/shared/agents'
+import { specTypeBySessionAtom } from '@/atoms/specs'
 import { getDefaultStore } from 'jotai'
 import {
   ShikiThemeProvider,
@@ -1342,7 +1344,13 @@ export default function App() {
       // Capture pre-send processing state so we can flag mid-stream sends
       // for the queued badge (#616 follow-up — covers Pi steer path which
       // returns status 'accepted', not 'queued').
-      const sendingMidStream = store.get(sessionAtomFamily(sessionId))?.isProcessing === true
+      const sessionBeforeSend = store.get(sessionAtomFamily(sessionId))
+      const sendingMidStream = sessionBeforeSend?.isProcessing === true
+      // Spec agent: the first message is the spec request; it carries the Feature / Bug choice
+      // made in the composer's agent picker (the server creates the spec folder of that type)
+      const specType = sessionBeforeSend?.agentId === SPEC_AGENT_ID && !sessionBeforeSend.messages.some(m => m.role === 'user')
+        ? store.get(specTypeBySessionAtom)[sessionId] ?? 'feature'
+        : undefined
 
       // Step 1: Store attachments and get persistent metadata
       let storedAttachments: StoredAttachment[] | undefined
@@ -1490,6 +1498,7 @@ export default function App() {
         skillSlugs,
         badges: badges.length > 0 ? badges : undefined,
         optimisticMessageId: userMessage.id,
+        ...(specType ? { specType } : {}),
       })
     } catch (error) {
       console.error('Failed to send message:', error)

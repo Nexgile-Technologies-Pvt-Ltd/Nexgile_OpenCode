@@ -191,6 +191,12 @@ export interface CoreBackendConfig {
    */
   agentProfile?: AgentProfile;
 
+  /**
+   * The session's agent (agents/builtin.ts): `spec` appends the Spec agent's section to the
+   * system prompt. Undefined/`default` adds nothing.
+   */
+  agentId?: string;
+
   /** Workspace-level automation system for user-defined automations (automations.json) */
   automationSystem?: AutomationSystem;
 
@@ -528,6 +534,15 @@ export interface AgentBackend {
    * before the conversation starts (SessionManager enforces that).
    */
   setAgentProfile(profile: AgentProfile): void;
+
+  /** Get the session's agent id (undefined = the default agent) */
+  getAgentId(): string | undefined;
+
+  /**
+   * Set the session's agent. Read when the next system prompt is built; once the conversation
+   * started the prompt is pinned, so SessionManager also sends a one-time switch notice.
+   */
+  setAgentId(agentId: string | undefined): void;
 
   // ============================================================
   // Permission Mode

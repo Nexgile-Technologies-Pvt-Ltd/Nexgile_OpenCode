@@ -73,6 +73,9 @@ import { loadAllSkills } from '../skills/storage.ts';
 // Agent ignore files (E6-4)
 import { buildAgentIgnoreReminder, getAgentIgnoreChecker } from '../ignore/loader.ts';
 import type { AgentIgnoreChecker } from '../ignore/checker.ts';
+import { resolveSpecMentions } from '../specs/mentions.ts';
+import { resolveNexgileProjectRoot } from '../nexgile-project/paths.ts';
+import { normalizeAgentId } from '../agents/builtin.ts';
 
 // ============================================================
 // Mini Agent Configuration
@@ -194,6 +197,7 @@ export abstract class BaseAgent implements AgentBackend {
   protected _model: string;
   protected _thinkingLevel: ThinkingLevel;
   protected _agentProfile: AgentProfile;
+  protected _agentId: string | undefined;
 
   // ============================================================
   // Core Modules (protected for subclass access)
@@ -291,6 +295,7 @@ export abstract class BaseAgent implements AgentBackend {
     this._model = config.model || defaultModel;
     this._thinkingLevel = normalizeThinkingLevel(config.thinkingLevel) ?? DEFAULT_THINKING_LEVEL;
     this._agentProfile = config.agentProfile ?? 'default';
+    this._agentId = normalizeAgentId(config.agentId);
 
     // Initialize core modules
     // PermissionManager: handles permission evaluation, mode management, and command whitelisting
@@ -450,6 +455,15 @@ export abstract class BaseAgent implements AgentBackend {
     this._agentProfile = profile;
     this.promptBuilder.setAgentProfile(profile);
     this.debug(`Agent profile set to: ${profile}`);
+  }
+
+  getAgentId(): string | undefined {
+    return this._agentId;
+  }
+
+  setAgentId(agentId: string | undefined): void {
+    this._agentId = normalizeAgentId(agentId);
+    this.debug(`Agent set to: ${this._agentId ?? 'default'}`);
   }
 
   /**
@@ -1008,12 +1022,31 @@ ${formattedMessages}
    * then delegates to chatImpl. All skill logic is handled here — chatImpl
    * never sees skill paths.
    */
+  /**
+   * `#spec` context provider: replace `[spec:<name>]` mentions with readable markers and return
+   * the mentioned specs' documents (size-capped) as a context block. Specs resolve against the
+   * session's project root (where `.nexgile/` lives).
+   */
+  protected resolveSpecContext(message: string): { message: string; context: string | null } {
+    if (!message.includes('[spec:')) return { message, context: null };
+    const workspaceRootPath = this.config.workspace?.rootPath;
+    const projectRoot = workspaceRootPath
+      ? resolveNexgileProjectRoot({ workspaceRootPath, workingDirectory: this.config.session?.workingDirectory })
+      : this.workingDirectory;
+    const resolved = resolveSpecMentions(message, projectRoot);
+    if (resolved.missing.length > 0) {
+      this.debug(`[resolveSpecContext] Spec(s) not found under ${projectRoot}: ${resolved.missing.join(', ')}`);
+    }
+    return { message: resolved.text, context: resolved.context };
+  }
+
   async *chat(
     message: string,
     attachments?: FileAttachment[],
     options?: ChatOptions
   ): AsyncGenerator<AgentEvent> {
-    const { skillPaths, cleanMessage, missingSkills } = this.extractSkillPaths(message);
+    const { skillPaths, cleanMessage: skillResolvedMessage, missingSkills } = this.extractSkillPaths(message);
+    const { message: cleanMessage, context: specContext } = this.resolveSpecContext(skillResolvedMessage);
     if (missingSkills.length > 0) {
       yield { type: 'error', message: `Skill(s) not found: ${missingSkills.join(', ')}` };
       yield { type: 'complete' };
@@ -1049,7 +1082,7 @@ ${formattedMessages}
     const isCompactCommand = /^\/compact(\s|$)/i.test(cleanMessage.trim());
     const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
     const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
-    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, directive, cleanMessage, options?.turnContext, ignoreReminder].filter(Boolean);
+    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, directive, specContext, cleanMessage, options?.turnContext, ignoreReminder].filter(Boolean);
     const effectiveMessage = messageParts.join('\n\n');
 
     // Capture the raw user message for source-activation auto-retry. `cleanMessage`

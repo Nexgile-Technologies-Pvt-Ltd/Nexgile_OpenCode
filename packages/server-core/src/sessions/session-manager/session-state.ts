@@ -22,6 +22,7 @@ import { invalidateSkillsCache } from '@nexgile/shared/skills'
 import { invalidateContextFileCache } from '@nexgile/shared/prompts/system'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { clearActiveCheckpointTurn } from '@nexgile/shared/checkpoints'
+import { normalizeAgentId } from '@nexgile/shared/agents'
 import { sessionLog } from './runtime'
 import { buildServersFromSources } from './source-servers'
 import { hasConversationStarted, resolveSupportsBranching } from './managed-session'
@@ -491,4 +492,28 @@ export function setSessionMemoryEnabled(this: SessionManager, sessionId: string,
   sessionLog.info(`Session ${sessionId}: memory ${enabled ? 'on' : 'off'}`)
   this.persistSession(managed)
   this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { memoryEnabled: enabled } }, managed.workspace.id)
+}
+
+/**
+ * Switch the agent the session runs as (agents/builtin.ts; null or 'default' = the default agent).
+ * Applies from the next turn: the agent's system-prompt section is built from `agentId`. Once the
+ * conversation started the system prompt is pinned (Claude records it once per SDK session), so
+ * the next turn also carries a one-time notice with the new agent's instructions
+ * (see send-message.ts, `pendingAgentSwitch`).
+ */
+export function setSessionAgent(this: SessionManager, sessionId: string, agentId: string | null): void {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) return
+  // Any id is stored: ids other than the built-in ones name custom agents (resolved elsewhere);
+  // an id nothing knows adds no prompt section, so it behaves like the default agent.
+  const next = normalizeAgentId(agentId)
+  if (managed.agentId === next) return
+
+  managed.agentId = next
+  managed.agent?.setAgentId(next)
+  if (hasConversationStarted(managed)) managed.pendingAgentSwitch = true
+
+  sessionLog.info(`Session ${sessionId}: agent set to ${next ?? 'default'}`)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'agent_changed', sessionId, agentId: next ?? null }, managed.workspace.id)
 }

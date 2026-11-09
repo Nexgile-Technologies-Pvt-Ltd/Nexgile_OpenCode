@@ -369,6 +369,16 @@ export const RPC_CHANNELS = {
     /** (registryId, enabled) → CatalogSettingsView */
     SET_REGISTRY_ENABLED: 'catalog:setRegistryEnabled',
   },
+  specs: {
+    LIST: 'specs:list',
+    GET: 'specs:get',
+    CREATE: 'specs:create',
+    DELETE: 'specs:delete',
+    OPEN_EDITOR: 'specs:openEditor',
+    OPEN_FINDER: 'specs:openFinder',
+    // Push: (workspaceId, projectRoot) when files under a project's .nexgile/specs change
+    CHANGED: 'specs:changed',
+  },
   statuses: {
     LIST: 'statuses:list',
     REORDER: 'statuses:reorder',

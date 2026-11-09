@@ -143,6 +143,7 @@ export async function* chatImpl(
       this.pinnedProjectContext ?? undefined,
       this._agentProfile,
       this.pinnedMemoryPolicy ?? undefined,
+      this._agentId,
     );
 
     // Build context from sources

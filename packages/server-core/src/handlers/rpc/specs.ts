@@ -1,0 +1,204 @@
+import { existsSync, readdirSync, watch, type FSWatcher } from 'fs'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { getProjectNexgileDir, getProjectSpecsDir, NEXGILE_PROJECT_DIR_NAME, NEXGILE_SPECS_DIR_NAME, resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
+import type { CreateSpecInput, SpecDocKind, SpecsListResult } from '@nexgile/shared/specs'
+import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import type { HandlerDeps } from '../handler-deps'
+
+export const HANDLED_CHANNELS = [
+  RPC_CHANNELS.specs.LIST,
+  RPC_CHANNELS.specs.GET,
+  RPC_CHANNELS.specs.CREATE,
+  RPC_CHANNELS.specs.DELETE,
+  RPC_CHANNELS.specs.OPEN_EDITOR,
+  RPC_CHANNELS.specs.OPEN_FINDER,
+] as const
+
+/** Most project spec folders watched at once (the oldest watch is dropped beyond this). */
+const MAX_SPEC_WATCHERS = 16
+const SPECS_CHANGED_DEBOUNCE_MS = 150
+
+interface SpecsWatch {
+  projectRoot: string
+  workspaceIds: Set<string>
+  watcher: FSWatcher | null
+  /** What the watcher is on: the specs folder (recursive), or the nearest existing parent until it exists */
+  target: 'specs' | 'nexgile' | 'root' | null
+  /** Spec folder names when the watcher was armed (re-armed when they change; Bun's recursive watch misses new folders) */
+  folders: string
+  debounce: ReturnType<typeof setTimeout> | null
+}
+
+/** Watches on projects' `.nexgile/specs/` folders, keyed by project root. Shared by all clients. */
+const specsWatches = new Map<string, SpecsWatch>()
+
+function specFolderNames(projectRoot: string): string {
+  try {
+    return readdirSync(getProjectSpecsDir(projectRoot), { withFileTypes: true })
+      .filter(entry => entry.isDirectory())
+      .map(entry => entry.name)
+      .sort()
+      .join('/')
+  } catch {
+    return ''
+  }
+}
+
+/** The workspace's project root for a (client-side) working directory. */
+function projectRootFor(workspaceRootPath: string, workingDirectory?: string | null): string {
+  // A thin client may pass its local path, which doesn't exist on a remote server
+  const effective = workingDirectory && existsSync(workingDirectory) ? workingDirectory : undefined
+  return resolveNexgileProjectRoot({ workspaceRootPath, workingDirectory: effective })
+}
+
+export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): void {
+  const log = deps.platform.logger
+
+  function broadcastChanged(watchOrWorkspaceIds: Iterable<string>, projectRoot: string): void {
+    for (const workspaceId of watchOrWorkspaceIds) {
+      pushTyped(server, RPC_CHANNELS.specs.CHANGED, { to: 'workspace', workspaceId }, workspaceId, projectRoot)
+    }
+  }
+
+  function arm(entry: SpecsWatch): void {
+    entry.watcher?.close()
+    entry.watcher = null
+    entry.target = null
+    const specsDir = getProjectSpecsDir(entry.projectRoot)
+    const nexgileDir = getProjectNexgileDir(entry.projectRoot)
+    entry.folders = specFolderNames(entry.projectRoot)
+    const onEvent = (filter: string | null) => (_event: string, filename: string | Buffer | null) => {
+      // Above the specs folder only its creation matters
+      if (filter && filename != null && String(filename) !== filter) return
+      schedule(entry)
+    }
+    try {
+      if (existsSync(specsDir)) {
+        try {
+          entry.watcher = watch(specsDir, { recursive: true }, onEvent(null))
+        } catch {
+          entry.watcher = watch(specsDir, onEvent(null))
+        }
+        entry.target = 'specs'
+      } else if (existsSync(nexgileDir)) {
+        entry.watcher = watch(nexgileDir, onEvent(NEXGILE_SPECS_DIR_NAME))
+        entry.target = 'nexgile'
+      } else if (existsSync(entry.projectRoot)) {
+        entry.watcher = watch(entry.projectRoot, onEvent(NEXGILE_PROJECT_DIR_NAME))
+        entry.target = 'root'
+      }
+      entry.watcher?.on('error', () => {
+        entry.watcher?.close()
+        entry.watcher = null
+        entry.target = null
+      })
+      entry.watcher?.unref?.()
+    } catch (error) {
+      log.warn(`SPECS: could not watch ${specsDir}:`, error)
+    }
+  }
+
+  function schedule(entry: SpecsWatch): void {
+    if (entry.debounce) clearTimeout(entry.debounce)
+    entry.debounce = setTimeout(() => {
+      entry.debounce = null
+      const specsDirExists = existsSync(getProjectSpecsDir(entry.projectRoot))
+      if ((entry.target !== 'specs' && specsDirExists) || (entry.target === 'specs' && !specsDirExists)
+        || specFolderNames(entry.projectRoot) !== entry.folders) {
+        arm(entry)
+      }
+      broadcastChanged(entry.workspaceIds, entry.projectRoot)
+    }, SPECS_CHANGED_DEBOUNCE_MS)
+  }
+
+  /** Keep `specs:changed` coming for this project root (idempotent). */
+  function ensureWatch(projectRoot: string, workspaceId: string): void {
+    let entry = specsWatches.get(projectRoot)
+    if (entry) {
+      entry.workspaceIds.add(workspaceId)
+      if (!entry.watcher) arm(entry)
+      return
+    }
+    if (specsWatches.size >= MAX_SPEC_WATCHERS) {
+      const [oldestRoot, oldest] = specsWatches.entries().next().value as [string, SpecsWatch]
+      oldest.watcher?.close()
+      if (oldest.debounce) clearTimeout(oldest.debounce)
+      specsWatches.delete(oldestRoot)
+    }
+    entry = { projectRoot, workspaceIds: new Set([workspaceId]), watcher: null, target: null, folders: '', debounce: null }
+    specsWatches.set(projectRoot, entry)
+    arm(entry)
+  }
+
+  function requireWorkspace(workspaceId: string) {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    return workspace
+  }
+
+  // List the specs of the project the working directory belongs to (and watch them)
+  server.handle(RPC_CHANNELS.specs.LIST, async (_ctx, workspaceId: string, workingDirectory?: string): Promise<SpecsListResult | null> => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) {
+      log.error(`SPECS_LIST: Workspace not found: ${workspaceId}`)
+      return null
+    }
+    const projectRoot = projectRootFor(workspace.rootPath, workingDirectory)
+    const { listSpecs } = await import('@nexgile/shared/specs')
+    ensureWatch(projectRoot, workspaceId)
+    return { projectRoot, specs: listSpecs(projectRoot) }
+  })
+
+  // One spec with its documents' contents
+  server.handle(RPC_CHANNELS.specs.GET, async (_ctx, workspaceId: string, name: string, workingDirectory?: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) return null
+    const projectRoot = projectRootFor(workspace.rootPath, workingDirectory)
+    const { loadSpec } = await import('@nexgile/shared/specs')
+    ensureWatch(projectRoot, workspaceId)
+    return loadSpec(projectRoot, name)
+  })
+
+  // Create a spec folder with the starter documents for its type
+  server.handle(RPC_CHANNELS.specs.CREATE, async (_ctx, workspaceId: string, input: CreateSpecInput) => {
+    const workspace = requireWorkspace(workspaceId)
+    if (input?.type !== 'feature' && input?.type !== 'bugfix') throw new Error(`Invalid spec type: ${String(input?.type)}`)
+    const projectRoot = projectRootFor(workspace.rootPath, input.workingDirectory)
+    const { createSpec } = await import('@nexgile/shared/specs')
+    const spec = createSpec(projectRoot, input.name ?? '', input.type, { description: input.description })
+    log.info(`SPECS_CREATE: Created ${input.type} spec "${spec.name}" in ${spec.path}`)
+    ensureWatch(projectRoot, workspaceId)
+    broadcastChanged([workspaceId], projectRoot)
+    return spec
+  })
+
+  // Delete a spec folder
+  server.handle(RPC_CHANNELS.specs.DELETE, async (_ctx, workspaceId: string, name: string, workingDirectory?: string) => {
+    const workspace = requireWorkspace(workspaceId)
+    const projectRoot = projectRootFor(workspace.rootPath, workingDirectory)
+    const { deleteSpec } = await import('@nexgile/shared/specs')
+    deleteSpec(projectRoot, name)
+    log.info(`SPECS_DELETE: Deleted spec "${name}" in ${projectRoot}`)
+    broadcastChanged([workspaceId], projectRoot)
+  })
+
+  // Open a spec document (default: its first document) in the default editor
+  server.handle(RPC_CHANNELS.specs.OPEN_EDITOR, async (_ctx, workspaceId: string, name: string, kind?: SpecDocKind, workingDirectory?: string) => {
+    const workspace = requireWorkspace(workspaceId)
+    if (workspace.remoteServer) throw new Error('Open in editor is not available for remote workspaces')
+    const { loadSpec } = await import('@nexgile/shared/specs')
+    const spec = loadSpec(projectRootFor(workspace.rootPath, workingDirectory), name)
+    if (!spec) throw new Error(`Spec not found: ${name}`)
+    const doc = spec.docs.find(d => d.kind === kind && d.exists) ?? spec.docs.find(d => d.exists)
+    await deps.platform.openPath?.(doc?.path ?? spec.path)
+  })
+
+  // Show a spec folder in Finder/Explorer
+  server.handle(RPC_CHANNELS.specs.OPEN_FINDER, async (_ctx, workspaceId: string, name: string, workingDirectory?: string) => {
+    const workspace = requireWorkspace(workspaceId)
+    if (workspace.remoteServer) throw new Error('Show in Finder is not available for remote workspaces')
+    const { getSpecDir } = await import('@nexgile/shared/specs')
+    await deps.platform.showItemInFolder?.(getSpecDir(projectRootFor(workspace.rootPath, workingDirectory), name))
+  })
+}

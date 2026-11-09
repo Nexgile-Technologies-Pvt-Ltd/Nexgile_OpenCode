@@ -443,6 +443,13 @@ const EXPECTED_CHANNELS: string[] = [
   'sources:saveCredentials',
   'sources:setToolPermission',
   'sources:startOAuth',
+  'specs:changed',
+  'specs:create',
+  'specs:delete',
+  'specs:get',
+  'specs:list',
+  'specs:openEditor',
+  'specs:openFinder',
   'statuses:changed',
   'statuses:list',
   'statuses:reorder',
@@ -566,6 +573,12 @@ type AssertTuple<T extends readonly unknown[], N extends number> =
 describe('BroadcastEventMap payload shapes', () => {
   it('sources:changed carries (workspaceId, sources)', () => {
     type Payload = BroadcastEventMap[typeof RPC_CHANNELS.sources.CHANGED]
+    const _check: AssertTuple<Payload, 2> = true
+    expect(_check).toBe(true)
+  })
+
+  it('specs:changed carries (workspaceId, projectRoot)', () => {
+    type Payload = BroadcastEventMap[typeof RPC_CHANNELS.specs.CHANGED]
     const _check: AssertTuple<Payload, 2> = true
     expect(_check).toBe(true)
   })

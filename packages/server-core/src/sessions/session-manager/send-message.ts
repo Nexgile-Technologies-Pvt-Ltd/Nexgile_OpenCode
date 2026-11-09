@@ -23,6 +23,7 @@ import { loadSkillBySlug } from '@nexgile/shared/skills'
 import { planPluginTurn, type PluginTurnPlan } from '@nexgile/shared/plugins'
 import { evaluateAutoLabels } from '@nexgile/shared/labels/auto'
 import { listLabels } from '@nexgile/shared/labels/storage'
+import { getAgentSwitchNotice } from '@nexgile/shared/agents/prompt'
 import { filterAttachmentsForModelInput } from '../runtime-config'
 import { sanitizeForTitle } from '@nexgile/server-core/domain'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
@@ -489,6 +490,17 @@ export async function sendMessage(
     if (managed.wasInterrupted && !isCompactCommand) {
       turnContext.push('<system-reminder>The previous assistant response was interrupted by the user and may be incomplete. Do not repeat or continue the interrupted response unless asked. Focus on the new message above.</system-reminder>')
       managed.wasInterrupted = false
+    }
+    if (!isCompactCommand) {
+      // The agent changed mid-conversation: its instructions travel with this turn (the system
+      // prompt is pinned per session)
+      if (managed.pendingAgentSwitch) {
+        turnContext.push(getAgentSwitchNotice(managed.agentId, { workspaceRootPath, workingDirectory: managed.workingDirectory }))
+        managed.pendingAgentSwitch = false
+      }
+      // Spec agent: the first message is the spec request (creates the spec folder)
+      const specRequest = this.prepareSpecRequest(managed, message, options)
+      if (specRequest) turnContext.push(specRequest)
     }
 
     const messageBackendContext = resolveBackendContext({

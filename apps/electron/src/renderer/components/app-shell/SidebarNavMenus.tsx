@@ -2,7 +2,7 @@
  * Dropdown contents for the sidebar's "Customize" and "More" rows. Items only: SidebarPane wraps
  * them in a DropdownMenu. Every entry opens an existing view of the app.
  *
- * - Customize: what shapes the agent — Sources, Skills, Automations, Hooks.
+ * - Customize: what shapes the agent — Sources, Skills, Specs, Automations, Hooks.
  * - More: the session views that have no row of their own (statuses, labels, pinned, archived,
  *   board), What's New, the Output panel (MCP and hook logs), the keyboard
  *   shortcuts and Send feedback.
@@ -10,7 +10,7 @@
 
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { Archive, Cake, CheckCircle2, DatabaseZap, Flag, Keyboard, LayoutGrid, ListTodo, MessageSquareHeart, ScrollText, Tag, Workflow, Zap } from "lucide-react"
+import { Archive, Cake, CheckCircle2, ClipboardList, DatabaseZap, Flag, Keyboard, LayoutGrid, ListTodo, MessageSquareHeart, ScrollText, Tag, Workflow, Zap } from "lucide-react"
 import {
   StyledDropdownMenuItem,
   StyledDropdownMenuSeparator,
@@ -25,11 +25,13 @@ import { LabelIcon } from "@/components/ui/label-icon"
 export function SidebarCustomizeMenu({
   onSources,
   onSkills,
+  onSpecs,
   onAutomations,
   onHooks,
 }: {
   onSources: () => void
   onSkills: () => void
+  onSpecs: () => void
   onAutomations: () => void
   onHooks: () => void
 }) {
@@ -43,6 +45,10 @@ export function SidebarCustomizeMenu({
       <StyledDropdownMenuItem onClick={onSkills}>
         <Zap />
         <span className="flex-1">{t("sidebar.skills")}</span>
+      </StyledDropdownMenuItem>
+      <StyledDropdownMenuItem onClick={onSpecs}>
+        <ClipboardList />
+        <span className="flex-1">{t("specs.title")}</span>
       </StyledDropdownMenuItem>
       <StyledDropdownMenuItem onClick={onAutomations}>
         <ListTodo />

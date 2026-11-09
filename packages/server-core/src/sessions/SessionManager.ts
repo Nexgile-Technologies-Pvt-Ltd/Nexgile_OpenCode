@@ -86,6 +86,7 @@ import * as eventStream from './session-manager/event-stream'
 import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
 import type { ComputerUseController, ComputerUseHost, ComputerUsePermissionAnswer, ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
+import * as specRequest from './session-manager/spec-request'
 
 export { sanitizeForTitle }
 export { setSessionPlatform, setSessionRuntimeHooks } from './session-manager/runtime'
@@ -1032,6 +1033,13 @@ export class SessionManager implements ISessionManager {
 
   setSessionMemoryEnabled(sessionId: string, enabled: boolean): void {
     return sessionState.setSessionMemoryEnabled.call(this, sessionId, enabled)
+  }
+  setSessionAgent(sessionId: string, agentId: string | null): void {
+    return sessionState.setSessionAgent.call(this, sessionId, agentId)
+  }
+
+  prepareSpecRequest(managed: ManagedSession, message: string, options: SendMessageOptions | undefined): string | null {
+    return specRequest.prepareSpecRequest.call(this, managed, message, options)
   }
 
   continueSessionInNewSession(sessionId: string, codingMode: boolean): Promise<{ sessionId: string }> {

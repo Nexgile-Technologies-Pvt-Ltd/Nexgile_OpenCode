@@ -158,6 +158,12 @@ export const routes = {
       return `skills/skill/${skillSlug}` as const
     },
 
+    /** Specs view (specs navigator). Pass a spec folder name for its detail view. */
+    specs: (specName?: string) => {
+      if (!specName) return 'specs' as const
+      return `specs/spec/${specName}` as const
+    },
+
     /** Automations view (automations navigator) - supports type filtering */
     automations: (params?: { automationId?: string; type?: 'scheduled' | 'event' | 'agentic' }) => {
       const { automationId, type } = params ?? {}

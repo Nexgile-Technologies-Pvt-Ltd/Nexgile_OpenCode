@@ -24,6 +24,7 @@ import type { Session } from '@nexgile/shared/protocol'
 import { normalizePath } from '@nexgile/shared/utils'
 import { getMiniModel } from '@nexgile/shared/config'
 import { normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import { normalizeAgentId } from '@nexgile/shared/agents'
 import { rollbackFailedBranchCreation } from '@nexgile/server-core/domain'
 import { sessionLog } from './runtime'
 import { getPiTurnAnchor, copyPiTurnAnchorsForBranch, isClaudeMessageUuid, getClaudeTurnAnchor } from './turn-anchors'
@@ -151,6 +152,7 @@ export async function createSession(
   // This prevents creating sessions that claim to be branched but don't have copied history.
   // A branch keeps its parent's coding mode: an SDK fork carries the parent's pinned system prompt.
   let branchSourceCodingMode: boolean | undefined
+  let branchSourceAgentId: string | undefined
   let validatedBranch: {
     sourceSessionId: string
     sourceMessageId: string
@@ -193,6 +195,7 @@ export async function createSession(
 
     const sourceSession = loadStoredSession(workspaceRootPath, options.branchFromSessionId)
     branchSourceCodingMode = sourceManaged?.codingMode ?? sourceSession?.codingMode
+    branchSourceAgentId = sourceManaged?.agentId ?? sourceSession?.agentId
     if (!sourceSession) {
       sessionLog.warn('Branch validation failed: source session not found on disk', {
         workspaceId,
@@ -447,6 +450,8 @@ export async function createSession(
     thinkingLevel: defaultThinkingLevel,
     // Coding mode: branch source → caller → workspace default. Stored only when on, so default sessions stay unchanged.
     codingMode: (validatedBranch ? branchSourceCodingMode : options?.codingMode ?? wsConfig?.defaults?.codingMode) || undefined,
+    // Agent (e.g. the Spec agent): branch source → caller. Stored only when not the default agent.
+    agentId: normalizeAgentId(validatedBranch ? branchSourceAgentId : options?.agentId),
     systemPromptPreset: options?.systemPromptPreset,
     enabledSourceSlugs: defaultEnabledSourceSlugs,
     branchFromMessageId: validatedBranch?.sourceMessageId,

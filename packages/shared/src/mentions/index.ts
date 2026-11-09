@@ -9,6 +9,7 @@
  * - Sources: [source:slug]
  * - Files:   [file:path]
  * - Folders: [folder:path]
+ * - Specs:   [spec:name]   (`#spec` context provider; resolved by specs/mentions.ts)
  */
 
 // Simple path join that works in both Node and browser contexts.
@@ -26,6 +27,12 @@ function joinPath(base: string, relative: string): string {
 // Using literal space instead of \s to avoid matching newlines which would break parsing
 export const WS_ID_CHARS = '[\\w .-]'
 
+/**
+ * Spec mention: `[spec:<name>]`, where name is a `.nexgile/specs/` folder name.
+ * Group 1 is the name. Use with a `g` flag copy: `new RegExp(SPEC_MENTION_PATTERN.source, 'g')`.
+ */
+export const SPEC_MENTION_PATTERN = /\[spec:([\w.-]+)\]/
+
 // ============================================================================
 // Types
 // ============================================================================
@@ -41,6 +48,8 @@ export interface ParsedMentions {
   files: string[]
   /** Folder paths mentioned via [folder:path] */
   folders: string[]
+  /** Spec names mentioned via [spec:name] */
+  specs: string[]
 }
 
 // ============================================================================
@@ -70,6 +79,7 @@ export function parseMentions(
     sources: [],
     files: [],
     folders: [],
+    specs: [],
   }
 
   // Match source mentions: [source:slug]
@@ -114,6 +124,15 @@ export function parseMentions(
     const folderPath = match[1]!
     if (!result.folders.includes(folderPath)) {
       result.folders.push(folderPath)
+    }
+  }
+
+  // Match spec mentions: [spec:name]
+  const specPattern = new RegExp(SPEC_MENTION_PATTERN.source, 'g')
+  while ((match = specPattern.exec(text)) !== null) {
+    const name = match[1]!
+    if (!result.specs.includes(name)) {
+      result.specs.push(name)
     }
   }
 

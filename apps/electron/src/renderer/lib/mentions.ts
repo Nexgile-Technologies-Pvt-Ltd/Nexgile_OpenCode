@@ -4,6 +4,7 @@
  * Mention types:
  * - Skills:  [skill:slug]
  * - Sources: [source:slug]
+ * - Specs:   [spec:name]   (# context menu)
  *
  * Bracket syntax allows mentions anywhere in text without word boundaries.
  */
@@ -15,7 +16,7 @@ import { AGENTS_PLUGIN_NAME } from '@nexgile/shared/skills/types'
 import { getSourceIconSync, getSkillIconSync } from './icon-cache'
 
 // Import and re-export parsing functions from shared (pure string operations, no renderer deps)
-import { parseMentions, stripAllMentions, resolveSkillMentions, resolveSourceMentions, type ParsedMentions } from '@nexgile/shared/mentions'
+import { parseMentions, stripAllMentions, resolveSkillMentions, resolveSourceMentions, SPEC_MENTION_PATTERN, type ParsedMentions } from '@nexgile/shared/mentions'
 export { parseMentions, stripAllMentions, resolveSkillMentions, resolveSourceMentions, type ParsedMentions }
 
 // ============================================================================
@@ -111,6 +112,17 @@ export function findMentionMatches(
     })
   }
 
+  // Match spec mentions: [spec:name]
+  const specPattern = new RegExp(`(${SPEC_MENTION_PATTERN.source})`, 'g')
+  while ((match = specPattern.exec(text)) !== null) {
+    matches.push({
+      type: 'spec',
+      id: match[2],
+      fullMatch: match[1],
+      startIndex: match.index,
+    })
+  }
+
   // Sort by position
   return matches.sort((a, b) => a.startIndex - b.startIndex)
 }
@@ -136,6 +148,9 @@ export function removeMention(text: string, type: MentionItemType, id: string): 
     case 'folder':
       pattern = new RegExp(`\\[folder:${escapeRegExp(id)}\\]`, 'g')
       break
+    case 'spec':
+      pattern = new RegExp(`\\[spec:${escapeRegExp(id)}\\]`, 'g')
+      break
     case 'skill':
     default:
       // Match both [skill:slug] and [skill:workspaceId:slug]
@@ -159,7 +174,7 @@ export function hasMentions(
   availableSourceSlugs: string[]
 ): boolean {
   const mentions = parseMentions(text, availableSkillSlugs, availableSourceSlugs)
-  return mentions.skills.length > 0 || mentions.sources.length > 0 || mentions.files.length > 0 || mentions.folders.length > 0
+  return mentions.skills.length > 0 || mentions.sources.length > 0 || mentions.files.length > 0 || mentions.folders.length > 0 || mentions.specs.length > 0
 }
 
 // ============================================================================
@@ -239,6 +254,9 @@ export function extractBadges(
       // Show folder name as label, full relative path stored for tooltip
       label = match.id.split('/').pop() || match.id
       filePath = match.id
+    } else if (match.type === 'spec') {
+      // Spec name as label (its documents are added to the message as context)
+      label = match.id
     }
 
     // For skills, create fully-qualified rawText (pluginName:slug) so the agent
@@ -252,7 +270,7 @@ export function extractBadges(
     }
 
     return {
-      type: match.type as 'source' | 'skill' | 'file' | 'folder',
+      type: match.type as 'source' | 'skill' | 'file' | 'folder' | 'spec',
       label,
       rawText,
       iconDataUrl,

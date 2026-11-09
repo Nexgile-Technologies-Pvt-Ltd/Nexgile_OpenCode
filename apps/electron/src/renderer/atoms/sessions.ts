@@ -35,6 +35,8 @@ export interface SessionMeta {
   memoryEnabled?: boolean
   /** Sub-agent: reads its parent's memory, read-only */
   memoryReadOnly?: boolean
+  /** Agent the session runs as (e.g. 'spec' for the Spec agent); undefined = default agent */
+  agentId?: string
   /** Shared viewer URL (if shared via viewer) */
   sharedUrl?: string
   /** Shared session ID in viewer (for revoke) */

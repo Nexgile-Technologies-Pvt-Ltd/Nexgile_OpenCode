@@ -159,6 +159,15 @@ export interface CodingModeChangedEvent {
 }
 
 /**
+ * Agent changed event (the session's agent, e.g. the Spec agent; null = default agent)
+ */
+export interface AgentChangedEvent {
+  type: 'agent_changed'
+  sessionId: string
+  agentId: string | null
+}
+
+/**
  * Labels changed event
  */
 export interface LabelsChangedEvent {
@@ -574,6 +583,7 @@ export type AgentEvent =
   | CredentialRequestEvent
   | SourcesChangedEvent
   | CodingModeChangedEvent
+  | AgentChangedEvent
   | LabelsChangedEvent
   | ProjectIdChangedEvent
   | SessionStatusChangedEvent

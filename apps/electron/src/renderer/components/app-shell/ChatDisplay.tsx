@@ -3,6 +3,9 @@ import { useTranslation } from "react-i18next"
 import { useEffect, useState, useMemo, useCallback } from "react"
 import { Bot, Info } from "lucide-react"
 import { toast } from "sonner"
+import { useAtom } from "jotai"
+import { specTypeBySessionAtom } from "@/atoms/specs"
+import type { SpecType } from "@nexgile/shared/specs/types"
 
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
@@ -945,6 +948,26 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       })
     }
   }, [session, navigate, t])
+
+  // Agent picker: switch the session's agent (applies from the next turn)
+  const handleAgentChange = useCallback(async (agentId: string | null) => {
+    if (!session) return
+    try {
+      await window.electronAPI.sessionCommand(session.id, { type: 'setAgent', agentId })
+    } catch (error) {
+      toast.error(t('agents.picker.changeFailed'), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [session, t])
+
+  // Spec agent: Feature or Bug for the spec request, per session
+  const [specTypes, setSpecTypes] = useAtom(specTypeBySessionAtom)
+  const sessionSpecType = session ? specTypes[session.id] ?? 'feature' : 'feature'
+  const handleSpecTypeChange = useCallback((type: SpecType) => {
+    if (!session) return
+    setSpecTypes(prev => ({ ...prev, [session.id]: type }))
+  }, [session, setSpecTypes])
 
   // A background task's full output, from its chip card
   const handleOpenTaskOutput = useCallback((task: BackgroundTask, output: BackgroundTaskOutput) => {
@@ -1892,6 +1915,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               codingMode,
               onCodingModeChange,
               onContinueWithCodingMode: handleContinueWithCodingMode,
+              agentId: session.agentId,
+              onAgentChange: handleAgentChange,
+              specType: sessionSpecType,
+              onSpecTypeChange: handleSpecTypeChange,
               enabledModes,
               enableCompactModelPicker,
               structuredInput,

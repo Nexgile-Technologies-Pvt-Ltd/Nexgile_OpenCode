@@ -142,6 +142,7 @@ import {
   isSourcesNavigation,
   isSettingsNavigation,
   isSkillsNavigation,
+  isSpecsNavigation,
   isAutomationsNavigation,
   isProjectsNavigation,
   isPagesNavigation,
@@ -151,6 +152,10 @@ import {
 import type { SettingsSubpage } from "../../../shared/types"
 import { SourcesListPanel } from "./SourcesListPanel"
 import { SkillsListPanel } from "./SkillsListPanel"
+import { SpecsListPanel } from "./SpecsListPanel"
+import { NewSpecDialog } from "../specs/NewSpecDialog"
+import { useSpecActions } from "../specs/useSpecActions"
+import { useSpecs } from "@/hooks/useSpecs"
 import { AutomationsListPanel } from "../automations/AutomationsListPanel"
 import { ProjectsListPanel } from "./ProjectsListPanel"
 import { HooksListPanel } from "./HooksListPanel"
@@ -1248,6 +1253,11 @@ function AppShellContent({
     })
   }, [activeWorkspaceId, activeSessionWorkingDirectory])
 
+  // Specs of the active project (.nexgile/specs of the active session's working directory)
+  const specsState = useSpecs(activeWorkspaceId, activeSessionWorkingDirectory)
+  const specActions = useSpecActions(activeWorkspaceId, activeSessionWorkingDirectory)
+  const [newSpecOpen, setNewSpecOpen] = useState(false)
+
   // Filter session metadata by active workspace
   // Also exclude hidden sessions (mini-agent sessions) from all counts and lists
   // For remote workspaces, sessions have the remote workspace ID (not the local one),
@@ -1669,6 +1679,11 @@ function AppShellContent({
   // Handler for skills view
   const handleSkillsClick = useCallback(() => {
     navigate(routes.view.skills())
+  }, [])
+
+  // Handler for specs view
+  const handleSpecsClick = useCallback(() => {
+    navigate(routes.view.specs())
   }, [])
 
   // Handlers for automations view
@@ -2131,6 +2146,11 @@ function AppShellContent({
       return t("sidebar.allSkills")
     }
 
+    // Specs navigator
+    if (isSpecsNavigation(navState)) {
+      return t("specs.title")
+    }
+
     // Projects navigator
     if (isProjectsNavigation(navState)) {
       return t("sidebar.allProjects")
@@ -2211,12 +2231,13 @@ function AppShellContent({
       id: 'nav:customize',
       title: t("sidebar.customize"),
       icon: <Briefcase />,
-      active: isSourcesNavigation(navState) || isSkillsNavigation(navState) || isAutomationsNavigation(navState) || isHooksNavigation(navState),
+      active: isSourcesNavigation(navState) || isSkillsNavigation(navState) || isAutomationsNavigation(navState) || isHooksNavigation(navState) || isSpecsNavigation(navState),
       dataTutorial: "sources-nav",
       menu: (
         <SidebarCustomizeMenu
           onSources={handleSourcesClick}
           onSkills={handleSkillsClick}
+          onSpecs={handleSpecsClick}
           onAutomations={handleAutomationsClick}
           onHooks={handleHooksClick}
         />
@@ -2529,6 +2550,14 @@ function AppShellContent({
                       {...getEditConfig('add-skill', activeWorkspace.rootPath)}
                     />
                   )}
+                  {/* New Spec button (only for specs mode) */}
+                  {isSpecsNavigation(navState) && activeWorkspace && (
+                    <HeaderIconButton
+                      icon={<Plus className="h-4 w-4" />}
+                      tooltip={t("specs.newSpec")}
+                      onClick={() => setNewSpecOpen(true)}
+                    />
+                  )}
                   {/* Add Automation button (only for automations mode) */}
                   {isAutomationsNavigation(navState) && activeWorkspace && (
                     <EditPopover
@@ -2578,6 +2607,26 @@ function AppShellContent({
                 onSkillClick={handleSkillSelect}
                 onDeleteSkill={handleDeleteSkill}
                 selectedSkillSlug={isSkillsNavigation(navState) && navState.details?.type === 'skill' ? navState.details.skillSlug : null}
+              />
+            )}
+            {isSpecsNavigation(navState) && activeWorkspaceId && (
+              /* Specs List */
+              <SpecsListPanel
+                specs={specsState.specs}
+                projectRoot={specsState.projectRoot}
+                selectedSpecName={navState.details?.type === 'spec' ? navState.details.specName : null}
+                onSpecClick={(spec) => navigate(routes.view.specs(spec.name))}
+                onNewSpec={() => setNewSpecOpen(true)}
+                onDeleteSpec={(spec) => {
+                  void specActions.deleteSpec(spec.name).then((deleted) => {
+                    if (deleted && navState.details?.type === 'spec' && navState.details.specName === spec.name) {
+                      navigate(routes.view.specs())
+                    }
+                  })
+                }}
+                onOpenInEditor={(spec) => void specActions.openInEditor(spec.name)}
+                onShowInFolder={(spec) => void specActions.showInFolder(spec.name)}
+                canRevealLocally={!activeWorkspace?.remoteServer}
               />
             )}
             {isProjectsNavigation(navState) && activeWorkspaceId && (
@@ -2974,6 +3023,16 @@ function AppShellContent({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* New spec dialog (Specs panel "+") */}
+      {activeWorkspaceId && (
+        <NewSpecDialog
+          open={newSpecOpen}
+          onOpenChange={setNewSpecOpen}
+          workspaceId={activeWorkspaceId}
+          workingDirectory={activeSessionWorkingDirectory}
+        />
+      )}
 
       {/* Send to Workspace dialog (driven by sendToWorkspaceAtom) */}
       <SendToWorkspaceDialog

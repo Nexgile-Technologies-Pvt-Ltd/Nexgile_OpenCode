@@ -31,6 +31,7 @@ import {
   isSourcesNavigation,
   isSettingsNavigation,
   isSkillsNavigation,
+  isSpecsNavigation,
   isAutomationsNavigation,
   isProjectsNavigation,
   isPagesNavigation,
@@ -43,6 +44,7 @@ import type { SessionStatusId } from '@/config/session-status-config'
 import { SourceInfoPage, ChatPage } from '@/pages'
 import SkillInfoPage from '@/pages/SkillInfoPage'
 import HookInfoPage from '@/pages/HookInfoPage'
+import SpecInfoPage from '@/pages/SpecInfoPage'
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
 import { AutomationInfoPage } from '../automations/AutomationInfoPage'
 import ProjectInfoPage from '@/pages/ProjectInfoPage'
@@ -283,6 +285,26 @@ export function MainContentPanel({
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
         <DetailEmptyState message={t("sourcesList.noSourcesConfigured")} />
+      </Panel>
+    )
+  }
+
+  // Specs navigator - show the spec's documents, or an empty state
+  if (isSpecsNavigation(navState)) {
+    if (navState.details?.type === 'spec') {
+      return wrapWithStoplight(
+        <Panel variant="grow" className={className}>
+          <SpecInfoPage
+            specName={navState.details.specName}
+            workspaceId={activeWorkspaceId || ''}
+            workingDirectory={activeSessionWorkingDirectory}
+          />
+        </Panel>
+      )
+    }
+    return wrapWithStoplight(
+      <Panel variant="grow" className={className}>
+        <DetailEmptyState message={t("specs.selectSpec")} />
       </Panel>
     )
   }

@@ -37,7 +37,7 @@ export interface ParsedRoute {
 // Compound Route Types (new format)
 // =============================================================================
 
-export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'automations' | 'hooks' | 'projects' | 'pages' | 'settings'
+export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'specs' | 'automations' | 'hooks' | 'projects' | 'pages' | 'settings'
 
 export interface ParsedCompoundRoute {
   /** The navigator type */
@@ -65,7 +65,7 @@ export interface ParsedCompoundRoute {
  * Known prefixes that indicate a compound route
  */
 const COMPOUND_ROUTE_PREFIXES = [
-  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'automations', 'hooks', 'projects', 'pages', 'settings'
+  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'specs', 'automations', 'hooks', 'projects', 'pages', 'settings'
 ]
 
 /**
@@ -189,6 +189,21 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
       return {
         navigator: 'hooks',
         details: { type: 'hook', id: `${segments[2]}/${segments[3]}` },
+      }
+    }
+    return null
+  }
+
+  // Specs navigator
+  if (first === 'specs') {
+    if (segments.length === 1) {
+      return { navigator: 'specs', details: null }
+    }
+    // specs/spec/{specName}
+    if (segments[1] === 'spec' && segments[2]) {
+      return {
+        navigator: 'specs',
+        details: { type: 'spec', id: segments[2] },
       }
     }
     return null
@@ -340,6 +355,11 @@ export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
     return `skills/skill/${parsed.details.id}`
   }
 
+  if (parsed.navigator === 'specs') {
+    if (!parsed.details) return 'specs'
+    return `specs/spec/${parsed.details.id}`
+  }
+
   if (parsed.navigator === 'automations') {
     // Build base from filter (automations, automations/scheduled, automations/event, automations/agentic)
     let base = 'automations'
@@ -481,6 +501,14 @@ function convertCompoundToViewRoute(compound: ParsedCompoundRoute): ParsedRoute 
       return { type: 'view', name: 'skills', params: {} }
     }
     return { type: 'view', name: 'skill-info', id: compound.details.id, params: {} }
+  }
+
+  // Specs
+  if (compound.navigator === 'specs') {
+    if (!compound.details) {
+      return { type: 'view', name: 'specs', params: {} }
+    }
+    return { type: 'view', name: 'spec-info', id: compound.details.id, params: {} }
   }
 
   // Automations
@@ -643,6 +671,17 @@ function convertCompoundToNavigationState(compound: ParsedCompoundRoute): Naviga
     }
   }
 
+  // Specs
+  if (compound.navigator === 'specs') {
+    if (!compound.details) {
+      return { navigator: 'specs', details: null }
+    }
+    return {
+      navigator: 'specs',
+      details: { type: 'spec', specName: compound.details.id },
+    }
+  }
+
   // Automations - include filter if present
   if (compound.navigator === 'automations') {
     if (!compound.details) {
@@ -751,6 +790,13 @@ function convertParsedRouteToNavigationState(parsed: ParsedRoute): NavigationSta
         }
       }
       return { navigator: 'skills', details: null }
+    case 'specs':
+      return { navigator: 'specs', details: null }
+    case 'spec-info':
+      if (parsed.id) {
+        return { navigator: 'specs', details: { type: 'spec', specName: parsed.id } }
+      }
+      return { navigator: 'specs', details: null }
     case 'automations':
       return { navigator: 'automations', details: null }
     case 'automation-info':
@@ -885,6 +931,13 @@ function navigationStateToCompoundRoute(state: NavigationState): ParsedCompoundR
     return {
       navigator: 'skills',
       details: state.details?.type === 'skill' ? { type: 'skill', id: state.details.skillSlug } : null,
+    }
+  }
+
+  if (state.navigator === 'specs') {
+    return {
+      navigator: 'specs',
+      details: state.details?.type === 'spec' ? { type: 'spec', id: state.details.specName } : null,
     }
   }
 

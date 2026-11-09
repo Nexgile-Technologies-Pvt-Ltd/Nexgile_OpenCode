@@ -5,6 +5,7 @@ import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes,
 import {
   Paperclip,
   ChevronUp,
+  ClipboardList,
   Plus,
 } from 'lucide-react'
 import { Icon_Home, consoleSnippetCommand } from '@nexgile/ui'
@@ -24,6 +25,7 @@ import {
 import {
   InlineLabelMenu,
   useInlineLabelMenu,
+  type InlineContextItem,
 } from '@/components/ui/label-menu'
 import {
   InlineContextArgumentMenu,
@@ -31,6 +33,8 @@ import {
   useContextArgumentMenu,
   useContextProviderStatuses,
 } from '@/components/ui/context-provider-menu'
+import { useAtomValue } from 'jotai'
+import { specsAtom } from '@/atoms/specs'
 import type { LabelConfig } from '@nexgile/shared/labels'
 import { parseMentions } from '@/lib/mentions'
 import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-text-input'
@@ -81,6 +85,8 @@ import {
 import { useModelVisionToggle } from './useModelVisionToggle'
 import { ComposerSourcesChip } from './ComposerSourcesChip'
 import { ComposerCodingChip } from './ComposerCodingChip'
+import { ComposerAgentChip } from './ComposerAgentChip'
+import type { SpecType } from '@nexgile/shared/specs/types'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import { ComposerModelMenu } from './ComposerModelMenu'
@@ -208,6 +214,14 @@ export interface FreeFormInputProps {
   onCodingModeChange?: (enabled: boolean) => void
   /** Continue a started session in a new one with coding mode set to `enabled` */
   onContinueWithCodingMode?: (enabled: boolean) => void
+  // Agent (session-level; applies from the next turn)
+  /** The session's agent (undefined = default; 'spec' = Spec agent) */
+  agentId?: string
+  /** Switch the session's agent (null = default). Shows the agent picker when set. */
+  onAgentChange?: (agentId: string | null) => void
+  /** Spec agent: Feature or Bug for the spec request (the first message) */
+  specType?: SpecType
+  onSpecTypeChange?: (type: SpecType) => void
   /** Context status for showing compaction indicator and token usage */
   contextStatus?: ContextStatus
   /** Follow-up annotations shown as context chips above the input */
@@ -300,6 +314,10 @@ export function FreeFormInput({
   codingMode = false,
   onCodingModeChange,
   onContinueWithCodingMode,
+  agentId,
+  onAgentChange,
+  specType = 'feature',
+  onSpecTypeChange,
   contextStatus,
   followUpItems = [],
   onFollowUpClick,
@@ -991,6 +1009,17 @@ export function FreeFormInput({
     onLabelAdd?.(labelId)
   }, [onLabelAdd])
 
+  // `#` context providers: the active project's specs (KR-63) → [spec:<name>] mentions
+  const { specs } = useAtomValue(specsAtom)
+  const contextItems = React.useMemo((): InlineContextItem[] => specs.map(spec => ({
+    type: 'spec' as const,
+    id: spec.name,
+    label: spec.name,
+    description: spec.description,
+    icon: <ClipboardList className="size-4" />,
+    kindLabel: t('chat.contextMenu.spec'),
+  })), [specs, t])
+
   const inlineLabel = useInlineLabelMenu({
     inputRef: richInputRef,
     labels,
@@ -1555,6 +1584,17 @@ export function FreeFormInput({
     richInputRef.current?.focus()
   }, [inlineLabel, syncToParent])
 
+  // Handle a context item from the # menu (e.g. a spec): insert its mention badge
+  const handleInlineContextItemSelect = React.useCallback((item: InlineContextItem) => {
+    const { value: newValue, cursorPosition } = inlineLabel.handleSelectContext(item)
+    setInput(newValue)
+    syncToParent(newValue)
+    setTimeout(() => {
+      richInputRef.current?.focus()
+      richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
+    }, 0)
+  }, [inlineLabel, syncToParent])
+
   // Handle inline state selection from # menu (removes #text, changes session state)
   const handleInlineStateSelect = React.useCallback((stateId: string) => {
     const newValue = inlineLabel.handleSelect('')
@@ -1747,6 +1787,8 @@ export function FreeFormInput({
           activeStateId={inlineLabel.activeStateId}
           onSelectState={handleInlineStateSelect}
           contextProviders={contextProviderItems}
+          contextItems={contextItems}
+          onSelectContextItem={handleInlineContextItemSelect}
           onSelectContext={handleInlineContextSelect}
         />
 
@@ -1946,6 +1988,19 @@ export function FreeFormInput({
               onToggle={handleCodingModeToggle}
               onContinueInNewSession={onContinueWithCodingMode}
               workspaceSetup={codingWorkspaceSetup}
+            />
+          )}
+
+          {/* Agent picker — Default or Spec (custom agents later) */}
+          {onAgentChange && (
+            <ComposerAgentChip
+              agentId={agentId}
+              onAgentChange={onAgentChange}
+              specType={specType}
+              onSpecTypeChange={(type) => onSpecTypeChange?.(type)}
+              canChooseSpecType={isEmptySession && !!onSpecTypeChange}
+              compact={compactMode}
+              disabled={disabled}
             />
           )}
           </div>

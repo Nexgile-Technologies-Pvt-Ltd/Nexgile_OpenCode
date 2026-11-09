@@ -42,6 +42,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   // Memory: the session's own switch (stored only when off) and sub-agent read-only access
   'memoryEnabled',
   'memoryReadOnly',
+  // Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent; undefined = default)
+  'agentId',
   // Coding mode: PRs pinned to this session (chat-header PR carousel; see protocol/pr-watch BoundPr)
   'boundPrs',
   // Coding mode: per-PR monitor state (auto-fix toggle + what it last acted on), keyed by PR id
@@ -177,6 +179,8 @@ export interface SessionConfig {
   memoryEnabled?: boolean;
   /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
   memoryReadOnly?: boolean;
+  /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */
+  agentId?: string;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */
@@ -329,6 +333,8 @@ export interface SessionHeader {
   memoryEnabled?: boolean;
   /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
   memoryReadOnly?: boolean;
+  /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */
+  agentId?: string;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */
@@ -452,6 +458,8 @@ export interface SessionMetadata {
   memoryEnabled?: boolean;
   /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
   memoryReadOnly?: boolean;
+  /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */
+  agentId?: string;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */

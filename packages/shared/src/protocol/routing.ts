@@ -71,6 +71,9 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
 
   // plugins — reveal folder in the local OS (guarded for remote)
   RPC_CHANNELS.plugins.OPEN_FOLDER,
+  // specs — local filesystem actions (guarded for remote, like skills)
+  RPC_CHANNELS.specs.OPEN_EDITOR,
+  RPC_CHANNELS.specs.OPEN_FINDER,
 
   // catalog — registries are app settings of this machine
   RPC_CHANNELS.catalog.GET_SETTINGS,
@@ -543,6 +546,12 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.plugins.CHECK_UPDATES,
   RPC_CHANNELS.plugins.UPDATE,
   RPC_CHANNELS.plugins.CHANGED,
+  // specs — the project's .nexgile/specs/ folder (per-workspace)
+  RPC_CHANNELS.specs.LIST,
+  RPC_CHANNELS.specs.GET,
+  RPC_CHANNELS.specs.CREATE,
+  RPC_CHANNELS.specs.DELETE,
+  RPC_CHANNELS.specs.CHANGED,
 
   // catalog — listing and installing entries into the workspace
   RPC_CHANNELS.catalog.LIST,

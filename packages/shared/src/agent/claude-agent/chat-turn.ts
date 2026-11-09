@@ -315,6 +315,7 @@ export async function* chatTurn(
               this.pinnedProjectContext ?? undefined,
               this._agentProfile,
               this.pinnedMemoryPolicy ?? undefined,
+              this._agentId,
             ),
           },
       // Use sdkCwd for SDK session storage - this is set once at session creation and never changes.

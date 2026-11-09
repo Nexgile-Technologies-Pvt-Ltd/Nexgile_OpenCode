@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { LabelIcon } from './label-icon'
 import { extractLabelId, flattenLabels, type LabelConfig } from '@nexgile/shared/labels'
 import { createLabelMenuItems, filterItems, segmentScore, type LabelMenuItem } from './label-menu-utils'
+import { mentionTextFor, type MentionItemType } from './mention-menu'
 import { getStatusIconStyle, type SessionStatus } from '@/config/session-status-config'
 import {
   INLINE_MENU_ITEM,
@@ -17,6 +18,43 @@ import {
 } from './inline-menu-styles'
 
 export { createLabelMenuItems, filterItems, type LabelMenuItem } from './label-menu-utils'
+
+// ============================================================================
+// Context items (`#` context providers: specs today; steering files etc. later)
+// ============================================================================
+
+/**
+ * An item the `#` menu adds to the message as a context mention (e.g. a spec →
+ * `[spec:<name>]`). New kinds only need: a MentionItemType, a mention text in
+ * `mentionTextFor`, and items passed in `contextItems`.
+ */
+export interface InlineContextItem {
+  /** Mention kind (also matched by the filter, so `#spec` lists all specs) */
+  type: MentionItemType
+  id: string
+  label: string
+  description?: string
+  icon?: React.ReactNode
+  /** Short kind name shown at the end of the row (e.g. "Spec") */
+  kindLabel?: string
+}
+
+/** Filter context items by label, id or kind (`#spec` → every spec). */
+export function filterContextItems(items: InlineContextItem[], filter: string): InlineContextItem[] {
+  const segment = filter.toLowerCase().trim()
+  if (!segment) return items
+  const scored: { item: InlineContextItem; score: number }[] = []
+  for (const item of items) {
+    const score = Math.max(
+      segmentScore(item.label, segment),
+      segmentScore(item.id, segment),
+      item.type.startsWith(segment) ? 2 : 0,
+    )
+    if (score > 0) scored.push({ item, score })
+  }
+  scored.sort((a, b) => b.score - a.score || a.item.label.localeCompare(b.item.label))
+  return scored.map(s => s.item)
+}
 
 // ============================================================================
 // Types
@@ -43,6 +81,10 @@ export interface InlineLabelMenuProps {
   contextProviders?: InlineContextProviderItem[]
   /** Callback when a context provider is picked; inserts its `#token` */
   onSelectContext?: (providerId: string) => void
+  /** Context items listed before the providers (e.g. specs → `[spec:<name>]`) */
+  contextItems?: InlineContextItem[]
+  /** Callback when a context item is picked; inserts its mention */
+  onSelectContextItem?: (item: InlineContextItem) => void
 }
 
 /** A `#token` context provider offered in the # menu (see lib/chat-context.ts). */
@@ -117,6 +159,8 @@ export function InlineLabelMenu({
   onSelectState,
   contextProviders = [],
   onSelectContext,
+  contextItems = [],
+  onSelectContextItem,
 }: InlineLabelMenuProps) {
   const { t } = useTranslation()
   const menuRef = React.useRef<HTMLDivElement>(null)
@@ -125,10 +169,12 @@ export function InlineLabelMenu({
   const filteredItems = filterItems(items, filter)
   const filteredStates_ = filterSessionStatuses(states, filter)
   const filteredContexts = contextProviders.filter(p => p.id.startsWith(filter.toLowerCase()) || (p.label ?? '').startsWith(filter.toLowerCase()))
-  const contextCount = filteredContexts.length
+  const filteredContextItems = onSelectContextItem ? filterContextItems(contextItems, filter) : []
+  const contextItemCount = filteredContextItems.length
+  const contextCount = contextItemCount + filteredContexts.length
 
   // Build a unified flat index for keyboard navigation:
-  // [contexts][states][labels]
+  // [context items][context providers][states][labels]
   const totalItemCount = contextCount + filteredStates_.length + filteredItems.length
 
   // When no items exist at all but onAddLabel is provided, show the "Add New Label" row
@@ -174,8 +220,13 @@ export function InlineLabelMenu({
             onAddLabel?.(filter)
             onOpenChange(false)
           } else if (selectedIndex < contextCount) {
-            // Selected item is a context provider
-            onSelectContext?.(filteredContexts[selectedIndex]!.id)
+            if (selectedIndex < contextItemCount) {
+              // Selected item is a context item (e.g. a spec)
+              onSelectContextItem?.(filteredContextItems[selectedIndex]!)
+            } else {
+              // Selected item is a context provider
+              onSelectContext?.(filteredContexts[selectedIndex - contextItemCount]!.id)
+            }
             onOpenChange(false)
           } else if (selectedIndex < contextCount + filteredStates_.length) {
             // Selected item is a state
@@ -199,7 +250,7 @@ export function InlineLabelMenu({
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, filteredContexts, contextCount, filteredStates_, filteredItems, totalItemCount, selectedIndex, onSelect, onSelectState, onSelectContext, onAddLabel, onOpenChange, showAddLabel, filter])
+  }, [open, filteredContextItems, contextItemCount, onSelectContextItem, filteredContexts, contextCount, filteredStates_, filteredItems, totalItemCount, selectedIndex, onSelect, onSelectState, onSelectContext, onAddLabel, onOpenChange, showAddLabel, filter])
 
   // Close on click outside
   React.useEffect(() => {
@@ -252,15 +303,42 @@ export function InlineLabelMenu({
           </div>
         ) : (
           <>
-            {/* ── Context providers section (#code, #current…) ── */}
+            {/* ── Context section: context items (specs…), then providers (#code, #current…) ── */}
             {contextCount > 0 && (
-              <>
+              <div role="group" aria-label={t('workbench.contextSection')}>
                 {showSectionHeaders && (
                   <div className={INLINE_MENU_SECTION_LABEL}>
                     {t('workbench.contextSection')}
                   </div>
                 )}
-                {filteredContexts.map((provider, index) => {
+                {filteredContextItems.map((item, index) => {
+                  const isSelected = index === selectedIndex
+                  return (
+                    <div
+                      key={`context-item-${item.type}-${item.id}`}
+                      role="option"
+                      aria-selected={isSelected}
+                      data-selected={isSelected}
+                      data-context-type={item.type}
+                      onClick={() => {
+                        onSelectContextItem?.(item)
+                        onOpenChange(false)
+                      }}
+                      onMouseEnter={() => setSelectedIndex(index)}
+                      className={cn(MENU_ITEM_STYLE, isSelected && MENU_ITEM_SELECTED)}
+                    >
+                      {item.icon && <span className="shrink-0 text-secondary">{item.icon}</span>}
+                      <div className="flex-1 min-w-0 truncate">{item.label}</div>
+                      {item.kindLabel && (
+                        <span className="inline-flex h-5 shrink-0 items-center rounded-xs bg-fill-hover px-1.5 text-caption font-normal text-secondary">
+                          {item.kindLabel}
+                        </span>
+                      )}
+                    </div>
+                  )
+                })}
+                {filteredContexts.map((provider, providerIndex) => {
+                  const index = contextItemCount + providerIndex
                   const isSelected = index === selectedIndex
                   return (
                     <div
@@ -284,7 +362,7 @@ export function InlineLabelMenu({
                   )
                 })}
                 {(filteredStates_.length > 0 || filteredItems.length > 0) && <div className={INLINE_MENU_SEPARATOR} />}
-              </>
+              </div>
             )}
 
             {/* ── States section ── */}
@@ -427,6 +505,8 @@ export interface UseInlineLabelMenuReturn {
   handleSelect: (labelId: string) => string
   /** Returns the input text with the #trigger text replaced by `replacement`, and the caret position after it */
   replaceTrigger: (replacement: string) => { value: string; cursorPosition: number }
+  /** Replace the #trigger text with the context item's mention (e.g. `[spec:name] `) */
+  handleSelectContext: (item: InlineContextItem) => { value: string; cursorPosition: number }
 }
 
 /**
@@ -512,6 +592,19 @@ export function useInlineLabelMenu({
     return result
   }, [onSelect, hashStart])
 
+  // Handle context selection: replace the #trigger text with the item's mention
+  const handleSelectContext = React.useCallback((item: InlineContextItem): { value: string; cursorPosition: number } => {
+    const { value: currentValue, cursorPosition } = currentInputRef.current
+    const mention = mentionTextFor(item)
+    if (hashStart < 0) {
+      return { value: currentValue + mention, cursorPosition: currentValue.length + mention.length }
+    }
+    const before = currentValue.slice(0, hashStart)
+    const after = currentValue.slice(cursorPosition)
+    setIsOpen(false)
+    return { value: before + mention + after, cursorPosition: before.length + mention.length }
+  }, [hashStart])
+
   const replaceTrigger = React.useCallback((replacement: string) => {
     const { value: currentValue, cursorPosition } = currentInputRef.current
     if (hashStart < 0) return { value: currentValue, cursorPosition }
@@ -538,5 +631,6 @@ export function useInlineLabelMenu({
     close,
     handleSelect,
     replaceTrigger,
+    handleSelectContext,
   }
 }
