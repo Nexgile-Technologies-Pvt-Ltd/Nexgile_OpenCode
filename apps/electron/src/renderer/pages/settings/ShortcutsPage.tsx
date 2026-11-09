@@ -99,6 +99,7 @@ const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'editor.addSelectionToChat': 'shortcuts.action.addSelectionToChat',
   'editor.newChatWithSelection': 'shortcuts.action.newChatWithSelection',
   'editor.splitRight': 'shortcuts.action.splitRight',
+  'view.toggleSourceControl': 'shortcuts.action.toggleSourceControl',
   'navigator.selectAll': 'shortcuts.action.selectAll',
   'navigator.clearSelection': 'shortcuts.action.clearSelection',
   'panel.focusNext': 'shortcuts.action.focusNextPanel',

@@ -787,6 +787,26 @@ export interface ElectronAPI {
   /** Creates a new session's worktree (cloning a GitHub-only repo first); rejects with git's reason */
   createCodingWorktree(workspaceId: string, request: import('@nexgile/shared/protocol').CreateWorktreeRequest, recentDirs: string[]): Promise<import('@nexgile/shared/protocol').CreateWorktreeResult>
 
+  // Source Control view (see protocol/source-control.ts). `dir` is the session's folder; paths are
+  // relative to the repository root. Failed git commands reject with git's message.
+  sourceControlStatus(dir: string): Promise<import('@nexgile/shared/protocol').SourceControlStatusResult>
+  sourceControlInit(dir: string): Promise<import('@nexgile/shared/protocol').SourceControlStatusResult>
+  sourceControlStage(dir: string, paths: string[] | 'all'): Promise<void>
+  sourceControlUnstage(dir: string, paths: string[] | 'all'): Promise<void>
+  /** Throws away unstaged changes (untracked files are deleted) */
+  sourceControlDiscard(dir: string, paths: string[] | 'all'): Promise<void>
+  sourceControlFileDiff(dir: string, path: string, staged: boolean, origPath?: string): Promise<import('@nexgile/shared/protocol').SourceControlFileDiff>
+  sourceControlCommit(dir: string, message: string): Promise<import('@nexgile/shared/protocol').SourceControlCommitResult>
+  sourceControlBranches(dir: string): Promise<import('@nexgile/shared/protocol').SourceControlBranch[]>
+  sourceControlCreateBranch(dir: string, name: string, from?: string): Promise<void>
+  sourceControlSwitchBranch(dir: string, name: string, remote?: boolean): Promise<void>
+  sourceControlFetch(dir: string): Promise<void>
+  sourceControlPull(dir: string): Promise<void>
+  sourceControlPush(dir: string): Promise<{ published: boolean }>
+  sourceControlSync(dir: string): Promise<import('@nexgile/shared/protocol').SourceControlSyncResult>
+  /** Conventional Commits message for the staged changes, written by the session's model */
+  sourceControlGenerateCommitMessage(sessionId: string, dir: string): Promise<import('@nexgile/shared/protocol').SourceControlCommitMessageResult>
+
   // PR watcher (Coding mode): subscribe per session, then receive pushes; see protocol/pr-watch.ts
   prWatchSubscribe(sessionId: string): Promise<{ subscriptionId: string | null; state: import('@nexgile/shared/protocol').PrWatchSessionState }>
   prWatchUnsubscribe(subscriptionId: string): Promise<void>

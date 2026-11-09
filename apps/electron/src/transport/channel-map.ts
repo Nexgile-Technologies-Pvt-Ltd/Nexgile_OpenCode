@@ -423,6 +423,23 @@ export const CHANNEL_MAP = {
   listCodingRepos: invoke(RPC_CHANNELS.git.LIST_REPOS),
   createCodingWorktree: invoke(RPC_CHANNELS.git.CREATE_WORKTREE),
 
+  // Source Control view
+  sourceControlStatus: invoke(RPC_CHANNELS.sourceControl.STATUS),
+  sourceControlInit: invoke(RPC_CHANNELS.sourceControl.INIT),
+  sourceControlStage: invoke(RPC_CHANNELS.sourceControl.STAGE),
+  sourceControlUnstage: invoke(RPC_CHANNELS.sourceControl.UNSTAGE),
+  sourceControlDiscard: invoke(RPC_CHANNELS.sourceControl.DISCARD),
+  sourceControlFileDiff: invoke(RPC_CHANNELS.sourceControl.FILE_DIFF),
+  sourceControlCommit: invoke(RPC_CHANNELS.sourceControl.COMMIT),
+  sourceControlBranches: invoke(RPC_CHANNELS.sourceControl.BRANCHES),
+  sourceControlCreateBranch: invoke(RPC_CHANNELS.sourceControl.CREATE_BRANCH),
+  sourceControlSwitchBranch: invoke(RPC_CHANNELS.sourceControl.SWITCH_BRANCH),
+  sourceControlFetch: invoke(RPC_CHANNELS.sourceControl.FETCH),
+  sourceControlPull: invoke(RPC_CHANNELS.sourceControl.PULL),
+  sourceControlPush: invoke(RPC_CHANNELS.sourceControl.PUSH),
+  sourceControlSync: invoke(RPC_CHANNELS.sourceControl.SYNC),
+  sourceControlGenerateCommitMessage: invoke(RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE),
+
   // PR watcher (Coding mode chat-header chip)
   prWatchSubscribe: invoke(RPC_CHANNELS.prWatch.SUBSCRIBE),
   prWatchUnsubscribe: invoke(RPC_CHANNELS.prWatch.UNSUBSCRIBE),

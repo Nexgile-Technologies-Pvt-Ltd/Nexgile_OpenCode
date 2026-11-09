@@ -85,6 +85,7 @@ import { SearchPalette } from "./SearchPalette"
 import { RenameDialog } from "@/components/ui/rename-dialog"
 import { SettingsModal } from "@/components/settings/SettingsModal"
 import { browserDockSessionsAtom, toggleBrowserDockAtom } from "@/atoms/browser-dock"
+import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from "@/atoms/source-control-dock"
 import { SessionFilterMenu } from "./SessionFilterMenu"
 import { ShellResizeHandle } from "./ShellResizeHandle"
 import { useSession } from "@/hooks/useSession"
@@ -379,6 +380,8 @@ function AppShellContent({
   const browserDockSessions = useAtomValue(browserDockSessionsAtom)
   const toggleBrowserDock = useSetAtom(toggleBrowserDockAtom)
   const workbenchOpen = useAtomValue(workbenchOpenAtom)
+  const sourceControlDockSessions = useAtomValue(sourceControlDockSessionsAtom)
+  const toggleSourceControlDock = useSetAtom(toggleSourceControlDockAtom)
   const showTitleBarActions = isSessionsNavigation(navState) && navState.viewMode !== "board" && !!navState.details
 
   // Derive source filter from navigation state (only when in sources navigator)
@@ -1006,6 +1009,13 @@ function AppShellContent({
   })
   useAction('chat.prevSearchMatch', () => chatDisplayRef.current?.goToPrevMatch(), {
     enabled: () => searchActive && (chatMatchInfo.count ?? 0) > 0
+  })
+
+  // Source Control pane of the open session (same key as the title bar's branch button)
+  useAction('view.toggleSourceControl', () => {
+    if (effectiveSessionId) toggleSourceControlDock({ sessionId: effectiveSessionId })
+  }, {
+    enabled: () => !isAutoCompact && showTitleBarActions && !!effectiveSessionId
   })
 
   // ESC to stop processing - requires double-press within 1 second
@@ -2613,6 +2623,8 @@ function AppShellContent({
               onToggleBrowser={() => { if (effectiveSessionId) toggleBrowserDock({ sessionId: effectiveSessionId }) }}
               editorOpen={workbenchOpen}
               onToggleEditor={() => toggleWorkbench()}
+              sourceControlOpen={!!effectiveSessionId && sourceControlDockSessions.has(effectiveSessionId)}
+              onToggleSourceControl={() => { if (effectiveSessionId) toggleSourceControlDock({ sessionId: effectiveSessionId }) }}
               onInsetChange={setTitleBarRightInset}
             />
           )}

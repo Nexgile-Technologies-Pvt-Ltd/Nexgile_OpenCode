@@ -12,7 +12,7 @@
 
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { ChevronLeft, ChevronRight, Code2, Globe, TextAlignStart } from "lucide-react"
+import { ChevronLeft, ChevronRight, Code2, GitBranch, Globe, TextAlignStart } from "lucide-react"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@nexgile/ui"
 import { isMac, isWebUI, isWindows } from "@/lib/platform"
 import { useActionLabel } from "@/actions"
@@ -218,13 +218,17 @@ interface TitleBarActionsProps {
   /** The code editor (workbench) is open */
   editorOpen: boolean
   onToggleEditor: () => void
+  /** The focused session's Source Control pane is open */
+  sourceControlOpen: boolean
+  onToggleSourceControl: () => void
   /** Reports the cluster's width (plus the caption-button strip) so the last panel header insets past it */
   onInsetChange: (inset: number) => void
 }
 
-/** Top-right of the window: the code editor and session browser toggles, left of the caption buttons. */
-export function TitleBarActions({ browserOpen, onToggleBrowser, editorOpen, onToggleEditor, onInsetChange }: TitleBarActionsProps) {
+/** Top-right of the window: the code editor, Source Control and session browser toggles, left of the caption buttons. */
+export function TitleBarActions({ browserOpen, onToggleBrowser, editorOpen, onToggleEditor, sourceControlOpen, onToggleSourceControl, onInsetChange }: TitleBarActionsProps) {
   const { t } = useTranslation()
+  const sourceControlHotkey = useActionLabel('view.toggleSourceControl').hotkey
   const ref = React.useRef<HTMLDivElement>(null)
 
   React.useLayoutEffect(() => {
@@ -250,6 +254,14 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, editorOpen, onTo
           </TopBarButton>
         </TooltipTrigger>
         <TooltipContent side="bottom">{t("workbench.toggle")}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <TopBarButton onClick={onToggleSourceControl} isActive={sourceControlOpen} aria-pressed={sourceControlOpen} aria-label={t("sourceControl.title")}>
+            <GitBranch className="size-4" strokeWidth={1.75} />
+          </TopBarButton>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{t("sourceControl.title")} {sourceControlHotkey}</TooltipContent>
       </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>

@@ -58,6 +58,7 @@ import type { AgentInstance, RunningBackgroundTask, ManagedSession } from './ses
 import type { PendingDelta, SessionCompletionEvent } from './session-manager/turn-helpers'
 import * as decisionLayer from './session-manager/decision-layer'
 import * as autoModel from './session-manager/auto-model'
+import * as miniCompletion from './session-manager/mini-completion'
 import * as automations from './session-manager/automations'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
@@ -1053,6 +1054,10 @@ export class SessionManager implements ISessionManager {
 
   generateTitle(managed: ManagedSession, userMessage: string): Promise<void> {
     return titles.generateTitle.call(this, managed, userMessage)
+  }
+
+  runSessionMiniCompletion(sessionId: string, prompt: string, purpose: string): Promise<string | null> {
+    return miniCompletion.runSessionMiniCompletion.call(this, sessionId, prompt, purpose)
   }
 
   processEvent(managed: ManagedSession, event: AgentEvent): Promise<void> {

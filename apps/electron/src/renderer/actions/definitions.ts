@@ -246,6 +246,16 @@ export const actions = {
     category: 'Chat',
   },
 
+  // Shares ⌘⇧G / Ctrl+Shift+G with chat.prevSearchMatch (VS Code's Source Control key), so it must
+  // stay after it: the search match wins while a chat search has matches, this action otherwise.
+  'view.toggleSourceControl': {
+    id: 'view.toggleSourceControl',
+    label: 'Toggle Source Control',
+    description: "Show or hide the session's Source Control pane",
+    defaultHotkey: 'mod+shift+g',
+    category: 'View',
+  },
+
 } as const satisfies Record<string, ActionDefinition>
 
 // Type-safe action IDs

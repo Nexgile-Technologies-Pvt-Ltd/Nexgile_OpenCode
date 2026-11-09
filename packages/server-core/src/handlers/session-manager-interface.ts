@@ -61,6 +61,9 @@ export interface ISessionManager {
   /** Resolved working directory of a live session (Tasks Conductor uses it so children inherit
    *  the orchestrator's cwd). */
   getSessionWorkingDirectory(sessionId: string): string | undefined
+  /** One-off completion with the session's model connection (its mini model), e.g. an AI commit
+   *  message. `purpose` labels the temporary agent in logs. Rejects without a model connection. */
+  runSessionMiniCompletion?(sessionId: string, prompt: string, purpose: string): Promise<string | null>
   /** Parent of a live sub-session (the Tasks Conductor refuses to run on one). */
   getSessionParentId(sessionId: string): string | undefined
   /** Calls `listener(sessionId)` each time a session's turn completes; returns an unsubscribe.

@@ -1,0 +1,411 @@
+/**
+ * Source Control view operations on the repository that contains a session's folder: status,
+ * staging, discarding, commits, branches and sync. Errors carry git's own message for the view
+ * to show. Commands that change the repository run one at a time per repository, so a quick
+ * series of clicks never trips over git's index lock.
+ */
+
+import { readFile, stat } from 'node:fs/promises'
+import { isAbsolute, join, posix } from 'node:path'
+import type {
+  SourceControlBranch,
+  SourceControlCommitResult,
+  SourceControlFileDiff,
+  SourceControlStatus,
+  SourceControlStatusResult,
+  SourceControlSyncResult,
+} from '@nexgile/shared/protocol'
+import { git, gitOrThrow, NETWORK_TIMEOUT_MS } from './git-exec'
+import { parsePorcelainV2, toStatus } from './status'
+
+/** Largest file side the diff view shows */
+export const MAX_DIFF_FILE_BYTES = 2 * 1024 * 1024
+/** Paths per git invocation (Windows caps a command line at 32K characters) */
+const PATH_CHUNK = 100
+
+// ---------------------------------------------------------------------------
+// Repository resolution and input checks
+// ---------------------------------------------------------------------------
+
+async function isDirectory(dir: string): Promise<boolean> {
+  try {
+    return (await stat(dir)).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+function assertFolder(dir: unknown): asserts dir is string {
+  if (typeof dir !== 'string' || !dir || !isAbsolute(dir)) throw new Error('A folder path is required')
+}
+
+/** Top folder of the repository that contains `dir`; null outside a repository. */
+export async function findRepoRoot(dir: string): Promise<string | null> {
+  assertFolder(dir)
+  const run = await git(dir, ['rev-parse', '--show-toplevel'])
+  if (run.missing) throw new Error('git is not installed')
+  return run.ok ? run.stdout.trim() || null : null
+}
+
+async function repoRootOrThrow(dir: string): Promise<string> {
+  if (!(await isDirectory(dir))) throw new Error('The folder does not exist')
+  const root = await findRepoRoot(dir)
+  if (!root) throw new Error('The folder is not in a git repository')
+  return root
+}
+
+/** Repository-relative paths only: no absolute paths, no `..` out of the repository. */
+export function checkRepoPaths(paths: unknown): string[] {
+  if (!Array.isArray(paths) || paths.length === 0) throw new Error('No files given')
+  return paths.map((value) => {
+    if (typeof value !== 'string' || !value || value.includes('\0')) throw new Error('Invalid file path')
+    const normalized = posix.normalize(value.replace(/\\/g, '/'))
+    if (isAbsolute(value) || normalized.startsWith('/') || normalized === '..' || normalized.startsWith('../') || /^[a-zA-Z]:/.test(normalized)) {
+      throw new Error(`Path is outside the repository: ${value}`)
+    }
+    return normalized
+  })
+}
+
+function chunks<T>(items: T[], size = PATH_CHUNK): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
+  return out
+}
+
+/** Paths are file names, never glob patterns */
+const LITERAL = '--literal-pathspecs'
+
+async function hasCommits(root: string): Promise<boolean> {
+  return (await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])).ok
+}
+
+async function listRemotes(root: string): Promise<string[]> {
+  const run = await git(root, ['remote'])
+  return run.ok ? run.stdout.split(/\r?\n/).map(r => r.trim()).filter(Boolean) : []
+}
+
+// One mutating command at a time per repository
+const repoQueues = new Map<string, Promise<unknown>>()
+
+function serialized<T>(root: string, task: () => Promise<T>): Promise<T> {
+  const previous = repoQueues.get(root) ?? Promise.resolve()
+  const next = previous.catch(() => {}).then(task)
+  repoQueues.set(root, next)
+  void next.catch(() => {}).finally(() => {
+    if (repoQueues.get(root) === next) repoQueues.delete(root)
+  })
+  return next
+}
+
+/** Resolves the repository, then runs `task` in its queue. */
+async function inRepo<T>(dir: string, task: (root: string) => Promise<T>): Promise<T> {
+  const root = await repoRootOrThrow(dir)
+  return serialized(root, () => task(root))
+}
+
+// ---------------------------------------------------------------------------
+// Status
+// ---------------------------------------------------------------------------
+
+async function readStatus(root: string): Promise<SourceControlStatus> {
+  const [output, remotes] = await Promise.all([
+    // --no-optional-locks: a status refresh must not take the index lock from a running command
+    gitOrThrow(root, ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']),
+    listRemotes(root),
+  ])
+  return toStatus(parsePorcelainV2(output), root, remotes)
+}
+
+export async function getStatus(dir: string): Promise<SourceControlStatusResult> {
+  assertFolder(dir)
+  if (!(await isDirectory(dir))) return { kind: 'unavailable', reason: 'The folder does not exist' }
+  let root: string | null
+  try {
+    root = await findRepoRoot(dir)
+  } catch (error) {
+    return { kind: 'unavailable', reason: error instanceof Error ? error.message : String(error) }
+  }
+  if (!root) return { kind: 'not-a-repo' }
+  return { kind: 'repo', status: await readStatus(root) }
+}
+
+export async function initRepository(dir: string): Promise<SourceControlStatusResult> {
+  assertFolder(dir)
+  if (!(await isDirectory(dir))) throw new Error('The folder does not exist')
+  await gitOrThrow(dir, ['init'])
+  return getStatus(dir)
+}
+
+// ---------------------------------------------------------------------------
+// Staging
+// ---------------------------------------------------------------------------
+
+/** Stages the given files, or every change when `paths` is 'all'. */
+export function stage(dir: string, paths: string[] | 'all'): Promise<void> {
+  return inRepo(dir, async (root) => {
+    if (paths === 'all') {
+      await gitOrThrow(root, ['add', '-A'])
+      return
+    }
+    for (const chunk of chunks(checkRepoPaths(paths))) {
+      await gitOrThrow(root, [LITERAL, 'add', '-A', '--', ...chunk])
+    }
+  })
+}
+
+/** Unstages the given files (a rename needs both its paths), or everything when 'all'. */
+export function unstage(dir: string, paths: string[] | 'all'): Promise<void> {
+  return inRepo(dir, async (root) => {
+    const committed = await hasCommits(root)
+    if (paths === 'all') {
+      // Before the first commit there is no HEAD to reset to: drop the files from the index
+      await gitOrThrow(root, committed ? ['reset', '-q'] : ['rm', '--cached', '-r', '-q', '--', '.'])
+      return
+    }
+    for (const chunk of chunks(checkRepoPaths(paths))) {
+      await gitOrThrow(root, committed
+        ? [LITERAL, 'reset', '-q', '--', ...chunk]
+        : [LITERAL, 'rm', '--cached', '-r', '-q', '--ignore-unmatch', '--', ...chunk])
+    }
+  })
+}
+
+/**
+ * Throws away unstaged changes: tracked files go back to their staged (or committed) content,
+ * untracked files are deleted. Which is which comes from git, not from the caller.
+ */
+export function discard(dir: string, paths: string[] | 'all'): Promise<void> {
+  return inRepo(dir, async (root) => {
+    const status = await readStatus(root)
+    const wanted = paths === 'all' ? null : new Set(checkRepoPaths(paths))
+    const selected = status.unstaged.filter(change => !wanted || wanted.has(change.path))
+    const untracked = selected.filter(change => change.status === 'untracked').map(change => change.path)
+    const tracked = selected.filter(change => change.status !== 'untracked').map(change => change.path)
+    for (const chunk of chunks(tracked)) {
+      await gitOrThrow(root, [LITERAL, 'checkout', '-q', '--', ...chunk])
+    }
+    for (const chunk of chunks(untracked)) {
+      await gitOrThrow(root, [LITERAL, 'clean', '-f', '-q', '--', ...chunk])
+    }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Diff
+// ---------------------------------------------------------------------------
+
+interface Side {
+  text: string
+  binary?: boolean
+  tooLarge?: boolean
+}
+
+function side(text: string): Side {
+  if (text.length > MAX_DIFF_FILE_BYTES) return { text: '', tooLarge: true }
+  // git's own heuristic: a NUL byte in the first 8000 bytes means binary
+  if (text.slice(0, 8000).includes('\0')) return { text: '', binary: true }
+  return { text }
+}
+
+/** A blob from the repository (`HEAD:path`, `:path` for the index); empty when it does not exist. */
+async function blob(root: string, spec: string): Promise<Side> {
+  const run = await git(root, ['show', spec], { maxBuffer: MAX_DIFF_FILE_BYTES + 1024 * 1024 })
+  if (!run.ok) {
+    if (/maxBuffer/i.test(run.stderr)) return { text: '', tooLarge: true }
+    return { text: '' }
+  }
+  return side(run.stdout)
+}
+
+async function workingFile(root: string, path: string): Promise<Side> {
+  try {
+    const info = await stat(join(root, path))
+    if (!info.isFile()) return { text: '' }
+    if (info.size > MAX_DIFF_FILE_BYTES) return { text: '', tooLarge: true }
+    return side(await readFile(join(root, path), 'utf8'))
+  } catch {
+    return { text: '' }
+  }
+}
+
+/**
+ * Both sides of one file for the diff view. Staged: HEAD → index. Unstaged: index → working
+ * tree. `origPath` is the old name of a renamed file.
+ */
+export async function fileDiff(dir: string, path: string, staged: boolean, origPath?: string): Promise<SourceControlFileDiff> {
+  const root = await repoRootOrThrow(dir)
+  const [file, from = file] = checkRepoPaths(origPath ? [path, origPath] : [path])
+  const [original, modified] = staged
+    ? await Promise.all([blob(root, `HEAD:${from}`), blob(root, `:${file}`)])
+    : await Promise.all([blob(root, `:${from}`), workingFile(root, file!)])
+  const binary = original.binary || modified.binary
+  const tooLarge = original.tooLarge || modified.tooLarge
+  return {
+    path: file!,
+    original: original.text,
+    modified: modified.text,
+    ...(binary ? { binary: true } : {}),
+    ...(tooLarge ? { tooLarge: true } : {}),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Commit
+// ---------------------------------------------------------------------------
+
+export function commit(dir: string, message: unknown): Promise<SourceControlCommitResult> {
+  if (typeof message !== 'string' || !message.trim()) return Promise.reject(new Error('Enter a commit message'))
+  return inRepo(dir, async (root) => {
+    // --quiet exits 1 when there are staged changes; 0 means nothing to commit
+    if ((await git(root, ['diff', '--cached', '--quiet'])).ok) throw new Error('There are no staged changes to commit')
+    await gitOrThrow(root, ['commit', '-q', '--cleanup=strip', '-F', '-'], { input: message.trim() + '\n' })
+    const [hash, summary] = await Promise.all([
+      gitOrThrow(root, ['rev-parse', '--short', 'HEAD']),
+      gitOrThrow(root, ['log', '-1', '--format=%s']),
+    ])
+    return { commit: hash.trim(), summary: summary.trim() }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Branches
+// ---------------------------------------------------------------------------
+
+export async function listBranches(dir: string): Promise<SourceControlBranch[]> {
+  const root = await repoRootOrThrow(dir)
+  const output = await gitOrThrow(root, [
+    'for-each-ref',
+    '--sort=-committerdate',
+    '--format=%(refname)%00%(upstream:short)%00%(HEAD)',
+    'refs/heads',
+    'refs/remotes',
+  ])
+  const branches: SourceControlBranch[] = []
+  for (const line of output.split(/\r?\n/)) {
+    if (!line) continue
+    const [ref = '', upstream = '', head = ''] = line.split('\0')
+    if (ref.startsWith('refs/heads/')) {
+      branches.push({
+        name: ref.slice('refs/heads/'.length),
+        remote: false,
+        current: head === '*',
+        ...(upstream ? { upstream } : {}),
+      })
+    } else if (ref.startsWith('refs/remotes/') && !ref.endsWith('/HEAD')) {
+      branches.push({ name: ref.slice('refs/remotes/'.length), remote: true, current: false })
+    }
+  }
+  // An unborn branch (new repository) has no ref yet but is still the current branch
+  const current = (await git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'])).stdout.trim()
+  if (current && !branches.some(branch => !branch.remote && branch.name === current)) {
+    branches.unshift({ name: current, remote: false, current: true })
+  }
+  return branches
+}
+
+async function checkBranchName(root: string, name: unknown): Promise<string> {
+  if (typeof name !== 'string' || !name.trim()) throw new Error('Enter a branch name')
+  const trimmed = name.trim()
+  const run = await git(root, ['check-ref-format', '--branch', trimmed])
+  if (!run.ok || trimmed.startsWith('-')) throw new Error(`"${trimmed}" is not a valid branch name`)
+  return trimmed
+}
+
+/** Creates a branch (from `from`, default HEAD) and switches to it. */
+export function createBranch(dir: string, name: unknown, from?: string): Promise<void> {
+  return inRepo(dir, async (root) => {
+    const branch = await checkBranchName(root, name)
+    if (!(await hasCommits(root))) {
+      // Nothing to branch from yet: rename the unborn branch the first commit will create
+      if (from) throw new Error('The repository has no commits yet')
+      await gitOrThrow(root, ['symbolic-ref', 'HEAD', `refs/heads/${branch}`])
+      return
+    }
+    if (from !== undefined && (typeof from !== 'string' || !from || from.startsWith('-'))) throw new Error('Invalid start point')
+    await gitOrThrow(root, ['checkout', '-q', '-b', branch, ...(from ? [from] : [])])
+  })
+}
+
+/** Switches to a local branch, or to a remote one (creating a local branch that tracks it). */
+export function switchBranch(dir: string, name: unknown, remote = false): Promise<void> {
+  return inRepo(dir, async (root) => {
+    if (typeof name !== 'string' || !name || name.startsWith('-')) throw new Error('Invalid branch name')
+    if (remote) {
+      const local = name.slice(name.indexOf('/') + 1)
+      const exists = (await git(root, ['show-ref', '--verify', '--quiet', `refs/heads/${local}`])).ok
+      await gitOrThrow(root, exists ? ['checkout', '-q', local, '--'] : ['checkout', '-q', '--track', name, '--'])
+      return
+    }
+    await gitOrThrow(root, ['checkout', '-q', name, '--'])
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Sync
+// ---------------------------------------------------------------------------
+
+function requireRemote(status: SourceControlStatus): string {
+  if (status.remotes.length === 0) throw new Error('This repository has no remote to sync with')
+  return status.remotes.includes('origin') ? 'origin' : status.remotes[0]!
+}
+
+function requireBranch(status: SourceControlStatus): string {
+  if (!status.branch) throw new Error('Switch to a branch first (HEAD is detached)')
+  return status.branch
+}
+
+export function fetchRemotes(dir: string): Promise<void> {
+  return inRepo(dir, async (root) => {
+    requireRemote(await readStatus(root))
+    await gitOrThrow(root, ['fetch', '--all', '--prune'], { timeoutMs: NETWORK_TIMEOUT_MS })
+  })
+}
+
+async function pullIn(root: string, status: SourceControlStatus): Promise<void> {
+  requireBranch(status)
+  if (!status.upstream) throw new Error('The branch is not published yet: push it first')
+  // Recent git refuses to pull diverged branches until told how; without the user's own setting,
+  // merge (git's long-standing default)
+  const configured = (await git(root, ['config', '--get', 'pull.rebase'])).ok || (await git(root, ['config', '--get', 'pull.ff'])).ok
+  await gitOrThrow(root, ['pull', ...(configured ? [] : ['--no-rebase'])], { timeoutMs: NETWORK_TIMEOUT_MS })
+}
+
+/** Pushes the branch; a branch without upstream is published to the remote and tracks it. */
+async function pushOut(root: string, status: SourceControlStatus): Promise<boolean> {
+  const branch = requireBranch(status)
+  if (status.upstream) {
+    await gitOrThrow(root, ['push'], { timeoutMs: NETWORK_TIMEOUT_MS })
+    return false
+  }
+  const remote = requireRemote(status)
+  await gitOrThrow(root, ['push', '-u', remote, `HEAD:refs/heads/${branch}`], { timeoutMs: NETWORK_TIMEOUT_MS })
+  return true
+}
+
+export function pull(dir: string): Promise<void> {
+  return inRepo(dir, async root => pullIn(root, await readStatus(root)))
+}
+
+export function push(dir: string): Promise<{ published: boolean }> {
+  return inRepo(dir, async root => ({ published: await pushOut(root, await readStatus(root)) }))
+}
+
+/** Pull, then push what the remote does not have; publishes a branch that has no upstream. */
+export function sync(dir: string): Promise<SourceControlSyncResult> {
+  return inRepo(dir, async (root) => {
+    const before = await readStatus(root)
+    requireBranch(before)
+    if (!before.upstream) {
+      requireRemote(before)
+      if (!before.head) throw new Error('Commit something before publishing the branch')
+      await pushOut(root, before)
+      return { published: true, pulled: false, pushed: true }
+    }
+    await pullIn(root, before)
+    const after = await readStatus(root)
+    if (after.ahead === 0) return { published: false, pulled: true, pushed: false }
+    await pushOut(root, after)
+    return { published: false, pulled: true, pushed: true }
+  })
+}

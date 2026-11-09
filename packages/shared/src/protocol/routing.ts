@@ -573,6 +573,23 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.git.LIST_REPOS,
   RPC_CHANNELS.git.CREATE_WORKTREE,
 
+  // sourceControl — the repository is on the workspace server's disk; the commit message uses the session's model
+  RPC_CHANNELS.sourceControl.STATUS,
+  RPC_CHANNELS.sourceControl.INIT,
+  RPC_CHANNELS.sourceControl.STAGE,
+  RPC_CHANNELS.sourceControl.UNSTAGE,
+  RPC_CHANNELS.sourceControl.DISCARD,
+  RPC_CHANNELS.sourceControl.FILE_DIFF,
+  RPC_CHANNELS.sourceControl.COMMIT,
+  RPC_CHANNELS.sourceControl.BRANCHES,
+  RPC_CHANNELS.sourceControl.CREATE_BRANCH,
+  RPC_CHANNELS.sourceControl.SWITCH_BRANCH,
+  RPC_CHANNELS.sourceControl.FETCH,
+  RPC_CHANNELS.sourceControl.PULL,
+  RPC_CHANNELS.sourceControl.PUSH,
+  RPC_CHANNELS.sourceControl.SYNC,
+  RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE,
+
   // prWatch — the PR watcher runs where the session's repo, source credentials and `gh` live
   RPC_CHANNELS.prWatch.SUBSCRIBE,
   RPC_CHANNELS.prWatch.UNSUBSCRIBE,

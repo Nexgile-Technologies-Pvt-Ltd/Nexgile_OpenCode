@@ -11,8 +11,10 @@ import { useAtomValue, useSetAtom } from 'jotai'
 import { AlertCircle } from 'lucide-react'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { BrowserDock } from '@/components/browser/BrowserDock'
+import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
 import { cn } from '@/lib/utils'
 import { browserDockSessionsAtom, browserDockTabsAtom, toggleBrowserDockAtom } from '@/atoms/browser-dock'
+import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from '@/atoms/source-control-dock'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ChatHeader } from '@/components/app-shell/chat-header/ChatHeader'
 import { toast } from 'sonner'
@@ -79,6 +81,14 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   const closeBrowserDock = React.useCallback(
     () => toggleBrowserDock({ sessionId, open: false }),
     [toggleBrowserDock, sessionId],
+  )
+
+  // The session's Source Control pane, beside the transcript (desktop only)
+  const sourceControlOpen = useAtomValue(sourceControlDockSessionsAtom).has(sessionId) && !isCompactMode
+  const toggleSourceControl = useSetAtom(toggleSourceControlDockAtom)
+  const closeSourceControl = React.useCallback(
+    () => toggleSourceControl({ sessionId, open: false }),
+    [toggleSourceControl, sessionId],
   )
 
   // Use the unified session options hook for clean access
@@ -584,6 +594,16 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
       {/* The session's browser, docked beside the transcript (title bar globe) */}
       {browserDockOpen && (
         <BrowserDock sessionId={sessionId} onClose={closeBrowserDock} />
+      )}
+      {/* The session's Source Control pane (title bar branch button, ⌘⇧G / Ctrl+Shift+G) */}
+      {sourceControlOpen && (
+        <SourceControlPanel
+          sessionId={sessionId}
+          // A session without a chosen folder works in its own data folder: nothing to show there
+          workingDirectory={workingDirectory && workingDirectory !== session?.sessionFolderPath ? workingDirectory : undefined}
+          onClose={closeSourceControl}
+          onOpenFile={handleOpenFile}
+        />
       )}
       </div>
     </div>

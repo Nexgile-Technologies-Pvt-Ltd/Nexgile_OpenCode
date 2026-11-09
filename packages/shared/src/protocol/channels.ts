@@ -440,6 +440,25 @@ export const RPC_CHANNELS = {
     /** Push to the watching client: absolute paths that changed on disk */
     FILES_CHANGED: 'workbench:filesChanged',
   },
+  /** Source Control view: see protocol/source-control.ts. Each call takes the session's folder. */
+  sourceControl: {
+    STATUS: 'sourceControl:status',
+    INIT: 'sourceControl:init',
+    STAGE: 'sourceControl:stage',
+    UNSTAGE: 'sourceControl:unstage',
+    DISCARD: 'sourceControl:discard',
+    FILE_DIFF: 'sourceControl:fileDiff',
+    COMMIT: 'sourceControl:commit',
+    BRANCHES: 'sourceControl:branches',
+    CREATE_BRANCH: 'sourceControl:createBranch',
+    SWITCH_BRANCH: 'sourceControl:switchBranch',
+    FETCH: 'sourceControl:fetch',
+    PULL: 'sourceControl:pull',
+    PUSH: 'sourceControl:push',
+    SYNC: 'sourceControl:sync',
+    /** AI commit message from the staged changes: (sessionId, dir) */
+    GENERATE_COMMIT_MESSAGE: 'sourceControl:generateCommitMessage',
+  },
   /** Coding mode PR watcher (chat header PR chip): see protocol/pr-watch.ts */
   prWatch: {
     SUBSCRIBE: 'prWatch:subscribe',
@@ -652,4 +671,22 @@ export function getAllChannelValues(): string[] {
     }
   }
   return values
+}
+
+/**
+ * Channels whose work can outlast the client's default request timeout (REQUEST_TIMEOUT_MS):
+ * network git commands and commit hooks run up to their own server-side limits, and an AI commit
+ * message waits for the model.
+ */
+export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
+  [RPC_CHANNELS.sourceControl.FETCH]: 190_000,
+  [RPC_CHANNELS.sourceControl.PULL]: 190_000,
+  [RPC_CHANNELS.sourceControl.PUSH]: 190_000,
+  [RPC_CHANNELS.sourceControl.SYNC]: 380_000,
+  [RPC_CHANNELS.sourceControl.COMMIT]: 70_000,
+  [RPC_CHANNELS.sourceControl.STAGE]: 70_000,
+  [RPC_CHANNELS.sourceControl.UNSTAGE]: 70_000,
+  [RPC_CHANNELS.sourceControl.DISCARD]: 70_000,
+  [RPC_CHANNELS.sourceControl.SWITCH_BRANCH]: 70_000,
+  [RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE]: 120_000,
 }
