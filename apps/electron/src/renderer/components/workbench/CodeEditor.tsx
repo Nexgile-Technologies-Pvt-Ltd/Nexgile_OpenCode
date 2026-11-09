@@ -13,7 +13,8 @@ import { getEditorSettingsSnapshot, useEditorSettings } from '@/lib/editor-setti
 import { useOptionalActionRegistry } from '@/actions'
 import type { KeybindingEntry } from '@nexgile/shared/keybindings'
 import { applySaveTransforms, autoSaveFor, monacoOptionsFor, saveTransformsFor } from '@nexgile/shared/editor-settings'
-import { monaco, monacoThemeName } from './monaco'
+import { monaco, monacoThemeName, subscribeEditorTheme } from './monaco'
+import { startExtensionRuntime } from './extension-runtime'
 import { fileModels, useFileModelsVersion } from './file-models'
 import { applyEditorKeybindings } from './monaco-keybindings'
 import { trackEditorProblems } from './editor-problems'
@@ -112,6 +113,8 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
     })
     editorRef.current = editor
     trackEditorProblems()
+    // Languages, grammars, themes, commands and language features from extensions (#67)
+    void startExtensionRuntime()
     // An editor action with VS Code's id, so a keybindings.json entry (or one imported from VS Code)
     // can rebind Save like any other editor command
     const saveAction = editor.addAction({
@@ -140,9 +143,11 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupId])
 
+  // The app's light / dark theme, or the extension color theme chosen on Settings > Extensions (#67)
+  const themeName = React.useSyncExternalStore(subscribeEditorTheme, () => monacoThemeName(isDark))
   React.useEffect(() => {
-    monaco.editor.setTheme(monacoThemeName(isDark))
-  }, [isDark])
+    monaco.editor.setTheme(themeName)
+  }, [themeName])
 
   // Editor settings (editor-settings.json) apply live, per the file's language
   React.useEffect(() => {

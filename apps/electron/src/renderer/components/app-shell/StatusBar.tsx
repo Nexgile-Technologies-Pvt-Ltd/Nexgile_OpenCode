@@ -31,6 +31,7 @@ import { workbenchOpenAtom, openFileInWorkbench } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { requestReveal, useEditorStatus, type Problem } from '@/lib/editor-status'
 import { useSandboxStatus } from '@/lib/sandbox-status'
+import { useExtensionWorkspaceFolder } from '@/lib/extensions'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { SandboxStatus } from '../../../shared/types'
 import { agentStateOf, displayPath, languageName, sandboxIndicatorOf } from './status-bar-state'
@@ -196,6 +197,7 @@ export function StatusBar({ sessionId, onToggleSourceControl, onOpenSandboxSetti
 
   const meta = sessionId ? metaMap.get(sessionId) : undefined
   const workingDirectory = meta?.workingDirectory
+  useExtensionWorkspaceFolder(workingDirectory)
   const agent = sessionId ? agentStateOf(meta, (pendingPermissions.get(sessionId)?.length ?? 0) > 0) : null
   // Other sessions the agent is working in
   let othersWorking = 0

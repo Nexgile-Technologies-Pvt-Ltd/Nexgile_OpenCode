@@ -110,6 +110,8 @@ class FileModelStore {
     }
     const content = file.content.replace(/\r\n/g, '\n')
     if (!entry.model || entry.model.isDisposed()) {
+      // Languages from extensions may have been registered since the tab opened
+      if (entry.languageId === 'plaintext') entry.languageId = languageForPath(entry.path)
       entry.model = monaco.editor.createModel(content, entry.languageId, monaco.Uri.file(entry.path))
       entry.model.setEOL(monaco.editor.EndOfLineSequence.LF)
       entry.model.onDidChangeContent(() => this.emit())
@@ -120,6 +122,20 @@ class FileModelStore {
     entry.savedVersionId = entry.model.getAlternativeVersionId()
     entry.status = 'ready'
     this.emit()
+  }
+
+  /** Gives open plain-text files the language an extension now registers for them (#67). */
+  refreshLanguages(): void {
+    let changed = false
+    for (const entry of this.entries.values()) {
+      if (entry.languageId !== 'plaintext') continue
+      const languageId = languageForPath(entry.path)
+      if (languageId === 'plaintext') continue
+      entry.languageId = languageId
+      if (entry.model && !entry.model.isDisposed()) monaco.editor.setModelLanguage(entry.model, languageId)
+      changed = true
+    }
+    if (changed) this.emit()
   }
 
   /** Re-read from disk, discarding unsaved edits. */

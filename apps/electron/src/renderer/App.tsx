@@ -18,6 +18,7 @@ import { SplashScreen } from '@/components/SplashScreen'
 import { TooltipProvider } from '@nexgile/ui'
 import { FocusProvider } from '@/context/FocusContext'
 import { ModalProvider } from '@/context/ModalContext'
+import { ExtensionPrompts } from '@/components/extensions/ExtensionPrompts'
 import { DismissibleLayerProvider } from '@/context/DismissibleLayerContext'
 import { useWindowCloseHandler } from '@/hooks/useWindowCloseHandler'
 import { useOnboarding } from '@/hooks/useOnboarding'
@@ -2194,6 +2195,9 @@ export default function App() {
               onCancel={() => setShowResetDialog(false)}
             />
           </div>
+
+          {/* Messages, quick picks and input boxes from extensions (#67) */}
+          <ExtensionPrompts />
 
           {/* File preview overlay — rendered by the link interceptor when a previewable file is clicked */}
           {linkInterceptor.previewState && (

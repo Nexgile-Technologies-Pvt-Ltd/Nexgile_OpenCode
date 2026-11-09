@@ -845,6 +845,37 @@ export interface ElectronAPI {
   previewVsCodeImport(userDir: string, appActions: string[]): Promise<import('@nexgile/shared/vscode-import/types').VsCodeImportPreview>
   runVsCodeImport(userDir: string, appActions: string[], options: import('@nexgile/shared/vscode-import/types').VsCodeImportOptions): Promise<import('@nexgile/shared/vscode-import/types').VsCodeImportResult>
 
+  // VS Code-compatible extensions (#67)
+  getExtensionsState(): Promise<import('@nexgile/shared/extensions').ExtensionsState>
+  /** Searches the registry in use (the policy's, the user's or Open VSX). */
+  searchExtensions(query: string, offset?: number): Promise<import('@nexgile/shared/extensions').RegistrySearchResponse>
+  /** Installs (or updates to) the registry's latest version, or `version`. */
+  installExtension(id: string, version?: string): Promise<import('@nexgile/shared/extensions').ExtensionsState>
+  /** Installs a .vsix: asks for the file unless a path is given; null when cancelled. */
+  installExtensionVsix(path?: string): Promise<import('@nexgile/shared/extensions').ExtensionsState | null>
+  uninstallExtension(id: string): Promise<import('@nexgile/shared/extensions').ExtensionsState>
+  setExtensionEnabled(id: string, enabled: boolean): Promise<import('@nexgile/shared/extensions').ExtensionsState>
+  /** The user's registry (null: Open VSX); refused while the policy sets one. */
+  setExtensionRegistry(url: string | null): Promise<import('@nexgile/shared/extensions').ExtensionsState>
+  /** The contributed color theme the code editor uses (null: the app's own). */
+  setExtensionColorTheme(label: string | null): Promise<import('@nexgile/shared/extensions').ExtensionsState>
+  /** Extensions installed in a local VS Code, VS Code Insiders or VSCodium. */
+  listVsCodeExtensions(): Promise<Array<import('@nexgile/shared/extensions/vscode-extensions').VsCodeExtensionFolder & { installedVersion?: string; allowed: boolean }>>
+  importVsCodeExtensions(paths: string[]): Promise<{ imported: number; failed: Array<{ id: string; error: string }>; state: import('@nexgile/shared/extensions').ExtensionsState }>
+  getExtensionLog(id?: string): Promise<Array<{ time: string; extensionId?: string; channel: string; level: 'info' | 'warn' | 'error'; text: string }>>
+  getExtensionContributions(): Promise<import('@nexgile/shared/extensions').ExtensionContributions>
+  readExtensionGrammar(scopeName: string): Promise<{ path: string; content: string } | null>
+  getExtensionTheme(label: string): Promise<import('@nexgile/shared/extensions').MonacoThemeData | null>
+  /** Fires an activation event (onLanguage:x, ...). */
+  activateExtensions(event: string): Promise<void>
+  executeExtensionCommand(command: string, args: unknown[], editor?: import('@nexgile/shared/extensions').EditorSnapshot): Promise<import('@nexgile/shared/extensions').CommandResult>
+  provideExtensionFeature(kind: import('@nexgile/shared/extensions').ProviderKind, handle: number, ...params: unknown[]): Promise<unknown>
+  respondToExtension(id: number, answer: unknown): Promise<void>
+  setExtensionWorkspaceFolders(folders: string[]): Promise<void>
+  onExtensionsChanged(callback: (state: import('@nexgile/shared/extensions').ExtensionsState) => void): () => void
+  onExtensionContributionsChanged(callback: (contributions: import('@nexgile/shared/extensions').ExtensionContributions) => void): () => void
+  onExtensionRequest(callback: (request: import('@nexgile/shared/extensions').ExtensionWindowRequest) => void): () => void
+
   // Tools settings
   getBrowserToolEnabled(): Promise<boolean>
   // Remote agents running JavaScript in the local built-in browser (issue #9; default off)

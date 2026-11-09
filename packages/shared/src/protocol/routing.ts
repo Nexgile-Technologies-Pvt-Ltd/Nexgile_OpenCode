@@ -110,6 +110,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.vscodeImport.CHOOSE_FOLDER,
   RPC_CHANNELS.vscodeImport.PREVIEW,
   RPC_CHANNELS.vscodeImport.RUN,
+  // Extensions live in this device's config dir and run in its extension host (#67)
+  ...Object.values(RPC_CHANNELS.extensions),
 
   // theme — app/OS-level preferences, not workspace content
   RPC_CHANNELS.theme.GET_SYSTEM_PREFERENCE,

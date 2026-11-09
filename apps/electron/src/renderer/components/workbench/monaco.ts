@@ -61,8 +61,22 @@ monaco.editor.defineTheme('nexgile-dark', {
   colors: { 'editor.background': TRANSPARENT, 'editorGutter.background': TRANSPARENT, 'minimap.background': '#ffffff08', focusBorder: TRANSPARENT },
 })
 
+// A color theme from an extension (#67), chosen on Settings > Extensions, replaces the app's own
+let extensionTheme: string | null = null
+const themeListeners = new Set<() => void>()
+
+export function setExtensionTheme(name: string | null): void {
+  extensionTheme = name
+  for (const listener of themeListeners) listener()
+}
+
+export function subscribeEditorTheme(listener: () => void): () => void {
+  themeListeners.add(listener)
+  return () => { themeListeners.delete(listener) }
+}
+
 export function monacoThemeName(isDark: boolean): string {
-  return isDark ? 'nexgile-dark' : 'nexgile-light'
+  return extensionTheme ?? (isDark ? 'nexgile-dark' : 'nexgile-light')
 }
 
 /** Monaco language id for a file path (by file name, then extension); `plaintext` if unknown. */

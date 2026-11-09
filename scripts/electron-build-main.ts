@@ -12,6 +12,8 @@ const DIST_DIR = join(ROOT_DIR, "apps/electron/dist");
 const OUTPUT_FILE = join(DIST_DIR, "main.cjs");
 const INTERCEPTOR_SOURCE = join(ROOT_DIR, "packages/shared/src/unified-network-interceptor.ts");
 const INTERCEPTOR_OUTPUT = join(DIST_DIR, "interceptor.cjs");
+const EXTENSION_HOST_SOURCE = join(ROOT_DIR, "apps/electron/src/extension-host/index.ts");
+const EXTENSION_HOST_OUTPUT = join(DIST_DIR, "extension-host.cjs");
 const SESSION_TOOLS_CORE_DIR = join(ROOT_DIR, "packages/session-tools-core");
 const PI_AGENT_SERVER_DIR = join(ROOT_DIR, "packages/pi-agent-server");
 const PI_AGENT_SERVER_OUTPUT = join(PI_AGENT_SERVER_DIR, "dist/index.js");
@@ -164,6 +166,35 @@ async function buildInterceptor(): Promise<void> {
   console.log("✅ Interceptor built successfully");
 }
 
+// Build the extension host (#67): runs VS Code extensions in an Electron utilityProcess
+async function buildExtensionHost(): Promise<void> {
+  console.log("🧩 Building extension host...");
+
+  const proc = spawn({
+    cmd: [
+      "bun", "run", "esbuild",
+      EXTENSION_HOST_SOURCE,
+      "--bundle",
+      "--platform=node",
+      "--format=cjs",
+      "--external:electron",
+      `--outfile=${EXTENSION_HOST_OUTPUT}`,
+    ],
+    cwd: ROOT_DIR,
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+
+  const exitCode = await proc.exited;
+
+  if (exitCode !== 0 || !existsSync(EXTENSION_HOST_OUTPUT)) {
+    console.error("❌ Extension host build failed with exit code", exitCode);
+    process.exit(exitCode || 1);
+  }
+
+  console.log("✅ Extension host built successfully");
+}
+
 // Build the Pi Agent Server (subprocess for Pi SDK sessions)
 // Optional: skips if package directory is missing (e.g., not synced to OSS).
 async function buildPiAgentServer(): Promise<void> {
@@ -229,6 +260,9 @@ async function main(): Promise<void> {
 
   // Build unified network interceptor (CJS bundle for Node.js --require)
   await buildInterceptor();
+
+  // Build the extension host (CJS bundle run by utilityProcess.fork)
+  await buildExtensionHost();
 
   const buildDefines = getBuildDefines();
 

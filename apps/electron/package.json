@@ -20,10 +20,11 @@
     "build:preload": "esbuild src/preload/bootstrap.ts --bundle --platform=node --format=cjs --outfile=dist/bootstrap-preload.cjs --external:electron",
     "build:preload-toolbar": "esbuild src/preload/browser-toolbar.ts --bundle --platform=node --format=cjs --outfile=dist/browser-toolbar-preload.cjs --external:electron",
     "build:interceptor": "esbuild ../../packages/shared/src/unified-network-interceptor.ts --bundle --platform=node --format=cjs --outfile=dist/interceptor.cjs",
+    "build:extension-host": "esbuild src/extension-host/index.ts --bundle --platform=node --format=cjs --outfile=dist/extension-host.cjs --external:electron",
     "build:renderer": "vite build",
     "build:copy": "bun scripts/copy-assets.ts",
-    "build": "bun run lint && bun run build:main && bun run build:preload && bun run build:preload-toolbar && bun run build:interceptor && bun run build:renderer && bun run build:copy",
-    "build:win": "bun run build:main:win && bun run build:preload && bun run build:preload-toolbar && bun run build:interceptor && bun run build:renderer && bun run build:copy",
+    "build": "bun run lint && bun run build:main && bun run build:preload && bun run build:preload-toolbar && bun run build:interceptor && bun run build:extension-host && bun run build:renderer && bun run build:copy",
+    "build:win": "bun run build:main:win && bun run build:preload && bun run build:preload-toolbar && bun run build:interceptor && bun run build:extension-host && bun run build:renderer && bun run build:copy",
     "start": "bun run build && electron .",
     "start:win": "bun run build:win && electron .",
     "dev": "vite dev",
@@ -84,6 +85,8 @@
     "undici": "^7.22.0",
     "unist-util-visit": "^5.0.0",
     "vaul": "^1.1.2",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.2.0",
     "ws": "^8.19.0"
   },
   "devDependencies": {

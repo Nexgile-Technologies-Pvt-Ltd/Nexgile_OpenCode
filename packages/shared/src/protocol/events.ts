@@ -6,6 +6,7 @@
 import type { ThemeOverrides } from '../config/index'
 import type { KeybindingsState } from '../keybindings/format'
 import type { EditorSettingsState } from '../editor-settings/format'
+import type { ExtensionContributions, ExtensionsState, ExtensionWindowRequest } from '../extensions/types'
 import type { LoadedSource } from '../sources/types'
 import type { LoadedSkill } from '../skills/types'
 import type { SpecSyncFilesResult } from '../specs/types'
@@ -67,6 +68,11 @@ export interface BroadcastEventMap {
 
   // editor-settings.json changed (written from the app or edited by hand), global
   [RPC_CHANNELS.editorSettings.CHANGED]: [state: EditorSettingsState]
+
+  // Extensions (#67): installed list / host state, editor contributions, and an extension asking a window for something
+  [RPC_CHANNELS.extensions.CHANGED]: [state: ExtensionsState]
+  [RPC_CHANNELS.extensions.CONTRIBUTIONS_CHANGED]: [contributions: ExtensionContributions]
+  [RPC_CHANNELS.extensions.REQUEST]: [request: ExtensionWindowRequest]
 
   // Update broadcasts (global)
   [RPC_CHANNELS.update.AVAILABLE]: [info: UpdateInfo]

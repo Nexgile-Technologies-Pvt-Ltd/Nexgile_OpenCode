@@ -409,6 +409,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   browser: 'Globe',
   input: 'Keyboard',
   editor: 'FileCode2',
+  extensions: 'Blocks',
   workspace: 'Building2',
   permissions: 'ShieldCheck',
   labels: 'Tag',

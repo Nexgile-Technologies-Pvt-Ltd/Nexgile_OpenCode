@@ -9,6 +9,7 @@
 import {
   Activity,
   BadgeCheck,
+  Blocks,
   Brain,
   Building2,
   FileCode2,
@@ -35,6 +36,7 @@ export const AiSettingsIcon = ({ className }: IconProps) => <Sparkles className=
 export const AppearanceIcon = ({ className }: IconProps) => <Palette className={className} />
 export const BrowserSettingsIcon = ({ className }: IconProps) => <Globe className={className} />
 export const EditorSettingsIcon = ({ className }: IconProps) => <FileCode2 className={className} />
+export const ExtensionsSettingsIcon = ({ className }: IconProps) => <Blocks className={className} />
 export const InputIcon = ({ className }: IconProps) => <Keyboard className={className} />
 export const WorkspaceIcon = ({ className }: IconProps) => <Building2 className={className} />
 export const PermissionsIcon = ({ className }: IconProps) => <ShieldCheck className={className} />
@@ -59,6 +61,7 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   browser: BrowserSettingsIcon,
   input: InputIcon,
   editor: EditorSettingsIcon,
+  extensions: ExtensionsSettingsIcon,
   workspace: WorkspaceIcon,
   permissions: PermissionsIcon,
   labels: LabelsIcon,
