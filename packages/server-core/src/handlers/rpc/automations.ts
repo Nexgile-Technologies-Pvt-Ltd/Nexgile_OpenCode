@@ -63,6 +63,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.automations.GET_HISTORY,
   RPC_CHANNELS.automations.GET_LAST_EXECUTED,
   RPC_CHANNELS.automations.REPLAY,
+  RPC_CHANNELS.automations.CREATE_SCHEDULE,
 ] as const
 
 export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -214,6 +215,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
           thinkingLevel: action.thinkingLevel,
           automationName: payload.automationName,
           telegramTopic: payload.telegramTopic,
+          projectId: payload.projectId,
           // Test = "did it launch + start producing output", not "did the whole
           // turn finish". Return once the session is created so a long run doesn't
           // trip the 30s RPC timeout (craft-agents-oss#943).
@@ -256,6 +258,38 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
     }
 
     return { actions: results } satisfies import('@nexgile/shared/protocol').TestAutomationResult
+  })
+
+  // Add a scheduled task that belongs to a project (issue #78): a SchedulerTick matcher with
+  // `projectId`, whose prompt runs in a new session bound to that project.
+  server.handle(RPC_CHANNELS.automations.CREATE_SCHEDULE, async (_ctx, input: import('@nexgile/shared/protocol').CreateProjectScheduleInput) => {
+    const workspace = getWorkspaceByNameOrId(input?.workspaceId)
+    if (!workspace) throw new Error('Workspace not found')
+    const { buildProjectScheduleMatcher } = await import('@nexgile/shared/automations/project-schedules')
+    const { loadProjectById } = await import('@nexgile/shared/projects')
+    const project = typeof input.projectId === 'string' ? loadProjectById(workspace.rootPath, input.projectId) : null
+    if (!project) throw new Error('Project not found')
+
+    return withConfigMutex(workspace.rootPath, async () => {
+      const { resolveAutomationsConfigPath, generateShortId } = await import('@nexgile/shared/automations/resolve-config-path')
+      const configPath = resolveAutomationsConfigPath(workspace.rootPath)
+      let config: AutomationsConfigJson = { version: 2, automations: {} }
+      try {
+        config = JSON.parse(await readFile(configPath, 'utf-8'))
+      } catch (error) {
+        // A missing file starts empty; a broken one is not overwritten
+        if (!(error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT')) {
+          throw new Error(`automations.json could not be read, so the schedule was not added: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      const matcher = buildProjectScheduleMatcher({ ...input, projectId: project.config.id }, generateShortId())
+      const eventMap = (config.automations ??= {})
+      const scheduled = (eventMap.SchedulerTick ??= [])
+      scheduled.push(matcher as unknown as Record<string, unknown>)
+      await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
+      log.info(`[Automations] Added scheduled task ${matcher.id} to project ${project.config.slug}`)
+      return { id: matcher.id, matcherIndex: scheduled.length - 1 }
+    })
   })
 
   // Automation enabled state management (toggle enabled/disabled in automations.json)

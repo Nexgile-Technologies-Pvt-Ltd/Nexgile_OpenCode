@@ -518,6 +518,7 @@ export const CHANNEL_MAP = {
   getAutomationHistory: invoke(RPC_CHANNELS.automations.GET_HISTORY),
   getAutomationLastExecuted: invoke(RPC_CHANNELS.automations.GET_LAST_EXECUTED),
   replayAutomation: invoke(RPC_CHANNELS.automations.REPLAY),
+  createProjectSchedule: invoke(RPC_CHANNELS.automations.CREATE_SCHEDULE),
   onAutomationsChanged: listener(RPC_CHANNELS.automations.CHANGED),
 
   // Resources (cross-workspace export/import)

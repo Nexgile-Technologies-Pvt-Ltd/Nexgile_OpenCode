@@ -354,6 +354,8 @@ export interface ExecutePromptAutomationInput {
   workspaceRootPath: string
   prompt: string
   labels?: string[]
+  /** Bind the new session to this project (it starts in the project's working directory). */
+  projectId?: string
   permissionMode?: PermissionMode
   mentions?: string[]
   llmConnection?: string

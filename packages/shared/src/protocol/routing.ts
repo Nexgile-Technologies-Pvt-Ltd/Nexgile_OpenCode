@@ -488,6 +488,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.automations.GET_HISTORY,
   RPC_CHANNELS.automations.GET_LAST_EXECUTED,
   RPC_CHANNELS.automations.REPLAY,
+  RPC_CHANNELS.automations.CREATE_SCHEDULE,
   RPC_CHANNELS.automations.CHANGED,
 
   // projects — workspace projects

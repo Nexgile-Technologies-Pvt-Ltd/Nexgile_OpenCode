@@ -1,7 +1,7 @@
 /**
  * ProjectInfoPage
  *
- * Workspace-project detail page with three tabs: Sessions, Assets, Settings.
+ * Workspace-project detail page with four tabs: Sessions, Scheduled, Assets, Settings.
  * v1 scope only — no memory tab, no provider selection, no plugin marketplace.
  */
 
@@ -25,13 +25,14 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { PROJECT_COLOR_PALETTE } from '@/utils/project-colors'
 import { InlineColorPickerRow } from '@/components/ui/inline-color-picker-row'
+import { ProjectSchedulesSection } from '@/components/projects/ProjectSchedules'
 import type { LoadedProject, ProjectAsset, ProjectContextUrl } from '@nexgile/shared/projects/types'
 
 interface ProjectInfoPageProps {
   projectSlug: string
 }
 
-type TabKey = 'sessions' | 'assets' | 'settings'
+type TabKey = 'sessions' | 'schedules' | 'assets' | 'settings'
 
 export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const { t } = useTranslation()
@@ -270,6 +271,9 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             <TabButton active={tab === 'sessions'} onClick={() => setTab('sessions')}>
               {t('projectInfo.tabSessions')}
             </TabButton>
+            <TabButton active={tab === 'schedules'} onClick={() => setTab('schedules')}>
+              {t('projectSchedules.tab')}
+            </TabButton>
             <TabButton active={tab === 'assets'} onClick={() => setTab('assets')}>
               {t('projectInfo.tabAssets')}
             </TabButton>
@@ -309,6 +313,15 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                 </ul>
               )}
             </Info_Section>
+          )}
+
+          {/* Scheduled tab: tasks that run on a schedule inside this project (issue #78) */}
+          {tab === 'schedules' && workspaceId && (
+            <ProjectSchedulesSection
+              workspaceId={workspaceId}
+              projectId={project.config.id}
+              projectName={project.config.name}
+            />
           )}
 
           {/* Assets tab */}

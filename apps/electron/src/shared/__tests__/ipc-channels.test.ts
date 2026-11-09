@@ -35,6 +35,7 @@ const EXPECTED_CHANNELS: string[] = [
   'auth:showDeleteSessionConfirmation',
   'auth:showLogoutConfirmation',
   'automations:changed',
+  'automations:createSchedule',
   'automations:delete',
   'automations:duplicate',
   'automations:get',

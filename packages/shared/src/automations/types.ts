@@ -207,6 +207,12 @@ export interface AutomationMatcher {
   permissionMode?: PermissionMode;
   /** Labels to apply to sessions created by prompt actions */
   labels?: string[];
+  /**
+   * Project this automation belongs to (project id). Sessions its prompt actions create
+   * are bound to the project (and start in its working directory), and the project's
+   * page lists it under Scheduled tasks.
+   */
+  projectId?: string;
   /** Whether this automation matcher is enabled. Defaults to true. Set to false to disable without removing. */
   enabled?: boolean;
   /** Optional conditions that must all pass (AND) after matcher matches, before actions fire */
@@ -318,6 +324,8 @@ export interface PendingPrompt {
   mentions: string[];
   /** Labels to apply to the created session */
   labels?: string[];
+  /** Project to bind the created session to (from matcher config) */
+  projectId?: string;
   /** Permission mode for the created session (from matcher config) */
   permissionMode?: PermissionMode;
   /** LLM connection slug for the created session (falls back to default if not found) */

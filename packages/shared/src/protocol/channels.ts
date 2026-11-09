@@ -479,6 +479,8 @@ export const RPC_CHANNELS = {
     GET_HISTORY: 'automations:getHistory',
     GET_LAST_EXECUTED: 'automations:getLastExecuted',
     REPLAY: 'automations:replay',
+    /** Add a scheduled task that belongs to a project (issue #78) */
+    CREATE_SCHEDULE: 'automations:createSchedule',
     CHANGED: 'automations:changed',
   },
   resources: {

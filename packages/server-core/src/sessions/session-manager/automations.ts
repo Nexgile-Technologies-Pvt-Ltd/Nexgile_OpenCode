@@ -118,6 +118,7 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
         workspaceRootPath,
         prompt: pending.prompt,
         labels: pending.labels,
+        projectId: pending.projectId,
         permissionMode: pending.permissionMode,
         mentions: pending.mentions,
         llmConnection: pending.llmConnection,
@@ -189,6 +190,7 @@ export async function executePromptAutomation(
     workspaceRootPath,
     prompt,
     labels,
+    projectId,
     permissionMode,
     mentions,
     llmConnection,
@@ -223,9 +225,19 @@ export async function executePromptAutomation(
   const sessionName = automationName || fallback
 
   // Create a new session for this automation
+  // A project schedule whose project was deleted fails visibly (history shows why) instead
+  // of running unbound in the workspace's default folder.
+  if (projectId) {
+    const { loadProjectById } = await import('@nexgile/shared/projects')
+    if (!loadProjectById(workspaceRootPath, projectId)) {
+      throw new Error(`The project this automation belongs to (${projectId}) no longer exists`)
+    }
+  }
+
   const session = await this.createSession(workspaceId, {
     name: sessionName,
     labels: resolvedLabels,
+    ...(projectId ? { projectId } : {}),
     permissionMode: permissionMode || 'safe',
     enabledSourceSlugs: resolved?.sourceSlugs,
     llmConnection,

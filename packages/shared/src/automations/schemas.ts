@@ -166,6 +166,8 @@ export const AutomationMatcherSchema = z.object({
   timezone: z.string().optional(),
   permissionMode: z.enum(['safe', 'ask', 'guarded', 'allow-all']).optional(),
   labels: z.array(z.string()).optional(),
+  // Project the automation belongs to; its sessions are bound to that project.
+  projectId: z.string().min(1).optional(),
   enabled: z.boolean().optional(),
   conditions: z.array(AutomationConditionSchema).optional(),
   // Decision-model yes/no condition; inert when the decision model is off.

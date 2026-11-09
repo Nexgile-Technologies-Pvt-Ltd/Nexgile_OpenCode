@@ -241,6 +241,8 @@ export interface AutomationListItem {
    * supergroup (created on first use).
    */
   telegramTopic?: string
+  /** Project the sessions this automation starts belong to (scheduled tasks made from a project) */
+  projectId?: string
   /** Timestamp of last execution (ms since epoch) */
   lastExecutedAt?: number
   /**
@@ -417,6 +419,7 @@ interface AutomationsConfigMatcher {
   labels?: string[]
   conditions?: AutomationConditionUI[]
   enabled?: boolean
+  projectId?: string
   actions?: unknown[]
 }
 
@@ -569,6 +572,7 @@ export function parseAutomationsConfig(json: unknown): AutomationListItem[] {
         conditions: matcher.conditions,
         actions,
         telegramTopic,
+        ...(typeof matcher.projectId === 'string' && matcher.projectId.length > 0 ? { projectId: matcher.projectId } : {}),
         issues,
       })
       index++

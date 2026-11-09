@@ -367,6 +367,23 @@ For `SchedulerTick` events, use cron expressions instead of regex:
 
 **Timezone:** Use IANA timezone names (e.g., `Europe/Budapest`, `America/New_York`). Defaults to system timezone if not specified.
 
+### Project Schedules
+
+A scheduled task can run inside a project. Add `projectId` (the `id` in the project's `config.json`) and every run starts a session in that project, with its working folder, instructions, files and links:
+
+```json
+{
+  "name": "Nightly digest",
+  "cron": "0 22 * * *",
+  "projectId": "proj_ab12cd34",
+  "actions": [
+    { "type": "prompt", "prompt": "Write the nightly digest for this project" }
+  ]
+}
+```
+
+In the app, open the project and use **Scheduled → New scheduled task**. The tab lists the project's scheduled tasks, where you can pause or delete them; open one to see its runs. If the project is deleted, its scheduled tasks stop running and their history shows why. Scheduled tasks run while Nexgile Code is open or running in the background.
+
 ## Conditions
 
 Conditions are optional filters that run **after** the matcher/cron matches but **before** actions fire. All conditions in the array must pass (implicit AND). If the array is empty or omitted, actions fire unconditionally.

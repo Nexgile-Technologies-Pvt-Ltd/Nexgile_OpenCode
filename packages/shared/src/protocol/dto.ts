@@ -968,6 +968,22 @@ export interface TestAutomationPayload {
   labels?: string[]
   /** Forwarded from the matcher; routes test-run sessions into a Telegram topic when paired. */
   telegramTopic?: string
+  /** Forwarded from the matcher; binds test-run sessions to the automation's project. */
+  projectId?: string
+}
+
+/** A new scheduled task for a project (issue #78), written to automations.json as a SchedulerTick matcher. */
+export interface CreateProjectScheduleInput {
+  workspaceId: string
+  projectId: string
+  /** Display name; derived from the prompt when empty */
+  name?: string
+  /** What the agent is asked to do on each run */
+  prompt: string
+  /** 5-field cron expression */
+  cron: string
+  /** IANA timezone; system local when omitted */
+  timezone?: string
 }
 
 export type TestAutomationActionResult =

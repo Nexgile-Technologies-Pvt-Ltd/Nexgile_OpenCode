@@ -7,7 +7,10 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { PauseCircle, AlertCircle, Hash } from 'lucide-react'
+import { PauseCircle, AlertCircle, Hash, FolderKanban } from 'lucide-react'
+import { useAtomValue } from 'jotai'
+import { projectsAtom } from '@/atoms/projects'
+import { navigate, routes } from '@/lib/navigate'
 import {
   Info_Page,
   Info_Section,
@@ -57,6 +60,8 @@ export function AutomationInfoPage({
 }: AutomationInfoPageProps) {
   const { t } = useTranslation()
   const workspace = useActiveWorkspace()
+  const projects = useAtomValue(projectsAtom)
+  const project = automation.projectId ? projects.find(p => p.config.id === automation.projectId) : undefined
   const nextRuns = automation.cron ? computeNextRuns(automation.cron, 3, automation.timezone) : []
 
   // Lightweight per-mount fetch — mirrors the pattern used in MessagingSettingsPage.
@@ -225,6 +230,22 @@ export function AutomationInfoPage({
         {/* Section: Settings */}
         <Info_Section title={t('automations.sectionSettings')} actions={editActions}>
           <Info_Table>
+            {automation.projectId && (
+              <Info_Table.Row label={t('automations.labelProject')}>
+                {project ? (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 text-foreground hover:underline"
+                    onClick={() => navigate(routes.view.projects(project.config.slug))}
+                  >
+                    <FolderKanban className="size-3.5 text-tertiary" aria-hidden />
+                    {project.config.name}
+                  </button>
+                ) : (
+                  <span className="text-destructive">{t('automations.projectMissing')}</span>
+                )}
+              </Info_Table.Row>
+            )}
             <Info_Table.Row label={t('automations.labelAccessLevel')} value={getPermissionDisplayName(automation.permissionMode)} />
             <Info_Table.Row label={t('automations.labelStatus')}>
               {/* Enabled is not the same as running: a skipped entry is enabled but never fires */}
