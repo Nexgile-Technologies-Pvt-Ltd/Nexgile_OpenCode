@@ -21,7 +21,7 @@ import { getSessionScopedTools } from '../session-scoped-tools.ts'
 import type { SdkAutomationCallback, SdkAutomationCallbackMatcher } from '../../automations/index.ts'
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPlansPath, getSessionPath } from '../../sessions/storage.ts'
-import { buildClaudeSdkSandbox } from '../../sandbox/claude-sdk.ts'
+import { planClaudeSdkSandbox } from '../../sandbox/claude-sdk.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
@@ -233,14 +233,21 @@ export async function* chatTurn(
     // chatImpl invocation, not state left over from an earlier call.
     const resolvedCwd = this.resolveSpawnCwd({ isRetry: _isRetry, sessionId });
 
-    // Run Bash in the SDK sandbox under Settings > Sandbox (issue #11)
-    const sdkSandbox = await buildClaudeSdkSandbox(
+    // Run Bash in the SDK sandbox under Settings > Sandbox (issue #11). While the sandbox is on,
+    // Bash never runs outside it: where the SDK cannot sandbox here, the session gets no Bash tool.
+    const sandboxPlan = await planClaudeSdkSandbox(
       this.getSessionSandbox(sessionId),
       [resolvedCwd, this.config.session?.workingDirectory ?? ''],
     ).catch((error) => {
-      debug(`[ClaudeAgent] Sandbox setup failed: ${error instanceof Error ? error.message : String(error)}`);
-      return undefined;
+      const reason = error instanceof Error ? error.message : String(error);
+      debug(`[ClaudeAgent] Sandbox setup failed, Bash is off for this turn: ${reason}`);
+      return { disableBash: true, reason, sandbox: undefined };
     });
+    const sdkSandbox = sandboxPlan.sandbox;
+    if (sandboxPlan.disableBash) {
+      debug(`[ClaudeAgent] Sandbox is on but the SDK cannot sandbox Bash here; Bash is disabled: ${sandboxPlan.reason ?? ''}`);
+      disallowedTools.push('Bash', 'BashOutput', 'KillShell');
+    }
 
     // Pre Tool Use hooks (E7-2, KR-84): after the permission pipeline allows a call, the
     // user's hooks run on the final input; a failing shell hook blocks the call, other

@@ -11,11 +11,14 @@ export interface FakeAnthropicServer {
   url: string
   /** Bash results the model was sent back, in order. */
   results: string[]
+  /** Every /v1/messages request body, in order. */
+  requests: any[]
   close(): Promise<void>
 }
 
 export async function startFakeAnthropicServer(command: string): Promise<FakeAnthropicServer> {
   const results: string[] = []
+  const requests: any[] = []
   let counter = 0
   const server: Server = createServer((req, res) => {
     let raw = ''
@@ -31,6 +34,7 @@ export async function startFakeAnthropicServer(command: string): Promise<FakeAnt
         res.writeHead(404).end()
         return
       }
+      requests.push(body)
       const messages: any[] = Array.isArray(body.messages) ? body.messages : []
       const last = messages[messages.length - 1]
       const toolResult = Array.isArray(last?.content) ? last.content.find((c: any) => c?.type === 'tool_result') : undefined
@@ -77,6 +81,7 @@ export async function startFakeAnthropicServer(command: string): Promise<FakeAnt
   return {
     url: `http://127.0.0.1:${port}`,
     results,
+    requests,
     close: () => new Promise<void>(resolve => server.close(() => resolve())),
   }
 }

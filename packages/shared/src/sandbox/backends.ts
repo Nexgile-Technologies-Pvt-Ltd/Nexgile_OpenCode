@@ -23,6 +23,13 @@ export interface SandboxBackendInfo {
   reason?: string;
   /** Network modes the backend can enforce. */
   supportsLimitedNetwork: boolean;
+  /**
+   * Whether the Claude Agent SDK can sandbox its Bash tool here. It brings its
+   * own sandbox, which on Linux needs socat besides bubblewrap and has no WSL2
+   * mode on Windows. When false, Claude sessions get no Bash tool while the
+   * sandbox is on, instead of running commands outside it.
+   */
+  claudeSdk?: { supported: boolean; reason?: string };
 }
 
 /** How a limited-network command reaches the session's egress proxy. */
@@ -225,7 +232,16 @@ function probe(file: string, args: string[], timeoutMs = 8000): Promise<{ ok: bo
 export async function detectSandboxBackend(platform: NodeJS.Platform = process.platform): Promise<SandboxBackendInfo> {
   if (platform === 'linux') {
     const result = await probe('bwrap', ['--die-with-parent', '--unshare-pid', '--unshare-net', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--', 'true']);
-    if (result.ok) return { kind: 'bwrap', supportsLimitedNetwork: true };
+    if (result.ok) {
+      const socat = await probe('socat', ['-V']);
+      return {
+        kind: 'bwrap',
+        supportsLimitedNetwork: true,
+        claudeSdk: socat.ok
+          ? { supported: true }
+          : { supported: false, reason: 'The Claude backend\'s Bash tool also needs socat (for example: sudo apt install socat). Until it is installed, Claude sessions have no Bash tool while the sandbox is on.' },
+      };
+    }
     const missing = /ENOENT|not found/i.test(result.output);
     return {
       kind: null,
@@ -237,12 +253,18 @@ export async function detectSandboxBackend(platform: NodeJS.Platform = process.p
   }
   if (platform === 'darwin') {
     const result = await probe('sandbox-exec', ['-p', '(version 1) (allow default)', '/usr/bin/true']);
-    if (result.ok) return { kind: 'sandbox-exec', supportsLimitedNetwork: true };
+    if (result.ok) return { kind: 'sandbox-exec', supportsLimitedNetwork: true, claudeSdk: { supported: true } };
     return { kind: null, supportsLimitedNetwork: false, reason: `sandbox-exec is not available: ${result.output || 'unknown error'}` };
   }
   if (platform === 'win32') {
     const result = await probe('wsl.exe', ['--exec', 'bwrap', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--', 'true'], 30000);
-    if (result.ok) return { kind: 'wsl', supportsLimitedNetwork: false };
+    if (result.ok) {
+      return {
+        kind: 'wsl',
+        supportsLimitedNetwork: false,
+        claudeSdk: { supported: false, reason: 'The Claude backend cannot sandbox its Bash tool on Windows yet, so Claude sessions have no Bash tool while the sandbox is on. Pi sessions run their commands in WSL2.' },
+      };
+    }
     const noWsl = /ENOENT|not recognized|not found|no installed distributions/i.test(result.output);
     return {
       kind: null,

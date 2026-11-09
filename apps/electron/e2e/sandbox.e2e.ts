@@ -34,8 +34,12 @@ const OUTSIDE = `/var/tmp/nexgile-sandbox-e2e-${process.pid}-outside.txt`
 
 const bash = (command: string) => [{ name: 'bash', arguments: { command } }]
 
+/** Whether the Claude Agent SDK can sandbox Bash on this machine (on Linux it needs socat too). */
+let claudeSdkSandbox = false
+
 test.beforeAll(async () => {
   const backend = await detectSandboxBackend()
+  claudeSdkSandbox = backend.claudeSdk?.supported === true
   test.skip(backend.kind !== 'bwrap', `needs a working bubblewrap on Linux (${backend.reason ?? process.platform})`)
 })
 
@@ -200,7 +204,7 @@ test('the network policy from Settings applies to the next command: limited to t
   expect(open).toContain('DIRECT-OK')
 })
 
-test('the Claude Agent SDK backend runs Bash in the same sandbox and network policy', async ({ launch, profile }) => {
+test('the Claude Agent SDK backend runs Bash in the same sandbox and network policy, or not at all where it cannot', async ({ launch, profile }) => {
   const outside = `/var/tmp/nexgile-sandbox-e2e-${process.pid}-claude.txt`
   const anthropic = await startFakeAnthropicServer([
     `touch ${outside} 2>/dev/null && echo WROTE-OUTSIDE || echo OUTSIDE-READONLY`,
@@ -229,6 +233,22 @@ test('the Claude Agent SDK backend runs Bash in the same sandbox and network pol
     await window.getByRole('button', { name: /^New\b/ }).first().click()
     await executeMode(window)
     await sendPrompt(window, 'Run the sandbox probe')
+
+    if (!claudeSdkSandbox) {
+      // The SDK cannot sandbox Bash here (no socat): the session gets no Bash tool rather than running it on the host
+      await expect.poll(() => anthropic.requests.filter(r => Array.isArray(r.tools) && r.tools.length > 0).length, { timeout: 120_000 }).toBeGreaterThan(0)
+      await window.waitForTimeout(3000)
+      const agentRequests = anthropic.requests.filter(r => Array.isArray(r.tools) && r.tools.length > 0)
+      expect(agentRequests.every(r => !r.tools.some((t: any) => t?.name === 'Bash'))).toBe(true)
+      expect(anthropic.results).toEqual([])
+      expect(existsSync(outside)).toBe(false)
+      // Settings says why
+      await openSettingsPage(window, 'App')
+      await expect(window.getByRole('dialog').getByText(/Bash tool also needs socat/)).toBeVisible()
+      await closeSettings(window)
+      return
+    }
+
     const allow = visible(window.getByRole('button', { name: 'Allow', exact: true }))
     const deadline = Date.now() + 120_000
     while (anthropic.results.length === 0) {

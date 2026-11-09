@@ -303,8 +303,9 @@ export function statusFor(settings: SandboxSettings, backend: SandboxBackendInfo
   if (!backend.kind) {
     return { enabled: true, active: false, backend: null, network: settings.network, refusing: settings.requireSandbox, reason: backend.reason };
   }
-  if (settings.network === 'limited' && !backend.supportsLimitedNetwork) {
-    return { enabled: true, active: true, backend: backend.kind, network: 'blocked', refusing: false, reason: 'Limited network is not available with this sandbox yet, so commands run with the network blocked.' };
-  }
-  return { enabled: true, active: true, backend: backend.kind, network: settings.network, refusing: false };
+  const notes: string[] = []
+  const network = settings.network === 'limited' && !backend.supportsLimitedNetwork ? 'blocked' : settings.network;
+  if (network !== settings.network) notes.push('Limited network is not available with this sandbox yet, so commands run with the network blocked.');
+  if (backend.claudeSdk && !backend.claudeSdk.supported && backend.claudeSdk.reason) notes.push(backend.claudeSdk.reason);
+  return { enabled: true, active: true, backend: backend.kind, network, refusing: false, ...(notes.length ? { reason: notes.join(' ') } : {}) };
 }

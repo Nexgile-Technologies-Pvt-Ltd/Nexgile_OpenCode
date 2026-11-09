@@ -6,6 +6,7 @@ import { describe, expect, it } from 'bun:test'
 import { buildSandboxPlan, buildSeatbeltProfile, toWslPath, type SandboxPlanInput } from '../backends.ts'
 import { DEFAULT_SANDBOX_SETTINGS, isHostAllowed, normalizeDomainPattern, normalizeSandboxSettings } from '../settings.ts'
 import { statusFor, sensitivePaths } from '../session-sandbox.ts'
+import { planClaudeSdkSandbox } from '../claude-sdk.ts'
 
 describe('allow-list patterns', () => {
   it('normalizes what people type', () => {
@@ -163,5 +164,43 @@ describe('status', () => {
     for (const p of ['/home/me/.nexgile', '/home/me/.ssh', '/home/me/.aws', '/home/me/.config/@nexgile', '/home/me/.local/share/keyrings']) {
       expect(paths).toContain(p)
     }
+  })
+})
+
+describe('Claude Agent SDK Bash', () => {
+  const fakeSandbox = {
+    getEgressProxyPort: async () => 41000,
+    pathPolicy: (cwd: string) => ({ writable: [cwd, '/s/session'], hidden: ['/home/me/.ssh'] }),
+  }
+  const on = normalizeSandboxSettings({ enabled: true, network: 'limited' })
+  const linux = { kind: 'bwrap' as const, supportsLimitedNetwork: true }
+
+  it('is sandboxed, and fails loudly rather than falling back, where the SDK can sandbox', async () => {
+    const plan = await planClaudeSdkSandbox(fakeSandbox, ['/work'], on, { ...linux, claudeSdk: { supported: true } })
+    expect(plan.disableBash).toBe(false)
+    expect(plan.sandbox).toMatchObject({
+      enabled: true,
+      failIfUnavailable: true,
+      allowUnsandboxedCommands: false,
+      network: { httpProxyPort: 41000 },
+      filesystem: { allowWrite: ['/work', '/s/session'], denyRead: ['/home/me/.ssh'] },
+    })
+  })
+
+  it('has no Bash tool where the SDK cannot sandbox it (Linux without socat, Windows)', async () => {
+    const plan = await planClaudeSdkSandbox(fakeSandbox, ['/work'], on, { ...linux, claudeSdk: { supported: false, reason: 'needs socat' } })
+    expect(plan).toEqual({ disableBash: true, reason: 'needs socat' })
+  })
+
+  it('follows the Pi rules when there is no sandbox at all, and does nothing when off', async () => {
+    const none = { kind: null, supportsLimitedNetwork: false, reason: 'no bwrap' }
+    expect(await planClaudeSdkSandbox(fakeSandbox, ['/work'], on, none)).toEqual({ disableBash: false, reason: 'no bwrap' })
+    expect(await planClaudeSdkSandbox(fakeSandbox, ['/work'], { ...on, requireSandbox: true }, none)).toEqual({ disableBash: true, reason: 'no bwrap' })
+    expect(await planClaudeSdkSandbox(fakeSandbox, ['/work'], normalizeSandboxSettings({}), linux)).toEqual({ disableBash: false })
+  })
+
+  it('Settings explains when Claude sessions have no Bash tool', () => {
+    const status = statusFor(on, { ...linux, claudeSdk: { supported: false, reason: 'needs socat' } })
+    expect(status).toMatchObject({ active: true, reason: 'needs socat' })
   })
 })
