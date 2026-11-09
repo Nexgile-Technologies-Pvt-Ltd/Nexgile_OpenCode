@@ -421,6 +421,8 @@ const EXPECTED_CHANNELS: string[] = [
   'specs:openEditor',
   'specs:openFinder',
   'specs:reopenPhase',
+  'specs:runTasks',
+  'specs:stopTasks',
   'statuses:changed',
   'statuses:list',
   'statuses:reorder',
