@@ -5,8 +5,8 @@
  */
 
 import { getProjectSpecsDir, resolveNexgileProjectRoot } from '../nexgile-project/paths.ts';
-import { getBugfixAgentPrompt, getSpecAgentPrompt } from '../specs/spec-agent-prompt.ts';
-import { BUGFIX_AGENT_ID, getBuiltinAgent, normalizeAgentId, SPEC_AGENT_ID } from './builtin.ts';
+import { getBugfixAgentPrompt, getQuickSpecAgentPrompt, getSpecAgentPrompt } from '../specs/spec-agent-prompt.ts';
+import { BUGFIX_AGENT_ID, getBuiltinAgent, normalizeAgentId, QUICK_SPEC_AGENT_ID, SPEC_AGENT_ID } from './builtin.ts';
 
 export interface AgentPromptContext {
   /** Workspace folder */
@@ -38,6 +38,11 @@ export function getAgentPromptSection(agentId: string | null | undefined, ctx: A
     const projectRoot = projectRootFor(ctx);
     if (!projectRoot) return '';
     return getBugfixAgentPrompt({ specsDir: getProjectSpecsDir(projectRoot) });
+  }
+  if (id === QUICK_SPEC_AGENT_ID) {
+    const projectRoot = projectRootFor(ctx);
+    if (!projectRoot) return '';
+    return getQuickSpecAgentPrompt({ specsDir: getProjectSpecsDir(projectRoot) });
   }
   return '';
 }

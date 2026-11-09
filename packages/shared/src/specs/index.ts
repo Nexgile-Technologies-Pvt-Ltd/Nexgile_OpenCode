@@ -32,6 +32,8 @@ export {
   BUGFIX_AGENT_PROMPT_TAG,
   getSpecAgentPrompt,
   getBugfixAgentPrompt,
+  QUICK_SPEC_AGENT_PROMPT_TAG,
+  getQuickSpecAgentPrompt,
   type SpecAgentPromptContext,
 } from './spec-agent-prompt.ts';
 export {
@@ -138,3 +140,10 @@ export {
   type DependencyProblem,
 } from './tasks-md.ts';
 export { specRunSlug, buildSpecRunPlan, type SpecRunPlanInput, type SpecRunPlan } from './run-plan.ts';
+export {
+  buildSyncFilesPrompt,
+  parseSyncFilesReply,
+  applySyncFiles,
+  type SyncFilesVerdict,
+  type SyncFilesResult,
+} from './sync.ts';

@@ -15,7 +15,7 @@
  */
 
 import { RPC_CHANNELS, type SendMessageOptions } from '@nexgile/shared/protocol'
-import { BUGFIX_AGENT_ID, isSpecWritingAgentId } from '@nexgile/shared/agents'
+import { BUGFIX_AGENT_ID, QUICK_SPEC_AGENT_ID, isSpecWritingAgentId } from '@nexgile/shared/agents'
 import { NEXGILE_PROJECT_DIR_NAME, NEXGILE_SPECS_DIR_NAME, resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import {
   approveSpecPhase,
@@ -68,7 +68,15 @@ export function sessionProjectRoot(managed: Pick<ManagedSession, 'workspace' | '
 }
 
 /** The turn context that tells the Spec agent which spec this request starts and what to write. */
-export function formatSpecRequestContext(name: string, type: SpecType, specDir: string): string {
+export function formatSpecRequestContext(name: string, type: SpecType, specDir: string, quick = false): string {
+  if (quick) {
+    return [
+      `<spec_request type="feature" flow="quick" name="${escapeAttr(name)}" path="${escapeAttr(specDir)}">`,
+      `The user's message above starts a new Quick Spec. Its folder was created with starter documents at the path above (requirements.md, design.md, tasks.md); replace their placeholders.`,
+      `Write all three in one pass, without stopping for approval (a Quick Spec has no approval gates): requirements.md with EARS acceptance criteria, then design.md, then tasks.md. Then summarise the spec.`,
+      `</spec_request>`,
+    ].join('\n')
+  }
   const firstDoc = type === 'bugfix' ? SPEC_DOC_FILE_NAMES.bugfix : SPEC_DOC_FILE_NAMES.requirements
   const firstStep = type === 'bugfix'
     ? `Investigate the bug in the code, then write ${firstDoc} (Current Behaviour, Expected Behaviour, Unchanged Behaviour, Root Cause)`
@@ -96,13 +104,15 @@ export function prepareSpecRequest(
   const projectRoot = sessionProjectRoot(managed)
   // The Bug Fix agent always starts a bugfix spec (E5-5); the Spec agent asks Feature or Bug
   const type: SpecType = managed.agentId === BUGFIX_AGENT_ID || options?.specType === 'bugfix' ? 'bugfix' : 'feature'
+  // The Quick Spec agent writes a feature spec in one pass, without gates (E5-6)
+  const quick = managed.agentId === QUICK_SPEC_AGENT_ID
 
   // A retry of the request turn (auth refresh, source activation) reuses the spec it created
   if (managed.specRequestName) {
     const visibleUserMessages = managed.messages.filter(m => m.role === 'user' && !m.hidden).length
     if (visibleUserMessages > 1) return prepareSpecWorkflowTurn.call(this, managed, message, projectRoot)
     if (!specExists(projectRoot, managed.specRequestName)) return null
-    return formatSpecRequestContext(managed.specRequestName, managed.specRequestType ?? type, getSpecDir(projectRoot, managed.specRequestName))
+    return formatSpecRequestContext(managed.specRequestName, managed.specRequestType ?? type, getSpecDir(projectRoot, managed.specRequestName), quick)
   }
 
   // Only the first message, and not when it works on an existing spec ("+" / Review prompts)
@@ -118,12 +128,13 @@ export function prepareSpecRequest(
     const spec = createSpec(projectRoot, name, type, {
       description: request.length > SPEC_DESCRIPTION_CHARS ? `${request.slice(0, SPEC_DESCRIPTION_CHARS - 1)}…` : request,
       sessionId: managed.id,
+      ...(quick ? { flow: 'quick' as const } : {}),
     })
     managed.specRequestName = spec.name
     managed.specRequestType = type
     sessionLog.info(`Session ${managed.id}: spec request created ${type} spec "${spec.name}" in ${spec.path}`)
     this.eventSink?.(RPC_CHANNELS.specs.CHANGED, { to: 'workspace', workspaceId: managed.workspace.id }, managed.workspace.id, projectRoot)
-    return formatSpecRequestContext(spec.name, type, spec.path)
+    return formatSpecRequestContext(spec.name, type, spec.path, quick)
   } catch (error) {
     sessionLog.warn(`Session ${managed.id}: could not create the spec for the request:`, error)
     return null

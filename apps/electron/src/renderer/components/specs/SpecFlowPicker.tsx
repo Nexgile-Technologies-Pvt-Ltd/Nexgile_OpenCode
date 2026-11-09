@@ -1,6 +1,6 @@
 /**
- * Workflow choice for a new feature spec (E5-2, KR-67 / KR-68): Requirements-First or
- * Design-First, and for Design-First a High-Level or Low-Level design.
+ * Workflow choice for a new feature spec (E5-2, KR-67 / KR-68; E5-6, KR-72): Requirements-First,
+ * Design-First (with a High-Level or Low-Level design) or Quick Spec (one pass, no gates).
  */
 
 import * as React from 'react'
@@ -14,7 +14,8 @@ interface Choice<T extends string> {
   hint: string
 }
 
-function ChoiceGroup<T extends string>({ label, value, choices, onChange, disabled }: {
+function ChoiceGroup<T extends string>({ label, value, choices, onChange, disabled, columns = 2 }: {
+  columns?: 2 | 3
   label: string
   value: T
   choices: Choice<T>[]
@@ -22,7 +23,7 @@ function ChoiceGroup<T extends string>({ label, value, choices, onChange, disabl
   disabled?: boolean
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid grid-cols-2 gap-1.5">
+    <div role="radiogroup" aria-label={label} className={cn('grid gap-1.5', columns === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
       {choices.map(choice => {
         const selected = choice.value === value
         return (
@@ -48,8 +49,8 @@ function ChoiceGroup<T extends string>({ label, value, choices, onChange, disabl
   )
 }
 
-/** The flows a new feature spec can use (Quick Spec joins in E5-6). */
-export type FeatureSpecFlow = Extract<SpecFlow, 'requirements-first' | 'design-first'>
+/** The flows a new feature spec can use. */
+export type FeatureSpecFlow = Extract<SpecFlow, 'requirements-first' | 'design-first' | 'quick'>
 
 export interface SpecFlowPickerProps {
   flow: FeatureSpecFlow
@@ -68,9 +69,12 @@ export function SpecFlowPicker({ flow, designLevel, onFlowChange, onDesignLevelC
         value={flow}
         onChange={onFlowChange}
         disabled={disabled}
+        columns={3}
         choices={[
           { value: 'requirements-first', label: t('specs.flow.requirementsFirst'), hint: t('specs.flow.requirementsFirstHint') },
           { value: 'design-first', label: t('specs.flow.designFirst'), hint: t('specs.flow.designFirstHint') },
+          // E5-6: requirements, design and tasks in one pass, no approval gates
+          { value: 'quick', label: t('specs.flow.quick'), hint: t('specs.flow.quickHint') },
         ]}
       />
       {flow === 'design-first' && (

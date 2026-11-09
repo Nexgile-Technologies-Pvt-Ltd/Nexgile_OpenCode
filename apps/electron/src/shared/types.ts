@@ -714,6 +714,8 @@ export interface ElectronAPI {
   openSpecInFinder(workspaceId: string, name: string, workingDirectory?: string): Promise<void>
   approveSpecPhase(workspaceId: string, name: string, phase: import('@nexgile/shared/specs/types').SpecDocKind, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecPhaseApprovalResult>
   runSpecTasks(workspaceId: string, name: string, input?: import('@nexgile/shared/specs/types').SpecRunTasksInput): Promise<import('@nexgile/shared/specs/types').SpecRunTasksResult>
+  syncSpecFiles(workspaceId: string, name: string, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecSyncFilesStarted>
+  onSpecsSynced(callback: (workspaceId: string, result: import('@nexgile/shared/specs/types').SpecSyncFilesResult) => void): () => void
   stopSpecTasks(workspaceId: string, name: string, workingDirectory?: string): Promise<boolean>
   reopenSpecPhase(workspaceId: string, name: string, phase: import('@nexgile/shared/specs/types').SpecDocKind, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecDetail | null>
   /** Live updates when files under a project's .nexgile/specs change */

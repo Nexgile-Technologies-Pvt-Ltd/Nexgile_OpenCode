@@ -31,7 +31,7 @@ import { BUGFIX_AGENT_ID } from '@nexgile/shared/agents'
 import { useSpecActions } from '@/components/specs/useSpecActions'
 import { useStartSpecSession } from '@/hooks/useStartSpecSession'
 import { routes, navigate } from '@/lib/navigate'
-import { SPEC_DOC_FILE_NAMES, type SpecDetail, type SpecDocKind } from '@nexgile/shared/specs/types'
+import { SPEC_DOC_FILE_NAMES, type SpecDetail, type SpecDocKind, type SpecSyncFilesResult } from '@nexgile/shared/specs/types'
 
 interface SpecInfoPageProps {
   specName: string
@@ -59,6 +59,11 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
   const { onSendMessage } = useAppShellContext()
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const [gateBusy, setGateBusy] = useState(false)
+  // Sync Files (E5-6): the running check's session, and the last result for this spec
+  const [syncSessionId, setSyncSessionId] = useState<string | null>(null)
+  const [syncResult, setSyncResult] = useState<SpecSyncFilesResult | null>(null)
+  // Checks whose result already arrived (a fast check can answer before its RPC returns)
+  const finishedSyncs = React.useRef(new Set<string>())
 
   useEffect(() => {
     let isMounted = true
@@ -147,6 +152,33 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
       toast.error(t('specs.tasks.runFailed'), { description: err instanceof Error ? err.message : undefined })
     } finally {
       setGateBusy(false)
+    }
+  }, [spec, workspaceId, workingDirectory, t])
+
+  // Sync Files: a read-only agent checks the code; implemented tasks are ticked when it answers
+  useEffect(() => {
+    return window.electronAPI.onSpecsSynced((changedWorkspaceId, result) => {
+      if (changedWorkspaceId !== workspaceId || result.specName !== specName) return
+      finishedSyncs.current.add(result.sessionId)
+      setSyncSessionId(current => (current === result.sessionId ? null : current))
+      setSyncResult(result)
+      if (result.error) toast.error(t('specs.sync.failedShort'), { description: result.error })
+      else toast.success(result.marked.length > 0 ? t('specs.sync.marked', { tasks: result.marked.join(', ') }) : t('specs.sync.nothingMarked'))
+    })
+  }, [workspaceId, specName, t])
+
+  const handleSyncFiles = useCallback(async () => {
+    if (!spec) return
+    setSyncResult(null)
+    try {
+      const started = await window.electronAPI.syncSpecFiles(workspaceId, spec.name, workingDirectory)
+      if (!started.sessionId) {
+        toast.info(t('specs.tasks.allDone'))
+        return
+      }
+      if (!finishedSyncs.current.has(started.sessionId)) setSyncSessionId(started.sessionId)
+    } catch (err) {
+      toast.error(t('specs.sync.failedShort'), { description: err instanceof Error ? err.message : undefined })
     }
   }, [spec, workspaceId, workingDirectory, t])
 
@@ -279,6 +311,9 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
                 busy={gateBusy}
                 onRun={taskId => void handleRunTasks(taskId)}
                 onStop={() => void handleStopTasks()}
+                onSync={() => void handleSyncFiles()}
+                syncing={syncSessionId !== null}
+                syncResult={syncResult}
               />
             )}
 

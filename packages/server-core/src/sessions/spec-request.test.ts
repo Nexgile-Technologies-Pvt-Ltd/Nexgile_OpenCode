@@ -134,3 +134,14 @@ describe('spec workflow turns (E5-2: approval gates)', () => {
     expect(state).toMatchObject({ flow: 'design-first', designLevel: 'low-level', sessionId: 's1' })
   })
 })
+
+describe('Quick Spec agent (E5-6)', () => {
+  it('starts a feature spec with the quick flow (no gates) and asks for all three documents', () => {
+    const { workspaceRoot, run } = setup('quick-spec', 1)
+    const context = run('Export notes as PDF')
+    const dir = join(workspaceRoot, '.nexgile', 'specs', 'export-notes-as-pdf')
+    expect(JSON.parse(readFileSync(join(dir, 'workflow.json'), 'utf-8'))).toMatchObject({ flow: 'quick', sessionId: 's1' })
+    expect(context).toContain('<spec_request type="feature" flow="quick"')
+    expect(context).toContain('without stopping for approval')
+  })
+})

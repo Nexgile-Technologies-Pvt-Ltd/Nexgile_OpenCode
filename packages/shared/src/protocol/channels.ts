@@ -407,6 +407,10 @@ export const RPC_CHANNELS = {
     // Spec task runs (E5-7): run one task or all of tasks.md on the Tasks Conductor / stop the run
     RUN_TASKS: 'specs:runTasks',
     STOP_TASKS: 'specs:stopTasks',
+    // Sync Files (E5-6): a read-only agent turn ticks the tasks the code already implements
+    SYNC_FILES: 'specs:syncFiles',
+    // Push: (workspaceId, SpecSyncFilesResult) when a Sync Files check finished
+    SYNCED: 'specs:synced',
     // Push: (workspaceId, projectRoot) when files under a project's .nexgile/specs change
     CHANGED: 'specs:changed',
   },

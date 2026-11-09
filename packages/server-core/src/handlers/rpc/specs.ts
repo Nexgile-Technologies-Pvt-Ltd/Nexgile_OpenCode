@@ -1,9 +1,10 @@
-import { existsSync, readdirSync, watch, type FSWatcher } from 'fs'
-import { dirname } from 'path'
+import { existsSync, readdirSync, readFileSync, watch, writeFileSync, type FSWatcher } from 'fs'
+import { dirname, join } from 'path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getProjectNexgileDir, getProjectSpecsDir, NEXGILE_PROJECT_DIR_NAME, NEXGILE_SPECS_DIR_NAME, resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
-import type { CreateSpecInput, SpecDocKind, SpecPhaseApprovalResult, SpecRunTasksInput, SpecRunTasksResult, SpecsListResult } from '@nexgile/shared/specs'
+import type { CreateSpecInput, SpecDocKind, SpecPhaseApprovalResult, SpecRunTasksInput, SpecRunTasksResult, SpecSyncFilesResult, SpecSyncFilesStarted, SpecsListResult } from '@nexgile/shared/specs'
+import { waitForTurnReply } from './tasks'
 import { SpecTaskRunController, type SpecRunSessions } from '../../specs/spec-task-runner'
 import { getTaskRunner } from './task-runners'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
@@ -20,6 +21,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.specs.REOPEN_PHASE,
   RPC_CHANNELS.specs.RUN_TASKS,
   RPC_CHANNELS.specs.STOP_TASKS,
+  RPC_CHANNELS.specs.SYNC_FILES,
 ] as const
 
 /** Most project spec folders watched at once (the oldest watch is dropped beyond this). */
@@ -288,5 +290,57 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
   server.handle(RPC_CHANNELS.specs.STOP_TASKS, async (_ctx, workspaceId: string, name: string, _workingDirectory?: string): Promise<boolean> => {
     const workspace = requireWorkspace(workspaceId)
     return taskRunsFor(workspace.id, workspace.rootPath).stop(name)
+  })
+
+  // Sync Files (E5-6, KR-72 / KR-76): a read-only agent turn checks each unfinished task against
+  // the code; the tasks it finds implemented are ticked in tasks.md (by the app, not the agent).
+  // Runs in the background: the result is pushed as specs:synced.
+  server.handle(RPC_CHANNELS.specs.SYNC_FILES, async (_ctx, workspaceId: string, name: string, workingDirectory?: string): Promise<SpecSyncFilesStarted> => {
+    const workspace = requireWorkspace(workspaceId)
+    const projectRoot = projectRootFor(workspace.rootPath, workingDirectory)
+    const { loadSpec, parseTasksMd, buildSyncFilesPrompt, parseSyncFilesReply, applySyncFiles } = await import('@nexgile/shared/specs')
+    const spec = loadSpec(projectRoot, name)
+    if (!spec) throw new Error(`Spec not found: ${name}`)
+    const tasksPath = join(spec.path, 'tasks.md')
+    if (!existsSync(tasksPath)) throw new Error(`Spec "${name}" has no tasks.md yet.`)
+    const prompt = buildSyncFilesPrompt({
+      specName: spec.name,
+      specDir: `${NEXGILE_PROJECT_DIR_NAME}/${NEXGILE_SPECS_DIR_NAME}/${spec.name}`,
+      parsed: parseTasksMd(readFileSync(tasksPath, 'utf-8')),
+      firstDocFile: spec.type === 'bugfix' ? 'bugfix.md' : 'requirements.md',
+    })
+    if (!prompt) return { sessionId: null }
+
+    // Explore mode: the checking agent can read the project but not change it
+    const session = await deps.sessionManager.createSession(workspace.id, {
+      name: `Sync Files: ${spec.name}`,
+      workingDirectory: projectRoot,
+      permissionMode: 'safe',
+    })
+    log.info(`SPECS_SYNC_FILES: Checking the tasks of spec "${name}" in session ${session.id}`)
+    const push = (result: Omit<SpecSyncFilesResult, 'specName' | 'sessionId'>) =>
+      pushTyped(server, RPC_CHANNELS.specs.SYNCED, { to: 'workspace', workspaceId }, workspaceId, { specName: spec.name, sessionId: session.id, ...result })
+    void (async () => {
+      try {
+        const reply = await waitForTurnReply(deps.sessionManager, session.id, () => deps.sessionManager.sendMessage(session.id, prompt))
+        // Re-read: the file may have changed while the agent looked at the code
+        const markdown = readFileSync(tasksPath, 'utf-8')
+        const verdict = parseSyncFilesReply(reply, parseTasksMd(markdown))
+        if (!verdict) {
+          push({ marked: [], partial: [], notes: {}, error: 'The agent did not answer with the list of implemented tasks.' })
+          return
+        }
+        const synced = applySyncFiles(markdown, verdict.done)
+        // Written in place (not renamed over), so file watchers keep following it
+        if (synced.markdown !== markdown) writeFileSync(tasksPath, synced.markdown, 'utf-8')
+        log.info(`SPECS_SYNC_FILES: Spec "${name}": marked ${synced.marked.join(', ') || 'nothing'} as done`)
+        broadcastChanged([workspaceId], projectRoot)
+        push({ marked: synced.marked, partial: verdict.partial, notes: verdict.notes })
+      } catch (error) {
+        log.warn(`SPECS_SYNC_FILES: Spec "${name}" failed:`, error)
+        push({ marked: [], partial: [], notes: {}, error: error instanceof Error ? error.message : String(error) })
+      }
+    })()
+    return { sessionId: session.id }
   })
 }

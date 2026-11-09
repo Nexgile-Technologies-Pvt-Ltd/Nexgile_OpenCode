@@ -116,7 +116,7 @@ test('starts a bug spec from the chat with the Spec agent, then adds it to anoth
   await agentButton.click()
   const picker = window.getByRole('listbox', { name: 'Agent' })
   await expect(picker.getByRole('option', { name: /Default/ })).toBeVisible()
-  await picker.getByRole('option', { name: /Spec/ }).click()
+  await picker.getByRole('option', { name: /^Spec/ }).click()
   await expect(agentButton).toHaveAttribute('data-agent', 'spec')
   await window.getByRole('radiogroup', { name: 'Spec type' }).getByRole('radio', { name: /Bug/ }).click()
   await expect(window.getByRole('radio', { name: /Bug/ })).toHaveAttribute('aria-checked', 'true')

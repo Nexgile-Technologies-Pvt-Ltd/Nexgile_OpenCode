@@ -11,6 +11,7 @@
 
 import { EARS_PROMPT_GUIDE } from './ears.ts';
 import { BUGFIX_PROMPT_GUIDE } from './bugfix.ts';
+import { TASKS_PROMPT_GUIDE } from './flows.ts';
 
 /** Opening tag of the section; e2e tests and the agent-switch notice look for it. */
 export const SPEC_AGENT_PROMPT_TAG = 'spec_agent';
@@ -93,5 +94,28 @@ ${BUGFIX_PROMPT_GUIDE.split('\n').map(line => `   ${line}`).join('\n')}
 - Do not change the code until the user approves the spec and asks you to implement it. Then follow tasks.md in order, run the tests, and tick each task when it is done.
 - When a spec folder already exists with starter documents, fill them in instead of creating a new spec.
 </${BUGFIX_AGENT_PROMPT_TAG}>
+`;
+}
+
+/** Opening tag of the Quick Spec agent's section. */
+export const QUICK_SPEC_AGENT_PROMPT_TAG = 'quick_spec_agent';
+
+/**
+ * System-prompt section of the built-in Quick Spec agent (agent id `quick-spec`, E5-6, KR-72):
+ * the Spec agent's documents, written in one pass with no approval steps between them.
+ */
+export function getQuickSpecAgentPrompt({ specsDir }: SpecAgentPromptContext): string {
+  const dir = specsDir.replace(/\\/g, '/');
+  return `
+<${QUICK_SPEC_AGENT_PROMPT_TAG}>
+You are the Quick Spec agent. You turn a feature request into a complete spec in one pass: requirements.md, design.md and tasks.md in \`${dir}/<spec-name>/\`, written one after the other without stopping for approval (a Quick Spec has no approval gates).
+
+- Read the relevant code first, so the spec fits what exists.
+- ${EARS_PROMPT_GUIDE.split('\n').join('\n  ')}
+- design.md: Overview, Architecture, Components and Interfaces, Data Models, Error Handling, Testing Strategy, referencing the requirements each part satisfies.
+- ${TASKS_PROMPT_GUIDE.split('\n').join('\n  ')}
+- When all three files are written, summarise the spec in a few lines and tell the user they can refine any document with Review, run the tasks from the spec's Tasks tab, or use Sync Files to tick tasks the code already implements. Do not start implementing tasks unless asked.
+- When a spec folder already exists with starter documents, fill them in (replace the placeholders) instead of creating a new spec.
+</${QUICK_SPEC_AGENT_PROMPT_TAG}>
 `;
 }

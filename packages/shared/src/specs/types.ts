@@ -115,6 +115,26 @@ export interface SpecRunTasksResult {
   taskIds: string[];
 }
 
+/** `specs:syncFiles` ack (E5-6): the check runs in the background in a read-only session. */
+export interface SpecSyncFilesStarted {
+  /** The session that checks the code; null when every task is already done */
+  sessionId: string | null;
+}
+
+/** `specs:synced` push: what a Sync Files check found and ticked in tasks.md. */
+export interface SpecSyncFilesResult {
+  specName: string;
+  sessionId: string;
+  /** Task ids newly marked done (rolled-up parents included) */
+  marked: string[];
+  /** Task ids the agent found partly implemented (left unticked) */
+  partial: string[];
+  /** Evidence or what is missing, per task id */
+  notes: Record<string, string>;
+  /** Set when the check failed (no answer, stopped, timed out) */
+  error?: string;
+}
+
 /** `specs:list` result: the project root the specs were read from, and its specs. */
 export interface SpecsListResult {
   /** The folder `.nexgile/` lives in (session working directory, workspace default or workspace folder) */

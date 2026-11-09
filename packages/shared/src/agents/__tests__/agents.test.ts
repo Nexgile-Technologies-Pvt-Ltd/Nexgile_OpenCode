@@ -19,7 +19,8 @@ afterEach(() => {
 
 describe('built-in agents (KR-27)', () => {
   it('has Default, Spec and Bug Fix', () => {
-    expect(BUILTIN_AGENTS.map(a => a.id)).toEqual(['default', 'spec', 'bugfix']);
+    expect(BUILTIN_AGENTS.map(a => a.id)).toEqual(['default', 'spec', 'bugfix', 'quick-spec']);
+    expect(getBuiltinAgent('quick-spec')?.name).toBe('Quick Spec');
     expect(getBuiltinAgent('bugfix')?.name).toBe('Bug Fix');
     expect(getBuiltinAgent('spec')?.name).toBe('Spec');
     expect(isBuiltinAgentId('spec')).toBe(true);
@@ -81,5 +82,15 @@ describe('Bug Fix agent (E5-5)', () => {
     for (const heading of ['## Current Behaviour', '## Expected Behaviour', '## Unchanged Behaviour', '## Root Cause']) expect(section).toContain(heading);
     expect(section).toContain('Do not change the code until the user approves the spec');
     expect(getAgentSwitchNotice('bugfix', { workspaceRootPath: '/tmp/nexgile-ws-none' })).toContain('switched this session to the Bug Fix agent');
+  });
+});
+
+describe('Quick Spec agent (E5-6, KR-72)', () => {
+  it('writes the whole spec in one pass, without approval steps', () => {
+    const section = getAgentPromptSection('quick-spec', { workspaceRootPath: '/tmp/nexgile-ws-none' });
+    expect(section).toContain('<quick_spec_agent>');
+    expect(section).toContain('without stopping for approval');
+    expect(section).toContain('EARS');
+    expect(section).toContain('_Depends: N_');
   });
 });

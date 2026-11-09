@@ -4,7 +4,8 @@
  * status, Quick Spec and Sync Files.
  *
  * Rows: KR-67 (Requirements-First), KR-68 (Design-First), KR-69 (EARS), KR-70 (Analyze Requirements),
- * KR-71 (bugfix specs), KR-74 (run tasks with live status), KR-75 (parallel waves).
+ * KR-71 (bugfix specs), KR-72 (Quick Spec, Sync Files), KR-74 (run tasks with live status),
+ * KR-75 (parallel waves), KR-76 (Sync Files marks implemented tasks).
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -531,6 +532,112 @@ test('runs tasks.md on the Tasks Conductor: Run all Tasks in parallel waves with
   await expect(row).toHaveAttribute('data-status', 'in_progress')
   await expect.poll(() => readFileSync(tasksPath, 'utf-8'), { timeout: 60_000 }).toContain('- [x] 5. Add a receipt email')
   expect(implemented().slice(before).filter(id => id !== '5')).toEqual([])
+
+  expect(pageErrors).toEqual([])
+})
+
+test('Quick Spec writes requirements, design and tasks in one pass without approval gates (KR-72)', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  const roots = [profile.home, profile.configDir]
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  const REQUEST = 'Export notes as PDF'
+  respond = (body) => {
+    if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+    if (lastMessageRole(body) === 'tool') return lastUserText(body).includes(REQUEST) ? { content: 'The Quick Spec is written: 1 requirement, a design and 2 tasks.' } : undefined
+    const dir = specRequestPath(body)
+    if (!dir || !lastUserText(body).includes(REQUEST)) return undefined
+    // All three documents in one turn: nothing is held back by a gate
+    return { toolCalls: [
+      writeCall(`${dir}/requirements.md`, '# Requirements Document: PDF export\n\n## Requirements\n\n### Requirement 1: Export\n\n#### Acceptance Criteria\n\n1. WHEN the user chooses Export as PDF THEN THE system SHALL save the note as a PDF file\n'),
+      writeCall(`${dir}/design.md`, '# Design Document: PDF export\n\nQUICK DESIGN\n'),
+      writeCall(`${dir}/tasks.md`, '# Implementation Plan\n\n- [ ] 1. Render the note to PDF\n- [ ] 2. Add the Export as PDF menu item\n  - _Depends: 1_\n'),
+    ] }
+  }
+
+  // The Quick Spec agent is a built-in agent of the composer's picker
+  await chooseAgent(window, /Quick Spec/)
+  await expect(window.getByRole('button', { name: 'Agent' })).toHaveAttribute('data-agent', 'quick-spec')
+  await useExecuteMode(window)
+  await sendPrompt(window, REQUEST)
+
+  await expect(transcriptMessage(window, 'The Quick Spec is written: 1 requirement, a design and 2 tasks.')).toBeVisible({ timeout: 90_000 })
+  const specDir = findSpecDir(roots, 'export-notes-as-pdf')!
+  expect(readWorkflow(specDir)).toMatchObject({ flow: 'quick' })
+  const firstTurn = chatRequests().find(r => lastUserText(r.body).includes(REQUEST))!
+  expect(systemPromptText(firstTurn.body)).toContain('<quick_spec_agent>')
+  expect(allMessagesText(firstTurn.body)).toContain('<spec_request type="feature" flow="quick"')
+  expect(toolResultTexts(chatRequests().at(-1)!.body).join('\n')).not.toContain('waiting for the user to approve')
+  expect(readFileSync(join(specDir, 'requirements.md'), 'utf-8')).toContain('save the note as a PDF file')
+  expect(readFileSync(join(specDir, 'design.md'), 'utf-8')).toContain('QUICK DESIGN')
+  expect(readFileSync(join(specDir, 'tasks.md'), 'utf-8')).toContain('Add the Export as PDF menu item')
+
+  // Its page shows no approval steps
+  await openSpec(window, 'export-notes-as-pdf')
+  const bar = window.getByTestId('spec-workflow')
+  await expect(bar).toHaveAttribute('data-flow', 'quick')
+  await expect(bar).toContainText('No approval steps')
+  await expect(bar.getByRole('button', { name: /^Approve/ })).toHaveCount(0)
+
+  // The Specs panel "+" offers Quick Spec too, which starts the Quick Spec agent
+  const panelDir = await createSpecFromPanel(window, roots, { name: 'Tags', slug: 'tags', description: 'Tag notes', flow: 'Quick Spec' })
+  expect(readWorkflow(panelDir)).toMatchObject({ flow: 'quick' })
+  await expect(window.getByRole('button', { name: 'Agent' })).toHaveAttribute('data-agent', 'quick-spec')
+  await expect.poll(() => chatRequests().some(r => lastUserText(r.body).includes('Write the Quick Spec') && lastUserText(r.body).includes('Tag notes') && systemPromptText(r.body).includes('<quick_spec_agent>')), { timeout: 90_000 }).toBe(true)
+
+  expect(pageErrors).toEqual([])
+})
+
+test('Sync Files ticks the tasks the code already implements (KR-72, KR-76)', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  const roots = [profile.home, profile.configDir]
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  respond = (body) => {
+    if (!lastUserText(body).includes('Sync the task list of the spec "orders"')) return undefined
+    return { content: [
+      'Task 1 is in src/orders/model.ts with tests; task 2 is half done.',
+      '```json',
+      '{"done": ["1"], "partial": ["2"], "notes": {"1": "src/orders/model.ts defines Order, tested in model.test.ts", "2": "the list endpoint exists but has no paging"}}',
+      '```',
+    ].join('\n') }
+  }
+
+  const specDir = await createSpecFromPanel(window, roots, { name: 'Orders', slug: 'orders', description: 'List orders' })
+  await expect(transcriptMessage(window, REPLY)).toHaveText(REPLY, { timeout: 90_000 })
+  const tasksPath = join(specDir, 'tasks.md')
+  writeFileSync(tasksPath, [
+    '# Implementation Plan',
+    '',
+    '- [ ] 1. Add the order model',
+    '  - _Files: src/orders/model.ts_',
+    '- [ ] 2. Add the orders list endpoint with paging',
+    '- [ ] 3. Show the orders page',
+    '',
+  ].join('\n'))
+
+  await openSpec(window, 'orders')
+  await window.getByRole('tablist', { name: 'Spec documents' }).getByRole('tab', { name: /Tasks/ }).click()
+  const panel = window.getByTestId('spec-tasks')
+  await panel.getByRole('button', { name: 'Sync Files' }).click()
+
+  // The check runs read-only in its own session; the app ticks what it found implemented
+  await expect.poll(() => readFileSync(tasksPath, 'utf-8'), { timeout: 90_000 }).toContain('- [x] 1. Add the order model')
+  const md = readFileSync(tasksPath, 'utf-8')
+  expect(md).toContain('- [ ] 2. Add the orders list endpoint with paging')
+  expect(md).toContain('- [ ] 3. Show the orders page')
+  const result = panel.getByTestId('sync-result')
+  await expect(result).toContainText('Marked as done: 1')
+  await expect(result.locator('[data-sync-note="2"]')).toContainText('partly implemented')
+  await expect(result.locator('[data-sync-note="2"]')).toContainText('no paging')
+  await expect(panel.locator('[data-task-id="1"]')).toHaveAttribute('data-status', 'done')
+  await expect(panel.locator('[data-task-id="2"]')).toHaveAttribute('data-status', 'not_started')
+
+  const syncTurn = chatRequests().find(r => lastUserText(r.body).includes('Sync the task list of the spec "orders"'))!
+  const prompt = lastUserText(syncTurn.body)
+  expect(prompt).toContain('- 1: 1 Add the order model')
+  expect(prompt).toContain('Files: src/orders/model.ts')
+  expect(prompt).toContain('do not change any file')
 
   expect(pageErrors).toEqual([])
 })
