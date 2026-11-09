@@ -562,6 +562,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.plugins.INSTALL_FROM_ARCHIVE,
   RPC_CHANNELS.plugins.CHECK_UPDATES,
   RPC_CHANNELS.plugins.UPDATE,
+  RPC_CHANNELS.plugins.APPROVE_REVIEW,
   RPC_CHANNELS.plugins.CHANGED,
   // specs — the project's .nexgile/specs/ folder (per-workspace)
   RPC_CHANNELS.specs.LIST,
@@ -584,6 +585,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.claudeCodeSync.UPDATE_SETTINGS,
   RPC_CHANNELS.claudeCodeSync.SYNC_NOW,
   RPC_CHANNELS.claudeCodeSync.RESOLVE_CONFLICT,
+  RPC_CHANNELS.claudeCodeSync.REVIEW,
   RPC_CHANNELS.claudeCodeSync.CHANGED,
 
   // catalog — listing and installing entries into the workspace

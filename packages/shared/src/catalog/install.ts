@@ -114,7 +114,7 @@ export async function installCatalogPlugin(
   workspaceRoot: string,
   registryId: string,
   entry: PluginCatalogEntry,
-  options: Pick<InstallPluginOptions, 'scan' | 'overwrite'> = {},
+  options: Pick<InstallPluginOptions, 'scan' | 'overwrite' | 'acceptScan' | 'policy'> = {},
 ): Promise<CatalogInstallResult> {
   const catalog = { registryId, entryId: entry.id };
   const expectedName = entry.pluginName;
@@ -127,6 +127,9 @@ export async function installCatalogPlugin(
     pluginName: result.plugin?.name,
     error: result.error,
     issues: result.issues,
+    scan: result.scan,
+    needsReview: result.needsReview,
+    blockedByPolicy: result.blockedByPolicy,
   };
 }
 
@@ -135,7 +138,7 @@ export async function installCatalogEntry(
   workspaceRoot: string,
   registryId: string,
   entry: CatalogEntry,
-  options: Pick<InstallPluginOptions, 'scan'> = {},
+  options: Pick<InstallPluginOptions, 'scan' | 'acceptScan' | 'policy'> = {},
 ): Promise<CatalogInstallResult> {
   if (entry.kind === 'plugin') return installCatalogPlugin(workspaceRoot, registryId, entry, options);
   try {

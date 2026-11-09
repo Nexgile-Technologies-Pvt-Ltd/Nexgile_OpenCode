@@ -30,15 +30,18 @@ import {
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { routes } from '@/lib/navigate'
 import { useDirectoryFilter, type DirectoryFilter } from '@/lib/directory-navigation'
+import { useReviewedInstall } from '@/components/settings/SecurityScanReview'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type {
   CatalogEntryKind,
+  CatalogInstallResult,
   CatalogListing,
   CatalogListingEntry,
   CatalogRegistryStatus,
   CatalogSettingsView,
 } from '@nexgile/shared/catalog/types'
+import type { PluginInstallResult } from '@nexgile/shared/plugins/types'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -77,6 +80,9 @@ function EntryIcon({ item }: { item: CatalogListingEntry }) {
 function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry; workspaceId: string; onChanged: () => void }) {
   const { t } = useTranslation()
   const [busy, setBusy] = React.useState(false)
+  // Plugin installs are security scanned: findings are reviewed before the install completes (#66)
+  const reviewed = useReviewedInstall<CatalogInstallResult>()
+  const reviewedUpdate = useReviewedInstall<PluginInstallResult>()
   const { entry } = item
   const kindLabel = entry.kind === 'plugin'
     ? t('settings.directory.kindPlugin')
@@ -95,7 +101,12 @@ function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry;
   }
 
   const add = () => run(async () => {
-    const result = await window.electronAPI.installCatalogEntry(workspaceId, item.registryId, entry.id)
+    const result = await reviewed.install(acceptScan =>
+      window.electronAPI.installCatalogEntry(workspaceId, item.registryId, entry.id, acceptScan ? { acceptScan } : undefined))
+    if (!result) {
+      toast(t('settings.plugins.installCancelled'))
+      return
+    }
     if (!result.success) {
       toast.error(t('settings.directory.addFailed', { name: entry.name }), {
         description: [result.error, ...(result.issues ?? []).filter(i => i.severity === 'error').map(i => `${i.file}: ${i.message}`)].filter(Boolean).join('\n'),
@@ -108,7 +119,9 @@ function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry;
   })
 
   const update = () => run(async () => {
-    const result = await window.electronAPI.updatePlugin(workspaceId, item.installedAs!)
+    const result = await reviewedUpdate.install(acceptScan =>
+      window.electronAPI.updatePlugin(workspaceId, item.installedAs!, acceptScan ? { acceptScan } : undefined))
+    if (!result) return
     if (result.success) toast.success(t('settings.plugins.updated', { name: entry.name }))
     else toast.error(t('settings.plugins.updateFailed'), { description: result.error })
   })
@@ -158,6 +171,8 @@ function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry;
           </Button>
         )}
       </div>
+      {reviewed.dialog}
+      {reviewedUpdate.dialog}
     </div>
   )
 }

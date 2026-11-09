@@ -132,3 +132,16 @@ function looksLikePlugin(dir: string): boolean {
 export function hasPluginManifest(dir: string): boolean {
   return hasManifest(dir);
 }
+
+/**
+ * Find a standalone skill (a folder with SKILL.md and no plugin manifest) in
+ * an unpacked upload or a cloned repository: the folder itself, or its only
+ * subfolder when that has a SKILL.md (#66).
+ */
+export function findSkillRoot(dir: string): string | null {
+  const isSkill = (path: string) => existsSync(join(path, 'SKILL.md')) && !hasManifest(path);
+  if (isSkill(dir)) return dir;
+  if (hasManifest(dir)) return null;
+  const children = subdirectories(dir);
+  return children.length === 1 && isSkill(children[0]!) ? children[0]! : null;
+}

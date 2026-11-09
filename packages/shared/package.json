@@ -67,6 +67,8 @@
     "./catalog/types": "./src/catalog/types.ts",
     "./claude-code-sync": "./src/claude-code-sync/index.ts",
     "./claude-code-sync/types": "./src/claude-code-sync/types.ts",
+    "./security-scan": "./src/security-scan/index.ts",
+    "./security-scan/types": "./src/security-scan/types.ts",
     "./workspaces": "./src/workspaces/index.ts",
     "./utils": "./src/utils/index.ts",
     "./utils/toolNames": "./src/utils/toolNames.ts",

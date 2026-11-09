@@ -9,15 +9,60 @@
 
 import { existsSync, renameSync, statSync } from 'fs';
 import { basename, dirname, extname, join } from 'path';
-import { findPluginRoot, hasPluginManifest, isPluginArchiveName, unpackPluginArchive } from './archive.ts';
+import { findPluginRoot, findSkillRoot, hasPluginManifest, isPluginArchiveName, unpackPluginArchive } from './archive.ts';
 import { cloneGitPlugin, getRemoteCommit, parseGitPluginUrl, type GitPluginLocation } from './git.ts';
 import { computePluginContentHash, installPluginFromFolder, type InstallPluginOptions } from './install.ts';
 import { loadInstalledPlugin } from './loader.ts';
 import { getPluginPath, isValidPluginName, toPluginName } from './paths.ts';
 import { getPluginRecord, readPluginState, updatePluginRecord } from './state.ts';
 import type { PluginInstallResult, PluginUpdateInfo, PluginUpdateStatus } from './types.ts';
+import { installSkillFromFolder, isSkillFolder } from '../skills/install.ts';
 
-type ExtraOptions = Pick<InstallPluginOptions, 'scan' | 'catalog' | 'expectedName' | 'overwrite'>;
+type ExtraOptions = Pick<InstallPluginOptions, 'scan' | 'catalog' | 'expectedName' | 'overwrite' | 'acceptScan' | 'policy'>;
+
+/** The plugin or standalone skill (#66) found in a folder */
+interface PackageRoot {
+  kind: 'plugin' | 'skill';
+  root: string;
+}
+
+function findPackageRoot(dir: string): PackageRoot | null {
+  const plugin = findPluginRoot(dir);
+  if (plugin && hasPluginManifest(plugin)) return { kind: 'plugin', root: plugin };
+  const skill = findSkillRoot(dir);
+  if (skill) return { kind: 'skill', root: skill };
+  return plugin ? { kind: 'plugin', root: plugin } : null;
+}
+
+function isStandaloneSkill(dir: string): boolean {
+  return isSkillFolder(dir) && !hasPluginManifest(dir);
+}
+
+/** Install a standalone skill found in a package; catalog entries and updates expect a plugin */
+function installSkill(workspaceRoot: string, folder: string, slug: string, options: ExtraOptions): PluginInstallResult {
+  if (options.expectedName) return failure(`Expected the plugin "${options.expectedName}", found a skill`);
+  return installSkillFromFolder(workspaceRoot, folder, {
+    slug,
+    overwrite: options.overwrite,
+    acceptScan: options.acceptScan,
+    policy: options.policy,
+  });
+}
+
+/**
+ * Install a local folder: a plugin, or a standalone skill when the folder has
+ * a SKILL.md and no plugin manifest (#66).
+ */
+export async function installPackageFromFolder(
+  workspaceRoot: string,
+  folderPath: string,
+  options: InstallPluginOptions = {},
+): Promise<PluginInstallResult> {
+  if (existsSync(folderPath) && isStandaloneSkill(folderPath)) {
+    return installSkill(workspaceRoot, folderPath, basename(folderPath), options);
+  }
+  return installPluginFromFolder(workspaceRoot, folderPath, options);
+}
 
 function failure(error: string): PluginInstallResult {
   return { success: false, error, issues: [] };
@@ -51,9 +96,16 @@ export async function installPluginFromGit(
     return failure(`Could not clone ${location.url}: ${message(e)}`);
   }
   try {
-    const root = location.path ? clone.pluginDir : findPluginRoot(clone.pluginDir);
-    if (!root) {
-      return failure('No single plugin found in the repository. Add the plugin folder to the URL (…/tree/{branch}/{folder}).');
+    const found = location.path
+      ? { kind: isStandaloneSkill(clone.pluginDir) ? 'skill' as const : 'plugin' as const, root: clone.pluginDir }
+      : findPackageRoot(clone.pluginDir);
+    if (!found) {
+      return failure('No single plugin or skill found in the repository. Add the folder to the URL (…/tree/{branch}/{folder}).');
+    }
+    const root = found.root;
+    if (found.kind === 'skill') {
+      const slug = root !== clone.dir ? basename(root) : basename(location.path ?? location.url).replace(/\.git$/i, '');
+      return installSkill(workspaceRoot, root, slug, options);
     }
     // A plugin without a manifest is named after its folder: use the repository or folder name
     const folder = hasPluginManifest(root) || root !== clone.dir
@@ -93,8 +145,12 @@ export async function installPluginFromArchive(
     return failure(message(e));
   }
   try {
-    const root = findPluginRoot(unpacked.dir);
-    if (!root) return failure('No plugin found in the file: it needs a .claude-plugin/plugin.json or plugin.json');
+    const found = findPackageRoot(unpacked.dir);
+    if (!found) return failure('No plugin or skill found in the file: it needs a .claude-plugin/plugin.json, plugin.json or SKILL.md');
+    const root = found.root;
+    if (found.kind === 'skill') {
+      return installSkill(workspaceRoot, root, root !== unpacked.dir ? basename(root) : basename(name, extname(name)), options);
+    }
     const folder = hasPluginManifest(root) || root !== unpacked.dir
       ? root
       : renameTo(root, toPluginName(basename(name, extname(name))));
@@ -162,7 +218,7 @@ export async function checkPluginUpdates(workspaceRoot: string, names?: string[]
 export async function updatePlugin(
   workspaceRoot: string,
   name: string,
-  options: Pick<InstallPluginOptions, 'scan'> = {},
+  options: Pick<InstallPluginOptions, 'scan' | 'acceptScan' | 'policy'> = {},
 ): Promise<PluginInstallResult> {
   const record = getPluginRecord(workspaceRoot, name);
   if (!record) return failure(`Plugin "${name}" is not installed`);

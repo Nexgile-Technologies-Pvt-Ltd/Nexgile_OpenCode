@@ -19,6 +19,8 @@
  * This file has no Node imports so the renderer can use the types.
  */
 
+import type { SecurityScanReport } from '../security-scan/types.ts';
+
 // ============================================================
 // Manifest
 // ============================================================
@@ -169,6 +171,15 @@ export interface PluginInstallRecord {
   catalog?: PluginCatalogOrigin;
   /** Last update check (#63) */
   update?: PluginUpdateInfo;
+  /** Security scan of the installed files (#66) */
+  scan?: SecurityScanReport;
+  /** The user installed it although the scan had findings to review */
+  scanAccepted?: boolean;
+  /**
+   * 'pending': registered by the agent with findings the user has not
+   * reviewed yet; the plugin stays off until approved (#66)
+   */
+  review?: 'pending';
 }
 
 /** The whole state file */
@@ -297,6 +308,22 @@ export interface PluginInstallResult {
   /** Validation or scan findings (warnings when it succeeded) */
   issues: PluginIssue[];
   error?: string;
+  /** What was installed: a plugin, or a standalone skill (#66) */
+  kind?: 'plugin' | 'skill';
+  /** The installed skill, when the package was a standalone skill */
+  skill?: { slug: string; name: string };
+  /** Security scan of the package (#66) */
+  scan?: SecurityScanReport;
+  /**
+   * The scan found issues: nothing was installed. Repeat the install with
+   * `acceptScan: scan.contentHash` to install anyway.
+   */
+  needsReview?: boolean;
+  /**
+   * Critical findings and the organization does not allow installing anyway
+   * (with needsReview, so the findings are still shown; acceptScan does not help)
+   */
+  blockedByPolicy?: boolean;
 }
 
 // ============================================================

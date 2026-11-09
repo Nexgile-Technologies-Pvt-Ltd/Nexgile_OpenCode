@@ -192,6 +192,7 @@ export type {
   PluginToolCallbacks,
   PluginToolIssue,
   PluginToolRegisterResult,
+  PluginToolSecurity,
   // Decision tool types
   DecisionToolCallbacks,
   DecisionToolQuestionType,

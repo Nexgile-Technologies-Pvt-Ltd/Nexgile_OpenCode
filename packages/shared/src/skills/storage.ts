@@ -19,6 +19,7 @@ import matter from 'gray-matter';
 import type { LoadedSkill, SkillMetadata, SkillSource } from './types.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
 import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
+import { recordSkillScan } from './scans.ts';
 import {
   validateIconValue,
   findIconFile,
@@ -340,6 +341,7 @@ export function deleteSkill(workspaceRoot: string, slug: string): boolean {
 
   try {
     rmSync(skillDir, { recursive: true });
+    recordSkillScan(workspaceRoot, slug, undefined);
     return true;
   } catch {
     return false;

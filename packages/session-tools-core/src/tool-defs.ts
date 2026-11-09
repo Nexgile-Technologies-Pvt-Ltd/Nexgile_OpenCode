@@ -535,7 +535,10 @@ Use after creating or editing a plugin under {workspace}/plugins/{name}/. Checks
 - MCP servers in .mcp.json and sources in sources/*/config.json
 
 When the plugin is valid it is registered: its MCP servers and sources become workspace
-sources, and its skills, commands and agents appear in the app. Call again after edits.`,
+sources, and its skills, commands and agents appear in the app. Call again after edits.
+
+The plugin is also security scanned (prompt injection, risky shell commands, insecure MCP
+servers, binaries). With findings it stays off until the user reviews them in Settings → Plugins.`,
 
   mermaid_validate: `Validate Mermaid diagram syntax before outputting.
 

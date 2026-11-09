@@ -40,6 +40,8 @@ export {
   setPluginEnabled,
   updatePluginCustomization,
   computePluginContentHash,
+  approvePluginReview,
+  gateOnScan,
   type InstallPluginOptions,
 } from './install.ts';
 export { syncPluginSources, mcpEntryToSourceConfig } from './sources.ts';
@@ -60,6 +62,7 @@ export { loadPluginAgentDefinitions, type PluginAgentDefinition } from './agents
 export {
   installPluginFromGit,
   installPluginFromArchive,
+  installPackageFromFolder,
   checkPluginUpdates,
   updatePlugin,
 } from './remote-install.ts';
@@ -69,4 +72,5 @@ export {
   MAX_PLUGIN_ARCHIVE_BYTES,
   isPluginArchiveName,
   findPluginRoot,
+  findSkillRoot,
 } from './archive.ts';

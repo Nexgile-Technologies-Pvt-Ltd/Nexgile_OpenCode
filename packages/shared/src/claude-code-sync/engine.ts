@@ -2,13 +2,22 @@
  * One sync pass between a workspace and Claude Code: read both sides, plan
  * (plan.ts) and apply. Plugin imports go through installPluginFromFolder, so
  * validation and the install scan hook (#66) apply to synced plugins too.
+ *
+ * Security scan (#66): imported skills and plugins are scanned. Clean or
+ * low-only items import as usual; others are held in `pendingReviews` until
+ * the user installs that exact content anyway (or declines it). A later
+ * change in Claude Code is scanned again.
  */
 
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
 import { basename, join } from 'path';
 import { invalidateSkillsCache } from '../skills/storage.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
-import { installPluginFromFolder, setPluginEnabled, uninstallPlugin, type InstallPluginOptions } from '../plugins/install.ts';
+import { gateOnScan, installPluginFromFolder, setPluginEnabled, uninstallPlugin, type InstallPluginOptions } from '../plugins/install.ts';
+import { recordSkillScan } from '../skills/scans.ts';
+import { decideScan, scanPackage } from '../security-scan/scanner.ts';
+import { readScanPolicy } from '../security-scan/policy.ts';
+import type { ScanPolicy, SecurityScanReport } from '../security-scan/types.ts';
 import { invalidatePluginsCache } from '../plugins/loader.ts';
 import { getPluginSkillRoots, readPluginManifest } from '../plugins/manifest.ts';
 import { getPluginPath, isValidPluginName } from '../plugins/paths.ts';
@@ -50,6 +59,7 @@ import { readSyncState, writeSyncState } from './state.ts';
 import type {
   ClaudeCodeSyncError,
   ClaudeCodeSyncKind,
+  ClaudeCodeSyncPendingReview,
   ClaudeCodeSyncRecord,
   ClaudeCodeSyncResolvedConflict,
   ClaudeCodeSyncRunCounts,
@@ -69,6 +79,8 @@ export interface ClaudeCodeSyncContext {
   projectDirs?: string[];
   /** Pre-install check for imported plugins (#66) */
   scan?: InstallPluginOptions['scan'];
+  /** Scan policy (default: the organization's managed policy) */
+  policy?: ScanPolicy;
 }
 
 /** What a pass changed in the workspace, so callers can refresh their lists */
@@ -335,9 +347,18 @@ class Backups {
   }
 }
 
+/** An import the security scan stopped: held for review, or content the user declined */
+class ScanHold extends Error {
+  constructor(readonly declined: boolean) {
+    super(declined ? 'The user declined this content after a security review' : 'Waiting for a security review of its scan findings');
+  }
+}
+
 interface ApplyContext {
   ctx: ClaudeCodeSyncContext;
   state: ClaudeCodeSyncStateFile;
+  /** Items held for review in this pass, by key */
+  pending: Map<string, ClaudeCodeSyncPendingReview>;
   plugins: Map<string, ClaudePluginInfo>;
   mcpServers: Map<string, ClaudeMcpServerInfo>;
   backups: Backups;
@@ -383,6 +404,29 @@ function ensureClaudeManifest(pluginDir: string, sourceDir: string): void {
   }
   mkdirSync(join(pluginDir, '.claude-plugin'), { recursive: true });
   writeFileSync(file, JSON.stringify(out, null, 2) + '\n');
+}
+
+/** The content hash the user accepted for an item ("Install anyway") */
+function acceptedHash(apply: ApplyContext, key: string): string | undefined {
+  const decision = apply.state.scanDecisions[key];
+  return decision?.decision === 'accepted' ? decision.contentHash : undefined;
+}
+
+/** Stop an import whose scan needs a review: list it for the user, unless they declined this content */
+function holdForReview(apply: ApplyContext, entry: SyncEntry, scan: SecurityScanReport, blockedByPolicy?: boolean): never {
+  const decision = apply.state.scanDecisions[entry.key];
+  if (decision?.decision === 'declined' && decision.contentHash === scan.contentHash) throw new ScanHold(true);
+  const previous = apply.state.pendingReviews.find(p => p.key === entry.key && p.scan.contentHash === scan.contentHash);
+  apply.pending.set(entry.key, {
+    key: entry.key,
+    kind: entry.kind,
+    name: entry.name,
+    claudePath: entry.claude?.path ?? entry.claudeTarget,
+    scan,
+    ...(blockedByPolicy ? { blockedByPolicy: true } : {}),
+    detectedAt: previous?.detectedAt ?? Date.now(),
+  });
+  throw new ScanHold(false);
 }
 
 async function importEntry(apply: ApplyContext, entry: SyncEntry, backup: boolean): Promise<string | undefined> {
@@ -438,7 +482,10 @@ async function importEntry(apply: ApplyContext, entry: SyncEntry, backup: boolea
         overwrite: true,
         expectedName: entry.name,
         scan: apply.ctx.scan,
+        acceptScan: acceptedHash(apply, entry.key),
+        policy: apply.ctx.policy,
       });
+      if (!result.success && result.needsReview && result.scan) holdForReview(apply, entry, result.scan, result.blockedByPolicy);
       if (!result.success) {
         const details = result.issues.filter(i => i.severity === 'error').map(i => `${i.file}: ${i.message}`).join('; ');
         throw new Error(details ? `${result.error ?? 'Install failed'} (${details})` : result.error ?? 'Install failed');
@@ -453,10 +500,16 @@ async function importEntry(apply: ApplyContext, entry: SyncEntry, backup: boolea
     return backupPath;
   }
 
-  // Skills
+  // Skills: scanned before anything is copied
+  const scan = scanPackage(entry.claude.path, { kind: 'skill', name: entry.name });
+  const stop = gateOnScan(scan, { acceptScan: acceptedHash(apply, entry.key), policy: apply.ctx.policy }, []);
+  if (stop) holdForReview(apply, entry, scan, stop.blockedByPolicy);
   if (backup && existsSync(dest)) backupPath = apply.backups.save('nexgile', entry.kind, entry.name, dest);
   replaceDir(entry.claude.path, dest);
   normalizeSkillFolder(dest);
+  if (entry.kind === 'skill') {
+    recordSkillScan(workspaceRoot, entry.name, { scan, accepted: scan.verdict !== 'clean' || undefined, installedAt: Date.now() });
+  }
   saveRecord(apply, entry, origin, entry.claude.path, dest, { claude: entry.claude.hash, nexgile: snapshotFolder(dest)?.hash });
   markChanged(apply, entry.kind);
   return backupPath;
@@ -558,6 +611,7 @@ export async function runClaudeCodeSync(ctx: ClaudeCodeSyncContext): Promise<Cla
   const apply: ApplyContext = {
     ctx,
     state,
+    pending: new Map(),
     plugins: collected.plugins,
     mcpServers: collected.mcpServers,
     backups: new Backups(ctx.workspaceRoot),
@@ -587,8 +641,15 @@ export async function runClaudeCodeSync(ctx: ClaudeCodeSyncContext): Promise<Cla
     try {
       await applyAction(apply, action, entry);
     } catch (e) {
+      if (e instanceof ScanHold) continue;
       errors.push({ key: entry.key, name: entry.name, message: message(e) });
     }
+  }
+
+  // Only items still waiting stay listed; decisions are kept for items that still exist
+  state.pendingReviews = Array.from(apply.pending.values());
+  for (const key of Object.keys(state.scanDecisions)) {
+    if (!byKey.has(key)) delete state.scanDecisions[key];
   }
 
   apply.backups.prune();
@@ -612,6 +673,7 @@ export async function resolveClaudeCodeSyncConflict(
   const apply: ApplyContext = {
     ctx,
     state,
+    pending: new Map(),
     plugins: collected.plugins,
     mcpServers: collected.mcpServers,
     backups: new Backups(ctx.workspaceRoot),
@@ -636,6 +698,8 @@ export async function resolveClaudeCodeSyncConflict(
       }
     } catch (e) {
       errors.push({ key, name: entry.name, message: message(e) });
+      const held = apply.pending.get(key);
+      if (held) state.pendingReviews = [...state.pendingReviews.filter(p => p.key !== key), held];
     }
   }
   if (errors.length === 0) state.conflicts = state.conflicts.filter(c => c.key !== key);
@@ -644,6 +708,33 @@ export async function resolveClaudeCodeSyncConflict(
   state.errors = errors;
   writeSyncState(ctx.workspaceRoot, state);
   return { counts: apply.counts, changes: apply.changes, errors, state };
+}
+
+/**
+ * Install anyway ('accept') or decline an item held for a security review
+ * (#66), for the content the user saw (`contentHash`). Then runs a pass, which
+ * imports an accepted item. A later change in Claude Code is scanned again.
+ */
+export async function reviewClaudeCodeSyncItem(
+  ctx: ClaudeCodeSyncContext,
+  key: string,
+  decision: 'accept' | 'decline',
+  contentHash: string,
+): Promise<ClaudeCodeSyncRunResult> {
+  const state = readSyncState(ctx.workspaceRoot);
+  const pending = state.pendingReviews.find(p => p.key === key);
+  if (!pending) throw new Error('This item is not waiting for a review');
+  if (pending.scan.contentHash !== contentHash) throw new Error('The item changed since the review. Review it again.');
+  if (decision === 'accept') {
+    const verdict = decideScan(pending.scan, ctx.policy ?? readScanPolicy());
+    if (verdict.blocked && !verdict.overrideAllowed) {
+      throw new Error('Blocked by your organization\'s security policy: the security scan found critical issues');
+    }
+  }
+  state.scanDecisions[key] = { contentHash, decision: decision === 'accept' ? 'accepted' : 'declined', decidedAt: Date.now() };
+  state.pendingReviews = state.pendingReviews.filter(p => p.key !== key);
+  writeSyncState(ctx.workspaceRoot, state);
+  return runClaudeCodeSync(ctx);
 }
 
 /** Status for the settings page */
@@ -669,6 +760,7 @@ export function buildClaudeCodeSyncStatus(
     errors: state.errors,
     conflicts: state.conflicts,
     resolved: state.resolved,
+    pendingReviews: state.pendingReviews,
   };
 }
 

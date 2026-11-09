@@ -246,6 +246,9 @@ export function readManagedCatalogSettings(configDir: string = CONFIG_DIR): Mana
           : [],
         includeBuiltin: typeof raw.includeBuiltin === 'boolean' ? raw.includeBuiltin : undefined,
         allowCustomRegistries: typeof raw.allowCustomRegistries === 'boolean' ? raw.allowCustomRegistries : undefined,
+        security: raw.security && typeof raw.security === 'object' && typeof (raw.security as Record<string, unknown>).allowOverride === 'boolean'
+          ? { allowOverride: (raw.security as Record<string, unknown>).allowOverride as boolean }
+          : undefined,
       };
     } catch {
       continue;

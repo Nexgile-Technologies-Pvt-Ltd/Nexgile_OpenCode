@@ -160,4 +160,20 @@ Settings → Plugins → Claude Code keeps the workspace in step with Claude Cod
 - Imports fill in what Claude Code allows to be missing (a skill's `name` defaults to its folder, its `description` to the first paragraph).
 - Conflicts: an item that already exists on both sides with different content when sync starts is listed under Claude Code with **Keep Claude Code version** / **Keep workspace version**. When both copies change between passes, the newer one wins and the other is backed up.
 - Deletions: removing an item on one side removes the other copy only when the sync created that copy and nobody changed it since. The user's originals are never deleted; a removed copy is not brought back until the original changes.
+- Security scan: skills and plugins coming from Claude Code are scanned like any install (see "Security scan" below). Clean or low-only items sync as usual. Items with other findings are not imported: they are listed under Claude Code as needing a review, with **Install anyway** (imports exactly that content; follows the organization's policy) and **Cancel** (keeps that content out). A later change in Claude Code is scanned again.
 - Provenance, settings, the last run and conflicts are stored in `{workspace}/.claude-code-sync/state.json`; replaced or removed copies are backed up in `{workspace}/.claude-code-sync/backups/` (the newest 30 runs are kept).
+
+## Security scan
+
+Every install is scanned on the device before anything is copied into the workspace: plugins from the directory, a repository, an uploaded file or a folder, updates, plugins the agent registers with `plugin_validate`, and standalone skills (a folder, repository or zip whose root has a `SKILL.md` and no plugin manifest; it installs into `{workspace}/skills/{slug}`). The scan does not use the network. It looks for:
+
+- **Prompt injection** in skills, commands, agents and other text: "ignore previous instructions", hiding actions from the user, turning off permission checks, instructions in HTML comments, invisible Unicode (tag characters, bidirectional controls, zero-width characters) and long base64 blobs
+- **Exfiltration**: instructions to send secrets or keys somewhere, uploads of credential files or the environment, request-capture services (webhook.site, ngrok, …)
+- **Dangerous shell** in commands, hooks and scripts: `curl … | sh`, `rm -rf /` or `~`, reading `~/.ssh`, `~/.aws`, the keychain or other credential files, dumping the environment, reverse shells, miners, persistence (cron, launch agents, shell profiles)
+- **MCP servers and sources** that use plain `http` to a remote host, wrap a shell command line, run a program from outside the package, or download code from a URL
+- **Files**: native executables and libraries, archives, symlinks that point outside the package, oversized files
+- **Permissions**: commands or agents that ask for every tool (`*`); unrestricted shell access (`Bash`) is reported as low
+
+Each finding has a severity. With only low or info findings the install goes straight through. Otherwise nothing is installed: the app shows the findings by severity with **Install anyway** and **Cancel**. Install anyway repeats the install for exactly the content that was reviewed; if the files changed, the new findings are shown again. Critical findings can be locked by the organization with `"security": { "allowOverride": false }` in `managed-catalog.json`: the review then shows the findings without Install anyway.
+
+A plugin the agent registers with findings stays off until the user reviews them in Settings → Plugins ("Review and turn on"); `plugin_validate` lists the findings so the agent can fix mistakes and validate again. The report is kept with the install record and shown in the plugin's details; skill reports are kept in `{workspace}/skills/.security-scans.json`.

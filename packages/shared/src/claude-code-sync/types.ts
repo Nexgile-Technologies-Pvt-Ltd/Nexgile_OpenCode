@@ -15,8 +15,14 @@
  * (~/.claude/skills/{name}/.claude-plugin/plugin.json), which Claude Code loads
  * in place as `{name}@skills-dir` without a marketplace or an install step.
  *
+ * Imported skills and plugins are security scanned (#66): items with
+ * findings above low wait in `pendingReviews` until the user installs them
+ * anyway or declines that content.
+ *
  * This file has no Node imports so the renderer can use the types.
  */
+
+import type { SecurityScanReport } from '../security-scan/types.ts';
 
 /** Which way changes flow */
 export type ClaudeCodeSyncDirection = 'import' | 'export' | 'both';
@@ -105,6 +111,25 @@ export interface ClaudeCodeSyncError {
   message: string;
 }
 
+/** A Claude Code item the scan stopped from importing: the user reviews it (#66) */
+export interface ClaudeCodeSyncPendingReview {
+  key: string;
+  kind: ClaudeCodeSyncKind;
+  name: string;
+  claudePath: string;
+  scan: SecurityScanReport;
+  /** Critical findings and the organization does not allow installing anyway */
+  blockedByPolicy?: boolean;
+  detectedAt: number;
+}
+
+/** What the user decided for the scanned content of one item (a changed item is scanned again) */
+export interface ClaudeCodeSyncScanDecision {
+  contentHash: string;
+  decision: 'accepted' | 'declined';
+  decidedAt: number;
+}
+
 /** Status shown under the setting */
 export interface ClaudeCodeSyncStatus {
   settings: ClaudeCodeSyncSettings;
@@ -123,6 +148,8 @@ export interface ClaudeCodeSyncStatus {
   conflicts: ClaudeCodeSyncConflict[];
   /** Recent automatic resolutions, newest first */
   resolved: ClaudeCodeSyncResolvedConflict[];
+  /** Items not imported because their security scan needs a review (#66) */
+  pendingReviews: ClaudeCodeSyncPendingReview[];
 }
 
 /** A change to the settings */
@@ -135,6 +162,10 @@ export interface ClaudeCodeSyncStateFile {
   records: Record<string, ClaudeCodeSyncRecord>;
   conflicts: ClaudeCodeSyncConflict[];
   resolved: ClaudeCodeSyncResolvedConflict[];
+  /** Imports waiting for a security review (#66) */
+  pendingReviews: ClaudeCodeSyncPendingReview[];
+  /** Install anyway / Cancel decisions, by item key, for one content hash each */
+  scanDecisions: Record<string, ClaudeCodeSyncScanDecision>;
   lastSyncAt?: number;
   lastRun?: ClaudeCodeSyncRunCounts;
   errors: ClaudeCodeSyncError[];

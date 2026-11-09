@@ -34,6 +34,7 @@ export { readSyncState, readSyncSettings, updateSyncSettings, normalizeSyncSetti
 export {
   runClaudeCodeSync,
   resolveClaudeCodeSyncConflict,
+  reviewClaudeCodeSyncItem,
   buildClaudeCodeSyncStatus,
   collectSyncEntries,
   getClaudeCodeSyncWatchRoots,

@@ -6,7 +6,7 @@
  * listing it in the app) live behind ctx.plugins in the backend.
  */
 
-import type { SessionToolContext, PluginToolIssue } from '../context.ts';
+import type { SessionToolContext, PluginToolIssue, PluginToolSecurity } from '../context.ts';
 import type { ToolResult } from '../types.ts';
 import { errorResponse, successResponse } from '../response.ts';
 
@@ -20,6 +20,23 @@ export const PLUGINS_UNAVAILABLE = 'Plugins are not available in this session.';
 
 function formatIssues(issues: PluginToolIssue[]): string {
   return issues.map(i => `- ${i.severity === 'error' ? 'Error' : 'Warning'} in ${i.file}: ${i.message}`).join('\n');
+}
+
+const MAX_LISTED_FINDINGS = 20;
+
+/** What the security scan found, for the agent (#66) */
+function formatSecurity(security: PluginToolSecurity | undefined): string {
+  if (!security || security.findings.length === 0) return '';
+  const lines = security.findings.slice(0, MAX_LISTED_FINDINGS)
+    .map(f => `- [${f.severity}] ${f.file}${f.line ? `:${f.line}` : ''}: ${f.message}`);
+  if (security.findings.length > MAX_LISTED_FINDINGS) lines.push(`- … and ${security.findings.length - MAX_LISTED_FINDINGS} more`);
+  let note = '';
+  if (security.blockedByPolicy) {
+    note = 'The plugin is turned off: the scan found critical issues and the organization\'s policy does not allow turning it on. Remove the flagged content and call plugin_validate again.';
+  } else if (security.pendingReview) {
+    note = 'The plugin is installed but turned off until the user reviews these findings in Settings → Plugins. Tell the user. If a finding is a mistake in the plugin, fix it and call plugin_validate again.';
+  }
+  return `\n\nSecurity scan:\n${lines.join('\n')}${note ? `\n\n${note}` : ''}`;
 }
 
 function list(label: string, items: string[]): string | null {
@@ -50,7 +67,8 @@ export async function handlePluginValidate(ctx: SessionToolContext, args: Plugin
       ].filter(Boolean).join('\n')
     : '';
 
+  const pending = !!result.security?.pendingReview;
   return successResponse(
-    `Plugin "${name}" is valid and installed (${result.path}).${summary ? `\n\n${summary}` : ''}${issues}`,
+    `Plugin "${name}" is valid and ${pending ? 'installed, pending the user\'s security review' : 'installed'} (${result.path}).${summary ? `\n\n${summary}` : ''}${issues}${formatSecurity(result.security)}`,
   );
 }

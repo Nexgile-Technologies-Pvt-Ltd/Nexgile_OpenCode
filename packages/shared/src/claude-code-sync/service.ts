@@ -16,6 +16,7 @@ import {
   buildClaudeCodeSyncStatus,
   getClaudeCodeSyncWatchRoots,
   resolveClaudeCodeSyncConflict,
+  reviewClaudeCodeSyncItem,
   runClaudeCodeSync,
   type ClaudeCodeSyncContext,
   type ClaudeCodeSyncRunResult,
@@ -204,6 +205,16 @@ export class ClaudeCodeSyncService {
   async resolveConflict(key: string, keep: ClaudeCodeSyncSide): Promise<ClaudeCodeSyncStatus> {
     await this.current?.catch(() => {});
     const result = await resolveClaudeCodeSyncConflict(this.getContext(), key, keep);
+    this.afterPass(result);
+    const status = this.status();
+    this.options.onStatus?.(status);
+    return status;
+  }
+
+  /** Install anyway or decline an item held for a security review (#66) */
+  async reviewItem(key: string, decision: 'accept' | 'decline', contentHash: string): Promise<ClaudeCodeSyncStatus> {
+    await this.current?.catch(() => {});
+    const result = await reviewClaudeCodeSyncItem(this.getContext(), key, decision, contentHash);
     this.afterPass(result);
     const status = this.status();
     this.options.onStatus?.(status);

@@ -24,6 +24,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.claudeCodeSync.UPDATE_SETTINGS,
   RPC_CHANNELS.claudeCodeSync.SYNC_NOW,
   RPC_CHANNELS.claudeCodeSync.RESOLVE_CONFLICT,
+  RPC_CHANNELS.claudeCodeSync.REVIEW,
 ] as const
 
 /** Working directories of the workspace's active projects (their skills sync too) */
@@ -94,6 +95,16 @@ export function registerClaudeCodeSyncHandlers(server: RpcServer, deps: HandlerD
   server.handle(RPC_CHANNELS.claudeCodeSync.RESOLVE_CONFLICT, async (_ctx, workspaceId: string, key: string, keep: ClaudeCodeSyncSide): Promise<ClaudeCodeSyncStatus> => {
     if (typeof key !== 'string' || (keep !== 'claude' && keep !== 'nexgile')) throw new Error('Invalid conflict resolution')
     return service(workspaceId).resolveConflict(key, keep)
+  })
+
+  // Install anyway / Cancel for a Claude Code item the security scan held back (#66)
+  server.handle(RPC_CHANNELS.claudeCodeSync.REVIEW, async (_ctx, workspaceId: string, key: string, decision: 'accept' | 'decline', contentHash: string): Promise<ClaudeCodeSyncStatus> => {
+    if (typeof key !== 'string' || (decision !== 'accept' && decision !== 'decline') || typeof contentHash !== 'string') {
+      throw new Error('Invalid review decision')
+    }
+    const status = await service(workspaceId).reviewItem(key, decision, contentHash)
+    deps.platform.logger?.info(`CLAUDE_CODE_SYNC: ${workspaceId} review ${key} → ${decision}`)
+    return status
   })
 
   // Resume sync for workspaces that have it on, off the startup path

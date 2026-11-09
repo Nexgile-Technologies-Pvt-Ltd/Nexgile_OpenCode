@@ -351,14 +351,16 @@ export const RPC_CHANNELS = {
     RESOLVE_INVOCATION: 'plugins:resolveInvocation',
     /** (workspaceId, name) → reveal the plugin folder in Finder/Explorer */
     OPEN_FOLDER: 'plugins:openFolder',
-    /** (workspaceId, url, { ref?, path? }?) → PluginInstallResult: GitHub URL, clone URL or local repository (#63) */
+    /** (workspaceId, url, { ref?, path?, acceptScan? }?) → PluginInstallResult: GitHub URL, clone URL or local repository (#63) */
     INSTALL_FROM_GIT: 'plugins:installFromGit',
-    /** (workspaceId, fileName, base64) → PluginInstallResult: an uploaded .zip/.plugin file (#63) */
+    /** (workspaceId, fileName, base64, { acceptScan? }?) → PluginInstallResult: an uploaded .zip/.plugin file (#63) */
     INSTALL_FROM_ARCHIVE: 'plugins:installFromArchive',
     /** (workspaceId, names?) → PluginUpdateStatus[] (#63) */
     CHECK_UPDATES: 'plugins:checkUpdates',
-    /** (workspaceId, name) → PluginInstallResult: reinstall from the recorded source (#63) */
+    /** (workspaceId, name, { acceptScan? }?) → PluginInstallResult: reinstall from the recorded source (#63) */
     UPDATE: 'plugins:update',
+    /** (workspaceId, name, contentHash) → LoadedPlugin: accept the scan of an agent-registered plugin and turn it on (#66) */
+    APPROVE_REVIEW: 'plugins:approveReview',
     /** push: (workspaceId, plugins: LoadedPlugin[]) */
     CHANGED: 'plugins:changed',
   },
@@ -372,6 +374,8 @@ export const RPC_CHANNELS = {
     SYNC_NOW: 'claudeCodeSync:syncNow',
     /** (workspaceId, key, keep: 'claude' | 'nexgile') → ClaudeCodeSyncStatus */
     RESOLVE_CONFLICT: 'claudeCodeSync:resolveConflict',
+    /** (workspaceId, key, decision: 'accept' | 'decline', contentHash) → ClaudeCodeSyncStatus: an item held for a security review (#66) */
+    REVIEW: 'claudeCodeSync:review',
     /** push: (workspaceId, status: ClaudeCodeSyncStatus) */
     CHANGED: 'claudeCodeSync:changed',
   },

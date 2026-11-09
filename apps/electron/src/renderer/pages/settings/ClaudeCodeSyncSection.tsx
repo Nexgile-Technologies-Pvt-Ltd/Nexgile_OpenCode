@@ -13,9 +13,11 @@ import { Spinner } from '@nexgile/ui'
 import { SettingsSection, SettingsCard, SettingsToggle, SettingsMenuSelectRow } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { cn } from '@/lib/utils'
+import { ScanSummary, SecurityReviewDialog } from '@/components/settings/SecurityScanReview'
 import type {
   ClaudeCodeSyncDirection,
   ClaudeCodeSyncKind,
+  ClaudeCodeSyncPendingReview,
   ClaudeCodeSyncSettingsPatch,
   ClaudeCodeSyncSide,
   ClaudeCodeSyncStatus,
@@ -71,6 +73,21 @@ export function ClaudeCodeSyncSection({ workspaceId }: { workspaceId: string }) 
   const update = (patch: ClaudeCodeSyncSettingsPatch) => run(() => window.electronAPI.updateClaudeCodeSyncSettings(workspaceId, patch))
   const syncNow = () => run(() => window.electronAPI.syncClaudeCodeNow(workspaceId))
   const resolve = (key: string, keep: ClaudeCodeSyncSide) => run(() => window.electronAPI.resolveClaudeCodeSyncConflict(workspaceId, key, keep))
+
+  // Items the security scan held back (#66): Install anyway imports that content, Cancel keeps it out
+  const [reviewing, setReviewing] = React.useState<ClaudeCodeSyncPendingReview | null>(null)
+  const decide = async (item: ClaudeCodeSyncPendingReview, decision: 'accept' | 'decline') => {
+    setBusy(true)
+    try {
+      setStatus(await window.electronAPI.reviewClaudeCodeSyncItem(workspaceId, item.key, decision, item.scan.contentHash))
+      toast(t(decision === 'accept' ? 'settings.plugins.claudeSync.reviewAccepted' : 'settings.plugins.claudeSync.reviewDeclined', { name: item.name }))
+    } catch (error) {
+      toast.error(t('settings.plugins.actionFailed'), { description: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setBusy(false)
+      setReviewing(null)
+    }
+  }
 
   if (!status) return null
   const { settings } = status
@@ -166,6 +183,34 @@ export function ClaudeCodeSyncSection({ workspaceId }: { workspaceId: string }) 
             </div>
           </div>
         ))}
+
+        {(status.pendingReviews ?? []).map(item => (
+          <div
+            key={item.key}
+            className={cn(settingsUI.cardPadding, 'space-y-2 bg-destructive-tint')}
+            aria-label={t('settings.plugins.claudeSync.reviewLabel', { name: item.name })}
+            role="group"
+          >
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <div className={settingsUI.label}>
+                {t('settings.plugins.claudeSync.needsReviewTitle', { kind: kindLabel(item.kind, t), name: item.name })}
+              </div>
+              <ScanSummary report={item.scan} className="text-label-sm" />
+            </div>
+            <p className={settingsUI.description}>{t('settings.plugins.claudeSync.needsReviewDesc')}</p>
+            <Button size="sm" disabled={running} aria-label={t('settings.plugins.reviewFor', { name: item.name })} onClick={() => setReviewing(item)}>
+              {t('settings.plugins.claudeSync.review')}
+            </Button>
+          </div>
+        ))}
+        <SecurityReviewDialog
+          open={!!reviewing}
+          report={reviewing?.scan ?? null}
+          blockedByPolicy={reviewing?.blockedByPolicy}
+          busy={busy}
+          onConfirm={() => { if (reviewing) void decide(reviewing, 'accept') }}
+          onCancel={() => { if (reviewing) void decide(reviewing, 'decline') }}
+        />
 
         {status.resolved.length > 0 ? (
           <div className={cn(settingsUI.cardPadding, 'space-y-1')}>

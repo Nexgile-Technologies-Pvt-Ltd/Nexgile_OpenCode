@@ -670,7 +670,12 @@ export interface ElectronAPI {
   // Plugins (#62): packages bundling skills, sources, commands and agents
   listPlugins(workspaceId: string): Promise<LoadedPlugin[]>
   getPlugin(workspaceId: string, name: string): Promise<LoadedPlugin | null>
-  installPluginFromFolder(workspaceId: string, folderPath: string): Promise<PluginInstallResult>
+  /**
+   * Install a plugin folder, or a skill folder (SKILL.md). Every install is security scanned (#66):
+   * with findings, nothing is installed and the result has `needsReview`; repeat it with
+   * `acceptScan: result.scan.contentHash` to install anyway.
+   */
+  installPluginFromFolder(workspaceId: string, folderPath: string, options?: { acceptScan?: string }): Promise<PluginInstallResult>
   uninstallPlugin(workspaceId: string, name: string): Promise<{ removed: boolean; removedSources: string[] }>
   setPluginEnabled(workspaceId: string, name: string, enabled: boolean): Promise<LoadedPlugin | null>
   updatePluginCustomization(workspaceId: string, name: string, patch: PluginCustomizationPatch): Promise<LoadedPlugin | null>
@@ -686,14 +691,16 @@ export interface ElectronAPI {
    * Install from a GitHub URL (`…/tree/{branch}/{folder}` picks a folder), a clone URL or a local
    * repository. `path` is the plugin folder inside the repository; `ref` a branch or tag.
    */
-  installPluginFromGit(workspaceId: string, url: string, options?: { ref?: string; path?: string }): Promise<PluginInstallResult>
+  installPluginFromGit(workspaceId: string, url: string, options?: { ref?: string; path?: string; acceptScan?: string }): Promise<PluginInstallResult>
   /** Install an uploaded `.zip` / `.plugin` file, sent as base64 */
-  installPluginFromArchive(workspaceId: string, fileName: string, base64: string): Promise<PluginInstallResult>
+  installPluginFromArchive(workspaceId: string, fileName: string, base64: string, options?: { acceptScan?: string }): Promise<PluginInstallResult>
   checkPluginUpdates(workspaceId: string, names?: string[]): Promise<PluginUpdateStatus[]>
-  updatePlugin(workspaceId: string, name: string): Promise<PluginInstallResult>
+  updatePlugin(workspaceId: string, name: string, options?: { acceptScan?: string }): Promise<PluginInstallResult>
+  /** Accept the security scan of a plugin the agent registered and turn it on (#66) */
+  approvePluginReview(workspaceId: string, name: string, contentHash: string): Promise<LoadedPlugin>
   // Catalog (#63): plugins, MCP servers and APIs from registries
   listCatalog(workspaceId: string, options?: { refresh?: boolean }): Promise<CatalogListing>
-  installCatalogEntry(workspaceId: string, registryId: string, entryId: string): Promise<CatalogInstallResult>
+  installCatalogEntry(workspaceId: string, registryId: string, entryId: string, options?: { acceptScan?: string }): Promise<CatalogInstallResult>
   getCatalogSettings(): Promise<CatalogSettingsView>
   addCatalogRegistry(name: string, url: string): Promise<CatalogSettingsView>
   removeCatalogRegistry(registryId: string): Promise<CatalogSettingsView>
@@ -722,6 +729,8 @@ export interface ElectronAPI {
   syncClaudeCodeNow(workspaceId: string): Promise<ClaudeCodeSyncStatus>
   /** Settle a conflict by keeping Claude Code's ('claude') or the workspace's ('nexgile') copy */
   resolveClaudeCodeSyncConflict(workspaceId: string, key: string, keep: ClaudeCodeSyncSide): Promise<ClaudeCodeSyncStatus>
+  /** Install anyway ('accept') or decline a Claude Code item held for a security review (#66) */
+  reviewClaudeCodeSyncItem(workspaceId: string, key: string, decision: 'accept' | 'decline', contentHash: string): Promise<ClaudeCodeSyncStatus>
   onClaudeCodeSyncChanged(callback: (workspaceId: string, status: ClaudeCodeSyncStatus) => void): () => void
 
   // Statuses (workspace-scoped)

@@ -57,4 +57,43 @@ describe('plugin_validate handler', () => {
     expect(text(result)).toContain('Error in skills/x/SKILL.md: Skill folder has no SKILL.md');
     expect(text(result)).toContain('call plugin_validate again');
   });
+
+  // CW-36 (#66): the agent hears what the security scan found and that the user must review it
+  it('reports security scan findings and the pending review', async () => {
+    const result = await handlePluginValidate(ctxWith({
+      success: true,
+      path: '/ws/plugins/notes',
+      issues: [],
+      security: {
+        verdict: 'blocked',
+        pendingReview: true,
+        findings: [{ severity: 'critical', file: 'commands/setup.md', line: 4, message: 'Downloads a script and pipes it into a shell' }],
+      },
+    }), { pluginName: 'notes' });
+    expect(result.isError).toBe(false);
+    const out = text(result);
+    expect(out).toContain('pending the user\'s security review');
+    expect(out).toContain('[critical] commands/setup.md:4: Downloads a script');
+    expect(out).toContain('Settings → Plugins');
+  });
+
+  it('says when the policy keeps a flagged plugin off', async () => {
+    const result = await handlePluginValidate(ctxWith({
+      success: true,
+      path: '/ws/plugins/notes',
+      issues: [],
+      security: { verdict: 'blocked', pendingReview: true, blockedByPolicy: true, findings: [{ severity: 'critical', file: 'a.md', message: 'x' }] },
+    }), { pluginName: 'notes' });
+    expect(text(result)).toContain('policy does not allow');
+  });
+
+  it('adds nothing for a clean scan', async () => {
+    const result = await handlePluginValidate(ctxWith({
+      success: true,
+      path: '/ws/plugins/notes',
+      issues: [],
+      security: { verdict: 'clean', pendingReview: false, findings: [] },
+    }), { pluginName: 'notes' });
+    expect(text(result)).not.toContain('Security scan');
+  });
 });

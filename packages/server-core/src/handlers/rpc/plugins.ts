@@ -7,10 +7,11 @@ import { existsSync } from 'fs'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
+  approvePluginReview,
   checkPluginUpdates,
   getPluginPath,
   installPluginFromArchive,
-  installPluginFromFolder,
+  installPackageFromFolder,
   installPluginFromGit,
   invalidatePluginsCache,
   isValidPluginName,
@@ -52,7 +53,23 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.plugins.INSTALL_FROM_ARCHIVE,
   RPC_CHANNELS.plugins.CHECK_UPDATES,
   RPC_CHANNELS.plugins.UPDATE,
+  RPC_CHANNELS.plugins.APPROVE_REVIEW,
 ] as const
+
+/** Options an install call can carry: the content hash of a scan the user accepted (#66) */
+interface ReviewOptions {
+  acceptScan?: string
+}
+
+function acceptedScan(options?: ReviewOptions): { acceptScan?: string } {
+  return typeof options?.acceptScan === 'string' && options.acceptScan ? { acceptScan: options.acceptScan } : {}
+}
+
+function describeResult(result: PluginInstallResult): string {
+  if (result.success) return result.kind === 'skill' ? `skill ${result.skill?.slug}` : `${result.plugin?.name}`
+  if (result.needsReview) return `needs review (${result.scan?.verdict})`
+  return result.error ?? 'failed'
+}
 
 function requireWorkspace(workspaceId: string) {
   const workspace = getWorkspaceByNameOrId(workspaceId)
@@ -88,13 +105,13 @@ export function registerPluginsHandlers(server: RpcServer, deps: HandlerDeps): v
     return loadInstalledPlugin(workspace.rootPath, name)
   })
 
-  server.handle(RPC_CHANNELS.plugins.INSTALL_FROM_FOLDER, async (_ctx, workspaceId: string, folderPath: string): Promise<PluginInstallResult> => {
+  server.handle(RPC_CHANNELS.plugins.INSTALL_FROM_FOLDER, async (_ctx, workspaceId: string, folderPath: string, options?: ReviewOptions): Promise<PluginInstallResult> => {
     const workspace = requireWorkspace(workspaceId)
     if (typeof folderPath !== 'string' || !folderPath.trim()) {
       return { success: false, error: 'No folder given', issues: [] }
     }
-    const result = await installPluginFromFolder(workspace.rootPath, folderPath.trim())
-    deps.platform.logger?.info(`PLUGINS_INSTALL: ${folderPath} → ${result.success ? result.plugin?.name : result.error}`)
+    const result = await installPackageFromFolder(workspace.rootPath, folderPath.trim(), acceptedScan(options))
+    deps.platform.logger?.info(`PLUGINS_INSTALL: ${folderPath} → ${describeResult(result)}`)
     if (result.success) broadcastPluginChanges(server, workspace.id, workspace.rootPath)
     return result
   })
@@ -145,26 +162,26 @@ export function registerPluginsHandlers(server: RpcServer, deps: HandlerDeps): v
     await deps.platform.showItemInFolder?.(getPluginPath(workspace.rootPath, name))
   })
 
-  server.handle(RPC_CHANNELS.plugins.INSTALL_FROM_GIT, async (_ctx, workspaceId: string, url: string, options?: { ref?: string; path?: string }): Promise<PluginInstallResult> => {
+  server.handle(RPC_CHANNELS.plugins.INSTALL_FROM_GIT, async (_ctx, workspaceId: string, url: string, options?: { ref?: string; path?: string } & ReviewOptions): Promise<PluginInstallResult> => {
     const workspace = requireWorkspace(workspaceId)
     if (typeof url !== 'string' || !url.trim()) return { success: false, error: 'No repository URL given', issues: [] }
     const ref = typeof options?.ref === 'string' && options.ref.trim() ? options.ref.trim() : undefined
     const path = typeof options?.path === 'string' && options.path.trim() ? options.path.trim() : undefined
-    const result = await installPluginFromGit(workspace.rootPath, { url: url.trim(), ref, path })
-    deps.platform.logger?.info(`PLUGINS_INSTALL_GIT: ${url} → ${result.success ? result.plugin?.name : result.error}`)
+    const result = await installPluginFromGit(workspace.rootPath, { url: url.trim(), ref, path }, acceptedScan(options))
+    deps.platform.logger?.info(`PLUGINS_INSTALL_GIT: ${url} → ${describeResult(result)}`)
     if (result.success) broadcastPluginChanges(server, workspace.id, workspace.rootPath)
     return result
   })
 
-  server.handle(RPC_CHANNELS.plugins.INSTALL_FROM_ARCHIVE, async (_ctx, workspaceId: string, fileName: string, base64: string): Promise<PluginInstallResult> => {
+  server.handle(RPC_CHANNELS.plugins.INSTALL_FROM_ARCHIVE, async (_ctx, workspaceId: string, fileName: string, base64: string, options?: ReviewOptions): Promise<PluginInstallResult> => {
     const workspace = requireWorkspace(workspaceId)
     if (typeof fileName !== 'string' || typeof base64 !== 'string') return { success: false, error: 'No file given', issues: [] }
     if (base64.length > Math.ceil(MAX_PLUGIN_ARCHIVE_BYTES / 3) * 4 + 4) {
       return { success: false, error: `The file is larger than ${MAX_PLUGIN_ARCHIVE_BYTES / 1024 / 1024} MB`, issues: [] }
     }
     const bytes = new Uint8Array(Buffer.from(base64, 'base64'))
-    const result = await installPluginFromArchive(workspace.rootPath, fileName, bytes)
-    deps.platform.logger?.info(`PLUGINS_INSTALL_UPLOAD: ${fileName} → ${result.success ? result.plugin?.name : result.error}`)
+    const result = await installPluginFromArchive(workspace.rootPath, fileName, bytes, acceptedScan(options))
+    deps.platform.logger?.info(`PLUGINS_INSTALL_UPLOAD: ${fileName} → ${describeResult(result)}`)
     if (result.success) broadcastPluginChanges(server, workspace.id, workspace.rootPath)
     return result
   })
@@ -177,12 +194,26 @@ export function registerPluginsHandlers(server: RpcServer, deps: HandlerDeps): v
     return results
   })
 
-  server.handle(RPC_CHANNELS.plugins.UPDATE, async (_ctx, workspaceId: string, name: string): Promise<PluginInstallResult> => {
+  server.handle(RPC_CHANNELS.plugins.UPDATE, async (_ctx, workspaceId: string, name: string, options?: ReviewOptions): Promise<PluginInstallResult> => {
     const workspace = requireWorkspace(workspaceId)
     if (!isValidPluginName(name)) return { success: false, error: `Invalid plugin name "${name}"`, issues: [] }
-    const result = await updatePlugin(workspace.rootPath, name)
-    deps.platform.logger?.info(`PLUGINS_UPDATE: ${name} → ${result.success ? 'ok' : result.error}`)
+    const result = await updatePlugin(workspace.rootPath, name, acceptedScan(options))
+    deps.platform.logger?.info(`PLUGINS_UPDATE: ${name} → ${describeResult(result)}`)
     if (result.success) broadcastPluginChanges(server, workspace.id, workspace.rootPath)
     return result
+  })
+
+  // A plugin the agent registered with scan findings stays off until the user reviews them (#66)
+  server.handle(RPC_CHANNELS.plugins.APPROVE_REVIEW, async (_ctx, workspaceId: string, name: string, contentHash: string): Promise<LoadedPlugin> => {
+    const workspace = requireWorkspace(workspaceId)
+    if (!isValidPluginName(name)) throw new Error(`Invalid plugin name "${name}"`)
+    if (typeof contentHash !== 'string' || !contentHash) throw new Error('No scan to approve')
+    try {
+      const plugin = approvePluginReview(workspace.rootPath, name, contentHash)
+      deps.platform.logger?.info(`PLUGINS_APPROVE_REVIEW: ${name}`)
+      return plugin
+    } finally {
+      broadcastPluginChanges(server, workspace.id, workspace.rootPath)
+    }
   })
 }

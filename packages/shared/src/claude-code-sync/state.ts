@@ -23,6 +23,8 @@ export function emptySyncState(): ClaudeCodeSyncStateFile {
     records: {},
     conflicts: [],
     resolved: [],
+    pendingReviews: [],
+    scanDecisions: {},
     errors: [],
   };
 }
@@ -55,6 +57,10 @@ export function readSyncState(workspaceRoot: string): ClaudeCodeSyncStateFile {
       records: parsed.records && typeof parsed.records === 'object' ? parsed.records : empty.records,
       conflicts: Array.isArray(parsed.conflicts) ? parsed.conflicts : empty.conflicts,
       resolved: Array.isArray(parsed.resolved) ? parsed.resolved : empty.resolved,
+      pendingReviews: Array.isArray(parsed.pendingReviews) ? parsed.pendingReviews : empty.pendingReviews,
+      scanDecisions: parsed.scanDecisions && typeof parsed.scanDecisions === 'object' && !Array.isArray(parsed.scanDecisions)
+        ? parsed.scanDecisions
+        : empty.scanDecisions,
       errors: Array.isArray(parsed.errors) ? parsed.errors : empty.errors,
       lastSyncAt: typeof parsed.lastSyncAt === 'number' ? parsed.lastSyncAt : undefined,
       lastRun: parsed.lastRun,

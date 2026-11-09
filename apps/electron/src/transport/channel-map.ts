@@ -327,7 +327,9 @@ export const CHANNEL_MAP = {
   updateClaudeCodeSyncSettings: invoke(RPC_CHANNELS.claudeCodeSync.UPDATE_SETTINGS),
   syncClaudeCodeNow: invoke(RPC_CHANNELS.claudeCodeSync.SYNC_NOW),
   resolveClaudeCodeSyncConflict: invoke(RPC_CHANNELS.claudeCodeSync.RESOLVE_CONFLICT),
+  reviewClaudeCodeSyncItem: invoke(RPC_CHANNELS.claudeCodeSync.REVIEW),
   onClaudeCodeSyncChanged: listener(RPC_CHANNELS.claudeCodeSync.CHANGED),
+  approvePluginReview: invoke(RPC_CHANNELS.plugins.APPROVE_REVIEW),
   // Catalog (#63)
   listCatalog: invoke(RPC_CHANNELS.catalog.LIST),
   installCatalogEntry: invoke(RPC_CHANNELS.catalog.INSTALL),

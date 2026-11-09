@@ -40,13 +40,14 @@ export function registerCatalogHandlers(server: RpcServer, deps: HandlerDeps): v
     return buildCatalogListing(workspace.rootPath, registries)
   })
 
-  server.handle(RPC_CHANNELS.catalog.INSTALL, async (_ctx, workspaceId: string, registryId: string, entryId: string): Promise<CatalogInstallResult> => {
+  server.handle(RPC_CHANNELS.catalog.INSTALL, async (_ctx, workspaceId: string, registryId: string, entryId: string, options?: { acceptScan?: string }): Promise<CatalogInstallResult> => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) return { success: false, error: 'Workspace not found' }
     const found = await findCatalogEntry(String(registryId), String(entryId))
     if (!found) return { success: false, error: 'Catalog entry not found' }
-    const result = await installCatalogEntry(workspace.rootPath, found.registry.id, found.entry)
-    deps.platform.logger?.info(`CATALOG_INSTALL: ${registryId}/${entryId} → ${result.success ? (result.pluginName ?? result.sourceSlug) : result.error}`)
+    const acceptScan = typeof options?.acceptScan === 'string' && options.acceptScan ? options.acceptScan : undefined
+    const result = await installCatalogEntry(workspace.rootPath, found.registry.id, found.entry, { acceptScan })
+    deps.platform.logger?.info(`CATALOG_INSTALL: ${registryId}/${entryId} → ${result.success ? (result.pluginName ?? result.sourceSlug) : result.needsReview ? 'needs review' : result.error}`)
     if (result.success) {
       if (result.kind === 'plugin') {
         broadcastPluginChanges(server, workspace.id, workspace.rootPath)

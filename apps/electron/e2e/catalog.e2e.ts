@@ -158,7 +158,7 @@ test('installs plugins from a Git repository and an uploaded file, updates and u
   // KR-122: a repository with several plugins needs the plugin folder
   await window.getByLabel('Repository URL').fill(bare)
   await window.getByRole('button', { name: 'Install from repository' }).click()
-  await expect(window.getByText(/No single plugin found/).first()).toBeVisible()
+  await expect(window.getByText(/No single plugin or skill found/).first()).toBeVisible()
 
   // KR-122: install from the Git repository (a local bare repository; GitHub URLs take the same path)
   await window.getByLabel('Folder in repository').fill('plugins/notes-kit')

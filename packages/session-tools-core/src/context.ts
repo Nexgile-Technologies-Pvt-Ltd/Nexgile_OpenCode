@@ -926,6 +926,18 @@ export interface PluginToolRegisterResult {
     sources: string[];
     keywords: string[];
   };
+  /** Security scan of the plugin folder (#66) */
+  security?: PluginToolSecurity;
+}
+
+/** What the security scan found in a plugin the agent registered (#66) */
+export interface PluginToolSecurity {
+  verdict: 'clean' | 'review' | 'blocked';
+  findings: Array<{ severity: string; file: string; line?: number; message: string }>;
+  /** The plugin stays off until the user reviews the findings in Settings → Plugins */
+  pendingReview: boolean;
+  /** Critical findings and the organization does not allow turning it on anyway */
+  blockedByPolicy?: boolean;
 }
 
 /** Plugin callbacks, injected by the backend (SessionManager) */

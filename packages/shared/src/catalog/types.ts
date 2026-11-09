@@ -21,6 +21,7 @@
 
 import type { PluginMcpServerEntry } from '../plugins/types.ts';
 import type { ApiSourceConfig } from '../sources/types.ts';
+import type { SecurityScanReport } from '../security-scan/types.ts';
 
 export type CatalogEntryKind = 'plugin' | 'mcp' | 'api';
 
@@ -103,6 +104,8 @@ export interface ManagedCatalogSettings {
   includeBuiltin?: boolean;
   /** false stops users from adding their own registries */
   allowCustomRegistries?: boolean;
+  /** Security scan policy (#66): `allowOverride: false` forbids installing packages with critical findings */
+  security?: { allowOverride?: boolean };
   /** Where the managed settings were read from */
   path?: string;
 }
@@ -159,4 +162,10 @@ export interface CatalogInstallResult {
   error?: string;
   /** Plugin validation or scan findings */
   issues?: Array<{ severity: 'error' | 'warning'; file: string; message: string }>;
+  /** Security scan of the plugin (#66) */
+  scan?: SecurityScanReport;
+  /** The scan found issues: nothing was installed until the user accepts them */
+  needsReview?: boolean;
+  /** Critical findings and the organization does not allow installing anyway */
+  blockedByPolicy?: boolean;
 }

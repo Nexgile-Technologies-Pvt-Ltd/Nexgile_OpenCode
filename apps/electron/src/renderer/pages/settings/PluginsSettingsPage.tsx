@@ -9,6 +9,9 @@
  * - Check installed plugins for updates and update them (#63)
  * - Browse the directory (Settings › Directory) for plugins and connectors (#63)
  * - Create a plugin with the agent (EditPopover → plugin_validate)
+ * - Every install is security scanned; findings are reviewed before the
+ *   install completes, and the report stays on the plugin's details (#66).
+ *   The same installers take a standalone skill (a folder with SKILL.md).
  * - Customize an installed plugin: on/off, activation keywords and mode,
  *   single skills/commands/agents on/off, edit with the agent, uninstall
  * - Sync skills and plugins with Claude Code continuously (#65)
@@ -17,7 +20,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ChevronDown, ChevronRight, FolderOpen, Puzzle, RefreshCw, Store, Upload } from 'lucide-react'
+import { ChevronDown, ChevronRight, FolderOpen, Puzzle, RefreshCw, ShieldAlert, Store, Upload } from 'lucide-react'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { EditPopover, getEditConfig } from '@/components/ui/EditPopover'
 import { Button } from '@/components/ui/button'
@@ -38,6 +41,7 @@ import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { LoadedPlugin, PluginCustomizationPatch, PluginInstallResult, PluginIssue } from '@nexgile/shared/plugins/types'
 import { openDirectory } from '@/lib/directory-navigation'
 import { ClaudeCodeSyncSection } from './ClaudeCodeSyncSection'
+import { ScanFindings, ScanSummary, SecurityReviewDialog, useOverrideAllowed, useReviewedInstall } from '@/components/settings/SecurityScanReview'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -88,6 +92,8 @@ function IssueList({ issues }: { issues: PluginIssue[] }) {
 
 function InstallFromFolder({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation()
+  const feedback = useInstallFeedback()
+  const reviewed = useReviewedInstall<PluginInstallResult>()
   const [folder, setFolder] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [issues, setIssues] = React.useState<PluginIssue[]>([])
@@ -102,15 +108,11 @@ function InstallFromFolder({ workspaceId }: { workspaceId: string }) {
     setBusy(true)
     setIssues([])
     try {
-      const result = await window.electronAPI.installPluginFromFolder(workspaceId, folder.trim())
-      if (result.success) {
-        toast.success(t('settings.plugins.installed', { name: result.plugin?.manifest.displayName ?? result.plugin?.name ?? '' }))
-        setFolder('')
-        setIssues(result.issues.filter(i => i.severity === 'error'))
-      } else {
-        toast.error(t('settings.plugins.installFailed'), { description: result.error })
-        setIssues(result.issues)
-      }
+      const path = folder.trim()
+      const result = await reviewed.install(acceptScan =>
+        window.electronAPI.installPluginFromFolder(workspaceId, path, acceptScan ? { acceptScan } : undefined))
+      setIssues(feedback(result))
+      if (result?.success) setFolder('')
     } catch (error) {
       toast.error(t('settings.plugins.installFailed'), { description: error instanceof Error ? error.message : String(error) })
     } finally {
@@ -140,14 +142,26 @@ function InstallFromFolder({ workspaceId }: { workspaceId: string }) {
         </Button>
       </div>
       <IssueList issues={issues} />
+      {reviewed.dialog}
     </div>
   )
 }
 
-/** Show the outcome of an install in a toast and return the issues worth listing */
+/**
+ * Show the outcome of an install in a toast and return the issues worth
+ * listing. A null result is an install the user cancelled at the security review.
+ */
 function useInstallFeedback() {
   const { t } = useTranslation()
-  return React.useCallback((result: PluginInstallResult): PluginIssue[] => {
+  return React.useCallback((result: PluginInstallResult | null): PluginIssue[] => {
+    if (!result) {
+      toast(t('settings.plugins.installCancelled'))
+      return []
+    }
+    if (result.success && result.kind === 'skill') {
+      toast.success(t('settings.plugins.installedSkill', { name: result.skill?.name ?? '' }))
+      return []
+    }
     if (result.success) {
       toast.success(t('settings.plugins.installed', { name: result.plugin?.manifest.displayName ?? result.plugin?.name ?? '' }))
       return result.issues.filter(i => i.severity === 'error')
@@ -161,6 +175,7 @@ function useInstallFeedback() {
 function InstallFromRepository({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation()
   const feedback = useInstallFeedback()
+  const reviewed = useReviewedInstall<PluginInstallResult>()
   const [url, setUrl] = React.useState('')
   const [folder, setFolder] = React.useState('')
   const [busy, setBusy] = React.useState(false)
@@ -171,9 +186,12 @@ function InstallFromRepository({ workspaceId }: { workspaceId: string }) {
     setBusy(true)
     setIssues([])
     try {
-      const result = await window.electronAPI.installPluginFromGit(workspaceId, url.trim(), folder.trim() ? { path: folder.trim() } : undefined)
+      const repository = url.trim()
+      const path = folder.trim() || undefined
+      const result = await reviewed.install(acceptScan =>
+        window.electronAPI.installPluginFromGit(workspaceId, repository, path || acceptScan ? { path, acceptScan } : undefined))
       setIssues(feedback(result))
-      if (result.success) {
+      if (result?.success) {
         setUrl('')
         setFolder('')
       }
@@ -211,6 +229,7 @@ function InstallFromRepository({ workspaceId }: { workspaceId: string }) {
       </div>
       <p className={settingsUI.descriptionSmall}>{t('settings.plugins.repositoryHint')}</p>
       <IssueList issues={issues} />
+      {reviewed.dialog}
     </div>
   )
 }
@@ -232,6 +251,7 @@ function readFileAsBase64(file: File): Promise<string> {
 function UploadPluginFile({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation()
   const feedback = useInstallFeedback()
+  const reviewed = useReviewedInstall<PluginInstallResult>()
   const inputRef = React.useRef<HTMLInputElement>(null)
   const [busy, setBusy] = React.useState(false)
   const [issues, setIssues] = React.useState<PluginIssue[]>([])
@@ -242,7 +262,10 @@ function UploadPluginFile({ workspaceId }: { workspaceId: string }) {
     setIssues([])
     try {
       if (file.size > MAX_UPLOAD_BYTES) throw new Error(t('settings.plugins.uploadTooLarge', { size: MAX_UPLOAD_BYTES / 1024 / 1024 }))
-      const result = await window.electronAPI.installPluginFromArchive(workspaceId, file.name, await readFileAsBase64(file))
+      // Kept for "Install anyway", which sends the same file again with the reviewed scan
+      const base64 = await readFileAsBase64(file)
+      const result = await reviewed.install(acceptScan =>
+        window.electronAPI.installPluginFromArchive(workspaceId, file.name, base64, acceptScan ? { acceptScan } : undefined))
       setIssues(feedback(result))
     } catch (error) {
       toast.error(t('settings.plugins.installFailed'), { description: error instanceof Error ? error.message : String(error) })
@@ -273,6 +296,7 @@ function UploadPluginFile({ workspaceId }: { workspaceId: string }) {
         </Button>
       </div>
       <IssueList issues={issues} />
+      {reviewed.dialog}
     </div>
   )
 }
@@ -360,10 +384,13 @@ function PluginCard({ plugin, workspaceId }: { plugin: LoadedPlugin; workspaceId
   const errorCount = plugin.issues.filter(i => i.severity === 'error').length
   const updateAvailable = plugin.install?.update?.status === 'available'
   const [updating, setUpdating] = React.useState(false)
+  const reviewedUpdate = useReviewedInstall<PluginInstallResult>()
   const update = async () => {
     setUpdating(true)
     try {
-      const result = await window.electronAPI.updatePlugin(workspaceId, plugin.name)
+      const result = await reviewedUpdate.install(acceptScan =>
+        window.electronAPI.updatePlugin(workspaceId, plugin.name, acceptScan ? { acceptScan } : undefined))
+      if (!result) return
       if (result.success) toast.success(t('settings.plugins.updated', { name: title }))
       else toast.error(t('settings.plugins.updateFailed'), { description: result.error })
     } catch (error) {
@@ -372,6 +399,32 @@ function PluginCard({ plugin, workspaceId }: { plugin: LoadedPlugin; workspaceId
       setUpdating(false)
     }
   }
+  // A plugin the agent created with scan findings stays off until the user reviews them (#66)
+  const scan = plugin.install?.scan
+  const reviewPending = plugin.install?.review === 'pending'
+  const [reviewOpen, setReviewOpen] = React.useState(false)
+  const [approving, setApproving] = React.useState(false)
+  // Critical findings cannot be accepted when the organization's policy forbids it
+  const overrideAllowed = useOverrideAllowed(reviewOpen && scan?.verdict === 'blocked')
+  const approvalBlocked = scan?.verdict === 'blocked' && overrideAllowed === false
+  const approve = async () => {
+    if (!scan) return
+    setApproving(true)
+    try {
+      await window.electronAPI.approvePluginReview(workspaceId, plugin.name, scan.contentHash)
+      toast.success(t('settings.plugins.turnedOn', { name: title }))
+      setReviewOpen(false)
+    } catch (error) {
+      toast.error(t('settings.plugins.actionFailed'), { description: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setApproving(false)
+    }
+  }
+  const setEnabled = (enabled: boolean) => {
+    if (enabled && reviewPending) setReviewOpen(true)
+    else void run(() => window.electronAPI.setPluginEnabled(workspaceId, plugin.name, enabled))
+  }
+
   const parts = [
     t('settings.plugins.countSkills', { count: plugin.skills.length }),
     t('settings.plugins.countCommands', { count: plugin.commands.length }),
@@ -390,10 +443,30 @@ function PluginCard({ plugin, workspaceId }: { plugin: LoadedPlugin; workspaceId
           updateAvailable ? t('settings.plugins.updateAvailable') : null,
           plugin.customized ? t('settings.plugins.customized') : null,
           errorCount > 0 ? t('settings.plugins.problems', { count: errorCount }) : null,
+          plugin.install?.scanAccepted ? t('settings.plugins.scanAcceptedShort') : null,
         ].filter(Boolean).join(' · ')}
         checked={plugin.enabled}
-        onCheckedChange={(enabled) => void run(() => window.electronAPI.setPluginEnabled(workspaceId, plugin.name, enabled))}
+        onCheckedChange={setEnabled}
       />
+      {reviewPending && scan && (
+        <div className={cn(settingsUI.cardPadding, 'flex items-center gap-2 bg-destructive-tint')} role="alert">
+          <ShieldAlert className="size-4 shrink-0 text-destructive" aria-hidden />
+          <p className="min-w-0 flex-1 text-label-sm">{t('settings.plugins.reviewPending')}</p>
+          <Button size="sm" aria-label={t('settings.plugins.reviewFor', { name: plugin.name })} onClick={() => setReviewOpen(true)}>
+            {t('settings.plugins.reviewAndTurnOn')}
+          </Button>
+        </div>
+      )}
+      <SecurityReviewDialog
+        open={reviewOpen}
+        report={scan ?? null}
+        mode="approve"
+        blockedByPolicy={approvalBlocked}
+        busy={approving || (scan?.verdict === 'blocked' && overrideAllowed === null)}
+        onConfirm={() => void approve()}
+        onCancel={() => setReviewOpen(false)}
+      />
+      {reviewedUpdate.dialog}
       <div className={cn(settingsUI.cardPadding, 'flex items-center gap-2')}>
         <Button
           variant="ghost"
@@ -504,6 +577,26 @@ function PluginCard({ plugin, workspaceId }: { plugin: LoadedPlugin; workspaceId
       {expanded && plugin.issues.length > 0 && (
         <div className={settingsUI.cardPadding}>
           <IssueList issues={plugin.issues} />
+        </div>
+      )}
+      {expanded && (
+        <div className={cn(settingsUI.cardPadding, 'space-y-2')} role="region" aria-label={t('settings.plugins.securityScanFor', { name: plugin.name })}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className={settingsUI.label}>{t('settings.plugins.securityScan')}</div>
+            {scan ? <ScanSummary report={scan} className="text-label-sm" /> : (
+              <span className="text-label-sm text-tertiary">{t('settings.plugins.notScanned')}</span>
+            )}
+          </div>
+          {scan && (
+            <p className={settingsUI.descriptionSmall}>
+              {[
+                t('settings.plugins.scannedOn', { date: new Date(scan.scannedAt).toLocaleString() }),
+                t('settings.plugins.scanFiles', { count: scan.fileCount }),
+                plugin.install?.scanAccepted ? t('settings.plugins.scanAccepted') : null,
+              ].filter(Boolean).join(' · ')}
+            </p>
+          )}
+          {scan && <ScanFindings report={scan} />}
         </div>
       )}
       {expanded && (

@@ -1288,6 +1288,14 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
               sources: plugin.sources.map(src => src.workspaceSlug ?? src.name),
               keywords: plugin.activation.keywords,
             } : undefined,
+            security: result.scan ? {
+              verdict: result.scan.verdict,
+              findings: result.scan.findings
+                .filter(f => f.severity !== 'info')
+                .map(f => ({ severity: f.severity, file: f.file, line: f.line, message: f.message })),
+              pendingReview: !!result.needsReview,
+              blockedByPolicy: result.blockedByPolicy,
+            } : undefined,
           }
         },
       },

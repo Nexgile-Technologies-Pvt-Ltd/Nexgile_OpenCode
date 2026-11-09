@@ -21,3 +21,12 @@ export {
   skillNeedsIconDownload,
   downloadSkillIcon,
 } from './storage.ts';
+export {
+  SKILL_SCANS_FILE,
+  installSkillFromFolder,
+  isSkillFolder,
+  readSkillScans,
+  recordSkillScan,
+  type InstallSkillOptions,
+  type SkillScanRecord,
+} from './install.ts';
