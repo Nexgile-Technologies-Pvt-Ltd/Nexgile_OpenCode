@@ -1,0 +1,167 @@
+/**
+ * Sandbox settings and how each platform's sandbox is built (issue #11).
+ * These are pure, so the macOS and Windows plans are checked on every platform.
+ */
+import { describe, expect, it } from 'bun:test'
+import { buildSandboxPlan, buildSeatbeltProfile, toWslPath, type SandboxPlanInput } from '../backends.ts'
+import { DEFAULT_SANDBOX_SETTINGS, isHostAllowed, normalizeDomainPattern, normalizeSandboxSettings } from '../settings.ts'
+import { statusFor, sensitivePaths } from '../session-sandbox.ts'
+
+describe('allow-list patterns', () => {
+  it('normalizes what people type', () => {
+    expect(normalizeDomainPattern('https://Example.com/path?q=1')).toBe('example.com')
+    expect(normalizeDomainPattern(' *.GitHubUserContent.com ')).toBe('*.githubusercontent.com')
+    expect(normalizeDomainPattern('registry.npmjs.org:443')).toBe('registry.npmjs.org')
+    expect(normalizeDomainPattern('127.0.0.2')).toBe('127.0.0.2')
+    expect(normalizeDomainPattern('[::1]:8080')).toBe('::1')
+  })
+
+  it('rejects things that are not hosts', () => {
+    for (const bad of ['', '*', '*.com', 'user@evil.com', 'exa mple.com', '-bad.com', 'a..b']) {
+      expect(normalizeDomainPattern(bad)).toBeNull()
+    }
+  })
+
+  it('matches exact hosts and wildcard subdomains only', () => {
+    const list = ['example.com', '*.githubusercontent.com']
+    expect(isHostAllowed('example.com', list)).toBe(true)
+    expect(isHostAllowed('EXAMPLE.com.', list)).toBe(true)
+    expect(isHostAllowed('api.example.com', list)).toBe(false)
+    expect(isHostAllowed('raw.githubusercontent.com', list)).toBe(true)
+    expect(isHostAllowed('githubusercontent.com', list)).toBe(true)
+    expect(isHostAllowed('evilgithubusercontent.com', list)).toBe(false)
+    expect(isHostAllowed('example.com.evil.net', list)).toBe(false)
+  })
+
+  it('fills in defaults and drops invalid values', () => {
+    expect(normalizeSandboxSettings(undefined)).toEqual(DEFAULT_SANDBOX_SETTINGS)
+    expect(DEFAULT_SANDBOX_SETTINGS.enabled).toBe(false)
+    expect(normalizeSandboxSettings({ enabled: true, network: 'nope', allowedDomains: ['ok.com', 'bad host', 42, 'OK.com'] })).toEqual({
+      ...DEFAULT_SANDBOX_SETTINGS,
+      enabled: true,
+      allowedDomains: ['ok.com'],
+    })
+  })
+})
+
+const base: SandboxPlanInput = {
+  backend: 'bwrap',
+  file: 'bash',
+  args: ['-c', 'echo hi'],
+  cwd: '/home/me/project',
+  writable: ['/home/me/project', '/home/me/.nexgile/workspaces/w/sessions/s'],
+  readable: ['/home/me/.nexgile/workspaces/w'],
+  hidden: [
+    { path: '/home/me/.nexgile', isDirectory: true },
+    { path: '/home/me/project/.ssh', isDirectory: true },
+    { path: '/home/me/.netrc', isDirectory: false },
+  ],
+  tmpDir: '/tmp/nxsbx-s/tmp',
+  network: 'open',
+}
+
+describe('Linux (bubblewrap)', () => {
+  it('mounts the host read-only, hides secrets and keeps the session paths writable, shallow to deep', () => {
+    const { file, args } = buildSandboxPlan(base)
+    expect(file).toBe('bwrap')
+    const joined = args.join(' ')
+    expect(joined).toContain('--ro-bind / /')
+    expect(joined).toContain('--bind /tmp/nxsbx-s/tmp /tmp')
+    expect(joined).toContain('--ro-bind /dev/null /home/me/.netrc')
+    const at = (needle: string) => joined.indexOf(needle)
+    // The config folder is hidden first, then the workspace (read-only) and session (writable) come back inside it
+    expect(at('--tmpfs /home/me/.nexgile ')).toBeLessThan(at('--ro-bind /home/me/.nexgile/workspaces/w /home/me/.nexgile/workspaces/w'))
+    expect(at('--ro-bind /home/me/.nexgile/workspaces/w ')).toBeLessThan(at('--bind /home/me/.nexgile/workspaces/w/sessions/s'))
+    // A secret folder inside the working directory stays hidden
+    expect(at('--bind /home/me/project /home/me/project')).toBeLessThan(at('--tmpfs /home/me/project/.ssh'))
+    expect(args).not.toContain('--unshare-net')
+    expect(args.slice(-4)).toEqual(['--', 'bash', '-c', 'echo hi'])
+  })
+
+  it('blocked network gets an empty network namespace and no proxy', () => {
+    const plan = buildSandboxPlan({ ...base, network: 'blocked' })
+    expect(plan.args).toContain('--unshare-net')
+    expect(plan.env.HTTPS_PROXY).toBeUndefined()
+    expect(plan.env.NEXGILE_SANDBOX_NETWORK).toBe('blocked')
+  })
+
+  it('limited network starts the bridge to the session proxy before the command', () => {
+    const plan = buildSandboxPlan({
+      ...base,
+      network: 'limited',
+      egress: { kind: 'unix', socketPath: '/tmp/nxsbx-s/bridge/egress.sock', bridgeScript: '/tmp/nxsbx-s/bridge/bridge.cjs', runtime: '/opt/app/bun', runtimeEnv: {} },
+    })
+    expect(plan.args).toContain('--unshare-net')
+    expect(plan.args.join(' ')).toContain('--bind /tmp/nxsbx-s/bridge /tmp/.nexgile-sandbox')
+    const dashdash = plan.args.lastIndexOf('--')
+    expect(plan.args.slice(dashdash + 1)).toEqual(['/opt/app/bun', '/tmp/.nexgile-sandbox/bridge.cjs', '/tmp/.nexgile-sandbox/egress.sock', '3128', 'bash', '-c', 'echo hi'])
+    expect(plan.env.HTTPS_PROXY).toBe('http://127.0.0.1:3128')
+    expect(plan.env.NO_PROXY).toBe('localhost,127.0.0.1,::1')
+  })
+})
+
+describe('macOS (sandbox-exec)', () => {
+  it('denies writes outside the session paths, hides secrets and allows only the proxy in limited mode', () => {
+    const input: SandboxPlanInput = { ...base, backend: 'sandbox-exec', network: 'limited', egress: { kind: 'tcp', port: 40123 } }
+    const profile = buildSeatbeltProfile(input)
+    expect(profile).toContain('(deny file-write*)')
+    expect(profile).toContain('(allow file-write* (subpath "/home/me/project") (subpath "/home/me/.nexgile/workspaces/w/sessions/s") (subpath "/tmp/nxsbx-s/tmp"))')
+    expect(profile).toContain('(deny file-read* file-write* (subpath "/home/me/.nexgile") (subpath "/home/me/project/.ssh") (literal "/home/me/.netrc"))')
+    // The session inside the hidden config folder is reopened after the deny
+    expect(profile.indexOf('(allow file-read* (subpath "/home/me/.nexgile/workspaces/w")')).toBeGreaterThan(profile.indexOf('(deny file-read*'))
+    expect(profile).toContain('(deny network-outbound (remote ip "*:*"))')
+    expect(profile).toContain('(allow network-outbound (remote ip "localhost:40123"))')
+    const plan = buildSandboxPlan(input)
+    expect(plan.file).toBe('sandbox-exec')
+    expect(plan.env.HTTPS_PROXY).toBe('http://127.0.0.1:40123')
+  })
+
+  it('open network adds no network rules', () => {
+    expect(buildSeatbeltProfile({ ...base, backend: 'sandbox-exec' })).not.toContain('network')
+  })
+})
+
+describe('Windows (WSL2)', () => {
+  it('translates drive paths', () => {
+    expect(toWslPath('C:\\Users\\Me\\Project')).toBe('/mnt/c/Users/Me/Project')
+    expect(toWslPath('D:\\')).toBe('/mnt/d')
+  })
+
+  it('runs the command under bubblewrap in the Linux VM; limited falls back to blocked', () => {
+    const plan = buildSandboxPlan({
+      ...base,
+      backend: 'wsl',
+      cwd: 'C:\\Users\\Me\\Project',
+      writable: ['C:\\Users\\Me\\Project'],
+      readable: [],
+      hidden: [{ path: 'C:\\Users\\Me\\.ssh', isDirectory: true }],
+      tmpDir: 'C:\\Users\\Me\\AppData\\Local\\Temp\\nxsbx\\tmp',
+      network: 'limited',
+    })
+    expect(plan.file).toBe('wsl.exe')
+    expect(plan.args.slice(0, 4)).toEqual(['--cd', '/mnt/c/Users/Me/Project', '--exec', 'bwrap'])
+    const joined = plan.args.join(' ')
+    expect(joined).toContain('--bind /mnt/c/Users/Me/Project /mnt/c/Users/Me/Project')
+    expect(joined).toContain('--tmpfs /mnt/c/Users/Me/.ssh')
+    expect(plan.args).toContain('--unshare-net')
+    expect(plan.env.NEXGILE_SANDBOX_NETWORK).toBe('blocked')
+    expect(plan.env.WSLENV).toContain('NEXGILE_SANDBOX_NETWORK/u')
+  })
+})
+
+describe('status', () => {
+  it('says why commands are not sandboxed', () => {
+    const settings = normalizeSandboxSettings({ enabled: true })
+    expect(statusFor(settings, { kind: 'bwrap', supportsLimitedNetwork: true })).toMatchObject({ active: true, network: 'open' })
+    expect(statusFor({ ...settings, enabled: false }, { kind: 'bwrap', supportsLimitedNetwork: true })).toMatchObject({ active: false, enabled: false })
+    expect(statusFor({ ...settings, requireSandbox: true }, { kind: null, supportsLimitedNetwork: false, reason: 'no bwrap' })).toMatchObject({ active: false, refusing: true, reason: 'no bwrap' })
+    expect(statusFor({ ...settings, network: 'limited' }, { kind: 'wsl', supportsLimitedNetwork: false })).toMatchObject({ active: true, network: 'blocked' })
+  })
+
+  it('hides credential folders and the app data folder', () => {
+    const paths = sensitivePaths('/home/me', 'linux', '/home/me/.nexgile')
+    for (const p of ['/home/me/.nexgile', '/home/me/.ssh', '/home/me/.aws', '/home/me/.config/@nexgile', '/home/me/.local/share/keyrings']) {
+      expect(paths).toContain(p)
+    }
+  })
+})

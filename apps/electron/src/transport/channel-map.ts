@@ -380,6 +380,10 @@ export const CHANNEL_MAP = {
   getCrashReportingStatus: invoke(RPC_CHANNELS.privacy.GET_CRASH_REPORTING),
   setCrashReportingConsent: invoke(RPC_CHANNELS.privacy.SET_CRASH_REPORTING),
   getCredentialStorageStatus: invoke(RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE),
+  // Sandbox for agent commands
+  getSandboxSettings: invoke(RPC_CHANNELS.sandbox.GET_SETTINGS),
+  setSandboxSettings: invoke(RPC_CHANNELS.sandbox.SET_SETTINGS),
+  getSandboxStatus: invoke(RPC_CHANNELS.sandbox.GET_STATUS),
   // Background running
   getBackgroundSettings: invoke(RPC_CHANNELS.background.GET_SETTINGS),
   setBackgroundSettings: invoke(RPC_CHANNELS.background.SET_SETTINGS),

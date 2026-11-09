@@ -19,7 +19,20 @@ import {
   type PoolCallToolOptions,
   type PoolClient,
   type PoolRequestOptions,
+  type StdioLaunchWrapper,
 } from './client.ts';
+import { SessionSandbox } from '../sandbox/session-sandbox.ts';
+import { readSandboxSettings, type SandboxSettings } from '../sandbox/settings.ts';
+import type { SandboxBackendInfo } from '../sandbox/backends.ts';
+
+/** How the pool runs stdio servers in the session sandbox (issue #11). */
+export interface McpPoolSandboxOptions {
+  sessionId: string;
+  /** The session's working directory (writable inside the sandbox). */
+  workingDirectory?: () => string | undefined;
+  loadSettings?: () => SandboxSettings;
+  detectBackend?: () => Promise<SandboxBackendInfo>;
+}
 import { ApiSourcePoolClient } from './api-source-pool-client.ts';
 import { proxyToolName } from './proxy-tool-name.ts';
 import { appendOutputLog } from '../output-logs/store.ts';
@@ -233,10 +246,42 @@ export class McpClientPool {
   /** Called after sync() connects/disconnects sources, so clients can be notified */
   onToolsChanged?: () => void;
 
-  constructor(options?: { debug?: (msg: string) => void; workspaceRootPath?: string; sessionPath?: string }) {
+  /** Runs stdio servers in the session sandbox when Settings > Sandbox says so (issue #11). */
+  private sandboxOptions?: McpPoolSandboxOptions;
+  private sandbox: SessionSandbox | null = null;
+
+  constructor(options?: { debug?: (msg: string) => void; workspaceRootPath?: string; sessionPath?: string; sandbox?: McpPoolSandboxOptions }) {
     this.debugFn = options?.debug;
     this.workspaceRootPath = options?.workspaceRootPath;
     this.sessionPath = options?.sessionPath;
+    this.sandboxOptions = options?.sandbox;
+  }
+
+  /** Start a stdio server in the session sandbox when MCP sandboxing is on; otherwise unchanged. */
+  private wrapStdioFor(slug: string): StdioLaunchWrapper | undefined {
+    const options = this.sandboxOptions;
+    if (!options) return undefined;
+    return async (spec) => {
+      const settings = (options.loadSettings ?? readSandboxSettings)();
+      if (!settings.enabled || !settings.mcpServers) return spec;
+      this.sandbox ??= new SessionSandbox({
+        sessionId: options.sessionId,
+        sessionPath: this.sessionPath,
+        workspaceRootPath: this.workspaceRootPath,
+        loadSettings: options.loadSettings,
+        detectBackend: options.detectBackend,
+        log: (msg) => this.outputLog(slug, 'warn', msg),
+      });
+      const cwd = options.workingDirectory?.() || this.sessionPath || this.workspaceRootPath;
+      if (!cwd) return spec;
+      const wrapped = await this.sandbox.wrapSpawn(spec.command, spec.args, cwd);
+      if (!wrapped.sandboxed) {
+        this.outputLog(slug, 'warn', 'MCP sandboxing is on, but no sandbox is available here; the server runs on this computer.');
+        return spec;
+      }
+      this.outputLog(slug, 'info', `Running in the session sandbox (network: ${wrapped.env.NEXGILE_SANDBOX_NETWORK ?? settings.network})`);
+      return { command: wrapped.file, args: wrapped.args, env: { ...spec.env, ...wrapped.env } };
+    };
   }
 
   /**
@@ -359,7 +404,7 @@ export class McpClientPool {
     this.outputLog(slug, 'info', `Connecting (${describeTransport(clientConfig)})`);
     const startedAt = Date.now();
     try {
-      await this.registerClient(slug, new CraftMcpClient(clientConfig, { logSource: slug }));
+      await this.registerClient(slug, new CraftMcpClient(clientConfig, { logSource: slug, wrapStdio: this.wrapStdioFor(slug) }));
     } catch (error) {
       this.outputLog(slug, 'error', `Connection failed: ${errorMessage(error)}`);
       throw error;
@@ -437,6 +482,9 @@ export class McpClientPool {
     this.features.clear();
     this.proxyTools.clear();
     this.activeConfigs.clear();
+    const sandbox = this.sandbox;
+    this.sandbox = null;
+    await sandbox?.dispose();
     this.debug('Disconnected all MCP clients');
   }
 

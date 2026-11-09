@@ -63,6 +63,8 @@ export {
   getCrashReportingConsent,
   getCrashReportingDecidedAt,
   setCrashReportingConsent,
+  getSandboxSettings,
+  setSandboxSettings,
   getKeepRunningInBackground,
   setKeepRunningInBackground,
   getSchedulesPaused,

@@ -1,0 +1,5 @@
+/** Isolated execution for agent commands and local MCP servers (issue #11). */
+export * from './settings.ts';
+export * from './backends.ts';
+export * from './egress-proxy.ts';
+export * from './session-sandbox.ts';

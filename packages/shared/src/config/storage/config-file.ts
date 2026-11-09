@@ -79,6 +79,8 @@ export interface StoredConfig {
   decisionLayer?: DecisionLayerStoredSettings;
   // Crash reporting: opt-in consent (issue #8). Nothing is sent to Sentry unless consent is 'granted'.
   crashReporting?: CrashReportingSettings;
+  /** Isolated execution for agent commands (issue #11). Missing fields use DEFAULT_SANDBOX_SETTINGS. */
+  sandbox?: Partial<import('../../sandbox/settings.ts').SandboxSettings>;
   // Network proxy
   networkProxy?: import('../types.ts').NetworkProxySettings;
   // OpenTelemetry export of agent activity (issue #80)

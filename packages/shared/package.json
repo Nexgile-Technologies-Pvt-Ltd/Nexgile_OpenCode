@@ -41,6 +41,7 @@
     "./decisions/types": "./src/decisions/types.ts",
     "./decisions/settings": "./src/decisions/settings.ts",
     "./mcp": "./src/mcp/index.ts",
+    "./sandbox": "./src/sandbox/index.ts",
     "./prompts": "./src/prompts/index.ts",
     "./sessions": "./src/sessions/index.ts",
     "./export": "./src/export/index.ts",

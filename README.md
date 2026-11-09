@@ -32,6 +32,7 @@ bun run electron:start
 - **Sources**: connect MCP servers (stdio or HTTP), REST APIs (Google, Slack, Microsoft and others) and local folders. Tell the agent "add Linear as a source" and it sets the source up
 - **Skills**: reusable agent instructions stored per workspace
 - **Permission modes**: Explore (read-only), Ask to Edit (asks before changes, the default) and Auto, with custom rules
+- **Sandbox**: agent shell commands (and, if you choose, local MCP servers) run in an isolated environment per session, with a blocked / limited / open network policy and an allow-list
 - **Built-in browser**: the agent can open, read and act on web pages in a docked browser pane
 - **Multi-file diff**: review every file change of a turn in one window
 - **Automations**: start agent sessions on a schedule or when labels, statuses or tools change
@@ -360,6 +361,21 @@ This project uses the [Claude Agent SDK](https://www.npmjs.com/package/@anthropi
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Security
+
+### Sandbox for agent commands
+
+Settings > App > Sandbox. Off by default; once on, commands cannot change anything outside the session's working directory, even when you approve them.
+
+- Each session's shell commands (the Pi `bash` tool and the Claude `Bash` tool) run in an isolated environment: the computer's files are read-only, only the session's working directory, its session folder and package caches (`~/.npm`, `~/.cache`, …) are writable, `/tmp` is private to the session, and credential folders (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.nexgile`, the OS keyring, …) are hidden.
+- Network for those commands: **Blocked** (no network), **Limited** (only hosts on the allow-list, enforced by a per-session proxy) or **Open**. This is separate from the app's proxy under Network; allowed traffic still goes through that proxy.
+- Optionally, local (stdio) MCP servers start inside the same sandbox.
+- If no sandbox is available, commands run on the computer and Settings says so, unless "Never run commands outside the sandbox" is on.
+
+| Platform | Sandbox | Notes |
+|---|---|---|
+| Linux | [bubblewrap](https://github.com/containers/bubblewrap) | `sudo apt install bubblewrap` (or your distribution's package) |
+| macOS | `sandbox-exec` (Seatbelt) | Built in |
+| Windows | WSL2 + bubblewrap in the Linux VM | `wsl --install`, then `sudo apt install bubblewrap` inside it. Commands run in Linux; Limited network falls back to Blocked |
 
 ### Local MCP Server Isolation
 

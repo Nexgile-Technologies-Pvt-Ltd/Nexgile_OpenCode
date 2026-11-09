@@ -36,6 +36,7 @@ import {
   PERMISSION_MODE_CONFIG,
 } from './mode-manager.ts'
 import { getSessionPath } from '../sessions/storage.ts'
+import { SessionSandbox } from '../sandbox/session-sandbox.ts'
 import type { LoadedSource } from '../sources/types.ts'
 import type { ChatOptions, PermissionCallback } from './backend/types.ts'
 import { isExistingDirectory } from './spawn-helpers.ts'
@@ -139,6 +140,18 @@ export class ClaudeAgent extends BaseAgent {
 
   /** Accepted text steers, owned by the foreground turn. */
   pendingSteers = new PendingSteers();
+  /** Isolated execution for the SDK's Bash tool (issue #11): network policy proxy and path rules. */
+  private sessionSandbox: SessionSandbox | null = null;
+
+  getSessionSandbox(sessionId: string): SessionSandbox {
+    this.sessionSandbox ??= new SessionSandbox({
+      sessionId,
+      sessionPath: getSessionPath(this.workspaceRootPath, sessionId),
+      workspaceRootPath: this.workspaceRootPath,
+      log: (msg) => this.onDebug?.(msg),
+    });
+    return this.sessionSandbox;
+  }
 
   /**
    * WS2 keep-alive: when true, use one long-lived streaming-input `query()` per
@@ -686,6 +699,8 @@ export class ClaudeAgent extends BaseAgent {
     // subprocess/background sub-agents leak past the agent's lifetime.
     this.teardownPersistentQuery('destroy');
     this.pendingPermissions.clear();
+    void this.sessionSandbox?.dispose();
+    this.sessionSandbox = null;
 
     // Clear pinned system prompt state
     this.pinnedPreferencesPrompt = null;

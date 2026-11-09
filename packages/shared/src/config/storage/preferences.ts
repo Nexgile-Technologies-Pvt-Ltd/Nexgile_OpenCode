@@ -4,6 +4,7 @@
  * Split out of storage.ts (issue #90); storage.ts re-exports the public names.
  */
 
+import { normalizeSandboxSettings, type SandboxSettings } from '../../sandbox/settings.ts';
 import {
   mergeDecisionLayerSettings,
   normalizeDecisionLayerSettings,
@@ -193,6 +194,21 @@ export function setCrashReportingConsent(consent: 'granted' | 'denied', now: num
   if (!config) return;
   config.crashReporting = { consent, decidedAt: now };
   saveConfig(config);
+}
+
+/** Sandbox settings for agent commands and local MCP servers (issue #11), with defaults filled in. */
+export function getSandboxSettings(): SandboxSettings {
+  return normalizeSandboxSettings(loadStoredConfig()?.sandbox);
+}
+
+/** Change some sandbox settings; returns them as they now stand. Invalid domains are dropped. */
+export function setSandboxSettings(patch: Partial<Record<keyof SandboxSettings, unknown>>): SandboxSettings {
+  const config = loadStoredConfig();
+  const next = normalizeSandboxSettings({ ...getSandboxSettings(), ...patch });
+  if (!config) return next;
+  config.sandbox = next;
+  saveConfig(config);
+  return next;
 }
 
 /**

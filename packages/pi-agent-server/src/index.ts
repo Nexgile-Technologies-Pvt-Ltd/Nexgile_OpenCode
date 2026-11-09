@@ -112,6 +112,8 @@ import { createLargeResultGateClient } from './large-result-gate.ts';
 import { addCommandTimeoutNote, appliedCommandTimeout } from '../../shared/src/agent/core/command-timeout.ts';
 import { adaptCredentialForPiSdk, type PiCredential } from './adapt-credential.ts';
 import { resolveCraftAgentDir } from './agent-dir.ts';
+import { createSandboxedBashOperations } from './sandboxed-bash.ts';
+import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
 import { toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
 import { providerEndpointEnv } from './provider-endpoint-env.ts';
 
@@ -614,6 +616,19 @@ async function createAuthenticatedRuntime(): Promise<{
   return moduleRuntimePromise;
 }
 
+// Isolated execution for the bash tool (issue #11): one sandbox per session.
+let sessionSandbox: SessionSandbox | null = null;
+function getSessionSandbox(): SessionSandbox {
+  if (!initConfig) throw new Error('Cannot create sandbox: init not received');
+  sessionSandbox ??= new SessionSandbox({
+    sessionId: initConfig.sessionId,
+    sessionPath: initConfig.sessionPath || getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId),
+    workspaceRootPath: initConfig.workspaceRootPath,
+    log: debugLog,
+  });
+  return sessionSandbox;
+}
+
 async function ensureSession(): Promise<AgentSession> {
   if (piSession) return piSession;
   if (!initConfig) throw new Error('Cannot create session: init not received');
@@ -662,7 +677,7 @@ async function ensureSession(): Promise<AgentSession> {
   //     objects match nothing → zero tools active.
   const builtinDefs = [
     createReadToolDefinition(cwd),
-    createBashToolDefinition(cwd),
+    createBashToolDefinition(cwd, { operations: createSandboxedBashOperations(getSessionSandbox()) }),
     createEditToolDefinition(cwd),
     createWriteToolDefinition(cwd),
     createGrepToolDefinition(cwd),
@@ -1834,6 +1849,9 @@ function handleShutdown(): void {
     piSession.dispose();
     piSession = null;
   }
+
+  void sessionSandbox?.dispose();
+  sessionSandbox = null;
 
   // Stop callback server
   stopCallbackServer();

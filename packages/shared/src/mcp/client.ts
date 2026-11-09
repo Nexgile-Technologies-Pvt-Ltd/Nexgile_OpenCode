@@ -117,21 +117,40 @@ export interface PoolClient {
   getPrompt?(name: string, args?: Record<string, string>, options?: PoolRequestOptions): Promise<GetPromptResult>;
 }
 
+/** Command line for a local (stdio) MCP server, after env filtering. */
+export interface StdioLaunchSpec {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
+/**
+ * Rewrites how a stdio server is started, e.g. to run it in the session
+ * sandbox (issue #11). Returns the spec unchanged to run it on the host.
+ */
+export type StdioLaunchWrapper = (spec: StdioLaunchSpec) => Promise<StdioLaunchSpec>;
+
 export class CraftMcpClient implements PoolClient {
   private client: Client;
-  private transport: Transport;
+  private transport: Transport | null = null;
   private connected = false;
+  private readonly stdioSpec: StdioLaunchSpec | null = null;
+  private readonly logSource?: string;
+  private readonly wrapStdio?: StdioLaunchWrapper;
 
   /**
    * @param options.logSource Name shown in the Output panel's MCP channel (the
    *   source slug). When set, a stdio server's stderr is captured line by line
    *   into that channel instead of being inherited by the app's own stderr.
+   * @param options.wrapStdio Changes how a stdio server is started (sandbox).
    */
-  constructor(config: McpClientConfig, options: { logSource?: string } = {}) {
+  constructor(config: McpClientConfig, options: { logSource?: string; wrapStdio?: StdioLaunchWrapper } = {}) {
     this.client = new Client({
       name: 'craft-agent',
       version: '1.0.0',
     });
+    this.logSource = options.logSource;
+    this.wrapStdio = options.wrapStdio;
 
     // Create transport based on config type
     if (config.transport === 'stdio') {
@@ -143,21 +162,9 @@ export class CraftMcpClient implements PoolClient {
           processEnv[key] = value;
         }
       }
-      const logSource = options.logSource;
-      const stdio = new StdioClientTransport({
-        command: config.command,
-        args: config.args,
-        env: { ...processEnv, ...config.env },
-        ...(logSource ? { stderr: 'pipe' as const } : {}),
-      });
-      if (logSource) {
-        const splitter = createLineSplitter((line) =>
-          appendOutputLog({ channel: 'mcp', level: 'info', source: logSource, message: `[stderr] ${line}` }),
-        );
-        stdio.stderr?.on('data', (chunk: Buffer | string) => splitter.write(chunk));
-        stdio.stderr?.on('end', () => splitter.end());
-      }
-      this.transport = stdio;
+      this.stdioSpec = { command: config.command, args: config.args ?? [], env: { ...processEnv, ...config.env } };
+      // Without a wrapper the transport is ready now; with one it is built on connect()
+      if (!this.wrapStdio) this.transport = this.createStdioTransport(this.stdioSpec);
     } else {
       // HTTP transport for remote MCP servers
       this.transport = new StreamableHTTPClientTransport(
@@ -171,10 +178,32 @@ export class CraftMcpClient implements PoolClient {
     }
   }
 
+  private createStdioTransport(spec: StdioLaunchSpec): Transport {
+    const logSource = this.logSource;
+    const stdio = new StdioClientTransport({
+      command: spec.command,
+      args: spec.args,
+      env: spec.env,
+      ...(logSource ? { stderr: 'pipe' as const } : {}),
+    });
+    if (logSource) {
+      const splitter = createLineSplitter((line) =>
+        appendOutputLog({ channel: 'mcp', level: 'info', source: logSource, message: `[stderr] ${line}` }),
+      );
+      stdio.stderr?.on('data', (chunk: Buffer | string) => splitter.write(chunk));
+      stdio.stderr?.on('end', () => splitter.end());
+    }
+    return stdio;
+  }
+
   async connect(): Promise<void> {
     if (this.connected) return;
 
-    await this.client.connect(this.transport);
+    if (!this.transport && this.stdioSpec) {
+      const spec = this.wrapStdio ? await this.wrapStdio(this.stdioSpec) : this.stdioSpec;
+      this.transport = this.createStdioTransport(spec);
+    }
+    await this.client.connect(this.transport!);
 
     // Verify connection works by listing tools
     try {

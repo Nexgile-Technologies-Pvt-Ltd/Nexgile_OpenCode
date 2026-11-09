@@ -15,6 +15,9 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.privacy.GET_CRASH_REPORTING,
   RPC_CHANNELS.privacy.SET_CRASH_REPORTING,
   RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE,
+  RPC_CHANNELS.sandbox.GET_SETTINGS,
+  RPC_CHANNELS.sandbox.SET_SETTINGS,
+  RPC_CHANNELS.sandbox.GET_STATUS,
   RPC_CHANNELS.tools.GET_ALLOW_REMOTE_EVALUATE,
   RPC_CHANNELS.tools.SET_ALLOW_REMOTE_EVALUATE,
   RPC_CHANNELS.background.GET_SETTINGS,
@@ -70,6 +73,25 @@ export function registerSettingsGuiHandlers(server: RpcServer, deps: HandlerDeps
   server.handle(RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE, async () => {
     const { getCredentialManager } = await import('@nexgile/shared/credentials')
     return getCredentialManager().getProtectionStatus()
+  })
+
+  // Sandbox for agent commands (issue #11). Commands read the settings from config.json before each run.
+  server.handle(RPC_CHANNELS.sandbox.GET_SETTINGS, async () => {
+    const { getSandboxSettings } = await import('@nexgile/shared/config/storage')
+    return getSandboxSettings()
+  })
+
+  server.handle(RPC_CHANNELS.sandbox.SET_SETTINGS, async (_ctx, patch: unknown) => {
+    if (!patch || typeof patch !== 'object') throw new Error('Invalid sandbox settings')
+    const { setSandboxSettings } = await import('@nexgile/shared/config/storage')
+    return setSandboxSettings(patch as Record<string, unknown>)
+  })
+
+  server.handle(RPC_CHANNELS.sandbox.GET_STATUS, async (_ctx, options?: { recheck?: boolean }) => {
+    const { getSandboxSettings } = await import('@nexgile/shared/config/storage')
+    const { getSandboxBackend, resetSandboxBackendDetection, statusFor } = await import('@nexgile/shared/sandbox')
+    if (options?.recheck) resetSandboxBackendDetection()
+    return statusFor(getSandboxSettings(), await getSandboxBackend())
   })
 
   // Remote agents running JavaScript in this client's browser (checked in browser-pane-manager/capabilities.ts)

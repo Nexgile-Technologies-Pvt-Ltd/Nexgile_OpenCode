@@ -146,7 +146,13 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager)
 
     // Create centralized MCP client pool (all backends use it)
-    managed.mcpPool = new McpClientPool({ debug: (msg) => sessionLog.debug(msg), workspaceRootPath: managed.workspace.rootPath, sessionPath })
+    managed.mcpPool = new McpClientPool({
+      debug: (msg) => sessionLog.debug(msg),
+      workspaceRootPath: managed.workspace.rootPath,
+      sessionPath,
+      // Local MCP servers run in the session sandbox when Settings > Sandbox says so (issue #11)
+      sandbox: { sessionId: managed.id, workingDirectory: () => managed.workingDirectory },
+    })
 
     // Backends that run as external subprocesses need an HTTP pool server
     let poolServerUrl: string | undefined

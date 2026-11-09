@@ -183,6 +183,10 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.privacy.GET_CRASH_REPORTING,
   RPC_CHANNELS.privacy.SET_CRASH_REPORTING,
   RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE,
+  // sandbox — settings live in this machine's config.json and the probe checks this machine
+  RPC_CHANNELS.sandbox.GET_SETTINGS,
+  RPC_CHANNELS.sandbox.SET_SETTINGS,
+  RPC_CHANNELS.sandbox.GET_STATUS,
 
   // appearance — local UI preferences
   RPC_CHANNELS.appearance.GET_RICH_TOOL_DESCRIPTIONS,

@@ -35,6 +35,7 @@ import {
 import { toast } from 'sonner'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
 import { PrivacySettingsSection } from '@/components/CrashReportingConsent'
+import { SandboxSettingsSection } from '@/components/SandboxSettings'
 import { NOTIFICATION_KINDS, type NotificationKind, type NotificationTypeSettings } from '@nexgile/shared/config/notification-types'
 
 const NOTIFICATION_TYPE_LABELS: Record<NotificationKind, { label: string; description: string }> = {
@@ -419,6 +420,9 @@ export default function AppSettingsPage() {
           )}
         </SettingsCard>
       </SettingsSection>
+
+      {/* Sandbox for agent commands and local MCP servers (issue #11) */}
+      <SandboxSettingsSection />
 
       {/* Privacy: crash reporting consent (issue #8) */}
       <PrivacySettingsSection />

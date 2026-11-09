@@ -390,6 +390,12 @@ export const RPC_CHANNELS = {
     SET_CRASH_REPORTING: 'privacy:setCrashReporting',
     GET_CREDENTIAL_STORAGE: 'privacy:getCredentialStorage',
   },
+  // Isolated execution for agent commands and local MCP servers (issue #11)
+  sandbox: {
+    GET_SETTINGS: 'sandbox:getSettings',
+    SET_SETTINGS: 'sandbox:setSettings',
+    GET_STATUS: 'sandbox:getStatus',
+  },
   // Background running: tray / menu bar, launch at login, schedules with the window closed
   background: {
     GET_SETTINGS: 'background:getSettings',

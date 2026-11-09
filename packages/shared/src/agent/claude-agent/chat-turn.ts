@@ -21,6 +21,7 @@ import { getSessionScopedTools } from '../session-scoped-tools.ts'
 import type { SdkAutomationCallbackMatcher } from '../../automations/index.ts'
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPlansPath, getSessionPath } from '../../sessions/storage.ts'
+import { buildClaudeSdkSandbox } from '../../sandbox/claude-sdk.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
@@ -230,6 +231,15 @@ export async function* chatTurn(
     // field) so the catch handler reads the value passed to *this*
     // chatImpl invocation, not state left over from an earlier call.
     const resolvedCwd = this.resolveSpawnCwd({ isRetry: _isRetry, sessionId });
+
+    // Run Bash in the SDK sandbox under Settings > Sandbox (issue #11)
+    const sdkSandbox = await buildClaudeSdkSandbox(
+      this.getSessionSandbox(sessionId),
+      [resolvedCwd, this.config.session?.workingDirectory ?? ''],
+    ).catch((error) => {
+      debug(`[ClaudeAgent] Sandbox setup failed: ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    });
 
     const options: Options = {
       ...getDefaultOptions(this.config.envOverrides),
@@ -680,6 +690,7 @@ export async function* chatTurn(
             }
           : {}),
       mcpServers,
+      ...(sdkSandbox ? { sandbox: sdkSandbox } : {}),
       // No `canUseTool`: `permissionMode: 'bypassPermissions'` shadows it (SDK never calls it,
       // and since SDK 0.3.198 the combination triggers a runtime warning on every query).
       // All permission logic is handled via the PreToolUse hook instead (see hooks.PreToolUse above).
