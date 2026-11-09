@@ -20,6 +20,7 @@ import { mcpToolActionName, mcpToolNameWords } from '../agent/mcp-tool-names.ts'
 import { hookMatcherList } from './schema.ts';
 import {
   isFileHookTrigger,
+  isTaskHookTrigger,
   isToolHookTrigger,
   type HookDefinition,
   type HookMatchContext,
@@ -119,6 +120,11 @@ export function matchesHookMatcher(hook: Pick<HookDefinition, 'trigger' | 'match
   if (isToolHookTrigger(hook.trigger)) {
     if (!context.toolName) return false;
     return entries.some(entry => matchesToolMatcher(entry, context.toolName!));
+  }
+
+  if (isTaskHookTrigger(hook.trigger)) {
+    if (!context.specName) return false;
+    return matchesAnyGlob(context.specName, entries);
   }
 
   // Other triggers have nothing to match against.

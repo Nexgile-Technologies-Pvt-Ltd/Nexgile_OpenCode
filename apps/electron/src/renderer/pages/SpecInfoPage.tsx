@@ -168,6 +168,14 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
     })
   }, [workspaceId, specName, t])
 
+  // A Pre Task Execution hook stopped a task before it started (E7-4): say which and why
+  useEffect(() => {
+    return window.electronAPI.onSpecTaskStopped((changedWorkspaceId, event) => {
+      if (changedWorkspaceId !== workspaceId || event.specName !== specName) return
+      toast.error(t('specs.tasks.stoppedByHook', { task: event.taskTitle ? `${event.taskId} ${event.taskTitle}` : event.taskId }), { description: event.reason })
+    })
+  }, [workspaceId, specName, t])
+
   const handleSyncFiles = useCallback(async () => {
     if (!spec) return
     setSyncResult(null)

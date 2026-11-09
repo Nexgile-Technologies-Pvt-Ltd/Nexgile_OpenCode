@@ -17,7 +17,14 @@
 // Triggers
 // ============================================================================
 
-/** Every hook trigger. Firing is implemented per trigger (E7-2 … E7-4); `manual` runs from the Hooks panel. */
+/**
+ * Every hook trigger. Firing is implemented per trigger (E7-2 … E7-4); `manual`
+ * runs from the Hooks panel. `preTaskExecution` / `postTaskExecution` fire
+ * around each task of a spec run (Run Task / Run all Tasks): before the task's
+ * session starts (a failing command stops the task; output and agent prompts
+ * are added to the task's prompt) and after it finishes (done or failed; an
+ * agent prompt goes to the task's session).
+ */
 export const HOOK_TRIGGERS = [
   'promptSubmit',
   'agentStop',
@@ -54,13 +61,16 @@ export const HOOK_TRIGGER_LABELS: Record<HookTrigger, string> = {
 };
 
 /** Triggers whose hooks can stop what is about to happen (a non-zero shell exit blocks it). */
-export const BLOCKING_HOOK_TRIGGERS: readonly HookTrigger[] = ['promptSubmit', 'preToolUse'];
+export const BLOCKING_HOOK_TRIGGERS: readonly HookTrigger[] = ['promptSubmit', 'preToolUse', 'preTaskExecution'];
 
 /** Triggers whose matcher is a list of file globs (relative to the project root). */
 export const FILE_HOOK_TRIGGERS: readonly HookTrigger[] = ['fileCreate', 'fileSave', 'fileDelete'];
 
 /** Triggers whose matcher is a list of tool matchers (categories, `@mcp…` or tool-name regexes). */
 export const TOOL_HOOK_TRIGGERS: readonly HookTrigger[] = ['preToolUse', 'postToolUse'];
+
+/** Triggers that fire around spec tasks; their matcher is a list of spec name globs. */
+export const TASK_HOOK_TRIGGERS: readonly HookTrigger[] = ['preTaskExecution', 'postTaskExecution'];
 
 export function isHookTrigger(value: unknown): value is HookTrigger {
   return typeof value === 'string' && (HOOK_TRIGGERS as readonly string[]).includes(value);
@@ -76,6 +86,10 @@ export function isFileHookTrigger(trigger: HookTrigger): boolean {
 
 export function isToolHookTrigger(trigger: HookTrigger): boolean {
   return TOOL_HOOK_TRIGGERS.includes(trigger);
+}
+
+export function isTaskHookTrigger(trigger: HookTrigger): boolean {
+  return TASK_HOOK_TRIGGERS.includes(trigger);
 }
 
 // ============================================================================
@@ -175,7 +189,7 @@ export interface HookDefinition {
   /** Defaults to true. */
   enabled: boolean;
   trigger: HookTrigger;
-  /** File globs (file triggers) or tool matchers (tool triggers). Absent = match everything. */
+  /** File globs (file triggers), tool matchers (tool triggers) or spec name globs (task triggers). Absent = match everything. */
   matcher?: string | string[];
   action: HookAction;
   /** Seconds, clamped into [MIN_HOOK_TIMEOUT_SECONDS, MAX_HOOK_TIMEOUT_SECONDS]. Defaults to 60. */
@@ -235,6 +249,8 @@ export interface HookMatchContext {
   projectRoot?: string;
   /** Tool name for tool triggers (either backend's spelling). */
   toolName?: string;
+  /** Spec name (the folder under `.nexgile/specs`) for task triggers. */
+  specName?: string;
 }
 
 // ============================================================================
@@ -294,6 +310,9 @@ export interface HookRunRecord {
   /** Matched file or tool, when an event fired it. */
   filePath?: string;
   toolName?: string;
+  /** Spec task the run was for (task triggers). */
+  specName?: string;
+  taskId?: string;
 }
 
 // ============================================================================

@@ -471,6 +471,7 @@ const EXPECTED_CHANNELS: string[] = [
   'specs:stopTasks',
   'specs:syncFiles',
   'specs:synced',
+  'specs:taskStopped',
   'statuses:changed',
   'statuses:list',
   'statuses:reorder',

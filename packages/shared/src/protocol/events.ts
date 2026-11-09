@@ -9,7 +9,7 @@ import type { EditorSettingsState } from '../editor-settings/format'
 import type { ExtensionContributions, ExtensionsState, ExtensionWindowRequest } from '../extensions/types'
 import type { LoadedSource } from '../sources/types'
 import type { LoadedSkill } from '../skills/types'
-import type { SpecSyncFilesResult } from '../specs/types'
+import type { SpecSyncFilesResult, SpecTaskStoppedEvent } from '../specs/types'
 import type { LoadedPlugin } from '../plugins/types'
 import type { ClaudeCodeSyncStatus } from '../claude-code-sync/types'
 import type { LoadedProject } from '../projects/types'
@@ -47,6 +47,7 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.plugins.CHANGED]: [workspaceId: string, plugins: LoadedPlugin[]]
   [RPC_CHANNELS.specs.CHANGED]: [workspaceId: string, projectRoot: string]
   [RPC_CHANNELS.specs.SYNCED]: [workspaceId: string, result: SpecSyncFilesResult]
+  [RPC_CHANNELS.specs.TASK_STOPPED]: [workspaceId: string, event: SpecTaskStoppedEvent]
   // Steering files changed (the client refetches with its own working directory)
   [RPC_CHANNELS.steering.CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.claudeCodeSync.CHANGED]: [workspaceId: string, status: ClaudeCodeSyncStatus]

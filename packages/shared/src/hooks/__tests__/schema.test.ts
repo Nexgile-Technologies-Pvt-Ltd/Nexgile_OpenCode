@@ -33,7 +33,7 @@ describe('hook triggers', () => {
     for (const trigger of HOOK_TRIGGERS) expect(HOOK_TRIGGER_LABELS[trigger]).toBeTruthy();
     expect(HOOK_TRIGGER_LABELS.promptSubmit).toBe('Prompt Submit');
     expect(HOOK_TRIGGER_LABELS.manual).toBe('Manual');
-    expect([...BLOCKING_HOOK_TRIGGERS].sort()).toEqual(['preToolUse', 'promptSubmit']);
+    expect([...BLOCKING_HOOK_TRIGGERS].sort()).toEqual(['preTaskExecution', 'preToolUse', 'promptSubmit']);
     expect(canHookTriggerBlock('preToolUse')).toBe(true);
     expect(canHookTriggerBlock('postToolUse')).toBe(false);
   });

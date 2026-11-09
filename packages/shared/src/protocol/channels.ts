@@ -431,6 +431,8 @@ export const RPC_CHANNELS = {
     SYNCED: 'specs:synced',
     // Property-based tests (E5-9): (workspaceId, name, workingDirectory?) → SpecPropertyTestsPrepared; writes properties.md
     PREPARE_PROPERTY_TESTS: 'specs:preparePropertyTests',
+    // Push: (workspaceId, SpecTaskStoppedEvent) when a Pre Task Execution hook stopped a spec task (E7-4)
+    TASK_STOPPED: 'specs:taskStopped',
     // Push: (workspaceId, projectRoot) when files under a project's .nexgile/specs change
     CHANGED: 'specs:changed',
   },

@@ -99,3 +99,14 @@ describe('matchesHookMatcher', () => {
     expect(matchesHookMatcher({ trigger: 'promptSubmit', matcher: 'whatever' }, {})).toBe(true);
   });
 });
+
+describe('task trigger matchers (E7-4)', () => {
+  it('match spec names by glob; empty matches every spec', () => {
+    const pre = (matcher?: string | string[]) => ({ trigger: 'preTaskExecution' as const, matcher });
+    expect(matchesHookMatcher(pre(), { specName: 'checkout' })).toBe(true);
+    expect(matchesHookMatcher(pre(['billing-*', 'checkout']), { specName: 'checkout' })).toBe(true);
+    expect(matchesHookMatcher(pre('billing-*'), { specName: 'billing-invoices' })).toBe(true);
+    expect(matchesHookMatcher({ trigger: 'postTaskExecution', matcher: 'billing-*' }, { specName: 'checkout' })).toBe(false);
+    expect(matchesHookMatcher(pre('checkout'), {})).toBe(false);
+  });
+});

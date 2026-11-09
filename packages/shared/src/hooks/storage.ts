@@ -255,10 +255,17 @@ export function readHookRunRecords(
 
 /** One readable Output-panel line for a hook run, and its level. Exported for tests. */
 export function describeHookRunRecord(record: HookRunRecord): { level: 'info' | 'warn' | 'error'; message: string } {
-  const where = record.filePath ? ` on ${record.filePath}` : record.toolName ? ` for ${record.toolName}` : '';
+  const where = record.filePath
+    ? ` on ${record.filePath}`
+    : record.toolName
+      ? ` for ${record.toolName}`
+      : record.taskId
+        ? ` for task ${record.taskId}${record.specName ? ` of spec ${record.specName}` : ''}`
+        : '';
   const head = `${record.trigger} hook${where} (${record.source === 'manual' ? 'run manually' : 'event'})`;
   if (record.actionType === 'agent') {
     if (record.error) return { level: 'error', message: `${head}: agent action failed: ${record.error}` };
+    if (!record.sessionId && record.trigger === 'preTaskExecution') return { level: 'info', message: `${head}: added to the task's prompt` };
     return { level: 'info', message: `${head}: started agent session${record.sessionId ? ` ${record.sessionId}` : ''}` };
   }
   const outcome = record.timedOut

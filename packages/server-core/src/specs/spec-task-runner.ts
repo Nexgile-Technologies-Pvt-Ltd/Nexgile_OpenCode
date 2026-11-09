@@ -13,9 +13,13 @@
  * The run ↔ tasks.md binding is persisted next to the run log
  * (`runs/<runId>/spec-run.json`), so a run resumed after a restart keeps
  * updating the right file.
+ *
+ * Pre/Post Task Execution hooks (E7-4, KR-87) fire around each task: before
+ * its session starts (a dispatch gate on the runner; see spec-task-hooks.ts)
+ * and after it finishes.
  */
 import { existsSync, readFileSync, writeFileSync } from 'fs'
-import { join } from 'path'
+import { dirname, join } from 'path'
 import { atomicWriteFileSync, createLogger } from '@nexgile/shared/utils'
 import { runDir, saveTaskSpec, type RunLogEntry } from '@nexgile/shared/tasks'
 import {
@@ -25,8 +29,17 @@ import {
   setTaskStatuses,
   specRunSlug,
   type SpecTaskStatus,
+  type SpecTaskStoppedEvent,
 } from '@nexgile/shared/specs'
-import type { TaskRunner, RunEvent } from '../tasks/TaskRunner'
+import type { TaskRunner, RunEvent, DispatchGateContext, DispatchGateResult } from '../tasks/TaskRunner'
+import {
+  addPreTaskHookContext,
+  findSpecTaskHooks,
+  runPostTaskHooks,
+  runPreTaskHooks,
+  type SpecTaskHookContext,
+  type SpecTaskHookDeps,
+} from './spec-task-hooks'
 
 const log = createLogger('spec-task-runner')
 
@@ -37,6 +50,8 @@ export interface SpecRunBinding {
   tasksMdPath: string
   /** Conductor node id → tasks.md task id. */
   nodeToTask: Record<string, string>
+  /** Project the spec belongs to (its hook files). Older bindings: derived from tasksMdPath. */
+  projectRoot?: string
 }
 
 /** The session operations the controller needs (SessionManager satisfies them). */
@@ -88,6 +103,10 @@ export interface SpecTaskRunControllerDeps {
   /** tasks.md of a spec changed (push specs:changed so the UI re-reads it). */
   onTasksChanged?: (specName: string, tasksMdPath: string) => void
   genRunId?: () => string
+  /** How Pre/Post Task Execution hooks reach the agent (follow-ups, new chats). */
+  hooks?: SpecTaskHookDeps
+  /** A Pre Task Execution hook stopped a task (push specs:taskStopped so the UI says why). */
+  onTaskStopped?: (event: SpecTaskStoppedEvent) => void
 }
 
 function bindingPath(workspaceRoot: string, slug: string, runId: string): string {
@@ -100,14 +119,26 @@ export class SpecTaskRunController {
   private readonly active = new Map<string, string>()
   /** Runs that ended here: later entries of theirs (a stop's node cancellations) change nothing. */
   private readonly ended = new Set<string>()
+  /** Attempts a Pre Task hook stopped (`slug:runId:nodeId`): no Post Task hooks for them. */
+  private readonly hookBlocked = new Set<string>()
+  /** Post Task hooks run one task at a time, in finish order. */
+  private postHooks: Promise<void> = Promise.resolve()
   private readonly unsubscribe: () => void
+  private readonly removeGate: () => void
 
   constructor(private readonly deps: SpecTaskRunControllerDeps) {
     this.unsubscribe = deps.runner.onRunEvent((evt) => this.onRunEvent(evt))
+    this.removeGate = deps.runner.addDispatchGate((ctx) => this.beforeTask(ctx))
   }
 
   dispose(): void {
     this.unsubscribe()
+    this.removeGate()
+  }
+
+  /** Settles once the Post Task hooks queued so far have run (tests). */
+  whenHooksIdle(): Promise<void> {
+    return this.postHooks
   }
 
   /** Run id of the spec's active run, if any. */
@@ -140,7 +171,7 @@ export class SpecTaskRunController {
     const orchestratorSessionId = await this.orchestratorFor(slug, plan.spec.title, req.projectRoot)
 
     const runId = this.deps.genRunId ? this.deps.genRunId() : `run-${Date.now()}`
-    const binding: SpecRunBinding = { specName: req.specName, tasksMdPath, nodeToTask: plan.nodeToTask }
+    const binding: SpecRunBinding = { specName: req.specName, tasksMdPath, nodeToTask: plan.nodeToTask, projectRoot: req.projectRoot }
     const key = `${slug}:${runId}`
     this.bindings.set(key, binding)
     this.active.set(slug, runId)
@@ -217,9 +248,69 @@ export class SpecTaskRunController {
     }
   }
 
+  /** Hook context for one task of a bound run. */
+  private hookContext(binding: SpecRunBinding, taskId: string, extra: Partial<SpecTaskHookContext> = {}): SpecTaskHookContext {
+    let taskTitle: string | undefined
+    try {
+      taskTitle = parseTasksMd(readFileSync(binding.tasksMdPath, 'utf-8')).byId.get(taskId)?.title
+    } catch {
+      // the title is optional
+    }
+    return {
+      specName: binding.specName,
+      taskId,
+      ...(taskTitle ? { taskTitle } : {}),
+      // <projectRoot>/.nexgile/specs/<name>/tasks.md
+      projectRoot: binding.projectRoot ?? dirname(dirname(dirname(dirname(binding.tasksMdPath)))),
+      workspaceId: this.deps.workspaceId,
+      workspaceRootPath: this.deps.workspaceRoot,
+      ...extra,
+    }
+  }
+
+  /** Pre Task Execution hooks, before a spec task's session starts. */
+  private async beforeTask(gate: DispatchGateContext): Promise<DispatchGateResult | null> {
+    const binding = this.bindingFor(gate.slug, gate.runId)
+    const taskId = binding?.nodeToTask[gate.nodeId]
+    if (!binding || !taskId) return null
+    const ctx = this.hookContext(binding, taskId, { attempt: gate.attempt })
+    if (findSpecTaskHooks('preTaskExecution', ctx).length === 0) return null
+    const outcome = await runPreTaskHooks(ctx, this.deps.hooks, gate.signal)
+    if (outcome.block) {
+      this.hookBlocked.add(`${gate.slug}:${gate.runId}:${gate.nodeId}`)
+      try {
+        this.deps.onTaskStopped?.({ specName: ctx.specName, taskId, ...(ctx.taskTitle ? { taskTitle: ctx.taskTitle } : {}), reason: outcome.block })
+      } catch {
+        // telling the UI is best-effort
+      }
+      return { block: outcome.block }
+    }
+    return outcome.context.length ? { prompt: addPreTaskHookContext(gate.prompt, outcome.context) } : null
+  }
+
+  /** Post Task Execution hooks, once a spec task finished (done or failed). */
+  private afterTask(slug: string, runId: string, binding: SpecRunBinding, entry: RunLogEntry): void {
+    if (entry.kind !== 'node-finished') return
+    const taskId = binding.nodeToTask[entry.nodeId]
+    if (!taskId) return
+    const blockedKey = `${slug}:${runId}:${entry.nodeId}`
+    if (this.hookBlocked.delete(blockedKey)) return
+    if (entry.state !== 'done' && entry.state !== 'failed') return
+    const ctx = this.hookContext(binding, taskId, {
+      status: entry.state,
+      ...(entry.sessionId ? { sessionId: entry.sessionId } : {}),
+      ...(entry.state === 'failed' && entry.reason ? { reason: entry.reason } : {}),
+    })
+    if (findSpecTaskHooks('postTaskExecution', ctx).length === 0) return
+    this.postHooks = this.postHooks
+      .then(() => runPostTaskHooks(ctx, this.deps.hooks))
+      .catch((err) => log.warn('post task hooks failed', { slug, runId, taskId, err }))
+  }
+
   private onRunEvent({ slug, runId, entry }: RunEvent): void {
     const binding = this.bindingFor(slug, runId)
     if (!binding) return
+    this.afterTask(slug, runId, binding, entry)
     const update = statusUpdateFor(entry, binding)
     const ended = entry.kind === 'run-completed' || entry.kind === 'run-failed' || entry.kind === 'run-stopped'
     if (!update && !ended) return

@@ -3,6 +3,7 @@
 import type { TFunction } from 'i18next'
 import {
   FILE_HOOK_TRIGGERS,
+  TASK_HOOK_TRIGGERS,
   TOOL_HOOK_TRIGGERS,
   type HookAction,
   type HookConfirmOption,
@@ -27,10 +28,18 @@ export function parseMatcherField(text: string): string | string[] | undefined {
   return entries.length === 1 ? entries[0] : entries
 }
 
-export function triggerTakesMatcher(trigger: HookTrigger): 'file' | 'tool' | null {
+export function triggerTakesMatcher(trigger: HookTrigger): 'file' | 'tool' | 'spec' | null {
   if (FILE_HOOK_TRIGGERS.includes(trigger)) return 'file'
   if (TOOL_HOOK_TRIGGERS.includes(trigger)) return 'tool'
+  if (TASK_HOOK_TRIGGERS.includes(trigger)) return 'spec'
   return null
+}
+
+/** What a trigger does, for the form's hint (blocking triggers, spec task triggers). */
+export function hookTriggerHint(t: TFunction, trigger: HookTrigger, canBlock: boolean): string | undefined {
+  if (trigger === 'preTaskExecution') return t('hooks.form.preTaskHint')
+  if (trigger === 'postTaskExecution') return t('hooks.form.postTaskHint')
+  return canBlock ? t('hooks.form.blockingHint') : undefined
 }
 
 /** Short action summary for list rows. */

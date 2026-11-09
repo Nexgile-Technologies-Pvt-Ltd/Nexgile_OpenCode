@@ -260,6 +260,22 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
         workspaceRoot,
         // <projectRoot>/.nexgile/specs/<name>/tasks.md
         onTasksChanged: (_name, tasksMdPath) => broadcastChanged([workspaceId], dirname(dirname(dirname(dirname(tasksMdPath))))),
+        onTaskStopped: (event) => pushTyped(server, RPC_CHANNELS.specs.TASK_STOPPED, { to: 'workspace', workspaceId }, workspaceId, event),
+        // Pre/Post Task Execution hooks (E7-4): follow-ups go to the task's session (hidden, like
+        // Agent Stop hook follow-ups); a task without a session gets a new chat
+        hooks: {
+          sendFollowUp: (sessionId, text) => deps.sessionManager.sendMessage(sessionId, text, [], [], { hidden: true }),
+          startAgentSession: ({ hook, prompt, context }) => deps.sessionManager.executePromptAutomation({
+            workspaceId,
+            workspaceRootPath: workspaceRoot,
+            prompt,
+            automationName: hook.hook.name,
+            automationId: `hook:${hook.scope}:${hook.id}`,
+            triggerEvent: 'hook:postTaskExecution',
+            ...(context.projectRoot !== workspaceRoot ? { workingDirectory: context.projectRoot } : {}),
+            waitForCompletion: false,
+          }),
+        },
       })
       taskRuns.set(workspaceId, controller)
     }

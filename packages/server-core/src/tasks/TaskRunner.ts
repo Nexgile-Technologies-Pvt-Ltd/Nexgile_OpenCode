@@ -114,7 +114,37 @@ export interface TaskRunnerDeps {
    * (the runner also guards). TaskRunner.onRunEvent adds listeners on top of this one.
    */
   onRunEvent?: (event: RunEvent) => void;
+  /**
+   * Called before each session node attempt starts its session (after its prompt is built). It can
+   * stop the attempt (the node fails without a retry, with `block` as the reason) or change the
+   * prompt. TaskRunner.addDispatchGate adds gates on top of this one; they run in order.
+   */
+  beforeDispatch?: DispatchGate;
 }
+
+/** One attempt of a session node, about to start its session. */
+export interface DispatchGateContext {
+  slug: string;
+  runId: string;
+  nodeId: string;
+  /** 1 for the first attempt; higher on retries. */
+  attempt: number;
+  prompt: string;
+  /** Aborted when the run is stopped. */
+  signal: AbortSignal;
+}
+
+export interface DispatchGateResult {
+  /** Stop this attempt: the node fails with this reason (no retry). */
+  block?: string;
+  /** The prompt to send instead. */
+  prompt?: string;
+}
+
+export type DispatchGate = (context: DispatchGateContext) => Promise<DispatchGateResult | null | undefined | void>;
+
+/** A dispatch gate stopped the attempt. */
+class DispatchBlockedError extends Error {}
 
 /** A run-log entry as it is appended, with the run it belongs to. */
 export interface RunEvent {
@@ -279,6 +309,8 @@ class ActiveRun {
   /** Re-entrancy guard: scheduling steps (skip, fail, instant nodes) ask for another pass instead of recursing. */
   private scheduling = false;
   private rescheduleRequested = false;
+  /** Aborted on stop, so dispatch gates (pre-task hooks) can give up. */
+  private readonly stopController = new AbortController();
 
   constructor(
     private readonly spec: TaskSpec,
@@ -425,6 +457,7 @@ class ActiveRun {
   async stop(): Promise<void> {
     if (this.isTerminal()) return;
     this.runStatus = 'stopped';
+    this.stopController.abort();
     this.log({ kind: 'run-stopped' });
     for (const [nodeId, st] of this.state) {
       if (st.state === 'waiting') {
@@ -748,6 +781,22 @@ class ActiveRun {
 
   /** Create a child session for one attempt and send its prompt. */
   private async spawn(node: TaskNode, name: string, prompt: string, onSpawned: (sessionId: string) => void): Promise<void> {
+    if (this.deps.beforeDispatch) {
+      const st = this.state.get(node.id)!;
+      const attempt = st.attempt;
+      const gated = await this.deps.beforeDispatch({
+        slug: this.slug,
+        runId: this.runId,
+        nodeId: node.id,
+        attempt,
+        prompt,
+        signal: this.stopController.signal,
+      });
+      // Stopped (or settled some other way) while the gate ran: nothing to start.
+      if (this.isTerminal() || st.state !== 'running' || st.attempt !== attempt) return;
+      if (gated?.block) throw new DispatchBlockedError(gated.block);
+      if (typeof gated?.prompt === 'string') prompt = gated.prompt;
+    }
     // Task-level skills ride as [skill:slug] mentions on every child prompt — the agent
     // pipeline resolves each SKILL.md and blocks tools until it is read (skills-as-context).
     const message = skillsPreamble(this.spec.skills) + prompt;
@@ -800,7 +849,8 @@ class ActiveRun {
         this.log({ kind: 'node-spawned', nodeId: node.id, sessionId });
       });
     } catch (err) {
-      this.failNode(node.id, `dispatch failed: ${(err as Error).message}`);
+      if (err instanceof DispatchBlockedError) this.failNodeFinal(node.id, err.message);
+      else this.failNode(node.id, `dispatch failed: ${(err as Error).message}`);
     }
   }
 
@@ -827,7 +877,8 @@ class ActiveRun {
         this.log({ kind: 'node-iteration', nodeId: node.id, iteration, sessionId });
       });
     } catch (err) {
-      this.failNode(node.id, `dispatch failed: ${(err as Error).message}`);
+      if (err instanceof DispatchBlockedError) this.failNodeFinal(node.id, err.message);
+      else this.failNode(node.id, `dispatch failed: ${(err as Error).message}`);
     }
   }
 
@@ -852,7 +903,7 @@ class ActiveRun {
         this.log({ kind: 'node-item-spawned', nodeId: node.id, index, item: item.item, sessionId });
       });
     } catch (err) {
-      this.failItem(node, index, `dispatch failed: ${(err as Error).message}`);
+      this.failItem(node, index, err instanceof DispatchBlockedError ? err.message : `dispatch failed: ${(err as Error).message}`);
     }
   }
 
@@ -1553,11 +1604,26 @@ function resolveParams(spec: TaskSpec, provided?: Record<string, unknown>): Reco
 export class TaskRunner {
   private readonly runs = new Map<string, ActiveRun>();
   private readonly runListeners = new Set<(event: RunEvent) => void>();
+  private readonly dispatchGates = new Set<DispatchGate>();
   private readonly deps: TaskRunnerDeps;
 
   constructor(deps: TaskRunnerDeps) {
     this.deps = {
       ...deps,
+      beforeDispatch: async (context) => {
+        const gates = [...(deps.beforeDispatch ? [deps.beforeDispatch] : []), ...this.dispatchGates];
+        let prompt = context.prompt;
+        let changed = false;
+        for (const gate of gates) {
+          const result = await gate({ ...context, prompt });
+          if (result?.block) return { block: result.block };
+          if (typeof result?.prompt === 'string') {
+            prompt = result.prompt;
+            changed = true;
+          }
+        }
+        return changed ? { prompt } : null;
+      },
       onRunEvent: (event) => {
         deps.onRunEvent?.(event);
         for (const listener of this.runListeners) {
@@ -1575,6 +1641,16 @@ export class TaskRunner {
   onRunEvent(listener: (event: RunEvent) => void): () => void {
     this.runListeners.add(listener);
     return () => this.runListeners.delete(listener);
+  }
+
+  /**
+   * Add a gate every session node attempt passes before its session starts (see
+   * TaskRunnerDeps.beforeDispatch); returns a remove. A gate that throws fails the attempt like a
+   * dispatch error (retried per the node's policy).
+   */
+  addDispatchGate(gate: DispatchGate): () => void {
+    this.dispatchGates.add(gate);
+    return () => this.dispatchGates.delete(gate);
   }
 
   private key(slug: string, runId: string): string {

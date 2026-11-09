@@ -34,7 +34,7 @@ import {
   type HookTrigger,
 } from '@nexgile/shared/hooks/types'
 import type { LoadedHook } from '../../../shared/types'
-import { confirmOptionsText, hookMatcherText, hookTriggerLabel, parseConfirmOptionsField, parseMatcherField, triggerTakesMatcher } from './hook-format'
+import { confirmOptionsText, hookMatcherText, hookTriggerHint, hookTriggerLabel, parseConfirmOptionsField, parseMatcherField, triggerTakesMatcher } from './hook-format'
 
 export interface HookFormDialogProps {
   open: boolean
@@ -182,7 +182,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
           <Field
             id="hook-trigger"
             label={t('hooks.form.trigger')}
-            hint={canHookTriggerBlock(trigger) ? t('hooks.form.blockingHint') : undefined}
+            hint={hookTriggerHint(t, trigger, canHookTriggerBlock(trigger))}
           >
             <Select value={trigger} onValueChange={(v) => setTrigger(v as HookTrigger)}>
               <SelectTrigger id="hook-trigger" aria-label={t('hooks.form.trigger')}>
@@ -199,13 +199,13 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
             <Field
               id="hook-matcher"
               label={t('hooks.form.matcher')}
-              hint={matcherKind === 'file' ? t('hooks.form.matcherFileHint') : t('hooks.form.matcherToolHint')}
+              hint={matcherKind === 'file' ? t('hooks.form.matcherFileHint') : matcherKind === 'spec' ? t('hooks.form.matcherSpecHint') : t('hooks.form.matcherToolHint')}
             >
               <Input
                 id="hook-matcher"
                 value={matcher}
                 onChange={(e) => setMatcher(e.target.value)}
-                placeholder={matcherKind === 'file' ? 'src/**/*.ts' : 'write, @mcp'}
+                placeholder={matcherKind === 'file' ? 'src/**/*.ts' : matcherKind === 'spec' ? 'checkout, billing-*' : 'write, @mcp'}
                 className="font-mono"
               />
             </Field>

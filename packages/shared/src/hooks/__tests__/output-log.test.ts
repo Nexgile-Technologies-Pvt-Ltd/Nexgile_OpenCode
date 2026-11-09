@@ -27,4 +27,11 @@ describe('describeHookRunRecord (Output panel line)', () => {
     expect(agent.message).toBe('fileSave hook on src/a.ts (event): started agent session s-1');
     expect(describeHookRunRecord({ ...base, actionType: 'agent', error: 'no model' }).level).toBe('error');
   });
+
+  it('names the spec task of task trigger runs (E7-4)', () => {
+    const pre = describeHookRunRecord({ ...base, actionType: 'agent', trigger: 'preTaskExecution', source: 'event', specName: 'checkout', taskId: '2.1' });
+    expect(pre.message).toBe("preTaskExecution hook for task 2.1 of spec checkout (event): added to the task's prompt");
+    const post = describeHookRunRecord({ ...base, trigger: 'postTaskExecution', source: 'event', specName: 'checkout', taskId: '2' });
+    expect(post.message).toContain('postTaskExecution hook for task 2 of spec checkout (event): exited 0');
+  });
 });

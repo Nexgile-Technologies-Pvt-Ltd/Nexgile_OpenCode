@@ -361,12 +361,17 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                       <Info_Badge color={run.ok ? 'success' : 'destructive'}>{run.ok ? t('hooks.detail.runOk') : t('hooks.detail.runFailed')}</Info_Badge>
                       <span className="text-secondary">
                         {run.actionType === 'agent'
-                          ? (run.sessionId ? t('hooks.detail.sessionStarted') : run.error)
+                          ? (run.sessionId
+                              ? t('hooks.detail.sessionStarted')
+                              : run.error ?? (run.trigger === 'preTaskExecution' ? t('hooks.detail.addedToTaskPrompt') : null))
                           : run.timedOut ? t('hooks.detail.timedOut') : t('hooks.detail.exitCode', { code: run.exitCode ?? '—' })}
                       </span>
-                      {/* What fired an event run: the file (file triggers) or the tool (tool triggers) */}
+                      {/* What fired an event run: the file (file triggers), the tool (tool triggers) or the spec task (task triggers) */}
                       {(run.filePath || run.toolName) && (
                         <span className="min-w-0 truncate font-mono text-label-sm text-tertiary" title={run.filePath ?? run.toolName}>{run.filePath ?? run.toolName}</span>
+                      )}
+                      {!run.filePath && !run.toolName && run.specName && run.taskId && (
+                        <span className="min-w-0 truncate text-label-sm text-tertiary">{t('hooks.detail.specTask', { spec: run.specName, task: run.taskId })}</span>
                       )}
                       <span className="ml-auto shrink-0 text-label-sm text-tertiary tabular-nums">{formatShortRelativeTime(run.ts)}</span>
                     </li>
