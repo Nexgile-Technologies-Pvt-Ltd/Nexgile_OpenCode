@@ -230,6 +230,7 @@ export function createWebApi(options: WebApiOptions): {
     // Skills — open in browser not possible
     openSkillInEditor: () => Promise.resolve(),
     openSkillInFinder: () => Promise.resolve(),
+    openPluginFolder: () => Promise.resolve(),
 
     // Confirmation dialogs — use browser confirm()
     showLogoutConfirmation: () => Promise.resolve(window.confirm(i18n.t('dialog.logoutConfirmation'))),

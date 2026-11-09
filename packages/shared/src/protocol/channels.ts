@@ -314,6 +314,31 @@ export const RPC_CHANNELS = {
     OPEN_FINDER: 'skills:openFinder',
     CHANGED: 'skills:changed',
   },
+  /** Plugin packages (#62): bundles of skills, sources, commands and agents */
+  plugins: {
+    /** (workspaceId) → LoadedPlugin[] */
+    LIST: 'plugins:list',
+    /** (workspaceId, name) → LoadedPlugin | null */
+    GET: 'plugins:get',
+    /** (workspaceId, folderPath) → PluginInstallResult */
+    INSTALL_FROM_FOLDER: 'plugins:installFromFolder',
+    /** (workspaceId, name) → { removed, removedSources } */
+    UNINSTALL: 'plugins:uninstall',
+    /** (workspaceId, name, enabled) → LoadedPlugin | null */
+    SET_ENABLED: 'plugins:setEnabled',
+    /** (workspaceId, name, patch: PluginCustomizationPatch) → LoadedPlugin | null */
+    UPDATE_CUSTOMIZATION: 'plugins:updateCustomization',
+    /** (workspaceId, name) → PluginValidationResult */
+    VALIDATE: 'plugins:validate',
+    /** (workspaceId, workingDirectory?) → SlashInvocation[]: what the `/` menu can run */
+    LIST_INVOCATIONS: 'plugins:listInvocations',
+    /** (workspaceId, text, workingDirectory?) → SlashInvocationResolution | null */
+    RESOLVE_INVOCATION: 'plugins:resolveInvocation',
+    /** (workspaceId, name) → reveal the plugin folder in Finder/Explorer */
+    OPEN_FOLDER: 'plugins:openFolder',
+    /** push: (workspaceId, plugins: LoadedPlugin[]) */
+    CHANGED: 'plugins:changed',
+  },
   statuses: {
     LIST: 'statuses:list',
     REORDER: 'statuses:reorder',

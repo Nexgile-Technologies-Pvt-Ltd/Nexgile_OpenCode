@@ -48,6 +48,7 @@ import { AbortReason } from '../core/index.ts'
 import { IMAGE_READ_EXTENSIONS, CONVERTIBLE_FILE_HINTS, buildWindowsSkillsDirError } from './constants.ts'
 import { resolveClaudeThinkingOptions } from './thinking-options.ts'
 import { createSourceProxyServers } from './source-proxy-servers.ts'
+import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 
 export async function* chatTurn(
@@ -673,6 +674,16 @@ export async function* chatTurn(
       // No plugins — skills are handled by BaseAgent.chat() via read-before-execute
       // (the model reads SKILL.md files directly, enforced by PrerequisiteManager)
       plugins: [],
+      // Sub-agents bundled in installed Nexgile plugins (#62), as `{plugin}:{agent}`
+      ...(() => {
+        try {
+          const agents = loadPluginAgentDefinitions(this.workspaceRootPath);
+          return Object.keys(agents).length > 0 ? { agents } : {};
+        } catch (e) {
+          debug('[chat] Failed to load plugin agents:', e);
+          return {};
+        }
+      })(),
     };
 
     // Capture the binary path the SDK will actually use (Electron-bundled custom

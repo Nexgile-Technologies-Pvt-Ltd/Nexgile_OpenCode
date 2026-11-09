@@ -17,6 +17,7 @@ import { join } from 'path';
 import matter from 'gray-matter';
 import type { LoadedSkill, SkillMetadata, SkillSource } from './types.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
+import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
 import {
   validateIconValue,
   findIconFile,
@@ -146,7 +147,7 @@ function loadSkillFromDir(skillsDir: string, slug: string, source: SkillSource):
  * @param skillsDir - Absolute path to skills directory
  * @param source - Where these skills are loaded from
  */
-function loadSkillsFromDir(skillsDir: string, source: SkillSource): LoadedSkill[] {
+export function loadSkillsFromDir(skillsDir: string, source: SkillSource): LoadedSkill[] {
   if (!existsSync(skillsDir)) {
     return [];
   }
@@ -168,6 +169,28 @@ function loadSkillsFromDir(skillsDir: string, source: SkillSource): LoadedSkill[
   }
 
   return skills;
+}
+
+/**
+ * Load the skills of every enabled plugin (lowest priority tier).
+ * The first plugin (by name) wins when two plugins ship the same slug.
+ * A plugin skill also requires the plugin's own sources, so invoking it
+ * enables them (same mechanism as requiredSources).
+ */
+export function loadPluginSkills(workspaceRoot: string): LoadedSkill[] {
+  const bySlug = new Map<string, LoadedSkill>();
+  for (const root of getEnabledPluginSkillRoots(workspaceRoot)) {
+    for (const skill of loadSkillsFromDir(root.skillsDir, 'plugin')) {
+      if (bySlug.has(skill.slug) || root.disabledSkills.includes(skill.slug)) continue;
+      const requiredSources = Array.from(new Set([...(skill.metadata.requiredSources ?? []), ...root.sourceSlugs]));
+      bySlug.set(skill.slug, {
+        ...skill,
+        pluginName: root.pluginName,
+        metadata: { ...skill.metadata, requiredSources: requiredSources.length > 0 ? requiredSources : undefined },
+      });
+    }
+  }
+  return Array.from(bySlug.values());
 }
 
 /**
@@ -203,9 +226,9 @@ export function invalidateSkillsCache(): void {
 }
 
 /**
- * Load all skills from all sources (global, workspace, project)
+ * Load all skills from all sources (plugins, global, workspace, project)
  * Skills with the same slug are overridden by higher-priority sources.
- * Priority: global (lowest) < workspace < project (highest)
+ * Priority: plugin (lowest) < global < workspace < project (highest)
  *
  * Results are cached per (workspaceRoot, projectRoot) pair. Call
  * invalidateSkillsCache() on working directory changes or skill file events.
@@ -223,7 +246,12 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
 
   const skillsBySlug = new Map<string, LoadedSkill>();
 
-  // 1. Global skills (lowest priority): ~/.agents/skills/
+  // 0. Plugin skills (lowest priority): {workspace}/plugins/{name}/skills/
+  for (const skill of loadPluginSkills(workspaceRoot)) {
+    skillsBySlug.set(skill.slug, skill);
+  }
+
+  // 1. Global skills: ~/.agents/skills/
   for (const skill of loadSkillsFromDir(GLOBAL_AGENT_SKILLS_DIR, 'global')) {
     skillsBySlug.set(skill.slug, skill);
   }
@@ -266,8 +294,12 @@ export function loadSkillBySlug(workspaceRoot: string, slug: string, projectRoot
   const workspaceSkill = loadSkillFromDir(getWorkspaceSkillsPath(workspaceRoot), slug, 'workspace');
   if (workspaceSkill) return workspaceSkill;
 
-  // Lowest priority: global
-  return loadSkillFromDir(GLOBAL_AGENT_SKILLS_DIR, slug, 'global');
+  // Low priority: global
+  const globalSkill = loadSkillFromDir(GLOBAL_AGENT_SKILLS_DIR, slug, 'global');
+  if (globalSkill) return globalSkill;
+
+  // Lowest priority: enabled plugins
+  return loadPluginSkills(workspaceRoot).find(skill => skill.slug === slug) ?? null;
 }
 
 /**

@@ -20,6 +20,7 @@ import type { ToolResult } from './types.ts';
 import { handleSubmitPlan } from './handlers/submit-plan.ts';
 import { handleConfigValidate } from './handlers/config-validate.ts';
 import { handleSkillValidate } from './handlers/skill-validate.ts';
+import { handlePluginValidate } from './handlers/plugin-validate.ts';
 import { handleMermaidValidate } from './handlers/mermaid-validate.ts';
 import { handleSourceTest } from './handlers/source-test.ts';
 import {
@@ -82,6 +83,10 @@ export const ConfigValidateSchema = z.object({
 
 export const SkillValidateSchema = z.object({
   skillSlug: z.string().describe('The slug of the skill to validate'),
+});
+
+export const PluginValidateSchema = z.object({
+  pluginName: z.string().describe('The plugin folder name under {workspace}/plugins/ (lowercase letters, digits and hyphens)'),
 });
 
 export const MermaidValidateSchema = z.object({
@@ -427,6 +432,16 @@ Checks:
 - YAML frontmatter is valid with required fields (name, description)
 - Content is non-empty after frontmatter
 - Icon format if present (svg/png/jpg)`,
+
+  plugin_validate: `Validate a plugin package and register it in the workspace.
+
+Use after creating or editing a plugin under {workspace}/plugins/{name}/. Checks:
+- The manifest (.claude-plugin/plugin.json or plugin.json): name, keywords, paths
+- skills/*/SKILL.md frontmatter, commands/*.md, agents/*.md (agents need a description)
+- MCP servers in .mcp.json and sources in sources/*/config.json
+
+When the plugin is valid it is registered: its MCP servers and sources become workspace
+sources, and its skills, commands and agents appear in the app. Call again after edits.`,
 
   mermaid_validate: `Validate Mermaid diagram syntax before outputting.
 
@@ -796,6 +811,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'SubmitPlan', description: TOOL_DESCRIPTIONS.SubmitPlan, inputSchema: SubmitPlanSchema, executionMode: 'registry', safeMode: 'allow', handler: handleSubmitPlan },
   { name: 'config_validate', description: TOOL_DESCRIPTIONS.config_validate, inputSchema: ConfigValidateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleConfigValidate },
   { name: 'skill_validate', description: TOOL_DESCRIPTIONS.skill_validate, inputSchema: SkillValidateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSkillValidate },
+  { name: 'plugin_validate', description: TOOL_DESCRIPTIONS.plugin_validate, inputSchema: PluginValidateSchema, executionMode: 'registry', safeMode: 'block', handler: handlePluginValidate },
   { name: 'mermaid_validate', description: TOOL_DESCRIPTIONS.mermaid_validate, inputSchema: MermaidValidateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleMermaidValidate },
   { name: 'source_test', description: TOOL_DESCRIPTIONS.source_test, inputSchema: SourceTestSchema, executionMode: 'registry', safeMode: 'allow', handler: handleSourceTest },
   { name: 'source_oauth_trigger', description: TOOL_DESCRIPTIONS.source_oauth_trigger, inputSchema: SourceOAuthTriggerSchema, executionMode: 'registry', safeMode: 'block', handler: handleSourceOAuthTrigger },

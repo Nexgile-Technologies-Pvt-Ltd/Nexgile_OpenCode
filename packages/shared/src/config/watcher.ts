@@ -45,6 +45,8 @@ import { getWorkspacePath, getWorkspaceSourcesPath, getWorkspaceSkillsPath } fro
 import type { LoadedSkill } from '../skills/types.ts';
 import { loadWorkspacePages } from '../pages/storage.ts';
 import { loadSkill, loadAllSkills, invalidateSkillsCache, skillNeedsIconDownload, downloadSkillIcon } from '../skills/storage.ts';
+import { invalidatePluginsCache } from '../plugins/loader.ts';
+import { PLUGINS_DIR_NAME, PLUGIN_STAGING_DIR } from '../plugins/paths.ts';
 import {
   loadStatusConfig,
   statusNeedsIconDownload,
@@ -131,6 +133,10 @@ export interface ConfigWatcherCallbacks {
   onSkillChange?: (slug: string, skill: LoadedSkill | null) => void;
   /** Called when the skills list changes (add/remove folders) */
   onSkillsListChange?: (skills: LoadedSkill[]) => void;
+
+  // Plugin callbacks
+  /** Called when anything under plugins/ changes (plugin files or install state); caches are already invalidated */
+  onPluginsChange?: () => void;
 
   // Permissions callbacks
   /** Called when app-level default permissions change (~/.nexgile/permissions/default.json) */
@@ -481,6 +487,14 @@ export class ConfigWatcher {
       return;
     }
 
+    // Plugin changes: plugins/{name}/... and plugins/.installed.json (installs in
+    // progress under plugins/.staging are ignored)
+    if (parts[0] === PLUGINS_DIR_NAME && parts.length >= 2) {
+      if (parts[1] === PLUGIN_STAGING_DIR) return;
+      this.debounce('plugins', () => this.handlePluginsChange());
+      return;
+    }
+
     // Pages changes: pages/{slug}/page.json is the ONLY trigger — a refresh
     // run's last write is page.json, so reacting to it (and nothing else)
     // means observers never see a half-written data/ directory. Slug-dir
@@ -805,6 +819,18 @@ export class ConfigWatcher {
       debug('[ConfigWatcher] Error handling skills dir change:', error);
       this.callbacks.onError?.('skills/', error as Error);
     }
+  }
+
+  /**
+   * Handle a change under plugins/: drop the plugin and skill caches (plugin
+   * skills are part of the skills list) and notify.
+   */
+  private handlePluginsChange(): void {
+    debug('[ConfigWatcher] Plugins changed');
+    invalidatePluginsCache(this.workspaceDir);
+    invalidateSkillsCache();
+    this.callbacks.onPluginsChange?.();
+    this.callbacks.onSkillsListChange?.(loadAllSkills(this.workspaceDir));
   }
 
   /**

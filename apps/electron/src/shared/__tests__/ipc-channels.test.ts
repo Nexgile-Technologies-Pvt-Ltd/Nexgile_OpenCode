@@ -265,6 +265,17 @@ const EXPECTED_CHANNELS: string[] = [
   'pi:getApiKeyProviders',
   'pi:getProviderBaseUrl',
   'pi:getProviderModels',
+  'plugins:changed',
+  'plugins:get',
+  'plugins:installFromFolder',
+  'plugins:list',
+  'plugins:listInvocations',
+  'plugins:openFolder',
+  'plugins:resolveInvocation',
+  'plugins:setEnabled',
+  'plugins:uninstall',
+  'plugins:updateCustomization',
+  'plugins:validate',
   'power:getKeepAwake',
   'power:setKeepAwake',
   'prWatch:bind',
@@ -513,6 +524,12 @@ describe('BroadcastEventMap payload shapes', () => {
 
   it('skills:changed carries (workspaceId, skills)', () => {
     type Payload = BroadcastEventMap[typeof RPC_CHANNELS.skills.CHANGED]
+    const _check: AssertTuple<Payload, 2> = true
+    expect(_check).toBe(true)
+  })
+
+  it('plugins:changed carries (workspaceId, plugins)', () => {
+    type Payload = BroadcastEventMap[typeof RPC_CHANNELS.plugins.CHANGED]
     const _check: AssertTuple<Payload, 2> = true
     expect(_check).toBe(true)
   })

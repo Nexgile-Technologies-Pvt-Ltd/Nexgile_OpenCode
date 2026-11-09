@@ -180,6 +180,10 @@ export type {
   McpSourcePrompt,
   McpSourcePromptArgument,
   McpSourcePromptList,
+  // Plugin tool types
+  PluginToolCallbacks,
+  PluginToolIssue,
+  PluginToolRegisterResult,
   // Decision tool types
   DecisionToolCallbacks,
   DecisionToolQuestionType,

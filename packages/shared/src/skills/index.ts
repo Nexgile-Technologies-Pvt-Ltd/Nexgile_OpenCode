@@ -10,6 +10,8 @@ export {
   PROJECT_AGENT_SKILLS_DIR,
   loadSkill,
   loadAllSkills,
+  loadPluginSkills,
+  loadSkillsFromDir,
   invalidateSkillsCache,
   loadSkillBySlug,
   getSkillIconPath,

@@ -16,6 +16,8 @@ export type { ConfigValidateArgs } from './config-validate.ts';
 // Skill Validate
 export { handleSkillValidate } from './skill-validate.ts';
 export type { SkillValidateArgs } from './skill-validate.ts';
+export { handlePluginValidate } from './plugin-validate.ts';
+export type { PluginValidateArgs } from './plugin-validate.ts';
 
 // Mermaid Validate
 export { handleMermaidValidate } from './mermaid-validate.ts';

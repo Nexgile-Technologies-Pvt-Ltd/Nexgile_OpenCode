@@ -74,6 +74,15 @@ export type { LoadedSource, FolderSourceConfig, SourceConnectionStatus };
 // Skill types
 import type { LoadedSkill, SkillMetadata } from '@nexgile/shared/skills/types';
 export type { LoadedSkill, SkillMetadata };
+import type {
+  LoadedPlugin,
+  PluginCustomizationPatch,
+  PluginInstallResult,
+  PluginValidationResult,
+  SlashInvocation,
+  SlashInvocationResolution,
+} from '@nexgile/shared/plugins/types';
+export type { LoadedPlugin, PluginCustomizationPatch, PluginInstallResult, PluginValidationResult, SlashInvocation, SlashInvocationResolution };
 
 // Agent ignore settings (E6-4)
 import type { AgentIgnoreSettingsView } from '@nexgile/shared/ignore';
@@ -612,6 +621,21 @@ export interface ElectronAPI {
 
   // Skills change listener (live updates when skills are added/removed/modified)
   onSkillsChanged(callback: (workspaceId: string, skills: LoadedSkill[]) => void): () => void
+
+  // Plugins (#62): packages bundling skills, sources, commands and agents
+  listPlugins(workspaceId: string): Promise<LoadedPlugin[]>
+  getPlugin(workspaceId: string, name: string): Promise<LoadedPlugin | null>
+  installPluginFromFolder(workspaceId: string, folderPath: string): Promise<PluginInstallResult>
+  uninstallPlugin(workspaceId: string, name: string): Promise<{ removed: boolean; removedSources: string[] }>
+  setPluginEnabled(workspaceId: string, name: string, enabled: boolean): Promise<LoadedPlugin | null>
+  updatePluginCustomization(workspaceId: string, name: string, patch: PluginCustomizationPatch): Promise<LoadedPlugin | null>
+  validatePlugin(workspaceId: string, name: string): Promise<PluginValidationResult>
+  openPluginFolder(workspaceId: string, name: string): Promise<void>
+  /** Everything the `/` menu can run: plugin commands (`/plugin:command`) and skills (`/skill`) */
+  listSlashInvocations(workspaceId: string, workingDirectory?: string): Promise<SlashInvocation[]>
+  /** What `/name args` runs, or null when it is not a known command or skill */
+  resolveSlashInvocation(workspaceId: string, text: string, workingDirectory?: string): Promise<SlashInvocationResolution | null>
+  onPluginsChanged(callback: (workspaceId: string, plugins: LoadedPlugin[]) => void): () => void
 
   // Statuses (workspace-scoped)
   listStatuses(workspaceId: string): Promise<import('@nexgile/shared/statuses').StatusConfig[]>

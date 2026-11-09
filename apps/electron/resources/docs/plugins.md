@@ -1,0 +1,116 @@
+# Plugins Guide
+
+A plugin is a folder that bundles **skills**, **sources** (MCP servers and REST APIs), **slash commands** and **sub-agents**, and switches on by **keyword**. The layout is the Claude Code plugin layout, so a Claude Code plugin installs as is; Kiro Powers files (`plugin.json` or `POWER.md` plus `mcp.json`) work too.
+
+## Where plugins live
+
+```
+{workspace}/plugins/{name}/
+├── .claude-plugin/plugin.json   # Manifest (or plugin.json at the folder root)
+├── POWER.md                     # Optional: instructions added when the plugin activates
+├── skills/{slug}/SKILL.md       # Skills, same format as workspace skills (see skills.md)
+├── commands/{command}.md        # Slash commands, run as /{name}:{command}
+├── agents/{agent}.md            # Sub-agents
+├── .mcp.json                    # MCP servers (Claude Code format; mcp.json also works)
+└── sources/{slug}/config.json   # Sources in the Nexgile format (API, MCP or local; see sources.md)
+```
+
+`{name}` is the plugin name: lowercase letters, digits and hyphens. The folder name and the manifest `name` must be the same.
+
+Install state (on/off, where the plugin came from, the user's customizations) is kept in `{workspace}/plugins/.installed.json`. Do not edit it; the app manages it.
+
+## Manifest: plugin.json
+
+```json
+{
+  "name": "github-tools",
+  "displayName": "GitHub Tools",
+  "version": "1.0.0",
+  "description": "Review pull requests and triage issues",
+  "author": { "name": "Your Name" },
+  "keywords": ["github", "pull request", "PR"],
+  "activation": "keyword"
+}
+```
+
+| Field | Required | Meaning |
+|-------|----------|---------|
+| `name` | yes | Plugin name and command prefix |
+| `displayName` | no | Name shown in the app |
+| `version`, `description`, `author`, `homepage`, `repository`, `license` | no | Shown in the app |
+| `keywords` | no | Words or phrases that activate the plugin when a message mentions them (whole words, any case) |
+| `activation` | no | `keyword` (default), `always` (every turn) or `manual` (only when a command or skill is run) |
+| `icon` | no | Emoji or URL |
+| `commands`, `agents`, `skills` | no | Extra files or folders, relative to the plugin folder (must stay inside it) |
+| `mcpServers` | no | Path to an MCP config file, or the servers inline |
+
+Hooks (`hooks` in Claude Code plugins) are not supported and are ignored.
+
+## Keyword activation
+
+When the user's message contains one of the plugin's keywords, the plugin activates for that turn:
+
+- its sources are enabled for the session, and
+- a `<plugin_activation>` block lists its skills (with the SKILL.md to read), commands and sub-agents.
+
+Pick keywords that are specific to the plugin's domain ("stripe", "invoice"), not common words.
+
+## Skills
+
+Same format as workspace skills (see skills.md): `skills/{slug}/SKILL.md` with `name` and `description` frontmatter. The user runs them as `/{slug}` or mentions them. A plugin skill also enables the plugin's sources when it runs. A workspace or project skill with the same slug takes precedence.
+
+## Commands
+
+`commands/{command}.md`, run as `/{plugin}:{command} arguments`. The body is the prompt. `$ARGUMENTS` is replaced by everything after the command, `$1`…`$9` by single arguments; without them, the arguments are appended.
+
+```markdown
+---
+description: Review a pull request by number
+argument-hint: "[pr-number]"
+---
+Review pull request #$1. Check tests, naming and error handling, then summarize.
+```
+
+## Sub-agents
+
+`agents/{agent}.md`. `description` is required: it says when to delegate to the agent. The body is the agent's system prompt. The agent id is `{plugin}:{agent}`.
+
+```markdown
+---
+name: triager
+description: Triages new GitHub issues and suggests labels
+tools: Read, Grep
+---
+You triage GitHub issues. For each issue, ...
+```
+
+## Sources
+
+**MCP servers** go in `.mcp.json`, in the Claude Code format. `${CLAUDE_PLUGIN_ROOT}` is replaced by the plugin folder.
+
+```json
+{
+  "mcpServers": {
+    "github": { "type": "http", "url": "https://api.githubcopilot.com/mcp/", "authType": "oauth" },
+    "local-tool": { "command": "${CLAUDE_PLUGIN_ROOT}/bin/server", "args": ["--stdio"] }
+  }
+}
+```
+
+Remote servers take `"authType": "oauth" | "bearer" | "none"` (default `none`).
+
+**REST APIs** (and MCP servers that need Nexgile-specific settings) go in `sources/{slug}/config.json`, in exactly the format of workspace sources (see sources.md), with an optional `guide.md` next to it.
+
+When the plugin is installed, each of these becomes a workspace source tagged with the plugin. The user authenticates and edits them like any other source; uninstalling the plugin removes them.
+
+## Creating a plugin
+
+1. Read skills.md (and sources.md when the plugin needs sources).
+2. Create `{workspace}/plugins/{name}/` with `.claude-plugin/plugin.json` and the parts it needs.
+3. Call `plugin_validate` with the plugin name. It checks every file and, when the plugin is valid, installs it: its sources become workspace sources and the plugin appears in Settings → Plugins.
+4. If sources need authentication, use `source_test` and the auth tools on the created source slugs.
+5. After editing an installed plugin, call `plugin_validate` again.
+
+## Customizing an installed plugin
+
+In Settings → Plugins the user can turn a plugin on or off, change its activation keywords and mode, turn single skills, commands or agents off, edit it with the agent, or uninstall it. Customizations are stored outside the plugin folder, so they survive updates.

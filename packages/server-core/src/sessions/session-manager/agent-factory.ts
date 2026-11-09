@@ -1201,6 +1201,37 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           this.enqueuePageThumbnail(managed.workspace.id, managed.workspace.rootPath, pageSlug)
         },
       }),
+      // Plugins (plugin_validate) — the "create plugin" flow (#62): validate the folder the agent
+      // wrote under {workspace}/plugins/{name}, register it (create its sources) and tell the UI.
+      plugins: {
+        register: async (name: string) => {
+          const plugins = await import('@nexgile/shared/plugins')
+          const { loadAllSkills } = await import('@nexgile/shared/skills')
+          const { loadWorkspaceSources } = await import('@nexgile/shared/sources')
+          const root = managed.workspace.rootPath
+          const path = plugins.getPluginPath(root, name)
+          const result = plugins.registerPlugin(root, name)
+          if (result.success) {
+            this.broadcastPluginsChanged(managed.workspace.id, plugins.loadInstalledPlugins(root))
+            this.broadcastSkillsChanged(managed.workspace.id, loadAllSkills(root))
+            this.broadcastSourcesChanged(managed.workspace.id, loadWorkspaceSources(root))
+          }
+          const plugin = result.plugin
+          return {
+            success: result.success,
+            path,
+            issues: result.issues,
+            error: result.error,
+            summary: plugin ? {
+              skills: plugin.skills.map(s => s.invocationName),
+              commands: plugin.commands.map(c => c.invocationName),
+              agents: plugin.agents.map(a => a.invocationName),
+              sources: plugin.sources.map(src => src.workspaceSlug ?? src.name),
+              keywords: plugin.activation.keywords,
+            } : undefined,
+          }
+        },
+      },
       // MCP source resources & prompts (source_list_resources/source_read_resource/
       // source_list_prompts/source_get_prompt). Pool and enabled sources are read
       // at call time: getOrCreateAgent replaces the pool when it recreates the agent.

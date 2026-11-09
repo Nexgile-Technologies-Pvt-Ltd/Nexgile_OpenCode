@@ -486,6 +486,9 @@ export interface FolderSourceConfig {
   // Brand theming for this source's UI elements
   brand?: SourceBrand;
 
+  // Name of the installed plugin that created this source (removed with the plugin)
+  plugin?: string;
+
   // Status tracking
   isAuthenticated?: boolean;
   connectionStatus?: SourceConnectionStatus;

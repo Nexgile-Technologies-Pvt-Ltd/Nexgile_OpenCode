@@ -837,6 +837,7 @@ MCP servers can also publish resources (e.g. guides) and prompts (playbooks); \`
 **Workspace structure:**
 - Sources: \`${workspacePath}/sources/{slug}/\`
 - Skills: \`${workspacePath}/skills/{slug}/\`
+- Plugins: \`${workspacePath}/plugins/{name}/\` (bundles of skills, sources, commands and sub-agents; see \`${DOC_REFS.plugins}\`)
 - Theme: \`${workspacePath}/theme.json\`
 
 ## Skills
@@ -852,6 +853,9 @@ Skills are stored at three levels (checked in order):
 - Global: \`~/.agents/skills/{slug}/SKILL.md\`
 - Workspace: \`${workspacePath}/skills/{slug}/SKILL.md\`
 - Project: \`{projectRoot}/.agents/skills/{slug}/SKILL.md\`
+- Plugins (lowest priority): \`${workspacePath}/plugins/{name}/skills/{slug}/SKILL.md\`
+
+When a \`<plugin_activation>\` block appears with a message, that installed plugin is active for the turn: use its skills, commands and sub-agents as it describes.
 
 ## Project Context
 
@@ -866,6 +870,7 @@ Read relevant context files using the Read tool - they contain architecture info
 | Sources | \`${DOC_REFS.sources}\` | BEFORE creating/modifying sources |
 | Permissions | \`${DOC_REFS.permissions}\` | BEFORE modifying ${PERMISSION_MODE_CONFIG['safe'].displayName} mode rules |
 | Skills | \`${DOC_REFS.skills}\` | BEFORE creating custom skills |
+| Plugins | \`${DOC_REFS.plugins}\` | BEFORE creating or editing plugins (bundles of skills, sources, commands and agents) |
 | Automations | \`${DOC_REFS.hooks}\` | BEFORE creating/modifying automations |
 | Pages | \`${DOC_REFS.pages}\` | BEFORE creating Pages or authoring page HTML |
 | Themes | \`${DOC_REFS.themes}\` | BEFORE customizing colors |

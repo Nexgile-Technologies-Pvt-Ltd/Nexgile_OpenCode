@@ -68,6 +68,9 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.skills.OPEN_EDITOR,
   RPC_CHANNELS.skills.OPEN_FINDER,
 
+  // plugins — reveal folder in the local OS (guarded for remote)
+  RPC_CHANNELS.plugins.OPEN_FOLDER,
+
   // system — local OS info
   RPC_CHANNELS.system.VERSIONS,
   RPC_CHANNELS.system.HOME_DIR,
@@ -482,6 +485,18 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.skills.GET_FILES,
   RPC_CHANNELS.skills.DELETE,
   RPC_CHANNELS.skills.CHANGED,
+
+  // plugins — per-workspace plugin packages (installFromFolder reads a path on the workspace's server)
+  RPC_CHANNELS.plugins.LIST,
+  RPC_CHANNELS.plugins.GET,
+  RPC_CHANNELS.plugins.INSTALL_FROM_FOLDER,
+  RPC_CHANNELS.plugins.UNINSTALL,
+  RPC_CHANNELS.plugins.SET_ENABLED,
+  RPC_CHANNELS.plugins.UPDATE_CUSTOMIZATION,
+  RPC_CHANNELS.plugins.VALIDATE,
+  RPC_CHANNELS.plugins.LIST_INVOCATIONS,
+  RPC_CHANNELS.plugins.RESOLVE_INVOCATION,
+  RPC_CHANNELS.plugins.CHANGED,
 
   // statuses — workspace metadata
   RPC_CHANNELS.statuses.LIST,

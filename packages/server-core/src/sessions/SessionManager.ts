@@ -467,6 +467,10 @@ export class SessionManager implements ISessionManager {
     return configWatcher.broadcastSkillsChanged.call(this, workspaceId, skills)
   }
 
+  broadcastPluginsChanged(workspaceId: string, plugins: import('@nexgile/shared/plugins').LoadedPlugin[]): void {
+    return configWatcher.broadcastPluginsChanged.call(this, workspaceId, plugins)
+  }
+
   broadcastPagesChanged(workspaceId: string, pages: import('@nexgile/shared/pages').LoadedPage[]): void {
     return configWatcher.broadcastPagesChanged.call(this, workspaceId, pages)
   }

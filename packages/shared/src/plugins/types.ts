@@ -1,0 +1,315 @@
+/**
+ * Plugin Types
+ *
+ * A plugin is a folder that bundles skills, sources (MCP servers and REST APIs),
+ * slash commands and sub-agents, and can be activated by keyword.
+ *
+ * The layout follows Claude Code plugins, so a Claude Code plugin folder installs
+ * as is, and accepts the Kiro Powers files (plugin.json / POWER.md + mcp.json):
+ *
+ * {workspace}/plugins/{name}/
+ *   ├── .claude-plugin/plugin.json   - manifest (or plugin.json at the root)
+ *   ├── POWER.md                     - optional Kiro-style instructions (frontmatter: name, description, keywords)
+ *   ├── skills/{slug}/SKILL.md       - skills (same format as workspace skills)
+ *   ├── commands/{name}.md           - slash commands, run as /{plugin}:{name}
+ *   ├── agents/{name}.md             - sub-agents (frontmatter: name, description, tools, model)
+ *   ├── .mcp.json                    - MCP servers (or mcp.json), Claude Code format
+ *   └── sources/{slug}/config.json   - Nexgile sources (MCP or API), same format as workspace sources
+ *
+ * This file has no Node imports so the renderer can use the types.
+ */
+
+// ============================================================
+// Manifest
+// ============================================================
+
+/** Plugin author, as in Claude Code's plugin.json */
+export interface PluginAuthor {
+  name: string;
+  email?: string;
+  url?: string;
+}
+
+/**
+ * When a plugin's context is added to a turn.
+ * - 'keyword': when the user's message contains one of the plugin's keywords (default)
+ * - 'always': on every turn
+ * - 'manual': only when one of its commands or skills is invoked explicitly
+ */
+export type PluginActivationMode = 'keyword' | 'always' | 'manual';
+
+/** One MCP server entry from .mcp.json (Claude Code format) */
+export interface PluginMcpServerEntry {
+  /** stdio when command is set, otherwise http (or sse when type is 'sse') */
+  type?: 'stdio' | 'http' | 'sse';
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  url?: string;
+  headers?: Record<string, string>;
+  /** Nexgile extension: auth for remote servers (default 'none') */
+  authType?: 'oauth' | 'bearer' | 'none';
+}
+
+/**
+ * plugin.json manifest. Fields are a superset of Claude Code's manifest;
+ * `keywords` doubles as the activation keywords (like Kiro Powers).
+ */
+export interface PluginManifest {
+  /** Unique name: lowercase letters, digits and hyphens. Also the folder name and the command prefix. */
+  name: string;
+  /** Human-readable name (Kiro: displayName) */
+  displayName?: string;
+  version?: string;
+  description?: string;
+  author?: PluginAuthor;
+  homepage?: string;
+  repository?: string;
+  license?: string;
+  /** Keywords that activate the plugin when a message mentions them */
+  keywords?: string[];
+  /** Emoji or URL */
+  icon?: string;
+  /** Extra command files or folders, relative to the plugin root (Claude Code) */
+  commands?: string[];
+  /** Extra agent files or folders, relative to the plugin root (Claude Code) */
+  agents?: string[];
+  /** Extra skill folders, relative to the plugin root */
+  skills?: string[];
+  /** Path to an MCP config file, or the servers inline (Claude Code) */
+  mcpServers?: string | Record<string, PluginMcpServerEntry>;
+  /** Nexgile extension: default activation mode */
+  activation?: PluginActivationMode;
+}
+
+// ============================================================
+// Install state (persisted in {workspace}/plugins/.installed.json)
+// ============================================================
+
+/**
+ * Where an installed plugin came from. #63 (catalog) and #64 (marketplaces) add
+ * the remote kinds; `created` is a plugin the agent built in the workspace.
+ */
+export type PluginInstallSource =
+  | { type: 'local'; path: string }
+  | { type: 'created' }
+  | { type: 'upload'; fileName: string }
+  | { type: 'github'; url: string; ref?: string }
+  | { type: 'marketplace'; marketplace: string; url?: string };
+
+/** User customizations of an installed plugin (CW-28). They survive plugin updates. */
+export interface PluginCustomization {
+  /** Replaces the manifest keywords for activation */
+  keywords?: string[];
+  /** Replaces the manifest activation mode */
+  activation?: PluginActivationMode;
+  /** Skill slugs turned off */
+  disabledSkills?: string[];
+  /** Command names turned off */
+  disabledCommands?: string[];
+  /** Agent names turned off */
+  disabledAgents?: string[];
+}
+
+/** A change to a customization: a value sets the field, null resets it to the plugin's default */
+export type PluginCustomizationPatch = {
+  [K in keyof PluginCustomization]?: PluginCustomization[K] | null;
+};
+
+/** Persisted state of one installed plugin */
+export interface PluginInstallRecord {
+  enabled: boolean;
+  installedAt: number;
+  updatedAt: number;
+  source: PluginInstallSource;
+  /** Manifest version at install time */
+  version?: string;
+  /** Hash of the plugin files at install time (detects local edits before an update) */
+  contentHash?: string;
+  /** Workspace source slugs this plugin created, keyed by the plugin's own source key */
+  sourceSlugs?: Record<string, string>;
+  customization?: PluginCustomization;
+}
+
+/** The whole state file */
+export interface PluginStateFile {
+  version: 1;
+  plugins: Record<string, PluginInstallRecord>;
+}
+
+// ============================================================
+// Loaded plugin
+// ============================================================
+
+export type PluginIssueSeverity = 'error' | 'warning';
+
+/** A problem found while loading or validating a plugin */
+export interface PluginIssue {
+  severity: PluginIssueSeverity;
+  /** File the issue is about, relative to the plugin root */
+  file: string;
+  message: string;
+}
+
+/** A skill a plugin provides */
+export interface PluginSkillInfo {
+  slug: string;
+  name: string;
+  description: string;
+  /** Absolute path to SKILL.md */
+  path: string;
+  enabled: boolean;
+  /** How to run it from the composer: `/{slug}` */
+  invocationName: string;
+}
+
+/** A slash command a plugin provides (commands/{name}.md) */
+export interface PluginCommandInfo {
+  name: string;
+  description?: string;
+  /** e.g. "[issue-number]" */
+  argumentHint?: string;
+  /** Tools the command expects (frontmatter allowed-tools) */
+  allowedTools?: string[];
+  model?: string;
+  /** Absolute path to the command file */
+  path: string;
+  enabled: boolean;
+  /** How to run it from the composer: `/{plugin}:{name}` */
+  invocationName: string;
+}
+
+/** A sub-agent a plugin provides (agents/{name}.md) */
+export interface PluginAgentInfo {
+  name: string;
+  description: string;
+  tools?: string[];
+  model?: string;
+  /** Absolute path to the agent file */
+  path: string;
+  enabled: boolean;
+  /** Agent id given to the model: `{plugin}:{name}` */
+  invocationName: string;
+}
+
+/** A source (MCP server or API) a plugin bundles */
+export interface PluginSourceInfo {
+  /** Key inside the plugin: the .mcp.json server name or the sources/ folder name */
+  key: string;
+  name: string;
+  type: 'mcp' | 'api' | 'local';
+  /** Where it is declared */
+  origin: 'mcp.json' | 'sources';
+  /** Workspace source slug once installed */
+  workspaceSlug?: string;
+  /** Whether the workspace source exists */
+  installed: boolean;
+}
+
+/** A fully loaded plugin with its parts, state and validation issues */
+export interface LoadedPlugin {
+  /** Folder name, equal to manifest.name for valid plugins */
+  name: string;
+  manifest: PluginManifest;
+  /** Absolute path to the plugin folder */
+  path: string;
+  /** Path of the manifest file used, relative to the plugin root (undefined when derived from the folder) */
+  manifestFile?: string;
+  enabled: boolean;
+  /** Install record (absent for a plugin folder that was never registered) */
+  install?: PluginInstallRecord;
+  /** Effective activation after customization */
+  activation: { mode: PluginActivationMode; keywords: string[] };
+  /** POWER.md body (Kiro), added to the turn when the plugin activates */
+  instructions?: string;
+  skills: PluginSkillInfo[];
+  commands: PluginCommandInfo[];
+  agents: PluginAgentInfo[];
+  sources: PluginSourceInfo[];
+  /** True when the user changed keywords, activation or turned parts off */
+  customized: boolean;
+  issues: PluginIssue[];
+}
+
+// ============================================================
+// Install / validate results
+// ============================================================
+
+export interface PluginValidationResult {
+  valid: boolean;
+  name?: string;
+  issues: PluginIssue[];
+}
+
+/**
+ * Result of a pre-install scan. #66 plugs its security scanner in here
+ * through InstallPluginOptions.scan.
+ */
+export interface PluginScanResult {
+  /** false blocks the install */
+  allowed: boolean;
+  findings: PluginIssue[];
+}
+
+export interface PluginInstallResult {
+  success: boolean;
+  plugin?: LoadedPlugin;
+  /** Validation or scan findings (warnings when it succeeded) */
+  issues: PluginIssue[];
+  error?: string;
+}
+
+// ============================================================
+// Slash invocations (#58 hand-off)
+// ============================================================
+
+/**
+ * One thing the `/` menu can run.
+ * - kind 'command': a plugin command, `/{plugin}:{command}`
+ * - kind 'skill': a skill (plugin or not), `/{slug}`
+ */
+export interface SlashInvocation {
+  kind: 'command' | 'skill';
+  /** Text after the slash, e.g. "github-tools:review" or "commit" */
+  name: string;
+  /** Display label */
+  label: string;
+  description?: string;
+  argumentHint?: string;
+  /** Plugin that provides it (always set for commands, set for plugin skills) */
+  pluginName?: string;
+  /** Skill slug (kind 'skill') */
+  skillSlug?: string;
+  /** Absolute path to the command file or SKILL.md */
+  path: string;
+}
+
+/** What `/name args` resolves to */
+export type SlashInvocationResolution =
+  | {
+      kind: 'command';
+      pluginName: string;
+      commandName: string;
+      /** The text after the command name */
+      arguments: string;
+      /** The command body with $ARGUMENTS / $1..$9 filled in: the prompt to send */
+      prompt: string;
+      /** Workspace sources the plugin bundles, to enable for the turn */
+      sourceSlugs: string[];
+      model?: string;
+      allowedTools?: string[];
+    }
+  | {
+      kind: 'skill';
+      skillSlug: string;
+      pluginName?: string;
+      arguments: string;
+      /** The message to send: `[skill:{slug}] {arguments}` */
+      prompt: string;
+    };
+
+/** A plugin activated by keyword for one message */
+export interface PluginKeywordMatch {
+  pluginName: string;
+  keyword: string;
+}

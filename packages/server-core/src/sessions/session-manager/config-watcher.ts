@@ -15,6 +15,7 @@ import { loadWorkspaceSources, loadAllSources, isSourceUsable, type LoadedSource
 import { ConfigWatcher, type ConfigWatcherCallbacks } from '@nexgile/shared/config'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { loadAllSkills } from '@nexgile/shared/skills'
+import { loadInstalledPlugins, type LoadedPlugin } from '@nexgile/shared/plugins'
 import { AutomationSystem } from '@nexgile/shared/automations'
 import { sessionLog } from './runtime'
 import { buildServersFromSources } from './source-servers'
@@ -177,6 +178,10 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
       sessionLog.info('Default permissions changed')
       this.broadcastDefaultPermissionsChanged()
     },
+    onPluginsChange: () => {
+      sessionLog.info(`Plugins changed in ${workspaceRootPath}`)
+      this.broadcastPluginsChanged(workspaceId, loadInstalledPlugins(workspaceRootPath))
+    },
     onSkillsListChange: async (skills) => {
       sessionLog.info(`Skills list changed in ${workspaceRootPath} (${skills.length} skills)`)
       this.broadcastSkillsChanged(workspaceId, skills)
@@ -324,6 +329,12 @@ export function broadcastSkillsChanged(this: SessionManager, workspaceId: string
   if (!this.eventSink) return
   sessionLog.info(`Broadcasting skills changed (${skills.length} skills)`)
   this.eventSink(RPC_CHANNELS.skills.CHANGED, { to: 'workspace', workspaceId }, workspaceId, skills)
+}
+
+export function broadcastPluginsChanged(this: SessionManager, workspaceId: string, plugins: LoadedPlugin[]): void {
+  if (!this.eventSink) return
+  sessionLog.info(`Broadcasting plugins changed (${plugins.length} plugins)`)
+  this.eventSink(RPC_CHANNELS.plugins.CHANGED, { to: 'workspace', workspaceId }, workspaceId, plugins)
 }
 
 export function broadcastPagesChanged(this: SessionManager, workspaceId: string, pages: import('@nexgile/shared/pages').LoadedPage[]): void {

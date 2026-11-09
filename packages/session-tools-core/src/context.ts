@@ -394,6 +394,18 @@ export interface SessionToolContext {
   decide?: DecisionToolCallbacks;
 
   // ============================================================
+  // Plugins (plugin_validate)
+  // ============================================================
+
+  /**
+   * Plugin package callbacks for the "create plugin" flow: validate a plugin
+   * folder the agent wrote under {workspace}/plugins/{name} and register it
+   * (create its sources, list it in the app). Injected by the backend
+   * (SessionManager); undefined elsewhere — the handler says so.
+   */
+  plugins?: PluginToolCallbacks;
+
+  // ============================================================
   // PR watcher (pr_status / pr_bind / pr_unbind / pr_set_auto_merge)
   // ============================================================
 
@@ -837,6 +849,37 @@ export type DecisionToolResult =
  */
 export interface DecisionToolCallbacks {
   decide(request: DecisionToolRequest): Promise<DecisionToolResult>;
+}
+
+/** One problem found in a plugin folder */
+export interface PluginToolIssue {
+  severity: 'error' | 'warning';
+  /** File, relative to the plugin folder */
+  file: string;
+  message: string;
+}
+
+/** Result of validating and registering a plugin */
+export interface PluginToolRegisterResult {
+  success: boolean;
+  /** Plugin folder */
+  path: string;
+  issues: PluginToolIssue[];
+  error?: string;
+  /** What the plugin provides, when registered */
+  summary?: {
+    skills: string[];
+    commands: string[];
+    agents: string[];
+    sources: string[];
+    keywords: string[];
+  };
+}
+
+/** Plugin callbacks, injected by the backend (SessionManager) */
+export interface PluginToolCallbacks {
+  /** Validate {workspace}/plugins/{name} and, when valid, register it */
+  register(name: string): Promise<PluginToolRegisterResult>;
 }
 
 export interface SessionInfo {

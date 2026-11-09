@@ -20,6 +20,7 @@ import { type FileAttachment, type SendMessageOptions, generateMessageId } from 
 import type { Message, StoredAttachment } from '@nexgile/core/types'
 import { perf } from '@nexgile/shared/utils'
 import { loadSkillBySlug } from '@nexgile/shared/skills'
+import { planPluginTurn, type PluginTurnPlan } from '@nexgile/shared/plugins'
 import { evaluateAutoLabels } from '@nexgile/shared/labels/auto'
 import { listLabels } from '@nexgile/shared/labels/storage'
 import { filterAttachmentsForModelInput } from '../runtime-config'
@@ -318,15 +319,30 @@ export async function sendMessage(
   // A Stop from now on (not a stale stopRequested flag) keeps this turn from starting.
   const turnStopEpoch = managed.stopEpoch ?? 0
 
-  // Pre-enable sources required by invoked skills (Issue #249)
+  // Installed plugins (#62): `/plugin:command` runs the command's prompt, `/skill` mentions the
+  // skill, and plugins whose keyword the message mentions activate for this turn.
+  let pluginPlan: PluginTurnPlan | null = null
+  if (!options?.hidden && !isCompactCommand) {
+    try {
+      pluginPlan = planPluginTurn(managed.workspace.rootPath, message, managed.workingDirectory)
+      if (pluginPlan.activated.length > 0) {
+        sessionLog.info(`Plugins active for this turn: ${pluginPlan.activated.map(a => a.keyword ? `${a.pluginName} ("${a.keyword}")` : a.pluginName).join(', ')}`)
+      }
+    } catch (e) {
+      sessionLog.warn(`Failed to plan plugins for session ${sessionId}:`, e)
+    }
+  }
+  const turnSkillSlugs = [...(options?.skillSlugs ?? []), ...(pluginPlan?.skillSlugs ?? [])]
+
+  // Pre-enable sources required by invoked skills (Issue #249) and by active plugins (#62).
   // This eliminates the two-turn penalty where the agent discovers missing sources at runtime.
   // Uses targeted loadSkillBySlug() instead of loadAllSkills() to avoid O(N) filesystem scans.
-  if (options?.skillSlugs?.length) {
+  if (turnSkillSlugs.length || pluginPlan?.sourceSlugs.length) {
     try {
       const workspaceRoot = managed.workspace.rootPath
 
-      const requiredSources = new Set<string>()
-      for (const slug of options.skillSlugs) {
+      const requiredSources = new Set<string>(pluginPlan?.sourceSlugs ?? [])
+      for (const slug of turnSkillSlugs) {
         const skill = loadSkillBySlug(workspaceRoot, slug, managed.workingDirectory)
         if (skill?.metadata.requiredSources) {
           for (const src of skill.metadata.requiredSources) {
@@ -517,6 +533,7 @@ export async function sendMessage(
     const intentReminder = isCompactCommand ? null : applyTurnIntent(this, managed, userMessage, turnIntent, options?.optimisticMessageId)
     if (intentReminder) turnContext.push(intentReminder)
     if (modelRoute) this.applyTurnModelRoute(managed, agent, userMessage, modelRoute, options?.optimisticMessageId)
+    if (pluginPlan) turnContext.push(...pluginPlan.buildContext(managed.enabledSourceSlugs ?? []))
     // A /compact turn takes no context: text around it would become compaction instructions (a
     // task's spec then goes with the next turn).
     const sessionContext = isCompactCommand ? null : this.takeTaskSessionContext(managed, _isAuthRetry)
@@ -528,7 +545,7 @@ export async function sendMessage(
 
     sendSpan.mark('chat.starting')
     agentTelemetry().turnStarted(telemetryContext(managed), message, { attachments: attachments?.length ?? 0, hidden: options?.hidden })
-    const chatIterator = agent.chat(message, modelInputAttachments.attachments, Object.keys(chatOptions).length > 0 ? chatOptions : undefined)
+    const chatIterator = agent.chat(pluginPlan?.agentMessage ?? message, modelInputAttachments.attachments, Object.keys(chatOptions).length > 0 ? chatOptions : undefined)
     sessionLog.info('Got chat iterator, starting iteration...')
 
     for await (const event of chatIterator) {

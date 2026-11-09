@@ -110,6 +110,11 @@ export interface SessionScopedToolCallbacks {
    */
   decide?: import('@nexgile/session-tools-core').DecisionToolCallbacks;
   /**
+   * Plugin tools (plugin_validate): validate and register a plugin the agent
+   * wrote under {workspace}/plugins/. Wired by SessionManager.
+   */
+  plugins?: import('@nexgile/session-tools-core').PluginToolCallbacks;
+  /**
    * PR watcher tools (pr_status / pr_bind / pr_unbind / pr_set_auto_merge) for Coding mode. Wired by
    * SessionManager bound to the invoking session; the server-side watcher holds the credentials.
    */

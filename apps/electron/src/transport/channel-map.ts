@@ -290,6 +290,19 @@ export const CHANNEL_MAP = {
   openSkillInFinder: invoke(RPC_CHANNELS.skills.OPEN_FINDER),
   onSkillsChanged: listener(RPC_CHANNELS.skills.CHANGED),
 
+  // Plugins (#62)
+  listPlugins: invoke(RPC_CHANNELS.plugins.LIST),
+  getPlugin: invoke(RPC_CHANNELS.plugins.GET),
+  installPluginFromFolder: invoke(RPC_CHANNELS.plugins.INSTALL_FROM_FOLDER),
+  uninstallPlugin: invoke(RPC_CHANNELS.plugins.UNINSTALL),
+  setPluginEnabled: invoke(RPC_CHANNELS.plugins.SET_ENABLED),
+  updatePluginCustomization: invoke(RPC_CHANNELS.plugins.UPDATE_CUSTOMIZATION),
+  validatePlugin: invoke(RPC_CHANNELS.plugins.VALIDATE),
+  openPluginFolder: invoke(RPC_CHANNELS.plugins.OPEN_FOLDER),
+  listSlashInvocations: invoke(RPC_CHANNELS.plugins.LIST_INVOCATIONS),
+  resolveSlashInvocation: invoke(RPC_CHANNELS.plugins.RESOLVE_INVOCATION),
+  onPluginsChanged: listener(RPC_CHANNELS.plugins.CHANGED),
+
   // Statuses
   listStatuses: invoke(RPC_CHANNELS.statuses.LIST),
   reorderStatuses: invoke(RPC_CHANNELS.statuses.REORDER),

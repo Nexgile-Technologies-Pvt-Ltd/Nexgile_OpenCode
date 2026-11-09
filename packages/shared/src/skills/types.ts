@@ -28,8 +28,8 @@ export interface SkillMetadata {
   requiredSources?: string[];
 }
 
-/** Source of a loaded skill */
-export type SkillSource = 'global' | 'workspace' | 'project';
+/** Source of a loaded skill ('plugin': bundled in an installed plugin, see plugins/types.ts) */
+export type SkillSource = 'global' | 'workspace' | 'project' | 'plugin';
 
 /**
  * Plugin name for project-level and global skills.
@@ -56,4 +56,6 @@ export interface LoadedSkill {
   path: string;
   /** Where this skill was loaded from */
   source: SkillSource;
+  /** Plugin that provides this skill (source 'plugin' only) */
+  pluginName?: string;
 }

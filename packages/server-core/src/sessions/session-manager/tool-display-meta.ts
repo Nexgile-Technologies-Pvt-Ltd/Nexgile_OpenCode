@@ -79,6 +79,7 @@ export async function resolveToolDisplayMeta(
           'call_llm': 'LLM Query',
           'config_validate': 'Validate Config',
           'skill_validate': 'Validate Skill',
+          'plugin_validate': 'Validate Plugin',
           'mermaid_validate': 'Validate Mermaid',
           'source_test': 'Test Source',
           'source_oauth_trigger': 'OAuth',
