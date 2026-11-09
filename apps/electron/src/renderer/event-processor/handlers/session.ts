@@ -38,6 +38,7 @@ import type {
   LLMConnectionChangedEvent,
   UserMessageEvent,
   MessageAnnotationsUpdatedEvent,
+  UserMessageIntentEvent,
   SessionSharedEvent,
   SessionUnsharedEvent,
   AuthRequestEvent,
@@ -624,6 +625,30 @@ export function handleUserMessage(
         lastMessageRole: 'user',  // Clear plan badge when user responds
         // Set isProcessing when message is accepted/processing (enables multi-window sync)
         isProcessing: status === 'accepted' || status === 'processing',
+      },
+      streaming,
+    },
+    effects: [],
+  }
+}
+
+/**
+ * Handle user_message_intent - mark the user message the backend read as a question.
+ */
+export function handleUserMessageIntent(
+  state: SessionState,
+  event: UserMessageIntentEvent
+): ProcessResult {
+  const { session, streaming } = state
+  const index = session.messages.findIndex(m =>
+    m.role === 'user' && (m.id === event.messageId || (!!event.optimisticMessageId && m.id === event.optimisticMessageId))
+  )
+  if (index === -1 || session.messages[index]!.intent === event.intent) return { state, effects: [] }
+  return {
+    state: {
+      session: {
+        ...session,
+        messages: session.messages.map((m, i) => (i === index ? { ...m, intent: event.intent } : m)),
       },
       streaming,
     },

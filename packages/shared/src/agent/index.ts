@@ -56,6 +56,10 @@ export {
   getModeState,
   hydratePreviousPermissionMode,
   getPermissionModeDiagnostics,
+  resolveSessionPermissionMode,
+  setTurnPermissionCeiling,
+  getTurnPermissionCeiling,
+  applyTurnPermissionCeiling,
   initializeModeState,
   cleanupModeState,
   // Tool blocking (centralized)
@@ -78,6 +82,16 @@ export {
 // Export plan types and permission mode messages
 export type { Plan, PlanStep, PlanState, PlanReviewRequest, PlanReviewResult } from './plan-types.ts';
 export { PERMISSION_MODE_MESSAGES, PERMISSION_MODE_PROMPTS } from './plan-types.ts';
+
+// Smart intent detection (question vs action) - browser-safe
+export {
+  detectMessageIntent,
+  isConfidentQuestion,
+  INTENT_QUESTION_MIN_CONFIDENCE,
+  QUESTION_TURN_REMINDER,
+  type MessageIntent,
+  type IntentDetection,
+} from './intent.ts';
 
 // Export thinking-levels - extended reasoning configuration
 export {

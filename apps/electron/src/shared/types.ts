@@ -778,6 +778,9 @@ export interface ElectronAPI {
   /** Model for Claude subagents whose call names none; null = the session's model */
   getSubagentModel(): Promise<'haiku' | 'sonnet' | null>
   setSubagentModel(model: 'haiku' | 'sonnet' | null): Promise<void>
+  /** Smart intent detection: a message read as a question is answered without changes (default on). */
+  getIntentDetection(): Promise<boolean>
+  setIntentDetection(enabled: boolean): Promise<void>
   setWorkspaceDefaultLlmConnection(workspaceId: string, slug: string | null): Promise<{ success: boolean; error?: string }>
 
   // Projects (workspace-scoped)

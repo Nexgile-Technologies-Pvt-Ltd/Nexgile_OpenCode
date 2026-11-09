@@ -78,6 +78,8 @@ export {
   SUBAGENT_MODELS,
   getSubagentModel,
   setSubagentModel,
+  getIntentDetectionEnabled,
+  setIntentDetectionEnabled,
   getRtkEnabled,
   getRtkExcludeCommands,
   setRtkEnabled,

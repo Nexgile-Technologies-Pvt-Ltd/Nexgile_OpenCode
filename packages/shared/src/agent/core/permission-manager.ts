@@ -21,6 +21,8 @@ import {
   isApiEndpointAllowed,
   getBashRejectionReason,
   formatBashRejectionMessage,
+  resolveSessionPermissionMode,
+  applyTurnPermissionCeiling,
   type ToolCheckResult,
 } from '../mode-manager.ts';
 import { createLogger } from '../../utils/debug.ts';
@@ -118,7 +120,7 @@ export class PermissionManager {
     toolName: string,
     toolInput: Record<string, unknown>
   ): ToolPermissionResult {
-    const mode = this.getPermissionMode();
+    const mode = applyTurnPermissionCeiling(this.config.sessionId, this.getPermissionMode());
 
     // Use shouldAllowToolInMode which handles all the complex logic
     const result = shouldAllowToolInMode(toolName, toolInput, mode, {
@@ -172,7 +174,7 @@ export class PermissionManager {
    * @returns null if allowed, or rejection reason string if blocked
    */
   checkBashCommand(command: string): string | null {
-    const mode = this.getPermissionMode();
+    const mode = resolveSessionPermissionMode(this.config.sessionId);
 
     // In execute (and guarded) mode, all commands are allowed
     if (isAutonomousPermissionMode(mode)) {
@@ -203,7 +205,7 @@ export class PermissionManager {
    * @returns true if permission should be requested
    */
   requiresBashPermission(command: string): boolean {
-    const mode = this.getPermissionMode();
+    const mode = resolveSessionPermissionMode(this.config.sessionId);
 
     // Execute mode never requires permission (Guarded's prompts come from its risk check)
     if (isAutonomousPermissionMode(mode)) {

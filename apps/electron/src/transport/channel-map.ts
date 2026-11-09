@@ -176,6 +176,8 @@ export const CHANNEL_MAP = {
   setAutoCompactWindow: invoke(RPC_CHANNELS.settings.SET_AUTO_COMPACT_WINDOW),
   getSubagentModel: invoke(RPC_CHANNELS.settings.GET_SUBAGENT_MODEL),
   setSubagentModel: invoke(RPC_CHANNELS.settings.SET_SUBAGENT_MODEL),
+  getIntentDetection: invoke(RPC_CHANNELS.settings.GET_INTENT_DETECTION),
+  setIntentDetection: invoke(RPC_CHANNELS.settings.SET_INTENT_DETECTION),
   getNetworkProxySettings: invoke(RPC_CHANNELS.settings.GET_NETWORK_PROXY),
   setNetworkProxySettings: invoke(RPC_CHANNELS.settings.SET_NETWORK_PROXY),
 

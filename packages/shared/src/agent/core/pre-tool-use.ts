@@ -41,6 +41,7 @@ import {
   shouldAllowToolInMode,
   isReadOnlyBashCommandWithConfig,
   getPermissionModeDiagnostics,
+  resolveSessionPermissionMode,
   PERMISSION_MODE_CONFIG,
   matchesAllowedWritePath,
   type PermissionMode,
@@ -733,7 +734,8 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
   // Canonical mode source of truth for this session.
   // Keep incoming permissionMode only for mismatch diagnostics.
   const diagnostics = getPermissionModeDiagnostics(sessionId);
-  const effectivePermissionMode = diagnostics.permissionMode;
+  // A turn ceiling (a question: changes ask first) lowers the mode for this turn only.
+  const effectivePermissionMode = resolveSessionPermissionMode(sessionId, diagnostics.permissionMode);
 
   if (permissionMode !== effectivePermissionMode) {
     onDebug?.(

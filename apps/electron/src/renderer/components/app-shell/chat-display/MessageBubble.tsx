@@ -70,6 +70,7 @@ export function MessageBubble({
         badges={message.badges}
         isPending={message.isPending}
         isQueued={message.isQueued}
+        intent={message.intent}
         onUrlClick={onOpenUrl}
         onFileClick={onOpenFile}
         compactMode={compactMode}
@@ -198,6 +199,7 @@ export const MemoizedMessageBubble = React.memo(MessageBubble, (prev, next) => {
     prev.message.id === next.message.id &&
     prev.message.content === next.message.content &&
     prev.message.role === next.message.role &&
+    prev.message.intent === next.message.intent &&
     prev.sessionId === next.sessionId &&
     prev.compactMode === next.compactMode
   )

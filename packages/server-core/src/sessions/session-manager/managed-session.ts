@@ -22,6 +22,7 @@ import type { Message, StoredAttachment } from '@nexgile/core/types'
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SuggestionTrace } from '../../decisions/suggestions'
 import type { DecisionResult } from '@nexgile/shared/decisions'
+import type { IntentDetection } from '@nexgile/shared/agent/intent'
 import { sessionLog } from './runtime'
 
 /** Agent type - unified backend interface for all providers */
@@ -346,6 +347,8 @@ export interface ManagedSession {
    * background-task wake-up). Source-activation and auth retries keep it.
    */
   turnFromUser?: boolean
+  /** Smart intent detection's read of the current request; a retry keeps it (turn-intent.ts). */
+  turnIntent?: IntentDetection | null
   /** Suggestion hint sent with the current request; an auth retry sends it again. */
   turnSuggestionHint?: string | null
   /** Task context sent with the current request; an auth retry sends it again. */

@@ -46,6 +46,7 @@ import {
   handleConnectionChanged,
   handleUserMessage,
   handleMessageAnnotationsUpdated,
+  handleUserMessageIntent,
   handleSessionShared,
   handleSessionUnshared,
   handleAuthRequest,
@@ -213,6 +214,9 @@ export function processEvent(
 
     case 'user_message':
       return handleUserMessage(state, event)
+
+    case 'user_message_intent':
+      return handleUserMessageIntent(state, event)
 
     case 'message_annotations_updated':
       return handleMessageAnnotationsUpdated(state, event)

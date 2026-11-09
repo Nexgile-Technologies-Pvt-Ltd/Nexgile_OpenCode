@@ -230,6 +230,8 @@ export const RPC_CHANNELS = {
     SET_AUTO_COMPACT_WINDOW: 'settings:setAutoCompactWindow',
     GET_SUBAGENT_MODEL: 'settings:getSubagentModel',
     SET_SUBAGENT_MODEL: 'settings:setSubagentModel',
+    GET_INTENT_DETECTION: 'settings:getIntentDetection',
+    SET_INTENT_DETECTION: 'settings:setIntentDetection',
     GET_NETWORK_PROXY: 'settings:getNetworkProxy',
     SET_NETWORK_PROXY: 'settings:setNetworkProxy',
     GET_SERVER_CONFIG: 'settings:getServerConfig',

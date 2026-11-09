@@ -362,6 +362,23 @@ export function setSubagentModel(model: SubagentModel | null): void {
 }
 
 /**
+ * Whether smart intent detection is on (default: true). When on, a message the app reads as
+ * a question (`agent/intent.ts`) is answered without changes: in Execute or Guarded mode any
+ * change in that turn asks first, and the agent is told to answer rather than act.
+ */
+export function getIntentDetectionEnabled(): boolean {
+  return loadStoredConfig()?.intentDetection !== false;
+}
+
+/** Turn smart intent detection on or off. */
+export function setIntentDetectionEnabled(enabled: boolean): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  config.intentDetection = enabled;
+  saveConfig(config);
+}
+
+/**
  * Get whether rtk Bash-output compression is enabled.
  * When enabled, the PreToolUse pipeline rewrites Bash commands to their `rtk` equivalents
  * to reduce token consumption on common dev commands (git, ls, grep, test runners, etc.).

@@ -25,7 +25,7 @@
 
 import { homedir } from 'node:os';
 import { isAbsolute, relative, resolve } from 'node:path';
-import { getPermissionModeDiagnostics, isReadOnlyBashCommandWithConfig, shouldAllowToolInMode } from '../mode-manager.ts';
+import { applyTurnPermissionCeiling, getPermissionModeDiagnostics, isReadOnlyBashCommandWithConfig, shouldAllowToolInMode } from '../mode-manager.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
 import { runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
@@ -170,7 +170,8 @@ export function needsGuardedModeCheck(
   _check?: GuardedModeCheck | null,
 ): boolean {
   if ((result.type !== 'allow' && result.type !== 'modify') || !isGuardableTool(ctx.toolName)) return false;
-  return getPermissionModeDiagnostics(ctx.sessionId).permissionMode === 'guarded';
+  // A turn ceiling (a question: changes ask first) takes the turn out of Guarded mode.
+  return applyTurnPermissionCeiling(ctx.sessionId, getPermissionModeDiagnostics(ctx.sessionId).permissionMode) === 'guarded';
 }
 
 function modelCheckActive(check: GuardedModeCheck | null | undefined): check is GuardedModeCheck {

@@ -478,6 +478,18 @@ export interface MessageAnnotationsUpdatedEvent {
 }
 
 /**
+ * Smart intent detection: the backend read a user message as a question, so the turn answers
+ * without changes. Matches the message by backend id or the optimistic id it was sent with.
+ */
+export interface UserMessageIntentEvent {
+  type: 'user_message_intent'
+  sessionId: string
+  messageId: string
+  optimisticMessageId?: string
+  intent: 'question'
+}
+
+/**
  * Session shared event - session was shared to viewer
  */
 export interface SessionSharedEvent {
@@ -586,6 +598,7 @@ export type AgentEvent =
   | WorkflowAgentCompletedEvent
   | UserMessageEvent
   | MessageAnnotationsUpdatedEvent
+  | UserMessageIntentEvent
   | SessionSharedEvent
   | SessionUnsharedEvent
   | AuthRequestEvent

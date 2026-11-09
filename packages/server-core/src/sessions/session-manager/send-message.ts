@@ -34,6 +34,7 @@ import {
   shouldAttemptMidStreamSteer,
   canSteerTextPayload,
 } from './turn-helpers'
+import { applyTurnIntent, detectTurnIntent, onSteerIntoTurn } from './turn-intent'
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 
@@ -138,7 +139,10 @@ export async function sendMessage(
     if (steered && agent?.takePendingSteers) {
       (managed.acceptedSteers ??= new Map()).set(userMessage.id, payload)
     }
-    if (steered) (managed.turnSteers ??= []).push(message)
+    if (steered) {
+      (managed.turnSteers ??= []).push(message)
+      onSteerIntoTurn(managed, message)
+    }
     sessionLog.info('mid-stream send', { sessionId, behavior, steered, textOnly, compactionInFlight, queueLengthBefore: managed.messageQueue.length })
 
     const delivery = resolveMidStreamDeliveryOutcome(attemptedSteer ? 'steer' : 'queue', steered)
@@ -372,6 +376,8 @@ export async function sendMessage(
 
   // Decision-model checks for this turn run while the agent is set up below.
   const preTurnDecisions = this.startPreTurnDecisions(managed, message, options, { activationResend, authRetry: _isAuthRetry, attachments })
+  // Smart intent detection: a question is answered without changes (applied when the turn starts).
+  const turnIntent = detectTurnIntent(managed, message, options, { retry: activationResend || _isAuthRetry })
 
   // Start perf span for entire sendMessage flow
   const sendSpan = perf.span('session.sendMessage', { sessionId })
@@ -501,6 +507,8 @@ export async function sendMessage(
       return
     }
     if (suggestionHint) turnContext.push(suggestionHint)
+    const intentReminder = isCompactCommand ? null : applyTurnIntent(this, managed, userMessage, turnIntent, options?.optimisticMessageId)
+    if (intentReminder) turnContext.push(intentReminder)
     // A /compact turn takes no context: text around it would become compaction instructions (a
     // task's spec then goes with the next turn).
     const sessionContext = isCompactCommand ? null : this.takeTaskSessionContext(managed, _isAuthRetry)

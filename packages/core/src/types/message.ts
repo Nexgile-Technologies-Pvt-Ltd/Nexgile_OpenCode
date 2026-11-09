@@ -247,6 +247,9 @@ export interface StoredAttachment {
   resizedBase64?: string;        // Base64 of resized image (only when wasResized=true, for Claude API)
 }
 
+/** How the app read a user message: a question (answer it) or a request to act. */
+export type MessageIntent = 'question' | 'action';
+
 /**
  * Runtime message type (includes transient fields like isStreaming)
  */
@@ -295,6 +298,11 @@ export interface Message {
   // finished background agent's result. Filtered out in groupMessagesByTurn so
   // it never appears as a user/assistant bubble (desktop + viewer).
   hidden?: boolean;
+  /**
+   * Smart intent detection: set on a user message the app read as a question, which was then
+   * answered without changes (any change in that turn asked first). Unset for everything else.
+   */
+  intent?: MessageIntent;
   // Turn ID: Correlation ID from the API's message.id, groups all messages in an assistant turn
   turnId?: string;
   // Status type for special status messages (retrying is transient renderer state)
@@ -373,6 +381,8 @@ export interface StoredMessage {
   badges?: ContentBadge[];
   /** Annotations persisted at message level */
   annotations?: AnnotationV1[];
+  /** Smart intent detection: the user message was read as a question (see Message.intent). */
+  intent?: MessageIntent;
   // Turn grouping - critical for TurnCard rendering after reload
   isIntermediate?: boolean;
   turnId?: string;

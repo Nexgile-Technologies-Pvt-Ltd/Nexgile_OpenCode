@@ -41,6 +41,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.SET_AUTO_COMPACT_WINDOW,
   RPC_CHANNELS.settings.GET_SUBAGENT_MODEL,
   RPC_CHANNELS.settings.SET_SUBAGENT_MODEL,
+  RPC_CHANNELS.settings.GET_INTENT_DETECTION,
+  RPC_CHANNELS.settings.SET_INTENT_DETECTION,
   RPC_CHANNELS.tools.GET_BROWSER_TOOL_ENABLED,
   RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED,
   RPC_CHANNELS.settings.GET_NETWORK_PROXY,
@@ -97,6 +99,18 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       throw new Error(`Invalid subagent model: ${model}. Valid values: ${SUBAGENT_MODELS.join(', ')}, or null`)
     }
     setSubagentModel(model as typeof SUBAGENT_MODELS[number] | null)
+  })
+
+  // Smart intent detection: questions are answered without changes (default on).
+  server.handle(RPC_CHANNELS.settings.GET_INTENT_DETECTION, async () => {
+    const { getIntentDetectionEnabled } = await import('@nexgile/shared/config/storage')
+    return getIntentDetectionEnabled()
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_INTENT_DETECTION, async (_ctx, enabled: boolean) => {
+    if (typeof enabled !== 'boolean') throw new Error('Intent detection: expected true or false')
+    const { setIntentDetectionEnabled } = await import('@nexgile/shared/config/storage')
+    setIntentDetectionEnabled(enabled)
   })
 
   // ============================================================

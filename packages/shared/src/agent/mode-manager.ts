@@ -428,6 +428,55 @@ export function consumeUserModeSignal(sessionId: string): void {
   modeManager.consumeUserModeSignal(sessionId);
 }
 
+// ============================================================
+// Turn permission ceiling (smart intent detection)
+// ============================================================
+
+/**
+ * A ceiling on the permission mode for one turn, e.g. `ask` while the agent answers
+ * a question (`agent/intent.ts`): in Execute or Guarded mode a change then asks first.
+ * It only ever tightens, it is never persisted or shown as a mode change, and it lapses
+ * as soon as the session's mode changes (the user picked a mode: that choice wins).
+ */
+interface TurnPermissionCeiling {
+  ceiling: PermissionMode;
+  /** The session's modeVersion when the ceiling was set. */
+  modeVersion: number;
+}
+
+const turnPermissionCeilings = new Map<string, TurnPermissionCeiling>();
+
+/** Set (or clear with `null`) the ceiling for the session's current turn. */
+export function setTurnPermissionCeiling(sessionId: string, ceiling: PermissionMode | null): void {
+  if (!ceiling) {
+    turnPermissionCeilings.delete(sessionId);
+    return;
+  }
+  turnPermissionCeilings.set(sessionId, { ceiling, modeVersion: modeManager.getState(sessionId).modeVersion });
+}
+
+/** The ceiling in force for the session's turn, or `null` (none, or the mode changed since). */
+export function getTurnPermissionCeiling(sessionId: string): PermissionMode | null {
+  const entry = turnPermissionCeilings.get(sessionId);
+  if (!entry) return null;
+  if (modeManager.getState(sessionId).modeVersion !== entry.modeVersion) {
+    turnPermissionCeilings.delete(sessionId);
+    return null;
+  }
+  return entry.ceiling;
+}
+
+/** `mode` lowered to the session's turn ceiling, if any. */
+export function applyTurnPermissionCeiling(sessionId: string, mode: PermissionMode): PermissionMode {
+  const ceiling = getTurnPermissionCeiling(sessionId);
+  return ceiling ? clampPermissionMode(mode, ceiling) : mode;
+}
+
+/** The mode permission checks apply to the session right now: its mode, lowered to the turn ceiling. */
+export function resolveSessionPermissionMode(sessionId: string, mode: PermissionMode = getPermissionMode(sessionId)): PermissionMode {
+  return applyTurnPermissionCeiling(sessionId, mode);
+}
+
 /**
  * Cycle to the next permission mode (for SHIFT+TAB)
  * @param sessionId - The session to cycle mode for
@@ -543,6 +592,7 @@ export function initializeModeState(
  */
 export function cleanupModeState(sessionId: string): void {
   modeManager.cleanupSession(sessionId);
+  turnPermissionCeilings.delete(sessionId);
 }
 
 // ============================================================
