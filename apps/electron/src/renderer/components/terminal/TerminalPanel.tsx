@@ -12,7 +12,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eraser, RotateCcw, SquareTerminal, Trash2, X } from 'lucide-react'
-import { Terminal } from '@xterm/xterm'
+import { Terminal, type ITerminalOptions } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
@@ -22,6 +22,21 @@ import { isMac } from '@/lib/platform'
 import { useTheme } from '@/context/ThemeContext'
 import type { TerminalInfo } from '../../../shared/types'
 import { readTerminalFont, readTerminalTheme } from './terminal-theme'
+import { getEditorSettingsSnapshot, useEditorSettings } from '@/lib/editor-settings'
+import { terminalSettingsFor, type TerminalSettings } from '@nexgile/shared/editor-settings'
+
+/** xterm options from the terminal.integrated.* settings (#26), over the panel's defaults. */
+function terminalOptions(host: HTMLElement, settings: TerminalSettings): ITerminalOptions {
+  return {
+    fontFamily: readTerminalFont(host),
+    fontSize: 13,
+    lineHeight: 1.2,
+    cursorBlink: true,
+    scrollback: 5000,
+    macOptionIsMeta: true,
+    ...(settings as ITerminalOptions),
+  }
+}
 
 export interface TerminalPanelProps {
   sessionId: string
@@ -74,12 +89,7 @@ export function TerminalPanel({ sessionId, onClose, autoFocus = true, className 
     }
 
     const term = new Terminal({
-      fontFamily: readTerminalFont(host),
-      fontSize: 13,
-      lineHeight: 1.2,
-      cursorBlink: true,
-      scrollback: 5000,
-      macOptionIsMeta: true,
+      ...terminalOptions(host, terminalSettingsFor(getEditorSettingsSnapshot().values)),
       allowProposedApi: false,
       theme: readTerminalTheme(host, isDark),
     })
@@ -212,6 +222,24 @@ export function TerminalPanel({ sessionId, onClose, autoFocus = true, className 
     // The theme is applied by the effect below without recreating the view
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, api])
+
+  // Follow the terminal.integrated.* settings (Settings > Editor, editor-settings.json)
+  const editorSettings = useEditorSettings()
+  const settingsKey = JSON.stringify(terminalSettingsFor(editorSettings.values))
+  React.useEffect(() => {
+    const term = termRef.current
+    const host = hostRef.current
+    if (!term || !host) return
+    const next = terminalOptions(host, JSON.parse(settingsKey) as TerminalSettings)
+    for (const [key, value] of Object.entries(next)) {
+      if ((term.options as Record<string, unknown>)[key] !== value) (term.options as Record<string, unknown>)[key] = value
+    }
+    try {
+      fitRef.current?.fit()
+    } catch {
+      // Not laid out yet: the resize observer fits it later
+    }
+  }, [settingsKey, sessionId])
 
   // Follow light / dark mode and color themes
   React.useEffect(() => {

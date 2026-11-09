@@ -408,6 +408,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   appearance: 'Palette',
   browser: 'Globe',
   input: 'Keyboard',
+  editor: 'FileCode2',
   workspace: 'Building2',
   permissions: 'ShieldCheck',
   labels: 'Tag',

@@ -11,6 +11,7 @@ import {
   BadgeCheck,
   Brain,
   Building2,
+  FileCode2,
   FileSpreadsheet,
   Globe,
   Keyboard,
@@ -33,6 +34,7 @@ export const AppSettingsIcon = ({ className }: IconProps) => <ToggleRight classN
 export const AiSettingsIcon = ({ className }: IconProps) => <Sparkles className={className} />
 export const AppearanceIcon = ({ className }: IconProps) => <Palette className={className} />
 export const BrowserSettingsIcon = ({ className }: IconProps) => <Globe className={className} />
+export const EditorSettingsIcon = ({ className }: IconProps) => <FileCode2 className={className} />
 export const InputIcon = ({ className }: IconProps) => <Keyboard className={className} />
 export const WorkspaceIcon = ({ className }: IconProps) => <Building2 className={className} />
 export const PermissionsIcon = ({ className }: IconProps) => <ShieldCheck className={className} />
@@ -56,6 +58,7 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   appearance: AppearanceIcon,
   browser: BrowserSettingsIcon,
   input: InputIcon,
+  editor: EditorSettingsIcon,
   workspace: WorkspaceIcon,
   permissions: PermissionsIcon,
   labels: LabelsIcon,

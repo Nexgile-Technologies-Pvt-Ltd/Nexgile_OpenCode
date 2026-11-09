@@ -95,6 +95,16 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.keybindings.OPEN_FILE,
   RPC_CHANNELS.keybindings.CHANGED,
 
+  // editor settings and the VS Code import — local config dir and the local VS Code install
+  RPC_CHANNELS.editorSettings.GET,
+  RPC_CHANNELS.editorSettings.UPDATE,
+  RPC_CHANNELS.editorSettings.OPEN_FILE,
+  RPC_CHANNELS.editorSettings.CHANGED,
+  RPC_CHANNELS.vscodeImport.DETECT,
+  RPC_CHANNELS.vscodeImport.CHOOSE_FOLDER,
+  RPC_CHANNELS.vscodeImport.PREVIEW,
+  RPC_CHANNELS.vscodeImport.RUN,
+
   // theme — app/OS-level preferences, not workspace content
   RPC_CHANNELS.theme.GET_SYSTEM_PREFERENCE,
   RPC_CHANNELS.theme.SYSTEM_CHANGED,

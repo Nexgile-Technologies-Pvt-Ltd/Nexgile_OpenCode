@@ -17,6 +17,7 @@ export { default as DirectorySettingsPage, meta as DirectoryMeta } from './Direc
 export { default as ShortcutsPage, meta as ShortcutsMeta } from './ShortcutsPage'
 export { default as PreferencesPage, meta as PreferencesMeta } from './PreferencesPage'
 export { default as OfficeSettingsPage, meta as OfficeSettingsMeta } from './OfficeSettingsPage'
+export { default as EditorSettingsPage, meta as EditorSettingsMeta } from './EditorSettingsPage'
 export { default as EnterpriseSettingsPage, meta as EnterpriseSettingsMeta } from './EnterpriseSettingsPage'
 export { default as OutputSettingsPage, meta as OutputSettingsMeta } from './OutputSettingsPage'
 export { default as AccountSettingsPage, meta as AccountSettingsMeta } from './AccountSettingsPage'

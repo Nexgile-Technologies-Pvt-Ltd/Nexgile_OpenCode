@@ -459,6 +459,20 @@ export const RPC_CHANNELS = {
     OPEN_FILE: 'keybindings:openFile',
     CHANGED: 'keybindings:changed',
   },
+  // Code editor and terminal settings in <config dir>/editor-settings.json, VS Code names (#26)
+  editorSettings: {
+    GET: 'editorSettings:get',
+    UPDATE: 'editorSettings:update',
+    OPEN_FILE: 'editorSettings:openFile',
+    CHANGED: 'editorSettings:changed',
+  },
+  // Import settings and keybindings from a local VS Code install (#26)
+  vscodeImport: {
+    DETECT: 'vscodeImport:detect',
+    CHOOSE_FOLDER: 'vscodeImport:chooseFolder',
+    PREVIEW: 'vscodeImport:preview',
+    RUN: 'vscodeImport:run',
+  },
   appearance: {
     GET_RICH_TOOL_DESCRIPTIONS: 'appearance:getRichToolDescriptions',
     SET_RICH_TOOL_DESCRIPTIONS: 'appearance:setRichToolDescriptions',

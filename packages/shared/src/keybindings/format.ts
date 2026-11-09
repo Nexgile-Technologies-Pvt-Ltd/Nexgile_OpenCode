@@ -18,9 +18,15 @@
  * one wins) and takes precedence over a removal for the same command, so the
  * VS Code idiom of "add the new key, remove the old one" works in any order.
  * Unlike VS Code, a removal ignores its `key` and unbinds the action outright.
- * Chords ("ctrl+k ctrl+c") and `when` clauses are not supported: chords are
+ * App actions don't take chords ("ctrl+k ctrl+c") or `when` clauses: chords are
  * reported as issues, `when` is kept in the file but ignored (actions carry
  * their own when-clauses).
+ *
+ * Entries for any other command are code editor keybindings (#26): VS Code
+ * editor command ids such as "editor.action.copyLinesDownAction", with VS Code
+ * keys (chords included), `when` clauses and "-command" removals, applied by
+ * the code editor exactly as VS Code would. `entries` carries them to the
+ * renderer, which knows which ids are app actions.
  *
  * This module is pure (no fs) so the renderer, the main process and importers
  * can all use it; `storage.ts` reads and writes the file.
@@ -39,13 +45,26 @@ export interface KeybindingEntry {
 /** Effective overrides: action id -> canonical hotkey, or null when the user removed the shortcut. */
 export type KeybindingOverrides = Record<string, string | null>
 
+/** A key that could not be read as an app shortcut, for the command it was meant for. */
+export interface KeybindingKeyIssue {
+  command: string
+  message: string
+}
+
 /** What the app reads from keybindings.json, as sent to the renderer. */
 export interface KeybindingsState {
   /** Absolute path of keybindings.json (it may not exist yet). */
   path: string
   overrides: KeybindingOverrides
-  /** Problems found in the file (invalid JSON, unknown keys, ...), as plain English sentences. */
+  /** Problems with the file as a whole (invalid JSON, malformed entries), as plain English sentences. */
   issues: string[]
+  /**
+   * Keys that are not valid app shortcuts (chords, unknown key names), per command. They are
+   * problems for app actions; code editor commands accept chords and check keys themselves.
+   */
+  keyIssues?: KeybindingKeyIssue[]
+  /** Every well-formed entry in file order (app actions and code editor commands alike). */
+  entries?: KeybindingEntry[]
   /** False where the file can't be written (web UI); the shortcuts page is then read-only. */
   editable: boolean
 }
@@ -294,10 +313,11 @@ export function parseKeybindingsJson(text: string): ParsedKeybindings {
 }
 
 /** Effective overrides from parsed entries (see the module comment for the rules). */
-export function resolveOverrides(entries: KeybindingEntry[]): { overrides: KeybindingOverrides; issues: string[] } {
+export function resolveOverrides(entries: KeybindingEntry[]): { overrides: KeybindingOverrides; issues: string[]; keyIssues: KeybindingKeyIssue[] } {
   const bound = new Map<string, string | null>()
   const removed = new Set<string>()
   const issues: string[] = []
+  const keyIssues: KeybindingKeyIssue[] = []
 
   for (const entry of entries) {
     if (entry.command.startsWith('-')) {
@@ -310,21 +330,48 @@ export function resolveOverrides(entries: KeybindingEntry[]): { overrides: Keybi
       continue
     }
     const result = normalizeHotkey(entry.key)
-    if (result.ok) bound.set(entry.command, result.hotkey)
-    else issues.push(`"${entry.key}" for ${entry.command}: ${result.error}`)
+    if (result.ok) {
+      bound.set(entry.command, result.hotkey)
+    } else {
+      const message = `"${entry.key}" for ${entry.command}: ${result.error}`
+      issues.push(message)
+      keyIssues.push({ command: entry.command, message })
+    }
   }
 
   const overrides: KeybindingOverrides = {}
   for (const command of removed) overrides[command] = null
   for (const [command, hotkey] of bound) overrides[command] = hotkey
-  return { overrides, issues }
+  return { overrides, issues, keyIssues }
+}
+
+export interface ReadKeybindings {
+  raw: unknown[] | null
+  overrides: KeybindingOverrides
+  /** File-level problems (see KeybindingsState.issues). */
+  issues: string[]
+  keyIssues: KeybindingKeyIssue[]
+  entries: KeybindingEntry[]
 }
 
 /** Parse + resolve in one go. */
-export function readKeybindingsText(text: string): { raw: unknown[] | null; overrides: KeybindingOverrides; issues: string[] } {
+export function readKeybindingsText(text: string): ReadKeybindings {
   const parsed = parseKeybindingsJson(text)
   const resolved = resolveOverrides(parsed.entries)
-  return { raw: parsed.raw, overrides: resolved.overrides, issues: [...parsed.issues, ...resolved.issues] }
+  return { raw: parsed.raw, overrides: resolved.overrides, issues: parsed.issues, keyIssues: resolved.keyIssues, entries: parsed.entries }
+}
+
+/**
+ * Adds entries to the file's array, replacing earlier entries with the same command, key and
+ * `when` (so importing the same bindings twice doesn't duplicate them). Used by the VS Code import.
+ */
+export function mergeKeybindingEntries(raw: unknown[], added: KeybindingEntry[]): unknown[] {
+  const sameEntry = (a: Record<string, unknown>, b: KeybindingEntry) =>
+    typeof a.command === 'string' && a.command.trim() === b.command
+    && (typeof a.key === 'string' ? a.key : '').trim().toLowerCase() === b.key.trim().toLowerCase()
+    && (a.when ?? null) === (b.when ?? null)
+  const kept = raw.filter(item => !(item && typeof item === 'object' && added.some(entry => sameEntry(item as Record<string, unknown>, entry))))
+  return [...kept, ...added]
 }
 
 /** The file's array with one command's binding changed. Entries for other commands are kept as written. */

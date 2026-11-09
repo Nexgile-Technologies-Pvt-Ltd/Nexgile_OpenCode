@@ -784,6 +784,21 @@ export interface ElectronAPI {
   openKeybindingsFile(): Promise<string>
   onKeybindingsChanged(callback: (state: import('@nexgile/shared/keybindings').KeybindingsState) => void): () => void
 
+  // Code editor and terminal settings: <config dir>/editor-settings.json, VS Code setting names (#26)
+  getEditorSettings(): Promise<import('@nexgile/shared/editor-settings').EditorSettingsState>
+  /** Sets a setting (undefined resets it), optionally for one language only. */
+  updateEditorSetting(key: string, value: unknown, languageId?: string): Promise<import('@nexgile/shared/editor-settings').EditorSettingsState>
+  /** Creates editor-settings.json if needed and opens it in the default editor; resolves to its path. */
+  openEditorSettingsFile(): Promise<string>
+  onEditorSettingsChanged(callback: (state: import('@nexgile/shared/editor-settings').EditorSettingsState) => void): () => void
+  // Import from a local VS Code install (#26)
+  detectVsCode(): Promise<import('@nexgile/shared/vscode-import/types').VsCodeSourceStatus[]>
+  /** Asks for a VS Code user folder; null when cancelled. */
+  chooseVsCodeFolder(): Promise<import('@nexgile/shared/vscode-import/types').VsCodeSourceStatus | null>
+  /** What importing from `userDir` would do; `appActions` are the app's action ids. */
+  previewVsCodeImport(userDir: string, appActions: string[]): Promise<import('@nexgile/shared/vscode-import/types').VsCodeImportPreview>
+  runVsCodeImport(userDir: string, appActions: string[], options: import('@nexgile/shared/vscode-import/types').VsCodeImportOptions): Promise<import('@nexgile/shared/vscode-import/types').VsCodeImportResult>
+
   // Tools settings
   getBrowserToolEnabled(): Promise<boolean>
   // Remote agents running JavaScript in the local built-in browser (issue #9; default off)

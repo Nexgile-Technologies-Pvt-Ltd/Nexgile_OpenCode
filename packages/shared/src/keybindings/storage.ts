@@ -10,9 +10,11 @@ import { atomicWriteFileSync } from '../utils/files.ts'
 import {
   KEYBINDINGS_FILE_NAME,
   applyKeybindingChange,
+  mergeKeybindingEntries,
   readKeybindingsText,
   serializeKeybindings,
   type KeybindingChange,
+  type KeybindingEntry,
   type KeybindingsState,
 } from './format.ts'
 
@@ -30,8 +32,8 @@ function readText(path: string): string {
 
 /** Current overrides and problems in the file. A missing file means no overrides. */
 export function loadKeybindingsState(path: string = getKeybindingsPath()): KeybindingsState {
-  const { overrides, issues } = readKeybindingsText(readText(path))
-  return { path, overrides, issues, editable: true }
+  const { overrides, issues, keyIssues, entries } = readKeybindingsText(readText(path))
+  return { path, overrides, issues, keyIssues, entries, editable: true }
 }
 
 function writeRaw(path: string, raw: unknown[]): void {
@@ -62,4 +64,25 @@ export function resetAllKeybindings(path: string = getKeybindingsPath()): Keybin
 export function ensureKeybindingsFile(path: string = getKeybindingsPath()): string {
   if (!existsSync(path)) writeRaw(path, [])
   return path
+}
+
+/**
+ * Writes imported bindings (#26): app action shortcuts replace the action's current binding, code
+ * editor entries are added (replacing identical ones, so a second import doesn't duplicate them).
+ * Refuses when the file isn't valid, like updateKeybinding.
+ */
+export function importKeybindings(
+  actions: Array<{ command: string; key: string }>,
+  editorEntries: KeybindingEntry[],
+  path: string = getKeybindingsPath(),
+): KeybindingsState {
+  const { raw } = readKeybindingsText(readText(path))
+  if (raw === null) {
+    throw new Error('keybindings.json has errors. Fix or delete the file, then try again.')
+  }
+  let next = raw
+  for (const { command, key } of actions) next = applyKeybindingChange(next, command, { kind: 'set', key })
+  next = mergeKeybindingEntries(next, editorEntries)
+  writeRaw(path, next)
+  return loadKeybindingsState(path)
 }

@@ -422,6 +422,16 @@ export const CHANNEL_MAP = {
   openKeybindingsFile: invoke(RPC_CHANNELS.keybindings.OPEN_FILE),
   onKeybindingsChanged: listener(RPC_CHANNELS.keybindings.CHANGED),
 
+  // Code editor / terminal settings (editor-settings.json) and the VS Code import (#26)
+  getEditorSettings: invoke(RPC_CHANNELS.editorSettings.GET),
+  updateEditorSetting: invoke(RPC_CHANNELS.editorSettings.UPDATE),
+  openEditorSettingsFile: invoke(RPC_CHANNELS.editorSettings.OPEN_FILE),
+  onEditorSettingsChanged: listener(RPC_CHANNELS.editorSettings.CHANGED),
+  detectVsCode: invoke(RPC_CHANNELS.vscodeImport.DETECT),
+  chooseVsCodeFolder: invoke(RPC_CHANNELS.vscodeImport.CHOOSE_FOLDER),
+  previewVsCodeImport: invoke(RPC_CHANNELS.vscodeImport.PREVIEW),
+  runVsCodeImport: invoke(RPC_CHANNELS.vscodeImport.RUN),
+
   // Appearance settings
   getRichToolDescriptions: invoke(RPC_CHANNELS.appearance.GET_RICH_TOOL_DESCRIPTIONS),
   setRichToolDescriptions: invoke(RPC_CHANNELS.appearance.SET_RICH_TOOL_DESCRIPTIONS),

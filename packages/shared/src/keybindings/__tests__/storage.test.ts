@@ -26,7 +26,7 @@ afterEach(() => {
 
 describe('keybindings storage', () => {
   it('has no overrides when the file is missing', () => {
-    expect(loadKeybindingsState(path)).toEqual({ path, overrides: {}, issues: [], editable: true })
+    expect(loadKeybindingsState(path)).toEqual({ path, overrides: {}, issues: [], keyIssues: [], entries: [], editable: true })
   })
 
   it('writes, reads back, unbinds and resets a binding', () => {

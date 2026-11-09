@@ -9,10 +9,16 @@ import { toast } from 'sonner'
 import { useTheme } from '@/hooks/useTheme'
 import { clearActiveEditor, setActiveEditor, type ActiveEditorInfo } from '@/lib/workbench-bridge'
 import { clearActiveFile, EDITOR_REVEAL_EVENT, setActiveFile, takeReveal, type RevealRequest } from '@/lib/editor-status'
+import { getEditorSettingsSnapshot, useEditorSettings } from '@/lib/editor-settings'
+import { useOptionalActionRegistry } from '@/actions'
+import type { KeybindingEntry } from '@nexgile/shared/keybindings'
+import { applySaveTransforms, autoSaveFor, monacoOptionsFor, saveTransformsFor } from '@nexgile/shared/editor-settings'
 import { monaco, monacoThemeName } from './monaco'
 import { fileModels, useFileModelsVersion } from './file-models'
+import { applyEditorKeybindings } from './monaco-keybindings'
 import { trackEditorProblems } from './editor-problems'
 
+const NO_KEYBINDINGS: KeybindingEntry[] = []
 const viewStates = new Map<string, monaco.editor.ICodeEditorViewState | null>()
 
 /** Moves the cursor to a position and scrolls it into view (problems list, Go to line). */
@@ -41,9 +47,40 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
   onFocusRef.current = onFocus
   useFileModelsVersion()
   const entry = fileModels.get(path)
+  const editorSettings = useEditorSettings()
+  const editorKeybindings = useOptionalActionRegistry()?.editorKeybindings ?? NO_KEYBINDINGS
+  const languageId = entry?.languageId ?? null
+  const options = React.useMemo(() => monacoOptionsFor(editorSettings.values, languageId), [editorSettings.values, languageId])
 
-  const save = React.useCallback(async (force = false) => {
+  /**
+   * Saves the file. An explicit save (Cmd/Ctrl+S) first formats the document when
+   * editor.formatOnSave is on; explicit saves and focus-change auto saves apply the files.* on-save
+   * transforms (trim trailing whitespace, final newlines), which "afterDelay" auto saves skip, as
+   * in VS Code, so text isn't rewritten under the cursor while typing.
+   */
+  const save = React.useCallback(async (force = false, reason: 'explicit' | 'auto' | 'autoDelay' = 'explicit') => {
     const target = pathRef.current
+    const editor = editorRef.current
+    const model = fileModels.get(target)?.model
+    const values = getEditorSettingsSnapshot().values
+    const language = model?.getLanguageId() ?? null
+    if (reason === 'explicit' && editor && model && editor.getModel() === model && monacoOptionsFor(values, language).formatOnSave) {
+      const format = editor.getAction('editor.action.formatDocument')
+      if (format?.isSupported()) {
+        try {
+          await format.run()
+        } catch (error) {
+          console.warn('[editor] Format on save failed:', error)
+        }
+      }
+    }
+    if (reason !== 'autoDelay' && model && !model.isDisposed()) {
+      const current = model.getValue()
+      const transformed = applySaveTransforms(current, saveTransformsFor(values, language))
+      if (transformed !== current) {
+        model.pushEditOperations(editor?.getModel() === model ? editor.getSelections() ?? [] : [], [{ range: model.getFullModelRange(), text: transformed }], () => null)
+      }
+    }
     const outcome = await fileModels.save(target, { force })
     if (outcome.status === 'conflict') {
       toast.warning(t('workbench.saveConflict'), {
@@ -60,24 +97,33 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
   React.useEffect(() => {
     if (!containerRef.current) return
     const editor = monaco.editor.create(containerRef.current, {
+      ...(monacoOptionsFor(getEditorSettingsSnapshot().values).editor as monaco.editor.IStandaloneEditorConstructionOptions),
       model: null,
       automaticLayout: true,
-      fontSize: 13,
-      lineNumbers: 'on',
-      folding: true,
-      showFoldingControls: 'mouseover',
-      minimap: { enabled: true, renderCharacters: false },
-      scrollBeyondLastLine: false,
-      renderWhitespace: 'selection',
-      smoothScrolling: true,
       fixedOverflowWidgets: true,
       ariaLabel: t('workbench.editorAriaLabel'),
     })
     editorRef.current = editor
     trackEditorProblems()
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { void saveRef.current() })
+    // An editor action with VS Code's id, so a keybindings.json entry (or one imported from VS Code)
+    // can rebind Save like any other editor command
+    const saveAction = editor.addAction({
+      id: 'workbench.action.files.save',
+      label: t('workbench.save'),
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+      run: () => { void saveRef.current() },
+    })
     const focusSub = editor.onDidFocusEditorWidget(() => onFocusRef.current())
+    // files.autoSave "onFocusChange": save when the editor loses focus
+    const blurSub = editor.onDidBlurEditorText(() => {
+      const current = pathRef.current
+      if (autoSaveFor(getEditorSettingsSnapshot().values).mode === 'onFocusChange' && fileModels.isDirty(current)) {
+        void saveRef.current(false, 'auto')
+      }
+    })
     return () => {
+      saveAction.dispose()
+      blurSub.dispose()
       focusSub.dispose()
       const current = editor.getModel()
       if (current) viewStates.set(`${groupId}:${current.uri.fsPath}`, editor.saveViewState())
@@ -90,6 +136,49 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
   React.useEffect(() => {
     monaco.editor.setTheme(monacoThemeName(isDark))
   }, [isDark])
+
+  // Editor settings (editor-settings.json) apply live, per the file's language
+  React.useEffect(() => {
+    editorRef.current?.updateOptions(options.editor as monaco.editor.IEditorOptions)
+  }, [options.editor])
+  const model = entry?.status === 'ready' ? entry.model : null
+  React.useEffect(() => {
+    if (!model || model.isDisposed()) return
+    const { tabSize, insertSpaces, trimAutoWhitespace, detectIndentation } = options.model
+    model.updateOptions({ tabSize, insertSpaces, trimAutoWhitespace })
+    if (detectIndentation) model.detectIndentation(insertSpaces, tabSize)
+  }, [model, options.model])
+
+  // Editor keybindings from keybindings.json (VS Code editor commands, e.g. imported from VS Code)
+  React.useEffect(() => {
+    applyEditorKeybindings(editorKeybindings)
+  }, [editorKeybindings])
+
+  // files.autoSave "afterDelay" (after files.autoSaveDelay ms without edits) and "onWindowChange"
+  const autoSave = autoSaveFor(editorSettings.values)
+  React.useEffect(() => {
+    if (!model || autoSave.mode !== 'afterDelay') return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const sub = model.onDidChangeContent(() => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        timer = null
+        if (fileModels.isDirty(pathRef.current)) void saveRef.current(false, 'autoDelay')
+      }, autoSave.delayMs)
+    })
+    return () => {
+      sub.dispose()
+      if (timer) clearTimeout(timer)
+    }
+  }, [model, autoSave.mode, autoSave.delayMs])
+  React.useEffect(() => {
+    if (autoSave.mode !== 'onWindowChange') return
+    const onBlur = () => {
+      if (fileModels.isDirty(pathRef.current)) void saveRef.current(false, 'auto')
+    }
+    window.addEventListener('blur', onBlur)
+    return () => window.removeEventListener('blur', onBlur)
+  }, [autoSave.mode])
 
   // Load the file and show its model; remember the previous tab's view state.
   React.useEffect(() => {

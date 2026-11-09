@@ -5,6 +5,7 @@
 
 import type { ThemeOverrides } from '../config/index'
 import type { KeybindingsState } from '../keybindings/format'
+import type { EditorSettingsState } from '../editor-settings/format'
 import type { LoadedSource } from '../sources/types'
 import type { LoadedSkill } from '../skills/types'
 import type { LoadedPlugin } from '../plugins/types'
@@ -57,6 +58,9 @@ export interface BroadcastEventMap {
 
   // keybindings.json changed (written from the app or edited by hand), global
   [RPC_CHANNELS.keybindings.CHANGED]: [state: KeybindingsState]
+
+  // editor-settings.json changed (written from the app or edited by hand), global
+  [RPC_CHANNELS.editorSettings.CHANGED]: [state: EditorSettingsState]
 
   // Update broadcasts (global)
   [RPC_CHANNELS.update.AVAILABLE]: [info: UpdateInfo]

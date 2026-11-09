@@ -1,9 +1,10 @@
 import React, { createContext, useContext, useCallback, useRef, useEffect, useMemo, useState } from 'react'
-import type { KeybindingChange, KeybindingsState } from '@nexgile/shared/keybindings'
+import { isEditorCommand, type KeybindingChange, type KeybindingEntry, type KeybindingsState } from '@nexgile/shared/keybindings'
 import { actions, type ActionId } from './definitions'
 import type { ActionDefinition, ActionHandler } from './types'
 import { isMac } from '@/lib/platform'
 import { getKeybindingContext, evaluateWhen, hotkeyAllowedInTerminal } from './keybinding-context'
+import { isEditorChordKey } from '@/lib/editor-chords'
 import { formatHotkeyDisplay, formatHotkeyKeys, hotkeysEqual, matchesHotkey } from './hotkeys'
 
 /** Effective overrides for known actions: hotkey, or null when the user removed the shortcut. */
@@ -40,6 +41,9 @@ interface ActionRegistryContextType {
   /** keybindings.json path, problems found in it, and whether this client can write it. */
   keybindings: Pick<KeybindingsState, 'path' | 'issues' | 'editable'>
 
+  /** keybindings.json entries for code editor commands (#26), applied by the code editor. */
+  editorKeybindings: KeybindingEntry[]
+
   /** Rebind (hotkey), remove (null) or reset (undefined) an action's shortcut; persisted to keybindings.json. */
   setKeybinding: (actionId: ActionId, hotkey: string | null | undefined) => Promise<void>
 
@@ -60,23 +64,46 @@ const ActionRegistryContext = createContext<ActionRegistryContextType | null>(nu
 
 const KNOWN_ACTIONS = new Set<string>(Object.keys(actions))
 
-/** Keeps the overrides for actions this build knows; the rest are reported as issues. */
-function toActionOverrides(state: KeybindingsState): { overrides: ActionOverrides; issues: string[] } {
+/**
+ * Splits keybindings.json into app action overrides and code editor keybindings (#26). Commands that
+ * are neither, and keys that aren't valid app shortcuts for app actions, are reported as issues.
+ */
+function toActionOverrides(state: KeybindingsState): { overrides: ActionOverrides; issues: string[]; editorEntries: KeybindingEntry[] } {
   const overrides: ActionOverrides = {}
   const issues = [...state.issues]
+  for (const { command, message } of state.keyIssues ?? []) {
+    // Code editor commands take chords and check their own keys
+    if (!isEditorCommand(command)) issues.push(message)
+  }
+  const reported = new Set<string>()
   for (const [command, hotkey] of Object.entries(state.overrides)) {
     if (KNOWN_ACTIONS.has(command)) overrides[command as ActionId] = hotkey
-    else issues.push(`Unknown command "${command}"`)
+    else if (!isEditorCommand(command) && !reported.has(command)) {
+      reported.add(command)
+      issues.push(`Unknown command "${command}"`)
+    }
   }
-  return { overrides, issues }
+  const editorEntries: KeybindingEntry[] = []
+  for (const entry of state.entries ?? []) {
+    const command = entry.command.startsWith('-') ? entry.command.slice(1).trim() : entry.command
+    if (KNOWN_ACTIONS.has(command)) continue
+    if (isEditorCommand(command)) editorEntries.push(entry)
+    else if (!reported.has(command)) {
+      reported.add(command)
+      issues.push(`Unknown command "${command}"`)
+    }
+  }
+  return { overrides, issues, editorEntries }
 }
 
 const INITIAL_KEYBINDINGS: Pick<KeybindingsState, 'path' | 'issues' | 'editable'> = { path: '', issues: [], editable: false }
+const NO_EDITOR_KEYBINDINGS: KeybindingEntry[] = []
 
 export function ActionRegistryProvider({ children }: { children: React.ReactNode }) {
   const handlersRef = useRef<Map<ActionId, ActionHandler[]>>(new Map())
   const [userOverrides, setUserOverrides] = useState<ActionOverrides>({})
   const [keybindings, setKeybindings] = useState(INITIAL_KEYBINDINGS)
+  const [editorKeybindings, setEditorKeybindings] = useState<KeybindingEntry[]>(NO_EDITOR_KEYBINDINGS)
   // The keydown listener is installed once and reads the latest overrides from here,
   // so a rebind applies to the very next key press without re-registering anything
   const overridesRef = useRef<ActionOverrides>(userOverrides)
@@ -84,10 +111,11 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
   const suspendCountRef = useRef(0)
 
   const applyKeybindingsState = useCallback((state: KeybindingsState) => {
-    const { overrides, issues } = toActionOverrides(state)
+    const { overrides, issues, editorEntries } = toActionOverrides(state)
     overridesRef.current = overrides
     setUserOverrides(overrides)
     setKeybindings({ path: state.path, issues, editable: state.editable })
+    setEditorKeybindings(previous => JSON.stringify(previous) === JSON.stringify(editorEntries) ? previous : editorEntries)
   }, [])
 
   // Load keybindings.json at startup and follow changes (from this window, another window, or the file)
@@ -206,6 +234,8 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (suspendCountRef.current > 0) return
+      // Keys that start or finish a code editor chord (Cmd/Ctrl+K Cmd/Ctrl+C, ...) belong to the editor
+      if (isEditorChordKey(e)) return
 
       // Build context snapshot from DOM state at event time
       const context = getKeybindingContext(e)
@@ -252,12 +282,13 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
     isOverridden,
     findConflicts,
     keybindings,
+    editorKeybindings,
     setKeybinding,
     resetAllKeybindings,
     openKeybindingsFile,
     suspendHotkeys,
   }), [register, execute, getHotkey, getHotkeyDisplay, getHotkeyKeys, getAction, userOverrides, isOverridden,
-    findConflicts, keybindings, setKeybinding, resetAllKeybindings, openKeybindingsFile, suspendHotkeys])
+    findConflicts, keybindings, editorKeybindings, setKeybinding, resetAllKeybindings, openKeybindingsFile, suspendHotkeys])
 
   return (
     <ActionRegistryContext.Provider value={value}>

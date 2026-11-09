@@ -40,6 +40,7 @@ export const SETTINGS_PAGES = [
   { id: 'appearance' as const, labelKey: 'settings.appearance.title', descriptionKey: 'settings.appearance.description' },
   { id: 'browser' as const, labelKey: 'settings.browser.title', descriptionKey: 'settings.browser.description' },
   { id: 'input' as const, labelKey: 'settings.input.title', descriptionKey: 'settings.input.description' },
+  { id: 'editor' as const, labelKey: 'settings.editor.title', descriptionKey: 'settings.editor.description' },
   { id: 'workspace' as const, labelKey: 'settings.workspace.title', descriptionKey: 'settings.workspace.description' },
   { id: 'permissions' as const, labelKey: 'settings.permissions.title', descriptionKey: 'settings.permissions.description' },
   { id: 'labels' as const, labelKey: 'settings.labels.title', descriptionKey: 'settings.labels.description' },

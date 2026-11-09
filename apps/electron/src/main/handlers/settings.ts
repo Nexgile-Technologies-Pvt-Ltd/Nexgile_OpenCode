@@ -8,6 +8,7 @@ import {
   refreshKeybindings,
   startKeybindingsWatcher,
 } from '../keybindings'
+import { EDITOR_SETTINGS_CHANNELS, registerEditorSettingsHandlers } from './editor-settings'
 
 export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.power.SET_KEEP_AWAKE,
@@ -27,6 +28,7 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.keybindings.UPDATE,
   RPC_CHANNELS.keybindings.RESET_ALL,
   RPC_CHANNELS.keybindings.OPEN_FILE,
+  ...EDITOR_SETTINGS_CHANNELS,
 ] as const
 
 function parseKeybindingChange(change: unknown): KeybindingChange {
@@ -132,6 +134,7 @@ export function registerSettingsGuiHandlers(server: RpcServer, deps: HandlerDeps
   })
 
   registerKeybindingsHandlers(server)
+  registerEditorSettingsHandlers(server, deps)
 }
 
 // ============================================================
