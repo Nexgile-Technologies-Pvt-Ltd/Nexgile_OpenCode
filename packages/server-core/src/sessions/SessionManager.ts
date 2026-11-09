@@ -999,6 +999,10 @@ export class SessionManager implements ISessionManager {
     return sessionState.setSessionCodingMode.call(this, sessionId, enabled)
   }
 
+  setSessionMemoryEnabled(sessionId: string, enabled: boolean): void {
+    return sessionState.setSessionMemoryEnabled.call(this, sessionId, enabled)
+  }
+
   continueSessionInNewSession(sessionId: string, codingMode: boolean): Promise<{ sessionId: string }> {
     return handoff.continueSessionInNewSession.call(this, sessionId, codingMode)
   }

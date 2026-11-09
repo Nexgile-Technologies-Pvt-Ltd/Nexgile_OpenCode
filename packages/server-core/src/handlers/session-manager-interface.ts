@@ -93,6 +93,8 @@ export interface ISessionManager {
   setSessionPermissionMode(sessionId: string, mode: PermissionMode): void
   setSessionThinkingLevel(sessionId: string, level: ThinkingLevel): void
   setSessionCodingMode(sessionId: string, enabled: boolean): void
+  /** Turn memory on or off for one session (CW-44); applies from the session's next turn. */
+  setSessionMemoryEnabled(sessionId: string, enabled: boolean): void
   continueSessionInNewSession(sessionId: string, codingMode: boolean): Promise<{ sessionId: string }>
   /** Coding mode: PRs pinned to a session (chat-header PR carousel, in addedAt order). */
   getSessionBoundPrs(sessionId: string): BoundPr[]

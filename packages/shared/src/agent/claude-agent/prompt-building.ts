@@ -15,6 +15,14 @@ import type { ClaudeAgent } from '../claude-agent.ts'
 
 // formatSourceState() and getAuthToolName() are now delegated to this.sourceManager
 
+/**
+ * Volatile per-turn context: the source state plus, when the memory settings changed since the
+ * system prompt was pinned, the memory policy update (it must ride the user-message tail).
+ */
+function withMemoryNotice(sourceState: string, memoryNotice: string | null): string {
+  return [sourceState, memoryNotice].filter(Boolean).join('\n\n');
+}
+
 // buildRecoveryContext() is now inherited from BaseAgent
 // formatWorkspaceCapabilities() is now in PromptBuilder
 
@@ -36,7 +44,7 @@ export function buildTextPrompt(this: ClaudeAgent, text: string, attachments?: F
   )
   const contextParts = this.promptBuilder.buildContextParts(
     { plansFolderPath: getSessionPlansPath(this.workspaceRootPath, this.modeSessionId) },
-    this.sourceManager.formatSourceState({ activeOnly: this._agentProfile === 'coding' })
+    withMemoryNotice(this.sourceManager.formatSourceState({ activeOnly: this._agentProfile === 'coding' }), this.memoryPolicyNotice())
   );
 
   parts.push(...contextParts);
@@ -82,7 +90,7 @@ export function buildSDKUserMessage(this: ClaudeAgent, text: string, attachments
   )
   const contextParts = this.promptBuilder.buildContextParts(
     { plansFolderPath: getSessionPlansPath(this.workspaceRootPath, this.modeSessionId) },
-    this.sourceManager.formatSourceState({ activeOnly: this._agentProfile === 'coding' })
+    withMemoryNotice(this.sourceManager.formatSourceState({ activeOnly: this._agentProfile === 'coding' }), this.memoryPolicyNotice())
   );
 
   for (const part of contextParts) {

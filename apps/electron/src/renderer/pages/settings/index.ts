@@ -18,6 +18,7 @@ export { default as PreferencesPage, meta as PreferencesMeta } from './Preferenc
 export { default as EnterpriseSettingsPage, meta as EnterpriseSettingsMeta } from './EnterpriseSettingsPage'
 export { default as OutputSettingsPage, meta as OutputSettingsMeta } from './OutputSettingsPage'
 export { default as AccountSettingsPage, meta as AccountSettingsMeta } from './AccountSettingsPage'
+export { default as MemorySettingsPage, meta as MemoryMeta } from './MemorySettingsPage'
 
 // Re-export types
 export type { DetailsPageMeta } from '@/lib/navigation-registry'

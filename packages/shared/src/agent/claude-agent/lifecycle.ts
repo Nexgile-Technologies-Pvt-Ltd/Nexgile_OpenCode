@@ -19,14 +19,19 @@ import type { ClaudeAgent } from '../claude-agent.ts'
  * Resolution silently no-ops when the session is unbound or the project no longer exists,
  * so this never blocks a chat() call.
  */
-export function resolveProjectContext(this: ClaudeAgent): import('../../projects/types.ts').ProjectPromptContext | null {
+export function resolveProjectContext(
+  this: ClaudeAgent,
+  memoryPolicy?: import('@nexgile/session-tools-core').SessionMemoryPolicy,
+): import('../../projects/types.ts').ProjectPromptContext | null {
   const projectId = this.config.session?.projectId;
+  // Memory off: the project block keeps its context and assets but no memory.
+  const memoryMode = memoryPolicy?.mode ?? 'learn';
   if (!projectId) return null;
 
   try {
     const project = loadProjectById(this.workspaceRootPath, projectId);
     if (!project) return null;
-    return buildProjectPromptContext(this.workspaceRootPath, project);
+    return buildProjectPromptContext(this.workspaceRootPath, project, memoryMode);
   } catch (error) {
     debug(`[resolveProjectContext] Failed to load project ${projectId}:`, error);
     return null;

@@ -35,6 +35,7 @@ import type {
   AddProjectContextUrlInput,
   ProjectPromptContext,
 } from './types.ts';
+import type { MemoryMode } from '@nexgile/session-tools-core';
 
 // ============================================================
 // Directory Utilities
@@ -651,11 +652,13 @@ export function removeProjectContextUrl(
 
 /**
  * Snapshot a project for system-prompt injection: description, details, the
- * assets manifest, saved context URLs and MEMORY.md. Shared by every agent backend.
+ * assets manifest, saved context URLs and MEMORY.md (left out when memory is off).
+ * Shared by every agent backend.
  */
 export function buildProjectPromptContext(
   workspaceRootPath: string,
   project: LoadedProject,
+  memoryMode: MemoryMode = 'learn',
 ): ProjectPromptContext {
   const slug = project.config.slug;
   const urls = listProjectContextUrls(workspaceRootPath, slug).map((entry) => ({
@@ -675,6 +678,8 @@ export function buildProjectPromptContext(
     })),
     ...(urls.length > 0 ? { urls } : {}),
     memoryPath: getProjectMemoryPath(workspaceRootPath, slug),
-    memoryContent: loadProjectMemory(workspaceRootPath, slug) ?? undefined,
+    // Memory off: the project block keeps its context and assets but no memory.
+    memoryContent: memoryMode === 'off' ? undefined : loadProjectMemory(workspaceRootPath, slug) ?? undefined,
+    memoryMode,
   };
 }

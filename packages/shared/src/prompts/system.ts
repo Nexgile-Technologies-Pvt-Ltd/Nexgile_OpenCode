@@ -1,4 +1,6 @@
 import { formatPreferencesForPrompt, getCoAuthorPreference } from '../config/preferences.ts';
+import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
+import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
 import { getAgentBrowser, getBrowserToolEnabled, getRtkEnabled } from '../config/storage.ts';
 import { getRtkPath } from '../agent/core/rtk-detector.ts';
 import { debug } from '../utils/debug.ts';
@@ -405,6 +407,8 @@ Use config_validate to verify changes match the expected schema.
  * @param backendName - Backend name for "powered by X" text (default: 'Claude Code')
  * @param agentProfile - 'coding' swaps the Craft Agent base prompt for the lean coding prompt;
  *   preferences, project context, debug mode and context files are appended either way
+ * @param memoryPolicy - The session's memory policy (pinned with the prompt); adds the
+ *   `<memory_policy>` block. Callers also pass it to the preferences and project context.
  */
 export function getSystemPrompt(
   pinnedPreferencesPrompt?: string,
@@ -416,6 +420,7 @@ export function getSystemPrompt(
   includeCoAuthoredBy?: boolean,
   projectContext?: ProjectPromptContext,
   agentProfile?: AgentProfile,
+  memoryPolicy?: SessionMemoryPolicy,
 ): string {
   // Use mini agent prompt for quick edits (pass workspace root for config paths)
   if (preset === 'mini') {
@@ -443,7 +448,8 @@ export function getSystemPrompt(
   const basePrompt = agentProfile === 'coding'
     ? getCodingAssistantPrompt(workspaceRootPath, backendName, resolvedIncludeCoAuthoredBy)
     : getCraftAssistantPrompt(workspaceRootPath, backendName, resolvedIncludeCoAuthoredBy);
-  const fullPrompt = `${basePrompt}${preferences}${projectBlock}${debugContext}${projectContextFiles}`;
+  const memoryBlock = memoryPolicy ? formatMemoryPolicyForPrompt(memoryPolicy) : '';
+  const fullPrompt = `${basePrompt}${preferences}${memoryBlock}${projectBlock}${debugContext}${projectContextFiles}`;
 
   debug('[getSystemPrompt] full prompt length:', fullPrompt.length);
 
@@ -509,11 +515,14 @@ export function formatProjectContextForPrompt(ctx: ProjectPromptContext): string
     lines.push('</project_urls>');
   }
 
-  lines.push(`<project_memory_path>${sanitizeProjectBodyText(ctx.memoryPath)}</project_memory_path>`);
-  if (ctx.memoryContent?.trim()) {
-    lines.push('<project_memory>');
-    lines.push(sanitizeProjectBodyText(ctx.memoryContent.trim()));
-    lines.push('</project_memory>');
+  const memoryMode = ctx.memoryMode ?? 'learn';
+  if (memoryMode !== 'off') {
+    lines.push(`<project_memory_path>${sanitizeProjectBodyText(ctx.memoryPath)}</project_memory_path>`);
+    if (ctx.memoryContent?.trim()) {
+      lines.push('<project_memory>');
+      lines.push(sanitizeProjectBodyText(ctx.memoryContent.trim()));
+      lines.push('</project_memory>');
+    }
   }
   lines.push('');
 
@@ -528,11 +537,16 @@ export function formatProjectContextForPrompt(ctx: ProjectPromptContext): string
     lines.push(`asset files. Fetch a page (with your web fetch or browser tools) only when it's relevant to the`);
     lines.push(`task, and prefer these pages over a general web search when they cover the topic.`);
   }
-  lines.push(`<project_memory> is authoritative accumulated knowledge for this project; treat it as`);
-  lines.push(`established context. When you learn something durable (a decision, gotcha, convention, or`);
-  lines.push(`project-specific user preference), add a short note with the project_memory_append tool. Never`);
-  lines.push(`rewrite MEMORY.md with Write/Edit: other sessions append to it while you work, and <project_memory>`);
-  lines.push(`is a snapshot from when this session started. To correct an outdated note, append the correction.`);
+  if (memoryMode === 'learn') {
+    lines.push(`<project_memory> is authoritative accumulated knowledge for this project; treat it as`);
+    lines.push(`established context. When you learn something durable (a decision, gotcha, convention, or`);
+    lines.push(`project-specific user preference), add a short note with the project_memory_append tool. Never`);
+    lines.push(`rewrite MEMORY.md with Write/Edit: other sessions append to it while you work, and <project_memory>`);
+    lines.push(`is a snapshot from when this session started. To correct an outdated note, append the correction.`);
+  } else if (memoryMode === 'read') {
+    lines.push(`<project_memory> is authoritative accumulated knowledge for this project; treat it as`);
+    lines.push(`established context. It is read-only in this session: do not add notes or edit MEMORY.md.`);
+  }
   lines.push(`</project_context>`);
   lines.push('');
   return lines.join('\n');

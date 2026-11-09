@@ -355,6 +355,9 @@ export async function createSession(
     taskRunId: options?.taskRunId,
     taskNodeId: options?.taskNodeId,
     taskDraft: options?.taskDraft,
+    // Memory: the session switch (off only when asked) and sub-agent read-only access.
+    memoryEnabled: options?.memoryEnabled,
+    memoryReadOnly: options?.memoryReadOnly,
     // Persist only an EXPLICIT selection (e.g. a task's spec.sources on its subtasks).
     // The workspace-default fallback stays dynamic — freezing it into the header would
     // pin every ordinary session to the defaults as of its creation time.

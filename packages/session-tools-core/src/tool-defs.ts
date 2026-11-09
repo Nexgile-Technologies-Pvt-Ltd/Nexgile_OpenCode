@@ -47,7 +47,8 @@ import { handleGetSessionInfo } from './handlers/get-session-info.ts';
 import { handleListSessions } from './handlers/list-sessions.ts';
 import { handleListBackgroundTasks } from './handlers/list-background-tasks.ts';
 import { handleCreateTask } from './handlers/create-task.ts';
-import { handleProjectMemoryAppend } from './handlers/project-memory.ts';
+import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-memory.ts';
+import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -286,6 +287,11 @@ export const CreateTaskSchema = z.object({
 
 export const ProjectMemoryAppendSchema = z.object({
   note: z.string().max(4000).describe('Short Markdown note to add to the project memory (a dated heading naming this session is added)'),
+  type: z.enum(PROJECT_MEMORY_TYPES).optional().describe('What the note is: decision, convention, gotcha, preference (a project-specific user preference) or fact. Shown as its type in the memory view.'),
+});
+
+export const MemoryReadSchema = z.object({
+  scope: z.enum(['all', 'account', 'project']).optional().describe('Which memory to read: account (what is known about the user), project (this project\'s MEMORY.md) or all (default)'),
 });
 
 // Pages tools
@@ -676,7 +682,11 @@ Requires an explicit sessionId and cannot target your own session. Use list_sess
 
   project_memory_append: `Add a note to this session's project memory (MEMORY.md, shown to every session in the project as <project_memory>). Append-only: the note is added at the end under a dated heading naming this session, and nothing else in the file changes.
 
-Use it for durable project knowledge: a decision, a gotcha, a convention, a user preference. Keep notes short. Never rewrite MEMORY.md with Write/Edit — other sessions add notes while you work, and your <project_memory> is a snapshot from when this session started. To correct an outdated note, append the correction. Fails when the session has no project.`,
+Use it for durable project knowledge: a decision, a gotcha, a convention, a user preference — and pass that as \`type\`. Keep notes short. Never save secrets; sensitive personal topics are rejected unless the user turned on "Include sensitive topics in memory". Never rewrite MEMORY.md with Write/Edit — other sessions add notes while you work, and your <project_memory> is a snapshot from when this session started. To correct an outdated note, append the correction. Fails when the session has no project.`,
+
+  memory_read: `Read this session's memories fresh from disk: the account memory (what is known about the user) and the project memory (MEMORY.md), as far as the memory settings allow. Read-only.
+
+The memories in the system prompt are a snapshot from when the session started; call this to see notes other sessions added since, or, as a sub-agent, to read the memory of the session that spawned you.`,
 
   create_task: `Create a Nexgile Code Task on the kanban board — writes tasks/<slug>/task.yaml and creates its orchestrator session. CREATION ONLY: the task lands in "todo" and is NOT run; starting it is the user's (or an automation's) decision.
 
@@ -842,6 +852,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'archive_session', description: TOOL_DESCRIPTIONS.archive_session, inputSchema: ArchiveSessionSchema, executionMode: 'registry', safeMode: 'block', handler: handleArchiveSession },
   { name: 'create_task', description: TOOL_DESCRIPTIONS.create_task, inputSchema: CreateTaskSchema, executionMode: 'registry', safeMode: 'block', handler: handleCreateTask },
   { name: 'project_memory_append', description: TOOL_DESCRIPTIONS.project_memory_append, inputSchema: ProjectMemoryAppendSchema, executionMode: 'registry', safeMode: 'block', handler: handleProjectMemoryAppend },
+  { name: 'memory_read', description: TOOL_DESCRIPTIONS.memory_read, inputSchema: MemoryReadSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleMemoryRead },
   // Pages tools (registry — use the grouped ctx.pages callbacks from SessionManager)
   { name: 'list_pages', description: TOOL_DESCRIPTIONS.list_pages, inputSchema: ListPagesSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListPages },
   { name: 'get_page', description: TOOL_DESCRIPTIONS.get_page, inputSchema: GetPageSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleGetPage },
@@ -907,6 +918,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   write_page_data: 'always',
   delete_page: 'always',
   project_memory_append: 'project',
+  memory_read: 'always',
   // The agent turns a source on with source_test, which restarts the turn with the source's tools;
   // the `sources` tools below join from the next turn once a source is enabled.
   source_test: 'always',
@@ -944,6 +956,12 @@ export interface SessionToolFilterOptions {
   hasEnabledSources?: boolean;
   /** Coding profile: the session is bound to a project (keeps the `project` tools). */
   hasProject?: boolean;
+  /**
+   * The session's memory policy: `off` drops every memory tool, `read` drops the memory write
+   * tools, and a project that does not use account memory drops `update_user_preferences`.
+   * Unset keeps them all.
+   */
+  memory?: Pick<SessionMemoryPolicy, 'mode' | 'accountMemory'>;
 }
 
 /** Whether a coding-profile session keeps the tool `name` (see {@link CODING_PROFILE_TOOLS}). */
@@ -982,6 +1000,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!coding && CODING_ONLY_TOOLS.has(def.name)) {
+      return false;
+    }
+    if (!memoryPolicyAllowsTool(def.name, options?.memory)) {
       return false;
     }
     return true;

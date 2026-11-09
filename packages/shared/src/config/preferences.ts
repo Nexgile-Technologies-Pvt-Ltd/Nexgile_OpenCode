@@ -150,10 +150,17 @@ export function resolveTitleLanguageName(): string | undefined {
 }
 
 /**
- * Format preferences for inclusion in system prompt
+ * Format preferences for inclusion in system prompt.
+ *
+ * `includeAccountMemory: false` (memory off, or a project that does not use account
+ * memory) leaves out everything learned about the user — name, timezone, location and
+ * notes — and keeps only the response language, which is an app setting.
  */
-export function formatPreferencesForPrompt(): string {
-  const prefs = loadPreferences();
+export function formatPreferencesForPrompt(options?: { includeAccountMemory?: boolean }): string {
+  const loaded = loadPreferences();
+  const prefs: UserPreferences = options?.includeAccountMemory === false
+    ? { uiLanguage: loaded.uiLanguage }
+    : loaded;
 
   // Derive language from the app's i18n setting (Appearance > Language).
   const langCode = (i18n.resolvedLanguage ?? 'en') as LanguageCode;

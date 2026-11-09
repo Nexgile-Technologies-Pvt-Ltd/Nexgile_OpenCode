@@ -32,6 +32,7 @@ import {
   Send,
   FolderKanban,
   Check,
+  Brain,
 } from 'lucide-react'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { getStateColor, getStateIcon, type SessionStatusId } from '@/config/session-status-config'
@@ -204,6 +205,17 @@ export function SessionMenu({
           </SubContent>
         </Sub>
       )}
+
+      {/* Memory on/off for this session (CW-44) */}
+      <MenuItem
+        onClick={() => { void actions.toggleMemory() }}
+        role="menuitemcheckbox"
+        aria-checked={actions.memoryEnabled}
+      >
+        <Brain className="h-3.5 w-3.5" />
+        <span className="flex-1">{t("sessionMenu.memory")}</span>
+        {actions.memoryEnabled && <Check className="h-3.5 w-3.5" />}
+      </MenuItem>
 
       {/* Flag/Unflag */}
       {!isFlagged ? (

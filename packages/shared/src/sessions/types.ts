@@ -39,6 +39,9 @@ export const SESSION_PERSISTENT_FIELDS = [
   'model', 'llmConnection', 'connectionLocked', 'thinkingLevel',
   // Coding mode (lean coding prompt + tool profile; fixed once the session has messages)
   'codingMode',
+  // Memory: the session's own switch (stored only when off) and sub-agent read-only access
+  'memoryEnabled',
+  'memoryReadOnly',
   // Coding mode: PRs pinned to this session (chat-header PR carousel; see protocol/pr-watch BoundPr)
   'boundPrs',
   // Coding mode: per-PR monitor state (auto-fix toggle + what it last acted on), keyed by PR id
@@ -170,6 +173,10 @@ export interface SessionConfig {
   thinkingLevel?: ThinkingLevel;
   /** Coding mode: lean coding system prompt and session-tool profile. Fixed once the session has messages. */
   codingMode?: boolean;
+  /** Memory switch for this session; false turns memory off here (no memory read, write or injection). Absent = on. */
+  memoryEnabled?: boolean;
+  /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
+  memoryReadOnly?: boolean;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */
@@ -318,6 +325,10 @@ export interface SessionHeader {
   thinkingLevel?: ThinkingLevel;
   /** Coding mode: lean coding system prompt and session-tool profile. Fixed once the session has messages. */
   codingMode?: boolean;
+  /** Memory switch for this session; false turns memory off here (no memory read, write or injection). Absent = on. */
+  memoryEnabled?: boolean;
+  /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
+  memoryReadOnly?: boolean;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */
@@ -437,6 +448,10 @@ export interface SessionMetadata {
   thinkingLevel?: ThinkingLevel;
   /** Coding mode: lean coding system prompt and session-tool profile. Fixed once the session has messages. */
   codingMode?: boolean;
+  /** Memory switch for this session; false turns memory off here (no memory read, write or injection). Absent = on. */
+  memoryEnabled?: boolean;
+  /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
+  memoryReadOnly?: boolean;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */

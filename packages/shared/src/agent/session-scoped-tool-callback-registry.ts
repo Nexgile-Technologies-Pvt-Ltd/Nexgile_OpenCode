@@ -92,6 +92,16 @@ export interface SessionScopedToolCallbacks {
     input: import('@nexgile/session-tools-core').ProjectMemoryAppendInput
   ) => Promise<import('@nexgile/session-tools-core').ProjectMemoryAppendResult>;
   /**
+   * The session's live memory policy (app memory mode, the session's memory switch, the
+   * project's "Use account memory" switch, sub-agent read-only). Read when the tool list
+   * and system prompt are built and on every memory tool call. Wired by SessionManager.
+   */
+  getMemoryPolicyFn?: () => import('@nexgile/session-tools-core').SessionMemoryPolicy;
+  /** Read the session's memories fresh from disk (memory_read). */
+  readMemoryFn?: (
+    input: import('@nexgile/session-tools-core').MemoryReadInput
+  ) => Promise<import('@nexgile/session-tools-core').MemoryReadResult>;
+  /**
    * Pages tools (list/get/create/update/write data/delete) — grouped in one
    * object because the six operations always ship together. Wired by
    * SessionManager to the invoking session's workspace.

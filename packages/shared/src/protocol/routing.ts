@@ -549,6 +549,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.automations.CREATE_SCHEDULE,
   RPC_CHANNELS.automations.CHANGED,
 
+  // memory — memory view and settings (runs where the workspace's agents run)
+  RPC_CHANNELS.memory.GET_OVERVIEW,
+  RPC_CHANNELS.memory.SET_SETTINGS,
+  RPC_CHANNELS.memory.DELETE_ENTRY,
+
   // projects — workspace projects
   RPC_CHANNELS.projects.GET,
   RPC_CHANNELS.projects.GET_ONE,

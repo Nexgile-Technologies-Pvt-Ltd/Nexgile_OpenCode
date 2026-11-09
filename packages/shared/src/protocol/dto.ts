@@ -79,6 +79,10 @@ export interface Session {
   thinkingLevel?: ThinkingLevel
   /** Coding mode: lean coding prompt + session-tool profile (fixed once the session has messages) */
   codingMode?: boolean
+  /** Memory switch for this session (false = memory off here; absent = on) */
+  memoryEnabled?: boolean
+  /** Sub-agent: reads the parent's memory, read-only */
+  memoryReadOnly?: boolean
   /** Coding mode: PRs pinned to this session (chat-header PR carousel; see pr_bind / pr_unbind) */
   boundPrs?: BoundPr[]
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id */
@@ -159,6 +163,10 @@ export interface CreateSessionOptions {
   unattended?: boolean
   /** Start in coding mode (lean coding prompt + session-tool profile). Falls back to the workspace default. */
   codingMode?: boolean
+  /** Start with memory off for this session (false). Absent = on. */
+  memoryEnabled?: boolean
+  /** Sub-agent: read the parent's memory, read-only (spawn_session children). */
+  memoryReadOnly?: boolean
   sessionStatus?: SessionStatus
   labels?: string[]
   isFlagged?: boolean
@@ -482,7 +490,7 @@ export type SessionEvent =
   | { type: 'name_changed'; sessionId: string; name?: string }
   | { type: 'session_model_changed'; sessionId: string; model: string | null }
   | { type: 'session_status_changed'; sessionId: string; sessionStatus: SessionStatus }
-  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId'>> }
+  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled'>> }
   | { type: 'session_deleted'; sessionId: string }
   | { type: 'session_created'; sessionId: string }
   | { type: 'session_shared'; sessionId: string; sharedUrl: string }
@@ -534,6 +542,7 @@ export type SessionCommand =
   | { type: 'setPermissionMode'; mode: PermissionMode }
   | { type: 'setThinkingLevel'; level: ThinkingLevel }
   | { type: 'setCodingMode'; enabled: boolean }
+  | { type: 'setMemoryEnabled'; enabled: boolean }
   /** Coding mode is fixed once a session has messages: continue in a new session with it switched. Returns `{ sessionId }`. */
   | { type: 'continueInNewSession'; codingMode: boolean }
   | { type: 'updateWorkingDirectory'; dir: string }

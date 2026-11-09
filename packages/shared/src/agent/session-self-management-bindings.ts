@@ -151,6 +151,22 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'getMemoryPolicy', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.getMemoryPolicyFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'readMemory', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.readMemoryFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'pages', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.pages;

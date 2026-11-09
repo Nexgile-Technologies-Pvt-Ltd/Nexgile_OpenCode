@@ -25,6 +25,7 @@ import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
+import { memoryWriteBlockedForSubagent } from '../../memory/subagent.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getRtkEnabled, getRtkExcludeCommands, getSubagentModel, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
@@ -70,17 +71,22 @@ export async function* chatTurn(
 
     // Pin system prompt components on first chat() call for consistency after compaction
     // The SDK's resume mechanism expects system prompt consistency within a session
-    const currentPreferencesPrompt = formatPreferencesForPrompt();
+    // The memory policy decides what memory the prompt carries and which memory tools exist.
+    // It is pinned with the prompt; a later change is announced per turn (memoryPolicyNotice)
+    // and applied to the tool list right away.
+    const currentMemoryPolicy = this.currentMemoryPolicy();
     const currentCoAuthorPref = getCoAuthorPreference();
 
     if (this.pinnedPreferencesPrompt === null) {
       // First chat in this session - pin current values
-      this.pinnedPreferencesPrompt = currentPreferencesPrompt;
+      this.pinnedMemoryPolicy = currentMemoryPolicy;
+      this.pinnedPreferencesPrompt = formatPreferencesForPrompt({ includeAccountMemory: currentMemoryPolicy.accountMemory });
       this.pinnedIncludeCoAuthoredBy = currentCoAuthorPref;
-      this.pinnedProjectContext = this.resolveProjectContext();
+      this.pinnedProjectContext = this.resolveProjectContext(currentMemoryPolicy);
       debug('[chat] Pinned system prompt components for session consistency');
     } else {
       // Detect drift: warn user if context has changed since session started
+      const currentPreferencesPrompt = formatPreferencesForPrompt({ includeAccountMemory: this.pinnedMemoryPolicy?.accountMemory ?? true });
       const preferencesDrifted = currentPreferencesPrompt !== this.pinnedPreferencesPrompt;
 
       if (preferencesDrifted && !this.preferencesDriftNotified) {
@@ -148,6 +154,7 @@ export async function* chatTurn(
         profile: this._agentProfile,
         hasEnabledSources: this.sourceManager.getIntendedSlugs().size > 0,
         hasProject: !!this.config.session?.projectId,
+        memory: currentMemoryPolicy,
       }),
       // Per-source proxy servers from centralized MCP pool (MCP + API sources)
       // Each source gets its own SDK server keyed by slug (e.g., 'linear', 'github', 'gmail')
@@ -297,6 +304,7 @@ export async function* chatTurn(
               this.pinnedIncludeCoAuthoredBy ?? undefined,
               this.pinnedProjectContext ?? undefined,
               this._agentProfile,
+              this.pinnedMemoryPolicy ?? undefined,
             ),
           },
       // Use sdkCwd for SDK session storage - this is set once at session creation and never changes.
@@ -342,6 +350,13 @@ export async function* chatTurn(
               return { continue: true };
             }
             const input = _hookInput as Required<Pick<typeof _hookInput, 'tool_name' | 'tool_use_id'>> & typeof _hookInput;
+
+            // Sub-agents (the SDK's Agent tool workers) read the parent's memory but never change
+            // it (KR-106): they share this session's tools, so memory writes are refused here.
+            const subagentMemoryBlock = memoryWriteBlockedForSubagent(input.tool_name, (_hookInput as { agent_id?: string }).agent_id);
+            if (subagentMemoryBlock) {
+              return blockWithReason(subagentMemoryBlock);
+            }
 
             // Track Read tool calls for prerequisite checking
             if (input.tool_name === 'Read') {

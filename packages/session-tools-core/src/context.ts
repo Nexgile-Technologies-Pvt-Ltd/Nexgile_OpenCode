@@ -359,6 +359,20 @@ export interface SessionToolContext {
    */
   appendProjectMemory?(input: ProjectMemoryAppendInput): Promise<ProjectMemoryAppendResult>;
 
+  /**
+   * The session's memory policy (Settings → Memory, the session's memory switch, the
+   * project's "Use account memory" switch, sub-agent read-only). Read at call time so a
+   * switch flipped mid-session applies to the next memory tool call. Memory write
+   * handlers refuse when it says so; undefined means no restriction is known.
+   */
+  getMemoryPolicy?(): import('./memory.ts').SessionMemoryPolicy;
+
+  /**
+   * Read the session's memories fresh from disk (memory_read): the account memory and
+   * the project MEMORY.md, as far as the memory policy allows. Injected by SessionManager.
+   */
+  readMemory?(input: MemoryReadInput): Promise<MemoryReadResult>;
+
   // ============================================================
   // Pages (list_pages / get_page / create_page / update_page /
   //        write_page_data / delete_page)
@@ -554,6 +568,20 @@ export interface CreateTaskInput {
 export interface ProjectMemoryAppendInput {
   /** Markdown note; the backend adds a dated heading naming the session. */
   note: string;
+  /** What kind of knowledge the note holds; shown as its type in the memory view. */
+  type?: import('./memory.ts').ProjectMemoryType;
+}
+
+/** Input for memory_read. */
+export interface MemoryReadInput {
+  /** Which memory to read (default: all the session may read). */
+  scope?: 'all' | 'account' | 'project';
+}
+
+/** Result of memory_read. */
+export interface MemoryReadResult {
+  /** Markdown text of the memories, or a note saying there are none. */
+  text: string;
 }
 
 /** Result of project_memory_append. */

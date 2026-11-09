@@ -337,6 +337,11 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
           throw new Error(`Invalid coding mode value: ${String(command.enabled)}. Expected a boolean`)
         }
         return sessionManager.setSessionCodingMode(sessionId, command.enabled)
+      case 'setMemoryEnabled':
+        if (typeof command.enabled !== 'boolean') {
+          throw new Error(`Invalid memory value: ${String(command.enabled)}. Expected a boolean`)
+        }
+        return sessionManager.setSessionMemoryEnabled(sessionId, command.enabled)
       case 'continueInNewSession':
         return sessionManager.continueSessionInNewSession(sessionId, command.codingMode === true)
       case 'updateWorkingDirectory':

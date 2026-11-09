@@ -13,7 +13,7 @@ import { loadProjectById, buildProjectPromptContext } from '../../projects/stora
 import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
-import { SESSION_BACKEND_TOOL_NAMES } from '@nexgile/session-tools-core'
+import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
 import type { ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { join } from 'path'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
@@ -25,15 +25,17 @@ import { PiAgent } from '../pi-agent.ts'
  * Mirrors ClaudeAgent.resolveProjectContext — safe to call on every turn since the
  * project config file is small.
  */
-export function resolveProjectContext(this: PiAgent): ProjectPromptContext | null {
+export function resolveProjectContext(this: PiAgent, memoryPolicy?: SessionMemoryPolicy): ProjectPromptContext | null {
   const projectId = this.config.session?.projectId;
+  // Memory off: the project block keeps its context and assets but no memory.
+  const memoryMode = memoryPolicy?.mode ?? 'learn';
   if (!projectId) return null;
 
   try {
     const root = this.config.workspace.rootPath;
     const project = loadProjectById(root, projectId);
     if (!project) return null;
-    return buildProjectPromptContext(root, project);
+    return buildProjectPromptContext(root, project, memoryMode);
   } catch (error) {
     this.debug(`[resolveProjectContext] Failed to load project ${projectId}: ${error instanceof Error ? error.message : error}`);
     return null;
@@ -268,6 +270,8 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
     profile: this._agentProfile,
     hasEnabledSources: this.sourceManager.getIntendedSlugs().size > 0,
     hasProject: !!this.config.session?.projectId,
+    // Memory tools follow the session's live memory policy (Off / Use only / Use and learn).
+    memory: this.currentMemoryPolicy(),
   });
 
   // Patch call_llm description with provider-specific model hint

@@ -81,6 +81,12 @@ export interface ProjectConfig {
   kanbanColumns?: KanbanColumnDef[];
   /** Web pages saved as project context (shown next to the assets/ files). */
   contextUrls?: ProjectContextUrl[];
+  /**
+   * "Use account memory": sessions in this project read (and may learn into) the account
+   * memory — what is known about the user. false keeps them to the project's own memory.
+   * Absent = on.
+   */
+  useAccountMemory?: boolean;
 }
 
 /**
@@ -139,4 +145,10 @@ export interface ProjectPromptContext {
   memoryPath: string;
   /** MEMORY.md content, already capped by loadProjectMemory. */
   memoryContent?: string;
+  /**
+   * The session's memory mode (see SessionMemoryPolicy). `off` leaves the memory path,
+   * content and guidance out; `read` injects the memory but says it is read-only.
+   * Absent = `learn`.
+   */
+  memoryMode?: import('@nexgile/session-tools-core').MemoryMode;
 }

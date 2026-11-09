@@ -26,7 +26,15 @@ describe('spawnedSessionOptions', () => {
       projectId: 'app',
       codingMode: true,
       parentSessionId: 'parent',
+      memoryReadOnly: true,
     })
+  })
+
+  // KR-106: a sub-agent reads its parent's memory (it shares the parent's project) but never writes it.
+  it("makes the child a read-only reader of its parent's memory, and passes a parent's memory-off switch on", () => {
+    expect(spawnedSessionOptions({}, parent)).toMatchObject({ memoryReadOnly: true, projectId: 'app' })
+    expect(spawnedSessionOptions({}, parent).memoryEnabled).toBeUndefined()
+    expect(spawnedSessionOptions({}, { ...parent, memoryEnabled: false }).memoryEnabled).toBe(false)
   })
 
   it('lets the request override what it names', () => {

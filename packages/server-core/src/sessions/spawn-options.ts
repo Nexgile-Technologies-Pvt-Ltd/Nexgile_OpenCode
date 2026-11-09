@@ -29,6 +29,7 @@ export interface SpawnParent {
   projectId?: string
   workingDirectory?: string
   codingMode?: boolean
+  memoryEnabled?: boolean
 }
 
 /**
@@ -53,5 +54,9 @@ export function spawnedSessionOptions(request: SpawnOverrides, parent: SpawnPare
     codingMode: parent.codingMode === true,
     // Spawned sessions become subtasks of the spawning session.
     parentSessionId: parent.id,
+    // Sub-agents read their parent's memory (same project) but never write it (KR-106), and a
+    // parent with memory off passes that on.
+    memoryReadOnly: true,
+    ...(parent.memoryEnabled === false ? { memoryEnabled: false } : {}),
   }
 }

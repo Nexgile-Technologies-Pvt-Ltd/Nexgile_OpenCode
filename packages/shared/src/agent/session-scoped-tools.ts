@@ -165,7 +165,7 @@ function convertResult(result: ToolResult): { content: Array<{ type: 'text'; tex
 // ============================================================
 
 /** Profile inputs for the session tool set (see `getSessionToolDefs` in session-tools-core). */
-export type SessionToolProfileOptions = Pick<SessionToolFilterOptions, 'profile' | 'hasEnabledSources' | 'hasProject'>;
+export type SessionToolProfileOptions = Pick<SessionToolFilterOptions, 'profile' | 'hasEnabledSources' | 'hasProject' | 'memory'>;
 
 // Cache tools by session to avoid recreating them on every query.
 // We cache the tools array (expensive to build) but NOT the MCP server wrapper,
@@ -229,9 +229,11 @@ export function getSessionScopedTools(
 ): ToolServer {
   // A coding session's tool set depends on its profile inputs, so they are part of its key.
   // The default key is unchanged: the default tool set does not depend on them.
+  // The memory policy (mode, account memory) decides which memory tools are offered.
+  const memoryKey = profileOptions?.memory ? `::memory:${profileOptions.memory.mode}:${profileOptions.memory.accountMemory ? 1 : 0}` : '';
   const cacheKey = profileOptions?.profile === 'coding'
-    ? `${sessionId}::${workspaceRootPath}::coding:${profileOptions.hasEnabledSources ? 1 : 0}:${profileOptions.hasProject ? 1 : 0}`
-    : `${sessionId}::${workspaceRootPath}`;
+    ? `${sessionId}::${workspaceRootPath}::coding:${profileOptions.hasEnabledSources ? 1 : 0}:${profileOptions.hasProject ? 1 : 0}${memoryKey}`
+    : `${sessionId}::${workspaceRootPath}${memoryKey}`;
 
   // Return cached tools if available, but always create a fresh MCP server wrapper
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

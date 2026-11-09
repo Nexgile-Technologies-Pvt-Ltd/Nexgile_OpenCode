@@ -72,6 +72,8 @@ export interface StoredConfig {
   // Agent ignore files (E6-4): project-root ignore files the agent honours, in order (default: [".nexgileignore"])
   agentIgnoreFiles?: string[];
   agentIgnoreGlobalFile?: boolean;  // Also honour <config dir>/nexgileignore (default: true)
+  // Memory (Settings → Memory): mode and "Include sensitive topics in memory". See src/memory/.
+  memory?: { mode?: import('@nexgile/session-tools-core').MemoryMode; includeSensitive?: boolean };
   // Decision layer (Jev / TypeSafe System One) — opt-in, off by default. See src/decisions/.
   decisionLayer?: DecisionLayerStoredSettings;
   // Crash reporting: opt-in consent (issue #8). Nothing is sent to Sentry unless consent is 'granted'.

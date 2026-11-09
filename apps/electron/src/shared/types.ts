@@ -740,6 +740,11 @@ export interface ElectronAPI {
   setAllowRemoteEvaluate(allowed: boolean): Promise<void>
   setBrowserToolEnabled(enabled: boolean): Promise<void>
 
+  // Memory (Settings → Memory): the memory view, memory mode and sensitive-topics setting
+  getMemoryOverview(workspaceId: string | null): Promise<import('@nexgile/shared/memory').MemoryOverview>
+  setMemorySettings(workspaceId: string | null, patch: Partial<import('@nexgile/shared/memory').MemorySettings>): Promise<import('@nexgile/shared/memory').MemorySettings>
+  deleteMemoryEntry(workspaceId: string | null, entry: { scope: import('@nexgile/shared/memory').MemoryScope; id: string; projectId?: string }): Promise<boolean>
+
   // Appearance settings
   getRichToolDescriptions(): Promise<boolean>
   setRichToolDescriptions(enabled: boolean): Promise<void>

@@ -475,3 +475,19 @@ export function setSessionCodingMode(this: SessionManager, sessionId: string, en
   this.persistSession(managed)
   this.sendEvent({ type: 'coding_mode_changed', sessionId, codingMode: enabled }, managed.workspace.id)
 }
+
+/**
+ * Turn memory on or off for one session (CW-44). Unlike coding mode this works mid-session:
+ * the agent reads the session's memory policy live, so from the next turn the memory tools
+ * are offered or withheld and a per-turn notice tells the model what changed (the system
+ * prompt itself stays pinned). Stored only when off.
+ */
+export function setSessionMemoryEnabled(this: SessionManager, sessionId: string, enabled: boolean): void {
+  const managed = this.sessions.get(sessionId)
+  if (!managed || (managed.memoryEnabled !== false) === enabled) return
+  managed.memoryEnabled = enabled ? undefined : false
+
+  sessionLog.info(`Session ${sessionId}: memory ${enabled ? 'on' : 'off'}`)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { memoryEnabled: enabled } }, managed.workspace.id)
+}

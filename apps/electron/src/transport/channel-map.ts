@@ -391,6 +391,11 @@ export const CHANNEL_MAP = {
   getAllowRemoteEvaluate: invoke(RPC_CHANNELS.tools.GET_ALLOW_REMOTE_EVALUATE),
   setAllowRemoteEvaluate: invoke(RPC_CHANNELS.tools.SET_ALLOW_REMOTE_EVALUATE),
 
+  // Memory (Settings → Memory)
+  getMemoryOverview: invoke(RPC_CHANNELS.memory.GET_OVERVIEW),
+  setMemorySettings: invoke(RPC_CHANNELS.memory.SET_SETTINGS),
+  deleteMemoryEntry: invoke(RPC_CHANNELS.memory.DELETE_ENTRY),
+
   // Prompt caching & context
   getExtendedPromptCache: invoke(RPC_CHANNELS.caching.GET_EXTENDED_PROMPT_CACHE),
   setExtendedPromptCache: invoke(RPC_CHANNELS.caching.SET_EXTENDED_PROMPT_CACHE),

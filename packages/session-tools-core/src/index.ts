@@ -161,6 +161,8 @@ export type {
   CreateTaskResult,
   ProjectMemoryAppendInput,
   ProjectMemoryAppendResult,
+  MemoryReadInput,
+  MemoryReadResult,
   // Pages types
   PagesToolCallbacks,
   PageToolRefreshSpec,
@@ -207,6 +209,33 @@ export type {
 } from './context.ts';
 
 export { createNodeFileSystem } from './context.ts';
+
+// Memory policy, sensitive-topic filter and memory types
+export {
+  MEMORY_MODES,
+  isMemoryMode,
+  DEFAULT_MEMORY_SETTINGS,
+  DEFAULT_MEMORY_POLICY,
+  resolveMemoryPolicy,
+  memoryPolicyAllowsTool,
+  MEMORY_WRITE_TOOLS,
+  MEMORY_READ_TOOLS,
+  ACCOUNT_MEMORY_WRITE_TOOLS,
+  detectSensitiveTopics,
+  containsSecret,
+  checkMemoryWrite,
+  PROJECT_MEMORY_TYPES,
+} from './memory.ts';
+export type {
+  MemoryMode,
+  MemorySettings,
+  SessionMemoryPolicy,
+  MemoryPolicyInput,
+  SensitiveTopic,
+  MemoryWriteCheck,
+  ProjectMemoryType,
+  MemoryEntryType,
+} from './memory.ts';
 
 // Handlers
 export {

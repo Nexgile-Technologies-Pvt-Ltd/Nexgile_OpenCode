@@ -396,6 +396,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   shortcuts: 'Keyboard',
   output: 'ScrollText',
   preferences: 'UserCircle',
+  memory: 'Brain',
 }
 
 /**

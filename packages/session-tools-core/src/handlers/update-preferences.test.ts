@@ -50,3 +50,41 @@ describe('handleUpdatePreferences', () => {
     expect(result.content[0]?.text).toContain('No preferences were updated');
   });
 });
+
+describe('handleUpdatePreferences memory policy', () => {
+  const learn = { mode: 'learn' as const, accountMemory: true, projectMemory: false, includeSensitive: false };
+
+  it('rejects notes with sensitive topics when they are not allowed (CW-45)', async () => {
+    const { ctx, writes } = createCtx();
+    (ctx as { getMemoryPolicy?: () => unknown }).getMemoryPolicy = () => learn;
+    const result = await handleUpdatePreferences(ctx, { notes: 'Is a practising Catholic' });
+    expect(result.isError).toBe(true);
+    expect(writes).toHaveLength(0);
+  });
+
+  it('saves them when "Include sensitive topics in memory" is on', async () => {
+    const { ctx, writes } = createCtx();
+    (ctx as { getMemoryPolicy?: () => unknown }).getMemoryPolicy = () => ({ ...learn, includeSensitive: true });
+    const result = await handleUpdatePreferences(ctx, { notes: 'Is a practising Catholic' });
+    expect(result.isError).toBeFalsy();
+    expect(writes).toEqual([{ notes: 'Is a practising Catholic' }]);
+  });
+
+  it('refuses account writes in Use only or when the project does not use account memory', async () => {
+    for (const policy of [{ ...learn, mode: 'read' as const }, { ...learn, accountMemory: false }]) {
+      const { ctx, writes } = createCtx();
+      (ctx as { getMemoryPolicy?: () => unknown }).getMemoryPolicy = () => policy;
+      const result = await handleUpdatePreferences(ctx, { name: 'Alice' });
+      expect(result.isError).toBe(true);
+      expect(writes).toHaveLength(0);
+    }
+  });
+
+  it('still lets the co-author switch through when memory is read-only', async () => {
+    const { ctx, writes } = createCtx();
+    (ctx as { getMemoryPolicy?: () => unknown }).getMemoryPolicy = () => ({ ...learn, mode: 'read' as const });
+    const result = await handleUpdatePreferences(ctx, { includeCoAuthoredBy: false });
+    expect(result.isError).toBeFalsy();
+    expect(writes).toEqual([{ includeCoAuthoredBy: false }]);
+  });
+});

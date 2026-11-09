@@ -31,6 +31,10 @@ export interface SessionMeta {
   enabledSourceSlugs?: string[]
   /** Coding mode: lean coding prompt and session tools (shown as a glyph in the session list) */
   codingMode?: boolean
+  /** Memory switch for this session (false = off; absent = on) */
+  memoryEnabled?: boolean
+  /** Sub-agent: reads its parent's memory, read-only */
+  memoryReadOnly?: boolean
   /** Shared viewer URL (if shared via viewer) */
   sharedUrl?: string
   /** Shared session ID in viewer (for revoke) */

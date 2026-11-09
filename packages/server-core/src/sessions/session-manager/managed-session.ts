@@ -185,6 +185,10 @@ export interface ManagedSession {
   thinkingLevel?: ThinkingLevel
   // Coding mode: lean coding prompt + session-tool profile (fixed once the session has messages)
   codingMode?: boolean
+  // Memory switch for this session (false = off here; stored only when off)
+  memoryEnabled?: boolean
+  // Sub-agent spawned by another session: reads the parent's memory, never writes it
+  memoryReadOnly?: boolean
   // Coding mode: PRs pinned to this session (chat-header PR carousel; see pr_bind / pr_unbind)
   boundPrs?: BoundPr[]
   // Coding mode: per-PR monitor state (auto-fix toggle + what it last acted on), keyed by PR id

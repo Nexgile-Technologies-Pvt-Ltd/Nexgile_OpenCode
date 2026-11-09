@@ -413,6 +413,14 @@ export const RPC_CHANNELS = {
     GET_ALLOW_REMOTE_EVALUATE: 'tools:getAllowRemoteEvaluate',
     SET_ALLOW_REMOTE_EVALUATE: 'tools:setAllowRemoteEvaluate',
   },
+  memory: {
+    /** Memory view: settings, global (account) memory and each project's memory, with types. */
+    GET_OVERVIEW: 'memory:getOverview',
+    /** Memory mode (Use and learn / Use only / Off) and "Include sensitive topics in memory". */
+    SET_SETTINGS: 'memory:setSettings',
+    /** Delete one memory entry from the view. */
+    DELETE_ENTRY: 'memory:deleteEntry',
+  },
   caching: {
     GET_EXTENDED_PROMPT_CACHE: 'caching:getExtendedPromptCache',
     SET_EXTENDED_PROMPT_CACHE: 'caching:setExtendedPromptCache',

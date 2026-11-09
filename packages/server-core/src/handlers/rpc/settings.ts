@@ -47,6 +47,9 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.SET_INTENT_DETECTION,
   RPC_CHANNELS.tools.GET_BROWSER_TOOL_ENABLED,
   RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED,
+  RPC_CHANNELS.memory.GET_OVERVIEW,
+  RPC_CHANNELS.memory.SET_SETTINGS,
+  RPC_CHANNELS.memory.DELETE_ENTRY,
   RPC_CHANNELS.settings.GET_NETWORK_PROXY,
   RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY,
   RPC_CHANNELS.settings.GET_MCP_APPROVED_ENV_VARS,
@@ -459,6 +462,40 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED, async (_ctx, enabled: boolean) => {
     const { setBrowserToolEnabled } = await import('@nexgile/shared/config/storage')
     setBrowserToolEnabled(enabled)
+  })
+
+  // ============================================================
+  // Memory (Settings → Memory: KR-104, KR-105, CW-45)
+  // ============================================================
+
+  // Memory view: settings, global (account) memory and each project's memory, read fresh
+  // from disk on every call (the view's Refresh button calls it again).
+  server.handle(RPC_CHANNELS.memory.GET_OVERVIEW, async (_ctx, workspaceId: string | null) => {
+    const { getMemoryOverview } = await import('@nexgile/shared/memory')
+    const workspace = workspaceId ? getWorkspaceByNameOrId(workspaceId) : null
+    return getMemoryOverview(workspace?.rootPath)
+  })
+
+  server.handle(RPC_CHANNELS.memory.SET_SETTINGS, async (
+    _ctx,
+    _workspaceId: string | null,
+    patch: Partial<import('@nexgile/shared/memory').MemorySettings>,
+  ) => {
+    const { setMemorySettings } = await import('@nexgile/shared/memory')
+    return setMemorySettings(patch ?? {})
+  })
+
+  server.handle(RPC_CHANNELS.memory.DELETE_ENTRY, async (
+    _ctx,
+    workspaceId: string | null,
+    input: { scope: import('@nexgile/shared/memory').MemoryScope; id: string; projectId?: string },
+  ) => {
+    if (!input || typeof input.id !== 'string' || (input.scope !== 'global' && input.scope !== 'project')) {
+      throw new Error('Invalid memory entry')
+    }
+    const { deleteMemoryEntry } = await import('@nexgile/shared/memory')
+    const workspace = workspaceId ? getWorkspaceByNameOrId(workspaceId) : null
+    return deleteMemoryEntry(workspace?.rootPath, input)
   })
 
   // ============================================================

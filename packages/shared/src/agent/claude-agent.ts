@@ -47,6 +47,8 @@ import { HANDOFF_TOOL_NAMES, type ClaudeAgentConfig } from './claude-agent/const
 import type { PendingPermission } from './claude-agent/global-permissions.ts'
 import * as persistentQuery from './claude-agent/persistent-query.ts'
 import * as lifecycle from './claude-agent/lifecycle.ts'
+import { getSessionMemoryPolicy } from '../memory/session-policy.ts'
+import { formatMemoryPolicyChangeNotice } from '../memory/prompt.ts'
 import * as chatTurnModule from './claude-agent/chat-turn.ts'
 import * as promptBuilding from './claude-agent/prompt-building.ts'
 import * as errors from './claude-agent/errors.ts'
@@ -125,6 +127,9 @@ export class ClaudeAgent extends BaseAgent {
   pinnedIncludeCoAuthoredBy: boolean | null = null;
 
   pinnedProjectContext: import('../projects/types.ts').ProjectPromptContext | null = null;
+
+  /** Memory policy pinned with the system prompt; a later change is announced per turn. */
+  pinnedMemoryPolicy: import('@nexgile/session-tools-core').SessionMemoryPolicy | null = null;
 
   // Track if preference drift notification has been shown this session
   preferencesDriftNotified: boolean = false;
@@ -254,8 +259,20 @@ export class ClaudeAgent extends BaseAgent {
     return this.config.workspace.rootPath;
   }
 
-  resolveProjectContext(): import('../projects/types.ts').ProjectPromptContext | null {
-    return lifecycle.resolveProjectContext.call(this)
+  resolveProjectContext(
+    memoryPolicy?: import('@nexgile/session-tools-core').SessionMemoryPolicy,
+  ): import('../projects/types.ts').ProjectPromptContext | null {
+    return lifecycle.resolveProjectContext.call(this, memoryPolicy)
+  }
+
+  /** The session's memory policy now (live from SessionManager when registered). */
+  currentMemoryPolicy(): import('@nexgile/session-tools-core').SessionMemoryPolicy {
+    return getSessionMemoryPolicy(this.config.session?.id, this.workspaceRootPath, this.config.session)
+  }
+
+  /** Per-turn notice when the memory policy changed since the prompt was pinned. */
+  memoryPolicyNotice(): string | null {
+    return formatMemoryPolicyChangeNotice(this.pinnedMemoryPolicy, this.currentMemoryPolicy())
   }
 
   // Callback for permission requests - set by application to receive permission prompts

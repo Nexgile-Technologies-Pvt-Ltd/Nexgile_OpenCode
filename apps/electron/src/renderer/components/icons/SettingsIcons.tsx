@@ -9,6 +9,7 @@
 import {
   Activity,
   BadgeCheck,
+  Brain,
   Building2,
   Globe,
   Keyboard,
@@ -27,6 +28,7 @@ import type { SettingsSubpage } from '../../../shared/types'
 
 type IconProps = { className?: string }
 
+export const MemoryIcon = ({ className }: IconProps) => <Brain className={className} />
 export const AppSettingsIcon = ({ className }: IconProps) => <ToggleRight className={className} />
 export const AiSettingsIcon = ({ className }: IconProps) => <Sparkles className={className} />
 export const AppearanceIcon = ({ className }: IconProps) => <Palette className={className} />
@@ -65,4 +67,5 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   preferences: PreferencesIcon,
   enterprise: EnterpriseSettingsIcon,
   account: AccountSettingsIcon,
+  memory: MemoryIcon,
 }

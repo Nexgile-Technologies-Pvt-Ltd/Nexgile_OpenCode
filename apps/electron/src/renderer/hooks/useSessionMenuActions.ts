@@ -51,6 +51,10 @@ export interface SessionMenuActions {
   exportPdf: () => Promise<void>
   refreshTitle: () => Promise<void>
   openInNewPanel: () => void
+  /** Memory is on for this session (optimistic). */
+  memoryEnabled: boolean
+  /** Turn memory on or off for this session (CW-44). */
+  toggleMemory: () => Promise<void>
 }
 
 // SOH (U+0001) — non-printable so it can't collide with label IDs (which
@@ -227,9 +231,30 @@ export function useSessionMenuActions({
     navigate(routes.view.allSessions(sessionId), { newPanel: true })
   }, [sessionId])
 
+  // Memory switch (CW-44): optimistic, re-synced when the server confirms or the session changes.
+  const propMemoryEnabled = item.memoryEnabled !== false
+  const [memoryEnabled, setMemoryEnabled] = React.useState(propMemoryEnabled)
+  React.useEffect(() => {
+    setMemoryEnabled(propMemoryEnabled)
+  }, [sessionId, propMemoryEnabled])
+
+  const toggleMemory = React.useCallback(async () => {
+    const next = !memoryEnabled
+    setMemoryEnabled(next)
+    try {
+      await window.electronAPI.sessionCommand(sessionId, { type: 'setMemoryEnabled', enabled: next })
+      toast.success(next ? t('sessionMenu.memoryTurnedOn') : t('sessionMenu.memoryTurnedOff'))
+    } catch (error) {
+      setMemoryEnabled(!next)
+      toast.error(t('sessionMenu.memoryToggleFailed'), { description: error instanceof Error ? error.message : undefined })
+    }
+  }, [memoryEnabled, sessionId, t])
+
   return {
     appliedLabelIds,
     toggleLabel,
+    memoryEnabled,
+    toggleMemory,
     showInFinder,
     copyPath,
     exportMarkdown,

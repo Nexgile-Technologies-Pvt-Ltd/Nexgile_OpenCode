@@ -3,7 +3,7 @@
  *
  * Text-only rows grouped by intent, with single-letter shortcuts that work while the menu is
  * open (P pin · U read/unread · R rename · A archive · D delete):
- *   Open in › · Pin · Mark as read · Rename │ Export as Markdown · HTML · PDF │ Status › · Labels › · Projects ›
+ *   Open in › · Pin · Mark as read · Rename │ Export as Markdown · HTML · PDF │ Status › · Labels › · Projects › · Memory
  *   │ Archive · Delete
  *
  * Renders items only — the caller wraps it in a DropdownMenu or ContextMenu (useMenuComponents).
@@ -200,6 +200,16 @@ export function HistorySessionMenu({
           </SubContent>
         </Sub>
       )}
+
+      {/* Memory on/off for this session (CW-44) */}
+      <MenuItem
+        onClick={() => { void actions.toggleMemory() }}
+        role="menuitemcheckbox"
+        aria-checked={actions.memoryEnabled}
+      >
+        <span className="flex-1">{t('sessionMenu.memory')}</span>
+        {actions.memoryEnabled && <Check className="h-3.5 w-3.5" />}
+      </MenuItem>
 
       <Separator />
 

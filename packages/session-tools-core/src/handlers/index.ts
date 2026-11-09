@@ -92,8 +92,8 @@ export { handleListBackgroundTasks } from './list-background-tasks.ts';
 export type { ListBackgroundTasksArgs } from './list-background-tasks.ts';
 export { handleCreateTask } from './create-task.ts';
 export type { CreateTaskArgs } from './create-task.ts';
-export { handleProjectMemoryAppend } from './project-memory.ts';
-export type { ProjectMemoryAppendArgs } from './project-memory.ts';
+export { handleProjectMemoryAppend, handleMemoryRead } from './project-memory.ts';
+export type { ProjectMemoryAppendArgs, MemoryReadArgs } from './project-memory.ts';
 export { handleArchiveSession } from './archive-session.ts';
 export type { ArchiveSessionArgs } from './archive-session.ts';
 

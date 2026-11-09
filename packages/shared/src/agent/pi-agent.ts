@@ -36,6 +36,9 @@ import type { PermissionRemember } from './core/permission-remember.ts'
 import type { LLMQueryRequest, LLMQueryResult } from './llm-tool.ts'
 import type { PendingEphemeralRequest } from './pi-agent/helpers.ts'
 import * as subprocess from './pi-agent/subprocess.ts'
+import type { SessionMemoryPolicy } from '@nexgile/session-tools-core'
+import { getSessionMemoryPolicy } from '../memory/session-policy.ts'
+import { formatMemoryPolicyChangeNotice } from '../memory/prompt.ts'
 import * as auth from './pi-agent/auth.ts'
 import * as subprocessMessages from './pi-agent/subprocess-messages.ts'
 import * as toolCalls from './pi-agent/tool-calls.ts'
@@ -113,10 +116,23 @@ export class PiAgent extends BaseAgent {
 
   pinnedProjectContext: ProjectPromptContext | null = null;
 
+  /** Memory policy pinned with the system prompt; a later change is announced per turn. */
+  pinnedMemoryPolicy: SessionMemoryPolicy | null = null;
+
   promptDriftNotified = false;
 
-  resolveProjectContext(): ProjectPromptContext | null {
-    return subprocess.resolveProjectContext.call(this)
+  resolveProjectContext(memoryPolicy?: SessionMemoryPolicy): ProjectPromptContext | null {
+    return subprocess.resolveProjectContext.call(this, memoryPolicy)
+  }
+
+  /** The session's memory policy now (live from SessionManager when registered). */
+  currentMemoryPolicy(): SessionMemoryPolicy {
+    return getSessionMemoryPolicy(this.config.session?.id, this.config.workspace.rootPath, this.config.session)
+  }
+
+  /** Per-turn notice when the memory policy changed since the prompt was pinned. */
+  memoryPolicyNotice(): string | null {
+    return formatMemoryPolicyChangeNotice(this.pinnedMemoryPolicy, this.currentMemoryPolicy())
   }
 
   resetSubprocessErrorDedup(): void {
@@ -128,6 +144,7 @@ export class PiAgent extends BaseAgent {
     this.pinnedPreferencesPrompt = null;
     this.pinnedIncludeCoAuthoredBy = null;
     this.pinnedProjectContext = null;
+    this.pinnedMemoryPolicy = null;
     this.promptDriftNotified = false;
   }
 

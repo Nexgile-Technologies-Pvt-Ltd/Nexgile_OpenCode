@@ -28,6 +28,7 @@ import { useTranslation } from 'react-i18next'
 import {
   Archive,
   ArchiveRestore,
+  Brain,
   AppWindow,
   Check,
   ChevronLeft,
@@ -260,6 +261,8 @@ export function CompactSessionMenu({
               onOpenMessagingSub={() => setView('messaging')}
               onOpenStatusSub={() => setView('status')}
               onOpenLabelsSub={() => setView('labels')}
+              memoryEnabled={actions.memoryEnabled}
+              onToggleMemory={closeAfter(actions.toggleMemory)}
               onFlag={closeAfter(onFlag)}
               onUnflag={closeAfter(onUnflag)}
               onArchive={closeAfter(onArchive)}
@@ -325,6 +328,8 @@ interface RootPaneProps {
   onOpenMessagingSub: () => void
   onOpenStatusSub: () => void
   onOpenLabelsSub: () => void
+  memoryEnabled: boolean
+  onToggleMemory?: () => void
   onFlag?: () => void
   onUnflag?: () => void
   onArchive?: () => void
@@ -357,6 +362,8 @@ function RootPane({
   onOpenMessagingSub,
   onOpenStatusSub,
   onOpenLabelsSub,
+  memoryEnabled,
+  onToggleMemory,
   onFlag,
   onUnflag,
   onArchive,
@@ -416,6 +423,13 @@ function RootPane({
           onTap={onOpenLabelsSub}
         />
       )}
+
+      <Row
+        icon={<Brain className="h-4 w-4" />}
+        label={t('sessionMenu.memory')}
+        trailing={memoryEnabled ? <Check className="h-4 w-4" /> : undefined}
+        onTap={onToggleMemory}
+      />
 
       {!isFlagged ? (
         <Row icon={<Flag className="h-4 w-4 text-info" />} label={t('sessionMenu.flag')} onTap={onFlag} />

@@ -5,6 +5,7 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
+import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { join } from 'path'
 import { readFile, writeFile, mkdir } from 'fs/promises'
@@ -188,6 +189,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       permissionMode: managed.permissionMode,
       previousPermissionMode: managed.previousPermissionMode,
       projectId: managed.projectId,
+      memoryEnabled: managed.memoryEnabled,
+      memoryReadOnly: managed.memoryReadOnly,
     }
 
     const onSdkSessionIdUpdate = (sdkSessionId: string) => {
@@ -1174,13 +1177,39 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // project_memory_append — one O_APPEND write per note, so sessions sharing a
       // project never drop each other's notes (rewriting MEMORY.md from a
       // session-start snapshot did). The project is read at call time.
+      // The note's type (decision, convention, …) goes in the heading so the memory view shows it.
       appendProjectMemoryFn: async (input) => {
         if (!managed.projectId) throw new Error('This session is not bound to a project.')
         const { loadProjectById, appendProjectMemoryEntry } = await import('@nexgile/shared/projects')
+        const { formatProjectMemoryHeading } = await import('@nexgile/shared/memory')
         const project = loadProjectById(managed.workspace.rootPath, managed.projectId)
         if (!project) throw new Error(`Project ${managed.projectId} not found.`)
-        const who = (managed.name || managed.id).replace(/\s+/g, ' ').trim()
-        return appendProjectMemoryEntry(managed.workspace.rootPath, project.config.slug, `${new Date().toISOString()} — ${who}`, input.note)
+        const heading = formatProjectMemoryHeading(new Date(), managed.name || managed.id, input.type)
+        return appendProjectMemoryEntry(managed.workspace.rootPath, project.config.slug, heading, input.note)
+      },
+      // Memory policy, read live: the app memory mode, this session's memory switch, the
+      // project's "Use account memory" switch, and sub-agent read-only (KR-105, CW-44, CW-59, KR-106).
+      getMemoryPolicyFn: () => resolveMemoryPolicyForSession(managed.workspace.rootPath, {
+        projectId: managed.projectId,
+        memoryEnabled: managed.memoryEnabled,
+        memoryReadOnly: managed.memoryReadOnly,
+      }),
+      // memory_read — fresh from disk, as far as the policy allows. A sub-agent shares its
+      // parent's project (spawn_session inherits it), so it reads the parent's memory.
+      readMemoryFn: async (input) => {
+        const policy = resolveMemoryPolicyForSession(managed.workspace.rootPath, {
+          projectId: managed.projectId,
+          memoryEnabled: managed.memoryEnabled,
+          memoryReadOnly: managed.memoryReadOnly,
+        })
+        return {
+          text: formatMemoryForAgent({
+            policy,
+            workspaceRootPath: managed.workspace.rootPath,
+            projectId: managed.projectId,
+            scope: input.scope,
+          }),
+        }
       },
       // Pages tools (list_pages/get_page/create_page/update_page/
       // write_page_data/delete_page) — grouped callbacks bound to the
