@@ -612,6 +612,20 @@ export const CHANNEL_MAP = {
   'terminal.onData': listener(RPC_CHANNELS.terminal.DATA),
   'terminal.onExit': listener(RPC_CHANNELS.terminal.EXIT),
 
+  // Run and Debug
+  'debug.start': invoke(RPC_CHANNELS.debug.START),
+  'debug.stop': invoke(RPC_CHANNELS.debug.STOP),
+  'debug.restart': invoke(RPC_CHANNELS.debug.RESTART),
+  'debug.command': invoke(RPC_CHANNELS.debug.COMMAND),
+  'debug.setBreakpoints': invoke(RPC_CHANNELS.debug.SET_BREAKPOINTS),
+  'debug.getState': invoke(RPC_CHANNELS.debug.GET_STATE),
+  'debug.scopes': invoke(RPC_CHANNELS.debug.SCOPES),
+  'debug.variables': invoke(RPC_CHANNELS.debug.VARIABLES),
+  'debug.evaluate': invoke(RPC_CHANNELS.debug.EVALUATE),
+  'debug.launchConfigs': invoke(RPC_CHANNELS.debug.LAUNCH_CONFIGS),
+  'debug.onState': listener(RPC_CHANNELS.debug.STATE),
+  'debug.onOutput': listener(RPC_CHANNELS.debug.OUTPUT),
+
   // Browser pane management
   'browserPane.create': invoke(RPC_CHANNELS.browserPane.CREATE),
   'browserPane.destroy': invoke(RPC_CHANNELS.browserPane.DESTROY),

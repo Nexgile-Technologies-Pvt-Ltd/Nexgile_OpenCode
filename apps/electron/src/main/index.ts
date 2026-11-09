@@ -96,6 +96,7 @@ import { PageThumbnailer } from './page-thumbnailer'
 import { registerAllRpcHandlers } from './handlers/index'
 import { closeAllTerminals, withTerminalCleanup } from './terminal'
 import { cleanupRpcClientResources } from '@nexgile/server-core/handlers/rpc'
+import { stopAllDebugSessions } from './debug'
 import type { PlatformServices } from '../runtime/platform'
 import { createElectronPlatform } from './platform'
 import type { HandlerDeps } from './handlers/handler-deps'
@@ -1072,6 +1073,8 @@ async function performQuitCleanup(): Promise<void> {
 
   // End the session terminals' shells
   closeAllTerminals()
+  // End debug sessions (their programs and debug adapters)
+  stopAllDebugSessions()
 
   // Clean up OAuth flow store (stop periodic cleanup timer)
   if (oauthFlowStore) {

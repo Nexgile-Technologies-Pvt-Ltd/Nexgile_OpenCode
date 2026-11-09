@@ -26,6 +26,7 @@ import {
   activateTab,
   closeOtherTabs,
   closeTab,
+  getActiveTab,
   getOpenFilePaths,
   makeFileTab,
   moveTab,
@@ -42,6 +43,8 @@ import { fileModels, useFileModelsVersion } from './file-models'
 import { MarkdownReviewTab, markdownReviewPathsAtom } from './MarkdownReviewTab'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { SIDE_VIEWS, getSideView } from './side-views'
+import { useDebugCommands } from './debug-commands'
+import { debugKeyFor } from './debug-store'
 import { useWorkbenchRoot } from './use-workbench-root'
 import { useActionRegistry, type ActionId } from '@/actions'
 import { Spinner } from '@nexgile/ui'
@@ -361,6 +364,15 @@ export default function Workbench() {
   const { t } = useTranslation()
   const state = useAtomValue(workbenchStateAtom)
   const update = useSetAtom(updateWorkbenchAtom)
+
+  // Run and Debug keys (F5, F9, F10…) work whenever the editor is open, not only in its view.
+  const { root: debugRoot, sessionId: debugSessionId } = useWorkbenchRoot()
+  const activeDebugTab = getActiveTab(state)
+  useDebugCommands({
+    debugKey: debugKeyFor(debugSessionId),
+    root: debugRoot,
+    activeFile: activeDebugTab?.kind === 'file' ? activeDebugTab.path ?? null : null,
+  })
   const openPaths = React.useMemo(() => getOpenFilePaths(state).sort(), [state])
   const openPathsKey = openPaths.join('\n')
 

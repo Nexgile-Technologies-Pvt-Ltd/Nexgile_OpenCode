@@ -314,6 +314,16 @@ import type {
   TerminalOutput,
   TerminalSummary,
   TerminalSize,
+  DebugBreakpointResult,
+  DebugEvaluateResult,
+  DebugLaunchConfigsResult,
+  DebugOutput,
+  DebugScope,
+  DebugSessionState,
+  DebugSourceBreakpoint,
+  DebugStartRequest,
+  DebugStepCommand,
+  DebugVariable,
   DeepLinkNavigation,
   TestAutomationPayload,
   TestAutomationResult,
@@ -1129,6 +1139,26 @@ export interface ElectronAPI {
     onData(callback: (terminalId: string, data: string) => void): () => void
     onExit(callback: (terminalId: string, exitCode: number) => void): () => void
     onListChanged(callback: (sessionId: string, terminals: TerminalSummary[]) => void): () => void
+  }
+
+  // Run and Debug (DAP debug sessions, desktop only). `key` is the chat session id (or 'default').
+  debug: {
+    /** Start a debug session, replacing the key's current one */
+    start(key: string, request: DebugStartRequest): Promise<DebugSessionState>
+    stop(key: string): Promise<void>
+    /** Stop and start again with the same configuration; null when the key has no session */
+    restart(key: string): Promise<DebugSessionState | null>
+    command(key: string, command: DebugStepCommand): Promise<void>
+    /** Replace a file's breakpoints in the running session */
+    setBreakpoints(key: string, path: string, breakpoints: DebugSourceBreakpoint[]): Promise<DebugBreakpointResult[]>
+    getState(key: string): Promise<DebugSessionState | null>
+    scopes(key: string, frameId: number): Promise<DebugScope[]>
+    variables(key: string, variablesReference: number): Promise<DebugVariable[]>
+    evaluate(key: string, expression: string, frameId?: number): Promise<DebugEvaluateResult>
+    /** Configurations from the folder's .vscode/launch.json */
+    launchConfigs(root: string): Promise<DebugLaunchConfigsResult>
+    onState(callback: (state: DebugSessionState) => void): () => void
+    onOutput(callback: (key: string, output: DebugOutput) => void): () => void
   }
 
   // LLM Connections (provider configurations)

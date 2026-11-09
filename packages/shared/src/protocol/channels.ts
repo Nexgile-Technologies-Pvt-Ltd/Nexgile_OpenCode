@@ -110,9 +110,6 @@ export const RPC_CHANNELS = {
     SEARCH: 'fs:search',
     LIST_DIRECTORY: 'fs:listDirectory',
   },
-  debug: {
-    LOG: 'debug:log',
-  },
   theme: {
     GET_SYSTEM_PREFERENCE: 'theme:getSystemPreference',
     SYSTEM_CHANGED: 'theme:systemChanged',
@@ -747,6 +744,35 @@ export const RPC_CHANNELS = {
     DATA: 'terminal:data',
     /** Server → client push: (sessionId, exitCode) */
     EXIT: 'terminal:exit',
+  },
+  /** Debug logging, and Run and Debug (issue #22): DAP debug sessions in the desktop app's main process (see protocol/debug.ts) */
+  debug: {
+    /** Renderer debug logging to the main log: (...args) */
+    LOG: 'debug:log',
+    /** Start a debug session, replacing the key's current one: (key, DebugStartRequest) → DebugSessionState */
+    START: 'debug:start',
+    /** Stop the key's session: (key) */
+    STOP: 'debug:stop',
+    /** Stop and start the key's session again with the same configuration: (key) → DebugSessionState | null */
+    RESTART: 'debug:restart',
+    /** Continue, step or pause: (key, DebugStepCommand) */
+    COMMAND: 'debug:command',
+    /** Replace a file's breakpoints in the running session: (key, path, DebugSourceBreakpoint[]) → DebugBreakpointResult[] */
+    SET_BREAKPOINTS: 'debug:setBreakpoints',
+    /** The key's session, if any: (key) → DebugSessionState | null */
+    GET_STATE: 'debug:getState',
+    /** Scopes of a stack frame: (key, frameId) → DebugScope[] */
+    SCOPES: 'debug:scopes',
+    /** Children of a scope or variable: (key, variablesReference) → DebugVariable[] */
+    VARIABLES: 'debug:variables',
+    /** Evaluate an expression (in a frame when stopped): (key, expression, frameId?) → DebugEvaluateResult */
+    EVALUATE: 'debug:evaluate',
+    /** Launch configurations of a folder's .vscode/launch.json: (root) → DebugLaunchConfigsResult */
+    LAUNCH_CONFIGS: 'debug:launchConfigs',
+    /** Server → client push: (DebugSessionState) */
+    STATE: 'debug:state',
+    /** Server → client push: (key, DebugOutput) */
+    OUTPUT: 'debug:output',
   },
   automations: {
     GET: 'automations:get',

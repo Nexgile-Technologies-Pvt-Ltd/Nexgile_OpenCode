@@ -102,6 +102,7 @@ export function WorkbenchPane({
   }, [update])
 
   useAction('view.toggleWorkbench', () => update(s => setWorkbenchOpen(s, !s.open)))
+  useAction('view.showDebug', () => update(s => showSideView(s, 'debug')))
   useAction('view.showExplorer', () => {
     update(s => showSideView(s, 'explorer'))
     requestExplorerFocus()

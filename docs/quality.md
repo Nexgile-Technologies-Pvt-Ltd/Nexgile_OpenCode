@@ -22,6 +22,7 @@ Screens scanned:
 - the command palette (Cmd/Ctrl+Shift+P)
 - the session context menu
 - the code editor with a file open, and Quick Open (Cmd/Ctrl+P)
+- the Run and Debug view beside the editor
 - every page of Settings
 
 Keyboard flow checked:

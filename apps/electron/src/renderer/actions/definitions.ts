@@ -192,6 +192,13 @@ export const actions = {
     defaultHotkey: 'mod+.',
     category: 'View',
   },
+  'view.showDebug': {
+    id: 'view.showDebug',
+    label: 'Show Run and Debug',
+    description: "Open the editor's Run and Debug view",
+    defaultHotkey: 'mod+shift+d',
+    category: 'View',
+  },
   'view.toggleTerminal': {
     id: 'view.toggleTerminal',
     label: 'Toggle Terminal',
@@ -230,6 +237,60 @@ export const actions = {
     description: 'Open the active editor tab in a new group to the right',
     defaultHotkey: 'mod+\\',
     category: 'Editor',
+  },
+
+  // ═══════════════════════════════════════════
+  // Debug (Run and Debug in the editor)
+  // ═══════════════════════════════════════════
+  'debug.start': {
+    id: 'debug.start',
+    label: 'Start or Continue Debugging',
+    description: 'Debug the current file, or continue when paused',
+    defaultHotkey: 'f5',
+    category: 'Debug',
+  },
+  'debug.stop': {
+    id: 'debug.stop',
+    label: 'Stop Debugging',
+    defaultHotkey: 'shift+f5',
+    category: 'Debug',
+  },
+  'debug.restart': {
+    id: 'debug.restart',
+    label: 'Restart Debugging',
+    defaultHotkey: 'mod+shift+f5',
+    category: 'Debug',
+  },
+  'debug.pause': {
+    id: 'debug.pause',
+    label: 'Pause',
+    defaultHotkey: 'f6',
+    category: 'Debug',
+  },
+  'debug.stepOver': {
+    id: 'debug.stepOver',
+    label: 'Step Over',
+    defaultHotkey: 'f10',
+    category: 'Debug',
+  },
+  'debug.stepInto': {
+    id: 'debug.stepInto',
+    label: 'Step Into',
+    defaultHotkey: 'f11',
+    category: 'Debug',
+  },
+  'debug.stepOut': {
+    id: 'debug.stepOut',
+    label: 'Step Out',
+    defaultHotkey: 'shift+f11',
+    category: 'Debug',
+  },
+  'debug.toggleBreakpoint': {
+    id: 'debug.toggleBreakpoint',
+    label: 'Toggle Breakpoint',
+    description: 'Add or remove a breakpoint on the line of the cursor',
+    defaultHotkey: 'f9',
+    category: 'Debug',
   },
 
   // ═══════════════════════════════════════════

@@ -165,7 +165,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
   ])
 
   // GUI handler channels (remain in electron)
-  const [browser, browserCookies, chromeBrowser, browserWorkflows, guiSystem, guiWorkspace, guiSettings, guiAudit, terminal] = await Promise.all([
+  const [browser, browserCookies, chromeBrowser, browserWorkflows, guiSystem, guiWorkspace, guiSettings, guiAudit, terminal, debug] = await Promise.all([
     import('../browser'),
     import('../browser-cookies'),
     import('../chrome-browser'),
@@ -175,6 +175,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     import('../settings'),
     import('../audit'),
     import('../terminal'),
+    import('../debug'),
   ])
 
   return new Set([
@@ -223,6 +224,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     ...guiSettings.GUI_HANDLED_CHANNELS,
     ...guiAudit.GUI_HANDLED_CHANNELS,
     ...terminal.HANDLED_CHANNELS,
+    ...debug.HANDLED_CHANNELS,
   ])
 }
 

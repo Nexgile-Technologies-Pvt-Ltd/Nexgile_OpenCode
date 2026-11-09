@@ -18,6 +18,7 @@ import { startExtensionRuntime } from './extension-runtime'
 import { fileModels, useFileModelsVersion } from './file-models'
 import { applyEditorKeybindings } from './monaco-keybindings'
 import { trackEditorProblems } from './editor-problems'
+import { useDebugGutter } from './debug-editor'
 
 const NO_KEYBINDINGS: KeybindingEntry[] = []
 const viewStates = new Map<string, monaco.editor.ICodeEditorViewState | null>()
@@ -233,6 +234,7 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
       },
       getLineCount: () => editorRef.current?.getModel()?.getLineCount() ?? 0,
       focus: () => editorRef.current?.focus(),
+      getCursorLine: () => editorRef.current?.getPosition()?.lineNumber ?? null,
     }
     setActiveEditor(info)
 
@@ -277,8 +279,9 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
   }, [isActiveGroup, path])
 
   const status = entry?.status ?? 'loading'
+  const debugLine = useDebugGutter(editorRef, groupId, path, status === 'ready')
   return (
-    <div className="relative flex-1 min-h-0 flex flex-col" data-testid="workbench-code-editor" data-path={path}>
+    <div className="relative flex-1 min-h-0 flex flex-col" data-testid="workbench-code-editor" data-path={path} data-debug-line={debugLine ?? undefined}>
       {entry?.changedOnDisk && (
         <div role="status" className="flex items-center gap-2 px-3 py-1.5 text-xs bg-info-tint text-foreground border-b border-separator">
           <span className="flex-1">{t('workbench.changedOnDisk')}</span>

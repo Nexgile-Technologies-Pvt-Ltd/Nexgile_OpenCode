@@ -17,6 +17,7 @@ import type { LoadedPage } from '../pages/types'
 import type { PrWatchSessionState } from './pr-watch'
 import type { OutputLogEntry } from '../output-logs/types'
 import { RPC_CHANNELS } from './channels'
+import type { DebugOutput, DebugSessionState } from './debug'
 import type {
   SessionEvent,
   UnreadSummary,
@@ -98,6 +99,10 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.terminal.DATA]: [terminalId: string, data: string]
   [RPC_CHANNELS.terminal.EXIT]: [terminalId: string, exitCode: number]
   [RPC_CHANNELS.terminal.LIST_CHANGED]: [sessionId: string, terminals: TerminalSummary[]]
+
+  // Run and Debug (global; renderers filter by key)
+  [RPC_CHANNELS.debug.STATE]: [state: DebugSessionState]
+  [RPC_CHANNELS.debug.OUTPUT]: [key: string, output: DebugOutput]
 
   // Navigation events (per-window)
   [RPC_CHANNELS.notification.NAVIGATE]: [data: { workspaceId: string; sessionId: string }]

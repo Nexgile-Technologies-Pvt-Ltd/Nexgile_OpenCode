@@ -10,6 +10,8 @@ import { settingsForLanguage, type EditorSettingsValues } from './format.ts'
 export const APP_EDITOR_DEFAULTS = {
   fontSize: 13,
   lineNumbers: 'on',
+  // Breakpoints and the debugger's stopped-line marker (Run and Debug)
+  glyphMargin: true,
   folding: true,
   showFoldingControls: 'mouseover',
   minimap: { enabled: true, renderCharacters: false },

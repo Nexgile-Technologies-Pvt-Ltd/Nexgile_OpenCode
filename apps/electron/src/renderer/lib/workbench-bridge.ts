@@ -27,6 +27,8 @@ export interface ActiveEditorInfo {
   getLineCount: () => number
   /** Move keyboard focus into the editor */
   focus: () => void
+  /** 1-based line of the cursor (F9 toggles a breakpoint there), or null */
+  getCursorLine?: () => number | null
 }
 
 let activeEditor: ActiveEditorInfo | null = null

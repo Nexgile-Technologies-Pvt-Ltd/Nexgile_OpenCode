@@ -289,6 +289,20 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.terminal.DATA,
   RPC_CHANNELS.terminal.EXIT,
 
+  // debug — debug adapters and the programs they run are local processes (Run and Debug, #22)
+  RPC_CHANNELS.debug.START,
+  RPC_CHANNELS.debug.STOP,
+  RPC_CHANNELS.debug.RESTART,
+  RPC_CHANNELS.debug.COMMAND,
+  RPC_CHANNELS.debug.SET_BREAKPOINTS,
+  RPC_CHANNELS.debug.GET_STATE,
+  RPC_CHANNELS.debug.SCOPES,
+  RPC_CHANNELS.debug.VARIABLES,
+  RPC_CHANNELS.debug.EVALUATE,
+  RPC_CHANNELS.debug.LAUNCH_CONFIGS,
+  RPC_CHANNELS.debug.STATE,
+  RPC_CHANNELS.debug.OUTPUT,
+
   // chromeBrowser — local server for the Chrome extension, files on this computer
   RPC_CHANNELS.chromeBrowser.GET_STATUS,
   RPC_CHANNELS.chromeBrowser.SET_AGENT_BROWSER,

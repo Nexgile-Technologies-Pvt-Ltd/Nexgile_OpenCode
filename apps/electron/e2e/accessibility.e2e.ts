@@ -117,6 +117,11 @@ test('main screens have no serious or critical accessibility violations', async 
   await window.keyboard.press('Escape')
   await expect(window.getByRole('listbox', { name: 'Files' })).toBeHidden()
 
+  // Run and Debug beside the editor (Cmd/Ctrl+Shift+D).
+  await window.keyboard.press(`${MOD}+Shift+D`)
+  await expect(window.getByTestId('debug-view')).toBeVisible()
+  await report.scan('Run and Debug')
+
   // Every Settings page.
   await window.getByRole('button', { name: 'Settings' }).first().click()
   const nav = window.getByRole('dialog').getByRole('navigation', { name: 'Settings' })
