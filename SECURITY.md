@@ -2,13 +2,13 @@
 
 ## Reporting a Vulnerability
 
-We take security seriously. If you discover a security vulnerability in Craft Agents, please report it responsibly.
+We take security seriously. If you discover a security vulnerability in Nexgile Code, please report it responsibly.
 
 ### How to Report
 
 **Please do NOT report security vulnerabilities through public GitHub issues.**
 
-Instead, please send an email to: **security@craft.do**
+Instead, report it privately through GitHub: open the [Security tab of the Nexgile Code repository](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/security) and choose **Report a vulnerability**. Only the maintainers at Nexgile Technologies Pvt Ltd can see the report.
 
 Include the following information:
 - Description of the vulnerability
@@ -25,9 +25,11 @@ Include the following information:
 ### Scope
 
 This policy applies to:
-- The Craft Agents desktop application
-- The `@nexgile/*` npm packages
-- Official Craft Agents repositories
+- The Nexgile Code desktop application
+- The `@nexgile/*` packages in this repository
+- The official Nexgile Code repository
+
+Nexgile Code is based on Craft Agents by Craft Docs Ltd. A vulnerability that also affects the upstream Craft Agents project should be reported to Craft Docs Ltd. as well, following the upstream project's own security policy.
 
 ### Out of Scope
 
@@ -46,11 +48,11 @@ We only provide security updates for the latest version. Please keep your instal
 
 ## Security Best Practices
 
-When using Craft Agents:
+When using Nexgile Code:
 
 1. **Keep credentials secure**: Never commit `.env` files or credentials
 2. **Use environment variables**: Store secrets in environment variables
-3. **Review permissions**: Be cautious with "Execute" permission mode
+3. **Review permissions**: Be cautious with the "Execute" permission mode
 4. **Update regularly**: Keep the application updated
 
 ## Acknowledgments
