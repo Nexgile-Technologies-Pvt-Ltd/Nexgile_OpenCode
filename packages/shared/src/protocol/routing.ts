@@ -53,6 +53,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // dialog — native folder dialog, and saving a file on this machine
   RPC_CHANNELS.dialog.OPEN_FOLDER,
   RPC_CHANNELS.dialog.SAVE_TEXT_FILE,
+  RPC_CHANNELS.dialog.SAVE_PDF_FILE,
 
   // auth — local auth state + native dialogs
   RPC_CHANNELS.auth.LOGOUT,
@@ -560,13 +561,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.pages.RELEASE_LEASE,
   RPC_CHANNELS.pages.EXECUTE_ACTION,
   RPC_CHANNELS.pages.CANCEL_ACTION,
-  // Sharing runs on the workspace server: it holds the page files, the vault
-  // token, and evaluates the NEXGILE_FEATURE_PAGES_SHARING flag.
-  RPC_CHANNELS.pages.GET_SHARE_CAPABILITIES,
-  RPC_CHANNELS.pages.GET_SHARE_DATA_SCAN,
-  RPC_CHANNELS.pages.PUBLISH,
-  RPC_CHANNELS.pages.SET_PUBLICATION_PASSWORD,
-  RPC_CHANNELS.pages.UNPUBLISH,
+  // Export reads the page files on the workspace server; the client saves the result.
+  RPC_CHANNELS.pages.EXPORT_HTML,
   // claude.ai artifact: runs Claude Code where the page files and the Claude credential live.
   RPC_CHANNELS.pages.PUBLISH_CLAUDE_ARTIFACT,
   // Thumbnails: the poster file lives on the workspace server; regeneration is

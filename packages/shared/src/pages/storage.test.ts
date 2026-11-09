@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { chmodSync, mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { deletePageWithUnpublish } from './publisher.ts';
+import { deleteLocalPage } from './delete.ts';
 import {
   createPage,
   updatePage,
@@ -215,7 +215,7 @@ describe('pages/storage', () => {
     });
   });
 
-  describe('deletePageWithUnpublish local-delete failure', () => {
+  describe('deleteLocalPage local-delete failure', () => {
     // Fault injection via a read-only parent dir: meaningless as root (rm
     // succeeds anyway) and different semantics on win32 — skip there so the
     // test cannot false-fail in CI (it verifies the error message contract,
@@ -231,22 +231,22 @@ describe('pages/storage', () => {
 
         chmodSync(pagesDir, 0o555); // removing an entry needs write perm on the parent
         try {
-          await expect(deletePageWithUnpublish(workspaceDir, 'ws-test', created.slug)).rejects.toThrow(
+          await expect(deleteLocalPage(workspaceDir, created.slug)).rejects.toThrow(
             /Deleting the local page folder failed/,
           );
         } finally {
           chmodSync(pagesDir, 0o755);
         }
 
-        // Unshared page → no publisher involved; delete now completes cleanly.
-        const outcome = await deletePageWithUnpublish(workspaceDir, 'ws-test', created.slug);
+        // Delete now completes cleanly.
+        const outcome = await deleteLocalPage(workspaceDir, created.slug);
         expect(outcome.publicCopyMayRemain).toBe(false);
         expect(pageExists(workspaceDir, created.slug)).toBe(false);
       },
     );
 
     it('is a clean no-op outcome for a page that does not exist', async () => {
-      const outcome = await deletePageWithUnpublish(workspaceDir, 'ws-test', 'never-existed');
+      const outcome = await deleteLocalPage(workspaceDir, 'never-existed');
       expect(outcome.publicCopyMayRemain).toBe(false);
     });
   });

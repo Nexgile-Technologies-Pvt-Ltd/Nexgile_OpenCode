@@ -21,7 +21,6 @@ import type {
   CredentialResponse,
   PermissionModeState,
   UnreadSummary,
-  ShareResult,
   BackgroundTaskOutput,
   StopBackgroundTaskResult,
   BoundPr,
@@ -224,9 +223,6 @@ export interface ISessionManager {
   // Sharing
   // ---------------------------------------------------------------------------
 
-  shareToViewer(sessionId: string): Promise<ShareResult>
-  updateShare(sessionId: string): Promise<ShareResult>
-  revokeShare(sessionId: string): Promise<ShareResult>
 
   // ---------------------------------------------------------------------------
   // Export / Import

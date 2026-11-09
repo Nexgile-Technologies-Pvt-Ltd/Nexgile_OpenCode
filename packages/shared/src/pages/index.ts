@@ -134,32 +134,5 @@ export {
   type CreateLeaseInput,
 } from './action-bridge.ts';
 
-// Sharing (Cloudflare publication)
-export {
-  buildPageShareBundle,
-  getShareSnapshotSizeBytes,
-  scanSnapshotForSecretCandidates,
-  scanPageShareData,
-  type PageShareDataScan,
-  pageShareErrorCode,
-  PageShareError,
-  PAGE_SHARE_MAX_BUNDLE_BYTES,
-  PAGE_SHARE_MAX_CONTENT_BYTES,
-  PAGE_SHARE_MAX_SNAPSHOT_BYTES,
-  type PageShareErrorCode,
-  type PagePublicManifest,
-  type PageShareBundle,
-  type BuildPageShareBundleOptions,
-} from './share-bundle.ts';
-export {
-  PagePublisher,
-  createCredentialPagePublishTokenStore,
-  resolvePagesShareApiBaseUrl,
-  deletePageWithUnpublish,
-  DEFAULT_PAGES_SHARE_API_BASE_URL,
-  type PagePublisherOptions,
-  type PagePublishTokenStore,
-  type PublishPageOptions,
-  type UnpublishResult,
-  type DeletePageOutcome,
-} from './publisher.ts';
+// Deleting (pages are exported locally, not published: issue #4)
+export { deleteLocalPage, type DeletePageOutcome } from './delete.ts';

@@ -125,9 +125,9 @@ export const DOCS: Record<DocFeature, DocInfo> = {
   },
   sharing: {
     path: '/sharing',
-    title: 'Sharing',
+    title: 'Sharing and export',
     summary:
-      'Share a session or a page with other people. Nexgile Code keeps your work on your computer, so sharing saves a copy you can send.',
+      'Export a chat or a page to Markdown, HTML or PDF and send the file. Nexgile Code keeps your work on your computer and uploads nothing.',
   },
 }
 

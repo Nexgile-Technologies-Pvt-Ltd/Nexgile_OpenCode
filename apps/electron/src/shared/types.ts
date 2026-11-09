@@ -61,6 +61,14 @@ export interface SaveTextFileOptions {
   /** File type filters, e.g. [{ name: 'Markdown', extensions: ['md'] }] */
   filters?: Array<{ name: string; extensions: string[] }>
 }
+export interface SavePdfFileOptions {
+  /** Suggested file name, e.g. "my-chat.pdf" */
+  defaultFileName: string
+  /** A complete HTML document (an offline export), printed to PDF */
+  html: string
+  /** Dialog title */
+  title?: string
+}
 export type { AuthState, SetupNeeds, AuthType };
 
 // Credential health types
@@ -559,6 +567,8 @@ export interface ElectronAPI {
   openFolderDialog(): Promise<string | null>
   /** Ask where to save a text file (native save dialog), then write it. Null when cancelled. */
   saveTextFile(options: SaveTextFileOptions): Promise<{ filePath: string } | null>
+  /** Ask where to save a PDF and print the given HTML document to it (issue #4). Null when cancelled. */
+  savePdfFile(options: SavePdfFileOptions): Promise<{ filePath: string } | null>
   /** Save the user's feedback on this computer and send it when a feedback endpoint is set (issue #89). */
   submitFeedback(input: import('@nexgile/shared/feedback').FeedbackInput): Promise<import('@nexgile/shared/feedback').FeedbackSubmitResult>
   /** Whether feedback is sent somewhere, or only saved on this computer. */
@@ -961,13 +971,8 @@ export interface ElectronAPI {
   releasePageLease(workspaceId: string, leaseId: string): Promise<void>
   executePageAction(workspaceId: string, request: import('@nexgile/shared/pages/types').PageActionRequest): Promise<import('@nexgile/shared/pages/types').PageActionResult>
   cancelPageAction(workspaceId: string, requestId: string): Promise<boolean>
-  /** Pages publish/update (`sharingEnabled`) and session share/update (`sessionSharingEnabled`) */
-  getPageShareCapabilities(): Promise<{ sharingEnabled: boolean; sessionSharingEnabled: boolean }>
-  /** What `includeData` would publish + key paths that look credential-bearing (warn-only). */
-  getPageShareDataScan(workspaceId: string, pageSlug: string): Promise<{ snapshotBytes: number | null; secretCandidates: string[] }>
-  publishPage(workspaceId: string, pageSlug: string, options: { includeData: boolean; password?: string; viewOnlyAcknowledged?: boolean }): Promise<import('@nexgile/shared/pages/types').PageConfig>
-  setPagePublicationPassword(workspaceId: string, pageSlug: string, password: string | null): Promise<import('@nexgile/shared/pages/types').PageConfig>
-  unpublishPage(workspaceId: string, pageSlug: string): Promise<{ config: import('@nexgile/shared/pages/types').PageConfig; warning?: 'remote-copy-may-remain' }>
+  /** The page as one offline HTML file with its current data (issue #4); the caller saves it. */
+  exportPageHtml(workspaceId: string, pageSlug: string): Promise<{ html: string; fileName: string }>
   publishPageAsClaudeArtifact(workspaceId: string, pageSlug: string): Promise<import('@nexgile/shared/pages/types').PageConfig>
   /** Read a page's cached poster as a data URL — only returns when fresh (digest matches current content). */
   getPageThumbnail(workspaceId: string, pageSlug: string): Promise<{ dataUrl: string; digest: string } | null>

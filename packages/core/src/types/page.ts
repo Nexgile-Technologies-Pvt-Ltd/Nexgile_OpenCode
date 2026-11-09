@@ -225,22 +225,19 @@ export interface PageActionResult {
 }
 
 // ============================================================================
-// Sharing (Cloudflare publication)
+// Legacy online publication
 // ============================================================================
 
 /**
- * Local pointer to a page's Cloudflare publication. Absent = private.
- *
- * This is display/bookkeeping state only — the remote D1 record stays
- * authoritative, and the admin token that authorizes update/unpublish lives
- * exclusively in the credential vault (`page_publish_token::{ws}::{pageId}`),
- * never here. The public `publicationId` is a view capability, not a
- * mutation credential.
+ * Pointer to a page's online publication, written by earlier versions that
+ * published pages to the upstream service. Pages are no longer published
+ * (issue #4: they are exported locally); the field is only read so the app
+ * can say that an old public copy may still exist. Absent = never published.
  */
 export interface PageShareInfo {
   /** Public publication id (random capability; identifies, never authorizes writes) */
   publicationId: string;
-  /** Public URL of the trusted shell, e.g. https://thecraftagents.com/p/{id} */
+  /** Public URL of the published copy */
   url: string;
   /** Remote revision id currently live */
   publishedRevision: string;

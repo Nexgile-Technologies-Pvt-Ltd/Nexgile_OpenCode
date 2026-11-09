@@ -265,6 +265,8 @@ export const RPC_CHANNELS = {
     OPEN_FOLDER: 'dialog:openFolder',
     /** Ask where to save a text file, then write it (local only). */
     SAVE_TEXT_FILE: 'dialog:saveTextFile',
+    /** Ask where to save a PDF, print the given HTML to it (local only, issue #4). */
+    SAVE_PDF_FILE: 'dialog:savePdfFile',
   },
   preferences: {
     READ: 'preferences:read',
@@ -594,11 +596,7 @@ export const RPC_CHANNELS = {
     RELEASE_LEASE: 'pages:releaseLease',
     EXECUTE_ACTION: 'pages:executeAction',
     CANCEL_ACTION: 'pages:cancelAction',
-    GET_SHARE_CAPABILITIES: 'pages:getShareCapabilities',
-    GET_SHARE_DATA_SCAN: 'pages:getShareDataScan',
-    PUBLISH: 'pages:publish',
-    SET_PUBLICATION_PASSWORD: 'pages:setPublicationPassword',
-    UNPUBLISH: 'pages:unpublish',
+    EXPORT_HTML: 'pages:exportHtml',
     PUBLISH_CLAUDE_ARTIFACT: 'pages:publishClaudeArtifact',
     GET_THUMBNAIL: 'pages:getThumbnail',
     REGENERATE_THUMBNAIL: 'pages:regenerateThumbnail',

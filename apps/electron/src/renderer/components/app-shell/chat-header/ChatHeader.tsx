@@ -31,7 +31,7 @@ import { SessionInfoPopover } from '../SessionInfoPopover'
 import { deriveSelectionFlags } from '../input/use-working-directory-state'
 import { ChatHeaderStatusButton } from './ChatHeaderStatusButton'
 import { ChatHeaderLabels } from './ChatHeaderLabels'
-import { ChatShareMenu } from './ChatShareMenu'
+import { ChatExportMenu } from './ChatExportMenu'
 import { CHAT_HEADER_CODING_MAX_LABELS } from './label-strip-layout'
 import { ChatHeaderPrChip } from './pr-watch/ChatHeaderPrChip'
 import { isPrWatchVisible, type PrEntry, type PrMergeMethod, type PrWatchState } from './pr-watch/pr-watch-state'
@@ -308,7 +308,7 @@ export const ChatHeader = React.memo(function ChatHeader({
           trigger={<PanelHeaderCenterButton icon={<Info className="h-4 w-4" />} aria-label={t('chat.sessionInfo')} />}
         />
       )}
-      {item && !compact && <ChatShareMenu item={item} />}
+      {item && !compact && <ChatExportMenu item={item} />}
       {item && !compact && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

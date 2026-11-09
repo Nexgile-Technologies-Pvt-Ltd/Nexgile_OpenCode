@@ -1,9 +1,8 @@
 /**
  * useSessionMenuActions
  *
- * Single source of truth for session-menu side effects (share / refresh title /
- * copy path / show in finder / open in new panel / share-submenu actions / label
- * toggle). Consumed by both `SessionMenu` (desktop dropdown / context menu) and
+ * Single source of truth for session-menu side effects (export / refresh title /
+ * copy path / show in finder / open in new panel / label toggle). Consumed by both `SessionMenu` (desktop dropdown / context menu) and
  * `CompactSessionMenu` (compact-mode drawer) so a new session action only has
  * to be wired through one place.
  *
@@ -42,21 +41,16 @@ export interface SessionMenuActions {
   appliedLabelIds: Set<string>
   /** Toggle a label (add if absent, remove all entries with this base ID if present). */
   toggleLabel: (labelId: string) => void
-  share: () => Promise<void>
   showInFinder: () => void
   copyPath: () => Promise<void>
   /** Save the chat as a Markdown file where the user picks (issue #86). */
   exportMarkdown: () => Promise<void>
+  /** Save the chat as an offline HTML file where the user picks (issue #4). */
+  exportHtml: () => Promise<void>
+  /** Save the chat as a PDF where the user picks (issue #4). */
+  exportPdf: () => Promise<void>
   refreshTitle: () => Promise<void>
   openInNewPanel: () => void
-  /** Open the session's published share URL in the system browser (no-op if not shared). */
-  openSharedInBrowser: () => void
-  /** Copy the session's published share URL to the clipboard (no-op if not shared). */
-  copySharedLink: () => Promise<void>
-  /** Re-publish the share to bump the snapshot. */
-  updateShare: () => Promise<void>
-  /** Revoke the share. */
-  revokeShare: () => Promise<void>
 }
 
 // SOH (U+0001) — non-printable so it can't collide with label IDs (which
@@ -73,7 +67,6 @@ export function useSessionMenuActions({
 }: UseSessionMenuActionsOptions): SessionMenuActions {
   const { t } = useTranslation()
   const sessionId = item.id
-  const sharedUrl = item.sharedUrl
   const propLabels = item.labels
 
   const [optimisticLabels, setOptimisticLabels] = React.useState<string[]>(() => propLabels ?? [])
@@ -130,22 +123,6 @@ export function useSessionMenuActions({
     onLabelsChange(next)
   }, [onLabelsChange])
 
-  const share = React.useCallback(async () => {
-    const result = await window.electronAPI.sessionCommand(sessionId, { type: 'shareToViewer' }) as { success: boolean; url?: string; error?: string } | undefined
-    if (result?.success && result.url) {
-      await navigator.clipboard.writeText(result.url)
-      toast.success(t('toast.linkCopied'), {
-        description: result.url,
-        action: {
-          label: t('common.open'),
-          onClick: () => window.electronAPI.openUrl(result.url!),
-        },
-      })
-    } else {
-      toast.error(t('toast.failedToShare'), { description: result?.error || t('toast.unknownError') })
-    }
-  }, [sessionId, t])
-
   const showInFinder = React.useCallback(() => {
     window.electronAPI.sessionCommand(sessionId, { type: 'showInFinder' })
   }, [sessionId])
@@ -185,6 +162,58 @@ export function useSessionMenuActions({
     }
   }, [sessionId, t])
 
+  const exportedToast = React.useCallback((filePath: string) => {
+    toast.success(t('toast.chatExported'), {
+      description: filePath,
+      action: {
+        label: t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() }),
+        onClick: () => { void window.electronAPI.showInFolder(filePath) },
+      },
+    })
+  }, [t])
+
+  /** The chat as an offline HTML document (shared by the HTML and PDF exports). */
+  const chatHtml = React.useCallback(async (): Promise<{ html: string; baseName: string } | null> => {
+    const result = await window.electronAPI.sessionCommand(sessionId, { type: 'exportHtml' }) as
+      { success: true; html: string; baseName: string } | { success: false; error?: string } | undefined
+    if (!result?.success) {
+      toast.error(t('toast.exportFailed'), { description: (result && 'error' in result && result.error) || t('toast.unknownError') })
+      return null
+    }
+    return result
+  }, [sessionId, t])
+
+  const exportHtml = React.useCallback(async () => {
+    try {
+      const doc = await chatHtml()
+      if (!doc) return
+      const saved = await window.electronAPI.saveTextFile({
+        defaultFileName: `${doc.baseName}.html`,
+        content: doc.html,
+        title: t('sessionMenu.exportHtmlTitle'),
+        filters: [{ name: 'HTML', extensions: ['html'] }],
+      })
+      if (saved) exportedToast(saved.filePath)
+    } catch (error) {
+      toast.error(t('toast.exportFailed'), { description: error instanceof Error ? error.message : String(error) })
+    }
+  }, [chatHtml, exportedToast, t])
+
+  const exportPdf = React.useCallback(async () => {
+    try {
+      const doc = await chatHtml()
+      if (!doc) return
+      const saved = await window.electronAPI.savePdfFile({
+        defaultFileName: `${doc.baseName}.pdf`,
+        html: doc.html,
+        title: t('sessionMenu.exportPdfTitle'),
+      })
+      if (saved) exportedToast(saved.filePath)
+    } catch (error) {
+      toast.error(t('toast.exportFailed'), { description: error instanceof Error ? error.message : String(error) })
+    }
+  }, [chatHtml, exportedToast, t])
+
   const refreshTitle = React.useCallback(async () => {
     const result = await window.electronAPI.sessionCommand(sessionId, { type: 'refreshTitle' }) as { success: boolean; title?: string; error?: string } | undefined
     if (result?.success) {
@@ -198,49 +227,15 @@ export function useSessionMenuActions({
     navigate(routes.view.allSessions(sessionId), { newPanel: true })
   }, [sessionId])
 
-  const openSharedInBrowser = React.useCallback(() => {
-    if (!sharedUrl) return
-    window.electronAPI.openUrl(sharedUrl)
-  }, [sharedUrl])
-
-  const copySharedLink = React.useCallback(async () => {
-    if (!sharedUrl) return
-    await navigator.clipboard.writeText(sharedUrl)
-    toast.success(t('toast.linkCopied'))
-  }, [sharedUrl, t])
-
-  const updateShare = React.useCallback(async () => {
-    const result = await window.electronAPI.sessionCommand(sessionId, { type: 'updateShare' })
-    if (result && 'success' in result && result.success) {
-      toast.success(t('chat.shareUpdated'))
-    } else {
-      const errorMsg = result && 'error' in result ? result.error : undefined
-      toast.error(t('chat.failedToUpdateShare'), { description: errorMsg })
-    }
-  }, [sessionId, t])
-
-  const revokeShare = React.useCallback(async () => {
-    const result = await window.electronAPI.sessionCommand(sessionId, { type: 'revokeShare' })
-    if (result && 'success' in result && result.success) {
-      toast.success(t('chat.sharingStopped'))
-    } else {
-      const errorMsg = result && 'error' in result ? result.error : undefined
-      toast.error(t('chat.failedToStopSharing'), { description: errorMsg })
-    }
-  }, [sessionId, t])
-
   return {
     appliedLabelIds,
     toggleLabel,
-    share,
     showInFinder,
     copyPath,
     exportMarkdown,
+    exportHtml,
+    exportPdf,
     refreshTitle,
     openInNewPanel,
-    openSharedInBrowser,
-    copySharedLink,
-    updateShare,
-    revokeShare,
   }
 }

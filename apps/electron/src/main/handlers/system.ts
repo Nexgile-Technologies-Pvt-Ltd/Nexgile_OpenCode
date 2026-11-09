@@ -28,6 +28,7 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.window.GET_FOCUS_STATE,
   RPC_CHANNELS.notification.SHOW,
   RPC_CHANNELS.dialog.SAVE_TEXT_FILE,
+  RPC_CHANNELS.dialog.SAVE_PDF_FILE,
   RPC_CHANNELS.feedback.SUBMIT,
   RPC_CHANNELS.feedback.GET_STATUS,
   RPC_CHANNELS.notification.GET_ENABLED,
@@ -247,6 +248,31 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
     const result = win ? await dialog.showSaveDialog(win, dialogOptions) : await dialog.showSaveDialog(dialogOptions)
     if (result.canceled || !result.filePath) return null
     await writeFile(result.filePath, options.content, 'utf-8')
+    lastSaveDirectory = dirname(result.filePath)
+    return { filePath: result.filePath }
+  })
+
+  // Print an exported HTML document (chat or Page) to a PDF where the user picks (issue #4)
+  server.handle(RPC_CHANNELS.dialog.SAVE_PDF_FILE, async (ctx, options: import('../../shared/types').SavePdfFileOptions) => {
+    if (!options || typeof options.html !== 'string' || typeof options.defaultFileName !== 'string') {
+      throw new Error('savePdfFile needs a file name and an HTML document')
+    }
+    const { app, dialog, BrowserWindow } = await import('electron')
+    const { basename, dirname, join } = await import('path')
+    const { writeFile } = await import('fs/promises')
+    const win = (ctx.webContentsId != null ? windowManager?.getWindowByWebContentsId(ctx.webContentsId) : null)
+      ?? BrowserWindow.getFocusedWindow()
+      ?? undefined
+    const dialogOptions = {
+      title: options.title,
+      defaultPath: join(lastSaveDirectory ?? app.getPath('documents'), basename(options.defaultFileName)),
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+      properties: ['createDirectory', 'showOverwriteConfirmation'] as Array<'createDirectory' | 'showOverwriteConfirmation'>,
+    }
+    const result = win ? await dialog.showSaveDialog(win, dialogOptions) : await dialog.showSaveDialog(dialogOptions)
+    if (result.canceled || !result.filePath) return null
+    const { printHtmlToPdf } = await import('../export-pdf')
+    await writeFile(result.filePath, await printHtmlToPdf(options.html))
     lastSaveDirectory = dirname(result.filePath)
     return { filePath: result.filePath }
   })

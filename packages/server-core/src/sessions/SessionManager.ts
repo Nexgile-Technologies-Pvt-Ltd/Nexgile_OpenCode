@@ -72,7 +72,6 @@ import * as agentRuntime from './session-manager/agent-runtime'
 import * as agentFactory from './session-manager/agent-factory'
 import * as sessionState from './session-manager/session-state'
 import * as planExecution from './session-manager/plan-execution'
-import * as sharing from './session-manager/sharing'
 import * as readState from './session-manager/read-state'
 import * as titles from './session-manager/titles'
 import * as messageEdits from './session-manager/message-edits'
@@ -714,18 +713,6 @@ export class SessionManager implements ISessionManager {
 
   acceptPlan(sessionId: string, _planPath?: string): Promise<void> {
     return planExecution.acceptPlan.call(this, sessionId, _planPath)
-  }
-
-  shareToViewer(sessionId: string): Promise<import('@nexgile/shared/protocol').ShareResult> {
-    return sharing.shareToViewer.call(this, sessionId)
-  }
-
-  updateShare(sessionId: string): Promise<import('@nexgile/shared/protocol').ShareResult> {
-    return sharing.updateShare.call(this, sessionId)
-  }
-
-  revokeShare(sessionId: string): Promise<import('@nexgile/shared/protocol').ShareResult> {
-    return sharing.revokeShare.call(this, sessionId)
   }
 
   setSessionSources(sessionId: string, sourceSlugs: string[]): Promise<void> {

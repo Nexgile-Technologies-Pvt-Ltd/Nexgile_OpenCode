@@ -369,12 +369,14 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         const { markdown, fileName } = sessionToMarkdown(session, { includeToolCalls: command.includeToolCalls !== false })
         return { success: true, markdown, fileName }
       }
-      case 'shareToViewer':
-        return sessionManager.shareToViewer(sessionId)
-      case 'updateShare':
-        return sessionManager.updateShare(sessionId)
-      case 'revokeShare':
-        return sessionManager.revokeShare(sessionId)
+      case 'exportHtml': {
+        // The chat as an offline HTML document (issue #4); the desktop app saves it or prints it to PDF
+        const session = await sessionManager.getSession(sessionId)
+        if (!session) return { success: false, error: `Session ${sessionId} not found` }
+        const { sessionToHtml } = await import('@nexgile/shared/export')
+        const { html, baseName } = sessionToHtml(session, { includeToolCalls: command.includeToolCalls !== false })
+        return { success: true, html, baseName }
+      }
       case 'refreshTitle':
         log.info(`IPC: refreshTitle received for session ${sessionId}`)
         return sessionManager.refreshTitle(sessionId)

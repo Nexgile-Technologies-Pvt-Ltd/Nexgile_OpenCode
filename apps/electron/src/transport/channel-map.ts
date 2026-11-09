@@ -229,6 +229,7 @@ export const CHANNEL_MAP = {
   // Folder dialog
   openFolderDialog: invoke(RPC_CHANNELS.dialog.OPEN_FOLDER),
   saveTextFile: invoke(RPC_CHANNELS.dialog.SAVE_TEXT_FILE),
+  savePdfFile: invoke(RPC_CHANNELS.dialog.SAVE_PDF_FILE),
   submitFeedback: invoke(RPC_CHANNELS.feedback.SUBMIT),
   getFeedbackStatus: invoke(RPC_CHANNELS.feedback.GET_STATUS),
 
@@ -551,11 +552,7 @@ export const CHANNEL_MAP = {
   releasePageLease: invoke(RPC_CHANNELS.pages.RELEASE_LEASE),
   executePageAction: invoke(RPC_CHANNELS.pages.EXECUTE_ACTION),
   cancelPageAction: invoke(RPC_CHANNELS.pages.CANCEL_ACTION),
-  getPageShareCapabilities: invoke(RPC_CHANNELS.pages.GET_SHARE_CAPABILITIES),
-  getPageShareDataScan: invoke(RPC_CHANNELS.pages.GET_SHARE_DATA_SCAN),
-  publishPage: invoke(RPC_CHANNELS.pages.PUBLISH),
-  setPagePublicationPassword: invoke(RPC_CHANNELS.pages.SET_PUBLICATION_PASSWORD),
-  unpublishPage: invoke(RPC_CHANNELS.pages.UNPUBLISH),
+  exportPageHtml: invoke(RPC_CHANNELS.pages.EXPORT_HTML),
   publishPageAsClaudeArtifact: invoke(RPC_CHANNELS.pages.PUBLISH_CLAUDE_ARTIFACT),
   getPageThumbnail: invoke(RPC_CHANNELS.pages.GET_THUMBNAIL),
   regeneratePageThumbnail: invoke(RPC_CHANNELS.pages.REGENERATE_THUMBNAIL),

@@ -308,7 +308,7 @@ Nexgile_OpenCode/
     └── shared/                # Business logic: agents, config, credentials, sources, sessions
 ```
 
-`apps/cli`, `apps/webui`, `apps/viewer`, `packages/server` and the messaging packages are inherited from Craft Agents and are outside the product scope.
+`apps/cli`, `apps/webui`, `packages/server` and the messaging packages are inherited from Craft Agents and are outside the product scope.
 
 ## Tech stack
 

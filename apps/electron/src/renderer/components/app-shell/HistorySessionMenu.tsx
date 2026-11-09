@@ -2,8 +2,8 @@
  * HistorySessionMenu — actions for a session row in the sidebar history (right-click or "···").
  *
  * Text-only rows grouped by intent, with single-letter shortcuts that work while the menu is
- * open (P pin · U read/unread · R rename · C copy link · A archive · D delete):
- *   Open in › · Pin · Mark as read · Rename │ Share · Copy link │ Status › · Labels › · Projects ›
+ * open (P pin · U read/unread · R rename · A archive · D delete):
+ *   Open in › · Pin · Mark as read · Rename │ Export as Markdown · HTML · PDF │ Status › · Labels › · Projects ›
  *   │ Archive · Delete
  *
  * Renders items only — the caller wraps it in a DropdownMenu or ContextMenu (useMenuComponents).
@@ -16,13 +16,12 @@ import { DropdownMenuShortcut } from '@/components/ui/styled-dropdown'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { getFileManagerName } from '@/lib/platform'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
-import { useShareCapabilities } from '@/hooks/useShareCapabilities'
 import { openChatInWorkbench } from '@/atoms/workbench'
 import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/session'
 import type { SessionMeta } from '@/atoms/sessions'
 import type { SessionStatus, SessionStatusId } from '@/config/session-status-config'
 import type { LabelConfig } from '@nexgile/shared/labels'
-import { LabelMenuItems, StatusMenuItems, ShareMenuItems } from './SessionMenuParts'
+import { LabelMenuItems, StatusMenuItems, ExportMenuItems } from './SessionMenuParts'
 import type { SessionMenuProjectOption } from './SessionMenu'
 
 export interface HistorySessionMenuProps {
@@ -91,8 +90,6 @@ export function HistorySessionMenu({
   const { t } = useTranslation()
   const { MenuItem, Separator, Sub, SubTrigger, SubContent } = useMenuComponents()
   const actions = useSessionMenuActions({ item, onLabelsChange })
-  // New shares upload the session to the viewer; off until it is one Nexgile hosts
-  const { sessionSharingEnabled } = useShareCapabilities()
   useMenuLetterShortcuts()
 
   const isFlagged = item.isFlagged ?? false
@@ -141,45 +138,15 @@ export function HistorySessionMenu({
         <DropdownMenuShortcut>R</DropdownMenuShortcut>
       </MenuItem>
 
-      {/* Share group: only while sharing is on, or for a session that is already shared */}
-      {(sessionSharingEnabled || !!item.sharedUrl) && <Separator />}
-
-      {!item.sharedUrl ? (
-        sessionSharingEnabled && (
-          <MenuItem onClick={actions.share}>
-            <span className="flex-1">{t('sessionMenu.share')}</span>
-          </MenuItem>
-        )
-      ) : (
-        <Sub>
-          <SubTrigger className="pr-2">
-            <span className="flex-1">{t('sessionMenu.shared')}</span>
-          </SubTrigger>
-          <SubContent>
-            <ShareMenuItems
-              onOpenInBrowser={actions.openSharedInBrowser}
-              onCopyLink={actions.copySharedLink}
-              onUpdateShare={sessionSharingEnabled ? actions.updateShare : undefined}
-              onRevokeShare={actions.revokeShare}
-              menu={{ MenuItem, Separator }}
-            />
-          </SubContent>
-        </Sub>
-      )}
-
       <Separator />
 
-      <MenuItem onClick={actions.exportMarkdown}>
-        <span className="flex-1">{t('sessionMenu.exportMarkdown')}</span>
-      </MenuItem>
-
-      {/* The link exists once the session is shared */}
-      {(sessionSharingEnabled || !!item.sharedUrl) && (
-        <MenuItem data-menu-shortcut="c" disabled={!item.sharedUrl} onClick={actions.copySharedLink}>
-          <span className="flex-1">{t('historyMenu.copyLink')}</span>
-          <DropdownMenuShortcut>C</DropdownMenuShortcut>
-        </MenuItem>
-      )}
+      {/* Export to a file: Markdown, HTML or PDF (nothing is uploaded) */}
+      <ExportMenuItems
+        onExportMarkdown={actions.exportMarkdown}
+        onExportHtml={actions.exportHtml}
+        onExportPdf={actions.exportPdf}
+        menu={{ MenuItem }}
+      />
 
       <Separator />
 

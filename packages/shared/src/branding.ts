@@ -1,5 +1,5 @@
 /**
- * Centralized branding assets for Craft Agent
+ * Centralized branding assets for Nexgile Code
  * Used by OAuth callback pages
  */
 
@@ -14,5 +14,3 @@ export const NEXGILE_LOGO = [
 /** Logo as a single string for HTML templates */
 export const NEXGILE_LOGO_HTML = NEXGILE_LOGO.map((line) => line.trimEnd()).join('\n');
 
-/** Session viewer base URL */
-export const VIEWER_URL = 'https://thecraftagents.com';
