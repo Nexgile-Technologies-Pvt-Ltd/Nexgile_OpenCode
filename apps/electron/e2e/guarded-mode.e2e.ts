@@ -11,7 +11,8 @@ let llm: ToolCallLlmServer
 test.beforeEach(async () => {
   llm = await startToolCallLlmServer({
     rules: [
-      { match: 'clean the build output', tool: 'bash', arguments: { command: 'rm -rf build-output' } },
+      // Not a deletion: deletions always ask (#12) with their own prompt, in every mode
+      { match: 'reset the last commit', tool: 'bash', arguments: { command: 'git reset --hard HEAD~1' } },
       { match: 'say hello', tool: 'bash', arguments: { command: 'echo hello-from-guarded' } },
     ],
   })
@@ -40,9 +41,9 @@ test('new sessions start in Guarded mode, which runs safe commands and asks befo
   await expect(window.getByText('Permission required')).toBeHidden()
 
   // An unsafe one is screened and stopped until the user answers (CW-39).
-  await sendMessage(window, 'please clean the build output')
+  await sendMessage(window, 'please reset the last commit')
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 60_000 })
-  await expect(visible(window.getByText('Guarded mode (hard to undo) · Execute: rm -rf build-output'))).toBeVisible()
+  await expect(visible(window.getByText('Guarded mode (hard to undo) · Execute: git reset --hard HEAD~1'))).toBeVisible()
   // Guarded prompts cannot be remembered.
   await expect(window.getByRole('button', { name: 'Always Allow' })).toBeHidden()
   await visible(window.getByRole('button', { name: 'Deny' })).click()
