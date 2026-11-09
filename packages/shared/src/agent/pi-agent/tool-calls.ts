@@ -15,6 +15,7 @@ import { getSessionDataPath, getSessionPath, getSessionPlansPath } from '../../s
 import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
+import { runSupervisedReview, SUPERVISED_REVIEW_PERMISSION_TYPE, SUPERVISED_REVIEW_TOOL_NAME, type SupervisedReviewPrompt } from '../core/supervised-review.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
 import { buildPiIgnoreResultFilter } from '../core/ignore-guard.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
@@ -70,8 +71,24 @@ export async function handlePreToolUseRequest(
   const workspaceSlug = extractWorkspaceSlug(rootPath, this.config.workspace.id);
   const sessionId = this.config.session?.id || this._sessionId;
 
+  // Supervised mode (#35): before a later step runs any tool, the user reviews the earlier
+  // steps' file edits. Runs first so the snapshot below sees the files as reviewed.
+  const step = `pi-${this.supervisedStep}`;
+  const sessionPathForReview = sessionId ? getSessionPath(rootPath, sessionId) : undefined;
+  const supervised = await runSupervisedReview({
+    gate: this.supervisedReview,
+    step,
+    sessionPath: sessionPathForReview,
+    ask: (prompt) => askSupervisedReview(this, prompt),
+    onDebug: (msg) => this.debug(msg),
+  });
+  if (supervised.type === 'block') {
+    this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: supervised.reason });
+    return;
+  }
+
   // Snapshot the file a Write/Edit is about to change, for per-hunk review (#34).
-  await captureFileBaselineForTool({
+  const baseline = await captureFileBaselineForTool({
     workspaceRootPath: rootPath,
     sessionId,
     toolName,
@@ -172,8 +189,11 @@ export async function handlePreToolUseRequest(
 
   // Checkpoint (KR-107/108): snapshot the files an allowed edit is about to change. The
   // subprocess waits for this response before running the tool, so the snapshot is the original.
-  const captureCheckpoint = (finalInput: Record<string, unknown>) =>
-    captureCheckpointForToolUse(sessionId, toolName, finalInput, (msg) => this.debug(msg));
+  // Called for every allowed call: also records the edit for Supervised mode's next review.
+  const captureCheckpoint = (finalInput: Record<string, unknown>) => {
+    if (baseline && toolCallId) this.supervisedReview.recordEdit(toolCallId, step);
+    return captureCheckpointForToolUse(sessionId, toolName, finalInput, (msg) => this.debug(msg));
+  };
 
   // Search / list tools (grep, find, ls): the subprocess drops result lines that point at
   // paths excluded by the agent ignore files (E6-4).
@@ -282,6 +302,25 @@ export async function handlePreToolUseRequest(
       return;
     }
   }
+}
+
+/** Ask the user to review the run's file edits (Supervised mode, #35). */
+function askSupervisedReview(agent: PiAgent, prompt: SupervisedReviewPrompt): Promise<boolean> {
+  if (!agent.onPermissionRequest) return Promise.resolve(true);
+  const requestId = `pi-review-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const answer = new Promise<boolean>((resolve) => {
+    agent.pendingPermissions.set(requestId, { resolve, toolName: SUPERVISED_REVIEW_TOOL_NAME });
+  });
+  agent.onPermissionRequest({
+    requestId,
+    toolName: SUPERVISED_REVIEW_TOOL_NAME,
+    description: prompt.description,
+    type: SUPERVISED_REVIEW_PERMISSION_TYPE,
+    canRemember: false,
+    reviewToolCallIds: prompt.reviewToolCallIds,
+    reviewFiles: prompt.reviewFiles,
+  });
+  return answer.finally(() => agent.pendingPermissions.delete(requestId));
 }
 
 /**

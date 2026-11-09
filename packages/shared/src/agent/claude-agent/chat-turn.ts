@@ -25,6 +25,7 @@ import { buildClaudeSdkSandbox } from '../../sandbox/claude-sdk.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
+import { runSupervisedReview } from '../core/supervised-review.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { memoryWriteBlockedForSubagent } from '../../memory/subagent.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
@@ -423,8 +424,25 @@ export async function* chatTurn(
 
             const toolInput = input.tool_input as Record<string, unknown>;
 
+            // Supervised mode (#35): before a later step runs any tool, the user reviews the
+            // earlier steps' file edits. Sub-agent calls run inside the parent's step.
+            const isSubagentCall = !!(_hookInput as { agent_id?: string }).agent_id;
+            const step = isSubagentCall || !this.supervisedReview.isEnabled()
+              ? this.supervisedLatestStep
+              : await this.supervisedStepFor(input.tool_use_id);
+            if (!isSubagentCall) {
+              const supervised = await runSupervisedReview({
+                gate: this.supervisedReview,
+                step,
+                sessionPath: sessionId ? getSessionPath(this.workspaceRootPath, sessionId) : undefined,
+                ask: (prompt) => this.askSupervisedReview(prompt),
+                onDebug: (msg) => this.onDebug?.(msg),
+              });
+              if (supervised.type === 'block') return blockWithReason(supervised.reason);
+            }
+
             // Snapshot the file a Write/Edit is about to change, for per-hunk review (#34).
-            await captureFileBaselineForTool({
+            const baseline = await captureFileBaselineForTool({
               workspaceRootPath: this.workspaceRootPath,
               sessionId,
               toolName: input.tool_name,
@@ -486,8 +504,11 @@ export async function* chatTurn(
 
             // Checkpoint (KR-107/108): snapshot the files an allowed edit is about to change,
             // before the SDK runs the tool.
-            const captureCheckpoint = (finalInput: Record<string, unknown>) =>
-              captureCheckpointForToolUse(sessionId, input.tool_name, finalInput, (msg) => this.onDebug?.(msg));
+            // Called for every allowed call: also records the edit for Supervised mode's next review.
+            const captureCheckpoint = (finalInput: Record<string, unknown>) => {
+              if (baseline) this.supervisedReview.recordEdit(input.tool_use_id, step);
+              return captureCheckpointForToolUse(sessionId, input.tool_name, finalInput, (msg) => this.onDebug?.(msg));
+            };
 
             // Translate result to SDK format. The wrapper drains steers only
             // after this hook returns an emitting allow/modify result.
@@ -840,9 +861,13 @@ This is a branched conversation. All prior messages in this conversation are par
       for await (const message of turnMessageSource) {
         // Track if we got any text content from assistant
         if ('type' in message && message.type === 'assistant' && 'message' in message) {
-          const assistantMsg = message.message as { content?: unknown[] };
+          const assistantMsg = message.message as { id?: string; content?: unknown[] };
           if (assistantMsg.content && Array.isArray(assistantMsg.content) && assistantMsg.content.length > 0) {
             receivedAssistantContent = true;
+          }
+          // Supervised mode (#35): a step is one model response; remember which one each tool call is in.
+          if (!(message as { parent_tool_use_id?: string | null }).parent_tool_use_id) {
+            this.noteSupervisedStep(assistantMsg);
           }
         }
         // Also track text_delta events as assistant content (nested in stream_event)

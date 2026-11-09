@@ -484,6 +484,21 @@ export function setSessionCodingMode(this: SessionManager, sessionId: string, en
  * are offered or withheld and a per-turn notice tells the model what changed (the system
  * prompt itself stays pinned). Stored only when off.
  */
+/**
+ * Turn Supervised mode on or off for one session (#35). Takes effect at the agent's next step,
+ * also in a run that is already going. Stored only when on.
+ */
+export function setSessionSupervised(this: SessionManager, sessionId: string, enabled: boolean): void {
+  const managed = this.sessions.get(sessionId)
+  if (!managed || (managed.supervised === true) === enabled) return
+  managed.supervised = enabled ? true : undefined
+  managed.agent?.setSupervised(enabled)
+
+  sessionLog.info(`Session ${sessionId}: supervised mode ${enabled ? 'on' : 'off'}`)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { supervised: enabled } }, managed.workspace.id)
+}
+
 export function setSessionMemoryEnabled(this: SessionManager, sessionId: string, enabled: boolean): void {
   const managed = this.sessions.get(sessionId)
   if (!managed || (managed.memoryEnabled !== false) === enabled) return

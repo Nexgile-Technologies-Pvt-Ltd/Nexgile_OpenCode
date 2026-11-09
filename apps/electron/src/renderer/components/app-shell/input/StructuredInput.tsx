@@ -1,5 +1,6 @@
 import type { PermissionRequest as PermissionRequestType, CredentialRequest as CredentialRequestType } from '../../../../shared/types'
 import { PermissionRequest } from './structured/PermissionRequest'
+import { SupervisedReviewRequest } from './structured/SupervisedReviewRequest'
 import { CredentialRequest } from './structured/CredentialRequest'
 import { AdminApprovalRequest } from './structured/AdminApprovalRequest'
 import type { StructuredInputState, StructuredResponse } from './structured/types'
@@ -21,6 +22,16 @@ interface StructuredInputProps {
 export function StructuredInput({ state, onResponse, unstyled = false }: StructuredInputProps) {
   switch (state.type) {
     case 'permission':
+      // Supervised mode (#35): the agent paused for a review of its file edits.
+      if ((state.data as PermissionRequestType).type === 'supervised_review') {
+        return (
+          <SupervisedReviewRequest
+            request={state.data as PermissionRequestType}
+            onResponse={onResponse}
+            unstyled={unstyled}
+          />
+        )
+      }
       return (
         <PermissionRequest
           request={state.data as PermissionRequestType}

@@ -187,6 +187,8 @@ export interface ManagedSession {
   codingMode?: boolean
   // Memory switch for this session (false = off here; stored only when off)
   memoryEnabled?: boolean
+  /** Supervised mode (#35): pause after each step that edits files until the user reviews. */
+  supervised?: boolean
   // Sub-agent spawned by another session: reads the parent's memory, never writes it
   memoryReadOnly?: boolean
   // Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent; undefined = default)

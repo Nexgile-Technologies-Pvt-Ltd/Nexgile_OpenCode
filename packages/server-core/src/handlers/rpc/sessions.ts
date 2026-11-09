@@ -347,6 +347,11 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
           throw new Error(`Invalid agent id: ${String(command.agentId)}. Expected a string or null`)
         }
         return sessionManager.setSessionAgent(sessionId, command.agentId)
+      case 'setSupervised':
+        if (typeof command.enabled !== 'boolean') {
+          throw new Error(`Invalid supervised value: ${String(command.enabled)}. Expected a boolean`)
+        }
+        return sessionManager.setSessionSupervised(sessionId, command.enabled)
       case 'continueInNewSession':
         return sessionManager.continueSessionInNewSession(sessionId, command.codingMode === true)
       case 'updateWorkingDirectory':

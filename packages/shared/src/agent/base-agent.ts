@@ -13,6 +13,7 @@
  * Provider-specific behavior (chat, abort, capabilities) is implemented in subclasses.
  */
 
+import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -286,6 +287,8 @@ export abstract class BaseAgent implements AgentBackend {
   onPermissionRequest: PermissionCallback | null = null;
   /** Guarded-mode risk check (decision model): may turn an allowed call into a prompt, never the reverse. */
   guardedModeCheck: GuardedModeCheck | null = null;
+  /** Supervised mode (#35): pause after each step that edits files until the user reviews. */
+  readonly supervisedReview = new SupervisedReviewGate();
   /** Subagent model choice (decision model, Claude only): picks a cheaper model for an Agent call. */
   subagentModelPicker: SubagentModelPicker | null = null;
   onPlanSubmitted: PlanCallback | null = null;
@@ -523,6 +526,15 @@ export abstract class BaseAgent implements AgentBackend {
   setPermissionMode(mode: PermissionMode): void {
     this.permissionManager.setPermissionMode(mode);
     this.onPermissionModeChange?.(mode);
+  }
+
+  /** Turn Supervised mode on or off (takes effect at the next step). */
+  setSupervised(enabled: boolean): void {
+    this.supervisedReview.setEnabled(enabled);
+  }
+
+  isSupervised(): boolean {
+    return this.supervisedReview.isEnabled();
   }
 
   cyclePermissionMode(): PermissionMode {
@@ -1110,6 +1122,7 @@ ${formattedMessages}
     // has skill paths stripped but otherwise matches what the user typed — exactly
     // what we want to resend when an activation forces a turn restart.
     this.setCurrentTurnUserMessage(cleanMessage);
+    this.supervisedReview.startRun();
     try {
       for await (const event of this.chatImpl(effectiveMessage, attachments, options)) {
         this.observeEventForSteering(event);

@@ -270,6 +270,8 @@ export function handleSubprocessEvent(this: PiAgent, event: Record<string, unkno
   // Its SDK end arrives before compact_result; only the correlated response
   // may report success (including after a timeout/stop discarded the request).
   if (eventType === 'compaction_end' && event.reason === 'manual') return;
+  // Each SDK turn is one model response and its tool calls: a step for Supervised mode (#35).
+  if (eventType === 'turn_start') this.supervisedStep += 1;
   let adaptedEvent = event;
 
   if (eventType === 'tool_execution_start') {

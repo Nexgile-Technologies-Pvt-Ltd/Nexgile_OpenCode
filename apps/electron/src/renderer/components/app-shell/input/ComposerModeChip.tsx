@@ -1,7 +1,11 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { atom, useAtomValue } from 'jotai'
+import { Eye } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
+import { Switch } from '@/components/ui/switch'
+import { sessionAtomFamily } from '@/atoms/sessions'
 import {
   PermissionModeIcon,
   SlashCommandMenu,
@@ -13,6 +17,8 @@ import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes
 import { cn } from '@/lib/utils'
 import { useActionHotkeyKeys } from './action-hotkey'
 import { MODE_CHIP_TONE, knownMode } from './composer-styles'
+
+const NO_SESSION_ATOM = atom<{ supervised?: boolean } | null>(null)
 
 interface ComposerModeChipProps {
   permissionMode: PermissionMode
@@ -53,6 +59,18 @@ export function ComposerModeChip({ permissionMode, onPermissionModeChange, sessi
     setOpen(false)
   }, [onPermissionModeChange])
 
+  // Supervised mode (#35): pause after each step that edits files. Optimistic, like the mode.
+  const session = useAtomValue(React.useMemo(() => (sessionId ? sessionAtomFamily(sessionId) : NO_SESSION_ATOM), [sessionId]))
+  const [supervised, setSupervised] = React.useState(session?.supervised === true)
+  React.useEffect(() => { setSupervised(session?.supervised === true) }, [session?.supervised])
+  const handleSupervisedChange = React.useCallback((enabled: boolean) => {
+    if (!sessionId) return
+    setSupervised(enabled)
+    window.electronAPI.sessionCommand(sessionId, { type: 'setSupervised', enabled }).catch(() => {
+      setSupervised(!enabled)
+    })
+  }, [sessionId])
+
   // A mode this build does not know (newer server) renders as Ask instead of crashing the input
   const shownMode = knownMode(optimisticMode)
   const cycleKeys = useActionHotkeyKeys('chat.cyclePermissionMode')
@@ -74,6 +92,12 @@ export function ComposerModeChip({ permissionMode, onPermissionModeChange, sessi
         >
           <PermissionModeIcon mode={shownMode} className="size-3.5 shrink-0" />
           <span className="@max-[32rem]/panel:hidden">{t(`mode.${optimisticMode}`)}</span>
+          {supervised && (
+            <span className="inline-flex items-center gap-0.5" title={t('supervised.chipTitle')} data-testid="supervised-indicator">
+              <Eye className="size-3 shrink-0" aria-hidden />
+              <span className="sr-only">{t('supervised.label')}</span>
+            </span>
+          )}
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -108,6 +132,20 @@ export function ComposerModeChip({ permissionMode, onPermissionModeChange, sessi
             </>
           ) : undefined}
         />
+        {sessionId && (
+          <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5 border-t border-foreground/5">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-label font-medium text-foreground">{t('supervised.label')}</span>
+              <span className="text-label-sm text-muted-foreground">{t('supervised.description')}</span>
+            </span>
+            <Switch
+              checked={supervised}
+              onCheckedChange={handleSupervisedChange}
+              aria-label={t('supervised.label')}
+              className="mt-0.5 shrink-0"
+            />
+          </label>
+        )}
       </PopoverContent>
     </Popover>
   )

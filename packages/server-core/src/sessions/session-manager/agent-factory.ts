@@ -771,7 +771,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       toolName: string;
       command?: string;
       description: string;
-      type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval';
+      type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review';
       appName?: string;
       reason?: string;
       impact?: string;
@@ -782,6 +782,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       canRemember?: boolean;
       alwaysAsk?: 'deletion' | 'protected_path';
       denyRule?: import('@nexgile/shared/agent/modes').PermissionRule;
+      reviewToolCallIds?: string[];
+      reviewFiles?: string[];
     }) => {
       sessionLog.info(`Permission request for session ${managed.id}:`, request.command)
       let brokerMetadata: {
@@ -856,7 +858,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // background deadline). It is dropped if, meanwhile, the request was answered, the session
       // was stopped or deleted, or the agent was rebuilt; the agent side is then denied so nothing
       // waits on it. A new turn alone does not drop it: keep-alive background agents still wait.
-      if (request.type === 'admin_approval' || !this.decisionFeatureActive('riskBadges')) {
+      // A Supervised-mode review (#35) is not a tool call: no risk badges.
+      if (request.type === 'admin_approval' || request.type === 'supervised_review' || !this.decisionFeatureActive('riskBadges')) {
         emitPrompt()
       } else {
         const askedIn = { agent: managed.agent, stopEpoch: managed.stopEpoch ?? 0 }
@@ -1607,6 +1610,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         changedAt: diagnostics.lastChangedAt,
       })
     }
+    // Supervised mode (#35) lives on the agent; a rebuilt agent gets it back.
+    managed.agent!.setSupervised(managed.supervised === true)
     managed.backendRuntimeSignature = runtimeSignature
     managed.backendRestartSignature = restartSignature
     end()

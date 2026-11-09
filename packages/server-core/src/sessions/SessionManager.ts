@@ -121,7 +121,7 @@ export class SessionManager implements ISessionManager {
   // Permission request metadata tracking (keyed by requestId)
   pendingPermissionRequests: Map<string, {
     sessionId: string
-    type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval'
+    type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review'
     commandHash?: string
     /** For the tool_decision telemetry event (#80) */
     toolName?: string
@@ -1040,6 +1040,10 @@ export class SessionManager implements ISessionManager {
 
   setSessionCodingMode(sessionId: string, enabled: boolean): void {
     return sessionState.setSessionCodingMode.call(this, sessionId, enabled)
+  }
+
+  setSessionSupervised(sessionId: string, enabled: boolean): void {
+    return sessionState.setSessionSupervised.call(this, sessionId, enabled)
   }
 
   setSessionMemoryEnabled(sessionId: string, enabled: boolean): void {

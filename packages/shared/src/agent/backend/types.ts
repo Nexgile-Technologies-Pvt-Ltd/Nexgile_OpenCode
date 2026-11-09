@@ -64,7 +64,7 @@ export type AgentProvider = ModelProvider;
 /**
  * Permission prompt types for different tool categories.
  */
-export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval';
+export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review';
 
 /**
  * Permission request callback signature.
@@ -89,6 +89,10 @@ export type PermissionCallback = (request: {
   alwaysAsk?: 'deletion' | 'protected_path';
   /** The rule an "Always Deny" answer saves (issue #13). */
   denyRule?: import('../mode-types.ts').PermissionRule;
+  /** Supervised-mode review (#35): the run's Write/Edit tool call ids, the review's scope. */
+  reviewToolCallIds?: string[];
+  /** Supervised-mode review (#35): files with changes waiting for review. */
+  reviewFiles?: string[];
 }) => void;
 
 /**
@@ -553,6 +557,9 @@ export interface AgentBackend {
 
   /** Set permission mode */
   setPermissionMode(mode: PermissionMode): void;
+
+  /** Supervised mode (#35): pause after each step that edits files until the user reviews. */
+  setSupervised(enabled: boolean): void;
 
   /** Cycle to next permission mode */
   cyclePermissionMode(): PermissionMode;

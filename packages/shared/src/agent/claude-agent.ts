@@ -46,6 +46,7 @@ import { ClaudeEventAdapter } from './backend/claude/event-adapter.ts'
 import { AbortReason, type RecoveryMessage } from './core/index.ts'
 import { HANDOFF_TOOL_NAMES, type ClaudeAgentConfig } from './claude-agent/constants.ts'
 import type { PendingPermission } from './claude-agent/global-permissions.ts'
+import { SUPERVISED_REVIEW_PERMISSION_TYPE, SUPERVISED_REVIEW_TOOL_NAME, type SupervisedReviewPrompt } from './core/supervised-review.ts'
 import * as persistentQuery from './claude-agent/persistent-query.ts'
 import * as lifecycle from './claude-agent/lifecycle.ts'
 import { getSessionMemoryPolicy } from '../memory/session-policy.ts'
@@ -110,6 +111,57 @@ export class ClaudeAgent extends BaseAgent {
   isHeadless: boolean = false;
 
   pendingPermissions: Map<string, PendingPermission> = new Map();
+
+  // Supervised mode (#35): the step (model response) each tool call belongs to.
+  supervisedLatestStep = '';
+  private supervisedStepByToolUse = new Map<string, string>();
+
+  /** Record the step of an assistant message's tool calls (main agent only). */
+  noteSupervisedStep(message: { id?: string; content?: unknown[] }): void {
+    const step = message.id ? `claude-${message.id}` : this.supervisedLatestStep;
+    if (!step) return;
+    this.supervisedLatestStep = step;
+    for (const block of message.content ?? []) {
+      const toolUse = block as { type?: string; id?: string };
+      if (toolUse?.type === 'tool_use' && toolUse.id) this.supervisedStepByToolUse.set(toolUse.id, step);
+    }
+    if (this.supervisedStepByToolUse.size > 500) {
+      const oldest = this.supervisedStepByToolUse.keys().next().value;
+      if (oldest) this.supervisedStepByToolUse.delete(oldest);
+    }
+  }
+
+  /**
+   * The step of a tool call. The SDK can run the PreToolUse hook before the turn loop has read
+   * the assistant message that holds the call, so wait briefly for it.
+   */
+  async supervisedStepFor(toolUseId: string): Promise<string> {
+    for (let waited = 0; waited < 3000; waited += 25) {
+      const step = this.supervisedStepByToolUse.get(toolUseId);
+      if (step) return step;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return this.supervisedLatestStep || `claude-call-${toolUseId}`;
+  }
+
+  /** Ask the user to review the run's file edits (Supervised mode, #35). */
+  askSupervisedReview(prompt: SupervisedReviewPrompt): Promise<boolean> {
+    if (!this.onPermissionRequest) return Promise.resolve(true);
+    const requestId = `review-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const answer = new Promise<boolean>((resolve) => {
+      this.pendingPermissions.set(requestId, { resolve, toolName: SUPERVISED_REVIEW_TOOL_NAME, command: '' });
+    });
+    this.onPermissionRequest({
+      requestId,
+      toolName: SUPERVISED_REVIEW_TOOL_NAME,
+      description: prompt.description,
+      type: SUPERVISED_REVIEW_PERMISSION_TYPE,
+      canRemember: false,
+      reviewToolCallIds: prompt.reviewToolCallIds,
+      reviewFiles: prompt.reviewFiles,
+    });
+    return answer.finally(() => this.pendingPermissions.delete(requestId));
+  }
 
   // Permission whitelists are now managed by this.permissionManager (inherited from BaseAgent)
   // Source state tracking is now managed by this.sourceManager (inherited from BaseAgent)

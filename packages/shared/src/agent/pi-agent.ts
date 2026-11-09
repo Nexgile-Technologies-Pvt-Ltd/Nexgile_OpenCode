@@ -166,6 +166,9 @@ export class PiAgent extends BaseAgent {
     return this.stderrBuffer.join('');
   }
 
+  /** Index of the SDK turn (model response) in progress; the step key for Supervised mode (#35). */
+  supervisedStep = 0;
+
   // Pending permission requests (used by handlePreToolUseRequest for ask-mode prompting)
   pendingPermissions: Map<string, {
     resolve: (allowed: boolean) => void;

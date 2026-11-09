@@ -1,6 +1,6 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { useEffect, useState, useMemo, useCallback } from "react"
+import { useEffect, useRef, useState, useMemo, useCallback } from "react"
 import { Bot, Info } from "lucide-react"
 import { toast } from "sonner"
 import { useAtom } from "jotai"
@@ -68,6 +68,7 @@ import { navigate, routes } from "@/lib/navigate"
 import { CHAT_LAYOUT } from "@/config/layout"
 import { collectFileChangesFromActivities, collectReviewToolCallIds, getFirstFileChangeIdForActivity } from "@/lib/file-changes"
 import { formatHunkQuestion, useTurnReview } from "@/hooks/useTurnReview"
+import { OPEN_SUPERVISED_REVIEW_EVENT, type OpenSupervisedReviewDetail } from "./input/structured/SupervisedReviewRequest"
 import { MarkdownReviewOverlay } from "@/components/markdown-review/MarkdownReviewOverlay"
 import { isMarkdownReviewPath } from "@/lib/markdown-review"
 import { resolveBranchNewPanelOption } from "./branching"
@@ -898,6 +899,29 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     toolCallIds: overlayState?.type === 'multi-diff' ? overlayState.reviewToolCallIds : null,
     onAskAboutHunk: handleAskAboutHunk,
   })
+
+  // Supervised mode (#35): "Review changes" on the pause card opens the review of the run's edits.
+  const supervisedSessionRef = useRef(session)
+  supervisedSessionRef.current = session
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      const detail = (event as CustomEvent<OpenSupervisedReviewDetail>).detail
+      const current = supervisedSessionRef.current
+      if (!current || !detail || detail.sessionId !== current.id || detail.toolCallIds.length === 0) return
+      const ids = new Set(detail.toolCallIds)
+      const activities = groupMessagesByTurn(current.messages, { isSessionProcessing: current.isProcessing })
+        .flatMap(turn => (turn.type === 'assistant' ? turn.activities : []))
+        .filter(activity => ids.has(activity.toolUseId || activity.id))
+      setOverlayState({
+        type: 'multi-diff',
+        changes: collectFileChangesFromActivities(activities),
+        consolidated: true,
+        reviewToolCallIds: detail.toolCallIds,
+      })
+    }
+    window.addEventListener(OPEN_SUPERVISED_REVIEW_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_SUPERVISED_REVIEW_EVENT, onOpen)
+  }, [])
 
   // Extract overlay cards for activity-based overlays (Input/Output, future extensible)
   const overlayCards = useMemo(() => {

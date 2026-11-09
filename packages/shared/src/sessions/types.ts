@@ -44,6 +44,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'memoryReadOnly',
   // Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent; undefined = default)
   'agentId',
+  // Supervised mode (#35): pause after each step that edits files (stored only when on)
+  'supervised',
   // Coding mode: PRs pinned to this session (chat-header PR carousel; see protocol/pr-watch BoundPr)
   'boundPrs',
   // Coding mode: per-PR monitor state (auto-fix toggle + what it last acted on), keyed by PR id
@@ -177,6 +179,8 @@ export interface SessionConfig {
   codingMode?: boolean;
   /** Memory switch for this session; false turns memory off here (no memory read, write or injection). Absent = on. */
   memoryEnabled?: boolean;
+  /** Supervised mode (#35): the agent pauses after each step that edits files until the user reviews. */
+  supervised?: boolean;
   /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
   memoryReadOnly?: boolean;
   /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */
@@ -331,6 +335,8 @@ export interface SessionHeader {
   codingMode?: boolean;
   /** Memory switch for this session; false turns memory off here (no memory read, write or injection). Absent = on. */
   memoryEnabled?: boolean;
+  /** Supervised mode (#35): the agent pauses after each step that edits files until the user reviews. */
+  supervised?: boolean;
   /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
   memoryReadOnly?: boolean;
   /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */
@@ -456,6 +462,8 @@ export interface SessionMetadata {
   codingMode?: boolean;
   /** Memory switch for this session; false turns memory off here (no memory read, write or injection). Absent = on. */
   memoryEnabled?: boolean;
+  /** Supervised mode (#35): the agent pauses after each step that edits files until the user reviews. */
+  supervised?: boolean;
   /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
   memoryReadOnly?: boolean;
   /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */

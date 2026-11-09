@@ -81,6 +81,8 @@ export interface Session {
   codingMode?: boolean
   /** Memory switch for this session (false = memory off here; absent = on) */
   memoryEnabled?: boolean
+  /** Supervised mode (#35): pause after each step that edits files until the user reviews */
+  supervised?: boolean
   /** Sub-agent: reads the parent's memory, read-only */
   memoryReadOnly?: boolean
   /** Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent). Undefined = default. */
@@ -608,7 +610,7 @@ export type SessionEvent =
   | { type: 'name_changed'; sessionId: string; name?: string }
   | { type: 'session_model_changed'; sessionId: string; model: string | null }
   | { type: 'session_status_changed'; sessionId: string; sessionStatus: SessionStatus }
-  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled'>> }
+  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised'>> }
   | { type: 'session_deleted'; sessionId: string }
   | { type: 'session_created'; sessionId: string }
   | { type: 'session_shared'; sessionId: string; sharedUrl: string }
@@ -669,6 +671,7 @@ export type SessionCommand =
   | { type: 'setMemoryEnabled'; enabled: boolean }
   /** Switch the session's agent ('default' or null = default agent). Applies from the next turn. */
   | { type: 'setAgent'; agentId: string | null }
+  | { type: 'setSupervised'; enabled: boolean }
   /** Coding mode is fixed once a session has messages: continue in a new session with it switched. Returns `{ sessionId }`. */
   | { type: 'continueInNewSession'; codingMode: boolean }
   | { type: 'updateWorkingDirectory'; dir: string }

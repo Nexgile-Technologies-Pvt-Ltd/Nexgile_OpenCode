@@ -545,7 +545,7 @@ export interface TypedError {
 /**
  * Permission request type categories
  */
-export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'computer_use';
+export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'computer_use' | 'supervised_review';
 
 /**
  * What a permission prompt's action does, as judged by the decision model
@@ -592,6 +592,12 @@ export interface PermissionRequest {
    * e.g. `{ capability: 'shell', match: 'git push *', effect: 'deny' }`. Absent: no "Always Deny".
    */
   denyRule?: PermissionDenyRule;
+  /**
+   * Supervised-mode review (`type: 'supervised_review'`, issue #35): the run's Write/Edit tool
+   * call ids (the review's scope) and the files with changes waiting for review.
+   */
+  reviewToolCallIds?: string[];
+  reviewFiles?: string[];
 }
 
 /** A deny rule suggested by a permission prompt (see `PermissionRequest.denyRule`). */
