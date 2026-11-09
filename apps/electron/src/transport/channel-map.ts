@@ -211,6 +211,16 @@ export const CHANNEL_MAP = {
   getOpenTelemetryStatus: invoke(RPC_CHANNELS.telemetry.GET_OTEL_STATUS),
   sendOpenTelemetryTest: invoke(RPC_CHANNELS.telemetry.SEND_OTEL_TEST),
 
+  // Office add-ins (#71)
+  getOfficeState: invoke(RPC_CHANNELS.office.GET_STATE),
+  setOfficeSettings: invoke(RPC_CHANNELS.office.SET_SETTINGS),
+  newOfficePairingCode: invoke(RPC_CHANNELS.office.NEW_PAIRING_CODE),
+  trustOfficeCertificate: invoke(RPC_CHANNELS.office.TRUST_CERTIFICATE),
+  installOfficeAddins: invoke(RPC_CHANNELS.office.INSTALL_ADDINS),
+  showOfficeManifest: invoke(RPC_CHANNELS.office.SHOW_MANIFEST),
+  disconnectOfficeDocument: invoke(RPC_CHANNELS.office.DISCONNECT_DOCUMENT),
+  revokeOfficeClients: invoke(RPC_CHANNELS.office.REVOKE_ALL),
+
   // Audit export (#81)
   exportAuditRecord: invoke(RPC_CHANNELS.audit.EXPORT),
   verifyAuditRecord: invoke(RPC_CHANNELS.audit.VERIFY),

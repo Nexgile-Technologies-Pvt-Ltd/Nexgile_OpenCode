@@ -37,7 +37,7 @@ import { createLLMTool, type LLMQueryRequest, type LLMQueryResult } from './llm-
 import { createSpawnSessionTool, type SpawnSessionFn } from './spawn-session-tool.ts';
 import { createBrowserTools, type BrowserPaneFns } from './browser-tools.ts';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
-import { getBrowserToolEnabled } from '../config/storage.ts';
+import { getBrowserToolEnabled, getOfficeAddinsEnabled } from '../config/storage.ts';
 import { isDecisionFeatureActive } from '../decisions/resolve.ts';
 
 // Re-export types for backward compatibility
@@ -70,6 +70,8 @@ export {
   mergeSessionScopedToolCallbacks,
   unregisterSessionScopedToolCallbacks,
   getSessionScopedToolCallbacks,
+  setOfficeToolCallbacks,
+  getOfficeToolCallbacks,
 } from './session-scoped-tool-callback-registry.ts';
 
 // Local imports for use within this file's factory function
@@ -282,6 +284,8 @@ export function getSessionScopedTools(
       includeDecide: isDecisionFeatureActive('decideTool'),
       // Users with external browser tools (Playwright, Puppeteer, etc.) can disable the built-in one.
       includeBrowser: getBrowserToolEnabled(),
+      // Office add-in tools while the Office bridge is turned on (Settings → Office add-ins).
+      includeOffice: getOfficeAddinsEnabled(),
       ...profileOptions,
     });
     const visible = new Set(defs.map(def => def.name));

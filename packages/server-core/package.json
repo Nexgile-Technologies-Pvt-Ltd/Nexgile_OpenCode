@@ -22,7 +22,8 @@
     "./tasks": "./src/tasks/index.ts",
     "./webui": "./src/webui/index.ts",
     "./telemetry": "./src/telemetry/index.ts",
-    "./account": "./src/account/index.ts"
+    "./account": "./src/account/index.ts",
+    "./office": "./src/office/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

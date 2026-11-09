@@ -34,6 +34,7 @@ import { registerWorkspaceCoreHandlers } from './workspace'
 import { registerMessagingHandlers } from './messaging'
 import { registerTelemetryHandlers } from './telemetry'
 import { registerAccountHandlers } from './account'
+import { registerOfficeHandlers } from './office'
 import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './workbench'
 import { registerChatContextHandlers } from './chat-context'
 
@@ -71,6 +72,7 @@ export function registerCoreRpcHandlers(
   registerMessagingHandlers(server, deps)
   registerTelemetryHandlers(server, deps)
   registerAccountHandlers(server, deps)
+  registerOfficeHandlers(server, deps)
   registerWorkbenchHandlers(server, deps)
   registerChatContextHandlers(server, deps)
 }

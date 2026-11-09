@@ -45,6 +45,7 @@ export const SETTINGS_PAGES = [
   { id: 'labels' as const, labelKey: 'settings.labels.title', descriptionKey: 'settings.labels.description' },
   { id: 'plugins' as const, labelKey: 'settings.plugins.title', descriptionKey: 'settings.plugins.description' },
   { id: 'messaging' as const, labelKey: 'settings.messaging.title', descriptionKey: 'settings.messaging.description' },
+  { id: 'office' as const, labelKey: 'settings.office.title', descriptionKey: 'settings.office.description' },
   { id: 'server' as const, labelKey: 'settings.server.title', descriptionKey: 'settings.server.description' },
   { id: 'account' as const, labelKey: 'settings.account.title', descriptionKey: 'settings.account.description' },
   { id: 'enterprise' as const, labelKey: 'settings.enterprise.title', descriptionKey: 'settings.enterprise.description' },

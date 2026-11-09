@@ -67,6 +67,14 @@ import { handleArchiveSession } from './handlers/archive-session.ts';
 import { handleSendAgentMessage } from './handlers/send-agent-message.ts';
 import { handleListMessagingChannels, handleUnbindMessagingChannel } from './handlers/messaging.ts';
 import { handleDecide } from './handlers/decide.ts';
+import {
+  EXCEL_ACTIONS,
+  POWERPOINT_ACTIONS,
+  handleOfficeExcel,
+  handleOfficeGetContext,
+  handleOfficeListDocuments,
+  handleOfficePowerPoint,
+} from './handlers/office.ts';
 
 // ============================================================
 // Canonical Zod Schemas
@@ -403,6 +411,45 @@ export const UnbindMessagingChannelSchema = z.object({
 // Canonical Tool Descriptions (base — no DOC_REFS)
 // ============================================================
 
+// Office add-ins (Excel / PowerPoint documents connected to the desktop app)
+export const OfficeListDocumentsSchema = z.object({});
+
+export const OfficeGetContextSchema = z.object({
+  documentId: z.string().optional().describe('Connected document id from office_list_documents. Omit to get every connected document.'),
+});
+
+const CellValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+
+export const OfficeExcelSchema = z.object({
+  action: z.enum(EXCEL_ACTIONS).describe('list_sheets | read_range | write_range | format_range | add_sheet | create_chart | select_range'),
+  documentId: z.string().optional().describe('Workbook id from office_list_documents (optional when one workbook is connected)'),
+  sheet: z.string().optional().describe('Worksheet name (default: the active sheet)'),
+  address: z.string().optional().describe('A1 range, e.g. "A1:D10" or "B2". For write_range a single cell is the top-left corner of the data.'),
+  values: z.array(z.array(CellValue)).optional().describe('write_range: rows of cell values'),
+  formulas: z.array(z.array(z.string())).optional().describe('write_range: rows of formulas such as "=SUM(B2:B9)" (use instead of values)'),
+  name: z.string().optional().describe('add_sheet: new sheet name'),
+  chartType: z.enum(['column', 'bar', 'line', 'pie', 'area', 'scatter']).optional().describe('create_chart: chart type (default column)'),
+  title: z.string().optional().describe('create_chart: chart title'),
+  bold: z.boolean().optional().describe('format_range: bold text'),
+  fill: z.string().optional().describe('format_range: fill color, hex like "#FFF2CC"'),
+  fontColor: z.string().optional().describe('format_range: font color, hex'),
+  numberFormat: z.string().optional().describe('format_range: Excel number format such as "$#,##0.00" or "0.0%"'),
+  autofit: z.boolean().optional().describe('format_range: autofit the columns'),
+});
+
+export const OfficePowerPointSchema = z.object({
+  action: z.enum(POWERPOINT_ACTIONS).describe('read_slides | add_slide | set_shape_text | insert_text | insert_table | delete_slide | select_slide | insert_pptx'),
+  documentId: z.string().optional().describe('Presentation id from office_list_documents (optional when one presentation is connected)'),
+  slideIndex: z.number().int().min(1).optional().describe('1-based slide number'),
+  shapeId: z.string().optional().describe('set_shape_text: shape id from read_slides'),
+  title: z.string().optional().describe('add_slide: slide title'),
+  body: z.union([z.string(), z.array(z.string())]).optional().describe('add_slide: body text, or bullet lines'),
+  text: z.string().optional().describe('set_shape_text / insert_text: the text'),
+  values: z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))).optional().describe('insert_table: rows of cells (first row is the header), e.g. values read from Excel'),
+  path: z.string().optional().describe('insert_pptx: absolute path of a .pptx whose slides are inserted (for example one exported from a slides block or made with pptx-tool)'),
+  afterSlide: z.number().int().min(0).optional().describe('add_slide / insert_pptx: insert after this slide number (default: after the selected or last slide)'),
+});
+
 export const TOOL_DESCRIPTIONS = {
   SubmitPlan: `Submit a plan for user review.
 
@@ -694,6 +741,28 @@ Provide title + description (the description becomes the task goal and the initi
 
 Returns { slug, orchestratorSessionId, taskLabelId, warnings } — unknown source/skill slugs are reported as warnings, not errors. Use it when the user asks to capture or queue work as a task; to execute work right now, use the current session or spawn_session instead.`,
 
+  office_list_documents: `List the Excel workbooks and PowerPoint presentations connected to Nexgile through the Office add-ins, with what is selected in each.
+
+The user opens the Nexgile add-in in Excel or PowerPoint; their selection is shared with you. Use the ids with office_get_context, office_excel and office_powerpoint.`,
+
+  office_get_context: `Read what the connected Office documents share: in Excel the workbook, sheets, selected range address, values and formulas; in PowerPoint the slides with their text and the selected slide or text. Omit documentId to read every document at once (context across apps, e.g. put Excel numbers on a slide).`,
+
+  office_excel: `Act on a connected Excel workbook through the add-in (Office.js):
+- list_sheets; read_range {address, sheet?} → values, formulas, number formats
+- write_range {address, values | formulas, sheet?}: a single-cell address is the top-left corner
+- format_range {address, bold?, fill?, fontColor?, numberFormat?, autofit?}
+- add_sheet {name}; create_chart {address, chartType?, title?, sheet?}; select_range {address}
+Read before you overwrite, and tell the user what you changed.`,
+
+  office_powerpoint: `Act on a connected PowerPoint presentation through the add-in (Office.js):
+- read_slides → slides with shape ids and text
+- add_slide {title?, body? (string or bullet lines), afterSlide?}
+- set_shape_text {slideIndex, shapeId, text}; insert_text {text} (at the user's selection)
+- insert_table {values}: a table on the selected slide (e.g. a range read with office_excel read_range)
+- delete_slide {slideIndex}; select_slide {slideIndex}
+- insert_pptx {path, afterSlide?}: insert the slides of a .pptx file (e.g. a deck you exported from a slides block)
+Slide numbers are 1-based.`,
+
   list_pages: `List the workspace's Pages — persistent, agent-authored HTML mini dashboards/documents rendered in the app's Pages section (sidebar) and exportable by the user as an offline HTML file or a PDF.
 
 Returns compact summaries: slug, name, kind (static/interactive/live), project, refresh schedule, last refresh outcome, share state, and folder path. Optionally filter by projectId. Use get_page for full details on one page.`,
@@ -868,6 +937,11 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'get_session_info', description: TOOL_DESCRIPTIONS.get_session_info, inputSchema: GetSessionInfoSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleGetSessionInfo },
   { name: 'list_sessions', description: TOOL_DESCRIPTIONS.list_sessions, inputSchema: ListSessionsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListSessions },
   { name: 'list_background_tasks', description: TOOL_DESCRIPTIONS.list_background_tasks, inputSchema: ListBackgroundTasksSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListBackgroundTasks },
+  // Office add-ins (only offered while Office add-ins are turned on: includeOffice)
+  { name: 'office_list_documents', description: TOOL_DESCRIPTIONS.office_list_documents, inputSchema: OfficeListDocumentsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleOfficeListDocuments },
+  { name: 'office_get_context', description: TOOL_DESCRIPTIONS.office_get_context, inputSchema: OfficeGetContextSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleOfficeGetContext },
+  { name: 'office_excel', description: TOOL_DESCRIPTIONS.office_excel, inputSchema: OfficeExcelSchema, executionMode: 'registry', safeMode: 'block', handler: handleOfficeExcel },
+  { name: 'office_powerpoint', description: TOOL_DESCRIPTIONS.office_powerpoint, inputSchema: OfficePowerPointSchema, executionMode: 'registry', safeMode: 'block', handler: handleOfficePowerPoint },
   // Inter-session messaging
   { name: 'send_agent_message', description: TOOL_DESCRIPTIONS.send_agent_message, inputSchema: SendAgentMessageSchema, executionMode: 'registry', safeMode: 'block', handler: handleSendAgentMessage },
   // Messaging gateway tools
@@ -939,6 +1013,9 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
  */
 export const CODING_ONLY_TOOLS: ReadonlySet<string> = new Set(['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge']);
 
+/** The Office add-in tools, offered only with `includeOffice` (see {@link SessionToolFilterOptions}). */
+export const OFFICE_TOOLS: ReadonlySet<string> = new Set(['office_list_documents', 'office_get_context', 'office_excel', 'office_powerpoint']);
+
 export interface SessionToolFilterOptions {
   /** Include the experimental send_developer_feedback tool. */
   includeDeveloperFeedback?: boolean;
@@ -950,6 +1027,11 @@ export interface SessionToolFilterOptions {
   includeDecide?: boolean;
   /** Include `browser_tool` (the "Built-in browser" setting). Defaults to true. */
   includeBrowser?: boolean;
+  /**
+   * Include the Office add-in tools (office_*). Defaults to FALSE: they are offered only while
+   * Office add-ins are turned on in Settings, so other sessions don't pay for their descriptions.
+   */
+  includeOffice?: boolean;
   /** Agent profile. `coding` keeps only {@link CODING_PROFILE_TOOLS}; `default` (when unset) drops {@link CODING_ONLY_TOOLS}. */
   profile?: AgentProfile;
   /** Coding profile: the session has at least one enabled source (keeps the `sources` tools). */
@@ -984,6 +1066,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
   const includeDeveloperFeedback = options?.includeDeveloperFeedback ?? true;
   const includeDecide = options?.includeDecide ?? false;
   const includeBrowser = options?.includeBrowser ?? true;
+  const includeOffice = options?.includeOffice ?? false;
   const coding = options?.profile === 'coding';
 
   return SESSION_TOOL_DEFS.filter(def => {
@@ -994,6 +1077,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!includeBrowser && def.name === 'browser_tool') {
+      return false;
+    }
+    if (!includeOffice && OFFICE_TOOLS.has(def.name)) {
       return false;
     }
     if (coding && !keptInCodingProfile(def.name, options)) {

@@ -58,6 +58,7 @@ export interface StoredConfig {
   agentBrowser?: 'builtin' | 'chrome';  // Browser the agent drives: the built-in one (default) or the user's Chrome through the extension (issue #75)
   chromeExtensionToken?: string;  // Pairing token the Chrome extension must present (part of the connection code)
   allowRemoteEvaluate?: boolean;  // Allow remote agents to call `browser_tool evaluate` on local browser (default: false, issue #9).
+  officeAddins?: OfficeAddinsSettings;  // Excel/PowerPoint add-ins bridge (issue #71). Default: off.
   // Prompt caching & context
   extendedPromptCache?: boolean;  // Use 1h prompt cache TTL instead of 5m (default: false)
   enable1MContext?: boolean;  // Enable 1M context window for supported models (default: false — opt-in; requires Anthropic Tier 4+)
@@ -412,4 +413,14 @@ export function ensureToolIcons(): void {
   } catch {
     // Ignore errors — tool icons are optional enhancement
   }
+}
+
+/** Settings for the Excel and PowerPoint add-ins (the desktop app's local Office bridge). */
+export interface OfficeAddinsSettings {
+  /** Run the local HTTPS bridge the add-ins connect to (default: false) */
+  enabled: boolean;
+  /** Port on localhost (default: 47318) */
+  port?: number;
+  /** Workspace where questions asked from the add-ins start sessions (default: the first workspace) */
+  workspaceId?: string;
 }

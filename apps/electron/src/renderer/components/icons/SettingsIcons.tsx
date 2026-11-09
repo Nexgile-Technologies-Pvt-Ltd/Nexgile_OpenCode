@@ -11,6 +11,7 @@ import {
   BadgeCheck,
   Brain,
   Building2,
+  FileSpreadsheet,
   Globe,
   Keyboard,
   MessageSquare,
@@ -42,6 +43,7 @@ export const MessagingSettingsIcon = ({ className }: IconProps) => <MessageSquar
 export const ServerSettingsIcon = ({ className }: IconProps) => <Server className={className} />
 export const ShortcutsIcon = ({ className }: IconProps) => <Keyboard className={className} />
 export const PreferencesIcon = ({ className }: IconProps) => <UserCircle className={className} />
+export const OfficeSettingsIcon = ({ className }: IconProps) => <FileSpreadsheet className={className} />
 export const EnterpriseSettingsIcon = ({ className }: IconProps) => <Activity className={className} />
 export const OutputIcon = ({ className }: IconProps) => <ScrollText className={className} />
 export const AccountSettingsIcon = ({ className }: IconProps) => <BadgeCheck className={className} />
@@ -68,4 +70,5 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   enterprise: EnterpriseSettingsIcon,
   account: AccountSettingsIcon,
   memory: MemoryIcon,
+  office: OfficeSettingsIcon,
 }

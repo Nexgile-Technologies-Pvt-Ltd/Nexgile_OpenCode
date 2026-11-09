@@ -1427,6 +1427,14 @@ async function performQuitCleanup(): Promise<void> {
     mainLog.error('Failed to flush OpenTelemetry export:', error)
   }
 
+  // Stop the Office add-ins bridge (#71)
+  try {
+    const { shutdownOfficeAddins } = await import('@nexgile/server-core/office')
+    await shutdownOfficeAddins()
+  } catch (error) {
+    mainLog.error('Failed to stop the Office add-ins bridge:', error)
+  }
+
   // Clean up browser pane instances
   if (browserPaneManager) {
     browserPaneManager.destroyAll()

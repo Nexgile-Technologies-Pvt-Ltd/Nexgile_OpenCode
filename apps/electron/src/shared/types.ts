@@ -801,6 +801,16 @@ export interface ElectronAPI {
   getMcpApprovedEnvVars(): Promise<McpApprovedEnvVarSettings>
   setMcpApprovedEnvVars(variables: string[] | null): Promise<McpApprovedEnvVarSettings>
 
+  // Office add-ins for Excel and PowerPoint (#71)
+  getOfficeState(): Promise<import('@nexgile/shared/office').OfficeBridgeState>
+  setOfficeSettings(patch: Partial<import('@nexgile/shared/office').OfficeBridgeSettings>): Promise<import('@nexgile/shared/office').OfficeBridgeState>
+  newOfficePairingCode(): Promise<import('@nexgile/shared/office').OfficeBridgeState>
+  trustOfficeCertificate(): Promise<import('@nexgile/shared/office').OfficeInstallResult>
+  installOfficeAddins(): Promise<import('@nexgile/shared/office').OfficeInstallResult>
+  showOfficeManifest(host: import('@nexgile/shared/office').OfficeHost): Promise<void>
+  disconnectOfficeDocument(documentId: string): Promise<import('@nexgile/shared/office').OfficeBridgeState>
+  revokeOfficeClients(): Promise<import('@nexgile/shared/office').OfficeBridgeState>
+
   // Audit export of sessions and tool calls (#81)
   exportAuditRecord(options: import('@nexgile/shared/audit/types').AuditExportOptions): Promise<import('@nexgile/shared/audit/types').AuditExportResult>
   verifyAuditRecord(): Promise<import('@nexgile/shared/audit/types').AuditVerifyResult>

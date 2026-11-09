@@ -697,6 +697,17 @@ export const RPC_CHANNELS = {
     GET_OTEL_STATUS: 'telemetry:getOtelStatus',
     SEND_OTEL_TEST: 'telemetry:sendOtelTest',
   },
+  // Office add-ins for Excel and PowerPoint (#71)
+  office: {
+    GET_STATE: 'office:getState',
+    SET_SETTINGS: 'office:setSettings',
+    NEW_PAIRING_CODE: 'office:newPairingCode',
+    TRUST_CERTIFICATE: 'office:trustCertificate',
+    INSTALL_ADDINS: 'office:installAddins',
+    SHOW_MANIFEST: 'office:showManifest',
+    DISCONNECT_DOCUMENT: 'office:disconnectDocument',
+    REVOKE_ALL: 'office:revokeAll',
+  },
   // Audit export of sessions and tool calls (#81)
   audit: {
     EXPORT: 'audit:export',

@@ -124,6 +124,7 @@ export const DOC_REFS = {
   imagePreview: `${APP_ROOT}/docs/image-preview.md`,
   markdownPreview: `${APP_ROOT}/docs/markdown-preview.md`,
   slidesAndDesigns: `${APP_ROOT}/docs/slides-and-designs.md`,
+  officeAddins: `${APP_ROOT}/docs/office-addins.md`,
   llmTool: `${APP_ROOT}/docs/llm-tool.md`,
   browserTools: `${APP_ROOT}/docs/browser-tools.md`,
   decisions: `${APP_ROOT}/docs/decisions.md`,

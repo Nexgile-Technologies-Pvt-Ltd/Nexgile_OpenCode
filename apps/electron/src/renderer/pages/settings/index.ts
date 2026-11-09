@@ -15,6 +15,7 @@ export { default as LabelsSettingsPage, meta as LabelsMeta } from './LabelsSetti
 export { default as PluginsSettingsPage, meta as PluginsMeta } from './PluginsSettingsPage'
 export { default as ShortcutsPage, meta as ShortcutsMeta } from './ShortcutsPage'
 export { default as PreferencesPage, meta as PreferencesMeta } from './PreferencesPage'
+export { default as OfficeSettingsPage, meta as OfficeSettingsMeta } from './OfficeSettingsPage'
 export { default as EnterpriseSettingsPage, meta as EnterpriseSettingsMeta } from './EnterpriseSettingsPage'
 export { default as OutputSettingsPage, meta as OutputSettingsMeta } from './OutputSettingsPage'
 export { default as AccountSettingsPage, meta as AccountSettingsMeta } from './AccountSettingsPage'

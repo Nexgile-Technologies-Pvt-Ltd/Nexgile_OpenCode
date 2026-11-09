@@ -21,6 +21,8 @@ export {
   registerSessionScopedToolCallbacks,
   unregisterSessionScopedToolCallbacks,
   mergeSessionScopedToolCallbacks,
+  setOfficeToolCallbacks,
+  getOfficeToolCallbacks,
   // Types
   type SessionScopedToolCallbacks,
   type BrowserPaneFns,

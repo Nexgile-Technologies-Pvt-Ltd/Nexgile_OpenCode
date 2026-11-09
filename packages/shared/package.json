@@ -97,6 +97,7 @@
     "./nexgile-project": "./src/nexgile-project/index.ts",
     "./utils/glob-match": "./src/utils/glob-match.ts",
     "./telemetry/otlp": "./src/telemetry/otlp/index.ts",
+    "./office": "./src/office/index.ts",
     "./audit": "./src/audit/index.ts",
     "./audit/types": "./src/audit/types.ts",
     "./output-logs": "./src/output-logs/index.ts",

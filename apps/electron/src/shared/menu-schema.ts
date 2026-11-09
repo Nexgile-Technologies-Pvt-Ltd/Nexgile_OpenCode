@@ -390,6 +390,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   labels: 'Tag',
   plugins: 'Puzzle',
   messaging: 'MessageSquare',
+  office: 'FileSpreadsheet',
   server: 'Server',
   enterprise: 'Activity',
   account: 'BadgeCheck',

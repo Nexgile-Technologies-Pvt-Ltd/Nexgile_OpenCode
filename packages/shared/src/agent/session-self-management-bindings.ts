@@ -20,7 +20,7 @@
  */
 
 import type { SessionToolContext } from '@nexgile/session-tools-core';
-import { getSessionScopedToolCallbacks } from './session-scoped-tool-callback-registry.ts';
+import { getOfficeToolCallbacks, getSessionScopedToolCallbacks } from './session-scoped-tool-callback-registry.ts';
 
 /**
  * Attach session self-management bindings to a SessionToolContext.
@@ -202,6 +202,14 @@ export function attachSessionSelfManagementBindings(
   Object.defineProperty(context, 'prWatch', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.prWatch;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'office', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.office ?? getOfficeToolCallbacks();
     },
     configurable: true,
     enumerable: true,

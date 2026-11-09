@@ -298,6 +298,16 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.telemetry.GET_OTEL_STATUS,
   RPC_CHANNELS.telemetry.SEND_OTEL_TEST,
 
+  // office — the Office add-ins bridge runs on this computer (#71)
+  RPC_CHANNELS.office.GET_STATE,
+  RPC_CHANNELS.office.SET_SETTINGS,
+  RPC_CHANNELS.office.NEW_PAIRING_CODE,
+  RPC_CHANNELS.office.TRUST_CERTIFICATE,
+  RPC_CHANNELS.office.INSTALL_ADDINS,
+  RPC_CHANNELS.office.SHOW_MANIFEST,
+  RPC_CHANNELS.office.DISCONNECT_DOCUMENT,
+  RPC_CHANNELS.office.REVOKE_ALL,
+
   // audit — exports this machine's sessions through native save dialogs (#81)
   RPC_CHANNELS.audit.EXPORT,
   RPC_CHANNELS.audit.VERIFY,

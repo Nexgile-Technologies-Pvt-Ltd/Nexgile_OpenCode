@@ -165,6 +165,10 @@ export type {
   MemoryReadResult,
   // Pages types
   PagesToolCallbacks,
+  OfficeHost,
+  OfficeDocumentSummary,
+  OfficeActionRequest,
+  OfficeToolCallbacks,
   PageToolRefreshSpec,
   PageToolSummary,
   PageToolDataSummary,
@@ -355,6 +359,7 @@ export {
   SESSION_TOOL_REGISTRY,
   CODING_PROFILE_TOOLS,
   CODING_ONLY_TOOLS,
+  OFFICE_TOOLS,
   // Filtered helper views
   getSessionToolDefs,
   getSessionToolNames,

@@ -388,6 +388,18 @@ export interface SessionToolContext {
   pages?: PagesToolCallbacks;
 
   // ============================================================
+  // Office add-ins (office_list_documents / office_get_context /
+  //   office_excel / office_powerpoint)
+  // ============================================================
+
+  /**
+   * Excel and PowerPoint documents connected through the Nexgile Office add-ins. Injected by the
+   * backend (the desktop app's Office bridge); undefined where no bridge runs — handlers explain
+   * how to connect a document.
+   */
+  office?: OfficeToolCallbacks;
+
+  // ============================================================
   // MCP source resources & prompts (source_list_resources /
   //   source_read_resource / source_list_prompts / source_get_prompt)
   // ============================================================
@@ -1204,4 +1216,45 @@ export function createNodeFileSystem(): FileSystemInterface {
       };
     },
   };
+}
+
+// ============================================================
+// Office add-ins (kept dependency-free, same rule as pages)
+// ============================================================
+
+/** Office application an add-in runs in. */
+export type OfficeHost = 'excel' | 'powerpoint';
+
+/** One Excel workbook or PowerPoint presentation connected through the add-in. */
+export interface OfficeDocumentSummary {
+  /** Stable id of the connected document (pass to the office_* tools) */
+  id: string;
+  host: OfficeHost;
+  /** Document name as Office reports it (file name or title) */
+  name: string;
+  /** Whether the add-in's task pane is open and polling right now */
+  connected: boolean;
+  /** Last time the add-in checked in (epoch ms) */
+  lastSeenAt: number;
+  /** Short description of what is selected, e.g. "Sheet1!A1:D10" or "slide 3" */
+  selection?: string;
+  /** When the add-in last shared its context (epoch ms) */
+  contextUpdatedAt?: number;
+}
+
+/** A command for the add-in to run in its document with Office.js. */
+export interface OfficeActionRequest {
+  /** Target document; may be omitted when exactly one document of `host` is connected */
+  documentId?: string;
+  host: OfficeHost;
+  action: string;
+  params: Record<string, unknown>;
+}
+
+export interface OfficeToolCallbacks {
+  listDocuments(): Promise<OfficeDocumentSummary[]>;
+  /** The latest shared context (selection, values, slide text…) of one document, or of all */
+  getContext(documentId?: string): Promise<{ documents: Array<OfficeDocumentSummary & { context: unknown }> }>;
+  /** Sends the action to the add-in and waits for its result */
+  runAction(request: OfficeActionRequest): Promise<{ documentId: string; result: unknown }>;
 }

@@ -10,7 +10,7 @@ import {
   type DecisionLayerSettings,
   type DecisionLayerStoredSettings,
 } from '../../decisions/settings.ts';
-import { loadConfigDefaults, loadStoredConfig, saveConfig } from './config-file.ts';
+import { loadConfigDefaults, loadStoredConfig, saveConfig, type OfficeAddinsSettings } from './config-file.ts';
 import {
   NOTIFICATION_KINDS,
   resolveNotificationTypeSettings,
@@ -317,6 +317,33 @@ export function getBrowserToolEnabled(): boolean {
   }
   const defaults = loadConfigDefaults();
   return defaults.defaults.browserToolEnabled;
+}
+
+export const DEFAULT_OFFICE_ADDINS_PORT = 47318;
+
+/** Settings of the Excel/PowerPoint add-ins bridge (off until the user turns it on). */
+export function getOfficeAddinsSettings(): Required<Pick<OfficeAddinsSettings, 'enabled' | 'port'>> & Pick<OfficeAddinsSettings, 'workspaceId'> {
+  const stored = loadStoredConfig()?.officeAddins;
+  const port = typeof stored?.port === 'number' && Number.isInteger(stored.port) && stored.port >= 1024 && stored.port <= 65535
+    ? stored.port
+    : DEFAULT_OFFICE_ADDINS_PORT;
+  return { enabled: stored?.enabled === true, port, workspaceId: stored?.workspaceId || undefined };
+}
+
+/** Whether the Office add-ins bridge is turned on (gates the office_* session tools). */
+export function getOfficeAddinsEnabled(): boolean {
+  return getOfficeAddinsSettings().enabled;
+}
+
+/** Update the Office add-ins settings (merged into what is stored). */
+export function setOfficeAddinsSettings(patch: Partial<OfficeAddinsSettings>): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  const current = getOfficeAddinsSettings();
+  config.officeAddins = { ...current, ...patch, enabled: patch.enabled ?? current.enabled };
+  saveConfig(config);
+  // The office_* tools follow the setting: rebuild cached session tool lists.
+  import('../../agent/session-scoped-tools.ts').then(m => m.invalidateAllSessionToolsCaches()).catch(() => {});
 }
 
 /**

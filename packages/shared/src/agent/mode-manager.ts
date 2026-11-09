@@ -2115,6 +2115,8 @@ export function shouldAllowToolInMode(
         // Classification, not visibility: `decide` is read-only and Explore-safe
         // whenever the backend advertised it.
         includeDecide: true,
+        // Same for the read-only Office add-in tools (office_list_documents / office_get_context).
+        includeOffice: true,
       });
 
       if (safeAllowedSessionTools.has(toolName)) {

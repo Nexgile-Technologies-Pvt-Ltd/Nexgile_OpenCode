@@ -45,7 +45,7 @@ export {
   getToolIconsDir,
   ensureToolIcons,
 } from './storage/config-file.ts';
-export type { StoredConfig, CrashReportingSettings } from './storage/config-file.ts';
+export type { StoredConfig, CrashReportingSettings, OfficeAddinsSettings } from './storage/config-file.ts';
 export {
   getNotificationsEnabled,
   setNotificationsEnabled,
@@ -77,6 +77,10 @@ export {
   setAgentBrowser,
   getChromeExtensionToken,
   setChromeExtensionToken,
+  DEFAULT_OFFICE_ADDINS_PORT,
+  getOfficeAddinsSettings,
+  getOfficeAddinsEnabled,
+  setOfficeAddinsSettings,
   getAllowRemoteEvaluate,
   setAllowRemoteEvaluate,
   getEnable1MContext,

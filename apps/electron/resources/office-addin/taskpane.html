@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nexgile Code</title>
+  <link rel="stylesheet" href="taskpane.css">
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <script src="taskpane.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <img src="assets/icon-32.png" alt="" width="20" height="20">
+    <strong>Nexgile Code</strong>
+    <span id="status" class="status" data-state="connecting">Connecting…</span>
+  </header>
+
+  <main>
+    <section id="screen-loading" class="screen">
+      <p class="muted">Starting…</p>
+    </section>
+
+    <section id="screen-outside" class="screen" hidden>
+      <h1>Open from Excel or PowerPoint</h1>
+      <p class="muted">This page is the Nexgile Code add-in. Open it with the Nexgile button on the Home tab of Excel or PowerPoint.</p>
+    </section>
+
+    <section id="screen-pair" class="screen" hidden>
+      <h1>Connect to Nexgile Code</h1>
+      <p class="muted">In the Nexgile Code app, open Settings → Office add-ins and enter the pairing code shown there.</p>
+      <form id="pair-form" autocomplete="off">
+        <label for="pair-code">Pairing code</label>
+        <input id="pair-code" name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" placeholder="123456" required>
+        <button type="submit" class="primary">Connect</button>
+      </form>
+      <p id="pair-error" class="error" role="alert" hidden></p>
+    </section>
+
+    <section id="screen-main" class="screen" hidden>
+      <div class="doc">
+        <div>
+          <div id="doc-name" class="doc-name"></div>
+          <div id="doc-selection" class="muted small"></div>
+        </div>
+        <button id="disconnect" class="link" type="button">Disconnect</button>
+      </div>
+
+      <section class="panel" aria-labelledby="shared-title">
+        <h2 id="shared-title">From your other documents</h2>
+        <ul id="shared-list" class="shared"></ul>
+        <p id="shared-empty" class="muted small">Open the Nexgile add-in in another workbook or presentation to share its selection here.</p>
+      </section>
+
+      <section class="panel chat" aria-labelledby="chat-title">
+        <h2 id="chat-title">Ask Nexgile</h2>
+        <div id="messages" class="messages" aria-live="polite"></div>
+        <form id="ask-form">
+          <textarea id="ask-text" rows="3" placeholder="Ask about this document, or tell Nexgile what to change…"></textarea>
+          <div class="row">
+            <span id="ask-state" class="muted small"></span>
+            <button type="submit" class="primary" id="ask-send">Send</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="activity-title">
+        <h2 id="activity-title">Changes made by Nexgile</h2>
+        <ul id="activity" class="activity"></ul>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

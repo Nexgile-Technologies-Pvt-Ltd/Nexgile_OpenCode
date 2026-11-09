@@ -115,6 +115,17 @@ export type {
   DeletePageArgs,
 } from './pages.ts';
 
+// Office add-ins
+export {
+  handleOfficeListDocuments,
+  handleOfficeGetContext,
+  handleOfficeExcel,
+  handleOfficePowerPoint,
+  EXCEL_ACTIONS,
+  POWERPOINT_ACTIONS,
+} from './office.ts';
+export type { OfficeGetContextArgs, ExcelAction, PowerPointAction } from './office.ts';
+
 // Decision model
 export { handleDecide } from './decide.ts';
 export type { DecideArgs } from './decide.ts';

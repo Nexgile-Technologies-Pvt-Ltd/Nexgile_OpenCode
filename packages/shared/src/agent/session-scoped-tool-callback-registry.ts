@@ -129,6 +129,24 @@ export interface SessionScopedToolCallbacks {
    * SessionManager bound to the invoking session; the server-side watcher holds the credentials.
    */
   prWatch?: import('@nexgile/session-tools-core').PrWatchToolCallbacks;
+  /**
+   * Office add-in tools (office_*). Usually unset per session: every session reaches the same
+   * app-wide Office bridge through {@link setOfficeToolCallbacks}; a per-session value wins.
+   */
+  office?: import('@nexgile/session-tools-core').OfficeToolCallbacks;
+}
+
+// The desktop app's Office bridge is app-wide (one set of connected documents for every session).
+let officeToolCallbacks: import('@nexgile/session-tools-core').OfficeToolCallbacks | undefined;
+
+/** Install (or clear, with undefined) the app-wide Office add-in tool callbacks. */
+export function setOfficeToolCallbacks(callbacks: import('@nexgile/session-tools-core').OfficeToolCallbacks | undefined): void {
+  officeToolCallbacks = callbacks;
+}
+
+/** The app-wide Office add-in tool callbacks, if the Office bridge is running. */
+export function getOfficeToolCallbacks(): import('@nexgile/session-tools-core').OfficeToolCallbacks | undefined {
+  return officeToolCallbacks;
 }
 
 // Registry of callbacks keyed by sessionId
