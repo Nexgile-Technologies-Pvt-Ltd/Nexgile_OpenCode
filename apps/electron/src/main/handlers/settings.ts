@@ -12,13 +12,14 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.tools.SET_ALLOW_REMOTE_EVALUATE,
   RPC_CHANNELS.background.GET_SETTINGS,
   RPC_CHANNELS.background.SET_SETTINGS,
+  RPC_CHANNELS.settings.SET_BROWSER_SITE_POLICY,
 ] as const
 
 // ============================================================
 // GUI-only settings (require Electron-specific APIs)
 // ============================================================
 
-export function registerSettingsGuiHandlers(server: RpcServer, _deps: HandlerDeps): void {
+export function registerSettingsGuiHandlers(server: RpcServer, deps: HandlerDeps): void {
   // Set keep awake while running setting (requires Electron power-manager)
   server.handle(RPC_CHANNELS.power.SET_KEEP_AWAKE, async (_ctx, enabled: boolean) => {
     const { setKeepAwakeWhileRunning } = await import('@nexgile/shared/config/storage')
@@ -76,5 +77,14 @@ export function registerSettingsGuiHandlers(server: RpcServer, _deps: HandlerDep
   server.handle(RPC_CHANNELS.background.SET_SETTINGS, async (_ctx, patch: Partial<import('@nexgile/shared/config/types').BackgroundSettings>) => {
     const { setBackgroundSettings } = await import('../background')
     return setBackgroundSettings(patch ?? {})
+  })
+
+  // Save the built-in browser's site allow-list / block-list (issue #16) and apply it to the
+  // browser session right away. Rejects, saving nothing, when an entry is not a valid pattern.
+  server.handle(RPC_CHANNELS.settings.SET_BROWSER_SITE_POLICY, async (_ctx, policy: import('@nexgile/shared/config/browser-site-policy').BrowserSitePolicy) => {
+    const { setBrowserSitePolicy } = await import('@nexgile/shared/config/storage')
+    const saved = setBrowserSitePolicy(policy)
+    deps.browserPaneManager?.setSitePolicy(saved)
+    return saved
   })
 }

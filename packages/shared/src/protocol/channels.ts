@@ -250,6 +250,8 @@ export const RPC_CHANNELS = {
     SET_INTENT_DETECTION: 'settings:setIntentDetection',
     GET_NETWORK_PROXY: 'settings:getNetworkProxy',
     SET_NETWORK_PROXY: 'settings:setNetworkProxy',
+    GET_BROWSER_SITE_POLICY: 'settings:getBrowserSitePolicy',
+    SET_BROWSER_SITE_POLICY: 'settings:setBrowserSitePolicy',
     GET_SERVER_CONFIG: 'settings:getServerConfig',
     SET_SERVER_CONFIG: 'settings:setServerConfig',
     GET_SERVER_STATUS: 'settings:getServerStatus',

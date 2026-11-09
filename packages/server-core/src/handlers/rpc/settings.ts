@@ -48,6 +48,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.tools.GET_BROWSER_TOOL_ENABLED,
   RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED,
   RPC_CHANNELS.settings.GET_NETWORK_PROXY,
+  RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY,
   RPC_CHANNELS.dialog.OPEN_FOLDER,
   RPC_CHANNELS.rtk.GET_ENABLED,
   RPC_CHANNELS.rtk.SET_ENABLED,
@@ -437,5 +438,12 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.settings.GET_NETWORK_PROXY, async () => {
     const { getNetworkProxySettings } = await import('@nexgile/shared/config/storage')
     return getNetworkProxySettings()
+  })
+
+  // Built-in browser site allow-list / block-list (issue #16). Saving is GUI-only: the Electron
+  // main process enforces it on the browser session.
+  server.handle(RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY, async () => {
+    const { getBrowserSitePolicy } = await import('@nexgile/shared/config/storage')
+    return getBrowserSitePolicy()
   })
 }

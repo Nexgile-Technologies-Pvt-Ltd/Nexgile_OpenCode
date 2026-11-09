@@ -10,6 +10,7 @@ import { mainLog } from '../logger'
 import { NEXGILE_DEEPLINK_SCHEME_PREFIX, TOOLBAR_CHANNELS } from './constants'
 import type { BrowserInstance } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
+import { SitePolicyBlockedError } from './site-policy'
 
 export async function handleDeepLinkUrl(this: BrowserPaneManager, url: string): Promise<void> {
   if (!url.startsWith(NEXGILE_DEEPLINK_SCHEME_PREFIX)) return
@@ -130,7 +131,14 @@ export function registerToolbarIpc(this: BrowserPaneManager): void {
 
   ipcMain.handle(TOOLBAR_CHANNELS.NAVIGATE, async (_event, instanceId: string, url: string) => {
     const inst = findInstance(instanceId)
-    if (inst) await this.navigate(inst.id, url)
+    if (!inst) return
+    try {
+      await this.navigate(inst.id, url)
+    } catch (error) {
+      // The page already explains a site the policy refused (issue #16); nothing to report back.
+      if (error instanceof SitePolicyBlockedError) return
+      throw error
+    }
   })
 
   ipcMain.handle(TOOLBAR_CHANNELS.GO_BACK, async (_event, instanceId: string) => {

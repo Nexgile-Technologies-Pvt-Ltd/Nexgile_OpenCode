@@ -64,6 +64,9 @@ import * as theme from './browser-pane-manager/theme'
 import * as popupsModule from './browser-pane-manager/popups'
 import * as sessionObservers from './browser-pane-manager/session-observers'
 import * as windowListeners from './browser-pane-manager/window-listeners'
+import * as sitePolicy from './browser-pane-manager/site-policy'
+import type { BrowserSitePolicy, CompiledSitePolicy, SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
+import type { WebContents } from 'electron'
 
 export { BROWSER_PANE_SESSION_PARTITION } from './browser-pane-manager/constants'
 export { isSignInPopupUrl } from './browser-pane-manager/sign-in-popups'
@@ -120,6 +123,15 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   popupWebContentsIdByWindow = new WeakMap<BrowserWindow, number>()
 
   windowManager: WindowManager | null = null
+
+  /** Site allow-list / block-list (issue #16); read from config on first use, replaced by setSitePolicy. */
+  compiledSitePolicy: CompiledSitePolicy | null = null
+
+  /** Main-frame loads the site policy cancelled, by webContents id, until their failure is handled. */
+  pendingBlockedLoads = new Map<number, { url: string; decision: sitePolicy.RefusedDecision }>()
+
+  /** webContents ids with a did-fail-load listener that shows the blocked-site page. */
+  blockedLoadWatchers = new Set<number>()
 
   sessionPathResolver: ((sessionId: string) => string | null) | null = null
 
@@ -422,6 +434,32 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     const instance = this.instances.get(id)
     if (!instance || instance.window.isDestroyed()) return
     instance.pageView.webContents.reload()
+  }
+
+  // -- Site allow-list / block-list (issue #16) --------------------------------
+
+  getCompiledSitePolicy(): CompiledSitePolicy {
+    return sitePolicy.getCompiledSitePolicy.call(this)
+  }
+
+  checkSitePolicy(url: string): SitePolicyDecision {
+    return sitePolicy.checkSitePolicy.call(this, url)
+  }
+
+  setSitePolicy(policy: BrowserSitePolicy): void {
+    return sitePolicy.setSitePolicy.call(this, policy)
+  }
+
+  showBlockedPage(wc: WebContents, url: string, decision: sitePolicy.RefusedDecision): Promise<void> {
+    return sitePolicy.showBlockedPage.call(this, wc, url, decision)
+  }
+
+  shouldCancelForSitePolicy(details: { url: string; resourceType?: string; webContentsId?: number }): boolean {
+    return sitePolicy.shouldCancelForSitePolicy.call(this, details)
+  }
+
+  watchBlockedLoads(wc: WebContents): void {
+    return sitePolicy.watchBlockedLoads.call(this, wc)
   }
 
   stop(id: string): void {

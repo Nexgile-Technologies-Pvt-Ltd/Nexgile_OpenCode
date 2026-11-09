@@ -7,6 +7,7 @@
 
 import { mainLog } from '../logger'
 import type { BrowserPaneManager } from '../browser-pane-manager'
+import { ERR_BLOCKED_BY_CLIENT, SitePolicyBlockedError } from './site-policy'
 
 export async function navigate(this: BrowserPaneManager, id: string, url: string): Promise<{ url: string; title: string }> {
   const instance = this.requireAliveInstance(id)
@@ -23,6 +24,20 @@ export async function navigate(this: BrowserPaneManager, id: string, url: string
     }
   }
 
+  // Site allow-list / block-list (issue #16): show why on the page, and give the caller (the agent's
+  // navigate command, the address bar) a clear error instead of a generic load failure.
+  // The load still goes ahead: the browser session cancels it before anything reaches the site, and
+  // the page (a history entry for the refused address, as in Chrome) explains why.
+  const decision = this.checkSitePolicy(normalizedUrl)
+  if (!decision.allowed) {
+    mainLog.warn(`[browser-pane] navigate refused by site policy id=${id} url=${normalizedUrl} reason=${decision.reason}`)
+    this.watchBlockedLoads(instance.pageView.webContents)
+    await instance.pageView.webContents.loadURL(normalizedUrl).catch(() => {
+      // ERR_BLOCKED_BY_CLIENT, expected
+    })
+    throw new SitePolicyBlockedError(normalizedUrl, decision)
+  }
+
   const timeoutMs = 30_000
   let timeoutHandle: ReturnType<typeof setTimeout> | null = null
 
@@ -35,6 +50,14 @@ export async function navigate(this: BrowserPaneManager, id: string, url: string
     this.pushToolbarState(instance)
 
     return { url: instance.currentUrl, title: instance.title }
+  } catch (error) {
+    // Allowed address, but it redirected to a site the policy refuses (issue #16).
+    const failure = error as { errno?: number; url?: string }
+    if (failure?.errno === ERR_BLOCKED_BY_CLIENT && typeof failure.url === 'string') {
+      const redirected = this.checkSitePolicy(failure.url)
+      if (!redirected.allowed) throw new SitePolicyBlockedError(failure.url, redirected)
+    }
+    throw error
   } finally {
     if (timeoutHandle) {
       clearTimeout(timeoutHandle)

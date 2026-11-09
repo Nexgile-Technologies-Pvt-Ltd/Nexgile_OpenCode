@@ -238,6 +238,9 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     }
   })
 
+  // Site allow-list / block-list (issue #16): explain a refused page load in place of the site.
+  this.watchBlockedLoads(pageWc)
+
   pageWc.on('will-navigate', (event, url) => {
     if (url.startsWith(NEXGILE_DEEPLINK_SCHEME_PREFIX)) {
       event.preventDefault()

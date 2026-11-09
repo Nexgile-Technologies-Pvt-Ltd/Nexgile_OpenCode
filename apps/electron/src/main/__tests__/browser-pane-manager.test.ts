@@ -1765,3 +1765,140 @@ describe('BrowserPaneManager popup teardown after the popup window was destroyed
     expect((manager as any).findInstanceByPageWebContentsId(wcId + 1000)).toBeUndefined()
   })
 })
+
+// Issue #16 (CW-54): the site allow-list / block-list refuses navigation for the user and the agent.
+const { SitePolicyBlockedError, ERR_BLOCKED_BY_CLIENT } = await import('../browser-pane-manager/site-policy')
+const electronMock: any = await import('electron')
+
+describe('BrowserPaneManager site allow-list and block-list', () => {
+  let manager: InstanceType<typeof BrowserPaneManager>
+
+  beforeEach(() => {
+    createdWindows.length = 0
+    toolbarLoadFailuresRemaining = 0
+    manager = new BrowserPaneManager()
+  })
+
+  /** The onBeforeRequest listener the manager registered on the browser session. */
+  function runBeforeRequest(details: any): any {
+    const results = electronMock.session.fromPartition.mock.results as Array<{ value: any }>
+    const withListener = results.filter((r) => r.value.webRequest.onBeforeRequest.mock.calls.length > 0)
+    const listener = withListener.at(-1)!.value.webRequest.onBeforeRequest.mock.calls[0][0]
+    let response: any
+    listener(details, (r: any) => { response = r })
+    return response
+  }
+
+  /** What the session does with a refused load: cancel it, then Chromium fails it with ERR_BLOCKED_BY_CLIENT. */
+  function failLikeChromium(wc: any, url: string): void {
+    expect(runBeforeRequest({ id: 7, url, resourceType: 'mainFrame', webContentsId: wc.id })).toEqual({ cancel: true })
+    wc._emit('did-fail-load', ERR_BLOCKED_BY_CLIENT, 'ERR_BLOCKED_BY_CLIENT', url, true)
+  }
+
+  const injectedHtml = (wc: any): string => {
+    const call = wc.executeJavaScript.mock.calls.map((c: any[]) => c[0] as string).find((js: string) => js.startsWith('document.open()'))
+    return call ? JSON.parse(call.slice(call.indexOf('document.write(') + 'document.write('.length, call.indexOf('); document.close()'))) : ''
+  }
+
+  it('navigate refuses a blocked site with a clear error, and the refused load explains why', async () => {
+    manager.setSitePolicy({ allowList: [], blockList: ['blocked.example'] })
+    manager.createInstance('sp-1')
+    const instance = (manager as any).instances.get('sp-1')
+    const wc = instance.pageView.webContents
+    wc.executeJavaScript = mock(async () => true)
+
+    let error: unknown
+    try {
+      await manager.navigate('sp-1', 'https://www.blocked.example/path')
+    } catch (e) {
+      error = e
+    }
+    expect(error).toBeInstanceOf(SitePolicyBlockedError)
+    expect((error as Error).message).toBe(
+      'Navigation to https://www.blocked.example/path was refused: www.blocked.example is blocked by the browser\'s site block-list (entry "blocked.example"). Change the list in Settings > Browser > Site access.',
+    )
+    // The load is attempted so the session cancels it and Chromium commits an error entry for it.
+    expect(wc.loadURL).toHaveBeenCalledWith('https://www.blocked.example/path')
+
+    failLikeChromium(wc, 'https://www.blocked.example/path')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const html = injectedHtml(wc)
+    expect(html).toContain('<title>Site blocked</title>')
+    expect(html).toContain('www.blocked.example is blocked')
+    expect(html).toContain('Settings &gt; Browser &gt; Site access')
+    expect(manager.listInstances().find((i) => i.id === 'sp-1')).toMatchObject({
+      url: 'https://www.blocked.example/path',
+      title: 'Site blocked',
+    })
+  })
+
+  it('an allow-list limits navigation to the listed sites, and the block-list wins over it', async () => {
+    manager.setSitePolicy({ allowList: ['example.com', 'https://docs.other.org/guide'], blockList: ['secret.example.com'] })
+    manager.createInstance('sp-2')
+
+    await expect(manager.navigate('sp-2', 'https://example.com')).resolves.toBeDefined()
+    await expect(manager.navigate('sp-2', 'https://app.example.com/x')).resolves.toBeDefined()
+    await expect(manager.navigate('sp-2', 'https://docs.other.org/guide/intro')).resolves.toBeDefined()
+    await expect(manager.navigate('sp-2', 'https://docs.other.org/blog')).rejects.toThrow(/not on the browser's site allow-list/)
+    await expect(manager.navigate('sp-2', 'https://elsewhere.net')).rejects.toThrow(/not on the browser's site allow-list/)
+    await expect(manager.navigate('sp-2', 'https://secret.example.com')).rejects.toThrow(/block-list/)
+    // A search typed in the address bar goes to DuckDuckGo, which is not on the allow-list.
+    await expect(manager.navigate('sp-2', 'some search words')).rejects.toThrow(/duckduckgo\.com is not on/)
+  })
+
+  it('an allowed address that redirects to a refused site fails with the policy error', async () => {
+    manager.setSitePolicy({ allowList: [], blockList: ['blocked.example'] })
+    manager.createInstance('sp-redirect')
+    const instance = (manager as any).instances.get('sp-redirect')
+    instance.pageView.webContents.loadURL = mock(async () => {
+      throw Object.assign(new Error("ERR_BLOCKED_BY_CLIENT (-20) loading 'https://blocked.example/landing'"), { errno: -20, code: 'ERR_BLOCKED_BY_CLIENT', url: 'https://blocked.example/landing' })
+    })
+    await expect(manager.navigate('sp-redirect', 'https://fine.example/go')).rejects.toThrow(
+      /^Navigation to https:\/\/blocked\.example\/landing was refused: blocked\.example is blocked/,
+    )
+  })
+
+  it('cancels page and frame requests to refused sites in the browser session (links, redirects, popups, CDP)', () => {
+    manager.setSitePolicy({ allowList: [], blockList: ['blocked.example'] })
+    manager.createInstance('sp-3')
+
+    expect(runBeforeRequest({ id: 1, url: 'https://blocked.example/', resourceType: 'mainFrame', webContentsId: 999 })).toEqual({ cancel: true })
+    expect(runBeforeRequest({ id: 2, url: 'https://a.blocked.example/frame', resourceType: 'subFrame', webContentsId: 999 })).toEqual({ cancel: true })
+    // Allowed pages, and sub-resources, pass.
+    expect(runBeforeRequest({ id: 3, url: 'https://fine.example/', resourceType: 'mainFrame', webContentsId: 999 })).toEqual({})
+    expect(runBeforeRequest({ id: 4, url: 'https://blocked.example/pixel.png', resourceType: 'image', webContentsId: 999 })).toEqual({})
+  })
+
+  it('explains a refused link or redirect in the page, and leaves other load failures alone', async () => {
+    manager.setSitePolicy({ allowList: [], blockList: ['blocked.example'] })
+    manager.createInstance('sp-link')
+    const wc = (manager as any).instances.get('sp-link').pageView.webContents
+    wc.executeJavaScript = mock(async () => true)
+
+    wc._emit('did-fail-load', -105, 'ERR_NAME_NOT_RESOLVED', 'https://nowhere.example/', true)
+    expect(injectedHtml(wc)).toBe('')
+
+    failLikeChromium(wc, 'https://blocked.example/r')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(injectedHtml(wc)).toContain('blocked.example is blocked')
+  })
+
+  it('a new policy reloads a page that is already open on a now-refused site', () => {
+    manager.createInstance('sp-4')
+    const wc = (manager as any).instances.get('sp-4').pageView.webContents
+    wc.getURL = mock(() => 'https://news.example/today')
+    wc.loadURL.mockClear()
+    manager.setSitePolicy({ allowList: [], blockList: ['news.example'] })
+    expect(wc.loadURL).toHaveBeenCalledWith('https://news.example/today')
+    manager.setSitePolicy({ allowList: [], blockList: ['other.example'] })
+    expect(wc.loadURL).toHaveBeenCalledTimes(1)
+  })
+
+  it("never refuses the app's own pages", () => {
+    manager.setSitePolicy({ allowList: ['example.com'], blockList: ['*'] })
+    expect(manager.checkSitePolicy('about:blank').allowed).toBe(true)
+    expect(manager.checkSitePolicy('file:///app/renderer/browser-empty-state.html').allowed).toBe(true)
+    expect(manager.checkSitePolicy('data:text/html,hi').allowed).toBe(true)
+  })
+})
+

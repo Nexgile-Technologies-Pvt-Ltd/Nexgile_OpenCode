@@ -193,6 +193,8 @@ export const CHANNEL_MAP = {
   setIntentDetection: invoke(RPC_CHANNELS.settings.SET_INTENT_DETECTION),
   getNetworkProxySettings: invoke(RPC_CHANNELS.settings.GET_NETWORK_PROXY),
   setNetworkProxySettings: invoke(RPC_CHANNELS.settings.SET_NETWORK_PROXY),
+  getBrowserSitePolicy: invoke(RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY),
+  setBrowserSitePolicy: invoke(RPC_CHANNELS.settings.SET_BROWSER_SITE_POLICY),
 
   // Nexgile account sign-in, for licensing only (#82)
   getNexgileAccountStatus: invoke(RPC_CHANNELS.account.GET_STATUS),

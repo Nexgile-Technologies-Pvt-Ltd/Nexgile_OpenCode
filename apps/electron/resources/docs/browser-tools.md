@@ -26,6 +26,12 @@ Use browser workflows when creating a source would add unnecessary overhead for 
 
 ---
 
+## Sites the user has blocked
+
+The user can limit which sites the built-in browser opens (Settings → Browser → Site access: an allow-list and a block-list). A refused site never loads: `navigate` fails with an error such as `Navigation to https://x.example was refused: x.example is blocked by the browser's site block-list (entry "x.example")`, and a link, redirect or pop-up to it shows a "Site blocked" page instead. Do not try to get around the policy (other URLs for the same site, mirrors, caches, `curl`); tell the user which site was refused and that they can change the lists in Settings → Browser → Site access.
+
+---
+
 ## Core workflow
 
 If you're unsure which window to use, run:

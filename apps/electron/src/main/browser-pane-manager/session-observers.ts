@@ -83,6 +83,12 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
       if (instance?.onInternalPage) this.internalRequestIds.add(details.id)
       else if (instance) this.requestStartedAt.set(details.id, Date.now())
     }
+    // Site allow-list / block-list (issue #16): refuse pages and frames of refused sites. Covers
+    // every navigation path, redirects included (Chromium re-runs this for each redirect hop).
+    if (this.shouldCancelForSitePolicy(details)) {
+      callback({ cancel: true })
+      return
+    }
     callback({})
   })
 

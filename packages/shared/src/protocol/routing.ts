@@ -250,6 +250,10 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.settings.GET_NETWORK_PROXY,
   RPC_CHANNELS.settings.SET_NETWORK_PROXY,
 
+  // built-in browser site allow-list / block-list (issue #16) — enforced by the local browser
+  RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY,
+  RPC_CHANNELS.settings.SET_BROWSER_SITE_POLICY,
+
   // server config — local embedded server settings
   RPC_CHANNELS.settings.GET_SERVER_CONFIG,
   RPC_CHANNELS.settings.SET_SERVER_CONFIG,

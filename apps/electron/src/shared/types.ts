@@ -83,6 +83,8 @@ export type { ExportResourcesOptions, ExportResult, ResourceImportMode, Resource
 // LLM connection types
 import type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderType, NetworkProxySettings, BackgroundSettings } from '@nexgile/shared/config';
 export type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderType, NetworkProxySettings, BackgroundSettings };
+import type { BrowserSitePolicy } from '@nexgile/shared/config/browser-site-policy';
+export type { BrowserSitePolicy };
 import type {
   DecisionLayerFeature,
   DecisionLayerSettings,
@@ -729,6 +731,9 @@ export interface ElectronAPI {
   setOpenTelemetrySettings(settings: import('@nexgile/shared/telemetry/otlp').OpenTelemetrySettings): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryState>
   getOpenTelemetryStatus(): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryStatus>
   sendOpenTelemetryTest(): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryTestResult>
+  // Built-in browser site allow-list / block-list (issue #16). Set rejects with a message naming invalid entries.
+  getBrowserSitePolicy(): Promise<BrowserSitePolicy>
+  setBrowserSitePolicy(policy: BrowserSitePolicy): Promise<BrowserSitePolicy>
 
   // Audit export of sessions and tool calls (#81)
   exportAuditRecord(options: import('@nexgile/shared/audit/types').AuditExportOptions): Promise<import('@nexgile/shared/audit/types').AuditExportResult>

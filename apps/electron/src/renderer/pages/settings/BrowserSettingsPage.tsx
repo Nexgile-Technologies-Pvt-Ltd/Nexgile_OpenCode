@@ -3,6 +3,7 @@
  *
  * Settings for the built-in browser the agent uses.
  * - Which browser the agent uses: the built-in one or the user's own Chrome (issue #75, CW-53)
+ * - Site access: allow-list and block-list of sites (issue #16, CW-54)
  * - Import cookies from Chrome, Edge or Firefox (issue #74, CW-52)
  */
 
@@ -24,6 +25,7 @@ import {
   SettingsMenuSelect,
   SettingsSegmentedControl,
 } from '@/components/settings'
+import { BrowserSitesSettings } from './BrowserSitesSettings'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -250,6 +252,7 @@ export default function BrowserSettingsPage() {
       actions={<HeaderMenu route={routes.view.settings('browser')} />}
     >
       <AgentBrowserSection />
+      <BrowserSitesSettings />
       <CookieImportSection />
     </SettingsPage>
   )

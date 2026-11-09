@@ -174,3 +174,4 @@ export {
 } from './storage/llm-connections.ts';
 export { getNetworkProxySettings, setNetworkProxySettings } from './storage/network-proxy.ts';
 export { getOpenTelemetrySettings, setOpenTelemetrySettings } from './storage/open-telemetry.ts';
+export { getBrowserSitePolicy, setBrowserSitePolicy } from './storage/browser-site-policy.ts';

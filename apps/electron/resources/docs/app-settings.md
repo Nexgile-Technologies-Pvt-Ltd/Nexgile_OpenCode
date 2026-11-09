@@ -26,6 +26,7 @@ App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in
 | `enable1MContext` | 1M-token context for supported models (default `false`) |
 | `autoCompactWindow` | Compact the conversation at this many tokens |
 | `networkProxy` | HTTP(S) proxy for the app and its agents |
+| `browserSitePolicy` | Built-in browser site access: `allowList` (when not empty, only these sites open) and `blockList` (never open; wins over the allow-list). Entries like `example.com` (and subdomains), `*.example.com`, `example.com/docs`, `https://example.com/docs`; `#` starts a comment. Applies to the user and the agent |
 | `gitBashPath` | Windows only: path to Git Bash `bash.exe` |
 
 ### Settings screens
@@ -35,6 +36,7 @@ App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in
 | **App** | Notifications (and each type: needs your input, task finished, task failed), keep awake, software updates |
 | **AI** | Connections, default model, thinking level, context and caching |
 | **Appearance** | Theme, font, zoom, tool icons |
+| **Browser** | Site access (allow-list and block-list for the built-in browser), cookie import |
 | **Input** | Send key, spell check, auto-capitalization |
 | **Workspace** | The current workspace's defaults |
 | **Permissions** | Permission rules |

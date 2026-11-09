@@ -371,4 +371,24 @@ When spawning local MCP servers (stdio transport), sensitive environment variabl
 
 To explicitly pass an env var to a specific MCP server, use the `env` field in the source config.
 
+### Built-in Browser Site Allow-list and Block-list
+
+**Settings → Browser → Site access** limits which sites the built-in browser can open, for you and for the agent. The lists are stored in `config.json` as `browserSitePolicy: { "allowList": [...], "blockList": [...] }`.
+
+- **Block-list:** these sites never open, even if they are also on the allow-list.
+- **Allow-list:** when it has entries, only these sites open; when empty, every site that is not blocked opens.
+
+One entry per line (blank lines and lines starting with `#` are ignored):
+
+| Entry | Matches |
+|---|---|
+| `example.com` | example.com and all its subdomains |
+| `*.example.com` | subdomains of example.com only |
+| `example.com:8080` | example.com (and subdomains) on port 8080 |
+| `example.com/docs` | pages under `/docs` on example.com and its subdomains (`/docs`, `/docs/a`, not `/docsearch`) |
+| `https://example.com/docs` | that exact scheme and host, pages under `/docs` |
+| `*` | every site |
+
+The lists apply to web (http/https) addresses: pages and frames, whether reached by typing an address, a search, a link, a redirect, back/forward, a pop-up, a script or the agent's `browser_tool`. A refused page is cancelled before any request reaches the site; the browser shows why in its place, and the agent's `navigate` fails with an error that names the rule. The app's own pages (new tab, `about:`, `data:` and `file:` pages) are not affected. With an allow-list, remember that sites a page embeds in frames (sign-in, captcha, video providers) must be listed too.
+
 To report security vulnerabilities, please see [SECURITY.md](SECURITY.md).
