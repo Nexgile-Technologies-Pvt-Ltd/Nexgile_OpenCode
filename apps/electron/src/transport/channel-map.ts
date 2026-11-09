@@ -179,6 +179,12 @@ export const CHANNEL_MAP = {
   getNetworkProxySettings: invoke(RPC_CHANNELS.settings.GET_NETWORK_PROXY),
   setNetworkProxySettings: invoke(RPC_CHANNELS.settings.SET_NETWORK_PROXY),
 
+  // OpenTelemetry export (#80)
+  getOpenTelemetrySettings: invoke(RPC_CHANNELS.telemetry.GET_OTEL_SETTINGS),
+  setOpenTelemetrySettings: invoke(RPC_CHANNELS.telemetry.SET_OTEL_SETTINGS),
+  getOpenTelemetryStatus: invoke(RPC_CHANNELS.telemetry.GET_OTEL_STATUS),
+  sendOpenTelemetryTest: invoke(RPC_CHANNELS.telemetry.SEND_OTEL_TEST),
+
   // Pi provider discovery
   getPiApiKeyProviders: invoke(RPC_CHANNELS.pi.GET_API_KEY_PROVIDERS),
   getPiProviderBaseUrl: invoke(RPC_CHANNELS.pi.GET_PROVIDER_BASE_URL),

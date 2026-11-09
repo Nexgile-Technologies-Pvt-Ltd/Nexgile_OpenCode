@@ -786,6 +786,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         sessionId: managed.id,
         type: request.type,
         commandHash: effectiveCommandHash,
+        toolName: request.toolName,
       })
 
       if (request.type === 'admin_approval' && effectiveCommandHash && this.hasActiveAdminRememberApproval(managed.id, effectiveCommandHash)) {

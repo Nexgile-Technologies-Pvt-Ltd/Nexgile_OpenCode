@@ -14,6 +14,7 @@ import {
 import { sessionLog } from './runtime'
 import { MAX_ADMIN_REMEMBER_MINUTES } from './constants'
 import type { SessionManager } from '../SessionManager'
+import { agentTelemetry, telemetryContext } from '../../telemetry'
 
 export function getAdminRememberKey(this: SessionManager, sessionId: string, commandHash: string): string {
   return `${sessionId}:${commandHash}`
@@ -112,6 +113,7 @@ export function respondToPermission(
     }
 
     sessionLog.info(`Permission response for ${requestId}: allowed=${allowed}, alwaysAllow=${alwaysAllow}`)
+    agentTelemetry().toolDecision(telemetryContext(managed), requestMeta?.toolName, allowed ? 'accept' : 'reject', alwaysAllow ? 'user_always' : 'user')
     managed.agent.respondToPermission(requestId, allowed, alwaysAllow)
     return true
   } else {

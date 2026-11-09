@@ -635,6 +635,12 @@ export interface ElectronAPI {
   getNetworkProxySettings(): Promise<NetworkProxySettings | undefined>
   setNetworkProxySettings(settings: NetworkProxySettings): Promise<void>
 
+  // OpenTelemetry export of agent activity (#80)
+  getOpenTelemetrySettings(): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryState>
+  setOpenTelemetrySettings(settings: import('@nexgile/shared/telemetry/otlp').OpenTelemetrySettings): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryState>
+  getOpenTelemetryStatus(): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryStatus>
+  sendOpenTelemetryTest(): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryTestResult>
+
   refreshBadge(): Promise<void>
   setDockIconWithBadge(dataUrl: string): Promise<void>
   onBadgeDraw(callback: (data: { count: number; iconDataUrl: string }) => void): () => void

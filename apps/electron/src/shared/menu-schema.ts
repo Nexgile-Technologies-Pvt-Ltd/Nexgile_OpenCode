@@ -389,6 +389,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   labels: 'Tag',
   messaging: 'MessageSquare',
   server: 'Server',
+  enterprise: 'Activity',
   shortcuts: 'Keyboard',
   preferences: 'UserCircle',
 }

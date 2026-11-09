@@ -79,7 +79,8 @@
     "./i18n": "./src/i18n/index.ts",
     "./resources": "./src/resources/index.ts",
     "./nexgile-project": "./src/nexgile-project/index.ts",
-    "./utils/glob-match": "./src/utils/glob-match.ts"
+    "./utils/glob-match": "./src/utils/glob-match.ts",
+    "./telemetry/otlp": "./src/telemetry/otlp/index.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",

@@ -61,6 +61,8 @@ export interface StoredConfig {
   decisionLayer?: DecisionLayerStoredSettings;
   // Network proxy
   networkProxy?: import('../types.ts').NetworkProxySettings;
+  // OpenTelemetry export of agent activity (issue #80)
+  openTelemetry?: import('../../telemetry/otlp/config.ts').OpenTelemetrySettings;
   // Windows: path to Git Bash (bash.exe) for the SDK subprocess
   gitBashPath?: string;
   // User chose "Setup later" during onboarding — skip showing onboarding on next launch

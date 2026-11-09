@@ -35,6 +35,7 @@ import {
   canSteerTextPayload,
 } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
+import { agentTelemetry, telemetryContext } from '../../telemetry'
 
 export async function sendMessage(
   this: SessionManager,
@@ -510,6 +511,7 @@ export async function sendMessage(
     }
 
     sendSpan.mark('chat.starting')
+    agentTelemetry().turnStarted(telemetryContext(managed), message, { attachments: attachments?.length ?? 0, hidden: options?.hidden })
     const chatIterator = agent.chat(message, modelInputAttachments.attachments, Object.keys(chatOptions).length > 0 ? chatOptions : undefined)
     sessionLog.info('Got chat iterator, starting iteration...')
 

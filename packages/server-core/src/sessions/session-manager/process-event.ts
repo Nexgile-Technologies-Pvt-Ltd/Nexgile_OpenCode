@@ -28,11 +28,14 @@ import { resolveToolDisplayMeta } from './tool-display-meta'
 import type { ManagedSession } from './managed-session'
 import { lastUserMessageContent, buildActivationRetryMessage, labelSystemNotice } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
+import { agentTelemetry, telemetryContext } from '../../telemetry'
 
 export async function processEvent(this: SessionManager, managed: ManagedSession, event: AgentEvent): Promise<void> {
   const sessionId = managed.id
   const workspaceId = managed.workspace.id
   this.notifySessionActivity(sessionId)
+  // OpenTelemetry export of agent activity (#80): a no-op unless export is turned on
+  agentTelemetry().observe(telemetryContext(managed), event)
 
   switch (event.type) {
     case 'text_delta':

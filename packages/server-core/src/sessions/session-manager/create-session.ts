@@ -29,6 +29,7 @@ import { sessionLog } from './runtime'
 import { getPiTurnAnchor, copyPiTurnAnchorsForBranch, isClaudeMessageUuid, getClaudeTurnAnchor } from './turn-anchors'
 import { createManagedSession, managedToSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+import { agentTelemetry, telemetryContext } from '../../telemetry'
 
 export async function createSession(
   this: SessionManager,
@@ -544,6 +545,8 @@ export async function createSession(
   if (internal?.emitCreatedEvent !== false) {
     this.notifySessionCreated(workspaceId, storedSession.id)
   }
+
+  agentTelemetry().sessionStarted(telemetryContext(managed), isBranch ? 'branch' : options?.parentSessionId ? 'subsession' : 'user')
 
   return managedToSession(managed, isBranch ? { messages: managed.messages } : undefined)
 }

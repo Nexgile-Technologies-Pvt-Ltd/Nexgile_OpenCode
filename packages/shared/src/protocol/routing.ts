@@ -214,6 +214,12 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.settings.GET_SERVER_CONFIG,
   RPC_CHANNELS.settings.SET_SERVER_CONFIG,
   RPC_CHANNELS.settings.GET_SERVER_STATUS,
+
+  // telemetry — OpenTelemetry export settings of this app (#80)
+  RPC_CHANNELS.telemetry.GET_OTEL_SETTINGS,
+  RPC_CHANNELS.telemetry.SET_OTEL_SETTINGS,
+  RPC_CHANNELS.telemetry.GET_OTEL_STATUS,
+  RPC_CHANNELS.telemetry.SEND_OTEL_TEST,
 ])
 
 // ---------------------------------------------------------------------------

@@ -1258,6 +1258,14 @@ async function performQuitCleanup(): Promise<void> {
     sessionManager.cleanup()
   }
 
+  // Send what OpenTelemetry export still has queued (#80), at most 3 seconds
+  try {
+    const { shutdownAgentTelemetry } = await import('@nexgile/server-core/telemetry')
+    await Promise.race([shutdownAgentTelemetry(), new Promise(resolve => setTimeout(resolve, 3000))])
+  } catch (error) {
+    mainLog.error('Failed to flush OpenTelemetry export:', error)
+  }
+
   // Clean up browser pane instances
   if (browserPaneManager) {
     browserPaneManager.destroyAll()

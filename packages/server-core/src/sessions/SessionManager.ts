@@ -112,6 +112,8 @@ export class SessionManager implements ISessionManager {
     sessionId: string
     type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval'
     commandHash?: string
+    /** For the tool_decision telemetry event (#80) */
+    toolName?: string
   }> = new Map()
   // Privileged approval binding + audit logger
   privilegedExecutionBroker = new PrivilegedExecutionBroker(sessionLog)

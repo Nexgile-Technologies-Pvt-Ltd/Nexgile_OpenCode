@@ -526,6 +526,13 @@ export const RPC_CHANNELS = {
     ALLOW_PENDING_SENDER: 'messaging:access:allowPending',
     SET_BINDING_ACCESS: 'messaging:access:setBindingAccess',
   },
+  // OpenTelemetry export of agent activity (#80)
+  telemetry: {
+    GET_OTEL_SETTINGS: 'telemetry:getOtelSettings',
+    SET_OTEL_SETTINGS: 'telemetry:setOtelSettings',
+    GET_OTEL_STATUS: 'telemetry:getOtelStatus',
+    SEND_OTEL_TEST: 'telemetry:sendOtelTest',
+  },
 } as const
 
 // IPC_CHANNELS compat alias removed — all consumers now use RPC_CHANNELS
