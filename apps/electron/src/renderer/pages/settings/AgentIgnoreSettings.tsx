@@ -23,10 +23,14 @@ import {
   SettingsToggle,
 } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
+import { usePlatform } from '@nexgile/ui'
 import type { AgentIgnoreSettingsView } from '../../../shared/types'
 
 export function AgentIgnoreSettings() {
   const { t } = useTranslation()
+  // The ignore file opens in an editor (not the in-app preview)
+  const { onOpenFileExternal, onOpenFile } = usePlatform()
+  const openIgnoreFile = onOpenFileExternal ?? onOpenFile
   const [view, setView] = useState<AgentIgnoreSettingsView | null>(null)
   const [newName, setNewName] = useState('')
   const [globalDraft, setGlobalDraft] = useState('')
@@ -110,8 +114,8 @@ export function AgentIgnoreSettings() {
     if (!view) return
     // The file must exist before it can be opened in an editor
     const current = view.globalFileExists ? view : await saveGlobalFile()
-    if (current) await window.electronAPI.openFile(current.globalFilePath)
-  }, [saveGlobalFile, view])
+    if (current) openIgnoreFile?.(current.globalFilePath)
+  }, [saveGlobalFile, view, openIgnoreFile])
 
   if (!view) return null
   const globalDirty = globalDraft !== view.globalFileContent

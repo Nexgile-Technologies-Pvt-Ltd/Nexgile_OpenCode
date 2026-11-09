@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useRegisterModal } from '@/context/ModalContext'
+import { usePlatform } from '@nexgile/ui'
 
 /** Valid agent id (the `/id` command); mirrors the server's check. */
 export function isValidCustomAgentId(id: string): boolean {
@@ -43,6 +44,9 @@ export function NewCustomAgentDialog({
   onCreated: (agentId: string, filePath: string) => void
 }) {
   const { t } = useTranslation()
+  // Open the new agent file in an editor (not the in-app preview)
+  const { onOpenFileExternal, onOpenFile } = usePlatform()
+  const openAgentFile = onOpenFileExternal ?? onOpenFile
   const [scope, setScope] = React.useState<'workspace' | 'user'>('workspace')
   const [name, setName] = React.useState('')
   const [id, setId] = React.useState('')
@@ -82,7 +86,7 @@ export function NewCustomAgentDialog({
       onOpenChange(false)
       toast.success(t('agents.new.created', { id: effectiveId }), {
         description: filePath,
-        action: { label: t('agents.new.openFile'), onClick: () => { void window.electronAPI.openFile?.(filePath) } },
+        action: { label: t('agents.new.openFile'), onClick: () => openAgentFile?.(filePath) },
       })
       onCreated(effectiveId, filePath)
     } catch (err) {
