@@ -179,6 +179,8 @@ export type { CookieImportBrowser, CookieImportSource, CookieImportRequest, Cook
 import type { CookieImportSource, CookieImportRequest, CookieImportResult } from './cookie-import-types'
 export type { AgentBrowserChoice, ChromeBrowserStatus } from './chrome-browser-types'
 import type { AgentBrowserChoice, ChromeBrowserStatus } from './chrome-browser-types'
+export type { RecordedStep, RecordedTarget, WorkflowRecordingStatus, SaveWorkflowRequest, SaveWorkflowResult } from './browser-workflow-types'
+import type { RecordedStep, WorkflowRecordingStatus, SaveWorkflowRequest, SaveWorkflowResult } from './browser-workflow-types'
 
 export type TransportMode = 'local' | 'remote'
 
@@ -914,6 +916,17 @@ export interface ElectronAPI {
     resetConnectionCode(): Promise<ChromeBrowserStatus>
     /** Copies the extension to its folder and opens it in the file manager; resolves with the path */
     showExtensionFolder(): Promise<string>
+  }
+
+  // Recording a workflow in the built-in browser for the agent to repeat (issue #76)
+  browserWorkflow: {
+    /** Starts recording a browser tab (a recording in another tab stops first) */
+    start(instanceId: string): Promise<WorkflowRecordingStatus>
+    /** Stops recording; resolves with the recorded steps */
+    stop(): Promise<RecordedStep[]>
+    status(): Promise<WorkflowRecordingStatus>
+    /** Saves the steps as a skill in the current workspace */
+    save(request: SaveWorkflowRequest): Promise<SaveWorkflowResult>
   }
 
   // LLM Connections (provider configurations)

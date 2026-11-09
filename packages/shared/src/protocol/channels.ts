@@ -545,6 +545,13 @@ export const RPC_CHANNELS = {
     RESET_CODE: 'chrome-browser:reset-code',
     SHOW_EXTENSION_FOLDER: 'chrome-browser:show-extension-folder',
   },
+  /** Recording a workflow in the built-in browser for the agent to repeat (issue #76) */
+  browserWorkflow: {
+    START: 'browser-workflow:start',
+    STOP: 'browser-workflow:stop',
+    STATUS: 'browser-workflow:status',
+    SAVE: 'browser-workflow:save',
+  },
   automations: {
     GET: 'automations:get',
     TEST: 'automations:test',

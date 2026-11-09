@@ -17,6 +17,7 @@ import {
 import { originOf } from './sign-in-popups'
 import type { BrowserInstance, BrowserConsoleEntry } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
+import { WORKFLOW_SIGNAL_PREFIX } from '../browser-workflow-recorder/capture-script'
 
 export function isToolbarUiDocumentUrl(this: BrowserPaneManager, url: string): boolean {
   if (!url) return false
@@ -222,6 +223,8 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
       return
     }
 
+    // The workflow recorder's own reports (issue #76) are not the page's console
+    if (message.startsWith(WORKFLOW_SIGNAL_PREFIX)) return
     if (instance.onInternalPage) return
     const mappedLevel: BrowserConsoleEntry['level'] = level >= 3 ? 'error' : level === 2 ? 'warn' : level === 1 ? 'info' : 'log'
     instance.consoleLogs.push({

@@ -3,7 +3,8 @@
  *
  * Tab row: the pane's tabs (the first is the session's own browser — the one its agent drives —
  * "+" opens another), then ··· (reload, copy link, open in the default browser), open in a
- * separate window, expand over the panel, close the pane. Under it, the active tab's native views
+ * separate window, expand over the panel, close the pane. The record button records what the user
+ * does in the active tab as a workflow the agent can repeat (issue #76). Under it, the active tab's native views
  * (address bar, page) are placed by the main process over this pane's browser area. The area
  * reports its position as it moves or resizes and steps aside (zero size) while a modal or one of
  * the tab row's menus is open — native views always draw above the page's own content.
@@ -12,7 +13,7 @@
 import * as React from 'react'
 import { useAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { Cookie, Globe, Link, Maximize2, Minimize2, MoreHorizontal, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
+import { Circle, Cookie, Globe, Square, Link, Maximize2, Minimize2, MoreHorizontal, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { navigate, routes } from '@/lib/navigate'
@@ -23,7 +24,8 @@ import {
   StyledDropdownMenuItem,
 } from '@/components/ui/styled-dropdown'
 import { browserDockTabsAtom, EMPTY_DOCK_TABS, type BrowserDockTabs } from '@/atoms/browser-dock'
-import type { BrowserInstanceInfo } from '../../../shared/types'
+import type { BrowserInstanceInfo, RecordedStep, WorkflowRecordingStatus } from '../../../shared/types'
+import { WorkflowSaveDialog } from './WorkflowSaveDialog'
 
 /** A modal backdrop (dialogs, sheets) that is open or opening */
 const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
@@ -59,6 +61,9 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   onCloseRef.current = onClose
   const suspendedRef = React.useRef(false)
   const resyncRef = React.useRef<(() => void) | null>(null)
+  const [recording, setRecording] = React.useState<WorkflowRecordingStatus | null>(null)
+  const [recordedSteps, setRecordedSteps] = React.useState<RecordedStep[] | null>(null)
+  const [recordedName, setRecordedName] = React.useState('')
 
   const updateDock = React.useCallback((fn: (dock: BrowserDockTabs) => BrowserDockTabs) => {
     setAllDocks(prev => ({ ...prev, [sessionId]: fn(prev[sessionId] ?? EMPTY_DOCK_TABS) }))
@@ -144,6 +149,41 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
       void window.electronAPI.browserPane.undock(instanceId)
     }
   }, [dock.active])
+
+  // A workflow recording: picked up if one is running, followed while it runs
+  const isRecording = !!recording?.recording && !!recording.instanceId && dock.tabs.includes(recording.instanceId)
+  React.useEffect(() => {
+    let cancelled = false
+    void window.electronAPI.browserWorkflow.status().then((status) => { if (!cancelled) setRecording(status) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+  React.useEffect(() => {
+    if (!isRecording) return
+    const timer = setInterval(() => {
+      void window.electronAPI.browserWorkflow.status().then(setRecording).catch(() => {})
+    }, 600)
+    return () => clearInterval(timer)
+  }, [isRecording])
+
+  const startRecording = async () => {
+    if (!dock.active) return
+    try {
+      setRecording(await window.electronAPI.browserWorkflow.start(dock.active))
+    } catch (error) {
+      console.error('[BrowserDock] Failed to start recording:', error)
+    }
+  }
+
+  const stopRecording = async () => {
+    const instanceId = recording?.instanceId
+    const steps = await window.electronAPI.browserWorkflow.stop()
+    setRecording({ recording: false, instanceId: null, steps: [] })
+    const info = instanceId ? infos[instanceId] : undefined
+    let name = info?.title?.trim() ?? ''
+    if (!name && info?.url) { try { name = new URL(info.url).hostname } catch { /* keep empty */ } }
+    setRecordedName(name)
+    setRecordedSteps(steps)
+  }
 
   // The tab row's menu opens over the browser area: the native views step aside meanwhile
   const handleMenuOpenChange = React.useCallback((open: boolean) => {
@@ -245,6 +285,25 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
 
         <span className="flex-1" />
 
+        {isRecording ? (
+          <div role="status" aria-label={t('browser.workflow.recording')} className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-destructive-tint pl-2.5 pr-1 text-[13px] text-destructive">
+            <span className="size-2 shrink-0 animate-pulse rounded-full bg-destructive-solid" aria-hidden="true" />
+            <span className="whitespace-nowrap">{t('browser.workflow.recordingSteps', { count: recording?.steps.length ?? 0 })}</span>
+            <button
+              type="button"
+              onClick={() => { void stopRecording() }}
+              className="flex h-6 items-center gap-1 rounded px-1.5 font-medium hover:bg-fill-hover"
+            >
+              <Square className="size-3 fill-current" aria-hidden="true" />
+              {t('browser.workflow.stop')}
+            </button>
+          </div>
+        ) : (
+          <PaneButton label={t('browser.workflow.record')} onClick={() => { void startRecording() }} disabled={!dock.active}>
+            <Circle className="size-[16px]" strokeWidth={2} />
+          </PaneButton>
+        )}
+
         <DropdownMenu open={menuOpen} onOpenChange={handleMenuOpenChange}>
           <DropdownMenuTrigger asChild>
             <button
@@ -292,6 +351,13 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
 
       {/* The active tab's address bar and page (native views placed here) */}
       <div ref={areaRef} data-browser-dock="" className="min-h-0 flex-1" aria-hidden="true" />
+
+      <WorkflowSaveDialog
+        steps={recordedSteps}
+        defaultName={recordedName}
+        sessionId={sessionId}
+        onClose={() => setRecordedSteps(null)}
+      />
     </div>
   )
 }

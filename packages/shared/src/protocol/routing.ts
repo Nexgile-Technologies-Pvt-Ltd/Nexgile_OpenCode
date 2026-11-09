@@ -246,6 +246,12 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.chromeBrowser.RESET_CODE,
   RPC_CHANNELS.chromeBrowser.SHOW_EXTENSION_FOLDER,
 
+  // browserWorkflow — records the built-in browser on this computer
+  RPC_CHANNELS.browserWorkflow.START,
+  RPC_CHANNELS.browserWorkflow.STOP,
+  RPC_CHANNELS.browserWorkflow.STATUS,
+  RPC_CHANNELS.browserWorkflow.SAVE,
+
   // gitbash — Windows-specific local
   RPC_CHANNELS.gitbash.CHECK,
   RPC_CHANNELS.gitbash.BROWSE,

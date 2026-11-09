@@ -512,6 +512,12 @@ export const CHANNEL_MAP = {
   'chromeBrowser.resetConnectionCode': invoke(RPC_CHANNELS.chromeBrowser.RESET_CODE),
   'chromeBrowser.showExtensionFolder': invoke(RPC_CHANNELS.chromeBrowser.SHOW_EXTENSION_FOLDER),
 
+  // Recording a workflow in the built-in browser
+  'browserWorkflow.start': invoke(RPC_CHANNELS.browserWorkflow.START),
+  'browserWorkflow.stop': invoke(RPC_CHANNELS.browserWorkflow.STOP),
+  'browserWorkflow.status': invoke(RPC_CHANNELS.browserWorkflow.STATUS),
+  'browserWorkflow.save': invoke(RPC_CHANNELS.browserWorkflow.SAVE),
+
   // LLM Connections
   listLlmConnections: invoke(RPC_CHANNELS.llmConnections.LIST),
   listLlmConnectionsWithStatus: invoke(RPC_CHANNELS.llmConnections.LIST_WITH_STATUS),
