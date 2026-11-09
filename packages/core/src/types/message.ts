@@ -544,6 +544,12 @@ export interface PermissionRequest {
   risks?: PermissionRisk[];
   /** `false` when "Always Allow" would remember nothing (e.g. Guarded-mode prompts): the button is hidden */
   canRemember?: boolean;
+  /**
+   * Set when the call is in the always-ask class (issue #12): it permanently deletes files
+   * (`deletion`) or writes to a protected path such as `.git` or agent/hook configuration
+   * (`protected_path`). These ask in every permission mode and are never remembered.
+   */
+  alwaysAsk?: 'deletion' | 'protected_path';
 }
 
 /**

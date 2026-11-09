@@ -588,12 +588,13 @@ describe('runPreToolUseChecks', () => {
       expect(result.type).toBe('allow');
     });
 
-    it('does not block bash commands touching automations files when feature is disabled', () => {
+    it('does not block bash commands touching labels files when feature is disabled', () => {
       mockCraftAgentsCliFlag = false;
 
+      // (automations.json itself is hook configuration: writing it always asks, see always-ask.test.ts)
       const result = runPreToolUseChecks(createInput({
         toolName: 'Bash',
-        input: { command: 'python3 scripts/update.py automations.json' },
+        input: { command: 'python3 scripts/update.py labels/config.json' },
         permissionMode: 'allow-all',
       }));
 
@@ -725,7 +726,7 @@ describe('runPreToolUseChecks', () => {
 
       const result = runPreToolUseChecks(createInput({
         toolName: 'Bash',
-        input: { command: 'python3 scripts/update.py automations.json' },
+        input: { command: 'python3 scripts/update.py labels/config.json' },
         permissionMode: 'allow-all',
       }));
 
@@ -798,11 +799,27 @@ describe('runPreToolUseChecks', () => {
 
       const result = runPreToolUseChecks(createInput({
         toolName: 'Bash',
-        input: { command: 'rm -rf /' },
+        input: { command: 'npm install' },
         permissionMode: 'allow-all',
       }));
 
       expect(result.type).toBe('allow');
+    });
+
+    it('still prompts in allow-all mode for permanent deletion (always-ask class, #12)', () => {
+      mockEffectivePermissionMode = 'allow-all';
+
+      const result = runPreToolUseChecks(createInput({
+        toolName: 'Bash',
+        input: { command: 'rm -rf /' },
+        permissionMode: 'allow-all',
+      }));
+
+      expect(result.type).toBe('prompt');
+      if (result.type === 'prompt') {
+        expect(result.alwaysAsk).toBe('deletion');
+        expect(result.remember).toBeUndefined();
+      }
     });
 
     it('does not prompt in safe mode (blocked at step 1 instead)', () => {

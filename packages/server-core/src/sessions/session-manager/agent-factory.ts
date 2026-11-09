@@ -757,6 +757,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       commandHash?: string;
       approvalTtlSeconds?: number;
       canRemember?: boolean;
+      alwaysAsk?: 'deletion' | 'protected_path';
     }) => {
       sessionLog.info(`Permission request for session ${managed.id}:`, request.command)
       let brokerMetadata: {

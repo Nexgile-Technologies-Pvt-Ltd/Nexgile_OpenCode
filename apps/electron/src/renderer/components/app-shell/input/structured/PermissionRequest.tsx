@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Hand, RefreshCw, TriangleAlert } from 'lucide-react'
+import { Hand, Lock, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PermissionRisk } from '@nexgile/core/types'
 import type { PermissionRequest as PermissionRequestType } from '../../../../../shared/types'
@@ -46,8 +46,10 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
 
   // Risks a newer server may send that this client has no label for are left out.
   const risks = (request.risks ?? []).filter((risk) => Object.hasOwn(riskLabels, risk))
-  const canRemember = request.canRemember !== false
-  const tone: DecisionTone = risks.length > 0 ? 'danger' : 'info'
+  // Always-ask class (issue #12): permanent deletion or a protected path. Asks in every mode, never remembered.
+  const alwaysAsk = request.alwaysAsk
+  const canRemember = request.canRemember !== false && !alwaysAsk
+  const tone: DecisionTone = risks.length > 0 || alwaysAsk ? 'danger' : 'info'
 
   const handleAllow = () => {
     onResponse({ type: 'permission', allowed: true, alwaysAllow: false })
@@ -84,6 +86,14 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
                   {riskLabels[risk]}
                 </span>
               ))}
+            </div>
+          )}
+
+          {alwaysAsk && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              <span className="inline-flex h-5 items-center rounded-full bg-destructive-tint px-2 text-label-sm font-medium text-destructive">
+                {alwaysAsk === 'deletion' ? t('chat.alwaysAskDeletion') : t('chat.alwaysAskProtectedPath')}
+              </span>
             </div>
           )}
 
@@ -125,6 +135,11 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
           {t('chat.permissionDeny')}
         </Button>
       </DecisionActions>
+
+      {/* Why this asks even in Execute mode */}
+      {alwaysAsk && (
+        <DecisionFoot icon={<Lock />}>{t('chat.alwaysAskTip')}</DecisionFoot>
+      )}
 
       {/* What "Always Allow" does */}
       {canRemember && (

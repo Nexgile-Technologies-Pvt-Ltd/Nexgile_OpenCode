@@ -85,6 +85,8 @@ export type PermissionCallback = (request: {
   approvalTtlSeconds?: number;
   /** `false` when "Always Allow" would remember nothing (e.g. Guarded-mode prompts). */
   canRemember?: boolean;
+  /** Always-ask class (issue #12): permanent deletion or a protected path; asks in every mode. */
+  alwaysAsk?: 'deletion' | 'protected_path';
 }) => void;
 
 /**

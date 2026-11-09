@@ -50,6 +50,7 @@ import { permissionsConfigCache, type PermissionsContext } from '../permissions-
 import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
 import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
+import { alwaysAskBlockReason, alwaysAskPromptDescription, getAlwaysAskMatch, type AlwaysAskKind } from './always-ask.ts';
 
 // ============================================================
 // TYPES
@@ -599,6 +600,8 @@ export type PreToolUseCheckResult =
       approvalTtlSeconds?: number;
       /** What an "Always Allow" answer stores. Absent: the prompt cannot be remembered. */
       remember?: PermissionRemember;
+      /** Set for the always-ask class (issue #12): asks in every mode, never remembered. */
+      alwaysAsk?: AlwaysAskKind;
     }
   | { type: 'source_activation_needed'; sourceSlug: string; sourceExists: boolean }
   | { type: 'call_llm_intercept'; input: Record<string, unknown> }
@@ -875,6 +878,33 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
       currentInput = rtkResult.input;
       wasModified = true;
     }
+  }
+
+  // ============================================================
+  // 5h. ALWAYS-ASK CLASS (issue #12): permanent deletion and protected paths
+  // ============================================================
+  // Every mode, before any remembered "Always Allow" or allow rule can skip it.
+  // Judged on the agent's own input (an rtk rewrite only changes how it runs).
+  const alwaysAsk = getAlwaysAskMatch(toolName, expandToolPaths(toolName, input).input, {
+    workingDirectory: workingDirectory ?? workspaceRootPath,
+    workspaceRootPath,
+  });
+  if (alwaysAsk) {
+    if (effectivePermissionMode === 'safe') {
+      const reason = alwaysAskBlockReason(alwaysAsk, PERMISSION_MODE_CONFIG.safe.displayName);
+      onDebug?.(`Always-ask (${alwaysAsk.kind}) blocked in Explore: ${toolName}`);
+      return { type: 'block', reason: withPermissionModeContext(reason, sessionId, effectivePermissionMode) };
+    }
+    onDebug?.(`Always-ask (${alwaysAsk.kind}): prompting for ${toolName}`);
+    const isShell = toolName === 'Bash' || toolName === 'Monitor';
+    return {
+      type: 'prompt',
+      promptType: isShell ? 'bash' : FILE_WRITE_TOOLS.has(toolName) ? 'file_write' : 'mcp_mutation',
+      description: alwaysAskPromptDescription(alwaysAsk),
+      command: isShell ? String(input.command ?? '') : FILE_WRITE_TOOLS.has(toolName) ? (alwaysAsk.targets[0] ?? toolName) : toolName,
+      modifiedInput: wasModified ? currentInput : undefined,
+      alwaysAsk: alwaysAsk.kind,
+    };
   }
 
   // ============================================================

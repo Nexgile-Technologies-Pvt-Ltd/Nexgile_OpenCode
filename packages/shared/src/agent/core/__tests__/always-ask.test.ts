@@ -1,0 +1,164 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
+import { permissionsConfigCache } from '../../permissions-config.ts';
+import type { PermissionMode } from '../../mode-types.ts';
+import { getAlwaysAskMatch, protectedPathReason } from '../always-ask.ts';
+import { applyGuardedModeCheck } from '../guarded-mode.ts';
+import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
+
+// Issue #12: permanent deletion (CW-40) and writes to protected paths (KR-131) ask in every mode.
+const SESSION = 'always-ask-test';
+const originalConfigDir = process.env.NEXGILE_CONFIG_DIR;
+let configDir: string;
+let workspaceRootPath: string;
+let project: string;
+
+beforeEach(() => {
+  configDir = mkdtempSync(join(tmpdir(), 'always-ask-config-'));
+  workspaceRootPath = join(configDir, 'workspaces', 'my-ws');
+  project = mkdtempSync(join(tmpdir(), 'always-ask-project-'));
+  mkdirSync(join(configDir, 'permissions'), { recursive: true });
+  mkdirSync(workspaceRootPath, { recursive: true });
+  writeFileSync(join(configDir, 'permissions', 'default.json'), JSON.stringify({
+    allowedBashPatterns: [{ pattern: '^ls\\b' }, { pattern: '^cat\\b' }],
+    allowedMcpPatterns: ['get', 'list'],
+    allowedApiEndpoints: [],
+    allowedWritePaths: [],
+  }));
+  process.env.NEXGILE_CONFIG_DIR = configDir;
+  permissionsConfigCache.clear();
+  cleanupModeState(SESSION);
+});
+
+afterEach(() => {
+  if (originalConfigDir === undefined) delete process.env.NEXGILE_CONFIG_DIR;
+  else process.env.NEXGILE_CONFIG_DIR = originalConfigDir;
+  permissionsConfigCache.clear();
+  cleanupModeState(SESSION);
+  rmSync(configDir, { recursive: true, force: true });
+  rmSync(project, { recursive: true, force: true });
+});
+
+const ctx = () => ({ workingDirectory: project, workspaceRootPath });
+
+function pipelineInput(toolName: string, input: Record<string, unknown>, mode: PermissionMode, whitelisted = false): PreToolUseInput {
+  initializeModeState(SESSION, mode);
+  return {
+    toolName,
+    input,
+    sessionId: SESSION,
+    permissionMode: mode,
+    workspaceRootPath,
+    workspaceId: 'ws',
+    workingDirectory: project,
+    activeSourceSlugs: ['files'],
+    allSourceSlugs: ['files'],
+    hasSourceActivation: false,
+    // "Always Allow" was answered for everything earlier: the always-ask class must still ask.
+    permissionManager: { isCommandWhitelisted: () => whitelisted, getBaseCommand: (c: string) => c.split(' ')[0] ?? c, isDomainWhitelisted: () => whitelisted },
+  };
+}
+
+describe('getAlwaysAskMatch: permanent deletion', () => {
+  it('finds deletion by shell commands, however they are wrapped or chained', () => {
+    for (const command of ['rm a.txt', 'rm -rf build', 'sudo rm -rf /var/x', 'true && rm -rf x', 'echo $(rm y)', "bash -c 'rm -f z'",
+      'rmdir empty', 'unlink link', 'shred -u secret', 'find . -name "*.tmp" -delete', 'find . -exec rm {} \\;', 'git clean -fdx',
+      'git rm old.ts', 'rsync -a --delete src/ dst/', 'xargs rm < list', 'del /q build', 'Remove-Item -Recurse dist', 'npx rimraf dist',
+      `python3 -c "import shutil; shutil.rmtree('build')"`, `node -e "require('fs').rmSync('dist', {recursive: true})"`]) {
+      expect({ command, kind: getAlwaysAskMatch('Bash', { command }, ctx())?.kind }).toEqual({ command, kind: 'deletion' });
+    }
+  });
+
+  it('names the deleted files, resolved against the working directory', () => {
+    const match = getAlwaysAskMatch('Bash', { command: 'rm -rf build dist' }, ctx());
+    expect(match?.targets).toEqual([join(project, 'build'), join(project, 'dist')]);
+    expect(match?.description).toBe(`Permanently deletes ${join(project, 'build')}, ${join(project, 'dist')}`);
+  });
+
+  it('leaves commands that do not delete alone', () => {
+    for (const command of ['ls -la', 'git rm --cached secrets.env', 'git clean -n', 'npm test', 'mv a b', 'echo rm', 'cat rm.txt', 'git commit -m "rm old"']) {
+      expect({ command, match: getAlwaysAskMatch('Bash', { command }, ctx()) }).toEqual({ command, match: null });
+    }
+  });
+
+  it('finds MCP tools that delete files or folders', () => {
+    expect(getAlwaysAskMatch('mcp__files__delete_file', { path: '/x/a.txt' }, ctx())).toMatchObject({ kind: 'deletion', targets: ['/x/a.txt'] });
+    expect(getAlwaysAskMatch('mcp__fs__remove_directory', {}, ctx())?.kind).toBe('deletion');
+    expect(getAlwaysAskMatch('mcp__drive__trash_file', {}, ctx())?.kind).toBe('deletion');
+    expect(getAlwaysAskMatch('mcp__linear__delete_issue', {}, ctx())).toBeNull();
+    expect(getAlwaysAskMatch('mcp__files__read_file', { path: '/x' }, ctx())).toBeNull();
+  });
+});
+
+describe('getAlwaysAskMatch: protected paths', () => {
+  it('protects .git, agent configuration and hook configuration', () => {
+    const cases: Array<[string, string]> = [
+      [join(project, '.git', 'config'), 'git internals (.git)'],
+      [join(project, '.git', 'hooks', 'pre-commit'), 'git internals (.git)'],
+      [join(project, '.nexgile', 'agents', 'reviewer.md'), 'agent configuration (.nexgile/agents)'],
+      [join(project, '.nexgile', 'hooks', 'lint.json'), 'hook configuration (.nexgile/hooks)'],
+      [join(project, '.claude', 'settings.json'), 'agent and hook settings (.claude/settings.json)'],
+      [join(project, '.claude', 'agents', 'x.md'), 'agent configuration (.claude/agents)'],
+      [join(project, '.mcp.json'), 'MCP server configuration (.mcp.json)'],
+      [join(configDir, 'config.json'), 'app configuration'],
+      [join(configDir, 'agents', 'a.md'), 'agent configuration'],
+      [join(configDir, 'hooks', 'h.json'), 'hook configuration'],
+      [join(configDir, 'permissions', 'default.json'), 'permission rules'],
+      [join(workspaceRootPath, 'permissions.json'), 'permission rules (permissions.json)'],
+      [join(workspaceRootPath, 'sources', 'github', 'permissions.json'), 'permission rules (permissions.json)'],
+      [join(workspaceRootPath, 'automations.json'), 'hook configuration (automations.json)'],
+    ];
+    for (const [path, reason] of cases) expect({ path, reason: protectedPathReason(path, ctx()) }).toEqual({ path, reason });
+    for (const path of [join(project, '.gitignore'), join(project, 'src', 'git.ts'), join(project, '.nexgile', 'specs', 'a.md'), join(workspaceRootPath, 'sessions', 's1', 'plans', 'p.md')]) {
+      expect({ path, reason: protectedPathReason(path, ctx()) }).toEqual({ path, reason: null });
+    }
+  });
+
+  it('catches file-tool writes and shell writes, but not reads', () => {
+    expect(getAlwaysAskMatch('Write', { file_path: '.git/hooks/pre-commit', content: 'x' }, ctx())?.kind).toBe('protected_path');
+    expect(getAlwaysAskMatch('Edit', { file_path: join(project, '.claude', 'settings.json') }, ctx())?.kind).toBe('protected_path');
+    expect(getAlwaysAskMatch('Write', { file_path: 'src/a.ts', content: 'x' }, ctx())).toBeNull();
+    expect(getAlwaysAskMatch('Bash', { command: 'echo "x" > .git/hooks/pre-push' }, ctx())?.kind).toBe('protected_path');
+    expect(getAlwaysAskMatch('Bash', { command: 'cp hook.sh .git/hooks/pre-commit' }, ctx())?.kind).toBe('protected_path');
+    expect(getAlwaysAskMatch('Bash', { command: "sed -i 's/a/b/' .mcp.json" }, ctx())?.kind).toBe('protected_path');
+    expect(getAlwaysAskMatch('Bash', { command: 'cat .git/config' }, ctx())).toBeNull();
+    expect(getAlwaysAskMatch('Bash', { command: 'git commit -am "x"' }, ctx())).toBeNull();
+  });
+});
+
+describe('the always-ask class in every permission mode', () => {
+  const deletion = { command: 'rm -rf build' };
+  const protectedWrite = { file_path: join(project ?? '/p', '.git', 'config'), content: 'x' };
+
+  it('Explore blocks (it never prompts), with a reason', () => {
+    const result = runPreToolUseChecks(pipelineInput('Bash', deletion, 'safe'));
+    expect(result.type).toBe('block');
+    const write = runPreToolUseChecks(pipelineInput('Write', { file_path: join(project, '.git', 'config'), content: 'x' }, 'safe'));
+    expect(write.type).toBe('block');
+  });
+
+  for (const mode of ['ask', 'guarded', 'allow-all'] as const) {
+    it(`${mode} asks, cannot be remembered, and a remembered "Always Allow" does not skip it`, async () => {
+      for (const [tool, input] of [['Bash', deletion], ['Write', { file_path: join(project, '.git', 'config'), content: 'x' }], ['mcp__files__delete_file', { path: 'a.txt' }]] as const) {
+        const ctxInput = pipelineInput(tool, input as Record<string, unknown>, mode, true);
+        let result = runPreToolUseChecks(ctxInput);
+        result = await applyGuardedModeCheck(result, ctxInput, null);
+        expect({ mode, tool, type: result.type }).toEqual({ mode, tool, type: 'prompt' });
+        if (result.type === 'prompt') {
+          expect(result.remember).toBeUndefined();
+          expect(result.alwaysAsk).toBe(tool === 'Write' ? 'protected_path' : 'deletion');
+          expect(result.description).toStartWith('Always asks (');
+        }
+      }
+    });
+  }
+
+  it('does not change ordinary calls in Execute', () => {
+    expect(runPreToolUseChecks(pipelineInput('Bash', { command: 'npm test' }, 'allow-all')).type).toBe('allow');
+    expect(runPreToolUseChecks(pipelineInput('Write', { file_path: join(project, 'a.ts'), content: 'x' }, 'allow-all')).type).toBe('allow');
+    void protectedWrite;
+  });
+});
