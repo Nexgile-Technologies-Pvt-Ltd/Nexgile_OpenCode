@@ -20,6 +20,21 @@ export interface SchedulerTickPayload {
   dayName: string;
 }
 
+// App-wide pause switch for scheduled automations (tray menu "Pause schedules").
+// Module-level so every workspace's scheduler honours one setting; the host
+// process (Electron main) seeds it from config at startup and on each toggle.
+let schedulesPaused = false;
+
+/** Pause or resume every SchedulerService in this process. Paused ticks emit nothing. */
+export function setSchedulerPaused(paused: boolean): void {
+  schedulesPaused = paused;
+}
+
+/** Whether scheduled automations are paused app-wide. */
+export function isSchedulerPaused(): boolean {
+  return schedulesPaused;
+}
+
 export class SchedulerService {
   private timer: NodeJS.Timeout | null = null;
   private alignmentTimer: NodeJS.Timeout | null = null;
@@ -56,6 +71,10 @@ export class SchedulerService {
   }
 
   private async tick(): Promise<void> {
+    if (schedulesPaused) {
+      console.log('[SchedulerService] Schedules paused, skipping tick');
+      return;
+    }
     if (this.isTicking) {
       console.warn('[SchedulerService] Previous tick still running, skipping');
       return;

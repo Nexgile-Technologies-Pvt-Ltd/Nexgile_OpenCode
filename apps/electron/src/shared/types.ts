@@ -81,8 +81,8 @@ import type { ReviewAction, TurnReview } from '@nexgile/shared/review';
 export type { ExportResourcesOptions, ExportResult, ResourceImportMode, ResourceBundle, ResourceImportResult };
 
 // LLM connection types
-import type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderType, NetworkProxySettings } from '@nexgile/shared/config';
-export type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderType, NetworkProxySettings };
+import type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderType, NetworkProxySettings, BackgroundSettings } from '@nexgile/shared/config';
+export type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderType, NetworkProxySettings, BackgroundSettings };
 import type {
   DecisionLayerFeature,
   DecisionLayerSettings,
@@ -636,6 +636,10 @@ export interface ElectronAPI {
   // Privacy: crash reporting consent (issue #8)
   getCrashReportingStatus(): Promise<CrashReportingStatus>
   setCrashReportingConsent(consent: 'granted' | 'denied'): Promise<CrashReportingStatus>
+  // Background running (tray / menu bar, launch at login, schedules with the window closed)
+  getBackgroundSettings(): Promise<BackgroundSettings>
+  /** Applies the given fields and returns the settings as they now stand. */
+  setBackgroundSettings(patch: Partial<BackgroundSettings>): Promise<BackgroundSettings>
 
   // Tools settings
   getBrowserToolEnabled(): Promise<boolean>

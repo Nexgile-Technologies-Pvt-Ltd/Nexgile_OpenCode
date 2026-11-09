@@ -46,6 +46,9 @@ export interface StoredConfig {
   spellCheck?: boolean;  // Enable spell check in input (default: false)
   // Power settings
   keepAwakeWhileRunning?: boolean;  // Prevent screen sleep while sessions are running (default: false)
+  // Background running (tray / menu bar)
+  keepRunningInBackground?: boolean;  // Keep the app running when its last window closes, so schedules keep firing (default: true)
+  schedulesPaused?: boolean;  // Pause scheduled (SchedulerTick) automations app-wide (default: false)
   // Tool metadata
   richToolDescriptions?: boolean;  // Add intent/action metadata to all tool calls (default: true)
   // Tools

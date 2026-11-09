@@ -114,6 +114,9 @@ import { setBundledAssetsRoot } from '@nexgile/shared/utils'
 import { initializeBackendHostRuntime } from '@nexgile/shared/agent/backend'
 import { setPowerShellValidatorRoot } from '@nexgile/shared/agent'
 import { handleDeepLink } from './deep-link'
+import { initBackgroundMode, onBackgroundSettingsChanged, setBackgroundSettings, shouldKeepRunningInBackground, wasLaunchedAtLogin } from './background'
+import { createAppTray, destroyAppTray, refreshAppTray } from './tray'
+import { getSchedulesPaused } from '@nexgile/shared/config/storage'
 import { BrowserPaneManager } from './browser-pane-manager'
 import { OAuthFlowStore } from '@nexgile/shared/auth'
 import { registerThumbnailScheme, registerThumbnailHandler } from './thumbnail-protocol'
@@ -345,15 +348,86 @@ if (!gotTheLock) {
         mainLog.error('Failed to handle deep link:', err)
       })
     } else if (windowManager) {
-      // No deep link - just focus the first window
-      const windows = windowManager.getAllWindows()
-      if (windows.length > 0) {
-        const win = windows[0].window
-        if (win.isMinimized()) win.restore()
-        win.focus()
-      }
+      // No deep link - focus the window, or open one when the app runs in the
+      // background with every window closed (tray / menu bar, launch at login).
+      void showOrCreateMainWindow()
     }
   })
+}
+
+/**
+ * Bring the app's window to the front, or open one when none is open (the app
+ * keeps running in the tray / menu bar after its last window closes). Used by
+ * the tray menu, the macOS dock icon and a second launch of the app.
+ */
+async function showOrCreateMainWindow(): Promise<BrowserWindow | null> {
+  if (!windowManager) return null
+
+  const existing = windowManager.getLastActiveWindow()
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) existing.restore()
+    existing.show()
+    existing.focus()
+    return existing
+  }
+
+  const workspaces = getWorkspaces()
+  if (workspaces.length === 0) {
+    // Started in the tray on the very first run: create the default workspace too.
+    await createInitialWindows()
+    return windowManager.getLastActiveWindow()
+  }
+  // Reopen the workspace the user had last focused, if it still exists.
+  const savedState = loadWindowState()
+  const wsId = savedState?.lastFocusedWorkspaceId
+  const workspaceId = wsId && workspaces.some(ws => ws.id === wsId) ? wsId : workspaces[0].id
+  return windowManager.createWindow({ workspaceId })
+}
+
+/** Tray menu "New Session": open the window and start a new chat in it. */
+async function newSessionFromTray(): Promise<void> {
+  if (!windowManager) return
+  const newChatLink = `${DEEPLINK_SCHEME}://action/new-chat`
+  if (windowManager.getAllWindows().length === 0) {
+    const workspaces = getWorkspaces()
+    if (workspaces.length === 0) {
+      await showOrCreateMainWindow()
+    } else {
+      const savedState = loadWindowState()
+      const wsId = savedState?.lastFocusedWorkspaceId
+      const workspaceId = wsId && workspaces.some(ws => ws.id === wsId) ? wsId : workspaces[0].id
+      windowManager.createWindow({ workspaceId, initialDeepLink: newChatLink })
+      return
+    }
+  }
+  await showOrCreateMainWindow()
+  await handleDeepLink(newChatLink, windowManager, moduleSink ?? undefined, moduleClientResolver ?? undefined)
+}
+
+/** Tray (Windows, Linux) or menu-bar (macOS) icon with the background-running menu. */
+function setupAppTray(): void {
+  createAppTray({
+    getStatus: () => {
+      const schedule = sessionManager?.getScheduleSummary() ?? { scheduledCount: 0, nextRunAt: null }
+      return {
+        runningSessions: sessionManager?.getActiveSessionCount() ?? 0,
+        scheduledCount: schedule.scheduledCount,
+        nextRunAt: schedule.nextRunAt,
+        schedulesPaused: getSchedulesPaused(),
+      }
+    },
+    openWindow: () => {
+      void showOrCreateMainWindow().catch(err => mainLog.error('[tray] open window failed:', err))
+    },
+    newSession: () => {
+      void newSessionFromTray().catch(err => mainLog.error('[tray] new session failed:', err))
+    },
+    setSchedulesPaused: (paused) => {
+      setBackgroundSettings({ schedulesPaused: paused })
+    },
+    quit: () => app.quit(),
+  })
+  onBackgroundSettingsChanged(() => refreshAppTray())
 }
 
 // Helper to create initial windows on startup
@@ -490,6 +564,13 @@ app.whenReady().then(async () => {
 
     // Create the application menu (needs windowManager for New Window action)
     createApplicationMenu(windowManager)
+
+    // Apply the persisted "Pause schedules" before any workspace scheduler ticks.
+    try {
+      initBackgroundMode()
+    } catch (err) {
+      mainLog.warn('[background] init failed (non-critical):', err instanceof Error ? err.message : err)
+    }
 
     // When NEXGILE_SERVER_URL is set, this Electron instance is a thin client —
     // it only creates windows whose preload connects to the remote server.
@@ -677,8 +758,15 @@ app.whenReady().then(async () => {
           setSessionPlatform(p)
           setSessionRuntimeHooks({
             updateBadgeCount,
-            onSessionStarted,
-            onSessionStopped,
+            // Power manager (keep awake while running) + tray "N sessions running" status
+            onSessionStarted: () => {
+              onSessionStarted()
+              refreshAppTray()
+            },
+            onSessionStopped: () => {
+              onSessionStopped()
+              refreshAppTray()
+            },
             captureException: (error, context) => {
               Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
                 tags: {
@@ -984,6 +1072,7 @@ app.whenReady().then(async () => {
         })
         const { rebuildMenu } = await import('./menu')
         await rebuildMenu()
+        refreshAppTray()
       })
 
       ipcMain.on('__get-ws-port', (e) => {
@@ -1104,7 +1193,16 @@ app.whenReady().then(async () => {
     // Create initial windows (restores from saved state or opens first workspace)
     // In headless mode the server runs without any UI — skip window creation.
     if (!isHeadless) {
-      await createInitialWindows()
+      // Started by the OS at login with background running on: stay in the
+      // tray / menu bar without a window until the user opens one.
+      const startInTray = !isClientOnly && wasLaunchedAtLogin() && shouldKeepRunningInBackground()
+      if (startInTray) {
+        mainLog.info('[background] Launched at login: starting in the tray without a window')
+      } else {
+        await createInitialWindows()
+      }
+      // Tray / menu-bar icon (open window, new session, status, pause schedules, quit)
+      if (!isClientOnly) setupAppTray()
     }
 
     // Run credential health check at startup to detect issues early
@@ -1209,18 +1307,8 @@ app.whenReady().then(async () => {
   // macOS: Re-create window when dock icon is clicked
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0 && windowManager) {
-      // Open first workspace or last focused
-      const workspaces = getWorkspaces()
-      if (workspaces.length > 0) {
-        const savedState = loadWindowState()
-        const wsId = savedState?.lastFocusedWorkspaceId || workspaces[0].id
-        // Verify workspace still exists
-        if (workspaces.some(ws => ws.id === wsId)) {
-          windowManager.createWindow({ workspaceId: wsId })
-        } else {
-          windowManager.createWindow({ workspaceId: workspaces[0].id })
-        }
-      }
+      // Open last focused workspace (or the first one)
+      void showOrCreateMainWindow()
     }
   })
 })
@@ -1228,9 +1316,14 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
   if (process.env.NEXGILE_HEADLESS) return  // headless server stays alive
   // On macOS, apps typically stay active until explicitly quit
-  if (process.platform !== 'darwin') {
-    app.quit()
+  if (process.platform === 'darwin') return
+  // Background running (default on): stay in the tray so scheduled automations
+  // keep firing; Quit in the tray menu ends the app.
+  if (!process.env.NEXGILE_SERVER_URL && shouldKeepRunningInBackground()) {
+    mainLog.info('[background] Last window closed: still running in the tray')
+    return
   }
+  app.quit()
 })
 
 // Track if we're in the process of quitting (to avoid re-entry)
@@ -1316,6 +1409,9 @@ async function performQuitCleanup(): Promise<void> {
   const { cleanup: cleanupPowerManager } = await import('./power-manager')
   cleanupPowerManager()
 
+  // Remove the tray / menu-bar icon
+  destroyAppTray()
+
   // Release the server lock file so the next launch doesn't see a stale PID.
   releaseServerLock()
 }
@@ -1336,6 +1432,10 @@ app.on('before-quit', async (event) => {
     // hook already saved the real state — don't let this late save overwrite it.
     if (windows.length === 0 && isUpdating()) {
       mainLog.warn('[window-state] skip save: empty snapshot during update-quit (pre-update snapshot wins)')
+    } else if (windows.length === 0) {
+      // Quit from the tray / menu bar after closing every window: keep the last
+      // saved windows so the next launch reopens the workspace the user had open.
+      mainLog.info('[window-state] skip save: no open windows (quit while running in the background)')
     } else {
       captureAndSaveWindowState('before-quit')
     }

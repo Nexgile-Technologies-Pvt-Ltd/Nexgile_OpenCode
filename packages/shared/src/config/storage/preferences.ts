@@ -194,6 +194,43 @@ export function setCrashReportingConsent(consent: 'granted' | 'denied', now: num
 }
 
 /**
+ * Get whether the app keeps running in the background (tray / menu bar) when
+ * its last window is closed, so scheduled automations keep firing.
+ * Defaults to true if not set.
+ */
+export function getKeepRunningInBackground(): boolean {
+  return loadStoredConfig()?.keepRunningInBackground ?? true;
+}
+
+/**
+ * Set whether the app keeps running in the background when its last window is closed.
+ */
+export function setKeepRunningInBackground(enabled: boolean): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  config.keepRunningInBackground = enabled;
+  saveConfig(config);
+}
+
+/**
+ * Get whether scheduled automations (SchedulerTick) are paused app-wide.
+ * Defaults to false if not set.
+ */
+export function getSchedulesPaused(): boolean {
+  return loadStoredConfig()?.schedulesPaused ?? false;
+}
+
+/**
+ * Pause or resume scheduled automations app-wide.
+ */
+export function setSchedulesPaused(paused: boolean): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  config.schedulesPaused = paused;
+  saveConfig(config);
+}
+
+/**
  * Get whether rich tool descriptions are enabled.
  * When enabled, all tool calls include intent and display name metadata.
  * Defaults to true if not set.

@@ -9,6 +9,8 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.privacy.SET_CRASH_REPORTING,
   RPC_CHANNELS.tools.GET_ALLOW_REMOTE_EVALUATE,
   RPC_CHANNELS.tools.SET_ALLOW_REMOTE_EVALUATE,
+  RPC_CHANNELS.background.GET_SETTINGS,
+  RPC_CHANNELS.background.SET_SETTINGS,
 ] as const
 
 // ============================================================
@@ -56,5 +58,16 @@ export function registerSettingsGuiHandlers(server: RpcServer, _deps: HandlerDep
   server.handle(RPC_CHANNELS.settings.SET_NETWORK_PROXY, async (_ctx, settings: import('@nexgile/shared/config/types').NetworkProxySettings) => {
     const { updateConfiguredProxySettings } = await import('../network-proxy')
     await updateConfiguredProxySettings(settings)
+  })
+
+  // Background running: tray, launch at login (OS login items / XDG autostart), schedules
+  server.handle(RPC_CHANNELS.background.GET_SETTINGS, async () => {
+    const { getBackgroundSettings } = await import('../background')
+    return getBackgroundSettings()
+  })
+
+  server.handle(RPC_CHANNELS.background.SET_SETTINGS, async (_ctx, patch: Partial<import('@nexgile/shared/config/types').BackgroundSettings>) => {
+    const { setBackgroundSettings } = await import('../background')
+    return setBackgroundSettings(patch ?? {})
   })
 }

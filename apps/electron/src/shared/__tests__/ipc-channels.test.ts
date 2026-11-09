@@ -38,6 +38,8 @@ const EXPECTED_CHANNELS: string[] = [
   'automations:replay',
   'automations:setEnabled',
   'automations:test',
+  'background:getSettings',
+  'background:setSettings',
   'badge:draw',
   'badge:draw-windows',
   'badge:refresh',

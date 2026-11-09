@@ -43,7 +43,7 @@ import type { AutoLabelMatch } from '@nexgile/shared/labels/auto'
 import { candidatesUsedBy } from '../decisions/suggestions'
 import type { DecisionLayerFeature } from '@nexgile/shared/decisions'
 import type { LabelConfig } from '@nexgile/shared/labels'
-import { AutomationSystem, type PendingPrompt } from '@nexgile/shared/automations'
+import { AutomationSystem, type PendingPrompt, type ScheduleSummary } from '@nexgile/shared/automations'
 import type { BranchParent } from './turn-usage'
 import { sanitizeForTitle } from '@nexgile/server-core/domain'
 import { sessionLog } from './session-manager/runtime'
@@ -531,6 +531,11 @@ export class SessionManager implements ISessionManager {
 
   getWorkspaceAutomationSummary(workspaceId: string): { automationCount: number; schedulerRunning: boolean } {
     return automations.getWorkspaceAutomationSummary.call(this, workspaceId)
+  }
+
+  /** Scheduled automations across all workspaces (count and next run), for the tray / menu-bar status. */
+  getScheduleSummary(): ScheduleSummary {
+    return automations.getScheduleSummary.call(this)
   }
 
   getActiveSessionsInfo(): ActiveSessionInfo[] {

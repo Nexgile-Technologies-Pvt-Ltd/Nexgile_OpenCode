@@ -20,7 +20,7 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
 import { Spinner } from '@nexgile/ui'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
-import type { NetworkProxySettings } from '../../../shared/types'
+import type { BackgroundSettings, NetworkProxySettings } from '../../../shared/types'
 
 import {
   SettingsPage,
@@ -110,6 +110,9 @@ export default function AppSettingsPage() {
   // Power state
   const [keepAwakeEnabled, setKeepAwakeEnabled] = useState(false)
 
+  // Background running state (tray / menu bar, launch at login, schedules)
+  const [background, setBackground] = useState<BackgroundSettings | null>(null)
+
   // Tools state
   const [browserToolEnabled, setBrowserToolEnabled] = useState(true)
   const [allowRemoteEvaluate, setAllowRemoteEvaluate] = useState(false)
@@ -157,6 +160,22 @@ export default function AppSettingsPage() {
       setSavedProxyForm(form)
     } catch (error) {
       console.error('Failed to load settings:', error)
+    }
+    try {
+      setBackground(await window.electronAPI.getBackgroundSettings())
+    } catch (error) {
+      console.error('Failed to load background settings:', error)
+    }
+  }, [])
+
+  const handleBackgroundChange = useCallback(async (patch: Partial<BackgroundSettings>) => {
+    setBackground(prev => (prev ? { ...prev, ...patch } : prev))
+    try {
+      // Main returns the settings as they now stand (e.g. the OS refused a login item).
+      setBackground(await window.electronAPI.setBackgroundSettings(patch))
+    } catch (error) {
+      console.error('Failed to save background settings:', error)
+      setBackground(await window.electronAPI.getBackgroundSettings().catch(() => null))
     }
   }, [])
 
@@ -270,6 +289,32 @@ export default function AppSettingsPage() {
           onCheckedChange={handleAllowRemoteEvaluateChange}
         />
       </SettingsCard>
+
+      {/* Background: tray / menu bar, launch at login, scheduled automations with the window closed (desktop only) */}
+      {isElectron && background && (
+        <SettingsSection title={t("settings.background.title")}>
+          <SettingsCard>
+            <SettingsToggle
+              label={t("settings.background.launchAtLogin")}
+              description={t("settings.background.launchAtLoginDesc")}
+              checked={background.launchAtLogin}
+              onCheckedChange={(launchAtLogin) => handleBackgroundChange({ launchAtLogin })}
+            />
+            <SettingsToggle
+              label={t("settings.background.keepRunning")}
+              description={t("settings.background.keepRunningDesc")}
+              checked={background.keepRunningInBackground}
+              onCheckedChange={(keepRunningInBackground) => handleBackgroundChange({ keepRunningInBackground })}
+            />
+            <SettingsToggle
+              label={t("settings.background.pauseSchedules")}
+              description={t("settings.background.pauseSchedulesDesc")}
+              checked={background.schedulesPaused}
+              onCheckedChange={(schedulesPaused) => handleBackgroundChange({ schedulesPaused })}
+            />
+          </SettingsCard>
+        </SettingsSection>
+      )}
 
       {/* Network */}
       <SettingsSection title={t("settings.network.title")}>

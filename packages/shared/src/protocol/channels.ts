@@ -339,6 +339,11 @@ export const RPC_CHANNELS = {
     GET_CRASH_REPORTING: 'privacy:getCrashReporting',
     SET_CRASH_REPORTING: 'privacy:setCrashReporting',
   },
+  // Background running: tray / menu bar, launch at login, schedules with the window closed
+  background: {
+    GET_SETTINGS: 'background:getSettings',
+    SET_SETTINGS: 'background:setSettings',
+  },
   appearance: {
     GET_RICH_TOOL_DESCRIPTIONS: 'appearance:getRichToolDescriptions',
     SET_RICH_TOOL_DESCRIPTIONS: 'appearance:setRichToolDescriptions',

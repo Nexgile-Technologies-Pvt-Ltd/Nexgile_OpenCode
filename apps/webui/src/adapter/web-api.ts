@@ -236,6 +236,9 @@ export function createWebApi(options: WebApiOptions): {
     // Crash reporting — desktop only
     getCrashReportingStatus: () => Promise.resolve({ consent: 'denied' as const, available: false, privacyPolicyUrl: '' }),
     setCrashReportingConsent: () => Promise.resolve({ consent: 'denied' as const, available: false, privacyPolicyUrl: '' }),
+    // Background running (tray, launch at login) — desktop only
+    getBackgroundSettings: () => Promise.resolve({ keepRunningInBackground: false, launchAtLogin: false, schedulesPaused: false }),
+    setBackgroundSettings: () => Promise.resolve({ keepRunningInBackground: false, launchAtLogin: false, schedulesPaused: false }),
 
     // Transport state
     getTransportConnectionState: () => Promise.resolve(client.getConnectionState() as TransportConnectionState),

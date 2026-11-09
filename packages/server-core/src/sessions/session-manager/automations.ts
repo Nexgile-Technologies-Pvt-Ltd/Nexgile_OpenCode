@@ -12,7 +12,7 @@ import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import { loadAllSkills } from '@nexgile/shared/skills'
 import { checkAutomationCondition } from '../../decisions/automation-condition'
 import { ensureLabelsExist } from '@nexgile/shared/labels/crud'
-import { createPromptHistoryEntry, appendAutomationHistoryEntry, type PendingPrompt } from '@nexgile/shared/automations'
+import { createPromptHistoryEntry, appendAutomationHistoryEntry, summarizeSchedules, type PendingPrompt, type ScheduleSummary } from '@nexgile/shared/automations'
 import { sessionLog } from './runtime'
 import { MAX_AUTOMATION_CHAIN_DEPTH } from './constants'
 import type { SessionManager } from '../SessionManager'
@@ -158,6 +158,18 @@ export function getWorkspaceAutomationSummary(this: SessionManager, workspaceId:
     // SchedulerService is running if the system was created with enableScheduler
     schedulerRunning: !automationSystem.isDisposed(),
   }
+}
+
+/**
+ * Scheduled (SchedulerTick) automations across every workspace with a running
+ * automation system: how many are on and when the next one runs. Feeds the
+ * tray / menu-bar status line (issue #77).
+ */
+export function getScheduleSummary(this: SessionManager): ScheduleSummary {
+  const configs = [...this.automationSystems.values()]
+    .filter(system => !system.isDisposed())
+    .map(system => system.getConfig())
+  return summarizeSchedules(configs)
 }
 
 /**
