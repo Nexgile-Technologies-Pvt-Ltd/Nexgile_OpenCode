@@ -121,6 +121,7 @@ mock.module('@nexgile/shared/workspaces', () => ({
       defaultLlmConnection: undefined,
     },
   }),
+  areWorkflowsEnabled: () => true,
 }))
 
 mock.module('@nexgile/shared/agent', () => ({

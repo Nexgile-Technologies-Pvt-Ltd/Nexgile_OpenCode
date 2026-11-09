@@ -39,6 +39,8 @@ import {
 import { applyTurnIntent, detectTurnIntent, onSteerIntoTurn } from './turn-intent'
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
+import { isWorkflowRunCommand } from '@nexgile/shared/tasks'
+import { handleWorkflowRunMessage } from './workflow-command'
 
 export async function sendMessage(
   this: SessionManager,
@@ -57,6 +59,12 @@ export async function sendMessage(
     throw new Error(`Session ${sessionId} not found`)
   }
   this.setLastMessageClientId(sessionId, rpcContext?.callerClientId)
+
+  // `/workflow-run <id> key="value"` starts a workflow instead of reaching the model.
+  if (this.workflowCommandHandler && !options?.hidden && !existingMessageId && !_isAuthRetry && isWorkflowRunCommand(message)) {
+    await handleWorkflowRunMessage.call(this, managed, message.trim(), options, onAck)
+    return
+  }
 
   // Source-activation auto-retry dedup (craft-agents-oss#804). When the server
   // has just scheduled or committed a "[<slug> activated]" retry, drop a matching

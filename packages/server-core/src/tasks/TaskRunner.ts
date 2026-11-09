@@ -14,8 +14,10 @@
  *   5. drives child `sessionStatus` + `kanbanColumn` so the board renders the live DAG,
  *   6. persists an append-only run-log under `tasks/<slug>/runs/<runId>/`.
  *
- * v1 executes `kind: 'session'` nodes wired by `depends_on` + `inputs`. Control-flow
- * kinds (route/loop/approval/…) parse but are not yet executed (P4).
+ * It executes `kind: 'session'` nodes wired by `depends_on` + `inputs` and the control-flow
+ * nodes — `when` guards, trigger rules, route, loop, approval gates, map fan-out and aggregate —
+ * with the semantics documented in @nexgile/shared/tasks schema.ts. Approval decisions, map items
+ * and loop iterations are recorded in the run-log, so the Workflows view can show the step tree.
  *
  * The runner depends on a minimal `ConductorSessionHost` interface (which
  * SessionManager structurally satisfies) so it is unit-testable with a mock.
@@ -28,20 +30,31 @@ import {
   type NodeOutput,
   type RunLogEntry,
   type NodeRunState,
+  type AggregateMode,
   nodeTitle,
   nodeDeps,
+  routeTargets,
+  aggregateModeOf,
+  aggregateOutputs,
   extractRefs,
   interpolateRefs,
+  interpolateLocals,
+  evaluateCondition,
+  resolveListValue,
   materializeDeps,
   appendRunLog,
   writeNodeOutput,
   readNodeOutput,
   nodeOutputPath,
+  mapItemOutputId,
+  loopIterationOutputId,
   readRunLog,
   loadTaskSpec,
   writeRunSpecSnapshot,
   DEFAULT_REPAIR_ATTEMPTS,
   MAX_REPAIR_ATTEMPTS_CAP,
+  MAX_MAP_ITEMS,
+  DEFAULT_SYNTHESIZE_PROMPT,
 } from '@nexgile/shared/tasks';
 import type { DecisionRequest, DecisionResult } from '@nexgile/shared/decisions';
 import { classifyVerdictWithDecision } from './verdict-decision';
@@ -177,17 +190,47 @@ const INPUTS_REF_RE = /\$\{\s*inputs\.([a-zA-Z_][a-zA-Z0-9_]*)\s*\}/g;
 type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
 type RunLogEntryInput = DistributiveOmit<RunLogEntry, 't'>;
 
-interface NodeStateEntry {
-  state: NodeRunState;
+/** One child-session attempt: a plain node, a loop iteration, or a map item. */
+interface AttemptState {
   sessionId?: string;
-  attempt: number;
-  /** Reason the previous attempt failed, fed back into the retry prompt (failure-aware retry). */
-  lastFailure?: string;
   /** Replies of this attempt's completed turns while it waited for background work; joined into the output. */
   replies: string[];
   /** The user stopped this attempt: only a turn answering their message completes it. */
   waitingForUser?: boolean;
 }
+
+interface MapItemState extends AttemptState {
+  item: string;
+  state: NodeRunState;
+  attempt: number;
+  output?: string;
+}
+
+interface NodeStateEntry extends AttemptState {
+  state: NodeRunState;
+  attempt: number;
+  /** Reason the previous attempt failed, fed back into the retry prompt (failure-aware retry). */
+  lastFailure?: string;
+  /** `approval: true` session nodes: the gate was approved, so the node may dispatch. */
+  approved?: boolean;
+  /** Map nodes: one entry per item of the current attempt. */
+  items?: MapItemState[];
+  /** Map nodes: item replies recovered from a persisted run (index → reply). */
+  recoveredItems?: Map<number, string>;
+  /** Loop nodes: the iteration in flight (1-based). */
+  iteration?: number;
+  /** Loop nodes: the next iteration, held back while the run is paused. */
+  nextIteration?: { iteration: number; previous: string };
+}
+
+/** Which node (and map item) a child session runs. */
+interface SessionRef {
+  nodeId: string;
+  index?: number;
+}
+
+/** A node or map item that will not change any more. */
+const terminalNodeState = (s: NodeRunState) => s === 'done' || s === 'failed' || s === 'skipped' || s === 'cancelled';
 
 // ---------------------------------------------------------------------------
 // ActiveRun — a single run's state machine
@@ -195,9 +238,10 @@ interface NodeStateEntry {
 
 class ActiveRun {
   private readonly state = new Map<string, NodeStateEntry>();
-  private readonly sessionToNode = new Map<string, string>();
+  private readonly sessionToNode = new Map<string, SessionRef>();
   private readonly outputs: Record<string, NodeOutput> = {};
   private readonly edges: Map<string, Set<string>>;
+  private readonly byId = new Map<string, TaskNode>();
   private readonly maxParallel: number;
   private inFlight = 0;
   private tokensUsed = 0;
@@ -219,6 +263,9 @@ class ActiveRun {
   private dependents?: Map<string, Set<string>>;
   private settled = false;
   private settleResolvers: ((s: RunSnapshot) => void)[] = [];
+  /** Re-entrancy guard: scheduling steps (skip, fail, instant nodes) ask for another pass instead of recursing. */
+  private scheduling = false;
+  private rescheduleRequested = false;
 
   constructor(
     private readonly spec: TaskSpec,
@@ -232,7 +279,10 @@ class ActiveRun {
     // Runner-side clamp (belt-and-suspenders: the schema already caps `max_iterations` at the same
     // bound, so a parsed spec can't exceed it — but a programmatically built spec might).
     this.maxRepairs = Math.min(spec.max_iterations ?? DEFAULT_REPAIR_ATTEMPTS, MAX_REPAIR_ATTEMPTS_CAP);
-    for (const node of spec.nodes) this.state.set(node.id, { state: 'pending', attempt: 0, replies: [] });
+    for (const node of spec.nodes) {
+      this.byId.set(node.id, node);
+      this.state.set(node.id, { state: 'pending', attempt: 0, replies: [] });
+    }
   }
 
   // --- lifecycle ---
@@ -246,7 +296,14 @@ class ActiveRun {
     } catch {
       // ignore — Results falls back to run-log node ids when no snapshot exists
     }
-    this.log({ kind: 'run-started', taskId: this.spec.id, runId: this.runId, orchestratorSessionId: this.opts.orchestratorSessionId });
+    this.log({
+      kind: 'run-started',
+      taskId: this.spec.id,
+      runId: this.runId,
+      orchestratorSessionId: this.opts.orchestratorSessionId,
+      ...(this.opts.params && Object.keys(this.opts.params).length > 0 ? { params: this.opts.params } : {}),
+      verify: this.opts.verifyOnComplete,
+    });
     this.runStatus = 'running';
     // Move the task tile to the in-progress column for the duration of the run.
     if (this.opts.orchestratorSessionId) {
@@ -279,22 +336,42 @@ class ActiveRun {
   /**
    * Rebuild run state from a persisted run-log (cross-restart resume). Done nodes reuse their
    * recorded output and are NOT re-run; in-flight/cancelled nodes fall back to pending so they
-   * re-dispatch. A done node whose output file is missing also falls back to pending.
+   * re-dispatch. A done node whose output file is missing also falls back to pending. Waiting
+   * approval gates stay waiting; finished map items keep their recorded replies.
    */
   hydrate(log: RunLogEntry[], loadOutput: (nodeId: string) => NodeOutput | null): void {
+    const doneItems = new Map<string, Set<number>>();
     for (const e of log) {
       if (e.kind === 'node-spawned') {
         const st = this.state.get(e.nodeId);
         if (st) {
           st.sessionId = e.sessionId;
-          this.sessionToNode.set(e.sessionId, e.nodeId);
+          this.sessionToNode.set(e.sessionId, { nodeId: e.nodeId });
         }
       } else if (e.kind === 'node-scheduled') {
         const st = this.state.get(e.nodeId);
-        if (st) st.attempt += 1;
+        if (st) {
+          st.attempt += 1;
+          doneItems.delete(e.nodeId);
+        }
       } else if (e.kind === 'node-finished') {
         const st = this.state.get(e.nodeId);
         if (st) st.state = e.state;
+      } else if (e.kind === 'node-approval-requested') {
+        const st = this.state.get(e.nodeId);
+        if (st) st.state = 'waiting';
+      } else if (e.kind === 'node-approval') {
+        const st = this.state.get(e.nodeId);
+        if (st && e.decision === 'approved') {
+          st.approved = true;
+          if (st.state === 'waiting') st.state = 'pending';
+        }
+      } else if (e.kind === 'node-item-finished') {
+        if (e.state === 'done') {
+          const set = doneItems.get(e.nodeId) ?? new Set<number>();
+          set.add(e.index);
+          doneItems.set(e.nodeId, set);
+        }
       } else if (e.kind === 'verdict') {
         // Reconstruct the durable repair counters so a cross-restart resume honors the cap rather
         // than restarting the budget from zero (the in-memory counters reset on a fresh process).
@@ -310,6 +387,14 @@ class ActiveRun {
         else st.state = 'pending'; // recorded output missing → must re-run
       } else if (st.state === 'running' || st.state === 'cancelled') {
         st.state = 'pending'; // in-flight at shutdown / cancelled → re-dispatch on resume
+      }
+      if (st.state === 'pending' && doneItems.has(nodeId)) {
+        const recovered = new Map<number, string>();
+        for (const index of doneItems.get(nodeId)!) {
+          const out = loadOutput(mapItemOutputId(nodeId, index));
+          if (out) recovered.set(index, out.text);
+        }
+        if (recovered.size > 0) st.recoveredItems = recovered;
       }
     }
     this.inFlight = 0;
@@ -329,17 +414,54 @@ class ActiveRun {
     this.runStatus = 'stopped';
     this.log({ kind: 'run-stopped' });
     for (const [nodeId, st] of this.state) {
-      if (st.state === 'running') {
+      if (st.state === 'waiting') {
         st.state = 'cancelled';
-        this.log({ kind: 'node-finished', nodeId, sessionId: st.sessionId ?? '', state: 'cancelled', reason: 'stopped' });
-        if (st.sessionId) {
-          void this.deps.host.cancelProcessing(st.sessionId, true);
-          void this.deps.host.setKanbanColumn(st.sessionId, 'todo');
-        }
+        this.log({ kind: 'node-finished', nodeId, sessionId: '', state: 'cancelled', reason: 'stopped' });
+        continue;
+      }
+      if (st.state !== 'running') continue;
+      st.state = 'cancelled';
+      this.log({ kind: 'node-finished', nodeId, sessionId: st.sessionId ?? '', state: 'cancelled', reason: 'stopped' });
+      const sessions = st.items
+        ? st.items.filter((item) => item.state === 'running').map((item) => {
+            item.state = 'cancelled';
+            return item.sessionId;
+          })
+        : [st.sessionId];
+      for (const sid of sessions) {
+        if (!sid) continue;
+        void this.deps.host.cancelProcessing(sid, true);
+        void this.deps.host.setKanbanColumn(sid, 'todo');
       }
     }
     this.inFlight = 0;
     this.finalize();
+  }
+
+  /**
+   * Decide an approval gate. Approve → the gate is done (an `approval: true` session node then
+   * dispatches); reject → the node fails, or is skipped with `on_reject: skip`. Throws when the
+   * node is not waiting for a decision.
+   */
+  decide(nodeId: string, decision: 'approved' | 'rejected', note?: string): void {
+    const node = this.byId.get(nodeId);
+    const st = this.state.get(nodeId);
+    if (!node || !st) throw new Error(`Unknown step "${nodeId}"`);
+    if (st.state !== 'waiting') throw new Error(`Step "${nodeId}" is not waiting for approval`);
+    this.log({ kind: 'node-approval', nodeId, decision, ...(note ? { note } : {}) });
+    if (decision === 'approved') {
+      if (node.kind === 'approval') {
+        this.completeNode(nodeId, { text: note ? `Approved: ${note}` : 'Approved', params: { approved: true, ...(note ? { note } : {}) } });
+      } else {
+        st.approved = true;
+        st.state = 'pending';
+      }
+    } else if (node.on_reject === 'skip') {
+      this.skipNode(nodeId, note ? `rejected: ${note}` : 'rejected');
+    } else {
+      this.failNodeFinal(nodeId, note ? `rejected: ${note}` : 'rejected');
+    }
+    this.scheduleReady();
   }
 
   waitUntilSettled(): Promise<RunSnapshot> {
@@ -364,27 +486,112 @@ class ActiveRun {
 
   // --- scheduling ---
 
+  /**
+   * Advance the run: skip nodes whose gate says so, run the instant control-flow nodes (route,
+   * approval, deterministic aggregate), dispatch ready session/loop/map nodes up to max_parallel,
+   * and settle the run when nothing is left. Steps that change state mid-pass request another pass.
+   */
   private scheduleReady(): void {
-    if (this.runStatus !== 'running') return;
-    for (const node of this.spec.nodes) {
-      if (this.inFlight >= this.maxParallel) break;
-      if (!this.isReady(node)) continue;
-      if (this.isOverBudget()) {
-        this.pauseForBudget();
-        return;
-      }
-      this.markRunning(node);
-      void this.dispatch(node);
+    if (this.scheduling) {
+      this.rescheduleRequested = true;
+      return;
+    }
+    this.scheduling = true;
+    try {
+      do {
+        this.rescheduleRequested = false;
+        if (this.runStatus !== 'running') return;
+        for (const node of this.spec.nodes) {
+          if (this.runStatus !== 'running') return;
+          const st = this.state.get(node.id)!;
+          if (st.state === 'running') {
+            // Work held back while the run was paused.
+            if (st.items) this.pumpMap(node);
+            else if (st.nextIteration) this.dispatchNextIteration(node);
+            continue;
+          }
+          if (st.state !== 'pending') continue;
+          const gate = this.gateOf(node);
+          if (gate === 'skip') {
+            this.skipNode(node.id, 'upstream skipped');
+            continue;
+          }
+          if (gate !== 'ready') continue;
+          if (node.when && !st.approved) {
+            let pass: boolean;
+            try {
+              pass = evaluateCondition(node.when, this.exprContext());
+            } catch (err) {
+              this.failNodeFinal(node.id, `when expression failed: ${(err as Error).message}`);
+              continue;
+            }
+            if (!pass) {
+              this.skipNode(node.id, 'when condition is false');
+              continue;
+            }
+          }
+          if ((node.kind === 'approval' || node.approval) && !st.approved) {
+            st.state = 'waiting';
+            this.log({ kind: 'node-approval-requested', nodeId: node.id });
+            continue;
+          }
+          if (node.kind === 'route') {
+            this.runRoute(node);
+            continue;
+          }
+          const mode = aggregateModeOf(node);
+          if (mode && mode !== 'synthesize') {
+            this.runAggregate(node, mode);
+            continue;
+          }
+          if (this.inFlight >= this.maxParallel) continue;
+          if (this.isOverBudget()) {
+            this.pauseForBudget();
+            return;
+          }
+          this.markRunning(node);
+          if (node.kind === 'map') this.startMap(node);
+          else if (node.loop) void this.dispatchIteration(node, 1, undefined);
+          else void this.dispatch(node);
+        }
+      } while (this.rescheduleRequested);
+    } finally {
+      this.scheduling = false;
     }
     this.maybeFinish();
   }
 
-  private isReady(node: TaskNode): boolean {
-    if (this.state.get(node.id)!.state !== 'pending') return false;
-    for (const dep of this.edges.get(node.id) ?? []) {
-      if (this.state.get(dep)?.state !== 'done') return false;
+  /**
+   * Whether a pending node may run, given its dependencies' states and its trigger rule
+   * (schema.ts header): `ready`, `blocked` (wait — or, with a failed dependency, stay pending so the
+   * run settles as failed) or `skip`.
+   */
+  private gateOf(node: TaskNode): 'ready' | 'blocked' | 'skip' {
+    const deps = [...(this.edges.get(node.id) ?? [])].map((d) => this.state.get(d)!.state);
+    if (deps.length === 0) return 'ready';
+    const settled = (s: NodeRunState) => s === 'done' || s === 'failed' || s === 'skipped';
+    const allSettled = deps.every(settled);
+    const anyDone = deps.some((s) => s === 'done');
+    const anyFailed = deps.some((s) => s === 'failed');
+    switch (node.trigger ?? 'all_success') {
+      case 'all_success':
+        if (deps.every((s) => s === 'done')) return 'ready';
+        if (deps.some((s) => s === 'skipped')) return 'skip';
+        return 'blocked';
+      case 'none_failed_min_one_success':
+        if (anyFailed || !allSettled) return 'blocked';
+        return anyDone ? 'ready' : 'skip';
+      case 'one_success':
+        if (anyDone) return 'ready';
+        if (allSettled && !anyFailed) return 'skip';
+        return 'blocked';
+      case 'all_done':
+        return allSettled ? 'ready' : 'blocked';
     }
-    return true;
+  }
+
+  private exprContext(locals?: Record<string, unknown>) {
+    return { nodeOutputs: this.outputs, params: this.opts.params, ...(locals ? { locals } : {}) };
   }
 
   private markRunning(node: TaskNode): void {
@@ -393,62 +600,251 @@ class ActiveRun {
     st.attempt += 1;
     st.replies = [];
     st.waitingForUser = false;
+    st.items = undefined;
+    st.iteration = undefined;
+    st.nextIteration = undefined;
     this.inFlight += 1;
     this.log({ kind: 'node-scheduled', nodeId: node.id });
   }
 
+  /** Mark a pending node skipped (and log it). Dependents follow on the next scheduling pass. */
+  private skipNode(nodeId: string, reason: string): void {
+    const st = this.state.get(nodeId);
+    if (!st || terminalNodeState(st.state) || st.state === 'running') return;
+    st.state = 'skipped';
+    this.log({ kind: 'node-finished', nodeId, sessionId: '', state: 'skipped', reason });
+    this.scheduleReady();
+  }
+
+  /** Record a node's output and mark it done (control-flow nodes without a session, and every finished node). */
+  private completeNode(nodeId: string, output: NodeOutput, sessionId?: string): void {
+    const st = this.state.get(nodeId)!;
+    if (st.state === 'running') this.inFlight = Math.max(0, this.inFlight - 1);
+    this.outputs[nodeId] = output;
+    st.state = 'done';
+    writeNodeOutput(this.deps.workspaceRoot, this.slug, this.runId, nodeId, output);
+    this.log({ kind: 'node-finished', nodeId, sessionId: sessionId ?? '', state: 'done' });
+    if (sessionId) {
+      void this.deps.host.setSessionStatus(sessionId, DONE_STATUS);
+      void this.deps.host.setKanbanColumn(sessionId, 'done');
+    }
+    this.scheduleReady();
+  }
+
+  // --- control-flow nodes ---
+
+  /** Route: the first branch whose `when` holds picks its targets (else `default`); the other targets are skipped. */
+  private runRoute(node: TaskNode): void {
+    let chosen: string[] = [];
+    try {
+      const branch = (node.routes ?? []).find((b) => evaluateCondition(b.when, this.exprContext()));
+      const picked = branch ? branch.to : node.default;
+      chosen = picked === undefined ? [] : Array.isArray(picked) ? picked : [picked];
+    } catch (err) {
+      this.failNodeFinal(node.id, `route expression failed: ${(err as Error).message}`);
+      return;
+    }
+    this.log({ kind: 'node-routed', nodeId: node.id, chosen });
+    for (const target of routeTargets(node)) {
+      if (!chosen.includes(target)) this.skipNode(target, `not chosen by route "${node.id}"`);
+    }
+    this.completeNode(node.id, { text: chosen.length ? chosen.join(', ') : '(no branch matched)', params: { chosen } });
+  }
+
+  /** The outputs an aggregate combines: each finished dependency's reply, or each item reply of a map dependency. */
+  private aggregateInputs(node: TaskNode): Array<{ label: string; text: string }> {
+    const order = [...nodeDeps(node), ...[...(this.edges.get(node.id) ?? [])].filter((d) => !nodeDeps(node).includes(d))];
+    const inputs: Array<{ label: string; text: string }> = [];
+    for (const depId of order) {
+      const out = this.outputs[depId];
+      if (!out || this.state.get(depId)?.state !== 'done') continue;
+      const dep = this.byId.get(depId);
+      const title = dep ? nodeTitle(dep) : depId;
+      const items = out.params?.items;
+      if (dep?.kind === 'map' && Array.isArray(items)) {
+        items.forEach((text, i) => inputs.push({ label: `${title} #${i + 1}`, text: String(text) }));
+      } else {
+        inputs.push({ label: title, text: out.text });
+      }
+    }
+    return inputs;
+  }
+
+  /** Deterministic aggregates: concat | vote | majority | filter. */
+  private runAggregate(node: TaskNode, mode: AggregateMode): void {
+    const inputs = this.aggregateInputs(node);
+    try {
+      const output = aggregateOutputs(mode, inputs, node.keep, (expr, locals) => evaluateCondition(expr, this.exprContext(locals)));
+      this.completeNode(node.id, output);
+    } catch (err) {
+      this.failNodeFinal(node.id, (err as Error).message);
+    }
+  }
+
+  /** Map: resolve `for_each` into items and fan out one child session per item (bounded). */
+  private startMap(node: TaskNode): void {
+    const st = this.state.get(node.id)!;
+    let items: string[];
+    try {
+      items = resolveListValue(node.for_each ?? '', this.exprContext()).slice(0, MAX_MAP_ITEMS);
+    } catch (err) {
+      this.failNodeFinal(node.id, `for_each failed: ${(err as Error).message}`);
+      return;
+    }
+    const recovered = st.recoveredItems;
+    st.recoveredItems = undefined;
+    st.items = items.map((item, index) => {
+      const reply = recovered?.get(index);
+      return reply !== undefined
+        ? { item, state: 'done' as const, attempt: 0, replies: [], output: reply }
+        : { item, state: 'pending' as const, attempt: 0, replies: [] };
+    });
+    this.pumpMap(node);
+  }
+
+  /** Dispatch pending map items up to the node's max_parallel; settle the node once every item settled. */
+  private pumpMap(node: TaskNode): void {
+    const st = this.state.get(node.id)!;
+    const items = st.items;
+    if (!items || st.state !== 'running') return;
+    if (this.runStatus === 'running') {
+      const limit = node.max_parallel ?? this.maxParallel;
+      let running = items.filter((i) => i.state === 'running').length;
+      for (let index = 0; index < items.length && running < limit; index++) {
+        if (items[index]!.state !== 'pending') continue;
+        items[index]!.state = 'running';
+        items[index]!.attempt += 1;
+        items[index]!.replies = [];
+        items[index]!.waitingForUser = false;
+        running += 1;
+        void this.dispatchItem(node, index);
+      }
+    }
+    if (!items.every((i) => terminalNodeState(i.state))) return;
+    const failed = items.map((item, index) => ({ item, index })).filter(({ item }) => item.state !== 'done');
+    if (failed.length > 0) {
+      this.failNodeFinal(node.id, `${failed.length} of ${items.length} items failed (${failed.map(({ index }) => `#${index + 1}`).join(', ')})`);
+      return;
+    }
+    const replies = items.map((i) => i.output ?? '');
+    const text = items.map((item, index) => `### ${index + 1}. ${item.item}\n${item.output ?? ''}`).join('\n\n');
+    this.completeNode(node.id, { text, params: { items: replies, inputs: items.map((i) => i.item) } });
+  }
+
+  // --- dispatch ---
+
+  /** Create a child session for one attempt and send its prompt. */
+  private async spawn(node: TaskNode, name: string, prompt: string, onSpawned: (sessionId: string) => void): Promise<void> {
+    // Task-level skills ride as [skill:slug] mentions on every child prompt — the agent
+    // pipeline resolves each SKILL.md and blocks tools until it is read (skills-as-context).
+    const message = skillsPreamble(this.spec.skills) + prompt;
+    // Children run where the parent runs: inherit the orchestrator's resolved working directory,
+    // falling back to the spec's declared `cwd`. Without this they default to the workspace cwd
+    // rather than the parent session's (project) directory.
+    const cwd =
+      (this.opts.orchestratorSessionId
+        ? this.deps.host.getSessionWorkingDirectory(this.opts.orchestratorSessionId)
+        : undefined) ?? this.spec.cwd;
+    const options: CreateSessionOptions = {
+      parentSessionId: this.opts.orchestratorSessionId,
+      // Link the child back to the task / run / node so the manual subtask composer can
+      // tell Conductor-owned children apart from hand-authored subtasks (it skips the former).
+      taskSlug: this.slug,
+      taskRunId: this.runId,
+      taskNodeId: node.id,
+      name,
+      model: node.model ?? this.spec.defaults?.model,
+      // Required for non-default (e.g. pi/*) models to resolve a backend — without it the
+      // child session completes instantly with no output.
+      llmConnection: node.llmConnection ?? this.spec.defaults?.llmConnection,
+      // Node override → task default (persisted by the editor, visible to the user) → explicit
+      // unattended-safe fallback. Never the workspace default (which could be `ask` → hang).
+      permissionMode: node.permissionMode ?? this.spec.defaults?.permissionMode ?? AUTONOMOUS_DEFAULT_MODE,
+      labels: node.labels,
+      // Inherit the orchestrator's task number (task::N) so the whole run filters as one task.
+      applyTaskLabel: true,
+      // Task-level sources become the child's enabled-sources set (spec omitted → workspace default).
+      ...(this.spec.sources?.length ? { enabledSourceSlugs: this.spec.sources } : {}),
+      projectId: this.spec.project,
+      ...(cwd ? { workingDirectory: cwd } : {}),
+      sessionStatus: RUNNING_STATUS,
+    };
+    // createSession announces the child to the renderer by default, so it nests under the task
+    // tile with its real title instead of a fabricated "New Chat" (or never appearing).
+    const child = await this.deps.host.createSession(this.deps.workspaceId, options);
+    onSpawned(child.id);
+    await this.deps.host.setKanbanColumn(child.id, 'in-progress');
+    await this.deps.host.sendMessage(child.id, message);
+  }
+
   private async dispatch(node: TaskNode): Promise<void> {
     try {
-      // Task-level skills ride as [skill:slug] mentions on every child prompt — the agent
-      // pipeline resolves each SKILL.md and blocks tools until it is read (skills-as-context).
-      const prompt = skillsPreamble(this.spec.skills) + (await this.buildPrompt(node));
-      // Children run where the parent runs: inherit the orchestrator's resolved working directory,
-      // falling back to the spec's declared `cwd`. Without this they default to the workspace cwd
-      // rather than the parent session's (project) directory.
-      const cwd =
-        (this.opts.orchestratorSessionId
-          ? this.deps.host.getSessionWorkingDirectory(this.opts.orchestratorSessionId)
-          : undefined) ?? this.spec.cwd;
-      const options: CreateSessionOptions = {
-        parentSessionId: this.opts.orchestratorSessionId,
-        // Link the child back to the task / run / node so the manual subtask composer can
-        // tell Conductor-owned children apart from hand-authored subtasks (it skips the former).
-        taskSlug: this.slug,
-        taskRunId: this.runId,
-        taskNodeId: node.id,
-        name: nodeTitle(node),
-        model: node.model ?? this.spec.defaults?.model,
-        // Required for non-default (e.g. pi/*) models to resolve a backend — without it the
-        // child session completes instantly with no output.
-        llmConnection: node.llmConnection ?? this.spec.defaults?.llmConnection,
-        // Node override → task default (persisted by the editor, visible to the user) → explicit
-        // unattended-safe fallback. Never the workspace default (which could be `ask` → hang).
-        permissionMode: node.permissionMode ?? this.spec.defaults?.permissionMode ?? AUTONOMOUS_DEFAULT_MODE,
-        labels: node.labels,
-        // Inherit the orchestrator's task number (task::N) so the whole run filters as one task.
-        applyTaskLabel: true,
-        // Task-level sources become the child's enabled-sources set (spec omitted → workspace default).
-        ...(this.spec.sources?.length ? { enabledSourceSlugs: this.spec.sources } : {}),
-        projectId: this.spec.project,
-        ...(cwd ? { workingDirectory: cwd } : {}),
-        sessionStatus: RUNNING_STATUS,
-      };
-      // createSession announces the child to the renderer by default, so it nests under the task
-      // tile with its real title instead of a fabricated "New Chat" (or never appearing).
-      const child = await this.deps.host.createSession(this.deps.workspaceId, options);
-      const st = this.state.get(node.id)!;
-      st.sessionId = child.id;
-      this.sessionToNode.set(child.id, node.id);
-      this.log({ kind: 'node-spawned', nodeId: node.id, sessionId: child.id });
-      await this.deps.host.setKanbanColumn(child.id, 'in-progress');
-      await this.deps.host.sendMessage(child.id, prompt);
+      const prompt = await this.buildPrompt(node);
+      await this.spawn(node, nodeTitle(node), prompt, (sessionId) => {
+        const st = this.state.get(node.id)!;
+        st.sessionId = sessionId;
+        this.sessionToNode.set(sessionId, { nodeId: node.id });
+        this.log({ kind: 'node-spawned', nodeId: node.id, sessionId });
+      });
     } catch (err) {
       this.failNode(node.id, `dispatch failed: ${(err as Error).message}`);
     }
   }
 
+  /** Loop: run one iteration in a fresh child session; `carry` hands it the previous reply. */
+  private async dispatchIteration(node: TaskNode, iteration: number, previous: string | undefined): Promise<void> {
+    const st = this.state.get(node.id)!;
+    st.iteration = iteration;
+    st.replies = [];
+    st.waitingForUser = false;
+    try {
+      let prompt = await this.buildPrompt(node, { iteration });
+      if (previous !== undefined && node.loop?.carry) {
+        const carry = interpolateLocals(
+          interpolateRefs(node.loop.carry, { nodeOutputs: this.outputs, params: this.opts.params }),
+          { previous, iteration },
+        );
+        prompt = `${carry}\n\n${prompt}`;
+      }
+      const name = iteration === 1 ? nodeTitle(node) : `${nodeTitle(node)} (iteration ${iteration})`;
+      await this.spawn(node, name, prompt, (sessionId) => {
+        st.sessionId = sessionId;
+        this.sessionToNode.set(sessionId, { nodeId: node.id });
+        if (iteration === 1) this.log({ kind: 'node-spawned', nodeId: node.id, sessionId });
+        this.log({ kind: 'node-iteration', nodeId: node.id, iteration, sessionId });
+      });
+    } catch (err) {
+      this.failNode(node.id, `dispatch failed: ${(err as Error).message}`);
+    }
+  }
+
+  private dispatchNextIteration(node: TaskNode): void {
+    const st = this.state.get(node.id)!;
+    const next = st.nextIteration;
+    if (!next || this.runStatus !== 'running') return;
+    st.nextIteration = undefined;
+    void this.dispatchIteration(node, next.iteration, next.previous);
+  }
+
+  /** Map: run one item in its own child session. */
+  private async dispatchItem(node: TaskNode, index: number): Promise<void> {
+    const st = this.state.get(node.id)!;
+    const item = st.items?.[index];
+    if (!item) return;
+    try {
+      const prompt = await this.buildPrompt(node, { item: item.item, index: index + 1 });
+      await this.spawn(node, `${nodeTitle(node)} #${index + 1}`, prompt, (sessionId) => {
+        item.sessionId = sessionId;
+        this.sessionToNode.set(sessionId, { nodeId: node.id, index });
+        this.log({ kind: 'node-item-spawned', nodeId: node.id, index, item: item.item, sessionId });
+      });
+    } catch (err) {
+      this.failItem(node, index, `dispatch failed: ${(err as Error).message}`);
+    }
+  }
+
   /** Resolve a node's prompt: declared inputs (+ optional summarize) then ${…} interpolation. */
-  private async buildPrompt(node: TaskNode): Promise<string> {
+  private async buildPrompt(node: TaskNode, locals: Record<string, unknown> = {}): Promise<string> {
     const inputValues: Record<string, unknown> = {};
     for (const [name, ref] of Object.entries(node.inputs ?? {})) {
       const fromExpr = typeof ref === 'string' ? ref : ref.from;
@@ -457,8 +853,10 @@ class ActiveRun {
       if (summarize && this.deps.summarize) resolved = await this.deps.summarize(resolved);
       inputValues[name] = resolved;
     }
-    let text = interpolateRefs(node.prompt ?? '', { nodeOutputs: this.outputs, params: this.opts.params });
+    const template = node.prompt?.trim() ? node.prompt : aggregateModeOf(node) === 'synthesize' ? DEFAULT_SYNTHESIZE_PROMPT : '';
+    let text = interpolateRefs(template, { nodeOutputs: this.outputs, params: this.opts.params });
     text = text.replace(INPUTS_REF_RE, (raw, name: string) => (name in inputValues ? String(inputValues[name]) : raw));
+    text = interpolateLocals(text, locals);
     const upstream = this.upstreamReplies(node);
     if (upstream) text = `${upstream}\n\n${text}`;
 
@@ -478,7 +876,8 @@ class ActiveRun {
    */
   private upstreamReplies(node: TaskNode): string | null {
     const pulledIn = new Set<string>();
-    const refTexts = [node.prompt ?? '', ...Object.values(node.inputs ?? {}).map((ref) => (typeof ref === 'string' ? ref : ref.from))];
+    // A map's `for_each` already consumes the reply it splits into items.
+    const refTexts = [node.prompt ?? '', node.for_each ?? '', ...Object.values(node.inputs ?? {}).map((ref) => (typeof ref === 'string' ? ref : ref.from))];
     for (const text of refTexts) {
       for (const ref of extractRefs(text)) if (ref.kind === 'node' && !ref.field) pulledIn.add(ref.nodeId);
     }
@@ -486,7 +885,10 @@ class ActiveRun {
     for (const depId of nodeDeps(node)) {
       const reply = this.outputs[depId]?.text;
       if (pulledIn.has(depId) || !reply?.trim()) continue;
-      const dep = this.spec.nodes.find((n) => n.id === depId);
+      const dep = this.byId.get(depId);
+      // A route's choice is not a reply; an approval only hands on the approver's note.
+      if (dep?.kind === 'route') continue;
+      if (dep?.kind === 'approval' && !this.outputs[depId]?.params?.note) continue;
       const body = reply.length > MAX_UPSTREAM_REPLY_CHARS
         ? `${reply.slice(0, MAX_UPSTREAM_REPLY_CHARS)}\n…[cut at ${MAX_UPSTREAM_REPLY_CHARS} characters; the full reply is in ${nodeOutputPath(this.deps.workspaceRoot, this.slug, this.runId, depId)}]`
         : reply;
@@ -499,13 +901,17 @@ class ActiveRun {
   // --- completion ---
 
   private onSessionComplete(evt: SessionCompletionEvent): void {
-    const nodeId = this.sessionToNode.get(evt.sessionId);
-    if (!nodeId) return; // not one of our child nodes
+    const ref = this.sessionToNode.get(evt.sessionId);
+    if (!ref) return; // not one of our child nodes
+    const { nodeId } = ref;
     const st = this.state.get(nodeId);
     if (!st || st.state !== 'running') return; // already settled/cancelled
+    const item = ref.index !== undefined ? st.items?.[ref.index] : undefined;
+    if (ref.index !== undefined && (!item || item.state !== 'running')) return;
+    const attempt: AttemptState = item ?? st;
     // A retried node runs in a new session; a turn of the replaced one (woken by its own background
     // work, or messaged by the user) is not this attempt's result.
-    if (st.sessionId !== evt.sessionId) return;
+    if (attempt.sessionId !== evt.sessionId) return;
 
     if (evt.tokenUsage) {
       // `tokenUsage` is cumulative-per-session; add only the delta since this session's last
@@ -526,31 +932,42 @@ class ActiveRun {
     if (evt.reason === 'interrupted' || evt.reason === 'timeout') {
       // The user stopped the step, usually to steer it. It is not finished and must not fail:
       // it waits for them, and the turn that completes it later carries its output.
-      st.waitingForUser = true;
+      attempt.waitingForUser = true;
       this.log({ kind: 'node-waiting', nodeId, sessionId: evt.sessionId, reason: 'stopped' });
       void this.deps.host.setSessionStatus(evt.sessionId, WAITING_FOR_USER_STATUS);
       return;
     }
+    const node = this.byId.get(nodeId)!;
     if (evt.reason === 'error') {
-      this.failNode(nodeId, 'error', evt.sessionId);
+      if (ref.index !== undefined) this.failItem(node, ref.index, 'error', evt.sessionId);
+      else this.failNode(nodeId, 'error', evt.sessionId);
       return;
     }
 
-    if (evt.finalText?.trim()) st.replies.push(evt.finalText);
+    if (evt.finalText?.trim()) attempt.replies.push(evt.finalText);
     // Background agents survive a Stop and wake the session when they finish. That turn's reply
     // is kept, but the step still waits for the user it was stopped for.
-    if (st.waitingForUser && evt.fromUser === false) return;
-    st.waitingForUser = false;
+    if (attempt.waitingForUser && evt.fromUser === false) return;
+    attempt.waitingForUser = false;
     if ((evt.backgroundWorkRunning ?? 0) > 0) {
       // Its background agents report back by waking the session for another turn.
       this.log({ kind: 'node-waiting', nodeId, sessionId: evt.sessionId, reason: 'background-work' });
       return;
     }
 
-    const text = st.replies.join('\n\n');
+    const text = attempt.replies.join('\n\n');
     if (text.trim() === '') {
       // A finished turn without a reply delivered nothing for the dependents.
-      this.failNode(nodeId, 'finished without a reply', evt.sessionId);
+      if (ref.index !== undefined) this.failItem(node, ref.index, 'finished without a reply', evt.sessionId);
+      else this.failNode(nodeId, 'finished without a reply', evt.sessionId);
+      return;
+    }
+    if (ref.index !== undefined) {
+      this.finishItem(node, ref.index, evt.sessionId, text);
+      return;
+    }
+    if (node.loop) {
+      this.finishIteration(node, evt.sessionId, text);
       return;
     }
     if (this.deps.classifyNodeOutcome && (this.deps.classifyNodeOutcome.isActive?.() ?? true)) {
@@ -561,16 +978,82 @@ class ActiveRun {
   }
 
   private markNodeDone(nodeId: string, sessionId: string, text: string): void {
-    const st = this.state.get(nodeId)!;
-    const output: NodeOutput = { text };
-    this.outputs[nodeId] = output;
-    st.state = 'done';
-    this.inFlight = Math.max(0, this.inFlight - 1);
-    writeNodeOutput(this.deps.workspaceRoot, this.slug, this.runId, nodeId, output);
-    this.log({ kind: 'node-finished', nodeId, sessionId, state: 'done' });
+    this.completeNode(nodeId, { text }, sessionId);
+  }
+
+  /** A map item replied: record it and pump the map. */
+  private finishItem(node: TaskNode, index: number, sessionId: string, text: string): void {
+    const item = this.state.get(node.id)!.items![index]!;
+    item.state = 'done';
+    item.output = text;
+    writeNodeOutput(this.deps.workspaceRoot, this.slug, this.runId, mapItemOutputId(node.id, index), { text });
+    this.log({ kind: 'node-item-finished', nodeId: node.id, index, state: 'done' });
     void this.deps.host.setSessionStatus(sessionId, DONE_STATUS);
     void this.deps.host.setKanbanColumn(sessionId, 'done');
+    this.pumpMap(node);
     this.scheduleReady();
+  }
+
+  /** A map item failed: retry it within the node's `retry` budget, else mark it failed and pump the map. */
+  private failItem(node: TaskNode, index: number, reason: string, sessionId?: string): void {
+    const item = this.state.get(node.id)!.items?.[index];
+    if (!item) return;
+    const sid = sessionId ?? item.sessionId;
+    const retry = node.retry;
+    if (retry && item.attempt <= retry.limit && retryMatches(retry.when, 'error')) {
+      item.state = 'pending';
+      if (sid) void this.deps.host.setKanbanColumn(sid, 'todo');
+      this.log({ kind: 'node-retry', nodeId: node.id, attempt: item.attempt, reason: `item #${index + 1}: ${reason}` });
+    } else {
+      item.state = 'failed';
+      this.log({ kind: 'node-item-finished', nodeId: node.id, index, state: 'failed', reason });
+      if (sid) void this.deps.host.setSessionStatus(sid, FAILED_STATUS);
+    }
+    this.pumpMap(node);
+    this.scheduleReady();
+  }
+
+  /**
+   * A loop iteration replied: done when `until` holds; otherwise another iteration (with `carry`)
+   * until `max`; then the `else` branch, or a failure without one.
+   */
+  private finishIteration(node: TaskNode, sessionId: string, text: string): void {
+    const st = this.state.get(node.id)!;
+    const loop = node.loop!;
+    const iteration = st.iteration ?? 1;
+    writeNodeOutput(this.deps.workspaceRoot, this.slug, this.runId, loopIterationOutputId(node.id, iteration), { text });
+    let satisfied: boolean;
+    try {
+      satisfied = evaluateCondition(loop.until, this.exprContext({ output: text, iteration }));
+    } catch (err) {
+      const reason = `loop until failed: ${(err as Error).message}`;
+      this.log({ kind: 'node-iteration-finished', nodeId: node.id, iteration, result: 'failed', reason });
+      this.failNodeFinal(node.id, reason, sessionId);
+      return;
+    }
+    void this.deps.host.setSessionStatus(sessionId, DONE_STATUS);
+    void this.deps.host.setKanbanColumn(sessionId, 'done');
+    if (satisfied) {
+      this.log({ kind: 'node-iteration-finished', nodeId: node.id, iteration, result: 'satisfied' });
+      if (loop.else) this.skipNode(loop.else, `loop "${node.id}" reached its goal`);
+      this.completeNode(node.id, { text, params: { iterations: iteration, exhausted: false } });
+      return;
+    }
+    if (iteration < loop.max) {
+      this.log({ kind: 'node-iteration-finished', nodeId: node.id, iteration, result: 'continue' });
+      st.nextIteration = { iteration: iteration + 1, previous: text };
+      this.dispatchNextIteration(node);
+      return;
+    }
+    this.log({ kind: 'node-iteration-finished', nodeId: node.id, iteration, result: 'exhausted' });
+    if (!loop.else) {
+      this.failNodeFinal(node.id, `loop ran ${loop.max} iterations without meeting "${loop.until}"`);
+      return;
+    }
+    for (const dependent of this.dependentsMap().get(node.id) ?? []) {
+      if (dependent !== loop.else) this.skipNode(dependent, `loop "${node.id}" ran out of iterations`);
+    }
+    this.completeNode(node.id, { text, params: { iterations: iteration, exhausted: true } });
   }
 
   /**
@@ -607,14 +1090,14 @@ class ActiveRun {
   private failNode(nodeId: string, reason: string, sessionId?: string): void {
     const st = this.state.get(nodeId)!;
     const wasRunning = st.state === 'running';
-    if (wasRunning) this.inFlight = Math.max(0, this.inFlight - 1);
 
     // Bounded, failure-aware retry: re-dispatch the node when its `retry` policy still
     // has budget and matches this failure class. error/timeout/dispatch failures all map
     // to the `error` retry trigger (empty/invalid detection is deferred).
-    const node = this.spec.nodes.find((n) => n.id === nodeId);
+    const node = this.byId.get(nodeId);
     const retry = node?.retry;
     if (retry && st.attempt <= retry.limit && retryMatches(retry.when, 'error')) {
+      if (wasRunning) this.inFlight = Math.max(0, this.inFlight - 1);
       st.lastFailure = `Previous attempt failed: ${reason}. Address the cause before retrying.`;
       st.state = 'pending';
       const sid = sessionId ?? st.sessionId;
@@ -623,9 +1106,15 @@ class ActiveRun {
       this.scheduleReady();
       return;
     }
+    this.failNodeFinal(nodeId, reason, sessionId);
+  }
 
+  /** Mark a node failed without a retry (control-flow failures, rejected approvals, exhausted retries). */
+  private failNodeFinal(nodeId: string, reason: string, sessionId?: string): void {
+    const st = this.state.get(nodeId)!;
+    if (st.state === 'running') this.inFlight = Math.max(0, this.inFlight - 1);
     st.state = 'failed';
-    const sid = sessionId ?? st.sessionId;
+    const sid = sessionId ?? (st.items ? undefined : st.sessionId);
     this.log({ kind: 'node-finished', nodeId, sessionId: sid ?? '', state: 'failed', reason });
     if (sid) void this.deps.host.setSessionStatus(sid, FAILED_STATUS);
     this.scheduleReady();
@@ -634,7 +1123,9 @@ class ActiveRun {
   private maybeFinish(): void {
     if (this.runStatus !== 'running') return;
     if (this.inFlight > 0) return;
-    if (this.spec.nodes.some((n) => this.isReady(n))) return; // more to dispatch
+    // An approval gate waiting for a person keeps the run open.
+    if (this.spec.nodes.some((n) => this.state.get(n.id)!.state === 'waiting')) return;
+    if (this.spec.nodes.some((n) => this.state.get(n.id)!.state === 'pending' && this.gateOf(n) !== 'blocked')) return; // more to dispatch
     const allGood = this.spec.nodes.every((n) => {
       const s = this.state.get(n.id)!.state;
       return s === 'done' || s === 'skipped';
@@ -895,7 +1386,13 @@ class ActiveRun {
     let reset = 0;
     for (const id of this.computeFrontier(named)) {
       const st = this.state.get(id);
-      if (!st || st.state !== 'done') continue;
+      if (!st) continue;
+      // A step a route or `when` skipped last time may be picked this time.
+      if (st.state === 'skipped') {
+        st.state = 'pending';
+        continue;
+      }
+      if (st.state !== 'done') continue;
       st.state = 'pending';
       st.lastFailure = `The previous result was rejected on verification: ${detail}. Revise your output to meet the acceptance criteria.`;
       this.log({ kind: 'node-retry', nodeId: id, attempt: st.attempt, reason: `verdict-fail: ${detail}` });
@@ -1107,12 +1604,17 @@ export class TaskRunner {
     const log = readRunLog(this.deps.workspaceRoot, slug, runId);
     if (log.length === 0) throw new Error(`Cannot resume "${slug}:${runId}": no run-log found`);
     const started = log.find((e) => e.kind === 'run-started');
-    const orchestratorSessionId = started && started.kind === 'run-started' ? started.orchestratorSessionId : undefined;
+    const startedEntry = started && started.kind === 'run-started' ? started : undefined;
     const run = new ActiveRun(
       loaded.spec,
       slug,
       runId,
-      { orchestratorSessionId, params: resolveParams(loaded.spec), verifyOnComplete: true },
+      {
+        orchestratorSessionId: startedEntry?.orchestratorSessionId,
+        // The params the run started with (older logs did not record them → the spec defaults).
+        params: resolveParams(loaded.spec, startedEntry?.params),
+        verifyOnComplete: startedEntry?.verify ?? true,
+      },
       this.deps,
     );
     run.hydrate(log, (nodeId) => readNodeOutput(this.deps.workspaceRoot, slug, runId, nodeId));
@@ -1123,6 +1625,34 @@ export class TaskRunner {
 
   async stop(slug: string, runId: string): Promise<void> {
     await this.runs.get(this.key(slug, runId))?.stop();
+  }
+
+  /**
+   * Approve or reject a waiting approval gate. A run that is not in memory (app restarted while
+   * it waited) is first rebuilt from its run-log, where the waiting gate was recorded.
+   */
+  decide(slug: string, runId: string, nodeId: string, decision: 'approved' | 'rejected', note?: string): void {
+    let run = this.runs.get(this.key(slug, runId));
+    if (!run) {
+      this.rehydrate(slug, runId);
+      run = this.runs.get(this.key(slug, runId))!;
+    }
+    run.decide(nodeId, decision, note);
+  }
+
+  /** True while some non-terminal run uses this session as its orchestrator. */
+  hasActiveRunOn(orchestratorSessionId: string): boolean {
+    for (const run of this.runs.values()) {
+      const snap = run.snapshot();
+      if (snap.orchestratorSessionId === orchestratorSessionId && !isTerminalRunStatus(snap.status)) return true;
+    }
+    return false;
+  }
+
+  /** True while the run is held in memory and not terminal (it can be paused, resumed or stopped live). */
+  isActive(slug: string, runId: string): boolean {
+    const snap = this.runs.get(this.key(slug, runId))?.snapshot();
+    return !!snap && !isTerminalRunStatus(snap.status);
   }
 
   getRunState(slug: string, runId: string): RunSnapshot | null {

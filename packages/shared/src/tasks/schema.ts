@@ -1,17 +1,49 @@
 /**
- * task.yaml schema — the declarative DAG spec for Tasks.
+ * task.yaml schema — the declarative DAG spec for Tasks (shown as "Workflows" in the app).
  *
- * A Task is an editable graph of nodes; each node is (in v1) a child session
+ * A Task is an editable graph of nodes; each executing node is a child session
  * spawned by the in-process Conductor (see packages/server-core/src/tasks/).
  * This module is the single source of truth for the spec shape: Zod schemas +
  * the TypeScript types inferred from them + thin parse helpers.
  *
- * v1 EXECUTES: `kind: 'session'` nodes wired by `depends_on` + `inputs`
- *   (with `${nodes.<id>.output[.field]}` / `${params.<name>}` references).
- * v1 PARSES BUT DEFERS: every other `kind` and the control-flow fields
- *   (`loop`, `when`, `route`, `for_each`, `aggregate`, `approval`, …). They are
- *   validated so hand-authored yaml round-trips, but the Conductor ignores them
- *   until P4. See sessions/.../tasks-architecture.md §5–§5a for the full design.
+ * The Conductor EXECUTES:
+ *  - `kind: 'session'` nodes wired by `depends_on` + `inputs` (with `${nodes.<id>.output[.field]}`
+ *    / `${params.<name>}` references).
+ *  - `when:` on any node — a guard expression (expressions.ts). False → the node is `skipped`.
+ *  - `trigger:` on any node — how upstream results gate it (default `all_success`):
+ *      all_success                 every dependency done; a skipped dependency skips the node
+ *      none_failed_min_one_success no dependency failed and at least one done; all skipped → skipped
+ *      one_success                 runs once one dependency is done; none done → skipped
+ *      all_done                    runs once every dependency settled (done, failed or skipped)
+ *    A failed dependency leaves an `all_success` node pending, so the run settles as failed.
+ *  - `kind: 'route'` — no session. `routes: [{ when, to }]` are evaluated in order; the first
+ *    match picks its `to` node(s), else `default`. Every other route target is `skipped`, and the
+ *    skip spreads to dependents per their trigger rule (use `none_failed_min_one_success` on a
+ *    join after a route). Output: the chosen node ids (`params.chosen`).
+ *  - `loop: { until, max, else?, carry? }` on a session node (or `kind: 'loop'`) — the node is
+ *    re-run in a fresh child session per iteration until `until` is true for the iteration's
+ *    reply (`output`, `iteration` bound) or `max` iterations ran. `carry` is prepended to the next
+ *    iteration's prompt with `${previous}` (last reply) and `${iteration}` filled in. When `max`
+ *    is reached without `until`: with `else: <node>` the loop node is done (output = last reply,
+ *    `params.exhausted = true`), the `else` node runs and every other dependent is skipped; without
+ *    `else` the node fails. When `until` is met, the `else` node is skipped.
+ *  - `kind: 'approval'` (or `approval: true` on a session node) — the run waits at the node
+ *    (state `waiting`) until a person approves or rejects it in the Workflows view. Approve →
+ *    the gate is done (a session node then runs). Reject → `on_reject: fail` (default) fails the
+ *    node, `on_reject: skip` skips it; dependents follow their trigger rule. Both decisions are
+ *    in the run log, so a waiting approval survives a restart.
+ *  - `kind: 'map'` with `for_each` — one child session per item (`${item}`, `${index}` in the
+ *    prompt), at most `max_parallel` at a time (default: the task's). `for_each` resolves a
+ *    reference to a list (array param, JSON array, or one item per line / comma). Output: the
+ *    item replies under headings; `params.items` is the list of replies. A failed item fails it.
+ *  - `kind: 'aggregate'` with `aggregate:` — combines the outputs of its dependencies (a map
+ *    dependency contributes each item reply): `concat` joins them; `vote` takes the most common
+ *    answer (an `ANSWER: x` line, else the whole reply; ties → first seen); `majority` needs more
+ *    than half to agree, else fails; `filter` keeps the inputs for which `keep` (an expression
+ *    over `output`) is true, default non-empty; `synthesize` dispatches a session that merges
+ *    them (`prompt` optional). `kind: 'synthesize'` / `kind: 'filter'` are shorthands.
+ *
+ * Other kinds (parallel, verify, judge, finally, orchestrator) run as session nodes.
  *
  * Design note: the architecture draft used BOTH `type:` and `kind:` for a
  * node's role. We consolidate on a single `kind` discriminant (cleaner, avoids
@@ -28,11 +60,7 @@ import type { PermissionMode } from '../agent/mode-types.ts';
 /** Permission modes a node session can run under (fixed set, mirrors agent/mode-types). */
 export const PERMISSION_MODES = ['safe', 'ask', 'allow-all'] as const satisfies readonly PermissionMode[];
 
-/**
- * Node roles. Only `session` (and the dynamic `orchestrator` escape hatch)
- * carry execution in v1; the rest are pattern/control-flow kinds parsed now,
- * executed in P4.
- */
+/** Node roles. See the module header for what the Conductor does with each. */
 export const NODE_KINDS = [
   'session', 'orchestrator',
   'route', 'parallel', 'map', 'loop', 'approval',
@@ -41,6 +69,8 @@ export const NODE_KINDS = [
 export type NodeKind = (typeof NODE_KINDS)[number];
 
 export const AGGREGATE_MODES = ['concat', 'vote', 'majority', 'filter', 'synthesize'] as const;
+export type AggregateMode = (typeof AGGREGATE_MODES)[number];
+export const REJECT_ACTIONS = ['fail', 'skip'] as const;
 export const TRIGGER_RULES = ['all_success', 'none_failed_min_one_success', 'one_success', 'all_done'] as const;
 export const PARAM_TYPES = ['string', 'number', 'boolean', 'enum', 'json', 'text'] as const;
 export const OUTPUT_KINDS = ['param', 'artifact'] as const;
@@ -103,6 +133,12 @@ export const LoopSchema = z.object({
   carry: z.string().optional(),
 });
 
+/** One branch of a `route` node: the first branch whose `when` holds picks its `to` node(s). */
+export const RouteBranchSchema = z.object({
+  when: z.string().min(1),
+  to: z.union([slug('route target'), z.array(slug('route target')).min(1)]),
+});
+
 export const RetrySchema = z.object({
   limit: z.number().int().min(0),
   backoff: z
@@ -153,8 +189,16 @@ const TaskNodeObject = z.object({
   inputs: z.record(z.string(), InputRefSchema).optional(),
   outputs: z.array(OutputDeclSchema).optional(),
 
-  // Control-flow (parsed now, executed in P4).
+  // Control-flow (see the module header for the execution semantics).
   when: z.string().optional(),
+  /** `route` nodes: ordered branches; the first match picks its targets. */
+  routes: z.array(RouteBranchSchema).optional(),
+  /** `route` nodes: target(s) when no branch matches. */
+  default: z.union([slug('route default'), z.array(slug('route default')).min(1)]).optional(),
+  /** `aggregate: filter`: keep an input when this expression (over `output`) is true. */
+  keep: z.string().optional(),
+  /** Approval gates: what a rejection does to the node (default `fail`). */
+  on_reject: z.enum(REJECT_ACTIONS).optional(),
   trigger: z.enum(TRIGGER_RULES).optional(),
   replicas: z.number().int().positive().optional(),
   aggregate: z.enum(AGGREGATE_MODES).optional(),
@@ -228,13 +272,32 @@ export const TaskSpecSchema = z
         });
       }
       seen.add(node.id);
-      // v1 executes session nodes; they must carry a prompt.
-      if (node.kind === 'session' && (!node.prompt || node.prompt.trim() === '')) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `Node "${node.id}" is a session node and must have a non-empty prompt`,
-          path: ['nodes', i, 'prompt'],
-        });
+      const issue = (message: string, field: string) =>
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['nodes', i, field] });
+      const hasPrompt = !!node.prompt && node.prompt.trim() !== '';
+      // Session nodes dispatch their prompt; they must carry one.
+      if (node.kind === 'session' && !hasPrompt) {
+        issue(`Node "${node.id}" is a session node and must have a non-empty prompt`, 'prompt');
+      }
+      if (node.kind === 'loop') {
+        if (!node.loop) issue(`Node "${node.id}" is a loop node and needs a \`loop: { until, max }\` block`, 'loop');
+        if (!hasPrompt) issue(`Node "${node.id}" is a loop node and must have a non-empty prompt`, 'prompt');
+      }
+      if (node.loop && !['session', 'loop'].includes(node.kind)) {
+        issue(`Node "${node.id}": \`loop\` only applies to session or loop nodes`, 'loop');
+      }
+      if (node.kind === 'map') {
+        if (!node.for_each || node.for_each.trim() === '') issue(`Node "${node.id}" is a map node and needs \`for_each\``, 'for_each');
+        if (!hasPrompt) issue(`Node "${node.id}" is a map node and must have a per-item prompt`, 'prompt');
+      }
+      if (node.kind === 'route' && !node.routes?.length && !node.default) {
+        issue(`Node "${node.id}" is a route node and needs \`routes\` or a \`default\``, 'routes');
+      }
+      if ((node.routes || node.default) && node.kind !== 'route') {
+        issue(`Node "${node.id}": \`routes\` / \`default\` only apply to route nodes`, 'routes');
+      }
+      if (node.kind === 'aggregate' && !node.aggregate) {
+        issue(`Node "${node.id}" is an aggregate node and needs \`aggregate: ${AGGREGATE_MODES.join('|')}\``, 'aggregate');
       }
     });
   });
@@ -246,6 +309,7 @@ export const TaskSpecSchema = z
 export type InputRef = z.infer<typeof InputRefSchema>;
 export type OutputDecl = z.infer<typeof OutputDeclSchema>;
 export type Loop = z.infer<typeof LoopSchema>;
+export type RouteBranch = z.infer<typeof RouteBranchSchema>;
 export type Retry = z.infer<typeof RetrySchema>;
 export type TaskParam = z.infer<typeof TaskParamSchema>;
 export type TaskDefaults = z.infer<typeof TaskDefaultsSchema>;
@@ -259,6 +323,33 @@ export type TaskSpec = z.infer<typeof TaskSpecSchema>;
 /** A node's materialized dependency list (never undefined). */
 export function nodeDeps(node: TaskNode): string[] {
   return node.depends_on ?? [];
+}
+
+/** A route node's targets: every branch's `to` plus the `default`, in declaration order, deduplicated. */
+export function routeTargets(node: TaskNode): string[] {
+  const out: string[] = [];
+  const add = (v: string | string[] | undefined) => {
+    for (const id of v === undefined ? [] : Array.isArray(v) ? v : [v]) if (!out.includes(id)) out.push(id);
+  };
+  for (const branch of node.routes ?? []) add(branch.to);
+  add(node.default);
+  return out;
+}
+
+/** How a node combines its upstream outputs, or undefined when it is not an aggregate. */
+export function aggregateModeOf(node: TaskNode): AggregateMode | undefined {
+  if (node.kind === 'aggregate') return node.aggregate;
+  if (node.kind === 'synthesize') return 'synthesize';
+  if (node.kind === 'filter') return 'filter';
+  return undefined;
+}
+
+/** True for nodes the Conductor runs as a child session (vs. route / approval / map / deterministic aggregate). */
+export function isSessionNode(node: TaskNode): boolean {
+  if (node.kind === 'route' || node.kind === 'approval' || node.kind === 'map') return false;
+  const mode = aggregateModeOf(node);
+  if (mode && mode !== 'synthesize') return false;
+  return true;
 }
 
 /** The board tile label for a node. */

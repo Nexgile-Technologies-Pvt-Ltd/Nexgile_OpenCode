@@ -1,0 +1,38 @@
+# Bundled workflow recipe: review several files in parallel (map), drop the clean ones (filter)
+# and merge the rest into one report (synthesize).
+# Run: /workflow-run code-review-fanout files="src/a.ts, src/b.ts" focus="security"
+id: code-review-fanout
+title: Code review fan-out
+goal: Review several files in parallel and merge the findings into one review report.
+params:
+  - name: files
+    type: text
+  - name: focus
+    type: string
+    default: correctness, security and readability
+max_parallel: 3
+nodes:
+  - id: review
+    title: Review each file
+    kind: map
+    for_each: ${params.files}
+    max_parallel: 3
+    prompt: |
+      Review the file ${item} for ${params.focus}. Read it before you judge it.
+      List concrete findings with line references, most important first.
+      If the file has nothing worth changing, reply exactly: No issues found.
+  - id: findings
+    title: Keep files with findings
+    kind: aggregate
+    aggregate: filter
+    keep: not contains(output, "No issues found")
+    depends_on: [review]
+  - id: report
+    title: Write the review report
+    kind: aggregate
+    aggregate: synthesize
+    depends_on: [findings]
+    prompt: |
+      Merge the per-file reviews above into one review report: a short summary first, then the
+      findings grouped by severity, each with its file and line. If nothing was kept, say that
+      every reviewed file looks fine.

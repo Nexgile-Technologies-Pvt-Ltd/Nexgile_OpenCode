@@ -1,5 +1,5 @@
 import type { EventSink, RpcServer } from '@nexgile/server-core/transport'
-import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput } from '@nexgile/server-core/handlers'
+import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler } from '@nexgile/server-core/handlers'
 import { RemoteBrowserPaneManager } from './RemoteBrowserPaneManager'
 import {
   type AgentEvent,
@@ -366,6 +366,13 @@ export class SessionManager implements ISessionManager {
 
   disposeComputerUse(sessionId: string): void {
     return computerUse.disposeComputerUse.call(this, sessionId)
+  }
+
+  /** `/workflow-run` chat commands go here instead of to the model (see session-manager/workflow-command). */
+  workflowCommandHandler: WorkflowCommandHandler | null = null
+
+  setWorkflowCommandHandler(handler: WorkflowCommandHandler): void {
+    this.workflowCommandHandler = handler
   }
 
   setBrowserPaneManager(bpm: IBrowserPaneManager): void {

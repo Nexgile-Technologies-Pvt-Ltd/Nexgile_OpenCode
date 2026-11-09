@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { workflowsEnabledAtom } from '@/atoms/workflows'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
 import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, type AttachmentSizeInput, type AttachmentSizeProblem } from '@nexgile/shared/protocol'
@@ -967,6 +968,7 @@ export function FreeFormInput({
     onUseExistingFolder: pickCodingFolder,
     onWorktreeCreated: onWorkingDirectoryChange,
   } : undefined), [onWorkingDirectoryChange, workspaceId, sessionId, hasWorkingFolder, workingDirectory, pickCodingFolder])
+  const workflowsEnabled = useAtomValue(workflowsEnabledAtom)
   const inlineSlash = useInlineSlashCommand({
     inputRef: richInputRef,
     modes: availableModes,
@@ -975,6 +977,7 @@ export function FreeFormInput({
     activeCommands,
     recentFolders,
     homeDir,
+    workflowsEnabled,
   })
 
   // Handle mention selection (sources, skills, files)

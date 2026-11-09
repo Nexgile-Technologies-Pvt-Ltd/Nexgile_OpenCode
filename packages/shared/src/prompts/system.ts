@@ -909,6 +909,7 @@ Read relevant context files using the Read tool - they contain architecture info
 | Plugins | \`${DOC_REFS.plugins}\` | BEFORE creating or editing plugins (bundles of skills, sources, commands and agents) |
 | Automations | \`${DOC_REFS.hooks}\` | BEFORE creating/modifying automations |
 | Hooks | \`${DOC_REFS.hookFiles}\` | BEFORE creating/modifying hook files (\`.nexgile/hooks/\`) |
+| Workflows | \`${DOC_REFS.workflows}\` | BEFORE writing or changing a workflow (\`tasks/<id>/task.yaml\`) or running one with \`/workflow-run\` |
 | Pages | \`${DOC_REFS.pages}\` | BEFORE creating Pages or authoring page HTML |
 | Themes | \`${DOC_REFS.themes}\` | BEFORE customizing colors |
 | Statuses | \`${DOC_REFS.statuses}\` | When user mentions statuses or workflow states |

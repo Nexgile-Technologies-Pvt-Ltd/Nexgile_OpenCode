@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { AnimatedCollapsibleContent } from '@nexgile/ui'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { useAppShellContext } from '@/context/AppShellContext'
+import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { cn } from '@/lib/utils'
 import { routes } from '@/lib/navigate'
 import { Spinner } from '@nexgile/ui'
@@ -68,6 +68,7 @@ export default function WorkspaceSettingsPage() {
   const [workingDirectory, setWorkingDirectory] = useState('')
   const [localMcpEnabled, setLocalMcpEnabled] = useState(true)
   const [codingModeDefault, setCodingModeDefault] = useState(false)
+  const [workflowsEnabled, setWorkflowsEnabled] = useState(true)
   const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(true)
 
   // Default sources state
@@ -99,6 +100,7 @@ export default function WorkspaceSettingsPage() {
           setWorkingDirectory(settings.workingDirectory || '')
           setLocalMcpEnabled(settings.localMcpEnabled ?? true)
           setCodingModeDefault(settings.codingMode === true)
+          setWorkflowsEnabled(settings.workflowsEnabled ?? true)
           // Load cyclable permission modes from workspace settings
           if (settings.cyclablePermissionModes && settings.cyclablePermissionModes.length >= 2) {
             setEnabledModes(settings.cyclablePermissionModes)
@@ -287,6 +289,19 @@ export default function WorkspaceSettingsPage() {
       await updateWorkspaceSetting('codingMode', enabled)
     },
     [updateWorkspaceSetting]
+  )
+
+  // "Use workflows": AppShell reloads the setting (sidebar entry, /workflow-run in the composer)
+  const handleWorkflowsEnabledChange = useCallback(
+    async (enabled: boolean) => {
+      setWorkflowsEnabled(enabled)
+      if (await updateWorkspaceSetting('workflowsEnabled', enabled)) {
+        window.dispatchEvent(new CustomEvent(WORKSPACE_SETTINGS_CHANGED_EVENT, { detail: { workspaceId: activeWorkspaceId } }))
+      } else {
+        setWorkflowsEnabled(!enabled)
+      }
+    },
+    [updateWorkspaceSetting, activeWorkspaceId]
   )
 
   const handleLocalMcpEnabledChange = useCallback(
@@ -543,6 +558,12 @@ export default function WorkspaceSettingsPage() {
             description={t("settings.workspace.codingModeDefaultDesc")}
             checked={codingModeDefault}
             onCheckedChange={handleCodingModeDefaultChange}
+          />
+          <SettingsToggle
+            label={t("settings.workspace.useWorkflows")}
+            description={t("settings.workspace.useWorkflowsDesc")}
+            checked={workflowsEnabled}
+            onCheckedChange={handleWorkflowsEnabledChange}
           />
           <SettingsToggle
             label={t("settings.workspace.localMcpServers")}

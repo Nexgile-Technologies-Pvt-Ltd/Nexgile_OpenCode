@@ -1,7 +1,7 @@
 import * as React from "react"
 import { useTranslation, Trans } from "react-i18next"
 import { useRef, useState, useEffect, useCallback, useMemo } from "react"
-import { useAtomValue, useStore } from "jotai"
+import { useAtom, useAtomValue, useStore } from "jotai"
 import { motion, AnimatePresence } from "motion/react"
 import {
   Archive,
@@ -115,6 +115,7 @@ import { useSetAtom } from "jotai"
 import type { Session, Workspace, FileAttachment, PermissionRequest, LoadedSource, LoadedSkill, PermissionMode, SourceFilter, AutomationFilter } from "../../../shared/types"
 import { sessionMetaMapAtom, sendToWorkspaceAtom, type SessionMeta } from "@/atoms/sessions"
 import { sourcesAtom } from "@/atoms/sources"
+import { workflowsEnabledAtom } from "@/atoms/workflows"
 import { DEFAULT_PERMISSION_MODES } from "@nexgile/shared/agent/modes"
 import { RtkUpdatePrompt } from "@/components/RtkUpdateDialog"
 import { CrashReportingConsentPrompt } from "@/components/CrashReportingConsent"
@@ -147,6 +148,7 @@ import {
   isProjectsNavigation,
   isPagesNavigation,
   isHooksNavigation,
+  isWorkflowsNavigation,
   type NavigationState,
 } from "@/contexts/NavigationContext"
 import type { SettingsSubpage } from "../../../shared/types"
@@ -398,13 +400,15 @@ function AppShellContent({
   // Pages behaves the same way: both the library grid and an open page render
   // full-width in the content area — there is no pages navigator list.
   const isPagesView = isPagesNavigation(navState)
+  // Workflows too: the workflow / run list and the run's step tree share the content area.
+  const isWorkflowsView = isWorkflowsNavigation(navState)
 
   // Desktop history lives in the sidebar: the default sessions view (all sessions) has no list
   // navigator, so a session fills the content area. Filtered views (status, label, pinned,
   // archived) keep the list. Projects render as a full-width grid / project page.
   const isHistoryView = isSessionsNavigation(navState) && navState.viewMode !== "board" && sessionFilter?.kind === "allSessions" && !allSessionsListOpen
   const isProjectsView = isProjectsNavigation(navState)
-  const isNavigatorCollapsed = isBoardView || isPagesView || isHistoryView || isProjectsView
+  const isNavigatorCollapsed = isBoardView || isPagesView || isWorkflowsView || isHistoryView || isProjectsView
   // The title row's browser actions (globe, open browser windows) appear in session views only;
   // the globe opens the focused session's browser pane
   const browserDockSessions = useAtomValue(browserDockSessionsAtom)
@@ -761,6 +765,9 @@ function AppShellContent({
   // Enabled permission modes for Shift+Tab cycling (min 2 modes)
   const [enabledModes, setEnabledModes] = React.useState<PermissionMode[]>(DEFAULT_PERMISSION_MODES)
 
+  // "Use workflows": shows the Workflows entry and the /workflow-run command (atom read by the composer)
+  const [workflowsEnabled, setWorkflowsEnabled] = useAtom(workflowsEnabledAtom)
+
   // Load workspace settings (localMcpEnabled, cyclablePermissionModes, chatStarters) on workspace
   // change, and again when a settings page reports a change to the active workspace
   const loadWorkspaceSettings = React.useCallback(() => {
@@ -768,6 +775,7 @@ function AppShellContent({
     window.electronAPI.getWorkspaceSettings(activeWorkspaceId).then((settings) => {
       if (settings) {
         setLocalMcpEnabled(settings.localMcpEnabled ?? true)
+        setWorkflowsEnabled(settings.workflowsEnabled ?? true)
         // Load cyclablePermissionModes from workspace settings
         if (settings.cyclablePermissionModes && settings.cyclablePermissionModes.length >= 2) {
           setEnabledModes(settings.cyclablePermissionModes)
@@ -777,7 +785,7 @@ function AppShellContent({
     }).catch((err) => {
       console.error('[Chat] Failed to load workspace settings:', err)
     })
-  }, [activeWorkspaceId])
+  }, [activeWorkspaceId, setWorkflowsEnabled])
 
   React.useEffect(() => {
     loadWorkspaceSettings()
@@ -2247,7 +2255,7 @@ function AppShellContent({
       id: 'nav:more',
       title: t("sidebar.more"),
       icon: <MoreHorizontal />,
-      active: isSessionsNavigation(navState) && !!sessionFilter && sessionFilter.kind !== 'allSessions',
+      active: (isSessionsNavigation(navState) && !!sessionFilter && sessionFilter.kind !== 'allSessions') || isWorkflowsView,
       menu: (
         <SidebarMoreMenu
           sessionStatuses={effectiveSessionStatuses}
@@ -2258,6 +2266,7 @@ function AppShellContent({
           onPinned={handleFlaggedClick}
           onArchived={handleArchivedClick}
           onBoard={() => navigate(routes.view.board())}
+          onWorkflows={workflowsEnabled ? () => navigate(routes.view.workflows()) : undefined}
           onWhatsNew={handleWhatsNewClick}
           onKeyboardShortcuts={onOpenKeyboardShortcuts}
           onSendFeedback={() => setFeedbackDialogOpen(true)}

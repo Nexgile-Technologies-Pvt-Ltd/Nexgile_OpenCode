@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from 'cmdk'
-import { Check, Minimize2 } from 'lucide-react'
+import { Check, Minimize2, Workflow } from 'lucide-react'
 import { Icon_Folder } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import {
@@ -20,7 +20,7 @@ import { DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER
 // Types
 // ============================================================================
 
-export type SlashCommandId = PermissionMode | 'compact'
+export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run'
 
 /** Union type for all item types in the slash menu */
 export type SlashItemType = 'command' | 'folder'
@@ -33,6 +33,8 @@ export interface SlashCommand {
   shortcut?: string
   /** Optional color for the command (hex color string) */
   color?: string
+  /** Text that replaces the typed `/…` in the input (the command is then completed and sent by the user). */
+  insertText?: string
 }
 
 /** Folder item for the slash menu */
@@ -580,6 +582,8 @@ export interface UseInlineSlashCommandOptions {
   activeCommands?: SlashCommandId[]
   recentFolders?: string[]
   homeDir?: string
+  /** The workspace's "Use workflows" setting: offers "Run workflow" (/workflow-run). */
+  workflowsEnabled?: boolean
 }
 
 export interface UseInlineSlashCommandReturn {
@@ -602,7 +606,9 @@ export function useInlineSlashCommand({
   activeCommands = [],
   recentFolders = [],
   homeDir,
+  workflowsEnabled = false,
 }: UseInlineSlashCommandOptions): UseInlineSlashCommandReturn {
+  const { t } = useTranslation()
   const [isOpen, setIsOpen] = React.useState(false)
   const [filter, setFilter] = React.useState('')
   const [position, setPosition] = React.useState({ x: 0, y: 0 })
@@ -621,11 +627,19 @@ export function useInlineSlashCommand({
       items: permissionModeCommandsFor(modes),
     })
 
-    // Commands section
+    // Commands section. "Run workflow" types `/workflow-run ` for the user to name the workflow
+    // and its key="value" params; the server starts the run when the message is sent.
+    const workflowRunCommand: SlashCommand = {
+      id: 'workflow-run',
+      label: t('workflows.runCommand'),
+      description: t('workflows.runCommandDesc'),
+      icon: <Workflow className={MENU_ICON_SIZE} />,
+      insertText: '/workflow-run ',
+    }
     result.push({
       id: 'commands',
       label: 'Commands',
-      items: [compactCommand],
+      items: workflowsEnabled ? [compactCommand, workflowRunCommand] : [compactCommand],
     })
 
     // Recent folders section - sorted alphabetically by folder name, show all
@@ -651,7 +665,7 @@ export function useInlineSlashCommand({
     }
 
     return result
-  }, [modes, recentFolders, homeDir])
+  }, [modes, recentFolders, homeDir, workflowsEnabled, t])
 
   const handleInputChange = React.useCallback((value: string, cursorPosition: number) => {
     // Store current state for handleSelect
@@ -715,11 +729,16 @@ export function useInlineSlashCommand({
   const handleSelectCommand = React.useCallback((commandId: SlashCommandId): string => {
     // Capture values BEFORE any state changes to avoid race conditions
     let result = ''
+    const insertText = sections
+      .flatMap(section => section.items)
+      .find((item): item is SlashCommand => !isFolder(item) && item.id === commandId)?.insertText
     if (slashStart >= 0) {
       const { value: currentValue, cursorPosition } = currentInputRef.current
       const before = currentValue.slice(0, slashStart)
       const after = currentValue.slice(cursorPosition)
-      result = (before + after).trim()
+      result = insertText ? before + insertText + after.trimStart() : (before + after).trim()
+    } else if (insertText) {
+      result = insertText
     }
 
     // Now safe to trigger state changes
@@ -727,7 +746,7 @@ export function useInlineSlashCommand({
     setIsOpen(false)
 
     return result
-  }, [onSelectCommand, slashStart])
+  }, [onSelectCommand, slashStart, sections])
 
   const handleSelectFolder = React.useCallback((path: string): string => {
     // Capture values BEFORE any state changes to avoid race conditions

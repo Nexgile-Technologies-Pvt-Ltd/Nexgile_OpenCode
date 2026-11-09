@@ -74,6 +74,7 @@ import {
   isProjectsNavigation,
   isHooksNavigation,
   isPagesNavigation,
+  isWorkflowsNavigation,
   DEFAULT_NAVIGATION_STATE,
 } from '../../shared/types'
 import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
@@ -96,7 +97,7 @@ export type { Route }
 
 // Re-export navigation state types for consumers
 export type { NavigationState, SessionFilter }
-export { isSessionsNavigation, isSourcesNavigation, isSettingsNavigation, isSkillsNavigation, isSpecsNavigation, isAutomationsNavigation, isHooksNavigation, isProjectsNavigation, isPagesNavigation }
+export { isSessionsNavigation, isSourcesNavigation, isSettingsNavigation, isSkillsNavigation, isSpecsNavigation, isAutomationsNavigation, isHooksNavigation, isProjectsNavigation, isPagesNavigation, isWorkflowsNavigation }
 
 // =============================================================================
 // Context

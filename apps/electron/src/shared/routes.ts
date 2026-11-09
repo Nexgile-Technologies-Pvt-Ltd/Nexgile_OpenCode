@@ -210,6 +210,12 @@ export const routes = {
 
     /** Kanban board view (sessions navigator, board view mode, all sessions) */
     board: () => 'board' as const,
+
+    /** Workflows view (workflows + runs, full width). Pass a workflow slug and run id to open that run's step tree. */
+    workflows: (run?: { workflowSlug: string; runId: string }) =>
+      run
+        ? `workflows/run/${run.workflowSlug}/${run.runId}` as const
+        : 'workflows' as const,
   },
 } as const
 

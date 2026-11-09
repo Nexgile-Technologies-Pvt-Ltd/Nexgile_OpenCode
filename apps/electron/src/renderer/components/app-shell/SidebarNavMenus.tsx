@@ -4,8 +4,8 @@
  *
  * - Customize: what shapes the agent — Sources, Skills, Specs, Automations, Hooks.
  * - More: the session views that have no row of their own (statuses, labels, pinned, archived,
- *   board), What's New, the Output panel (MCP and hook logs), the keyboard
- *   shortcuts and Send feedback.
+ *   board), Workflows (task.yaml runs, next to the board; hidden while "Use workflows" is off),
+ *   What's New, the Output panel (MCP and hook logs), the keyboard shortcuts and Send feedback.
  */
 
 import * as React from "react"
@@ -71,6 +71,7 @@ export function SidebarMoreMenu({
   onPinned,
   onArchived,
   onBoard,
+  onWorkflows,
   onWhatsNew,
   onKeyboardShortcuts,
   onSendFeedback,
@@ -84,6 +85,8 @@ export function SidebarMoreMenu({
   onPinned: () => void
   onArchived: () => void
   onBoard: () => void
+  /** Absent while the workspace has "Use workflows" off: the entry is hidden. */
+  onWorkflows?: () => void
   onWhatsNew: () => void
   onKeyboardShortcuts: () => void
   onSendFeedback?: () => void
@@ -136,6 +139,12 @@ export function SidebarMoreMenu({
         <LayoutGrid />
         <span className="flex-1">{t("kanban.board")}</span>
       </StyledDropdownMenuItem>
+      {onWorkflows && (
+        <StyledDropdownMenuItem onClick={onWorkflows}>
+          <Workflow />
+          <span className="flex-1">{t("workflows.title")}</span>
+        </StyledDropdownMenuItem>
+      )}
 
       <StyledDropdownMenuSeparator />
 

@@ -117,6 +117,7 @@ export const DOC_REFS = {
   /** Hook files (`.nexgile/hooks/<id>.json`); `hooks` above is the automations guide (historical name). */
   hookFiles: `${APP_ROOT}/docs/hooks.md`,
   tasks: `${APP_ROOT}/docs/automations.md`,
+  workflows: `${APP_ROOT}/docs/workflows.md`,
   pages: `${APP_ROOT}/docs/pages.md`,
   mermaid: `${APP_ROOT}/docs/mermaid.md`,
   dataTables: `${APP_ROOT}/docs/data-tables.md`,

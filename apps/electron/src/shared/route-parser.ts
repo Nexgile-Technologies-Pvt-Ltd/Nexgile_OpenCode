@@ -37,7 +37,7 @@ export interface ParsedRoute {
 // Compound Route Types (new format)
 // =============================================================================
 
-export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'specs' | 'automations' | 'hooks' | 'projects' | 'pages' | 'settings'
+export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'specs' | 'automations' | 'hooks' | 'projects' | 'pages' | 'workflows' | 'settings'
 
 export interface ParsedCompoundRoute {
   /** The navigator type */
@@ -65,7 +65,7 @@ export interface ParsedCompoundRoute {
  * Known prefixes that indicate a compound route
  */
 const COMPOUND_ROUTE_PREFIXES = [
-  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'specs', 'automations', 'hooks', 'projects', 'pages', 'settings'
+  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'specs', 'automations', 'hooks', 'projects', 'pages', 'workflows', 'settings'
 ]
 
 /**
@@ -218,6 +218,20 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
       return {
         navigator: 'projects',
         details: { type: 'project', id: segments[2] },
+      }
+    }
+    return null
+  }
+
+  // Workflows view: workflows/run/{workflowSlug}/{runId} (details id = "{slug}/{runId}")
+  if (first === 'workflows') {
+    if (segments.length === 1) {
+      return { navigator: 'workflows', details: null }
+    }
+    if (segments[1] === 'run' && segments[2] && segments[3]) {
+      return {
+        navigator: 'workflows',
+        details: { type: 'run', id: `${segments[2]}/${segments[3]}` },
       }
     }
     return null
@@ -385,6 +399,11 @@ export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
     return `pages/page/${parsed.details.id}`
   }
 
+  if (parsed.navigator === 'workflows') {
+    if (!parsed.details) return 'workflows'
+    return `workflows/run/${parsed.details.id}`
+  }
+
   // Sessions navigator
   // Board is a standalone view of all sessions; emit its own prefix.
   if (parsed.viewMode === 'board') return 'board'
@@ -533,6 +552,14 @@ function convertCompoundToViewRoute(compound: ParsedCompoundRoute): ParsedRoute 
       return { type: 'view', name: 'projects', params: {} }
     }
     return { type: 'view', name: 'project-info', id: compound.details.id, params: {} }
+  }
+
+  // Workflows
+  if (compound.navigator === 'workflows') {
+    if (!compound.details) {
+      return { type: 'view', name: 'workflows', params: {} }
+    }
+    return { type: 'view', name: 'workflow-run', id: compound.details.id, params: {} }
   }
 
   // Pages
@@ -714,6 +741,15 @@ function convertCompoundToNavigationState(compound: ParsedCompoundRoute): Naviga
     }
   }
 
+  // Workflows
+  if (compound.navigator === 'workflows') {
+    const [workflowSlug, runId] = compound.details?.id.split('/') ?? []
+    if (!workflowSlug || !runId) {
+      return { navigator: 'workflows', details: null }
+    }
+    return { navigator: 'workflows', details: { type: 'run', workflowSlug, runId } }
+  }
+
   // Pages
   if (compound.navigator === 'pages') {
     if (!compound.details) {
@@ -824,6 +860,15 @@ function convertParsedRouteToNavigationState(parsed: ParsedRoute): NavigationSta
         }
       }
       return { navigator: 'projects', details: null }
+    case 'workflows':
+      return { navigator: 'workflows', details: null }
+    case 'workflow-run': {
+      const [workflowSlug, runId] = parsed.id?.split('/') ?? []
+      if (workflowSlug && runId) {
+        return { navigator: 'workflows', details: { type: 'run', workflowSlug, runId } }
+      }
+      return { navigator: 'workflows', details: null }
+    }
     case 'pages':
       return { navigator: 'pages', details: null }
     case 'page-info':
@@ -960,6 +1005,13 @@ function navigationStateToCompoundRoute(state: NavigationState): ParsedCompoundR
     return {
       navigator: 'projects',
       details: state.details ? { type: 'project', id: state.details.projectSlug } : null,
+    }
+  }
+
+  if (state.navigator === 'workflows') {
+    return {
+      navigator: 'workflows',
+      details: state.details ? { type: 'run', id: `${state.details.workflowSlug}/${state.details.runId}` } : null,
     }
   }
 

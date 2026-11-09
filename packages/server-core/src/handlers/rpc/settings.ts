@@ -191,6 +191,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       defaultLlmConnection: config?.defaults?.defaultLlmConnection,
       enabledSourceSlugs: config?.defaults?.enabledSourceSlugs ?? [],
       chatStarters: config?.chatStarters ?? [],
+      workflowsEnabled: config?.workflows?.enabled ?? true,
     }
   })
 
@@ -202,7 +203,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       : value
 
     // Validate key is a known workspace setting
-    const validKeys = ['name', 'model', 'enabledSourceSlugs', 'permissionMode', 'cyclablePermissionModes', 'thinkingLevel', 'codingMode', 'workingDirectory', 'localMcpEnabled', 'defaultLlmConnection', 'chatStarters']
+    const validKeys = ['name', 'model', 'enabledSourceSlugs', 'permissionMode', 'cyclablePermissionModes', 'thinkingLevel', 'codingMode', 'workingDirectory', 'localMcpEnabled', 'defaultLlmConnection', 'chatStarters', 'workflowsEnabled']
     if (!validKeys.includes(key)) {
       throw new Error(`Invalid workspace setting key: ${key}. Valid keys: ${validKeys.join(', ')}`)
     }
@@ -240,6 +241,10 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       config.defaults = config.defaults || {}
       if (normalizedValue === true) config.defaults.codingMode = true
       else delete config.defaults.codingMode
+    } else if (key === 'workflowsEnabled') {
+      // Top-level; stored only when off, so workspaces that never change it keep an unchanged config
+      if (normalizedValue === false) config.workflows = { enabled: false }
+      else delete config.workflows
     } else if (key === 'chatStarters') {
       // Top-level field, not in defaults
       config.chatStarters = (normalizedValue as Array<{ label: string; prompt: string }> | undefined) ?? []

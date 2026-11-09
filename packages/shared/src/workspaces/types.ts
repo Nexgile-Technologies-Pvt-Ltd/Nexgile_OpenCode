@@ -80,6 +80,12 @@ export interface WorkspaceConfig {
    */
   chatStarters?: ChatStarter[];
 
+  /**
+   * Workflows (task.yaml runs) — the "Use workflows" setting. Off hides the Workflows view and
+   * /workflow-run and refuses to start workflow runs. Default: on (absent).
+   */
+  workflows?: { enabled: boolean };
+
   createdAt: number;
   updatedAt: number;
 }

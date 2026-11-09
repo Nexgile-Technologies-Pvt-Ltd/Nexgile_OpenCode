@@ -403,6 +403,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.tasks.GET,
   RPC_CHANNELS.tasks.LIST,
   RPC_CHANNELS.tasks.GET_RESULTS,
+  RPC_CHANNELS.tasks.LIST_WORKFLOWS,
+  RPC_CHANNELS.tasks.GET_WORKFLOW_RUN,
+  RPC_CHANNELS.tasks.START_WORKFLOW,
+  RPC_CHANNELS.tasks.DECIDE_APPROVAL,
+  RPC_CHANNELS.tasks.INSTALL_RECIPE,
 
   // file — workspace files (not openDialog which is native)
   RPC_CHANNELS.file.READ,

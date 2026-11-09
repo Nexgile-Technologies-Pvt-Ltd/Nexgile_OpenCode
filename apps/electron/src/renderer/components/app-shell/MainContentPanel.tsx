@@ -36,6 +36,7 @@ import {
   isProjectsNavigation,
   isPagesNavigation,
   isHooksNavigation,
+  isWorkflowsNavigation,
 } from '@/contexts/NavigationContext'
 import { useSessionSelection, useIsMultiSelectActive, useSelectedIds, useSelectionCount } from '@/hooks/useSession'
 import { sourceSelection, skillSelection, automationSelection } from '@/hooks/useEntitySelection'
@@ -52,6 +53,7 @@ import { ProjectsHome } from '@/components/projects/ProjectsHome'
 import { KanbanBoardContainer } from './kanban/KanbanBoardContainer'
 import { PagesHome } from '../pages/PagesHome'
 import { PageView } from '../pages/PageView'
+import { WorkflowsPage } from '../workflows/WorkflowsPage'
 import type { ExecutionEntry } from '../automations/types'
 import { automationsAtom } from '@/atoms/automations'
 import { SendResourceToWorkspaceDialog, type SendResourceType } from './SendResourceToWorkspaceDialog'
@@ -414,6 +416,15 @@ export function MainContentPanel({
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
         <DetailEmptyState message={t("hooks.selectHook")} />
+      </Panel>
+    )
+  }
+
+  // Workflows view - full width: workflows + runs (search, recipes) and the selected run's step tree
+  if (isWorkflowsNavigation(navState)) {
+    return wrapWithStoplight(
+      <Panel variant="grow" className={className}>
+        <WorkflowsPage selected={navState.details ? { workflowSlug: navState.details.workflowSlug, runId: navState.details.runId } : null} />
       </Panel>
     )
   }

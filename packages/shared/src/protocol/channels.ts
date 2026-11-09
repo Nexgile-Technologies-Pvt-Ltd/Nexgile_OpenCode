@@ -72,6 +72,12 @@ export const RPC_CHANNELS = {
     LIST: 'tasks:list',
     // Storage-backed read of a run's outcome (verdict + per-node output). Survives restart.
     GET_RESULTS: 'tasks:getResults',
+    // Workflows view: workflows + runs (from the run logs), one run's step tree, start / approve.
+    LIST_WORKFLOWS: 'tasks:listWorkflows',
+    GET_WORKFLOW_RUN: 'tasks:getWorkflowRun',
+    START_WORKFLOW: 'tasks:startWorkflow',
+    DECIDE_APPROVAL: 'tasks:decideApproval',
+    INSTALL_RECIPE: 'tasks:installRecipe',
   },
   workspaces: {
     GET: 'workspaces:get',

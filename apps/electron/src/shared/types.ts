@@ -266,6 +266,10 @@ import type {
   TaskRunSnapshotDto,
   TaskGetResult,
   TaskResultsDto,
+  WorkflowListDto,
+  WorkflowRunDetailDto,
+  WorkflowStartRequest,
+  WorkflowStartResult,
   FileAttachment,
   SendMessageOptions,
   SessionEvent,
@@ -353,6 +357,12 @@ export interface ElectronAPI {
   getTask(workspaceId: string, slug: string, runId?: string): Promise<TaskGetResult>
   listTasks(workspaceId: string): Promise<string[]>
   getTaskResults(workspaceId: string, slug: string, runId?: string): Promise<TaskResultsDto>
+  // Workflows view (task.yaml runs): list + search, one run's step tree, start, approval gates, recipes
+  listWorkflows(workspaceId: string, query?: string): Promise<WorkflowListDto>
+  getWorkflowRun(workspaceId: string, slug: string, runId: string): Promise<WorkflowRunDetailDto | null>
+  startWorkflow(workspaceId: string, req: WorkflowStartRequest): Promise<WorkflowStartResult>
+  decideWorkflowApproval(workspaceId: string, slug: string, runId: string, nodeId: string, decision: 'approved' | 'rejected', note?: string): Promise<void>
+  installWorkflowRecipe(workspaceId: string, recipeId: string): Promise<{ slug: string }>
 
   respondToPermission(sessionId: string, requestId: string, allowed: boolean, alwaysAllow: boolean, options?: PermissionResponseOptions): Promise<boolean>
   respondToCredential(sessionId: string, requestId: string, response: CredentialResponse): Promise<boolean>
@@ -1368,9 +1378,22 @@ export interface PagesNavigationState {
 }
 
 /**
+ * Workflows navigation state
+ *
+ * Full-width view (no navigator list, like pages): the workflows with their runs and recipes on
+ * the left; `details` selects one run, whose step tree shows on the right.
+ */
+export interface WorkflowsNavigationState {
+  navigator: 'workflows'
+  details: { type: 'run'; workflowSlug: string; runId: string } | null
+  rightSidebar?: RightSidebarPanel
+}
+
+/**
  * Unified navigation state
  */
 export type NavigationState =
+  | WorkflowsNavigationState
   | SessionsNavigationState
   | SourcesNavigationState
   | SettingsNavigationState
@@ -1416,6 +1439,10 @@ export const isProjectsNavigation = (
 export const isPagesNavigation = (
   state: NavigationState
 ): state is PagesNavigationState => state.navigator === 'pages'
+
+export const isWorkflowsNavigation = (
+  state: NavigationState
+): state is WorkflowsNavigationState => state.navigator === 'workflows'
 
 export const DEFAULT_NAVIGATION_STATE: NavigationState = {
   navigator: 'sessions',
@@ -1465,6 +1492,12 @@ export const getNavigationStateKey = (state: NavigationState): string => {
       return `pages/page/${state.details.pageSlug}`
     }
     return 'pages'
+  }
+  if (state.navigator === 'workflows') {
+    if (state.details?.type === 'run') {
+      return `workflows/run/${state.details.workflowSlug}/${state.details.runId}`
+    }
+    return 'workflows'
   }
   if (state.navigator === 'settings') {
     if (state.subpage === null) return 'settings'
@@ -1552,6 +1585,16 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
       return { navigator: 'pages', details: { type: 'page', pageSlug } }
     }
     return { navigator: 'pages', details: null }
+  }
+
+  // Handle workflows
+  if (key === 'workflows') return { navigator: 'workflows', details: null }
+  if (key.startsWith('workflows/run/')) {
+    const [workflowSlug, runId] = key.slice(14).split('/')
+    if (workflowSlug && runId) {
+      return { navigator: 'workflows', details: { type: 'run', workflowSlug, runId } }
+    }
+    return { navigator: 'workflows', details: null }
   }
 
   // Handle settings

@@ -1,0 +1,26 @@
+# Bundled workflow recipe: plan a change, wait for a person to approve the plan in the
+# Workflows view (Approve / Reject), then implement it.
+# Run: /workflow-run plan-approve-implement change="Add input validation to the signup form"
+id: plan-approve-implement
+title: Plan, approve, implement
+goal: Plan a change, wait for a person to approve the plan, then implement it.
+params:
+  - name: change
+    type: text
+nodes:
+  - id: plan
+    title: Plan the change
+    prompt: |
+      Write a short, numbered implementation plan for this change: ${params.change}
+      Name the files you would touch. Do not change any files yet.
+  - id: approve
+    title: Approve the plan
+    kind: approval
+    prompt: Read the plan and approve it to start the implementation, or reject it to stop here.
+    depends_on: [plan]
+  - id: implement
+    title: Implement the plan
+    depends_on: [approve, plan]
+    prompt: |
+      Implement this approved plan, then summarize what you changed:
+      ${nodes.plan.output}

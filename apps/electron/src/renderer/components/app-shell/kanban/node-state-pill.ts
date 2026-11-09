@@ -1,7 +1,7 @@
 // Renderer-local mapping for per-node run-state pills in the Results panel.
 // Kept out of @nexgile/shared (Node-only) — the renderer can't import it.
 // Keys are 1:1 with the NodeRunState literals the runner emits
-// (packages/shared/src/tasks/storage.ts): pending | running | done | failed | cancelled | skipped.
+// (packages/shared/src/tasks/storage.ts): pending | running | waiting | done | failed | cancelled | skipped.
 //
 // Colors are solved roles (design spec §2.4 run-state vocabulary): done = success, failed =
 // destructive, running = accent (the "working" color — amber/info is reserved for "needs you").
@@ -12,6 +12,8 @@ const NODE_STATE_PILL: Record<string, string> = {
   done: 'bg-success-tint text-success',
   failed: 'bg-destructive-tint text-destructive',
   running: 'bg-accent-tint text-accent',
+  // An approval gate waiting for a person: amber/info is the "needs you" color.
+  waiting: 'bg-info-tint text-info',
   // cancelled is a user/system stop, not a failure — keep it neutral so it never reads as red/error.
   cancelled: NEUTRAL_PILL,
   skipped: NEUTRAL_PILL,
@@ -22,6 +24,7 @@ const NODE_STATE_LABEL_KEY: Record<string, string> = {
   done: 'tasks.nodeStateDone',
   failed: 'tasks.nodeStateFailed',
   running: 'tasks.nodeStateRunning',
+  waiting: 'tasks.nodeStateWaiting',
   cancelled: 'tasks.nodeStateCancelled',
   skipped: 'tasks.nodeStateSkipped',
   pending: 'tasks.nodeStatePending',

@@ -23,6 +23,7 @@ export {
   getWorkspaceSkillsPath,
   // Config operations
   loadWorkspaceConfig,
+  areWorkflowsEnabled,
   saveWorkspaceConfig,
   // Load operations
   loadWorkspace,

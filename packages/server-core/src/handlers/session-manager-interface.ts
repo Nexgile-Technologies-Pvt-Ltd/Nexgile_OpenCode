@@ -29,6 +29,9 @@ import type {
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
 import type { EventSink } from '../transport'
 
+/** Answers a `/workflow-run` chat command: the user-facing result line. */
+export type WorkflowCommandHandler = (input: { sessionId: string; workspaceId: string; message: string }) => Promise<{ ok: boolean; message: string }>
+
 export interface ISessionManager {
   // ---------------------------------------------------------------------------
   // Lifecycle
@@ -169,6 +172,11 @@ export interface ISessionManager {
   onSessionComplete(
     listener: (evt: import('../sessions/SessionManager').SessionCompletionEvent) => void,
   ): () => void
+  /**
+   * Route `/workflow-run …` messages to the Workflows service (set by the tasks RPC handlers):
+   * the message is recorded and answered with an info message instead of reaching the model.
+   */
+  setWorkflowCommandHandler?(handler: WorkflowCommandHandler): void
   /** Called for every event a session's agent emits; lets callers time out only a stalled turn. */
   onSessionActivity(sessionId: string, listener: () => void): () => void
   addMessageAnnotation(sessionId: string, messageId: string, annotation: AnnotationV1): void

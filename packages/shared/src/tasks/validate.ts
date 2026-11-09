@@ -13,7 +13,8 @@
 import type { ValidationIssue, ValidationResult } from '../config/validators.ts';
 import { getModelById } from '../config/models.ts';
 import { extractRefs } from './refs.ts';
-import { parseTaskSpec, nodeDeps, type TaskSpec, type TaskNode } from './schema.ts';
+import { checkExpression } from './expressions.ts';
+import { parseTaskSpec, nodeDeps, routeTargets, type TaskSpec, type TaskNode } from './schema.ts';
 
 /** Generous structural backstops. Rarely bind; surface "too large — simplify", never silently truncate. */
 export const TASK_CAPS = {
@@ -67,12 +68,21 @@ export function validateTaskSpec(spec: TaskSpec): ValidationResult {
       }
     }
 
-    // References in prompt + inputs → materialized edges + dangling-ref checks.
-    const refStrings: string[] = [];
-    if (node.prompt) refStrings.push(node.prompt);
-    for (const ref of Object.values(node.inputs ?? {})) {
-      refStrings.push(typeof ref === 'string' ? ref : ref.from);
+    // Control-flow expressions must compile.
+    for (const { field, text } of nodeExpressions(node)) {
+      const problem = checkExpression(text);
+      if (problem) errors.push(err(`${path}.${field}`, `Invalid expression "${text}": ${problem}`));
     }
+
+    // Route targets / loop else must name other nodes.
+    for (const target of routeTargets(node)) {
+      if (target === node.id) errors.push(err(`${path}.routes`, `Route "${node.id}" routes to itself`));
+      else if (!byId.has(target)) errors.push(err(`${path}.routes`, `Route "${node.id}" routes to unknown node "${target}"`));
+    }
+    if (node.loop?.else === node.id) errors.push(err(`${path}.loop.else`, `loop.else of "${node.id}" points to itself`));
+
+    // References in prompt + inputs + expressions → materialized edges + dangling-ref checks.
+    const refStrings = nodeRefTexts(node);
     for (const text of refStrings) {
       for (const ref of extractRefs(text)) {
         if (ref.kind === 'node') {
@@ -84,7 +94,7 @@ export function validateTaskSpec(spec: TaskSpec): ValidationResult {
             errors.push(err(`${path}.inputs`, `Reference ${ref.raw} points to unknown node "${ref.nodeId}"`));
             continue;
           }
-          if (ref.field) {
+          if (ref.field && !producesFields(byId.get(ref.nodeId)!)) {
             warnings.push(
               warn(
                 `${path}.inputs`,
@@ -210,15 +220,45 @@ export function materializeDeps(spec: TaskSpec): Map<string, Set<string>> {
       if (dep !== node.id && ids.has(dep)) set.add(dep);
     };
     for (const dep of nodeDeps(node)) add(dep);
-    const refTexts: string[] = [];
-    if (node.prompt) refTexts.push(node.prompt);
-    for (const ref of Object.values(node.inputs ?? {})) refTexts.push(typeof ref === 'string' ? ref : ref.from);
-    for (const text of refTexts) {
+    for (const text of nodeRefTexts(node)) {
       for (const r of extractRefs(text)) if (r.kind === 'node') add(r.nodeId);
     }
     edges.set(node.id, set);
   }
+  // A route's targets and a loop's `else` node run after the node that picks them.
+  for (const node of spec.nodes) {
+    const picked = [...routeTargets(node), ...(node.loop?.else ? [node.loop.else] : [])];
+    for (const target of picked) {
+      if (target !== node.id && ids.has(target)) edges.get(target)!.add(node.id);
+    }
+  }
   return edges;
+}
+
+/** Control-flow nodes publish structured output fields (route `chosen`, map/aggregate `items`, loop `exhausted`). */
+function producesFields(node: TaskNode): boolean {
+  return node.kind === 'route' || node.kind === 'map' || node.kind === 'aggregate' || node.kind === 'filter' || !!node.loop;
+}
+
+/** A node's control-flow expressions with the field each sits in (for error paths). */
+export function nodeExpressions(node: TaskNode): Array<{ field: string; text: string }> {
+  const out: Array<{ field: string; text: string }> = [];
+  if (node.when) out.push({ field: 'when', text: node.when });
+  (node.routes ?? []).forEach((branch, i) => out.push({ field: `routes.${i}.when`, text: branch.when }));
+  if (node.loop?.until) out.push({ field: 'loop.until', text: node.loop.until });
+  if (node.keep) out.push({ field: 'keep', text: node.keep });
+  return out;
+}
+
+/** Every string of a node that may hold `${…}` references (prompt, inputs, expressions, for_each, carry). */
+export function nodeRefTexts(node: TaskNode): string[] {
+  const texts: string[] = [];
+  if (node.prompt) texts.push(node.prompt);
+  for (const ref of Object.values(node.inputs ?? {})) texts.push(typeof ref === 'string' ? ref : ref.from);
+  for (const { text } of nodeExpressions(node)) texts.push(text);
+  if (node.for_each) texts.push(node.for_each);
+  if (node.loop?.carry) texts.push(node.loop.carry);
+  return texts;
 }
 
 /** Detect a cycle in the dependency graph; returns the cycle path or null. */

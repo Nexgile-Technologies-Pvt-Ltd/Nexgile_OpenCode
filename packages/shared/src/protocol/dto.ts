@@ -432,6 +432,119 @@ export interface TaskResultsDto {
   nodes: TaskResultNodeDto[]
 }
 
+// ---------------------------------------------------------------------------
+// Workflows (task.yaml runs shown in the Workflows view) — wire contract for the tasks:* workflow
+// channels. Built from the run-log (survives restarts); `active` says whether the run is live.
+// ---------------------------------------------------------------------------
+
+/** One map item of a step. */
+export interface WorkflowStepItemDto {
+  index: number
+  item: string
+  /** pending | running | done | failed | cancelled */
+  state: string
+  sessionId?: string
+  reason?: string
+}
+
+/** One loop iteration of a step. */
+export interface WorkflowStepIterationDto {
+  iteration: number
+  sessionId?: string
+  /** running | satisfied | continue | exhausted | failed */
+  result: string
+}
+
+/** One node of a run's step tree. */
+export interface WorkflowStepDto {
+  id: string
+  title: string
+  /** The node kind (session, route, loop, approval, map, aggregate, …). */
+  kind: string
+  /** pending | running | waiting | done | failed | cancelled | skipped */
+  state: string
+  reason?: string
+  sessionId?: string
+  /** Approval gates: where the decision stands. */
+  approval?: 'waiting' | 'approved' | 'rejected'
+  /** Route nodes: the targets the route picked. */
+  chosen?: string[]
+  items?: WorkflowStepItemDto[]
+  iterations?: WorkflowStepIterationDto[]
+  /** The step's recorded reply (cut to a few thousand characters). */
+  output?: string
+}
+
+export interface WorkflowRunSummaryDto {
+  slug: string
+  runId: string
+  workflowTitle: string
+  /** running | paused | verifying | completed | failed | stopped | interrupted (not live after a restart) */
+  status: string
+  /** Held in memory by the Conductor (Pause / Stop act on it directly). */
+  active: boolean
+  startedAt?: string
+  updatedAt?: string
+  params: Record<string, unknown>
+  orchestratorSessionId?: string
+  /** A step waits for Approve / Reject. */
+  waitingApproval: boolean
+  stepCounts: { total: number; done: number; failed: number; running: number; waiting: number; skipped: number }
+}
+
+export interface WorkflowRunDetailDto extends WorkflowRunSummaryDto {
+  steps: WorkflowStepDto[]
+}
+
+export interface WorkflowParamDto {
+  name: string
+  type?: string
+  default?: unknown
+  enum?: string[]
+}
+
+export interface WorkflowSummaryDto {
+  slug: string
+  title: string
+  goal: string
+  valid: boolean
+  errors: string[]
+  params: WorkflowParamDto[]
+  /** Newest first. */
+  runs: WorkflowRunSummaryDto[]
+}
+
+/** A workflow recipe bundled with the app ("Use recipe" installs it into the workspace). */
+export interface WorkflowRecipeDto {
+  id: string
+  title: string
+  goal: string
+  params: WorkflowParamDto[]
+  /** A workflow with this id already exists in the workspace. */
+  installed: boolean
+}
+
+export interface WorkflowListDto {
+  /** The workspace's "Use workflows" setting. */
+  enabled: boolean
+  workflows: WorkflowSummaryDto[]
+  recipes: WorkflowRecipeDto[]
+}
+
+export interface WorkflowStartRequest {
+  slug: string
+  /** Param values as typed by the user (strings are converted to the declared types). */
+  params?: Record<string, unknown>
+  /** The chat that started it (used as the run's parent session when it can be). */
+  sessionId?: string
+}
+
+export interface WorkflowStartResult {
+  slug: string
+  runId: string
+  orchestratorSessionId?: string
+}
+
 export interface PermissionModeState {
   permissionMode: PermissionMode
   previousPermissionMode?: PermissionMode
@@ -956,6 +1069,8 @@ export interface WorkspaceSettings {
   defaultLlmConnection?: string
   enabledSourceSlugs?: string[]
   chatStarters?: Array<{ label: string; prompt: string }>
+  /** "Use workflows": the Workflows view, /workflow-run and starting workflow runs (default on). */
+  workflowsEnabled?: boolean
 }
 
 // ---------------------------------------------------------------------------

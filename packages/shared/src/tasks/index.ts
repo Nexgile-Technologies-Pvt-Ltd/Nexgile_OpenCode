@@ -12,3 +12,8 @@ export * from './validate.ts';
 export * from './storage.ts';
 export * from './generator-prompt.ts';
 export * from './session-context.ts';
+export * from './expressions.ts';
+export * from './aggregate.ts';
+export * from './workflow-command.ts';
+export * from './run-summary.ts';
+export * from './recipes.ts';
