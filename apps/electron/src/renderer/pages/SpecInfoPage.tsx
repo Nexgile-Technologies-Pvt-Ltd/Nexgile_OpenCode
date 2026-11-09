@@ -16,6 +16,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Info_Page, Info_Section, Info_Markdown, Info_HeaderMenu } from '@/components/info'
 import { SpecMenu } from '@/components/specs/SpecMenu'
 import { SpecTypeIcon } from '@/components/specs/NewSpecDialog'
+import { EarsCheck } from '@/components/specs/EarsCheck'
 import { useSpecActions } from '@/components/specs/useSpecActions'
 import { useStartSpecSession } from '@/hooks/useStartSpecSession'
 import { useActiveWorkspace } from '@/context/AppShellContext'
@@ -170,6 +171,10 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
                   </Info_Markdown>
                 </div>
               </Info_Section>
+            )}
+
+            {shownDoc?.kind === 'requirements' && shownContent !== undefined && (
+              <EarsCheck markdown={shownContent} />
             )}
           </Info_Page.Content>
         )}

@@ -11,6 +11,7 @@
 import { escapePromptXmlAttr, sanitizePromptBody } from '../prompts/prompt-sanitize.ts';
 import { SPEC_MENTION_PATTERN } from '../mentions/index.ts';
 import { loadSpec } from './storage.ts';
+import { lintEarsRequirements, parseRequirementsMd } from './ears.ts';
 import type { SpecDetail } from './types.ts';
 
 /** Per-document cap on injected characters. */
@@ -18,7 +19,7 @@ export const SPEC_CONTEXT_MAX_DOC_CHARS = 24_000;
 /** Cap on all injected spec content of one message. */
 export const SPEC_CONTEXT_MAX_TOTAL_CHARS = 60_000;
 
-const SPEC_CONTEXT_TAGS = ['spec_context', 'spec_document'] as const;
+const SPEC_CONTEXT_TAGS = ['spec_context', 'spec_document', 'ears_check'] as const;
 
 /** Spec names mentioned via `[spec:<name>]`, in order, without duplicates. */
 export function parseSpecMentions(text: string): string[] {
@@ -58,6 +59,17 @@ export function formatSpecContext(spec: SpecDetail, options: FormatSpecContextOp
     lines.push(body.trimEnd());
     if (truncated) lines.push(`[… truncated: ${content.length - limit} more characters. Read the file for the rest.]`);
     lines.push('</spec_document>');
+  }
+  // EARS form of the requirements (E5-3): point the agent at criteria to rewrite.
+  const requirements = spec.contents.requirements;
+  if (requirements !== undefined) {
+    const issues = lintEarsRequirements(parseRequirementsMd(requirements));
+    if (issues.length > 0) {
+      lines.push(`<ears_check issues="${issues.length}">`);
+      for (const issue of issues.slice(0, 20)) lines.push(`- ${issue.message}`);
+      if (issues.length > 20) lines.push(`- … and ${issues.length - 20} more.`);
+      lines.push('</ears_check>');
+    }
   }
   lines.push('</spec_context>');
   return lines.join('\n');

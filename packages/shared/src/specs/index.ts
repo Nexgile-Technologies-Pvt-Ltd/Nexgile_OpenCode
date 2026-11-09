@@ -23,3 +23,23 @@ export {
   type ResolvedSpecMentions,
 } from './mentions.ts';
 export { SPEC_AGENT_PROMPT_TAG, getSpecAgentPrompt, type SpecAgentPromptContext } from './spec-agent-prompt.ts';
+export {
+  EARS_PATTERNS,
+  EARS_PROMPT_GUIDE,
+  getEarsPattern,
+  renderEars,
+  parseEarsStatement,
+  isEarsStatement,
+  isStrictEars,
+  parseRequirementsMd,
+  lintEarsRequirements,
+  buildRequirementsTemplate,
+  type EarsPattern,
+  type EarsPatternId,
+  type EarsStatement,
+  type AcceptanceCriterion,
+  type Requirement,
+  type ParsedRequirementsMd,
+  type EarsLintIssue,
+  type RequirementsTemplateInput,
+} from './ears.ts';

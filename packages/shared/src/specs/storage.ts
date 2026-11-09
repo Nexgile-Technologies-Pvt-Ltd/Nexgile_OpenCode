@@ -17,6 +17,7 @@ import {
   type SpecTaskProgress,
   type SpecType,
 } from './types.ts';
+import { buildRequirementsTemplate } from './ears.ts';
 
 /** Longest spec folder name that createSpec produces. */
 const MAX_SPEC_NAME_LENGTH = 64;
@@ -200,24 +201,8 @@ function starterDocument(kind: SpecDocKind, title: string, description: string |
   const intro = description?.trim() || '';
   switch (kind) {
     case 'requirements':
-      return [
-        `# Requirements Document: ${title}`,
-        '',
-        '## Introduction',
-        '',
-        intro || '<Describe the feature, who it is for and why it is needed.>',
-        '',
-        '## Requirements',
-        '',
-        '### Requirement 1',
-        '',
-        '**User Story:** As a <role>, I want <capability>, so that <benefit>.',
-        '',
-        '#### Acceptance Criteria',
-        '',
-        '1. WHEN <event> THEN the system SHALL <response>',
-        '',
-      ].join('\n');
+      // EARS layout (E5-3): user stories with WHEN/IF/WHILE … THE system SHALL … criteria
+      return buildRequirementsTemplate({ featureName: title, introduction: intro || undefined });
     case 'bugfix':
       return [
         `# Bugfix Document: ${title}`,

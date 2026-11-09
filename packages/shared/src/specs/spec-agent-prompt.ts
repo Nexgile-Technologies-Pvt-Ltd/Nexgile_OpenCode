@@ -9,6 +9,8 @@
  * Pure string building (no fs): the caller passes the resolved specs folder.
  */
 
+import { EARS_PROMPT_GUIDE } from './ears.ts';
+
 /** Opening tag of the section; e2e tests and the agent-switch notice look for it. */
 export const SPEC_AGENT_PROMPT_TAG = 'spec_agent';
 
@@ -31,7 +33,10 @@ Spec names are short kebab-case folder names (e.g. \`dark-mode-toggle\`). Always
 
 ## Feature specs: three documents, in order
 
-1. \`${dir}/<spec-name>/requirements.md\`: an Introduction (what and why), then numbered requirements. Each has a **User Story** ("As a <role>, I want <capability>, so that <benefit>") and numbered **Acceptance Criteria** in EARS form ("WHEN <event> THEN the system SHALL <response>", "IF <condition> THEN the system SHALL <response>", "WHILE <state> the system SHALL <response>"). Cover edge cases and errors.
+1. \`${dir}/<spec-name>/requirements.md\`: an Introduction (what and why), then numbered requirements, each with a **User Story** and numbered **Acceptance Criteria** in EARS form. Cover edge cases and errors.
+
+${EARS_PROMPT_GUIDE.split('\n').map(line => `   ${line}`).join('\n')}
+
 2. \`${dir}/<spec-name>/design.md\`: Overview, Architecture, Components and Interfaces, Data Models, Error Handling, Testing Strategy. Research the codebase first and design against what is really there; reference the requirements each part satisfies.
 3. \`${dir}/<spec-name>/tasks.md\`: an implementation plan of numbered checkbox tasks with sub-tasks, each small enough for one focused change, in build order, ending each with the requirements it covers:
    - [ ] 1. Set up the data model
