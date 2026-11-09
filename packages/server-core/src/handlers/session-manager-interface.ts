@@ -168,6 +168,13 @@ export interface ISessionManager {
   onSessionActivity(sessionId: string, listener: () => void): () => void
   addMessageAnnotation(sessionId: string, messageId: string, annotation: AnnotationV1): void
   removeMessageAnnotation(sessionId: string, messageId: string, annotationId: string): void
+  /** Per-prompt checkpoints (KR-107/108), in transcript order. */
+  listSessionCheckpoints(sessionId: string): Promise<import('@nexgile/shared/protocol').SessionCheckpoint[]>
+  previewCheckpointRestore(sessionId: string, messageId: string): Promise<import('@nexgile/shared/protocol').CheckpointRestorePreview>
+  /** KR-107: files and conversation back to just before this prompt. */
+  restoreCheckpoint(sessionId: string, messageId: string): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
+  /** KR-108: undo the latest turn's file changes. */
+  revertLatestTurn(sessionId: string): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
   updateMessageAnnotation(
     sessionId: string,
     messageId: string,

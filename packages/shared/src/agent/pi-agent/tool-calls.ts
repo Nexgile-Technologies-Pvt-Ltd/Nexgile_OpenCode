@@ -14,6 +14,7 @@ import { getPermissionModeDiagnostics } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
+import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getRtkEnabled, getRtkExcludeCommands } from '../../config/storage.ts'
@@ -161,12 +162,19 @@ export async function handlePreToolUseRequest(
     checkResult = await applyGuardedModeCheck(checkResult, buildCheckInput(), this.guardedModeCheck, { signal: turnSignal });
   }
 
+  // Checkpoint (KR-107/108): snapshot the files an allowed edit is about to change. The
+  // subprocess waits for this response before running the tool, so the snapshot is the original.
+  const captureCheckpoint = (finalInput: Record<string, unknown>) =>
+    captureCheckpointForToolUse(sessionId, toolName, finalInput, (msg) => this.debug(msg));
+
   switch (checkResult.type) {
     case 'allow':
+      await captureCheckpoint(input);
       this.send({ type: 'pre_tool_use_response', requestId, action: 'allow' });
       return;
 
     case 'modify':
+      await captureCheckpoint(checkResult.input);
       this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.input });
       return;
 
@@ -242,6 +250,7 @@ export async function handlePreToolUseRequest(
         return;
       }
 
+      await captureCheckpoint(checkResult.modifiedInput ?? input);
       if (checkResult.modifiedInput) {
         this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.modifiedInput });
       } else {

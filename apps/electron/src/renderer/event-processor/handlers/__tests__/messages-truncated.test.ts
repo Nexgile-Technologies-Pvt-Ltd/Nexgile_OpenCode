@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'bun:test'
+import { processEvent } from '../../processor'
+import type { SessionState } from '../../types'
+
+// Restoring a checkpoint (KR-107) drops the restored prompt and everything after it, and puts the
+// prompt back into the composer.
+
+function makeState(messages: any[]): SessionState {
+  return { session: { id: 'session-1', messages, lastMessageAt: 1, isProcessing: false } as any, streaming: null }
+}
+
+describe('messages_truncated', () => {
+  const messages = [
+    { id: 'u1', role: 'user', content: 'first', timestamp: 1 },
+    { id: 'a1', role: 'assistant', content: 'one', timestamp: 2 },
+    // Shown optimistically: the bubble keeps its own id and remembers the server's.
+    { id: 'optimistic-2', serverId: 'u2', role: 'user', content: 'second', timestamp: 3 },
+    { id: 'a2', role: 'assistant', content: 'two', timestamp: 4 },
+  ]
+
+  it('drops the prompt (found by its server id) and later messages, and restores the prompt to the composer', () => {
+    const result = processEvent(makeState(messages), {
+      type: 'messages_truncated', sessionId: 'session-1', fromMessageId: 'u2', restoredPrompt: 'second',
+    })
+    expect(result.state.session.messages.map(m => m.id)).toEqual(['u1', 'a1'])
+    expect(result.effects).toEqual([{ type: 'restore_input', text: 'second' }])
+  })
+
+  it('ignores an unknown message', () => {
+    const state = makeState(messages)
+    const result = processEvent(state, { type: 'messages_truncated', sessionId: 'session-1', fromMessageId: 'nope' })
+    expect(result.state).toBe(state)
+    expect(result.effects).toEqual([])
+  })
+})

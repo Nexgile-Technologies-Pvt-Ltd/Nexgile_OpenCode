@@ -36,7 +36,11 @@ import type {
   StopBackgroundTaskResult,
   BoundPr,
   PrMonitorState,
+  SessionCheckpoint,
+  CheckpointRestorePreview,
+  CheckpointRestoreOutcome,
 } from '@nexgile/shared/protocol'
+import type { CheckpointFileEntry, TurnBaseline } from '@nexgile/shared/checkpoints'
 import type { Message, StoredAttachment } from '@nexgile/core/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { AutoLabelMatch } from '@nexgile/shared/labels/auto'
@@ -68,6 +72,7 @@ import * as sharing from './session-manager/sharing'
 import * as readState from './session-manager/read-state'
 import * as titles from './session-manager/titles'
 import * as messageEdits from './session-manager/message-edits'
+import * as checkpoints from './session-manager/checkpoints'
 import * as sendMessageModule from './session-manager/send-message'
 import * as turnLifecycle from './session-manager/turn-lifecycle'
 import * as backgroundTasks from './session-manager/background-tasks'
@@ -741,6 +746,34 @@ export class SessionManager implements ISessionManager {
 
   updateMessageContent(sessionId: string, messageId: string, content: string): void {
     return messageEdits.updateMessageContent.call(this, sessionId, messageId, content)
+  }
+
+  beginTurnCheckpoint(managed: ManagedSession, userMessage: Message, hidden: boolean): Promise<void> {
+    return checkpoints.beginTurnCheckpoint.call(this, managed, userMessage, hidden)
+  }
+
+  listSessionCheckpoints(sessionId: string): Promise<SessionCheckpoint[]> {
+    return checkpoints.listSessionCheckpoints.call(this, sessionId)
+  }
+
+  previewCheckpointRestore(sessionId: string, messageId: string): Promise<CheckpointRestorePreview> {
+    return checkpoints.previewCheckpointRestore.call(this, sessionId, messageId)
+  }
+
+  restoreCheckpoint(sessionId: string, messageId: string): Promise<CheckpointRestoreOutcome> {
+    return checkpoints.restoreCheckpoint.call(this, sessionId, messageId)
+  }
+
+  revertLatestTurn(sessionId: string): Promise<CheckpointRestoreOutcome> {
+    return checkpoints.revertLatestTurn.call(this, sessionId)
+  }
+
+  getCheckpointTurnBaseline(sessionId: string, turnId: string, path: string): Promise<TurnBaseline | null> {
+    return checkpoints.getCheckpointTurnBaseline.call(this, sessionId, turnId, path)
+  }
+
+  listCheckpointTurnFiles(sessionId: string, turnId: string): Promise<CheckpointFileEntry[]> {
+    return checkpoints.listCheckpointTurnFiles.call(this, sessionId, turnId)
   }
 
   addMessageAnnotation(sessionId: string, messageId: string, annotation: NonNullable<Message['annotations']>[number]): void {

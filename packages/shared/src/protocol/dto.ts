@@ -437,6 +437,9 @@ export type SessionEvent =
   | { type: 'text_discard'; sessionId: string; turnId: string }
   // Remove these turns' assistant text and these tool calls (a reply the backend took back)
   | { type: 'messages_retracted'; sessionId: string; turnIds: string[]; toolUseIds: string[] }
+  // The conversation was restored to a checkpoint (KR-107): drop this message and every later one.
+  // `restoredPrompt` goes back into the composer.
+  | { type: 'messages_truncated'; sessionId: string; fromMessageId: string; restoredPrompt?: string }
   | { type: 'retry'; sessionId: string; phase: 'backoff'; message: string }
   | { type: 'retry'; sessionId: string; phase: 'active' | 'end' }
   | { type: 'text_delta'; sessionId: string; delta: string; turnId?: string }
@@ -550,6 +553,66 @@ export type SessionCommand =
   | { type: 'addAnnotation'; messageId: string; annotation: AnnotationV1 }
   | { type: 'removeAnnotation'; messageId: string; annotationId: string }
   | { type: 'updateAnnotation'; messageId: string; annotationId: string; patch: Partial<AnnotationV1> }
+  /** Per-prompt checkpoints of edited files (KR-107/108). Returns `SessionCheckpoint[]`. */
+  | { type: 'listCheckpoints' }
+  /** What restoring the checkpoint of this user message would change. Returns `CheckpointRestorePreview`. */
+  | { type: 'previewCheckpointRestore'; messageId: string }
+  /** Restore files and conversation to before this user message (KR-107). Returns `CheckpointRestoreOutcome`. */
+  | { type: 'restoreCheckpoint'; messageId: string }
+  /** Undo the file changes of the latest turn, keeping the conversation (KR-108). Returns `CheckpointRestoreOutcome`. */
+  | { type: 'revertLatestTurn' }
+
+// ---------------------------------------------------------------------------
+// Checkpoints (KR-107 Restore, KR-108 Revert)
+// ---------------------------------------------------------------------------
+
+/** A file an edit tool touched during a turn, as the checkpoint recorded it before the edit. */
+export interface SessionCheckpointFile {
+  /** Absolute path. */
+  path: string
+  /** Path relative to the session's working directory when inside it, else absolute. */
+  displayPath: string
+  /** Whether the file existed before the turn. */
+  existed: boolean
+  /** Set when the original could not be kept (e.g. too large); restore leaves the file alone. */
+  skipped?: 'too_large' | 'not_a_file' | 'unreadable'
+}
+
+/** The checkpoint taken when a prompt started a turn. */
+export interface SessionCheckpoint {
+  /** The user message that started the turn. */
+  messageId: string
+  createdAt: number
+  files: SessionCheckpointFile[]
+  /** When the turn's file changes were reverted. */
+  revertedAt?: number
+  /** The latest checkpoint: the one Revert acts on. */
+  isLatest: boolean
+}
+
+export interface CheckpointRestoreChange {
+  path: string
+  displayPath: string
+  /** write: put the original back; delete: the file did not exist; skip: no snapshot was kept. */
+  action: 'write' | 'delete' | 'skip'
+}
+
+export interface CheckpointRestorePreview {
+  messageId: string
+  /** Files that differ from the checkpoint (unchanged files are left out). */
+  changes: CheckpointRestoreChange[]
+  /** Messages the conversation loses (the prompt itself and everything after it). */
+  removedMessageCount: number
+}
+
+export interface CheckpointRestoreOutcome {
+  written: string[]
+  deleted: string[]
+  skipped: string[]
+  failed: Array<{ path: string; error: string }>
+  /** Restore only: the prompt that was taken out of the conversation, for the composer. */
+  restoredPrompt?: string
+}
 
 export interface NewChatActionParams {
   input?: string

@@ -6,7 +6,7 @@
  */
 
 import { withoutRetractedMessages } from '@nexgile/core/types'
-import type { SessionState, StreamingState, TextDeltaEvent, TextCompleteEvent, TextDiscardEvent, MessagesRetractedEvent } from '../types'
+import type { SessionState, StreamingState, TextDeltaEvent, TextCompleteEvent, TextDiscardEvent, MessagesRetractedEvent, MessagesTruncatedEvent, ProcessResult } from '../types'
 import type { Message } from '../../../shared/types'
 import {
   findStreamingMessage,
@@ -26,6 +26,22 @@ export function handleTextDiscard(state: SessionState, event: TextDiscardEvent):
       )),
     },
     streaming: state.streaming?.turnId === event.turnId ? null : state.streaming,
+  }
+}
+
+/**
+ * The conversation was restored to a checkpoint (KR-107): drop the restored prompt and everything
+ * after it, and put the prompt back into the composer.
+ */
+export function handleMessagesTruncated(state: SessionState, event: MessagesTruncatedEvent): ProcessResult {
+  const index = state.session.messages.findIndex(m => m.id === event.fromMessageId || m.serverId === event.fromMessageId)
+  if (index === -1) return { state, effects: [] }
+  return {
+    state: {
+      session: { ...state.session, messages: state.session.messages.slice(0, index) },
+      streaming: null,
+    },
+    effects: event.restoredPrompt ? [{ type: 'restore_input', text: event.restoredPrompt }] : [],
   }
 }
 

@@ -250,7 +250,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       if (managed.branchContextStrategy !== 'seeded-fresh-session') return []
       if (managed.branchSeedApplied) return []
 
-      const seedMessages = managed.messages
+      // Only the transcript up to the branch point: the prompt being sent now (already in
+      // managed.messages) reaches the model as the message itself, not again inside the seed.
+      const cutoff = managed.branchFromMessageId
+        ? managed.messages.findIndex(m => m.id === managed.branchFromMessageId)
+        : -1
+      const seedMessages = (cutoff >= 0 ? managed.messages.slice(0, cutoff + 1) : managed.messages)
         .filter(m => m.role === 'user' || m.role === 'assistant')
         .filter(m => !m.isIntermediate)
 

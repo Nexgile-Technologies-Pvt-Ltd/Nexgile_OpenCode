@@ -600,6 +600,8 @@ export function handleUserMessage(
         return {
           ...m,
           ...(status === 'processing' ? { timestamp: message.timestamp } : {}),
+          // Keep the server's id next to the optimistic one: checkpoints (KR-107) are keyed by it.
+          ...(m.id !== message.id ? { serverId: message.id } : {}),
           isPending: false,
           isQueued: status === 'queued',
         }

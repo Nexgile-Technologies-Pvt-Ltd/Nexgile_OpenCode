@@ -68,7 +68,8 @@ async function scanSessionDirectory(dirPath: string): Promise<import('@nexgile/s
 
   for (const entry of entries) {
     // Skip internal and hidden files
-    if (entry.name === 'session.jsonl' || entry.name.startsWith('.')) continue
+    // `checkpoints` holds file snapshots for Restore/Revert (KR-107/108), not session output.
+    if (entry.name === 'session.jsonl' || entry.name.startsWith('.') || entry.name === 'checkpoints') continue
 
     const fullPath = join(dirPath, entry.name)
 
@@ -396,6 +397,14 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         return sessionManager.removeMessageAnnotation(sessionId, command.messageId, command.annotationId)
       case 'updateAnnotation':
         return sessionManager.updateMessageAnnotation(sessionId, command.messageId, command.annotationId, command.patch)
+      case 'listCheckpoints':
+        return sessionManager.listSessionCheckpoints(sessionId)
+      case 'previewCheckpointRestore':
+        return sessionManager.previewCheckpointRestore(sessionId, command.messageId)
+      case 'restoreCheckpoint':
+        return sessionManager.restoreCheckpoint(sessionId, command.messageId)
+      case 'revertLatestTurn':
+        return sessionManager.revertLatestTurn(sessionId)
       default: {
         const _exhaustive: never = command
         throw new Error(`Unknown session command: ${JSON.stringify(command)}`)

@@ -24,6 +24,7 @@ import { getSessionDataPath, getSessionPlansPath, getSessionPath } from '../../s
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
+import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getRtkEnabled, getRtkExcludeCommands, getSubagentModel } from '../../config/storage.ts'
@@ -453,10 +454,16 @@ export async function* chatTurn(
                 })
               : undefined;
 
+            // Checkpoint (KR-107/108): snapshot the files an allowed edit is about to change,
+            // before the SDK runs the tool.
+            const captureCheckpoint = (finalInput: Record<string, unknown>) =>
+              captureCheckpointForToolUse(sessionId, input.tool_name, finalInput, (msg) => this.onDebug?.(msg));
+
             // Translate result to SDK format. The wrapper drains steers only
             // after this hook returns an emitting allow/modify result.
             switch (checkResult.type) {
               case 'allow':
+                await captureCheckpoint(toolInput);
                 if (subagentModel) {
                   return {
                     continue: true,
@@ -469,6 +476,7 @@ export async function* chatTurn(
                 return { continue: true };
 
               case 'modify':
+                await captureCheckpoint(checkResult.input);
                 return {
                   continue: true,
                   hookSpecificOutput: {
@@ -552,6 +560,7 @@ export async function* chatTurn(
                 }
 
                 // User approved — return with modified input if transforms were applied
+                await captureCheckpoint(checkResult.modifiedInput ?? toolInput);
                 if (checkResult.modifiedInput) {
                   return {
                     continue: true,

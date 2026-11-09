@@ -13,7 +13,7 @@
  */
 
 import type { SessionState, AgentEvent, ProcessResult } from './types'
-import { handleTextDelta, handleTextComplete, handleTextDiscard, handleMessagesRetracted } from './handlers/text'
+import { handleTextDelta, handleTextComplete, handleTextDiscard, handleMessagesRetracted, handleMessagesTruncated } from './handlers/text'
 import { handleToolStart, handleToolResult, handleTaskBackgrounded, handleShellBackgrounded, handleTaskProgress, handleTaskCompleted } from './handlers/tool'
 import {
   handleComplete,
@@ -74,6 +74,9 @@ export function processEvent(
 
     case 'messages_retracted':
       return { state: handleMessagesRetracted(state, event), effects: [] }
+
+    case 'messages_truncated':
+      return handleMessagesTruncated(state, event)
 
     case 'retry':
       return handleRetry(state, event)

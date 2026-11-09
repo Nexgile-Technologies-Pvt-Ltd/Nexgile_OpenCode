@@ -21,6 +21,7 @@ import { loadAllSources, getSourcesBySlugs, isSourceUsable } from '@nexgile/shar
 import { invalidateSkillsCache } from '@nexgile/shared/skills'
 import { invalidateContextFileCache } from '@nexgile/shared/prompts/system'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import { clearActiveCheckpointTurn } from '@nexgile/shared/checkpoints'
 import { sessionLog } from './runtime'
 import { buildServersFromSources } from './source-servers'
 import { hasConversationStarted, resolveSupportsBranching } from './managed-session'
@@ -374,6 +375,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
 
   // Clean up session-scoped tool callbacks to prevent memory accumulation
   unregisterSessionScopedToolCallbacks(sessionId)
+  clearActiveCheckpointTurn(sessionId)
 
   // Destroy browser instances bound to this session
   const sessionBpm = this.getBrowserPaneManagerForSession(sessionId)

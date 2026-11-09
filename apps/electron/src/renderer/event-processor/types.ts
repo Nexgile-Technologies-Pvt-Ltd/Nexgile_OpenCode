@@ -11,6 +11,8 @@ import type { Session, SessionEvent, Message, PermissionRequest, CredentialReque
 export type TextDiscardEvent = Extract<SessionEvent, { type: 'text_discard' }>
 export type RetryEvent = Extract<SessionEvent, { type: 'retry' }>
 export type MessagesRetractedEvent = Extract<SessionEvent, { type: 'messages_retracted' }>
+/** The conversation was restored to a checkpoint (KR-107). */
+export type MessagesTruncatedEvent = Extract<SessionEvent, { type: 'messages_truncated' }>
 
 /**
  * Streaming state for a session - replaces streamingTextRef
@@ -557,6 +559,7 @@ export interface UsageUpdateEvent {
 export type AgentEvent =
   | TextDiscardEvent
   | MessagesRetractedEvent
+  | MessagesTruncatedEvent
   | RetryEvent
   | TextDeltaEvent
   | TextCompleteEvent

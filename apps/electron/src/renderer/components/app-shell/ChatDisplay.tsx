@@ -70,6 +70,7 @@ import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
 import { ProcessingIndicator } from "./chat-display/ProcessingIndicator"
 import { ScrollOnMount } from "./chat-display/ScrollOnMount"
 import { TurnFrame } from "./chat-display/TurnFrame"
+import { RestoreCheckpointAction, RevertTurnAction, useSessionCheckpoints } from "./chat-display/Checkpoints"
 import { NewChatSuggestions } from "./chat-display/NewChatSuggestions"
 import { TaskBriefState } from "./chat-display/TaskBrief"
 import { newChatSuggestionMentions, newChatSuggestionMessage, pickNewChatSuggestions, pickCustomSuggestions, type NewChatSuggestion } from "./chat-display/new-chat-suggestions"
@@ -1329,6 +1330,27 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const turns = allTurns.slice(startIndex)
   const hasMoreAbove = startIndex > 0
 
+  // Per-prompt checkpoints (KR-107 Restore, KR-108 Revert): reloaded whenever the transcript or
+  // the processing state changes, which is when a turn adds, reverts or drops one.
+  const checkpointReloadKey = `${session?.messages.length ?? 0}:${session?.isProcessing ? 1 : 0}:${session?.messages.at(-1)?.id ?? ''}`
+  const checkpoints = useSessionCheckpoints(session?.id, checkpointReloadKey)
+  const latestCheckpoint = useMemo(
+    () => [...checkpoints.values()].find(c => c.isLatest),
+    [checkpoints]
+  )
+  // Revert sits under the latest prompt's last assistant turn, once that turn has finished.
+  const revertTurnIndex = useMemo(() => {
+    if (!latestCheckpoint || latestCheckpoint.revertedAt || latestCheckpoint.files.length === 0) return -1
+    const promptIndex = turns.findIndex(t => t.type === 'user' && (t.message.serverId ?? t.message.id) === latestCheckpoint.messageId)
+    if (promptIndex === -1) return -1
+    let index = -1
+    for (let i = promptIndex + 1; i < turns.length; i++) {
+      if (turns[i]!.type === 'user') return -1
+      if (turns[i]!.type === 'assistant') index = i
+    }
+    return index
+  }, [latestCheckpoint, turns])
+
   const assistantTurnIndexByMessageId = useMemo(() => {
     const map = new Map<string, number>()
     allTurns.forEach((turn, index) => {
@@ -1521,13 +1543,24 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           isAnyMatch={isAnyMatch}
                           className={CHAT_LAYOUT.userMessagePadding}
                         >
-                          <MemoizedMessageBubble
-                            message={turn.message}
-                            onOpenFile={onOpenFile}
-                            onOpenUrl={onOpenUrl}
-                            sessionId={session?.id}
-                            compactMode={compactMode}
-                          />
+                          <div className="group/checkpoint">
+                            <MemoizedMessageBubble
+                              message={turn.message}
+                              onOpenFile={onOpenFile}
+                              onOpenUrl={onOpenUrl}
+                              sessionId={session?.id}
+                              compactMode={compactMode}
+                            />
+                            {!compactMode && session && checkpoints.has(turn.message.serverId ?? turn.message.id) && (
+                              <div className="flex justify-end pt-0.5">
+                                <RestoreCheckpointAction
+                                  sessionId={session.id}
+                                  messageId={turn.message.serverId ?? turn.message.id}
+                                  disabled={session.isProcessing}
+                                />
+                              </div>
+                            )}
+                          </div>
                         </TurnFrame>
                       )
                     }
@@ -1777,6 +1810,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           }
                         }}
                       />
+                      {index === revertTurnIndex && latestCheckpoint && !session.isProcessing && !compactMode && (
+                        <RevertTurnAction sessionId={session.id} checkpoint={latestCheckpoint} />
+                      )}
                       </TurnFrame>
                     )
                   })}

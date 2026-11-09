@@ -304,7 +304,10 @@ export interface ElectronAPI {
   // Consolidated session command handler
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'markPendingPlanExecutionDispatched' }>): Promise<boolean>
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'continueInNewSession' }>): Promise<{ sessionId: string }>
-  sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'markPendingPlanExecutionDispatched' | 'continueInNewSession' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
+  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'listCheckpoints' }>): Promise<import('@nexgile/shared/protocol').SessionCheckpoint[]>
+  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'previewCheckpointRestore' }>): Promise<import('@nexgile/shared/protocol').CheckpointRestorePreview>
+  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'restoreCheckpoint' | 'revertLatestTurn' }>): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
+  sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'markPendingPlanExecutionDispatched' | 'continueInNewSession' | 'listCheckpoints' | 'previewCheckpointRestore' | 'restoreCheckpoint' | 'revertLatestTurn' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
 
   // Server info (REMOTE_ELIGIBLE — returns data from whichever server owns the workspace)
   getServerHomeDir(): Promise<string>

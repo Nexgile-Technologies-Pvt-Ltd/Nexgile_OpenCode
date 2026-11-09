@@ -260,6 +260,11 @@ export interface Message {
   role: MessageRole;
   content: string;
   timestamp: number;
+  /**
+   * Renderer only: the server's id of a user message that was shown optimistically. The renderer
+   * keeps the optimistic `id` as the bubble's key; server-side references (checkpoints) use this.
+   */
+  serverId?: string;
   // Tool-specific fields
   toolName?: string;
   toolUseId?: string;

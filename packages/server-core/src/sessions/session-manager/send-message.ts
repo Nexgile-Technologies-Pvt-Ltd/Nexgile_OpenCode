@@ -290,6 +290,8 @@ export async function sendMessage(
   managed.turnStartFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
   // A new turn: an auto-retry of this one already carries the earlier turn's steers.
   managed.turnSteers = []
+  // Checkpoint for this prompt (KR-107/108): edit tools snapshot files into it before they run.
+  await this.beginTurnCheckpoint(managed, userMessage, !!options?.hidden)
 
   // Reset auth retry flag for this new message (allows one retry per message)
   // IMPORTANT: Skip reset if this is an auth retry call - the flag is already true
