@@ -338,6 +338,7 @@ export {
   RenderTemplateSchema,
   // Browser tool schema
   BrowserToolSchema,
+  ComputerUseSchema,
   // Developer feedback schema
   SendDeveloperFeedbackSchema,
   // Pages schemas

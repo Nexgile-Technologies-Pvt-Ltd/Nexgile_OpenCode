@@ -38,6 +38,8 @@ import { createSpawnSessionTool, type SpawnSessionFn } from './spawn-session-too
 import { createBrowserTools, type BrowserPaneFns } from './browser-tools.ts';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
 import { getBrowserToolEnabled, getOfficeAddinsEnabled } from '../config/storage.ts';
+import { getComputerUseEnabled } from '../computer-use/settings.ts';
+import { runComputerUseTool } from '../computer-use/tool.ts';
 import { isDecisionFeatureActive } from '../decisions/resolve.ts';
 
 // Re-export types for backward compatibility
@@ -83,6 +85,7 @@ export const CLAUDE_BACKEND_SESSION_TOOL_NAMES = new Set<string>([
   'call_llm',
   'spawn_session',
   'browser_tool',
+  'computer_use',
 ]);
 
 /**
@@ -286,6 +289,8 @@ export function getSessionScopedTools(
       includeBrowser: getBrowserToolEnabled(),
       // Office add-in tools while the Office bridge is turned on (Settings → Office add-ins).
       includeOffice: getOfficeAddinsEnabled(),
+      // Computer use is off unless the user turned it on (Settings > App > Computer use).
+      includeComputerUse: getComputerUseEnabled(),
       ...profileOptions,
     });
     const visible = new Set(defs.map(def => def.name));
@@ -332,6 +337,29 @@ export function getSessionScopedTools(
             const callbacks = getSessionScopedToolCallbacks(sessionId);
             return callbacks?.browserPaneFns;
           },
+        }),
+      );
+    }
+
+    // Add computer_use — backend-specific (the desktop app captures the screen and sends input)
+    if (visible.has('computer_use')) {
+      const def = SESSION_TOOL_REGISTRY.get('computer_use')!;
+      const sessionPath = getSessionPath(workspaceRootPath, sessionId);
+      // `as any`: the same Zod generic-variance bridge as registryTool() above.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const schema = def.inputSchema.shape as any;
+      tools.push(
+        tool('computer_use', def.description, schema, async (args: Record<string, unknown>) => {
+          const output = await runComputerUseTool({
+            input: args,
+            fns: getSessionScopedToolCallbacks(sessionId)?.computerUseFns,
+            sessionPath,
+          });
+          const content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }> = [
+            { type: 'text', text: output.text },
+          ];
+          if (output.image) content.push({ type: 'image', data: output.image.data, mimeType: output.image.mimeType });
+          return output.isError ? { content, isError: true } : { content };
         }),
       );
     }

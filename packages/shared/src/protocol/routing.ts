@@ -215,6 +215,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // enforced by this client's browser capability dispatcher, so it is local config
   RPC_CHANNELS.tools.GET_ALLOW_REMOTE_EVALUATE,
   RPC_CHANNELS.tools.SET_ALLOW_REMOTE_EVALUATE,
+  RPC_CHANNELS.tools.GET_COMPUTER_USE_SETTINGS,
+  RPC_CHANNELS.tools.SET_COMPUTER_USE_SETTINGS,
 
   // browserPane — Electron BrowserView
   RPC_CHANNELS.browserPane.CREATE,

@@ -5,6 +5,7 @@
  *
  * Settings:
  * - Notifications
+ * - Computer use
  * - Network (proxy)
  * - Privacy (crash reporting consent)
  * - About (version, updates)
@@ -43,6 +44,7 @@ const NOTIFICATION_TYPE_LABELS: Record<NotificationKind, { label: string; descri
   success: { label: 'settings.notifications.success', description: 'settings.notifications.successDesc' },
   failure: { label: 'settings.notifications.failure', description: 'settings.notifications.failureDesc' },
 }
+import { ComputerUseSettings } from './ComputerUseSettings'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -353,6 +355,8 @@ export default function AppSettingsPage() {
           </SettingsCard>
         </SettingsSection>
       )}
+      {/* Computer use: the agent operating desktop apps by screen */}
+      <ComputerUseSettings />
 
       {/* Network */}
       <SettingsSection title={t("settings.network.title")}>

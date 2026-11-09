@@ -13,6 +13,7 @@ import {
 import { FEATURE_FLAGS } from '../../../feature-flags.ts';
 import { isDecisionFeatureActive } from '../../../decisions/resolve.ts';
 import { getBrowserToolEnabled, getOfficeAddinsEnabled } from '../../../config/storage.ts';
+import { getComputerUseEnabled } from '../../../computer-use/settings.ts';
 import type { SessionToolProfileOptions } from '../../session-scoped-tools.ts';
 
 export type SessionToolProxyDef = JsonSchemaToolDef;
@@ -29,6 +30,7 @@ export function getSessionToolProxyDefs(profileOptions?: SessionToolProfileOptio
     includeDecide: isDecisionFeatureActive('decideTool'),
     includeBrowser: getBrowserToolEnabled(),
     includeOffice: getOfficeAddinsEnabled(),
+    includeComputerUse: getComputerUseEnabled(),
     ...profileOptions,
   });
 }

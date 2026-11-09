@@ -32,6 +32,7 @@ import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type 
 import { screenGuardedCall } from './guarded-rules.ts';
 import { suggestDenyRule } from './permission-rules.ts';
 import type { PermissionRule } from '../mode-types.ts';
+import { isComputerUseToolName } from '../../computer-use/types.ts';
 
 /** `unchecked`: the check gave no usable answer, so the call asks rather than runs unjudged. */
 export type GuardedModeRisk = 'irreversible' | 'outside_workspace' | 'external' | 'unchecked';
@@ -131,6 +132,9 @@ export function getGuardedModeCall(
     if (isReadOnlyBashCommandWithConfig(command, permissionsConfigCache.getMergedConfig(permissionsContext))) return null;
     return { toolName, promptType: 'bash', description: `Execute: ${command}`, command, workingDirectory };
   }
+
+  // Computer use has its own per-app prompt (allow / always / deny), as in Ask mode.
+  if (isComputerUseToolName(toolName)) return null;
 
   if (toolName.startsWith('mcp__') && !BOOKKEEPING_SESSION_TOOLS.has(toolName)) {
     // Read-only by the same rules as Explore mode, including the workspace and source patterns

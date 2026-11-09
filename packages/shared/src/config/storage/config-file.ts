@@ -59,6 +59,7 @@ export interface StoredConfig {
   chromeExtensionToken?: string;  // Pairing token the Chrome extension must present (part of the connection code)
   allowRemoteEvaluate?: boolean;  // Allow remote agents to call `browser_tool evaluate` on local browser (default: false, issue #9).
   officeAddins?: OfficeAddinsSettings;  // Excel/PowerPoint add-ins bridge (issue #71). Default: off.
+  computerUse?: Partial<import('../../computer-use/types.ts').ComputerUseSettings>;  // Computer use: on/off, mode, allowed and blocked apps (default: off)
   // Prompt caching & context
   extendedPromptCache?: boolean;  // Use 1h prompt cache TTL instead of 5m (default: false)
   enable1MContext?: boolean;  // Enable 1M context window for supported models (default: false — opt-in; requires Anthropic Tier 4+)

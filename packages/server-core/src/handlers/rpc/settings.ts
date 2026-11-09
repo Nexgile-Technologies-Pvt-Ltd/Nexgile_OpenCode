@@ -50,6 +50,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.memory.GET_OVERVIEW,
   RPC_CHANNELS.memory.SET_SETTINGS,
   RPC_CHANNELS.memory.DELETE_ENTRY,
+  RPC_CHANNELS.tools.GET_COMPUTER_USE_SETTINGS,
+  RPC_CHANNELS.tools.SET_COMPUTER_USE_SETTINGS,
   RPC_CHANNELS.settings.GET_NETWORK_PROXY,
   RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY,
   RPC_CHANNELS.settings.GET_MCP_APPROVED_ENV_VARS,
@@ -462,6 +464,17 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED, async (_ctx, enabled: boolean) => {
     const { setBrowserToolEnabled } = await import('@nexgile/shared/config/storage')
     setBrowserToolEnabled(enabled)
+  })
+
+  // Computer use: on/off, background-window vs Full control, allowed and blocked apps
+  server.handle(RPC_CHANNELS.tools.GET_COMPUTER_USE_SETTINGS, async () => {
+    const { getComputerUseSettings } = await import('@nexgile/shared/computer-use')
+    return getComputerUseSettings()
+  })
+
+  server.handle(RPC_CHANNELS.tools.SET_COMPUTER_USE_SETTINGS, async (_ctx, patch: Partial<import('@nexgile/shared/computer-use/types').ComputerUseSettings>) => {
+    const { setComputerUseSettings } = await import('@nexgile/shared/computer-use')
+    return setComputerUseSettings(patch ?? {})
   })
 
   // ============================================================

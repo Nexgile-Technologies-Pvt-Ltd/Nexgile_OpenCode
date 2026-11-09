@@ -353,6 +353,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   this.pendingDeltas.delete(sessionId)
   this.clearAdminRememberApprovalsForSession(sessionId)
   this.clearPendingPermissionRequestsForSession(sessionId)
+  this.disposeComputerUse(sessionId)
 
   // Cancel any pending persistence write (session is being deleted, no need to save)
   sessionPersistenceQueue.cancel(sessionId)

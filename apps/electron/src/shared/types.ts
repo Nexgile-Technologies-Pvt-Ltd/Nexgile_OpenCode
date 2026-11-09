@@ -746,6 +746,8 @@ export interface ElectronAPI {
   getAllowRemoteEvaluate(): Promise<boolean>
   setAllowRemoteEvaluate(allowed: boolean): Promise<void>
   setBrowserToolEnabled(enabled: boolean): Promise<void>
+  getComputerUseSettings(): Promise<import('@nexgile/shared/computer-use/types').ComputerUseSettings>
+  setComputerUseSettings(patch: Partial<import('@nexgile/shared/computer-use/types').ComputerUseSettings>): Promise<import('@nexgile/shared/computer-use/types').ComputerUseSettings>
 
   // Memory (Settings → Memory): the memory view, memory mode and sensitive-topics setting
   getMemoryOverview(workspaceId: string | null): Promise<import('@nexgile/shared/memory').MemoryOverview>

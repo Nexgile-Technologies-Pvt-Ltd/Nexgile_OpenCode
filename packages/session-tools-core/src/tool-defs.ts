@@ -243,6 +243,37 @@ export const BrowserToolSchema = z.object({
   ]).describe('Browser command as a string (e.g., "click @e1") or array (e.g., ["evaluate", "var x = 1; x + 2"]). Array mode preserves semicolons and whitespace in arguments.'),
 });
 
+/**
+ * Computer use (desktop apps by screen). Offered only while the user turned it on in Settings.
+ * Keep the action list in sync with COMPUTER_USE_ACTIONS in @nexgile/shared/computer-use.
+ */
+export const ComputerUseSchema = z.object({
+  action: z.enum([
+    'list_apps',
+    'screenshot',
+    'click',
+    'double_click',
+    'right_click',
+    'move',
+    'drag',
+    'scroll',
+    'type',
+    'key',
+    'focus',
+    'cursor_position',
+  ]).describe('What to do. Start with "list_apps", then "screenshot" an app before acting on it.'),
+  app: z.string().optional().describe('Target app name as shown by "list_apps" (required for every action in background-window mode).'),
+  window: z.string().optional().describe('Target window id from "list_apps" when the app has several windows.'),
+  x: z.number().optional().describe('X coordinate: relative to the app window screenshot when `app` is given, else a screen coordinate (Full control only).'),
+  y: z.number().optional().describe('Y coordinate (same space as x).'),
+  to_x: z.number().optional().describe('Drag end X (same space as x).'),
+  to_y: z.number().optional().describe('Drag end Y (same space as x).'),
+  direction: z.enum(['up', 'down', 'left', 'right']).optional().describe('Scroll direction (default down).'),
+  amount: z.number().optional().describe('Scroll steps (default 3).'),
+  text: z.string().optional().describe('Text to type (action "type").'),
+  keys: z.string().optional().describe('Key or combination for action "key", e.g. "Return", "Tab", "ctrl+s", "cmd+shift+t".'),
+});
+
 export const SpawnSessionSchema = z.object({
   help: z.boolean().optional().describe('If true, returns available connections, models, and sources instead of creating a session'),
   prompt: z.string().optional().describe('Instructions for the new session (required when not in help mode)'),
@@ -627,6 +658,21 @@ Use this when a source provides HTML templates for rich rendering of its data (e
 
 Templates use Mustache syntax — the tool handles rendering and writes the output HTML to the session data folder.`,
 
+  computer_use: `Operate desktop apps on the user's computer by screen: take screenshots, move and click the mouse, scroll, drag, type and press keys.
+
+**Order of preference. This tool is the last resort:**
+1. **Connectors first.** If a connected source (MCP server, API, local folder) can do the task, use it: it is faster and more reliable.
+2. **Then the browser.** For anything on a website, use \`browser_tool\` (the built-in browser), not a browser app on the screen.
+3. **Then the screen.** Use \`computer_use\` only for desktop apps that have no connector and no web version.
+
+**How it works:**
+- \`list_apps\` lists open app windows and whether each is allowed, needs the user's OK, or is blocked.
+- \`screenshot\` with \`app\` shows that app's window; x/y for later actions on that app are relative to this image. Without \`app\` it shows the entire screen.
+- \`click\`, \`double_click\`, \`right_click\`, \`move\`, \`scroll\` take \`app\` + \`x\`/\`y\`; \`drag\` also takes \`to_x\`/\`to_y\`; \`type\` takes \`text\`; \`key\` takes \`keys\` (e.g. "Return", "ctrl+a").
+- The user is asked before you use an app for the first time. Blocked or denied apps fail: never try to work around that.
+- In background-window mode (the default) name the app in every action; the user's pointer and focused window are given back after each action, and seeing the entire screen needs the user's OK once per session. In Full control mode you may also act on screen coordinates.
+- Take a screenshot after actions to check the result. Screenshots can show private data: do not copy more of it than the task needs.`,
+
   browser_tool: `Run browser actions using a CLI-like command (string or array input).
 
 All browser interactions use this single tool with strict validation and actionable feedback.
@@ -915,6 +961,9 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   // Browser tool (backend-specific — requires BrowserPaneManager in Electron)
   // Single CLI-like tool that handles all browser actions via command string.
   { name: 'browser_tool', description: TOOL_DESCRIPTIONS.browser_tool, inputSchema: BrowserToolSchema, executionMode: 'backend', safeMode: 'allow', handler: null },
+  // Desktop computer use (backend: the desktop app captures the screen and sends input). Explore mode allows only its
+  // read-only actions (see mode-manager), so it is classified 'block' here.
+  { name: 'computer_use', description: TOOL_DESCRIPTIONS.computer_use, inputSchema: ComputerUseSchema, executionMode: 'backend', safeMode: 'block', handler: null },
   // Session self-management tools (registry — use context callbacks to reach SessionManager)
   { name: 'set_session_labels', description: TOOL_DESCRIPTIONS.set_session_labels, inputSchema: SetSessionLabelsSchema, executionMode: 'registry', safeMode: 'block', handler: handleSetSessionLabels },
   { name: 'set_session_status', description: TOOL_DESCRIPTIONS.set_session_status, inputSchema: SetSessionStatusSchema, executionMode: 'registry', safeMode: 'block', handler: handleSetSessionStatus },
@@ -1032,6 +1081,8 @@ export interface SessionToolFilterOptions {
    * Office add-ins are turned on in Settings, so other sessions don't pay for their descriptions.
    */
   includeOffice?: boolean;
+  /** Include `computer_use` (the "Computer use" setting). Defaults to FALSE: off unless the user turned it on. */
+  includeComputerUse?: boolean;
   /** Agent profile. `coding` keeps only {@link CODING_PROFILE_TOOLS}; `default` (when unset) drops {@link CODING_ONLY_TOOLS}. */
   profile?: AgentProfile;
   /** Coding profile: the session has at least one enabled source (keeps the `sources` tools). */
@@ -1067,6 +1118,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
   const includeDecide = options?.includeDecide ?? false;
   const includeBrowser = options?.includeBrowser ?? true;
   const includeOffice = options?.includeOffice ?? false;
+  const includeComputerUse = options?.includeComputerUse ?? false;
   const coding = options?.profile === 'coding';
 
   return SESSION_TOOL_DEFS.filter(def => {
@@ -1080,6 +1132,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!includeOffice && OFFICE_TOOLS.has(def.name)) {
+      return false;
+    }
+    if (!includeComputerUse && def.name === 'computer_use') {
       return false;
     }
     if (coding && !keptInCodingProfile(def.name, options)) {

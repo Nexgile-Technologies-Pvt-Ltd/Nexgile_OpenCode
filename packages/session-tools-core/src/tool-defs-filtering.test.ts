@@ -114,8 +114,9 @@ describe('session tool filtering helpers', () => {
     it('default profile: every tool except the Coding-only PR tools', () => {
       expect(names({ profile: 'default' })).toEqual(names());
       expect(names({ profile: 'default', includeDecide: true })).toEqual(names({ includeDecide: true }));
-      expect(names({ includeDecide: true, includeOffice: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name)));
-      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name)));
+      // Office tools are off unless Office add-ins are on; computer_use is off unless the user turned it on.
+      expect(names({ includeDecide: true, includeOffice: true, includeComputerUse: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name)));
+      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use'));
       expect([...CODING_ONLY_TOOLS]).toEqual(['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge']);
       for (const name of CODING_ONLY_TOOLS) {
         expect(names()).not.toContain(name);

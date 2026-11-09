@@ -24,6 +24,7 @@ import type { RtkContext } from '../core/rtk-rewrite.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { executeBrowserToolCommand } from '../browser-tool-runtime.ts'
 import { saveBinaryResponse } from '../../utils/binary-detection.ts'
+import { runComputerUseTool } from '../../computer-use/tool.ts'
 import { mapBrowserToolErrorCode } from './helpers.ts'
 import type { PiAgent } from '../pi-agent.ts'
 
@@ -346,7 +347,7 @@ export async function routeToolCall(
   toolName: string,
   args: Record<string, unknown>,
   intent?: string,
-): Promise<{ content: string; isError: boolean }> {
+): Promise<{ content: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> }> {
   // Session-scoped tools — strip mcp__session__ prefix added by the Pi SDK
   // registration (tools are registered as mcp__session__SubmitPlan, etc.)
   const strippedName = toolName.startsWith('mcp__session__')
@@ -407,7 +408,7 @@ export async function executeSessionTool(
   this: PiAgent,
   toolName: string,
   args: Record<string, unknown>,
-): Promise<{ content: string; isError: boolean }> {
+): Promise<{ content: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> }> {
   try {
     // call_llm uses the shared pre-execution pipeline from BaseAgent
     if (toolName === 'call_llm') {
@@ -429,6 +430,21 @@ export async function executeSessionTool(
         const msg = error instanceof Error ? error.message : String(error);
         return { content: `spawn_session failed: ${msg}`, isError: true };
       }
+    }
+
+    // computer_use — desktop apps by screen (the desktop app hosts capture and input)
+    if (toolName === 'computer_use') {
+      const output = await runComputerUseTool({
+        input: args,
+        fns: getSessionScopedToolCallbacks(this._sessionId)?.computerUseFns,
+        sessionPath: getSessionPath(this.config.workspace.rootPath, this._sessionId),
+      });
+      // The transcript shows the screenshot through the saved file's image-preview block; the model gets the image.
+      return {
+        content: output.text,
+        isError: output.isError,
+        ...(output.image ? { images: [{ data: output.image.data, mimeType: output.image.mimeType }] } : {}),
+      };
     }
 
     // browser_tool — single CLI-like tool for all browser actions

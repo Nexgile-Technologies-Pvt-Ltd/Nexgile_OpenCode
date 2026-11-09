@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Ban, Hand, Lock, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PermissionRisk } from '@nexgile/core/types'
+import { COMPUTER_USE_PERMISSION_TYPE, ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use/types'
 import type { PermissionRequest as PermissionRequestType } from '../../../../../shared/types'
 import type { PermissionResponse } from './types'
 import {
@@ -50,6 +51,13 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
   const alwaysAsk = request.alwaysAsk
   const canRemember = request.canRemember !== false && !alwaysAsk
   const tone: DecisionTone = risks.length > 0 || alwaysAsk ? 'danger' : 'info'
+  // Computer use asks per app: "Allow" lasts for the session, "Always Allow" saves the app in Settings.
+  const isComputerUse = request.type === COMPUTER_USE_PERMISSION_TYPE
+  const title = !isComputerUse
+    ? t('chat.permissionRequired')
+    : request.appName === ENTIRE_SCREEN_APP
+      ? t('chat.computerUseScreenTitle')
+      : t('chat.computerUsePermissionTitle', { app: request.appName ?? '' })
 
   const handleAllow = () => {
     onResponse({ type: 'permission', allowed: true, alwaysAllow: false })
@@ -76,7 +84,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
         <DecisionHeader
           tone={tone}
           icon={tone === 'danger' ? <TriangleAlert /> : <Hand />}
-          title={t('chat.permissionRequired')}
+          title={title}
         />
         <DecisionDetails>
           <p className="text-label text-secondary">
@@ -168,7 +176,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
 
       {/* What "Always Allow" does */}
       {canRemember && (
-        <DecisionFoot icon={<RefreshCw />}>{t('chat.permissionAlwaysAllowTip')}</DecisionFoot>
+        <DecisionFoot icon={<RefreshCw />}>{isComputerUse ? t('chat.computerUseAlwaysAllowTip') : t('chat.permissionAlwaysAllowTip')}</DecisionFoot>
       )}
     </DecisionCard>
   )

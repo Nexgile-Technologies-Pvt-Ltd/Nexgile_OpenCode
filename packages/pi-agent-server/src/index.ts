@@ -161,12 +161,15 @@ interface RuntimeConfigUpdateMessage {
 }
 
 /** Messages from main process (stdin) */
+/** A main-process tool result; `images` are optional image blocks for the model. */
+type ProxyToolExecResult = { content: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> };
+
 type InboundMessage =
   | InitMessage
   | { type: 'prompt'; id: string; message: string; systemPrompt: string; images?: Array<{ type: 'image'; data: string; mimeType: string }> }
   /** The whole proxy tool set: it replaces the previous one. */
   | { type: 'register_tools'; tools: ProxyToolDef[] }
-  | { type: 'tool_execute_response'; requestId: string; result: { content: string; isError: boolean } }
+  | { type: 'tool_execute_response'; requestId: string; result: ProxyToolExecResult }
   | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter }
   | PiLargeResultGateResponse
   | { type: 'abort' }
@@ -306,7 +309,7 @@ let currentUserMessage = '';
 // Pending promises for async handshakes
 type PreToolUseResponse = { action: string; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter };
 const pendingPreToolUse = new Map<string, { resolve: (response: PreToolUseResponse) => void }>();
-const pendingToolExecutions = new Map<string, { resolve: (result: { content: string; isError: boolean }) => void }>();
+const pendingToolExecutions = new Map<string, { resolve: (result: ProxyToolExecResult) => void }>();
 
 // Pending session MCP tool calls for completion detection
 const pendingSessionToolCalls = new Map<string, { toolName: string; arguments: Record<string, unknown> }>();
@@ -968,9 +971,13 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
  * `tool_execution_end.isError` marks the call failed in Craft, as a thrown error
  * would; before, they reached both as successes.
  */
-function proxyToolResult(result: { content: string; isError: boolean }): AgentToolResult<undefined> {
+function proxyToolResult(result: ProxyToolExecResult): AgentToolResult<undefined> {
   return {
-    content: [{ type: 'text', text: result.content }],
+    content: [
+      { type: 'text', text: result.content },
+      // Screenshots (computer_use) reach the model as image blocks.
+      ...(result.images ?? []).map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType })),
+    ],
     details: undefined,
     ...(result.isError ? { isError: true } : {}),
   };
@@ -1024,7 +1031,7 @@ function buildProxyTools(): ToolDefinition<any, any>[] {
         args: approvedInput,
       });
 
-      const result = await new Promise<{ content: string; isError: boolean }>((resolve) => {
+      const result = await new Promise<ProxyToolExecResult>((resolve) => {
         pendingToolExecutions.set(requestId, { resolve });
       });
 
@@ -1334,7 +1341,7 @@ function handleSessionEvent(event: AgentSessionEvent): void {
           debugLog(`Prefetching ${prefetchableToolCalls.length} parallel ${prefetchableToolCalls[0].name} calls`);
           for (const tc of prefetchableToolCalls) {
             const requestId = `prefetch-${tc.id}`;
-            const promise = new Promise<{ content: string; isError: boolean }>((resolve) => {
+            const promise = new Promise<ProxyToolExecResult>((resolve) => {
               pendingToolExecutions.set(requestId, { resolve });
             });
             send({

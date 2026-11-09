@@ -123,6 +123,7 @@ import { getSchedulesPaused } from '@nexgile/shared/config/storage'
 import { BrowserPaneManager } from './browser-pane-manager'
 import { OAuthFlowStore } from '@nexgile/shared/auth'
 import { registerThumbnailScheme, registerThumbnailHandler } from './thumbnail-protocol'
+import { createComputerUseHost } from './computer-use'
 import log, { isDebugMode, mainLog, getLogFilePath, getMessagingGatewayLogFilePath, messagingGatewayLog, autoUpdateLog } from './logger'
 import { setPerfEnabled, enableDebug } from '@nexgile/shared/utils'
 import { registerPiModelResolver } from '@nexgile/shared/config'
@@ -808,6 +809,9 @@ app.whenReady().then(async () => {
           setChromeBrowserBridge(chromeBrowser)
           sm.setBrowserPaneFnsOverride((sessionId) => chromeBrowser.paneFnsFor(sessionId))
           void chromeBrowser.apply()
+          // Computer use (desktop apps by screen): screen capture + input for the computer_use tool.
+          const computerUseHost = createComputerUseHost()
+          if (computerUseHost) sm.setComputerUseHost(computerUseHost)
           // Page preview posters: offscreen capture is Electron-main-only. On
           // capture, nudge the watcher so the pages:changed push carries the
           // fresh thumbnail pointer to open grids.

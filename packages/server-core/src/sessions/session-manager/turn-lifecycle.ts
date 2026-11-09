@@ -66,6 +66,7 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   // Prompts of the stopped turn can no longer be answered, and a turn still being prepared must
   // not start (see the risk-badge path and sendMessage).
   managed.stopEpoch = (managed.stopEpoch ?? 0) + 1
+  this.denyPendingComputerUsePrompts(managed.id)
 
   // Track interruption so the next user message gets a context note
   // telling the LLM the previous response was cut short

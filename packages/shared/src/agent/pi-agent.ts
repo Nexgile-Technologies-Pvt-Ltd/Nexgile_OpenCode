@@ -382,7 +382,7 @@ export class PiAgent extends BaseAgent {
     toolName: string,
     args: Record<string, unknown>,
     intent?: string,
-  ): Promise<{ content: string; isError: boolean }> {
+  ): Promise<{ content: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> }> {
     return toolCalls.routeToolCall.call(this, toolName, args, intent)
   }
 
@@ -393,7 +393,7 @@ export class PiAgent extends BaseAgent {
   executeSessionTool(
     toolName: string,
     args: Record<string, unknown>,
-  ): Promise<{ content: string; isError: boolean }> {
+  ): Promise<{ content: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> }> {
     return toolCalls.executeSessionTool.call(this, toolName, args)
   }
 

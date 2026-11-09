@@ -68,6 +68,7 @@ import {
 import type { PermissionRule } from '../mode-types.ts';
 import { applyCommandTimeout, type CommandTimeoutContext } from './command-timeout.ts';
 import { checkToolAgainstAgentIgnore } from './ignore-guard.ts';
+import { isComputerUseToolName } from '../../computer-use/types.ts';
 
 // ============================================================
 // TYPES
@@ -1256,6 +1257,11 @@ export function shouldPromptInAskMode(
       command,
       remember,
     };
+  }
+
+  // --- Computer use: its own per-app prompt (allow / always / deny) is the approval ---
+  if (isComputerUseToolName(toolName)) {
+    return null;
   }
 
   // --- MCP mutations ---

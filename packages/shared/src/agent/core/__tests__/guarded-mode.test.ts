@@ -80,6 +80,12 @@ describe('getGuardedModeCall', () => {
     expect(getGuardedModeCall('mcp__session__set_session_labels', {}, ctx('mcp__session__set_session_labels', {}))).toBeNull();
   });
 
+  it('leaves computer use to its own per-app prompt', () => {
+    const input = { action: 'click', app: 'TextEdit', x: 1, y: 2 };
+    expect(getGuardedModeCall('mcp__session__computer_use', input, ctx('mcp__session__computer_use', input))).toBeNull();
+    expect(getGuardedModeCall('computer_use', input, ctx('computer_use', input))).toBeNull();
+  });
+
   it('describes writes, MCP mutations and non-GET API calls', () => {
     expect(getGuardedModeCall('Bash', { command: 'git push --force' }, ctx('Bash', {}))).toMatchObject({
       promptType: 'bash', command: 'git push --force', workingDirectory: '/repo',

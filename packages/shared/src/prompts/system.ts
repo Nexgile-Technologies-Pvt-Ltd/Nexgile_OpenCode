@@ -2,6 +2,7 @@ import { formatPreferencesForPrompt, getCoAuthorPreference } from '../config/pre
 import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
 import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
 import { getAgentBrowser, getBrowserToolEnabled, getRtkEnabled } from '../config/storage.ts';
+import { getComputerUseEnabled } from '../computer-use/settings.ts';
 import { getRtkPath } from '../agent/core/rtk-detector.ts';
 import { debug } from '../utils/debug.ts';
 import { existsSync, readFileSync, readdirSync } from 'fs';
@@ -660,6 +661,19 @@ Lifecycle: use \`close\` when done, \`release\` when handing the page to the use
 The user chose **their own Chrome** for browsing: \`browser_tool\` runs in a tab you open in their Chrome (grouped as "Nexgile"), signed in as they are. Treat their accounts with care: ask before buying, sending, posting or deleting anything. You cannot see or touch their other tabs.` : ''}`;
 }
 
+/**
+ * `## Computer Use` (default prompt, only while the user turned computer use on): how the agent
+ * picks between connectors, the browser and the screen (Cowork's order of preference).
+ */
+export const COMPUTER_USE_SECTION = `## Computer Use
+
+\`computer_use\` operates desktop apps on the user's computer by screen (screenshots, mouse, keyboard). It is slow and error-prone, so follow this **order of preference** for every task:
+1. **Connectors (sources) first.** If a connected source or its API can do it, use that.
+2. **Then the browser.** Anything on a website goes through \`browser_tool\`, never a browser app on the screen.
+3. **Then the screen.** Use \`computer_use\` only for desktop apps with no connector and no web version, and say briefly why the screen is needed.
+
+Rules: start with \`list_apps\`, screenshot an app before acting on it and after each step to check the result. The user is asked the first time you use each app; blocked or denied apps are off-limits, do not work around that. Never enter passwords or payment details on the user's behalf, and stop to ask before sending, deleting, buying or anything hard to undo.`;
+
 /** `## Pages` (both base prompts). */
 const PAGES_SECTION = `## Pages
 
@@ -817,6 +831,9 @@ function getCraftAssistantPrompt(workspaceRootPath?: string, backendName: string
   const decideToolActive = isDecisionFeatureActive('decideTool');
   const browserToolsSection = getBrowserToolEnabled() ? `
 ${getBrowserToolsSection('Use `browser_tool` for one-off or UI-driven browser tasks, or as a fallback when source setup/API coverage is fragile.')}
+` : '';
+  const computerUseSection = getComputerUseEnabled() ? `
+${COMPUTER_USE_SECTION}
 ` : '';
 
   return `${environmentMarker}
@@ -1030,7 +1047,7 @@ Use \`decide\` for typed judgments over text or JSON: classify, route, score or 
 Rules: confidence below 0.5 means "unsure" — report it or ask instead of guessing. An answer is never permission: re-check before acting on it. The state is sent to the user's configured decision provider, so keep secrets out of it.
 
 Reference: \`${DOC_REFS.decisions}\`
-` : ''}${browserToolsSection}
+` : ''}${browserToolsSection}${computerUseSection}
 ## Session Self-Management
 
 Use session tools to inspect or update Nexgile Code sessions/tasks:

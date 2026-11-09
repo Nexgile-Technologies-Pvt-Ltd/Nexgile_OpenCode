@@ -422,6 +422,10 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       managed.mcpPool.setSummarizeCallback(managed.agent.getSummarizeCallback())
     }
 
+    // Computer use (desktop apps by screen): the tool is offered only while the setting is on,
+    // but the callbacks are registered whenever the desktop host exists so turning it on mid-session works.
+    this.registerComputerUseFns(managed)
+
     // Wire up browser pane tools — merge BrowserPaneFns into session callbacks
     // so browser_* tools can delegate to BrowserPaneManager.
     //

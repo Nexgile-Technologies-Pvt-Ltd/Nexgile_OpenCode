@@ -84,6 +84,8 @@ import * as pullRequests from './session-manager/pull-requests'
 import * as processEventModule from './session-manager/process-event'
 import * as eventStream from './session-manager/event-stream'
 import * as transfer from './session-manager/transfer'
+import * as computerUse from './session-manager/computer-use'
+import type { ComputerUseController, ComputerUseHost, ComputerUsePermissionAnswer, ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
 
 export { sanitizeForTitle }
 export { setSessionPlatform, setSessionRuntimeHooks } from './session-manager/runtime'
@@ -189,6 +191,12 @@ export class SessionManager implements ISessionManager {
    * Checked on every command, so switching browsers in Settings applies to running sessions.
    */
   browserPaneFnsOverride: ((sessionId: string) => BrowserPaneFns | null) | null = null
+  /** Desktop screen capture + input (Electron main only); null where computer use is unavailable. */
+  computerUseHost: ComputerUseHost | null = null
+  /** Per-session computer use controllers (they hold the session's per-app answers). */
+  computerUseControllers = new Map<string, ComputerUseController>()
+  /** Open computer-use prompts, keyed by permission request id. */
+  pendingComputerUsePrompts = new Map<string, computerUse.PendingComputerUsePrompt>()
   enqueuePageThumbnailFn?: (req: { workspaceId: string; workspaceRootPath: string; slug: string }) => void
   rpcServer: RpcServer | null = null
   remoteBpms = new Map<string, RemoteBrowserPaneManager>()
@@ -336,6 +344,27 @@ export class SessionManager implements ISessionManager {
 
   setBrowserPaneFnsOverride(fn: ((sessionId: string) => BrowserPaneFns | null) | null): void {
     this.browserPaneFnsOverride = fn
+  }
+
+  /** Provide the desktop computer use host (Electron main). Sessions get `computer_use` while it is on in Settings. */
+  setComputerUseHost(host: ComputerUseHost): void {
+    this.computerUseHost = host
+  }
+
+  registerComputerUseFns(managed: ManagedSession): void {
+    return computerUse.registerComputerUseFns.call(this, managed)
+  }
+
+  requestComputerUsePermission(managed: ManagedSession, prompt: ComputerUsePermissionPrompt): Promise<ComputerUsePermissionAnswer> {
+    return computerUse.requestComputerUsePermission.call(this, managed, prompt)
+  }
+
+  denyPendingComputerUsePrompts(sessionId: string): void {
+    return computerUse.denyPendingComputerUsePrompts.call(this, sessionId)
+  }
+
+  disposeComputerUse(sessionId: string): void {
+    return computerUse.disposeComputerUse.call(this, sessionId)
   }
 
   setBrowserPaneManager(bpm: IBrowserPaneManager): void {
@@ -930,6 +959,8 @@ export class SessionManager implements ISessionManager {
     alwaysAllow: boolean,
     options?: import('@nexgile/shared/protocol').PermissionResponseOptions,
   ): boolean {
+    // Computer use asks per app from the session layer, not the agent: its answers end here.
+    if (computerUse.resolveComputerUsePermission.call(this, requestId, allowed, alwaysAllow)) return true
     return permissions.respondToPermission.call(this, sessionId, requestId, allowed, alwaysAllow, options)
   }
 

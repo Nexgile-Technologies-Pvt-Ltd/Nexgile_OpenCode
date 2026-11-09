@@ -21,6 +21,8 @@ import { dirname, isAbsolute, relative, resolve } from 'path';
 import { getSessionSafeAllowedToolNames } from '@nexgile/session-tools-core';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
 import { isBrowserToolNameOrAlias } from './browser-tool-names.ts';
+import { isComputerUseToolName } from '../computer-use/types.ts';
+import { isReadOnlyComputerUseInput } from '../computer-use/tool.ts';
 import type { PermissionsContext, MergedPermissionsConfig } from './permissions-config.ts';
 import {
   validateBashCommand,
@@ -1934,6 +1936,15 @@ export function shouldAllowToolInMode(
   // are normalized centrally to avoid drift across permission checks.
   if (isBrowserToolNameOrAlias(toolName)) {
     return { allowed: true };
+  }
+
+  // Computer use: Explore mode may look (screenshots, app list) but never sends input.
+  if (isComputerUseToolName(toolName)) {
+    if (isReadOnlyComputerUseInput(toolInput)) return { allowed: true };
+    return {
+      allowed: false,
+      reason: `Clicking and typing in desktop apps is blocked in ${config.displayName}. Screenshots and "list_apps" still work. Switch to Ask or Allow All mode (${config.shortcutHint}) to let the agent use apps.`,
+    };
   }
 
   // A subagent's own calls get these checks too, but not in a git worktree (a write to the repository)
