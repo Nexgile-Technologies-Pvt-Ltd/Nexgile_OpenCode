@@ -24,7 +24,7 @@ import type {
   PrSummary,
   PrWatchSessionState,
   PrWatchState,
-} from '@craft-agent/shared/protocol'
+} from '@nexgile/shared/protocol'
 import {
   DETAILS_QUERY,
   DISABLE_AUTO_MERGE_MUTATION,
@@ -39,7 +39,7 @@ import {
   type GqlPullRequestSummary,
   type GqlSummaryResponse,
 } from './github-queries'
-import { canFixLocally, prEntryId } from '@craft-agent/shared/pr-watch'
+import { canFixLocally, prEntryId } from '@nexgile/shared/pr-watch'
 import { GitHubRequestError } from './github-client'
 import { localStatus as defaultLocalStatus, resolveRepo as defaultResolveRepo, watchRefs as defaultWatchRefs, type LocalStatus, type RepoInfo } from './local-git'
 import {

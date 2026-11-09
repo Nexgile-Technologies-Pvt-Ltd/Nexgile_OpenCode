@@ -2,6 +2,17 @@ appId: com.nexgile.code
 productName: Nexgile Code
 copyright: Copyright © 2026 Nexgile.
 
+# Deep-link URL scheme (nexgilecode://). electron-builder writes it into the
+# macOS Info.plist (CFBundleURLTypes) and the Linux .desktop entry
+# (MimeType=x-scheme-handler/nexgilecode). Windows (NSIS) has no build-time
+# registration; the app registers it on launch via app.setAsDefaultProtocolClient()
+# in src/main/index.ts, which also covers macOS and Linux at runtime.
+# Keep in sync with DEEPLINK_SCHEME in src/main/index.ts.
+protocols:
+  - name: Nexgile Code
+    schemes:
+      - nexgilecode
+
 electronVersion: "39.2.7"
 
 # Hook to compile macOS 26+ Liquid Glass icon after packaging

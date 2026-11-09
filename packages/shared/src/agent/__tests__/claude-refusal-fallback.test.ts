@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
 import { ClaudeEventAdapter } from '../backend/claude/event-adapter.ts';
-import type { AgentEvent } from '@craft-agent/core/types';
+import type { AgentEvent } from '@nexgile/core/types';
 
 const session_id = 'sdk-session';
 const start = (id: string) => ({ type: 'stream_event', event: { type: 'message_start', message: { id } }, parent_tool_use_id: null, session_id });

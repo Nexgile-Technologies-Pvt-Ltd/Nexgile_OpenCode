@@ -13,17 +13,17 @@
  *
  * Pure (no Pi imports) so the Pi subprocess and renderer-safe code can use it.
  */
-const CRAFT_TO_PI_PROVIDER_ID: Readonly<Record<string, string>> = {
+const NEXGILE_TO_PI_PROVIDER_ID: Readonly<Record<string, string>> = {
   'azure-openai-responses': 'azure',
 };
 
 const PI_TO_CRAFT_PROVIDER_ID: Readonly<Record<string, string>> = Object.fromEntries(
-  Object.entries(CRAFT_TO_PI_PROVIDER_ID).map(([craftId, piId]) => [piId, craftId]),
+  Object.entries(NEXGILE_TO_PI_PROVIDER_ID).map(([craftId, piId]) => [piId, craftId]),
 );
 
 /** The Pi SDK provider id for a provider id Craft stores. */
 export function toPiProviderId(craftProviderId: string): string {
-  return CRAFT_TO_PI_PROVIDER_ID[craftProviderId] ?? craftProviderId;
+  return NEXGILE_TO_PI_PROVIDER_ID[craftProviderId] ?? craftProviderId;
 }
 
 /** The provider id Craft stores for a Pi SDK provider id. */

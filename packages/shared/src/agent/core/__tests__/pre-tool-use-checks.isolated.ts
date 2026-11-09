@@ -381,12 +381,12 @@ describe('runPreToolUseChecks', () => {
 
       const result = runPreToolUseChecks(createInput({
         toolName: 'Bash',
-        input: { command: 'cat ~/.craft-agent/docs/browser-tools.md' },
+        input: { command: 'cat ~/.nexgile/docs/browser-tools.md' },
         prerequisiteManager: createMockPrerequisiteManager({ checkBashPrerequisites, checkPrerequisites }),
       }));
 
       expect(result.type).toBe('allow');
-      expect(checkBashPrerequisites).toHaveBeenCalledWith('cat ~/.craft-agent/docs/browser-tools.md');
+      expect(checkBashPrerequisites).toHaveBeenCalledWith('cat ~/.nexgile/docs/browser-tools.md');
       expect(checkPrerequisites).not.toHaveBeenCalled();
     });
 

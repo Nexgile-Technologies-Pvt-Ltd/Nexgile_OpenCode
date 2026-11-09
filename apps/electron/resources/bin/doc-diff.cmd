@@ -1,2 +1,2 @@
 @echo off
-"%CRAFT_UV%" run --python 3.12 "%CRAFT_SCRIPTS%\doc_diff.py" %*
+"%NEXGILE_UV%" run --python 3.12 "%NEXGILE_SCRIPTS%\doc_diff.py" %*

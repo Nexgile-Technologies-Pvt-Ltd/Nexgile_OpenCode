@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import type { BoundPr, PrMonitorState, PrSummary, PrWatchSessionState } from '@craft-agent/shared/protocol'
+import type { BoundPr, PrMonitorState, PrSummary, PrWatchSessionState } from '@nexgile/shared/protocol'
 import type { RepoInfo } from '../services/pr-watch/local-git'
 import { createPrWatchOps } from './operations'
 

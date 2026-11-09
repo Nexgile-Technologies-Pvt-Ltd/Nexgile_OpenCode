@@ -1,1 +1,1 @@
-export { WsRpcServer, type WsRpcServerOptions } from '@craft-agent/server-core/transport'
+export { WsRpcServer, type WsRpcServerOptions } from '@nexgile/server-core/transport'

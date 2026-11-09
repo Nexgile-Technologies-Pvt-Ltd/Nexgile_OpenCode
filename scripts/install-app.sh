@@ -3,7 +3,7 @@
 set -e
 
 VERSIONS_URL="https://thecraftagents.com/electron"
-DOWNLOAD_DIR="$HOME/.craft-agent/downloads"
+DOWNLOAD_DIR="$HOME/.nexgile/downloads"
 
 # Colors for output
 RED='\033[0;31m'
@@ -315,7 +315,7 @@ else
     appimage_path="$installer_path"
 
     # New paths
-    APP_DIR="$HOME/.craft-agent/app"
+    APP_DIR="$HOME/.nexgile/app"
     WRAPPER_PATH="$INSTALL_DIR/craft-agents"
     APPIMAGE_INSTALL_PATH="$APP_DIR/Craft-Agents-x64.AppImage"
 
@@ -344,9 +344,9 @@ else
 #!/bin/bash
 # Craft Agent launcher - handles Linux-specific AppImage issues
 
-APPIMAGE_PATH="$HOME/.craft-agent/app/Craft-Agents-x64.AppImage"
-ELECTRON_CACHE="$HOME/.config/@craft-agent"
-ELECTRON_CACHE_ALT="$HOME/.cache/@craft-agent"
+APPIMAGE_PATH="$HOME/.nexgile/app/Craft-Agents-x64.AppImage"
+ELECTRON_CACHE="$HOME/.config/@nexgile"
+ELECTRON_CACHE_ALT="$HOME/.cache/@nexgile"
 
 # Verify AppImage exists
 if [ ! -f "$APPIMAGE_PATH" ]; then

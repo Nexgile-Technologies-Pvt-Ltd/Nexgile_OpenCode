@@ -76,19 +76,19 @@ async function ensureBundledUvForCurrentPlatform(): Promise<void> {
 // Detects instance number from folder name suffix (e.g., craft-agents-1 → instance 1)
 function detectInstance(): void {
   // Don't override if already set (e.g., by sourcing detect-instance.sh first)
-  if (process.env.CRAFT_VITE_PORT) return;
+  if (process.env.NEXGILE_VITE_PORT) return;
 
   const folderName = basename(ROOT_DIR);
   const match = folderName.match(/-(\d+)$/);
 
   if (match) {
     const instanceNum = match[1];
-    process.env.CRAFT_INSTANCE_NUMBER = instanceNum;
-    process.env.CRAFT_VITE_PORT = `${instanceNum}173`;
-    process.env.CRAFT_APP_NAME = `Craft Agents [${instanceNum}]`;
-    process.env.CRAFT_CONFIG_DIR = join(process.env.HOME || "", `.craft-agent-${instanceNum}`);
-    process.env.CRAFT_DEEPLINK_SCHEME = `craftagents${instanceNum}`;
-    console.log(`🔢 Instance ${instanceNum} detected: port=${process.env.CRAFT_VITE_PORT}, config=${process.env.CRAFT_CONFIG_DIR}`);
+    process.env.NEXGILE_INSTANCE_NUMBER = instanceNum;
+    process.env.NEXGILE_VITE_PORT = `${instanceNum}173`;
+    process.env.NEXGILE_APP_NAME = `Craft Agents [${instanceNum}]`;
+    process.env.NEXGILE_CONFIG_DIR = join(process.env.HOME || "", `.nexgile-${instanceNum}`);
+    process.env.NEXGILE_DEEPLINK_SCHEME = `nexgilecode${instanceNum}`;
+    console.log(`🔢 Instance ${instanceNum} detected: port=${process.env.NEXGILE_VITE_PORT}, config=${process.env.NEXGILE_CONFIG_DIR}`);
   }
 }
 
@@ -256,15 +256,15 @@ function getOAuthDefines(): Record<string, string> {
 
 // Get environment variables for electron process
 function getElectronEnv(): Record<string, string> {
-  const vitePort = process.env.CRAFT_VITE_PORT || "5173";
+  const vitePort = process.env.NEXGILE_VITE_PORT || "5173";
 
   return {
     ...process.env as Record<string, string>,
     VITE_DEV_SERVER_URL: `http://localhost:${vitePort}`,
-    CRAFT_CONFIG_DIR: process.env.CRAFT_CONFIG_DIR || "",
-    CRAFT_APP_NAME: process.env.CRAFT_APP_NAME || "Craft Agents",
-    CRAFT_DEEPLINK_SCHEME: process.env.CRAFT_DEEPLINK_SCHEME || "craftagents",
-    CRAFT_INSTANCE_NUMBER: process.env.CRAFT_INSTANCE_NUMBER || "",
+    NEXGILE_CONFIG_DIR: process.env.NEXGILE_CONFIG_DIR || "",
+    NEXGILE_APP_NAME: process.env.NEXGILE_APP_NAME || "Craft Agents",
+    NEXGILE_DEEPLINK_SCHEME: process.env.NEXGILE_DEEPLINK_SCHEME || "nexgilecode",
+    NEXGILE_INSTANCE_NUMBER: process.env.NEXGILE_INSTANCE_NUMBER || "",
   };
 }
 
@@ -414,7 +414,7 @@ async function main(): Promise<void> {
   // Build WhatsApp worker bundle so the adapter can spawn it on demand
   await buildWaWorker();
 
-  const vitePort = process.env.CRAFT_VITE_PORT || "5173";
+  const vitePort = process.env.NEXGILE_VITE_PORT || "5173";
   const oauthDefines = getOAuthDefines();
 
   // Kill any existing process on the Vite port

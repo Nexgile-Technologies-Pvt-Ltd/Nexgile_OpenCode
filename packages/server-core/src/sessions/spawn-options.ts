@@ -3,8 +3,8 @@
  * Extracted from the SessionManager callback so the inheritance rules are unit-testable.
  */
 
-import type { ThinkingLevel } from '@craft-agent/shared/agent/thinking-levels'
-import type { CreateSessionOptions } from '@craft-agent/shared/protocol'
+import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 
 /** The spawn_session fields that override what the child inherits. */
 export interface SpawnOverrides {

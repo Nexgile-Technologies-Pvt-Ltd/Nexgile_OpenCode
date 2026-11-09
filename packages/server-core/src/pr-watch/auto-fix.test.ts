@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import type { PrMonitorState, PrSummary, PrWatchSessionState } from '@craft-agent/shared/protocol'
-import { AUTO_FIX_INTERVAL_MS } from '@craft-agent/shared/pr-watch'
+import type { PrMonitorState, PrSummary, PrWatchSessionState } from '@nexgile/shared/protocol'
+import { AUTO_FIX_INTERVAL_MS } from '@nexgile/shared/pr-watch'
 import { AUTO_FIX_CLIENT_ID, createAutoFixMonitor } from './auto-fix'
 
 const ENTRY_ID = 'github.com/acme/app#7'

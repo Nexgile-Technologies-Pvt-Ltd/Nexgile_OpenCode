@@ -4,11 +4,11 @@
  * repositories and the `gh` login live.
  */
 
-import { RPC_CHANNELS, type CreateWorktreeRequest, type CreateWorktreeResult, type RepoListing } from '@craft-agent/shared/protocol'
-import { getWorkspaceByNameOrId, getWorkspaces } from '@craft-agent/shared/config'
-import { expandPath } from '@craft-agent/shared/utils'
-import { loadWorkspaceConfig } from '@craft-agent/shared/workspaces'
-import type { RpcServer } from '@craft-agent/server-core/transport'
+import { RPC_CHANNELS, type CreateWorktreeRequest, type CreateWorktreeResult, type RepoListing } from '@nexgile/shared/protocol'
+import { getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
+import { expandPath } from '@nexgile/shared/utils'
+import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
+import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { cloneRootFor, discoverLocalRepos } from '../../services/coding-repos/discover'
 import { listGitHubRepos } from '../../services/coding-repos/github'

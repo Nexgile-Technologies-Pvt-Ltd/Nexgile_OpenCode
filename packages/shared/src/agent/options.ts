@@ -6,7 +6,7 @@ import { debug } from "../utils/debug";
 import { getProxyEnvVars } from "../config/proxy-env.ts";
 import { getGitBashPath } from "../config/storage.ts";
 
-declare const CRAFT_AGENT_CLI_VERSION: string | undefined;
+declare const NEXGILE_AGENT_CLI_VERSION: string | undefined;
 
 let customPathToClaudeCodeExecutable: string | null = null;
 let claudeConfigChecked = false;
@@ -191,7 +191,7 @@ export function buildClaudeSubprocessEnv(
         ...getProxyEnvVars(),
         ...envOverrides,
         // Propagate debug mode from argv flag OR existing env var
-        CRAFT_DEBUG: (process.argv.includes('--debug') || process.env.CRAFT_DEBUG === '1') ? '1' : '0',
+        NEXGILE_DEBUG: (process.argv.includes('--debug') || process.env.NEXGILE_DEBUG === '1') ? '1' : '0',
     };
 
     // SDK 0.3.268 (Claude Code 2.1.268) stopped offering the task-tracking tools
@@ -272,8 +272,8 @@ export function getDefaultOptions(envOverrides?: Record<string, string>): Partia
 
     // Standalone CLI distribution (`scripts/install.sh`) lays the per-version
     // SDK out at ~/.local/share/craft/versions/<version>/claude-agent-sdk/<binary>
-    if (typeof CRAFT_AGENT_CLI_VERSION !== 'undefined' && CRAFT_AGENT_CLI_VERSION != null) {
-        const baseDir = join(homedir(), '.local', 'share', 'craft', 'versions', CRAFT_AGENT_CLI_VERSION);
+    if (typeof NEXGILE_AGENT_CLI_VERSION !== 'undefined' && NEXGILE_AGENT_CLI_VERSION != null) {
+        const baseDir = join(homedir(), '.local', 'share', 'craft', 'versions', NEXGILE_AGENT_CLI_VERSION);
         return {
             pathToClaudeCodeExecutable: join(baseDir, 'claude-agent-sdk', nativeBinaryName()),
             env,

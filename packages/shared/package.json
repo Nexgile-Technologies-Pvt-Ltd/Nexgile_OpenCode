@@ -1,5 +1,5 @@
 {
-  "name": "@craft-agent/shared",
+  "name": "@nexgile/shared",
   "version": "0.15.8",
   "license": "Apache-2.0",
   "description": "Shared business logic for Craft Agents - agent, auth, config, credentials, MCP integration",
@@ -22,6 +22,7 @@
     "./auth/types": "./src/auth/types.ts",
     "./config": "./src/config/index.ts",
     "./config/paths": "./src/config/paths.ts",
+    "./config/legacy-config-migration": "./src/config/legacy-config-migration.ts",
     "./docs": "./src/docs/index.ts",
     "./docs/doc-links": "./src/docs/doc-links.ts",
     "./config/types": "./src/config/types.ts",
@@ -78,8 +79,8 @@
     "./resources": "./src/resources/index.ts"
   },
   "dependencies": {
-    "@craft-agent/core": "workspace:*",
-    "@craft-agent/session-tools-core": "workspace:*",
+    "@nexgile/core": "workspace:*",
+    "@nexgile/session-tools-core": "workspace:*",
     "@isaacs/ttlcache": "^2.1.4",
     "@leeoniya/ufuzzy": "^1.0.19",
     "bash-parser": "^0.5.0",

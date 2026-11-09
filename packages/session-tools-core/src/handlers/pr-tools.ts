@@ -3,7 +3,7 @@
  *
  * All credential resolution and GitHub access happen behind the injected ctx.prWatch callbacks on the
  * workspace server (where the token chain + `gh` live) — this package stays dependency-free of
- * @craft-agent/shared (same rule as pages). The agent never sees a token.
+ * @nexgile/shared (same rule as pages). The agent never sees a token.
  */
 
 import type { SessionToolContext, PrToolMergeMethod } from '../context.ts';

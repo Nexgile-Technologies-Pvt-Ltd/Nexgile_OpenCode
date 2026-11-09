@@ -8,7 +8,7 @@ import {
   normalizeDecisionLayerSettings,
   resolveDecisionEndpoint,
   type DecisionClientResolution,
-} from '@craft-agent/shared/decisions'
+} from '@nexgile/shared/decisions'
 import { buildTaskVerdictDecider } from './task-verdict'
 import { buildVerdictDecisionRequest } from '../tasks/verdict-decision'
 

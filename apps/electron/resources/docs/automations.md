@@ -11,7 +11,7 @@ This guide explains how to configure automations in Nexgile Code to automate wor
 Automations allow you to trigger actions automatically when specific events occur in Nexgile Code. You can:
 - Send prompts to create agent sessions based on events
 - Send webhook HTTP requests to external services (Slack, Discord, custom APIs, etc.)
-- Run scripts from the workspace (Bun, Node or Python) with the event data in `CRAFT_*` environment variables
+- Run scripts from the workspace (Bun, Node or Python) with the event data in `NEXGILE_*` environment variables
 - Execute actions on a schedule using cron expressions
 - Automate workflows based on permission mode changes, flags, or session status changes
 
@@ -20,7 +20,7 @@ Automations allow you to trigger actions automatically when specific events occu
 Automations are configured in `automations.json` at the root of your workspace:
 
 ```
-~/.craft-agent/workspaces/{workspaceId}/automations.json
+~/.nexgile/workspaces/{workspaceId}/automations.json
 ```
 
 ## Recommended CLI Commands
@@ -99,7 +99,7 @@ Send a prompt to Nexgile Code (creates a new session for scheduled prompts).
 
 **Features:**
 - Use `@mentions` to reference sources or skills
-- The event's `CRAFT_*` variables are expanded (e.g., `$CRAFT_LABEL`); no other environment variables, so `$HOME` or an API key expands to nothing
+- The event's `NEXGILE_*` variables are expanded (e.g., `$NEXGILE_LABEL`); no other environment variables, so `$HOME` or an API key expands to nothing
 
 **LLM Connection & Model:** Optionally specify which AI provider and model to use for the created session. If omitted, the workspace default connection and model are used.
 
@@ -121,10 +121,10 @@ Send an HTTP request to an external endpoint when an event fires. Useful for not
 ```json
 {
   "type": "webhook",
-  "url": "https://hooks.slack.com/services/${CRAFT_WH_SLACK_PATH}",
+  "url": "https://hooks.slack.com/services/${NEXGILE_WH_SLACK_PATH}",
   "method": "POST",
   "body": {
-    "text": "Session ${CRAFT_SESSION_NAME} status changed to ${CRAFT_NEW_STATE}"
+    "text": "Session ${NEXGILE_SESSION_NAME} status changed to ${NEXGILE_NEW_STATE}"
   }
 }
 ```
@@ -158,9 +158,9 @@ Instead of manually constructing `Authorization` headers, you can use the `auth`
   "url": "https://api.example.com/events",
   "auth": {
     "type": "bearer",
-    "token": "${CRAFT_WH_API_TOKEN}"
+    "token": "${NEXGILE_WH_API_TOKEN}"
   },
-  "body": { "event": "$CRAFT_EVENT" }
+  "body": { "event": "$NEXGILE_EVENT" }
 }
 ```
 
@@ -171,8 +171,8 @@ Instead of manually constructing `Authorization` headers, you can use the `auth`
   "url": "https://legacy.example.com/webhook",
   "auth": {
     "type": "basic",
-    "username": "${CRAFT_WH_USER}",
-    "password": "${CRAFT_WH_PASS}"
+    "username": "${NEXGILE_WH_USER}",
+    "password": "${NEXGILE_WH_PASS}"
   }
 }
 ```
@@ -194,7 +194,7 @@ The `auth` field is applied before custom `headers`, so you can override the gen
 
 **Variable expansion:** The `url`, `headers` values, `body`, and `auth` fields all support `$VAR` and `${VAR}` syntax for environment variable expansion. See [Environment Variables](#environment-variables) below.
 
-**Security:** Webhook actions only have access to `CRAFT_*` system variables and `CRAFT_WH_*` user-defined secrets. They do **not** have access to your full system environment (e.g., `$HOME`, `$PATH`, or other process variables).
+**Security:** Webhook actions only have access to `NEXGILE_*` system variables and `NEXGILE_WH_*` user-defined secrets. They do **not** have access to your full system environment (e.g., `$HOME`, `$PATH`, or other process variables).
 
 ### Script Actions
 
@@ -217,12 +217,12 @@ Run a script that lives in the workspace. No session is created and no model is 
 | `args` | string[] | `[]` | Extra arguments passed after the script path |
 | `runtime` | `"bun"` \| `"node"` \| `"python3"` | `"bun"` | Runtime the script runs under |
 | `timeoutMs` | number | `60000` | Per-run timeout, clamped to 1,000–900,000 ms (15 min). The script gets SIGTERM, then SIGKILL if it doesn't exit. |
-| `page` | string | - | Slug of the page this script refreshes: adds the `CRAFT_PAGE_*` variables and records the run on the page (see [pages.md](./pages.md)) |
+| `page` | string | - | Slug of the page this script refreshes: adds the `NEXGILE_PAGE_*` variables and records the run on the page (see [pages.md](./pages.md)) |
 
 **How a script runs:**
 - It is spawned directly with its arguments, never through a shell, so `$(...)`, pipes and redirects are not interpreted.
 - The working directory is the workspace root.
-- The environment contains only `HOME` (on Windows, the basic system variables such as `USERPROFILE` and `TEMP`), the event's `CRAFT_*` variables (see [Environment Variables](#environment-variables)), `CRAFT_WORKSPACE_PATH`, and any `CRAFT_*` variables exported in your shell profile. There is **no `PATH`** and no credentials, so call other programs by absolute path (e.g. `/usr/bin/osascript`).
+- The environment contains only `HOME` (on Windows, the basic system variables such as `USERPROFILE` and `TEMP`), the event's `NEXGILE_*` variables (see [Environment Variables](#environment-variables)), `NEXGILE_WORKSPACE_PATH`, and any `NEXGILE_*` variables exported in your shell profile. There is **no `PATH`** and no credentials, so call other programs by absolute path (e.g. `/usr/bin/osascript`).
 - Runs of the same automation never overlap: if the previous run is still going, the new one is skipped and recorded as skipped in the history.
 - The exit code, stdout and stderr are recorded in the automation history (truncated).
 
@@ -232,48 +232,48 @@ Example script (`scripts/log-label.ts`, run by Bun):
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const session = process.env.CRAFT_SESSION_NAME ?? process.env.CRAFT_SESSION_ID;
-const line = `${new Date().toISOString()} ${process.env.CRAFT_EVENT} ${process.env.CRAFT_LABEL} (${session})\n`;
-appendFileSync(join(process.env.CRAFT_WORKSPACE_PATH!, 'label-log.txt'), line);
+const session = process.env.NEXGILE_SESSION_NAME ?? process.env.NEXGILE_SESSION_ID;
+const line = `${new Date().toISOString()} ${process.env.NEXGILE_EVENT} ${process.env.NEXGILE_LABEL} (${session})\n`;
+appendFileSync(join(process.env.NEXGILE_WORKSPACE_PATH!, 'label-log.txt'), line);
 ```
 
 > **Page data on a schedule:** to refresh a Page's data, give the page a `refresh` spec (`refresh: { cron, script }`) instead of writing a `SchedulerTick` automation. See "Scheduled refresh" in [pages.md](./pages.md); it uses the same script runner.
 
 ## Environment Variables
 
-Prompt and webhook actions expand `$VAR` and `${VAR}` in their fields; a value is inserted as it is and never expanded again. Script actions receive the same variables as environment variables (`process.env.CRAFT_LABEL`, `os.environ["CRAFT_LABEL"]`, …).
+Prompt and webhook actions expand `$VAR` and `${VAR}` in their fields; a value is inserted as it is and never expanded again. Script actions receive the same variables as environment variables (`process.env.NEXGILE_LABEL`, `os.environ["NEXGILE_LABEL"]`, …).
 
-### System Variables (CRAFT_*)
+### System Variables (NEXGILE_*)
 
 These are automatically set by the automation system based on the triggering event:
 
 | Variable | Description | Available For |
 |----------|-------------|---------------|
-| `$CRAFT_EVENT` | Event name (e.g., `LabelAdd`) | All events |
-| `$CRAFT_EVENT_DATA` | Full event payload as JSON | All events |
-| `$CRAFT_SESSION_ID` | Session ID | Events with session context |
-| `$CRAFT_SESSION_NAME` | Session name | Events with session context |
-| `$CRAFT_WORKSPACE_ID` | Workspace ID | All events |
+| `$NEXGILE_EVENT` | Event name (e.g., `LabelAdd`) | All events |
+| `$NEXGILE_EVENT_DATA` | Full event payload as JSON | All events |
+| `$NEXGILE_SESSION_ID` | Session ID | Events with session context |
+| `$NEXGILE_SESSION_NAME` | Session name | Events with session context |
+| `$NEXGILE_WORKSPACE_ID` | Workspace ID | All events |
 
 **Per-event variables:**
 
 | Event | Variable | Description |
 |-------|----------|-------------|
-| `LabelAdd` / `LabelRemove` | `$CRAFT_LABEL` | The label entry that was added/removed (`bug`, `priority::3`) |
-| `PermissionModeChange` | `$CRAFT_OLD_MODE`, `$CRAFT_NEW_MODE` | Previous and new permission mode |
-| `FlagChange` | `$CRAFT_IS_FLAGGED` | `true` or `false` |
-| `SessionStatusChange` | `$CRAFT_OLD_STATE`, `$CRAFT_NEW_STATE` | Previous and new status |
-| `SchedulerTick` | `$CRAFT_LOCAL_TIME`, `$CRAFT_LOCAL_DATE` | Current time (`14:30`) and date (`2026-03-09`) |
+| `LabelAdd` / `LabelRemove` | `$NEXGILE_LABEL` | The label entry that was added/removed (`bug`, `priority::3`) |
+| `PermissionModeChange` | `$NEXGILE_OLD_MODE`, `$NEXGILE_NEW_MODE` | Previous and new permission mode |
+| `FlagChange` | `$NEXGILE_IS_FLAGGED` | `true` or `false` |
+| `SessionStatusChange` | `$NEXGILE_OLD_STATE`, `$NEXGILE_NEW_STATE` | Previous and new status |
+| `SchedulerTick` | `$NEXGILE_LOCAL_TIME`, `$NEXGILE_LOCAL_DATE` | Current time (`14:30`) and date (`2026-03-09`) |
 
-### User-Defined Webhook Secrets (CRAFT_WH_*)
+### User-Defined Webhook Secrets (NEXGILE_WH_*)
 
-For webhook actions, you can define your own secrets by setting environment variables with the `CRAFT_WH_` prefix in your shell profile (e.g., `~/.zshrc`, `~/.bashrc`):
+For webhook actions, you can define your own secrets by setting environment variables with the `NEXGILE_WH_` prefix in your shell profile (e.g., `~/.zshrc`, `~/.bashrc`):
 
 ```bash
 # In your shell profile
-export CRAFT_WH_SLACK_URL="https://hooks.slack.com/services/T.../B.../xxx"
-export CRAFT_WH_DISCORD_URL="https://discord.com/api/webhooks/123/abc"
-export CRAFT_WH_API_TOKEN="your-secret-token"
+export NEXGILE_WH_SLACK_URL="https://hooks.slack.com/services/T.../B.../xxx"
+export NEXGILE_WH_DISCORD_URL="https://discord.com/api/webhooks/123/abc"
+export NEXGILE_WH_API_TOKEN="your-secret-token"
 ```
 
 Then reference them in `automations.json`:
@@ -281,7 +281,7 @@ Then reference them in `automations.json`:
 ```json
 {
   "type": "webhook",
-  "url": "${CRAFT_WH_SLACK_URL}",
+  "url": "${NEXGILE_WH_SLACK_URL}",
   "method": "POST",
   "body": { "text": "Hello from Nexgile Code!" }
 }
@@ -291,14 +291,16 @@ Then reference them in `automations.json`:
 {
   "type": "webhook",
   "url": "https://api.example.com/events",
-  "headers": { "Authorization": "Bearer ${CRAFT_WH_API_TOKEN}" },
-  "body": { "event": "${CRAFT_EVENT}", "session": "${CRAFT_SESSION_NAME}" }
+  "headers": { "Authorization": "Bearer ${NEXGILE_WH_API_TOKEN}" },
+  "body": { "event": "${NEXGILE_EVENT}", "session": "${NEXGILE_SESSION_NAME}" }
 }
 ```
 
 This keeps secrets out of `automations.json` (which may be shared or committed to version control).
 
-> **Note:** Only variables prefixed with `CRAFT_WH_` are injected into webhook actions. Other environment variables (like `$HOME` or `$DATABASE_URL`) are not accessible to webhooks.
+> **Note:** Only variables prefixed with `NEXGILE_WH_` are injected into webhook actions. Other environment variables (like `$HOME` or `$DATABASE_URL`) are not accessible to webhooks.
+
+> **Note:** Secrets still exported with the old `CRAFT_WH_` prefix are accepted and exposed under their `NEXGILE_WH_` name (for example `CRAFT_WH_SLACK_URL` becomes `${NEXGILE_WH_SLACK_URL}`). If both are set, the `NEXGILE_WH_` value wins. Rename them in your shell profile when convenient.
 
 > **Note:** Environment variables are not expanded during test runs (the "Test" button in the UI). Tests send the raw URL/body as configured.
 
@@ -484,7 +486,7 @@ Combine conditions with `and`, `or`, and `not`:
     "question": "Is the user reporting a bug or crash, rather than asking a question?",
     "threshold": 0.6
   },
-  "actions": [{ "type": "prompt", "prompt": "Triage the bug in session $CRAFT_SESSION_NAME" }]
+  "actions": [{ "type": "prompt", "prompt": "Triage the bug in session $NEXGILE_SESSION_NAME" }]
 }
 ```
 
@@ -572,7 +574,7 @@ If you haven't paired a supergroup yet:
 3. **Promote the bot to admin with "Manage Topics".** Group name → Edit → Administrators → Add Administrator → pick the bot → toggle on **Manage Topics** → Save. This is the step most people miss; without it, topic creation fails with `400: not enough rights to create a topic`.
 4. **Pair the supergroup.** In Nexgile Code: Settings → Messaging → Telegram → **Pair Supergroup**. Copy the 6-digit code, then in any topic of the supergroup type `/pair <code>`. The bot confirms and the Settings row updates with the group's title.
 
-Verify by checking the supergroup row in Settings shows the group title. If automation runs fail later, `~/.craft-agent/logs/messaging-gateway.log` will show `automation_topic_bind_failed` with the underlying Telegram error.
+Verify by checking the supergroup row in Settings shows the group title. If automation runs fail later, `~/.nexgile/logs/messaging-gateway.log` will show `automation_topic_bind_failed` with the underlying Telegram error.
 
 ## Complete Examples
 
@@ -648,9 +650,9 @@ Only notify when permission mode changes specifically from `safe` to `allow-all`
         "actions": [
           {
             "type": "webhook",
-            "url": "${CRAFT_WH_SLACK_URL}",
+            "url": "${NEXGILE_WH_SLACK_URL}",
             "method": "POST",
-            "body": { "text": ":warning: Permission escalated from safe to allow-all in *${CRAFT_SESSION_NAME}*" }
+            "body": { "text": ":warning: Permission escalated from safe to allow-all in *${NEXGILE_SESSION_NAME}*" }
           }
         ]
       }
@@ -668,14 +670,14 @@ Only notify when permission mode changes specifically from `safe` to `allow-all`
     "LabelAdd": [
       {
         "actions": [
-          { "type": "prompt", "prompt": "The label $CRAFT_LABEL was added. Log this change with a timestamp." }
+          { "type": "prompt", "prompt": "The label $NEXGILE_LABEL was added. Log this change with a timestamp." }
         ]
       }
     ],
     "LabelRemove": [
       {
         "actions": [
-          { "type": "prompt", "prompt": "The label $CRAFT_LABEL was removed. Log this change with a timestamp." }
+          { "type": "prompt", "prompt": "The label $NEXGILE_LABEL was removed. Log this change with a timestamp." }
         ]
       }
     ]
@@ -721,7 +723,7 @@ Only notify when permission mode changes specifically from `safe` to `allow-all`
 
 ### Slack Notification on Status Change
 
-Sends a Slack message when a session is marked as done. Requires `CRAFT_WH_SLACK_URL` in your shell profile.
+Sends a Slack message when a session is marked as done. Requires `NEXGILE_WH_SLACK_URL` in your shell profile.
 
 ```json
 {
@@ -734,10 +736,10 @@ Sends a Slack message when a session is marked as done. Requires `CRAFT_WH_SLACK
         "actions": [
           {
             "type": "webhook",
-            "url": "${CRAFT_WH_SLACK_URL}",
+            "url": "${NEXGILE_WH_SLACK_URL}",
             "method": "POST",
             "body": {
-              "text": ":white_check_mark: Session *${CRAFT_SESSION_NAME}* marked as done"
+              "text": ":white_check_mark: Session *${NEXGILE_SESSION_NAME}* marked as done"
             }
           }
         ]
@@ -762,9 +764,9 @@ A single automation can have both prompt and webhook actions. They execute in or
         "actions": [
           {
             "type": "webhook",
-            "url": "${CRAFT_WH_SLACK_URL}",
+            "url": "${NEXGILE_WH_SLACK_URL}",
             "method": "POST",
-            "body": { "text": ":rotating_light: Urgent label added to *${CRAFT_SESSION_NAME}*" }
+            "body": { "text": ":rotating_light: Urgent label added to *${NEXGILE_SESSION_NAME}*" }
           },
           {
             "type": "prompt",
@@ -795,8 +797,8 @@ A single automation can have both prompt and webhook actions. They execute in or
             "bodyFormat": "form",
             "body": {
               "grant_type": "client_credentials",
-              "client_id": "${CRAFT_WH_CLIENT_ID}",
-              "client_secret": "${CRAFT_WH_CLIENT_SECRET}"
+              "client_id": "${NEXGILE_WH_CLIENT_ID}",
+              "client_secret": "${NEXGILE_WH_CLIENT_SECRET}"
             }
           }
         ]
@@ -821,14 +823,14 @@ A single automation can have both prompt and webhook actions. They execute in or
             "url": "https://api.example.com/craft-events",
             "method": "POST",
             "headers": {
-              "Authorization": "Bearer ${CRAFT_WH_API_TOKEN}",
+              "Authorization": "Bearer ${NEXGILE_WH_API_TOKEN}",
               "X-Source": "craft-agent"
             },
             "body": {
-              "event": "${CRAFT_EVENT}",
-              "session_id": "${CRAFT_SESSION_ID}",
-              "old_status": "${CRAFT_OLD_STATE}",
-              "new_status": "${CRAFT_NEW_STATE}"
+              "event": "${NEXGILE_EVENT}",
+              "session_id": "${NEXGILE_SESSION_ID}",
+              "old_status": "${NEXGILE_OLD_STATE}",
+              "new_status": "${NEXGILE_NEW_STATE}"
             }
           }
         ]
@@ -935,7 +937,7 @@ When a limit is hit, further events of that type are **silently dropped** for th
 ### Webhook not working
 
 1. **Check URL** — Must be a valid `http://` or `https://` URL. Other protocols (ftp, ws, etc.) are rejected at runtime with a clear error.
-2. **Check env vars** — Ensure `CRAFT_WH_*` variables are set in your shell profile and Nexgile Code was restarted after adding them. URLs using `$VAR` templates are validated after variable expansion — if the variable is empty or unset, the URL will be invalid.
+2. **Check env vars** — Ensure `NEXGILE_WH_*` variables are set in your shell profile and Nexgile Code was restarted after adding them. URLs using `$VAR` templates are validated after variable expansion — if the variable is empty or unset, the URL will be invalid.
 3. **Use the Test button** — Tests connectivity to the URL (note: env vars are not expanded during test)
 4. **Check method** — Some endpoints require specific HTTP methods (POST, PUT, etc.)
 5. **Check response** — The automation history shows HTTP status codes for webhook executions
@@ -957,5 +959,5 @@ When a webhook execution fails (shown with a red indicator in the timeline), you
 2. **Use labels** - Tag scheduled sessions for easy filtering
 3. **Be specific** - Use matchers to avoid triggering on every event
 4. **Test cron** - Use [crontab.guru](https://crontab.guru/) to verify expressions
-5. **Keep secrets out of config** - Use `CRAFT_WH_*` env vars for webhook URLs and tokens instead of hardcoding them in automations.json
+5. **Keep secrets out of config** - Use `NEXGILE_WH_*` env vars for webhook URLs and tokens instead of hardcoding them in automations.json
 6. **Combine actions** - Use both webhook and prompt actions in a single automation for notification + AI response workflows

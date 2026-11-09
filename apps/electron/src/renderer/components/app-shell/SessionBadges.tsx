@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next"
 import { ChevronUp } from "lucide-react"
 import { fitLabelCount } from './fit-labels'
 import { cn } from "@/lib/utils"
-import { formatDisplayValue, sessionLabelChips } from "@craft-agent/shared/labels"
+import { formatDisplayValue, sessionLabelChips } from "@nexgile/shared/labels"
 import { EntityListLabelBadge } from "@/components/ui/entity-list-label-badge"
 import { useSessionListContext } from "@/context/SessionListContext"
 import type { SessionMeta } from "@/atoms/sessions"

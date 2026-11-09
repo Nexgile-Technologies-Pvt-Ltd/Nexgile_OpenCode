@@ -32,9 +32,9 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { MemoizedMarkdown, Spinner } from '@craft-agent/ui'
-import { SPRING } from '@craft-agent/ui/motion'
-import type { BackgroundTaskOutput, BackgroundTaskStep } from '@craft-agent/shared/protocol'
+import { MemoizedMarkdown, Spinner } from '@nexgile/ui'
+import { SPRING } from '@nexgile/ui/motion'
+import type { BackgroundTaskOutput, BackgroundTaskStep } from '@nexgile/shared/protocol'
 import { CardButton } from '@/components/ui/card-button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { BackgroundTask } from '@/atoms/sessions'

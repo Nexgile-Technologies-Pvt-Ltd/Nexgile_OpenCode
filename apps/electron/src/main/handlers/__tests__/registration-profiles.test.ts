@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test'
-import type { RpcServer } from '@craft-agent/server-core/transport'
+import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 
 const registeredChannels: string[] = []
@@ -111,28 +111,28 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     prWatch,
     codingRepos,
   ] = await Promise.all([
-    import('@craft-agent/server-core/handlers/rpc/auth'),
-    import('@craft-agent/server-core/handlers/rpc/automations'),
-    import('@craft-agent/server-core/handlers/rpc/files'),
-    import('@craft-agent/server-core/handlers/rpc/labels'),
-    import('@craft-agent/server-core/handlers/rpc/llm-connections'),
-    import('@craft-agent/server-core/handlers/rpc/oauth'),
-    import('@craft-agent/server-core/handlers/rpc/pages'),
-    import('@craft-agent/server-core/handlers/rpc/projects'),
-    import('@craft-agent/server-core/handlers/rpc/sessions'),
-    import('@craft-agent/server-core/handlers/rpc/settings'),
-    import('@craft-agent/server-core/handlers/rpc/skills'),
-    import('@craft-agent/server-core/handlers/rpc/sources'),
-    import('@craft-agent/server-core/handlers/rpc/statuses'),
-    import('@craft-agent/server-core/handlers/rpc/system'),
-    import('@craft-agent/server-core/handlers/rpc/tasks'),
-    import('@craft-agent/server-core/handlers/rpc/workspace'),
-    import('@craft-agent/server-core/handlers/rpc/onboarding'),
-    import('@craft-agent/server-core/handlers/rpc/resources'),
-    import('@craft-agent/server-core/handlers/rpc/transfer'),
-    import('@craft-agent/server-core/handlers/rpc/decisions'),
-    import('@craft-agent/server-core/handlers/rpc/pr-watch'),
-    import('@craft-agent/server-core/handlers/rpc/coding-repos'),
+    import('@nexgile/server-core/handlers/rpc/auth'),
+    import('@nexgile/server-core/handlers/rpc/automations'),
+    import('@nexgile/server-core/handlers/rpc/files'),
+    import('@nexgile/server-core/handlers/rpc/labels'),
+    import('@nexgile/server-core/handlers/rpc/llm-connections'),
+    import('@nexgile/server-core/handlers/rpc/oauth'),
+    import('@nexgile/server-core/handlers/rpc/pages'),
+    import('@nexgile/server-core/handlers/rpc/projects'),
+    import('@nexgile/server-core/handlers/rpc/sessions'),
+    import('@nexgile/server-core/handlers/rpc/settings'),
+    import('@nexgile/server-core/handlers/rpc/skills'),
+    import('@nexgile/server-core/handlers/rpc/sources'),
+    import('@nexgile/server-core/handlers/rpc/statuses'),
+    import('@nexgile/server-core/handlers/rpc/system'),
+    import('@nexgile/server-core/handlers/rpc/tasks'),
+    import('@nexgile/server-core/handlers/rpc/workspace'),
+    import('@nexgile/server-core/handlers/rpc/onboarding'),
+    import('@nexgile/server-core/handlers/rpc/resources'),
+    import('@nexgile/server-core/handlers/rpc/transfer'),
+    import('@nexgile/server-core/handlers/rpc/decisions'),
+    import('@nexgile/server-core/handlers/rpc/pr-watch'),
+    import('@nexgile/server-core/handlers/rpc/coding-repos'),
   ])
 
   return new Set([

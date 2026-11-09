@@ -20,7 +20,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { promisify } from 'node:util'
-import { createLogger } from '@craft-agent/shared/utils'
+import { createLogger } from '@nexgile/shared/utils'
 
 const log = createLogger('heic')
 const execFileAsync = promisify(execFile)

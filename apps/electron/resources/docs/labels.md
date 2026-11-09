@@ -8,7 +8,7 @@ Labels are additive tags that can be applied to sessions. Unlike statuses (which
 
 ## Storage Locations
 
-- Config: `~/.craft-agent/workspaces/{id}/labels/config.json`
+- Config: `~/.nexgile/workspaces/{id}/labels/config.json`
 
 ## No Defaults (Regular Labels)
 
@@ -291,7 +291,7 @@ A semantic rule is a yes/no question instead of a regex. The decision model (Jev
 - **Off the critical path**: regex rules run before the turn starts; semantic rules run in the background and their labels appear a moment later. Messages shorter than 20 characters ("ok", "thanks") are skipped, and so are rules whose label the session already has (no model call); a label the user removed while the judgment was in flight is not re-added. System-generated messages (source-activation retries, background nudges) are never evaluated.
 - **Exactly one kind per rule**: a rule carries either `pattern` or `semantic`, never both (validation rejects hybrids).
 - **Automations**: a semantic match fires `LabelAdd` automations like any other label change. That is why the default threshold is high — lower it only for labels that trigger nothing important.
-- **Privacy**: the message (code blocks stripped, cut to 8k characters) is sent to the configured decision provider; every call is recorded in `~/.craft-agent/logs/decisions.jsonl` without the text.
+- **Privacy**: the message (code blocks stripped, cut to 8k characters) is sent to the configured decision provider; every call is recorded in `~/.nexgile/logs/decisions.jsonl` without the text.
 - **CLI**: `craft-agent label auto-rule-add <id> --semantic "Is …?" [--threshold 0.9] [--value "…"]`
 
 ### Full Example

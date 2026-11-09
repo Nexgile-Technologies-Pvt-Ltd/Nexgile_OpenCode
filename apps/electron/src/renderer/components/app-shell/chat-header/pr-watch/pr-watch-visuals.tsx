@@ -16,7 +16,7 @@ import {
   MinusCircle,
   type LucideIcon,
 } from 'lucide-react'
-import { Spinner } from '@craft-agent/ui'
+import { Spinner } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import type { CheckStatus, PrChipStatus, PrState, PrTone } from './pr-watch-state'
 

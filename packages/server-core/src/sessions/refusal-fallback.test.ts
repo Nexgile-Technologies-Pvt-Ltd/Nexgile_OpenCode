@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import type { AgentEvent } from '@craft-agent/core/types'
-import type { SessionEvent } from '@craft-agent/shared/protocol'
+import type { AgentEvent } from '@nexgile/core/types'
+import type { SessionEvent } from '@nexgile/shared/protocol'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 
 // The model's safeguards stopped a reply (Claude's refusal fallback): the stopped reply the CLI took

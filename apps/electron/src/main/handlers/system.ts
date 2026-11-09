@@ -1,11 +1,11 @@
 /**
  * Electron-only system handlers (auto-update, dock badge, notifications, window focus, app menu).
  * The transport-agnostic system handlers (versions, shell, release notes, git, Git Bash) live in
- * `@craft-agent/server-core/handlers/rpc/system` and are registered by `registerCoreRpcHandlers`.
+ * `@nexgile/server-core/handlers/rpc/system` and are registered by `registerCoreRpcHandlers`.
  */
 
-import { RPC_CHANNELS } from '@craft-agent/shared/protocol'
-import type { RpcServer } from '@craft-agent/server-core/transport'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from './handler-deps'
 import { applyDefaultZoom } from '../zoom'
 
@@ -58,12 +58,12 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
   })
 
   server.handle(RPC_CHANNELS.update.DISMISS, async (_ctx, version: string) => {
-    const { setDismissedUpdateVersion } = await import('@craft-agent/shared/config')
+    const { setDismissedUpdateVersion } = await import('@nexgile/shared/config')
     setDismissedUpdateVersion(version)
   })
 
   server.handle(RPC_CHANNELS.update.GET_DISMISSED, async () => {
-    const { getDismissedUpdateVersion } = await import('@craft-agent/shared/config')
+    const { getDismissedUpdateVersion } = await import('@nexgile/shared/config')
     return getDismissedUpdateVersion()
   })
 
@@ -171,12 +171,12 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
   })
 
   server.handle(RPC_CHANNELS.notification.GET_ENABLED, async () => {
-    const { getNotificationsEnabled } = await import('@craft-agent/shared/config/storage')
+    const { getNotificationsEnabled } = await import('@nexgile/shared/config/storage')
     return getNotificationsEnabled()
   })
 
   server.handle(RPC_CHANNELS.notification.SET_ENABLED, async (_ctx, enabled: boolean) => {
-    const { setNotificationsEnabled } = await import('@craft-agent/shared/config/storage')
+    const { setNotificationsEnabled } = await import('@nexgile/shared/config/storage')
     setNotificationsEnabled(enabled)
 
     if (enabled) {

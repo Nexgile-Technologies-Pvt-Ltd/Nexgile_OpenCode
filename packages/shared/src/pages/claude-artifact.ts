@@ -23,14 +23,14 @@
  * the page's `init` (the current data snapshot, no grants), declines source
  * actions like Craft's public share does, and opens links in a new tab.
  *
- * Node-only (SDK + fs): import from '@craft-agent/shared/pages/claude-artifact',
+ * Node-only (SDK + fs): import from '@nexgile/shared/pages/claude-artifact',
  * never from the pages barrel the renderer uses.
  */
 import { query as sdkQuery, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { PageClaudeArtifactInfo, PageConfig, PageKind } from '@craft-agent/core';
+import type { PageClaudeArtifactInfo, PageConfig, PageKind } from '@nexgile/core';
 import { getDefaultOptions } from '../agent/options.ts';
 import { isAdaptiveThinkingAlwaysOnModel } from '../config/models.ts';
 import {

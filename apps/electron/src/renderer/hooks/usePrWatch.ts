@@ -12,7 +12,7 @@
  */
 
 import * as React from 'react'
-import type { PrDetails, PrEntry, PrMergeMethod, PrSummary, PrWatchSessionState, PrWatchState } from '@craft-agent/shared/protocol'
+import type { PrDetails, PrEntry, PrMergeMethod, PrSummary, PrWatchSessionState, PrWatchState } from '@nexgile/shared/protocol'
 
 /** While the card is open, its details are re-read this often (the server caches them for 10 s). */
 const DETAILS_REFRESH_MS = 15_000

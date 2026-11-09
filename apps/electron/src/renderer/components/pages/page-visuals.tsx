@@ -8,7 +8,7 @@ import { Activity, FileText, MousePointerClick, type LucideIcon } from 'lucide-r
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { formatShortAge } from '@/utils/session'
-import type { PageConfig, PageKind } from '@craft-agent/shared/pages/types'
+import type { PageConfig, PageKind } from '@nexgile/shared/pages/types'
 
 export const PAGE_KIND_ICONS: Record<PageKind, LucideIcon> = {
   static: FileText,

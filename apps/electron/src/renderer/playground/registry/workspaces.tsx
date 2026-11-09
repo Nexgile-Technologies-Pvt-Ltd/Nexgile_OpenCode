@@ -7,7 +7,7 @@ const localWorkspace: Workspace = {
   id: 'ws-research',
   name: 'Research',
   slug: 'research',
-  rootPath: '/Users/you/.craft-agent/workspaces/research',
+  rootPath: '/Users/you/.nexgile/workspaces/research',
   createdAt: 0,
 }
 
@@ -16,7 +16,7 @@ const remoteWorkspace: Workspace = {
   id: 'ws-team',
   name: 'Team server',
   slug: 'team',
-  rootPath: '/Users/you/.craft-agent/workspaces/team',
+  rootPath: '/Users/you/.nexgile/workspaces/team',
   remoteServer: { url: 'wss://agents.example.com:9100', token: 'playground', remoteWorkspaceId: 'w1' },
 }
 

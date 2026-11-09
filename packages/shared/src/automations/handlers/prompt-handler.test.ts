@@ -276,7 +276,7 @@ describe('PromptHandler', () => {
       const onPromptsReady = jest.fn();
       const configProvider = createMockConfigProvider({
         LabelAdd: [{
-          actions: [{ type: 'prompt', prompt: 'Label $CRAFT_LABEL was added' }],
+          actions: [{ type: 'prompt', prompt: 'Label $NEXGILE_LABEL was added' }],
         }],
       });
 
@@ -300,7 +300,7 @@ describe('PromptHandler', () => {
       const onPromptsReady = jest.fn();
       const configProvider = createMockConfigProvider({
         LabelAdd: [{
-          actions: [{ type: 'prompt', prompt: 'Label ${CRAFT_LABEL} was added to ${CRAFT_WORKSPACE_ID}' }],
+          actions: [{ type: 'prompt', prompt: 'Label ${NEXGILE_LABEL} was added to ${NEXGILE_WORKSPACE_ID}' }],
         }],
       });
 
@@ -324,14 +324,14 @@ describe('PromptHandler', () => {
     it('expands only the event\'s variables, never the process environment', async () => {
       // In the app, process.env holds the SDK's OAuth token and API keys
       process.env.TEST_PROMPT_SECRET = 'process-secret';
-      process.env.CRAFT_WH_TEST_PROMPT_SECRET = 'webhook-secret';
+      process.env.NEXGILE_WH_TEST_PROMPT_SECRET = 'webhook-secret';
       try {
         const onPromptsReady = jest.fn();
         const configProvider = createMockConfigProvider({
           LabelAdd: [{
             labels: ['key::$TEST_PROMPT_SECRET'],
             telegramTopic: 'Topic $TEST_PROMPT_SECRET',
-            actions: [{ type: 'prompt', prompt: 'Keys: $TEST_PROMPT_SECRET ${CRAFT_WH_TEST_PROMPT_SECRET} $CRAFT_LABEL' }],
+            actions: [{ type: 'prompt', prompt: 'Keys: $TEST_PROMPT_SECRET ${NEXGILE_WH_TEST_PROMPT_SECRET} $NEXGILE_LABEL' }],
           }],
         });
 
@@ -347,14 +347,14 @@ describe('PromptHandler', () => {
         handler.dispose();
       } finally {
         delete process.env.TEST_PROMPT_SECRET;
-        delete process.env.CRAFT_WH_TEST_PROMPT_SECRET;
+        delete process.env.NEXGILE_WH_TEST_PROMPT_SECRET;
       }
     });
 
     it('inserts values as they are: no shell escaping, no second expansion', async () => {
       const onPromptsReady = jest.fn();
       const configProvider = createMockConfigProvider({
-        LabelAdd: [{ actions: [{ type: 'prompt', prompt: 'Session: ${CRAFT_SESSION_NAME}' }] }],
+        LabelAdd: [{ actions: [{ type: 'prompt', prompt: 'Session: ${NEXGILE_SESSION_NAME}' }] }],
       });
 
       const handler = new PromptHandler(createOptions({ onPromptsReady }), configProvider);
@@ -364,11 +364,11 @@ describe('PromptHandler', () => {
         timestamp: Date.now(),
         label: 'bug',
         sessionId: 's-1',
-        sessionName: 'Fix "login" for $CRAFT_WORKSPACE_ID',
+        sessionName: 'Fix "login" for $NEXGILE_WORKSPACE_ID',
       });
 
       const prompts: PendingPrompt[] = onPromptsReady.mock.calls[0]![0];
-      expect(prompts[0]!.prompt).toBe('Session: Fix "login" for $CRAFT_WORKSPACE_ID');
+      expect(prompts[0]!.prompt).toBe('Session: Fix "login" for $NEXGILE_WORKSPACE_ID');
 
       handler.dispose();
     });

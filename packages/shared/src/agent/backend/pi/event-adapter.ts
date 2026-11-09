@@ -9,7 +9,7 @@
  * Claude / Codex / Copilot backends.
  */
 
-import type { AgentEvent as CraftAgentEvent, ContextUsageSnapshot } from '@craft-agent/core/types';
+import type { AgentEvent as CraftAgentEvent, ContextUsageSnapshot } from '@nexgile/core/types';
 import { contextAfterCompaction, contextFromPi } from '../../context-usage.ts';
 import type { PiContextUsagePayload } from './protocol.ts';
 import type {

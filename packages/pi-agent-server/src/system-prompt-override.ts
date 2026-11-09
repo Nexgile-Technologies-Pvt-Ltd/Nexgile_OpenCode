@@ -27,7 +27,7 @@ export interface SystemPromptOverride {
   current(): string | undefined;
 }
 
-export const CRAFT_SYSTEM_PROMPT_EXTENSION_NAME = 'craft-system-prompt';
+export const NEXGILE_SYSTEM_PROMPT_EXTENSION_NAME = 'craft-system-prompt';
 
 export function createSystemPromptOverride(): SystemPromptOverride {
   let current: string | undefined;
@@ -35,7 +35,7 @@ export function createSystemPromptOverride(): SystemPromptOverride {
     pi.on('before_agent_start', () => (current === undefined ? undefined : { systemPrompt: current }));
   };
   return {
-    extension: { name: CRAFT_SYSTEM_PROMPT_EXTENSION_NAME, factory, hidden: true },
+    extension: { name: NEXGILE_SYSTEM_PROMPT_EXTENSION_NAME, factory, hidden: true },
     set(prompt: string): void {
       current = prompt;
     },

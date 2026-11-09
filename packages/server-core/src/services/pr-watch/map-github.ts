@@ -1,5 +1,5 @@
 /**
- * GitHub GraphQL responses → the PR watcher contract (`@craft-agent/shared/protocol` pr-watch).
+ * GitHub GraphQL responses → the PR watcher contract (`@nexgile/shared/protocol` pr-watch).
  * Pure, so every mapping rule is unit-tested against recorded responses.
  */
 
@@ -16,7 +16,7 @@ import type {
   PrSummary,
   ReviewDecision,
   ReviewerState,
-} from '@craft-agent/shared/protocol'
+} from '@nexgile/shared/protocol'
 import type { GqlCheckContext, GqlMergeMethod, GqlPullRequestDetails, GqlPullRequestSummary, GqlRepoMergeSettings, GqlReviewSignaturePr, GqlRollupState } from './github-queries'
 
 /**

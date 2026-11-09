@@ -13,8 +13,8 @@
  * See docs/adr-transport-locality.md for the locality boundary definition.
  */
 
-import { CodedError } from '@craft-agent/shared/protocol'
-import type { BrowserInstanceInfo, BrowserSecurityChallenge } from '@craft-agent/shared/protocol'
+import { CodedError } from '@nexgile/shared/protocol'
+import type { BrowserInstanceInfo, BrowserSecurityChallenge } from '@nexgile/shared/protocol'
 import type {
   IBrowserPaneManager,
   BrowserClickResult,

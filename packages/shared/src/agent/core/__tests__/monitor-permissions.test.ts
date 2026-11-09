@@ -11,7 +11,7 @@ import { shouldPromptInAskMode, type PermissionManagerLike } from '../pre-tool-u
 // event). It used to pass every mode unchecked: Explore allowed it, Ask never prompted for it and
 // Guarded never looked at it, so a command Explore blocks for Bash ran as a Monitor.
 const SESSION = 'monitor-permissions-test';
-const originalConfigDir = process.env.CRAFT_CONFIG_DIR;
+const originalConfigDir = process.env.NEXGILE_CONFIG_DIR;
 let configDir: string;
 let workspaceRootPath: string;
 
@@ -26,13 +26,13 @@ beforeEach(() => {
     allowedApiEndpoints: [],
     allowedWritePaths: [],
   }));
-  process.env.CRAFT_CONFIG_DIR = configDir;
+  process.env.NEXGILE_CONFIG_DIR = configDir;
   permissionsConfigCache.clear();
 });
 
 afterEach(() => {
-  if (originalConfigDir === undefined) delete process.env.CRAFT_CONFIG_DIR;
-  else process.env.CRAFT_CONFIG_DIR = originalConfigDir;
+  if (originalConfigDir === undefined) delete process.env.NEXGILE_CONFIG_DIR;
+  else process.env.NEXGILE_CONFIG_DIR = originalConfigDir;
   permissionsConfigCache.clear();
   cleanupModeState(SESSION);
   setGuardedModeActiveResolver(null);

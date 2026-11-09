@@ -16,7 +16,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, parse, resolve, sep } from 'node:path'
-import type { LocalRepo } from '@craft-agent/shared/protocol'
+import type { LocalRepo } from '@nexgile/shared/protocol'
 import { runGit } from '../git'
 import { parseRemoteUrl } from '../pr-watch/remote-url'
 

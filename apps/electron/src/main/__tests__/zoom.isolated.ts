@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test'
 
-// Isolated: replaces the electron and @craft-agent/shared/config modules for this file only.
+// Isolated: replaces the electron and @nexgile/shared/config modules for this file only.
 const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
 let stored: number | undefined
 let focused: ReturnType<typeof fakeWindow> | null = null
@@ -14,7 +14,7 @@ mock.module('electron', () => ({
   ipcMain: { handle: (channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) => handlers.set(channel, fn) },
   BrowserWindow: { getFocusedWindow: () => focused },
 }))
-mock.module('@craft-agent/shared/config', () => ({
+mock.module('@nexgile/shared/config', () => ({
   getPersistedDefaultZoomLevel: () => stored,
   setPersistedDefaultZoomLevel: (level: number) => { stored = level },
 }))

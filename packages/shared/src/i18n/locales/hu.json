@@ -1268,7 +1268,7 @@
   "settings.ai.decisions.localServerUnreachable": "Nem érhető el itt: {{url}}. Indítsd el a szervert, majd ellenőrizd újra.",
   "settings.ai.decisions.model": "Modell",
   "settings.ai.decisions.modelDesc": "Rögzített modellazonosító. Hagyd üresen a szolgáltató alapértelmezéséhez.",
-  "settings.ai.decisions.privacyNote": "Az ügynök által a decide eszköznek átadott szöveg ehhez a szolgáltatóhoz kerül. Minden hívás a ~/.craft-agent/logs/decisions.jsonl fájlba naplózódik, maga a szöveg nélkül.",
+  "settings.ai.decisions.privacyNote": "Az ügynök által a decide eszköznek átadott szöveg ehhez a szolgáltatóhoz kerül. Minden hívás a ~/.nexgile/logs/decisions.jsonl fájlba naplózódik, maga a szöveg nélkül.",
   "settings.ai.decisions.recheck": "Újraellenőrzés",
   "settings.ai.decisions.removeKey": "Kulcs eltávolítása",
   "settings.ai.decisions.reuseConnection": "{{name}} kulcsának használata",
@@ -1384,7 +1384,7 @@
   "settings.appearance.title": "Megjelenés",
   "settings.appearance.toolHeader": "Eszköz",
   "settings.appearance.toolIcons": "Eszközikonok",
-  "settings.appearance.toolIconsDesc": "A CLI parancsok mellett megjelenő ikonok a csevegési tevékenységben. Tárolás helye: ~/.craft-agent/tool-icons/.",
+  "settings.appearance.toolIconsDesc": "A CLI parancsok mellett megjelenő ikonok a csevegési tevékenységben. Tárolás helye: ~/.nexgile/tool-icons/.",
   "settings.appearance.useDefault": "Alapértelmezett használata",
   "settings.appearance.useDefaultWithTheme": "Alapértelmezett használata ({{theme}})",
   "settings.appearance.usingBundledFallback": "csomagolt tartalék használata",
@@ -1563,7 +1563,7 @@
   "settings.permissions.noCustomPermissions": "Nincsenek beállított egyéni engedélyek.",
   "settings.permissions.noCustomPermissionsDesc": "Hozz létre egy permissions.json fájlt a munkaterületen egyéni szabályok hozzáadásához.",
   "settings.permissions.noDefaultPermissions": "Nem találhatók alapértelmezett engedélyek.",
-  "settings.permissions.noDefaultPermissionsDesc": "Az alapértelmezett engedélyeknek itt kell lenniük: ~/.craft-agent/permissions/default.json",
+  "settings.permissions.noDefaultPermissionsDesc": "Az alapértelmezett engedélyeknek itt kell lenniük: ~/.nexgile/permissions/default.json",
   "settings.permissions.title": "Engedélyek",
   "settings.permissions.workspaceCustomizations": "Munkaterület-testreszabások",
   "settings.permissions.workspaceCustomizationsDesc": "Munkaterület-szintű minták, amelyek kiterjesztik a fenti alkalmazás-alapértelmezéseket.",
@@ -2072,7 +2072,7 @@
   "toast.webhookReplayCompleted": "Webhook visszajátszás befejezve",
   "toast.workspaceReconnected": "Munkaterület újracsatlakoztatva",
   "toolbar.escapeToInterrupt": "Nyomd meg az <kbd>Esc</kbd> gombot ismét a megszakításhoz",
-  "transport.authFailed": "Hitelesítés sikertelen. Ellenőrizd a CRAFT_SERVER_TOKEN értékét.",
+  "transport.authFailed": "Hitelesítés sikertelen. Ellenőrizd a NEXGILE_SERVER_TOKEN értékét.",
   "transport.connecting": "Csatlakozás a távoli szerverhez",
   "transport.connectingDesc": "Csatlakozás ide: {{url}}...",
   "transport.defaultStatus": "Távoli szerver kapcsolat állapota",
@@ -2144,5 +2144,5 @@
   "workspace.selectWorkspaceDesc": "Válassz egy munkaterületet ezen a szerveren, vagy hozz létre újat.",
   "workspace.selectWorkspacePlaceholder": "Válassz munkaterületet...",
   "workspace.serverAuthToken": "Szerver hitelesítési token",
-  "workspace.underDefaultFolder": "a .craft-agent mappában"
+  "workspace.underDefaultFolder": "a .nexgile mappában"
 }

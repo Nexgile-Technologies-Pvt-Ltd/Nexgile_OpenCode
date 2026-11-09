@@ -17,14 +17,14 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { Info_DataTable, SortableHeader, INFO_TABLE_HEADER_CLASS, INFO_TABLE_SORTABLE_HEADER_CLASS } from './Info_DataTable'
 import { Info_Badge } from './Info_Badge'
 import { Info_FullscreenButton } from './Info_FullscreenButton'
-import { Tooltip, TooltipTrigger, TooltipContent } from '@craft-agent/ui'
-import { DataTableOverlay } from '@craft-agent/ui'
+import { Tooltip, TooltipTrigger, TooltipContent } from '@nexgile/ui'
+import { DataTableOverlay } from '@nexgile/ui'
 import { LabelIcon } from '@/components/ui/label-icon'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/hooks/useTheme'
 import { toast } from 'sonner'
-import type { LabelConfig, AutoLabelRule } from '@craft-agent/shared/labels'
-import { isSemanticAutoLabelRule, DEFAULT_SEMANTIC_RULE_THRESHOLD } from '@craft-agent/shared/labels'
+import type { LabelConfig, AutoLabelRule } from '@nexgile/shared/labels'
+import { isSemanticAutoLabelRule, DEFAULT_SEMANTIC_RULE_THRESHOLD } from '@nexgile/shared/labels'
 
 /**
  * Flattened auto-rule row: associates a rule with its parent label

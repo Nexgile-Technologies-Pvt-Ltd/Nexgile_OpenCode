@@ -1268,7 +1268,7 @@
   "settings.ai.decisions.localServerUnreachable": "Unter {{url}} nicht erreichbar. Starte den Server und prüfe erneut.",
   "settings.ai.decisions.model": "Modell",
   "settings.ai.decisions.modelDesc": "Festgelegte Modell-ID. Leer lassen für den Standard des Anbieters.",
-  "settings.ai.decisions.privacyNote": "Text, den der Agent an decide übergibt, wird an diesen Anbieter gesendet. Jeder Aufruf wird ohne den Text selbst in ~/.craft-agent/logs/decisions.jsonl protokolliert.",
+  "settings.ai.decisions.privacyNote": "Text, den der Agent an decide übergibt, wird an diesen Anbieter gesendet. Jeder Aufruf wird ohne den Text selbst in ~/.nexgile/logs/decisions.jsonl protokolliert.",
   "settings.ai.decisions.recheck": "Erneut prüfen",
   "settings.ai.decisions.removeKey": "Schlüssel entfernen",
   "settings.ai.decisions.reuseConnection": "Schlüssel von {{name}} verwenden",
@@ -1384,7 +1384,7 @@
   "settings.appearance.title": "Erscheinungsbild",
   "settings.appearance.toolHeader": "Werkzeug",
   "settings.appearance.toolIcons": "Werkzeugsymbole",
-  "settings.appearance.toolIconsDesc": "Symbole neben CLI-Befehlen in der Chat-Aktivität. Gespeichert unter ~/.craft-agent/tool-icons/.",
+  "settings.appearance.toolIconsDesc": "Symbole neben CLI-Befehlen in der Chat-Aktivität. Gespeichert unter ~/.nexgile/tool-icons/.",
   "settings.appearance.useDefault": "Standard verwenden",
   "settings.appearance.useDefaultWithTheme": "Standard verwenden ({{theme}})",
   "settings.appearance.usingBundledFallback": "mitgeliefertes Fallback wird verwendet",
@@ -1563,7 +1563,7 @@
   "settings.permissions.noCustomPermissions": "Keine benutzerdefinierten Berechtigungen konfiguriert.",
   "settings.permissions.noCustomPermissionsDesc": "Erstellen Sie eine permissions.json-Datei in Ihrem Workspace, um benutzerdefinierte Regeln hinzuzufügen.",
   "settings.permissions.noDefaultPermissions": "Keine Standardberechtigungen gefunden.",
-  "settings.permissions.noDefaultPermissionsDesc": "Standardberechtigungen sollten unter ~/.craft-agent/permissions/default.json liegen",
+  "settings.permissions.noDefaultPermissionsDesc": "Standardberechtigungen sollten unter ~/.nexgile/permissions/default.json liegen",
   "settings.permissions.title": "Berechtigungen",
   "settings.permissions.workspaceCustomizations": "Workspace-Anpassungen",
   "settings.permissions.workspaceCustomizationsDesc": "Workspace-weite Muster, die die obigen App-Standards erweitern.",
@@ -2072,7 +2072,7 @@
   "toast.webhookReplayCompleted": "Webhook-Wiedergabe abgeschlossen",
   "toast.workspaceReconnected": "Workspace wiederverbunden",
   "toolbar.escapeToInterrupt": "Drücken Sie <kbd>Esc</kbd> erneut, um zu unterbrechen",
-  "transport.authFailed": "Authentifizierung fehlgeschlagen. CRAFT_SERVER_TOKEN überprüfen.",
+  "transport.authFailed": "Authentifizierung fehlgeschlagen. NEXGILE_SERVER_TOKEN überprüfen.",
   "transport.connecting": "Verbindung zum Remote-Server wird hergestellt",
   "transport.connectingDesc": "Verbindung zu {{url}} wird hergestellt...",
   "transport.defaultStatus": "Verbindungsstatus des Remote-Servers",
@@ -2144,5 +2144,5 @@
   "workspace.selectWorkspaceDesc": "Workspace auf diesem Server wählen oder neuen erstellen.",
   "workspace.selectWorkspacePlaceholder": "Workspace auswählen...",
   "workspace.serverAuthToken": "Server-Authentifizierungstoken",
-  "workspace.underDefaultFolder": "im .craft-agent-Ordner"
+  "workspace.underDefaultFolder": "im .nexgile-Ordner"
 }

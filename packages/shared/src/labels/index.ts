@@ -6,7 +6,7 @@
  * Hierarchy is encoded as a nested JSON tree (children arrays).
  *
  * This barrel is browser-safe (no Node.js dependencies).
- * For filesystem operations, import from '@craft-agent/shared/labels/storage'.
+ * For filesystem operations, import from '@nexgile/shared/labels/storage'.
  */
 
 // Types
@@ -30,5 +30,5 @@ export * from './chips.ts';
 // Canonical stored form of session label entries (+ the value-case rule)
 export * from './canonical.ts';
 
-// Auto-labels: import directly from '@craft-agent/shared/labels/auto' to keep
+// Auto-labels: import directly from '@nexgile/shared/labels/auto' to keep
 // regex evaluation code out of the renderer bundle (backend-only concern).

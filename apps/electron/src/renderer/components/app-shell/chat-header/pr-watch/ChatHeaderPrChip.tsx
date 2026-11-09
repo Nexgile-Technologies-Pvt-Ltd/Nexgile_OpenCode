@@ -19,7 +19,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useHoverPopover } from '@/hooks/useHoverPopover'
 import { cn } from '@/lib/utils'
-import type { PrEntry, PrMergeMethod } from '@craft-agent/shared/protocol'
+import type { PrEntry, PrMergeMethod } from '@nexgile/shared/protocol'
 import type { PrAutoFixView, PrAutoMergeChange, PrWatchNav } from '@/hooks/usePrWatch'
 import { canFixLocally, mostUrgentStatus, prCardAction, prCardActionMessage, prChipStatus, prStateTone, type PrChipStatus, type PrSummary, type PrWatchState } from './pr-watch-state'
 import { PR_STATE_ICON, PrStatusGlyph, TONE_TEXT } from './pr-watch-visuals'

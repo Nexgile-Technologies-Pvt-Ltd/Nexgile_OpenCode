@@ -6,7 +6,7 @@ import { SettingsManager, type ExtensionAPI, type InlineExtension } from '@earen
 import { resolveCraftAgentDir } from './agent-dir.ts';
 import { createCraftSettingsManager } from './session-settings.ts';
 import {
-  CRAFT_SYSTEM_PROMPT_EXTENSION_NAME,
+  NEXGILE_SYSTEM_PROMPT_EXTENSION_NAME,
   createCraftResourceLoader,
   createSystemPromptOverride,
 } from './system-prompt-override.ts';
@@ -46,7 +46,7 @@ function invoke(handlers: Map<string, Handler[]>): unknown {
 describe('createSystemPromptOverride', () => {
   it('registers a single hidden before_agent_start handler under a stable inline name', () => {
     const override = createSystemPromptOverride();
-    expect(override.extension).toMatchObject({ name: CRAFT_SYSTEM_PROMPT_EXTENSION_NAME, hidden: true });
+    expect(override.extension).toMatchObject({ name: NEXGILE_SYSTEM_PROMPT_EXTENSION_NAME, hidden: true });
     const handlers = loadInline(override.extension);
     expect([...handlers.keys()]).toEqual(['before_agent_start']);
   });
@@ -61,10 +61,10 @@ describe('createSystemPromptOverride', () => {
   it('forces the exact Craft prompt once set, on every run', () => {
     const override = createSystemPromptOverride();
     const handlers = loadInline(override.extension);
-    override.set('CRAFT_PROMPT');
-    expect(invoke(handlers)).toEqual({ systemPrompt: 'CRAFT_PROMPT' });
-    expect(invoke(handlers)).toEqual({ systemPrompt: 'CRAFT_PROMPT' });
-    expect(override.current()).toBe('CRAFT_PROMPT');
+    override.set('NEXGILE_PROMPT');
+    expect(invoke(handlers)).toEqual({ systemPrompt: 'NEXGILE_PROMPT' });
+    expect(invoke(handlers)).toEqual({ systemPrompt: 'NEXGILE_PROMPT' });
+    expect(override.current()).toBe('NEXGILE_PROMPT');
   });
 
   it('a later set() replaces the forced prompt for the next run', () => {
@@ -93,7 +93,7 @@ describe('createCraftResourceLoader', () => {
     });
     const { extensions, errors } = loader.getExtensions();
     expect(errors).toEqual([]);
-    expect(extensions.some(ext => ext.path === `<inline:${CRAFT_SYSTEM_PROMPT_EXTENSION_NAME}>`)).toBe(true);
+    expect(extensions.some(ext => ext.path === `<inline:${NEXGILE_SYSTEM_PROMPT_EXTENSION_NAME}>`)).toBe(true);
   });
 
   /** A working directory whose `.pi/extensions` would leave a marker file when loaded. */
@@ -123,7 +123,7 @@ describe('createCraftResourceLoader', () => {
       });
       const { extensions, errors } = loader.getExtensions();
       expect(errors).toEqual([]);
-      expect(extensions.map(ext => ext.path)).toEqual([`<inline:${CRAFT_SYSTEM_PROMPT_EXTENSION_NAME}>`]);
+      expect(extensions.map(ext => ext.path)).toEqual([`<inline:${NEXGILE_SYSTEM_PROMPT_EXTENSION_NAME}>`]);
     }
     expect(existsSync(marker)).toBe(false);
   });
