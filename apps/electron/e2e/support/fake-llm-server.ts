@@ -23,7 +23,33 @@ export interface FakeLlmServer {
   close(): Promise<void>
 }
 
-export async function startFakeLlmServer(options: { reply: string; model?: string }): Promise<FakeLlmServer> {
+/** A tool call the fake model makes instead of (or before) answering. */
+export interface FakeToolCall {
+  name: string
+  arguments: Record<string, unknown>
+}
+
+/** What the fake model answers to one chat request. */
+export interface FakeTurn {
+  /** Text reply (streamed word by word). */
+  content?: string
+  /** Tool calls to make. The agent runs them and sends the results in its next request. */
+  toolCalls?: FakeToolCall[]
+}
+
+export interface FakeLlmOptions {
+  /** Default text reply. */
+  reply: string
+  model?: string
+  /**
+   * Decide the answer per request (streaming chat requests only). Return undefined to fall back
+   * to `reply`. Use it to script tool calls: answer with `toolCalls` while the last message is the
+   * user's, then with text once the tool result came back (see `lastMessageRole`).
+   */
+  respond?: (body: any) => FakeTurn | undefined
+}
+
+export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeLlmServer> {
   const requests: RecordedRequest[] = []
   const defaultModel = options.model ?? 'fake-model'
 
@@ -57,10 +83,25 @@ export async function startFakeLlmServer(options: { reply: string; model?: strin
               ...extra,
             })}\n\n`)
           }
+          const turn: FakeTurn = options.respond?.(body) ?? { content: options.reply }
           send({ role: 'assistant', content: '' }, null)
           // Stream word by word so the app's incremental rendering is exercised.
-          for (const piece of options.reply.split(/(?<= )/)) send({ content: piece }, null)
-          send({}, 'stop', { usage })
+          if (turn.content) for (const piece of turn.content.split(/(?<= )/)) send({ content: piece }, null)
+          if (turn.toolCalls?.length) {
+            turn.toolCalls.forEach((call, index) => {
+              send({
+                tool_calls: [{
+                  index,
+                  id: `call_e2e_${requests.length}_${index}`,
+                  type: 'function',
+                  function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+                }],
+              }, null)
+            })
+            send({}, 'tool_calls', { usage })
+          } else {
+            send({}, 'stop', { usage })
+          }
           res.write('data: [DONE]\n\n')
           res.end()
           return
@@ -105,4 +146,27 @@ export function lastUserText(body: any): string {
     return lastUser.content.map((part: any) => (typeof part?.text === 'string' ? part.text : '')).join('\n')
   }
   return ''
+}
+
+/** Role of the last message in an OpenAI chat request ('user', 'assistant', 'tool', …). */
+export function lastMessageRole(body: any): string {
+  const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
+  return messages.length > 0 ? String(messages[messages.length - 1]?.role ?? '') : ''
+}
+
+/** Text of the whole system prompt of an OpenAI chat request. */
+export function systemPromptText(body: any): string {
+  const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
+  return messages
+    .filter(m => m?.role === 'system' || m?.role === 'developer')
+    .map(m => typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((p: any) => p?.text ?? '').join('\n') : '')
+    .join('\n')
+}
+
+/** Text of every message of an OpenAI chat request, joined (system, user, assistant and tool). */
+export function allMessagesText(body: any): string {
+  const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
+  return messages
+    .map(m => typeof m?.content === 'string' ? m.content : Array.isArray(m?.content) ? m.content.map((p: any) => p?.text ?? '').join('\n') : '')
+    .join('\n')
 }

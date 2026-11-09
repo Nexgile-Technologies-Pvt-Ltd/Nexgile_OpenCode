@@ -76,7 +76,9 @@
     "./pr-watch": "./src/pr-watch/index.ts",
     "./tasks": "./src/tasks/index.ts",
     "./i18n": "./src/i18n/index.ts",
-    "./resources": "./src/resources/index.ts"
+    "./resources": "./src/resources/index.ts",
+    "./nexgile-project": "./src/nexgile-project/index.ts",
+    "./utils/glob-match": "./src/utils/glob-match.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",
