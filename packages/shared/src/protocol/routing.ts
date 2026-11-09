@@ -204,6 +204,10 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.browserPane.REMOVED,
   RPC_CHANNELS.browserPane.INTERACTED,
 
+  // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
+  RPC_CHANNELS.browserCookies.LIST_SOURCES,
+  RPC_CHANNELS.browserCookies.IMPORT,
+
   // gitbash — Windows-specific local
   RPC_CHANNELS.gitbash.CHECK,
   RPC_CHANNELS.gitbash.BROWSE,

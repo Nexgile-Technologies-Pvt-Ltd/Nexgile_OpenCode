@@ -42,6 +42,8 @@ const EXPECTED_CHANNELS: string[] = [
   'badge:draw-windows',
   'badge:refresh',
   'badge:setIcon',
+  'browser-cookies:import',
+  'browser-cookies:list-sources',
   'browser-empty-state:launch',
   'browser-pane:click',
   'browser-pane:create',

@@ -430,6 +430,10 @@ export const CHANNEL_MAP = {
   'browserPane.onRemoved': listener(RPC_CHANNELS.browserPane.REMOVED),
   'browserPane.onInteracted': listener(RPC_CHANNELS.browserPane.INTERACTED),
 
+  // Cookie import into the built-in browser
+  'browserCookies.listSources': invoke(RPC_CHANNELS.browserCookies.LIST_SOURCES),
+  'browserCookies.import': invoke(RPC_CHANNELS.browserCookies.IMPORT),
+
   // LLM Connections
   listLlmConnections: invoke(RPC_CHANNELS.llmConnections.LIST),
   listLlmConnectionsWithStatus: invoke(RPC_CHANNELS.llmConnections.LIST_WITH_STATUS),

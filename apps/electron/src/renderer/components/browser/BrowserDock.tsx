@@ -12,9 +12,10 @@
 import * as React from 'react'
 import { useAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { Globe, Link, Maximize2, Minimize2, MoreHorizontal, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
+import { Cookie, Globe, Link, Maximize2, Minimize2, MoreHorizontal, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
+import { navigate, routes } from '@/lib/navigate'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -266,6 +267,10 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
             <StyledDropdownMenuItem disabled={!activeUrl} onClick={() => { if (activeUrl) void window.electronAPI.openUrl(activeUrl) }}>
               <ExternalLink />
               <span className="flex-1">{t('browser.openExternal')}</span>
+            </StyledDropdownMenuItem>
+            <StyledDropdownMenuItem onClick={() => navigate(routes.view.settings('browser'))}>
+              <Cookie />
+              <span className="flex-1">{t('browser.importCookies')}</span>
             </StyledDropdownMenuItem>
           </StyledDropdownMenuContent>
         </DropdownMenu>

@@ -383,6 +383,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   app: 'ToggleRight',
   ai: 'Sparkles',
   appearance: 'Palette',
+  browser: 'Globe',
   input: 'Keyboard',
   workspace: 'Building2',
   permissions: 'ShieldCheck',

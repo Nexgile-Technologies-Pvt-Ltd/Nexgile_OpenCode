@@ -444,6 +444,11 @@ export const RPC_CHANNELS = {
     REMOVED: 'browser-pane:removed',
     INTERACTED: 'browser-pane:interacted',
   },
+  /** Cookie import into the built-in browser (issue #74) */
+  browserCookies: {
+    LIST_SOURCES: 'browser-cookies:list-sources',
+    IMPORT: 'browser-cookies:import',
+  },
   automations: {
     GET: 'automations:get',
     TEST: 'automations:test',

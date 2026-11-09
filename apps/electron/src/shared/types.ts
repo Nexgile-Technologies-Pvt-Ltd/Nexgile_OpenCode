@@ -151,6 +151,10 @@ export interface BrowserEmptyStateLaunchResult {
   reason?: string
 }
 
+// Cookie import (issue #74): kept in a file without imports so end-to-end tests can use it
+export type { CookieImportBrowser, CookieImportSource, CookieImportRequest, CookieImportResult } from './cookie-import-types'
+import type { CookieImportSource, CookieImportRequest, CookieImportResult } from './cookie-import-types'
+
 export type TransportMode = 'local' | 'remote'
 
 export type TransportConnectionStatus =
@@ -766,6 +770,12 @@ export interface ElectronAPI {
     onStateChanged(callback: (info: BrowserInstanceInfo) => void): () => void
     onRemoved(callback: (id: string) => void): () => void
     onInteracted(callback: (id: string) => void): () => void
+  }
+
+  // Cookie import into the built-in browser (issue #74)
+  browserCookies: {
+    listSources(): Promise<CookieImportSource[]>
+    import(request: CookieImportRequest): Promise<CookieImportResult>
   }
 
   // LLM Connections (provider configurations)
