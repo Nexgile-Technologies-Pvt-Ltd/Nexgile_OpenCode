@@ -114,3 +114,33 @@ When the plugin is installed, each of these becomes a workspace source tagged wi
 ## Customizing an installed plugin
 
 In Settings → Plugins the user can turn a plugin on or off, change its activation keywords and mode, turn single skills, commands or agents off, edit it with the agent, or uninstall it. Customizations are stored outside the plugin folder, so they survive updates.
+
+## Installing plugins and the directory
+
+Settings → Plugins installs a plugin from:
+
+- **A GitHub or Git repository**: a GitHub link (`https://github.com/owner/repo`, or `…/tree/{branch}/{folder}` for a plugin in a subfolder), any clone URL, or a local repository path, with an optional folder. Private repositories use the user's own Git sign-in.
+- **An uploaded file**: a `.zip` or `.plugin` file (a zip) with the plugin folder inside.
+- **A local folder.**
+
+"Check for updates" compares each plugin with its source (the repository's latest commit, or the folder's files); "Update" reinstalls it and keeps the user's customizations. Uploaded and agent-built plugins have no source to check.
+
+Settings → Directory lists plugins, MCP servers and APIs from registries: the curated registry that ships with the app (works offline), registries the user adds, and registries an organization manages. Adding an MCP server or API creates a workspace source; each session turns it on or off in the composer's Sources menu.
+
+A registry is a JSON file served over https or read from disk:
+
+```json
+{
+  "name": "Acme internal",
+  "entries": [
+    { "id": "release-helper", "kind": "plugin", "name": "Release Helper", "description": "…",
+      "install": { "type": "git", "url": "https://github.com/acme/plugins.git", "path": "release-helper" } },
+    { "id": "acme-docs", "kind": "mcp", "name": "Acme Docs", "description": "…",
+      "mcp": { "type": "http", "url": "https://mcp.acme.com/mcp", "authType": "oauth" } },
+    { "id": "acme-api", "kind": "api", "name": "Acme API", "description": "…",
+      "api": { "baseUrl": "https://api.acme.com", "authType": "bearer" } }
+  ]
+}
+```
+
+An organization manages registries with `managed-catalog.json` (in `/Library/Application Support/Nexgile/` on macOS, `%ProgramData%\Nexgile\` on Windows, `/etc/nexgile/` on Linux, the app's config folder, or the file named by `NEXGILE_MANAGED_CATALOG`): `{ "registries": [{ "id", "name", "url" }], "includeBuiltin": false, "allowCustomRegistries": false }`.

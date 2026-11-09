@@ -24,6 +24,8 @@ export interface FilterableSelectPopoverProps<T> {
   closeOnSelect?: boolean
   minWidth?: number
   maxWidth?: number
+  /** Shown under the list (and under the empty state), e.g. a link to add more items */
+  footer?: React.ReactNode
 }
 
 /**
@@ -49,6 +51,7 @@ export function FilterableSelectPopover<T>({
   closeOnSelect = false,
   minWidth = 200,
   maxWidth = 320,
+  footer,
 }: FilterableSelectPopoverProps<T>) {
   const { t } = useTranslation()
   const resolvedPlaceholder = filterPlaceholder ?? t('common.search')
@@ -218,6 +221,7 @@ export function FilterableSelectPopover<T>({
             </div>
           </>
         )}
+        {footer ? <div className="border-t border-border/50 p-1">{footer}</div> : null}
       </div>
     </>,
     document.body

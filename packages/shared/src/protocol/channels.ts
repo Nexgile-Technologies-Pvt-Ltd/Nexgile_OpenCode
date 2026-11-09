@@ -343,8 +343,31 @@ export const RPC_CHANNELS = {
     RESOLVE_INVOCATION: 'plugins:resolveInvocation',
     /** (workspaceId, name) → reveal the plugin folder in Finder/Explorer */
     OPEN_FOLDER: 'plugins:openFolder',
+    /** (workspaceId, url, { ref?, path? }?) → PluginInstallResult: GitHub URL, clone URL or local repository (#63) */
+    INSTALL_FROM_GIT: 'plugins:installFromGit',
+    /** (workspaceId, fileName, base64) → PluginInstallResult: an uploaded .zip/.plugin file (#63) */
+    INSTALL_FROM_ARCHIVE: 'plugins:installFromArchive',
+    /** (workspaceId, names?) → PluginUpdateStatus[] (#63) */
+    CHECK_UPDATES: 'plugins:checkUpdates',
+    /** (workspaceId, name) → PluginInstallResult: reinstall from the recorded source (#63) */
+    UPDATE: 'plugins:update',
     /** push: (workspaceId, plugins: LoadedPlugin[]) */
     CHANGED: 'plugins:changed',
+  },
+  /** Catalog of plugins, MCP servers and APIs from registries (#63) */
+  catalog: {
+    /** (workspaceId, { refresh? }) → CatalogListing */
+    LIST: 'catalog:list',
+    /** (workspaceId, registryId, entryId) → CatalogInstallResult */
+    INSTALL: 'catalog:install',
+    /** () → CatalogSettingsView */
+    GET_SETTINGS: 'catalog:getSettings',
+    /** (name, url) → CatalogSettingsView */
+    ADD_REGISTRY: 'catalog:addRegistry',
+    /** (registryId) → CatalogSettingsView */
+    REMOVE_REGISTRY: 'catalog:removeRegistry',
+    /** (registryId, enabled) → CatalogSettingsView */
+    SET_REGISTRY_ENABLED: 'catalog:setRegistryEnabled',
   },
   statuses: {
     LIST: 'statuses:list',

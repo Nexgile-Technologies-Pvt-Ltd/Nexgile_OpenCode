@@ -72,6 +72,12 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // plugins — reveal folder in the local OS (guarded for remote)
   RPC_CHANNELS.plugins.OPEN_FOLDER,
 
+  // catalog — registries are app settings of this machine
+  RPC_CHANNELS.catalog.GET_SETTINGS,
+  RPC_CHANNELS.catalog.ADD_REGISTRY,
+  RPC_CHANNELS.catalog.REMOVE_REGISTRY,
+  RPC_CHANNELS.catalog.SET_REGISTRY_ENABLED,
+
   // system — local OS info
   RPC_CHANNELS.system.VERSIONS,
   RPC_CHANNELS.system.HOME_DIR,
@@ -532,7 +538,15 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.plugins.VALIDATE,
   RPC_CHANNELS.plugins.LIST_INVOCATIONS,
   RPC_CHANNELS.plugins.RESOLVE_INVOCATION,
+  RPC_CHANNELS.plugins.INSTALL_FROM_GIT,
+  RPC_CHANNELS.plugins.INSTALL_FROM_ARCHIVE,
+  RPC_CHANNELS.plugins.CHECK_UPDATES,
+  RPC_CHANNELS.plugins.UPDATE,
   RPC_CHANNELS.plugins.CHANGED,
+
+  // catalog — listing and installing entries into the workspace
+  RPC_CHANNELS.catalog.LIST,
+  RPC_CHANNELS.catalog.INSTALL,
 
   // statuses — workspace metadata
   RPC_CHANNELS.statuses.LIST,

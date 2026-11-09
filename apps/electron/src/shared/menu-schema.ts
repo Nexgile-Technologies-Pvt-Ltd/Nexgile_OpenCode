@@ -413,6 +413,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   permissions: 'ShieldCheck',
   labels: 'Tag',
   plugins: 'Puzzle',
+  directory: 'Store',
   messaging: 'MessageSquare',
   office: 'FileSpreadsheet',
   server: 'Server',

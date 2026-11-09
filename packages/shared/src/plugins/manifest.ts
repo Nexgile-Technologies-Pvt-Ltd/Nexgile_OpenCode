@@ -272,16 +272,51 @@ export interface PluginMarkdownFile {
 }
 
 export function readPluginMarkdownFile(path: string): PluginMarkdownFile | null {
+  let text: string;
   try {
-    const parsed = matter(readFileSync(path, 'utf-8'));
-    return {
-      name: basename(path, extname(path)),
-      frontmatter: (parsed.data ?? {}) as Record<string, unknown>,
-      body: parsed.content.trim(),
-    };
+    text = readFileSync(path, 'utf-8');
   } catch {
     return null;
   }
+  const name = basename(path, extname(path));
+  try {
+    // Options turn off gray-matter's cache, which keeps a half-parsed entry after a YAML error
+    const parsed = matter(text, {});
+    return { name, frontmatter: (parsed.data ?? {}) as Record<string, unknown>, body: parsed.content.trim() };
+  } catch {
+    // Many published agents put unquoted text with ": " in their description, which strict
+    // YAML rejects; Claude Code reads it line by line. Do the same.
+    return parseLooseFrontmatter(text, name);
+  }
+}
+
+/**
+ * Lenient frontmatter: `key: value` lines, where the value runs to the end of
+ * the line (block scalars `|` / `>` take the indented lines after them).
+ */
+export function parseLooseFrontmatter(text: string, name: string): PluginMarkdownFile | null {
+  const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+  if (!match) return null;
+  const lines = match[1]!.split(/\r?\n/);
+  const frontmatter: Record<string, unknown> = {};
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const kv = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+    if (!kv) continue;
+    const key = kv[1]!;
+    let value = kv[2]!.trim();
+    if (value === '|' || value === '>' || value === '|-' || value === '>-') {
+      const block: string[] = [];
+      while (i + 1 < lines.length && (/^\s+/.test(lines[i + 1]!) || lines[i + 1] === '')) {
+        block.push(lines[++i]!.trim());
+      }
+      value = (value.startsWith('|') ? block.join('\n') : block.join(' ')).trim();
+    } else if (/^(["']).*\1$/.test(value)) {
+      value = value.slice(1, -1);
+    }
+    frontmatter[key] = value;
+  }
+  return { name, frontmatter, body: match[2]!.trim() };
 }
 
 // ============================================================

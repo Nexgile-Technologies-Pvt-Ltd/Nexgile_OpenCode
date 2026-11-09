@@ -7,6 +7,7 @@ import { SourceSelectorPopover } from '@/components/ui/SourceSelectorPopover'
 import { CompactSourceSelector } from '@/components/ui/CompactSourceSelector'
 import type { LoadedSource } from '../../../../shared/types'
 import { FreeFormInputContextBadge } from './FreeFormInputContextBadge'
+import { openDirectory } from '@/lib/directory-navigation'
 
 interface ComposerSourcesChipProps {
   /** Compact/touch layout: bottom-sheet selector instead of the anchored popover */
@@ -134,6 +135,7 @@ export function ComposerSourcesChip({
         sources={sources}
         selectedSlugs={selectedSlugs}
         onToggleSlug={onToggleSlug}
+        onBrowseConnectors={() => openDirectory('connector')}
       />
     </div>
   )

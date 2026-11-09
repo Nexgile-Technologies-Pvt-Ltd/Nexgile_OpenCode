@@ -87,15 +87,49 @@ export interface PluginManifest {
 // ============================================================
 
 /**
- * Where an installed plugin came from. #63 (catalog) and #64 (marketplaces) add
- * the remote kinds; `created` is a plugin the agent built in the workspace.
+ * Where an installed plugin came from. `created` is a plugin the agent built in
+ * the workspace; `git` covers GitHub URLs and any other Git remote (#63);
+ * #64 (marketplaces) adds its own kind.
  */
 export type PluginInstallSource =
   | { type: 'local'; path: string }
   | { type: 'created' }
   | { type: 'upload'; fileName: string }
-  | { type: 'github'; url: string; ref?: string }
+  | {
+      type: 'git';
+      /** Clone URL (https, ssh or file) */
+      url: string;
+      /** Branch or tag; the remote's default branch when absent */
+      ref?: string;
+      /** Plugin folder inside the repository, when it is not the repository root */
+      path?: string;
+      /** Commit that was installed */
+      commit?: string;
+    }
   | { type: 'marketplace'; marketplace: string; url?: string };
+
+/** The catalog entry a plugin was installed from (#63) */
+export interface PluginCatalogOrigin {
+  registryId: string;
+  entryId: string;
+}
+
+/** Result of the last update check of an installed plugin (#63) */
+export interface PluginUpdateInfo {
+  checkedAt: number;
+  /** 'available': the source changed since install; 'unknown': the source cannot be checked */
+  status: 'up-to-date' | 'available' | 'unknown' | 'error';
+  /** What the source has now: a commit, or "changed" for a local folder */
+  latest?: string;
+  error?: string;
+}
+
+/** Update check of one installed plugin (#63) */
+export interface PluginUpdateStatus extends PluginUpdateInfo {
+  name: string;
+  /** What is installed: a commit or a version */
+  current?: string;
+}
 
 /** User customizations of an installed plugin (CW-28). They survive plugin updates. */
 export interface PluginCustomization {
@@ -129,6 +163,10 @@ export interface PluginInstallRecord {
   /** Workspace source slugs this plugin created, keyed by the plugin's own source key */
   sourceSlugs?: Record<string, string>;
   customization?: PluginCustomization;
+  /** Catalog entry it was installed from (#63) */
+  catalog?: PluginCatalogOrigin;
+  /** Last update check (#63) */
+  update?: PluginUpdateInfo;
 }
 
 /** The whole state file */

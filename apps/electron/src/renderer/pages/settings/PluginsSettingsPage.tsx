@@ -4,7 +4,10 @@
  * Installed plugins: packages that bundle skills, sources (MCP and API), slash
  * commands and sub-agents, and activate by keyword.
  *
- * - Install a plugin from a folder (Claude Code plugin or Kiro power layout)
+ * - Install a plugin from a GitHub URL or Git repository, an uploaded .zip /
+ *   .plugin file, or a folder (Claude Code plugin or Kiro power layout) (#63)
+ * - Check installed plugins for updates and update them (#63)
+ * - Browse the directory (Settings › Directory) for plugins and connectors (#63)
  * - Create a plugin with the agent (EditPopover → plugin_validate)
  * - Customize an installed plugin: on/off, activation keywords and mode,
  *   single skills/commands/agents on/off, edit with the agent, uninstall
@@ -13,7 +16,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ChevronDown, ChevronRight, FolderOpen, Puzzle } from 'lucide-react'
+import { ChevronDown, ChevronRight, FolderOpen, Puzzle, RefreshCw, Store, Upload } from 'lucide-react'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { EditPopover, getEditConfig } from '@/components/ui/EditPopover'
 import { Button } from '@/components/ui/button'
@@ -31,12 +34,16 @@ import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
-import type { LoadedPlugin, PluginCustomizationPatch, PluginIssue } from '@nexgile/shared/plugins/types'
+import type { LoadedPlugin, PluginCustomizationPatch, PluginInstallResult, PluginIssue } from '@nexgile/shared/plugins/types'
+import { openDirectory } from '@/lib/directory-navigation'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
   slug: 'plugins',
 }
+
+/** Largest plugin file the app uploads (the server checks it again) */
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 /** Installed plugins of a workspace, kept current through plugins:changed */
 function usePlugins(workspaceId: string | null): { plugins: LoadedPlugin[]; isLoading: boolean; reload: () => void } {
@@ -111,6 +118,7 @@ function InstallFromFolder({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className={cn(settingsUI.cardPadding, 'space-y-2')}>
+      <div className={settingsUI.label}>{t('settings.plugins.fromFolder')}</div>
       <div className="flex items-center gap-2">
         <Input
           aria-label={t('settings.plugins.folderPath')}
@@ -132,6 +140,156 @@ function InstallFromFolder({ workspaceId }: { workspaceId: string }) {
       <IssueList issues={issues} />
     </div>
   )
+}
+
+/** Show the outcome of an install in a toast and return the issues worth listing */
+function useInstallFeedback() {
+  const { t } = useTranslation()
+  return React.useCallback((result: PluginInstallResult): PluginIssue[] => {
+    if (result.success) {
+      toast.success(t('settings.plugins.installed', { name: result.plugin?.manifest.displayName ?? result.plugin?.name ?? '' }))
+      return result.issues.filter(i => i.severity === 'error')
+    }
+    toast.error(t('settings.plugins.installFailed'), { description: result.error })
+    return result.issues
+  }, [t])
+}
+
+/** Install from a GitHub URL, a clone URL or a local repository (KR-122) */
+function InstallFromRepository({ workspaceId }: { workspaceId: string }) {
+  const { t } = useTranslation()
+  const feedback = useInstallFeedback()
+  const [url, setUrl] = React.useState('')
+  const [folder, setFolder] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [issues, setIssues] = React.useState<PluginIssue[]>([])
+
+  const install = async () => {
+    if (!url.trim()) return
+    setBusy(true)
+    setIssues([])
+    try {
+      const result = await window.electronAPI.installPluginFromGit(workspaceId, url.trim(), folder.trim() ? { path: folder.trim() } : undefined)
+      setIssues(feedback(result))
+      if (result.success) {
+        setUrl('')
+        setFolder('')
+      }
+    } catch (error) {
+      toast.error(t('settings.plugins.installFailed'), { description: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className={cn(settingsUI.cardPadding, 'space-y-2')}>
+      <div className={settingsUI.label}>{t('settings.plugins.fromRepository')}</div>
+      <div className="flex items-center gap-2">
+        <Input
+          aria-label={t('settings.plugins.repositoryUrl')}
+          placeholder={t('settings.plugins.repositoryPlaceholder')}
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') void install() }}
+          className="flex-1"
+        />
+        <Input
+          aria-label={t('settings.plugins.repositoryFolder')}
+          placeholder={t('settings.plugins.repositoryFolderPlaceholder')}
+          value={folder}
+          onChange={(e) => setFolder(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') void install() }}
+          className="w-40"
+        />
+        <Button aria-label={t('settings.plugins.installFromRepository')} onClick={() => void install()} disabled={busy || !url.trim()}>
+          {busy ? <Spinner className="text-sm" /> : null}
+          {t('settings.plugins.install')}
+        </Button>
+      </div>
+      <p className={settingsUI.descriptionSmall}>{t('settings.plugins.repositoryHint')}</p>
+      <IssueList issues={issues} />
+    </div>
+  )
+}
+
+/** Read a picked file as base64 (without the data: prefix) */
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = String(reader.result ?? '')
+      resolve(result.slice(result.indexOf(',') + 1))
+    }
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the file'))
+    reader.readAsDataURL(file)
+  })
+}
+
+/** Upload a .zip / .plugin file (CW-26) */
+function UploadPluginFile({ workspaceId }: { workspaceId: string }) {
+  const { t } = useTranslation()
+  const feedback = useInstallFeedback()
+  const inputRef = React.useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = React.useState(false)
+  const [issues, setIssues] = React.useState<PluginIssue[]>([])
+
+  const upload = async (file: File | undefined) => {
+    if (!file) return
+    setBusy(true)
+    setIssues([])
+    try {
+      if (file.size > MAX_UPLOAD_BYTES) throw new Error(t('settings.plugins.uploadTooLarge', { size: MAX_UPLOAD_BYTES / 1024 / 1024 }))
+      const result = await window.electronAPI.installPluginFromArchive(workspaceId, file.name, await readFileAsBase64(file))
+      setIssues(feedback(result))
+    } catch (error) {
+      toast.error(t('settings.plugins.installFailed'), { description: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setBusy(false)
+      if (inputRef.current) inputRef.current.value = ''
+    }
+  }
+
+  return (
+    <div className={cn(settingsUI.cardPadding, 'space-y-2')}>
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <div className={settingsUI.label}>{t('settings.plugins.fromFile')}</div>
+          <p className={cn(settingsUI.description, settingsUI.labelDescriptionGap)}>{t('settings.plugins.fromFileDesc')}</p>
+        </div>
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".zip,.plugin"
+          aria-label={t('settings.plugins.pluginFile')}
+          className="hidden"
+          onChange={(e) => void upload(e.target.files?.[0])}
+        />
+        <Button variant="secondary" onClick={() => inputRef.current?.click()} disabled={busy}>
+          {busy ? <Spinner className="text-sm" /> : <Upload aria-hidden />}
+          {t('settings.plugins.uploadFile')}
+        </Button>
+      </div>
+      <IssueList issues={issues} />
+    </div>
+  )
+}
+
+/** Where an installed plugin came from, for its card */
+function describeSource(plugin: LoadedPlugin, t: (key: string, options?: Record<string, unknown>) => string): string | null {
+  const source = plugin.install?.source
+  if (!source) return null
+  switch (source.type) {
+    case 'git': {
+      const repo = source.url.match(/github\.com[/:]([^/]+)\/([^/]+?)(?:\.git)?$/i)
+      const label = (repo ? `${repo[1]}/${repo[2]}` : source.url) + (source.path ? `/${source.path}` : '')
+      return t('settings.plugins.sourceGit', { repo: label, commit: source.commit?.slice(0, 7) ?? '' })
+    }
+    case 'local': return t('settings.plugins.sourceLocal')
+    case 'upload': return t('settings.plugins.sourceUpload', { file: source.fileName })
+    case 'created': return t('settings.plugins.sourceCreated')
+    default: return null
+  }
 }
 
 /** Comma-separated keywords editor */
@@ -197,6 +355,20 @@ function PluginCard({ plugin, workspaceId }: { plugin: LoadedPlugin; workspaceId
 
   const editConfig = getEditConfig('edit-plugin', plugin.path)
   const errorCount = plugin.issues.filter(i => i.severity === 'error').length
+  const updateAvailable = plugin.install?.update?.status === 'available'
+  const [updating, setUpdating] = React.useState(false)
+  const update = async () => {
+    setUpdating(true)
+    try {
+      const result = await window.electronAPI.updatePlugin(workspaceId, plugin.name)
+      if (result.success) toast.success(t('settings.plugins.updated', { name: title }))
+      else toast.error(t('settings.plugins.updateFailed'), { description: result.error })
+    } catch (error) {
+      toast.error(t('settings.plugins.updateFailed'), { description: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setUpdating(false)
+    }
+  }
   const parts = [
     t('settings.plugins.countSkills', { count: plugin.skills.length }),
     t('settings.plugins.countCommands', { count: plugin.commands.length }),
@@ -209,7 +381,13 @@ function PluginCard({ plugin, workspaceId }: { plugin: LoadedPlugin; workspaceId
       <SettingsToggle
         label={title}
         description={[plugin.manifest.description, plugin.manifest.version ? `v${plugin.manifest.version}` : null].filter(Boolean).join(' — ') || undefined}
-        note={[parts, plugin.customized ? t('settings.plugins.customized') : null, errorCount > 0 ? t('settings.plugins.problems', { count: errorCount }) : null].filter(Boolean).join(' · ')}
+        note={[
+          parts,
+          describeSource(plugin, t),
+          updateAvailable ? t('settings.plugins.updateAvailable') : null,
+          plugin.customized ? t('settings.plugins.customized') : null,
+          errorCount > 0 ? t('settings.plugins.problems', { count: errorCount }) : null,
+        ].filter(Boolean).join(' · ')}
         checked={plugin.enabled}
         onCheckedChange={(enabled) => void run(() => window.electronAPI.setPluginEnabled(workspaceId, plugin.name, enabled))}
       />
@@ -225,6 +403,12 @@ function PluginCard({ plugin, workspaceId }: { plugin: LoadedPlugin; workspaceId
           {t('settings.plugins.details')}
         </Button>
         <div className="flex-1" />
+        {updateAvailable && (
+          <Button size="sm" disabled={updating} aria-label={t('settings.plugins.updateNamed', { name: plugin.name })} onClick={() => void update()}>
+            {updating ? <Spinner className="text-sm" /> : null}
+            {t('settings.plugins.update')}
+          </Button>
+        )}
         <EditPopover
           trigger={<Button variant="secondary" size="sm">{t('settings.plugins.customizeWithAgent')}</Button>}
           context={editConfig.context}
@@ -335,6 +519,28 @@ export default function PluginsSettingsPage() {
   const { plugins, isLoading } = usePlugins(activeWorkspaceId)
   const rootPath = activeWorkspace?.rootPath || ''
   const createConfig = getEditConfig('add-plugin', rootPath)
+  const [checking, setChecking] = React.useState(false)
+
+  const checkUpdates = async () => {
+    if (!activeWorkspaceId) return
+    setChecking(true)
+    try {
+      const results = await window.electronAPI.checkPluginUpdates(activeWorkspaceId)
+      const available = results.filter(r => r.status === 'available').length
+      const failed = results.filter(r => r.status === 'error')
+      if (available > 0) toast.success(t('settings.plugins.updatesAvailable', { count: available }))
+      else toast.success(t('settings.plugins.allUpToDate'))
+      if (failed.length > 0) {
+        toast.error(t('settings.plugins.updateCheckFailed', { count: failed.length }), {
+          description: failed.map(f => `${f.name}: ${f.error ?? ''}`).join('\n'),
+        })
+      }
+    } catch (error) {
+      toast.error(t('settings.plugins.updateCheckFailed', { count: 1 }), { description: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setChecking(false)
+    }
+  }
 
   return (
     <SettingsPage
@@ -347,22 +553,40 @@ export default function PluginsSettingsPage() {
           <SettingsSection
             title={t('settings.plugins.add')}
             description={t('settings.plugins.addDesc')}
-            action={rootPath ? (
-              <EditPopover
-                trigger={<Button variant="secondary" size="sm">{t('settings.plugins.createWithAgent')}</Button>}
-                context={createConfig.context}
-                example={createConfig.example}
-                displayLabel={createConfig.displayLabel}
-                overridePlaceholder={createConfig.overridePlaceholder}
-              />
-            ) : undefined}
+            action={(
+              <div className="flex items-center gap-2">
+                <Button variant="secondary" size="sm" onClick={() => openDirectory('plugin')}>
+                  <Store aria-hidden />
+                  {t('settings.plugins.browseDirectory')}
+                </Button>
+                {rootPath ? (
+                  <EditPopover
+                    trigger={<Button variant="secondary" size="sm">{t('settings.plugins.createWithAgent')}</Button>}
+                    context={createConfig.context}
+                    example={createConfig.example}
+                    displayLabel={createConfig.displayLabel}
+                    overridePlaceholder={createConfig.overridePlaceholder}
+                  />
+                ) : null}
+              </div>
+            )}
           >
             <SettingsCard>
+              <InstallFromRepository workspaceId={activeWorkspaceId} />
+              <UploadPluginFile workspaceId={activeWorkspaceId} />
               <InstallFromFolder workspaceId={activeWorkspaceId} />
             </SettingsCard>
           </SettingsSection>
 
-          <SettingsSection title={t('settings.plugins.installedTitle')}>
+          <SettingsSection
+            title={t('settings.plugins.installedTitle')}
+            action={plugins.length > 0 ? (
+              <Button variant="secondary" size="sm" onClick={() => void checkUpdates()} disabled={checking}>
+                {checking ? <Spinner className="text-sm" /> : <RefreshCw aria-hidden />}
+                {t('settings.plugins.checkUpdates')}
+              </Button>
+            ) : undefined}
+          >
             {isLoading ? (
               <div className="flex items-center justify-center py-12">
                 <Spinner className="text-lg text-tertiary" />

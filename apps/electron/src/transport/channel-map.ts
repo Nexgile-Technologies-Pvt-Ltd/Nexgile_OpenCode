@@ -317,6 +317,18 @@ export const CHANNEL_MAP = {
   listSlashInvocations: invoke(RPC_CHANNELS.plugins.LIST_INVOCATIONS),
   resolveSlashInvocation: invoke(RPC_CHANNELS.plugins.RESOLVE_INVOCATION),
   onPluginsChanged: listener(RPC_CHANNELS.plugins.CHANGED),
+  // Plugin sources and updates (#63)
+  installPluginFromGit: invoke(RPC_CHANNELS.plugins.INSTALL_FROM_GIT),
+  installPluginFromArchive: invoke(RPC_CHANNELS.plugins.INSTALL_FROM_ARCHIVE),
+  checkPluginUpdates: invoke(RPC_CHANNELS.plugins.CHECK_UPDATES),
+  updatePlugin: invoke(RPC_CHANNELS.plugins.UPDATE),
+  // Catalog (#63)
+  listCatalog: invoke(RPC_CHANNELS.catalog.LIST),
+  installCatalogEntry: invoke(RPC_CHANNELS.catalog.INSTALL),
+  getCatalogSettings: invoke(RPC_CHANNELS.catalog.GET_SETTINGS),
+  addCatalogRegistry: invoke(RPC_CHANNELS.catalog.ADD_REGISTRY),
+  removeCatalogRegistry: invoke(RPC_CHANNELS.catalog.REMOVE_REGISTRY),
+  setCatalogRegistryEnabled: invoke(RPC_CHANNELS.catalog.SET_REGISTRY_ENABLED),
 
   // Statuses
   listStatuses: invoke(RPC_CHANNELS.statuses.LIST),

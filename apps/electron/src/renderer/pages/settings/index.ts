@@ -13,6 +13,7 @@ export { default as WorkspaceSettingsPage, meta as WorkspaceSettingsMeta } from 
 export { default as PermissionsSettingsPage, meta as PermissionsMeta } from './PermissionsSettingsPage'
 export { default as LabelsSettingsPage, meta as LabelsMeta } from './LabelsSettingsPage'
 export { default as PluginsSettingsPage, meta as PluginsMeta } from './PluginsSettingsPage'
+export { default as DirectorySettingsPage, meta as DirectoryMeta } from './DirectorySettingsPage'
 export { default as ShortcutsPage, meta as ShortcutsMeta } from './ShortcutsPage'
 export { default as PreferencesPage, meta as PreferencesMeta } from './PreferencesPage'
 export { default as OfficeSettingsPage, meta as OfficeSettingsMeta } from './OfficeSettingsPage'

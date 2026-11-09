@@ -57,3 +57,16 @@ export {
 } from './invocations.ts';
 export { planPluginTurn, type PluginTurnPlan } from './turn.ts';
 export { loadPluginAgentDefinitions, type PluginAgentDefinition } from './agents.ts';
+export {
+  installPluginFromGit,
+  installPluginFromArchive,
+  checkPluginUpdates,
+  updatePlugin,
+} from './remote-install.ts';
+export { parseGitPluginUrl, describeGitUrl, type GitPluginLocation } from './git.ts';
+export {
+  PLUGIN_ARCHIVE_EXTENSIONS,
+  MAX_PLUGIN_ARCHIVE_BYTES,
+  isPluginArchiveName,
+  findPluginRoot,
+} from './archive.ts';

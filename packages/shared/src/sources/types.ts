@@ -489,6 +489,9 @@ export interface FolderSourceConfig {
   // Name of the installed plugin that created this source (removed with the plugin)
   plugin?: string;
 
+  // Catalog entry this source was added from, as "{registryId}/{entryId}" (#63)
+  catalog?: string;
+
   // Status tracking
   isAuthenticated?: boolean;
   connectionStatus?: SourceConnectionStatus;

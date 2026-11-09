@@ -89,10 +89,20 @@ import type {
   PluginCustomizationPatch,
   PluginInstallResult,
   PluginValidationResult,
+  PluginUpdateStatus,
   SlashInvocation,
   SlashInvocationResolution,
 } from '@nexgile/shared/plugins/types';
-export type { LoadedPlugin, PluginCustomizationPatch, PluginInstallResult, PluginValidationResult, SlashInvocation, SlashInvocationResolution };
+export type { LoadedPlugin, PluginCustomizationPatch, PluginInstallResult, PluginUpdateStatus, PluginValidationResult, SlashInvocation, SlashInvocationResolution };
+import type {
+  CatalogEntry,
+  CatalogInstallResult,
+  CatalogListing,
+  CatalogListingEntry,
+  CatalogRegistryStatus,
+  CatalogSettingsView,
+} from '@nexgile/shared/catalog/types';
+export type { CatalogEntry, CatalogInstallResult, CatalogListing, CatalogListingEntry, CatalogRegistryStatus, CatalogSettingsView };
 
 // Agent ignore settings (E6-4)
 import type { AgentIgnoreSettingsView } from '@nexgile/shared/ignore';
@@ -657,6 +667,23 @@ export interface ElectronAPI {
   /** What `/name args` runs, or null when it is not a known command or skill */
   resolveSlashInvocation(workspaceId: string, text: string, workingDirectory?: string): Promise<SlashInvocationResolution | null>
   onPluginsChanged(callback: (workspaceId: string, plugins: LoadedPlugin[]) => void): () => void
+  // Plugin sources and updates (#63)
+  /**
+   * Install from a GitHub URL (`…/tree/{branch}/{folder}` picks a folder), a clone URL or a local
+   * repository. `path` is the plugin folder inside the repository; `ref` a branch or tag.
+   */
+  installPluginFromGit(workspaceId: string, url: string, options?: { ref?: string; path?: string }): Promise<PluginInstallResult>
+  /** Install an uploaded `.zip` / `.plugin` file, sent as base64 */
+  installPluginFromArchive(workspaceId: string, fileName: string, base64: string): Promise<PluginInstallResult>
+  checkPluginUpdates(workspaceId: string, names?: string[]): Promise<PluginUpdateStatus[]>
+  updatePlugin(workspaceId: string, name: string): Promise<PluginInstallResult>
+  // Catalog (#63): plugins, MCP servers and APIs from registries
+  listCatalog(workspaceId: string, options?: { refresh?: boolean }): Promise<CatalogListing>
+  installCatalogEntry(workspaceId: string, registryId: string, entryId: string): Promise<CatalogInstallResult>
+  getCatalogSettings(): Promise<CatalogSettingsView>
+  addCatalogRegistry(name: string, url: string): Promise<CatalogSettingsView>
+  removeCatalogRegistry(registryId: string): Promise<CatalogSettingsView>
+  setCatalogRegistryEnabled(registryId: string, enabled: boolean): Promise<CatalogSettingsView>
 
   // Statuses (workspace-scoped)
   listStatuses(workspaceId: string): Promise<import('@nexgile/shared/statuses').StatusConfig[]>

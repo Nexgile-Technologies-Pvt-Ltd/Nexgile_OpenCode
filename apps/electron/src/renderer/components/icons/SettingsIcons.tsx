@@ -18,6 +18,7 @@ import {
   Palette,
   ScrollText,
   Puzzle,
+  Store,
   Server,
   ShieldCheck,
   Sparkles,
@@ -39,6 +40,7 @@ export const WorkspaceIcon = ({ className }: IconProps) => <Building2 className=
 export const PermissionsIcon = ({ className }: IconProps) => <ShieldCheck className={className} />
 export const LabelsIcon = ({ className }: IconProps) => <Tag className={className} />
 export const PluginsIcon = ({ className }: IconProps) => <Puzzle className={className} />
+export const DirectoryIcon = ({ className }: IconProps) => <Store className={className} />
 export const MessagingSettingsIcon = ({ className }: IconProps) => <MessageSquare className={className} />
 export const ServerSettingsIcon = ({ className }: IconProps) => <Server className={className} />
 export const ShortcutsIcon = ({ className }: IconProps) => <Keyboard className={className} />
@@ -62,6 +64,7 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   permissions: PermissionsIcon,
   labels: LabelsIcon,
   plugins: PluginsIcon,
+  directory: DirectoryIcon,
   messaging: MessagingSettingsIcon,
   server: ServerSettingsIcon,
   shortcuts: ShortcutsIcon,

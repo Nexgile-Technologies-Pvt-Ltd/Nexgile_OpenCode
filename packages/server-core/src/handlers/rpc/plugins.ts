@@ -7,9 +7,16 @@ import { existsSync } from 'fs'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
+  checkPluginUpdates,
   getPluginPath,
+  installPluginFromArchive,
   installPluginFromFolder,
+  installPluginFromGit,
+  invalidatePluginsCache,
   isValidPluginName,
+  MAX_PLUGIN_ARCHIVE_BYTES,
+  updatePlugin,
+  type PluginUpdateStatus,
   listSlashInvocations,
   loadInstalledPlugin,
   loadInstalledPlugins,
@@ -41,6 +48,10 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.plugins.LIST_INVOCATIONS,
   RPC_CHANNELS.plugins.RESOLVE_INVOCATION,
   RPC_CHANNELS.plugins.OPEN_FOLDER,
+  RPC_CHANNELS.plugins.INSTALL_FROM_GIT,
+  RPC_CHANNELS.plugins.INSTALL_FROM_ARCHIVE,
+  RPC_CHANNELS.plugins.CHECK_UPDATES,
+  RPC_CHANNELS.plugins.UPDATE,
 ] as const
 
 function requireWorkspace(workspaceId: string) {
@@ -133,5 +144,46 @@ export function registerPluginsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (workspace.remoteServer) throw new Error('Show in Finder is not available for remote workspaces')
     if (!isValidPluginName(name)) throw new Error('Invalid plugin name')
     await deps.platform.showItemInFolder?.(getPluginPath(workspace.rootPath, name))
+  })
+
+  server.handle(RPC_CHANNELS.plugins.INSTALL_FROM_GIT, async (_ctx, workspaceId: string, url: string, options?: { ref?: string; path?: string }): Promise<PluginInstallResult> => {
+    const workspace = requireWorkspace(workspaceId)
+    if (typeof url !== 'string' || !url.trim()) return { success: false, error: 'No repository URL given', issues: [] }
+    const ref = typeof options?.ref === 'string' && options.ref.trim() ? options.ref.trim() : undefined
+    const path = typeof options?.path === 'string' && options.path.trim() ? options.path.trim() : undefined
+    const result = await installPluginFromGit(workspace.rootPath, { url: url.trim(), ref, path })
+    deps.platform.logger?.info(`PLUGINS_INSTALL_GIT: ${url} → ${result.success ? result.plugin?.name : result.error}`)
+    if (result.success) broadcastPluginChanges(server, workspace.id, workspace.rootPath)
+    return result
+  })
+
+  server.handle(RPC_CHANNELS.plugins.INSTALL_FROM_ARCHIVE, async (_ctx, workspaceId: string, fileName: string, base64: string): Promise<PluginInstallResult> => {
+    const workspace = requireWorkspace(workspaceId)
+    if (typeof fileName !== 'string' || typeof base64 !== 'string') return { success: false, error: 'No file given', issues: [] }
+    if (base64.length > Math.ceil(MAX_PLUGIN_ARCHIVE_BYTES / 3) * 4 + 4) {
+      return { success: false, error: `The file is larger than ${MAX_PLUGIN_ARCHIVE_BYTES / 1024 / 1024} MB`, issues: [] }
+    }
+    const bytes = new Uint8Array(Buffer.from(base64, 'base64'))
+    const result = await installPluginFromArchive(workspace.rootPath, fileName, bytes)
+    deps.platform.logger?.info(`PLUGINS_INSTALL_UPLOAD: ${fileName} → ${result.success ? result.plugin?.name : result.error}`)
+    if (result.success) broadcastPluginChanges(server, workspace.id, workspace.rootPath)
+    return result
+  })
+
+  server.handle(RPC_CHANNELS.plugins.CHECK_UPDATES, async (_ctx, workspaceId: string, names?: string[]): Promise<PluginUpdateStatus[]> => {
+    const workspace = requireWorkspace(workspaceId)
+    const results = await checkPluginUpdates(workspace.rootPath, Array.isArray(names) ? names.filter(isValidPluginName) : undefined)
+    invalidatePluginsCache(workspace.rootPath)
+    pushTyped(server, RPC_CHANNELS.plugins.CHANGED, { to: 'workspace', workspaceId: workspace.id }, workspace.id, loadInstalledPlugins(workspace.rootPath))
+    return results
+  })
+
+  server.handle(RPC_CHANNELS.plugins.UPDATE, async (_ctx, workspaceId: string, name: string): Promise<PluginInstallResult> => {
+    const workspace = requireWorkspace(workspaceId)
+    if (!isValidPluginName(name)) return { success: false, error: `Invalid plugin name "${name}"`, issues: [] }
+    const result = await updatePlugin(workspace.rootPath, name)
+    deps.platform.logger?.info(`PLUGINS_UPDATE: ${name} → ${result.success ? 'ok' : result.error}`)
+    if (result.success) broadcastPluginChanges(server, workspace.id, workspace.rootPath)
+    return result
   })
 }

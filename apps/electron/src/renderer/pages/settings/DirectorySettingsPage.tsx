@@ -1,0 +1,391 @@
+/**
+ * DirectorySettingsPage (#63)
+ *
+ * The catalog: discover plugins (CW-25), MCP servers (KR-120) and API
+ * connectors (CW-34) from registries and add them to the workspace. Plugins
+ * install from their Git repository or folder; connectors become workspace
+ * sources that each session turns on or off for itself in the composer.
+ *
+ * Registries: the curated registry that ships with the app (works offline),
+ * registries the user adds (URL or JSON file), and registries an organization
+ * manages through managed-catalog.json.
+ */
+
+import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { Globe, Puzzle, RefreshCw, Search, Server } from 'lucide-react'
+import { HeaderMenu } from '@/components/ui/HeaderMenu'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Spinner } from '@nexgile/ui'
+import { useAppShellContext } from '@/context/AppShellContext'
+import {
+  SettingsPage,
+  SettingsSection,
+  SettingsCard,
+  SettingsToggle,
+  SettingsSegmentedControl,
+} from '@/components/settings'
+import { settingsUI } from '@/components/settings/SettingsUIConstants'
+import { routes } from '@/lib/navigate'
+import { useDirectoryFilter, type DirectoryFilter } from '@/lib/directory-navigation'
+import { cn } from '@/lib/utils'
+import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import type {
+  CatalogEntryKind,
+  CatalogListing,
+  CatalogListingEntry,
+  CatalogRegistryStatus,
+  CatalogSettingsView,
+} from '@nexgile/shared/catalog/types'
+
+export const meta: DetailsPageMeta = {
+  navigator: 'settings',
+  slug: 'directory',
+}
+
+type KindFilter = DirectoryFilter
+
+function matchesKind(kind: CatalogEntryKind, filter: KindFilter): boolean {
+  if (filter === 'all') return true
+  if (filter === 'plugin') return kind === 'plugin'
+  return kind === 'mcp' || kind === 'api'
+}
+
+function matchesQuery(item: CatalogListingEntry, query: string): boolean {
+  if (!query) return true
+  const q = query.toLowerCase()
+  const { entry } = item
+  return [entry.name, entry.id, entry.description, entry.publisher ?? '', ...(entry.tags ?? [])]
+    .some(text => text.toLowerCase().includes(q))
+}
+
+function EntryIcon({ item }: { item: CatalogListingEntry }) {
+  const icon = item.entry.icon
+  if (icon && !/^https?:\/\//.test(icon)) {
+    return <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-fill-hover text-base" aria-hidden>{icon}</span>
+  }
+  const Icon = item.entry.kind === 'plugin' ? Puzzle : item.entry.kind === 'mcp' ? Server : Globe
+  return (
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-fill-hover text-secondary" aria-hidden>
+      <Icon className="size-4" />
+    </span>
+  )
+}
+
+function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry; workspaceId: string; onChanged: () => void }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = React.useState(false)
+  const { entry } = item
+  const kindLabel = entry.kind === 'plugin'
+    ? t('settings.directory.kindPlugin')
+    : entry.kind === 'mcp' ? t('settings.directory.kindMcp') : t('settings.directory.kindApi')
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true)
+    try {
+      await action()
+    } catch (error) {
+      toast.error(t('settings.directory.actionFailed'), { description: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setBusy(false)
+      onChanged()
+    }
+  }
+
+  const add = () => run(async () => {
+    const result = await window.electronAPI.installCatalogEntry(workspaceId, item.registryId, entry.id)
+    if (!result.success) {
+      toast.error(t('settings.directory.addFailed', { name: entry.name }), {
+        description: [result.error, ...(result.issues ?? []).filter(i => i.severity === 'error').map(i => `${i.file}: ${i.message}`)].filter(Boolean).join('\n'),
+      })
+      return
+    }
+    toast.success(entry.kind === 'plugin'
+      ? t('settings.directory.pluginAdded', { name: entry.name })
+      : t('settings.directory.connectorAdded', { name: entry.name }))
+  })
+
+  const update = () => run(async () => {
+    const result = await window.electronAPI.updatePlugin(workspaceId, item.installedAs!)
+    if (result.success) toast.success(t('settings.plugins.updated', { name: entry.name }))
+    else toast.error(t('settings.plugins.updateFailed'), { description: result.error })
+  })
+
+  const remove = () => run(async () => {
+    if (entry.kind === 'plugin') await window.electronAPI.uninstallPlugin(workspaceId, item.installedAs!)
+    else await window.electronAPI.deleteSource(workspaceId, item.installedAs!)
+    toast.success(t('settings.directory.removed', { name: entry.name }))
+  })
+
+  return (
+    <div className={cn(settingsUI.cardPadding, 'flex items-start gap-3')} role="group" aria-label={entry.name}>
+      <EntryIcon item={item} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className={settingsUI.label}>{entry.name}</span>
+          <span className="rounded-sm bg-fill-hover px-1.5 py-px text-caption text-secondary">{kindLabel}</span>
+          {item.updateAvailable && (
+            <span className="rounded-sm bg-accent/10 px-1.5 py-px text-caption text-accent">{t('settings.plugins.updateAvailable')}</span>
+          )}
+        </div>
+        <p className={cn(settingsUI.description, settingsUI.labelDescriptionGap)}>{entry.description}</p>
+        <p className="mt-0.5 text-caption text-tertiary">
+          {[entry.publisher, t('settings.directory.fromRegistry', { name: item.registryName }), entry.kind !== 'plugin' && 'setup' in entry ? entry.setup : null]
+            .filter(Boolean).join(' · ')}
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        {busy && <Spinner className="text-sm" />}
+        {item.installed ? (
+          <>
+            {item.updateAvailable && (
+              <Button size="sm" disabled={busy} aria-label={t('settings.plugins.updateNamed', { name: entry.name })} onClick={() => void update()}>
+                {t('settings.plugins.update')}
+              </Button>
+            )}
+            <span className="text-label-sm text-secondary">
+              {entry.kind === 'plugin' ? t('settings.directory.installed') : t('settings.directory.added')}
+            </span>
+            <Button variant="ghost" size="sm" disabled={busy} aria-label={t('settings.directory.removeNamed', { name: entry.name })} onClick={() => void remove()}>
+              {t('settings.directory.remove')}
+            </Button>
+          </>
+        ) : (
+          <Button size="sm" variant="secondary" disabled={busy} aria-label={t('settings.directory.addNamed', { name: entry.name })} onClick={() => void add()}>
+            {t('settings.directory.add')}
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function RegistryRow({ registry, onChanged }: { registry: CatalogRegistryStatus; onChanged: (view: CatalogSettingsView) => void }) {
+  const { t } = useTranslation()
+  const run = async (action: () => Promise<CatalogSettingsView>) => {
+    try {
+      onChanged(await action())
+    } catch (error) {
+      toast.error(t('settings.directory.actionFailed'), { description: error instanceof Error ? error.message : String(error) })
+    }
+  }
+  const origin = registry.builtin
+    ? t('settings.directory.builtinRegistry')
+    : registry.url ?? ''
+  const status = registry.error
+    ? (registry.fromCache ? t('settings.directory.registryCached', { error: registry.error }) : t('settings.directory.registryError', { error: registry.error }))
+    : t('settings.directory.registryEntries', { count: registry.entryCount })
+
+  return (
+    <div className="flex items-center">
+      <div className="min-w-0 flex-1">
+        <SettingsToggle
+          label={registry.name}
+          description={origin}
+          note={[status, registry.managed ? t('settings.directory.managedByOrg') : null].filter(Boolean).join(' · ')}
+          checked={registry.enabled}
+          disabled={registry.managed}
+          onCheckedChange={(enabled) => void run(() => window.electronAPI.setCatalogRegistryEnabled(registry.id, enabled))}
+        />
+      </div>
+      {!registry.builtin && !registry.managed && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mr-4"
+          aria-label={t('settings.directory.removeRegistryNamed', { name: registry.name })}
+          onClick={() => void run(() => window.electronAPI.removeCatalogRegistry(registry.id))}
+        >
+          {t('settings.directory.remove')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function AddRegistry({ onAdded }: { onAdded: (view: CatalogSettingsView) => void }) {
+  const { t } = useTranslation()
+  const [name, setName] = React.useState('')
+  const [url, setUrl] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+
+  const add = async () => {
+    if (!url.trim()) return
+    setBusy(true)
+    try {
+      onAdded(await window.electronAPI.addCatalogRegistry(name.trim(), url.trim()))
+      setName('')
+      setUrl('')
+    } catch (error) {
+      toast.error(t('settings.directory.addRegistryFailed'), { description: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className={cn(settingsUI.cardPadding, 'space-y-2')}>
+      <div className={settingsUI.label}>{t('settings.directory.addRegistry')}</div>
+      <p className={settingsUI.description}>{t('settings.directory.addRegistryDesc')}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          aria-label={t('settings.directory.registryName')}
+          placeholder={t('settings.directory.registryNamePlaceholder')}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="w-44"
+        />
+        <Input
+          aria-label={t('settings.directory.registryUrl')}
+          placeholder={t('settings.directory.registryUrlPlaceholder')}
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') void add() }}
+          className="min-w-48 flex-1"
+        />
+        <Button onClick={() => void add()} disabled={busy || !url.trim()}>
+          {busy ? <Spinner className="text-sm" /> : null}
+          {t('settings.directory.addRegistryButton')}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export default function DirectorySettingsPage() {
+  const { t } = useTranslation()
+  const { activeWorkspaceId } = useAppShellContext()
+  const [listing, setListing] = React.useState<CatalogListing | null>(null)
+  const [settingsView, setSettingsView] = React.useState<CatalogSettingsView | null>(null)
+  const [loading, setLoading] = React.useState(true)
+  const [refreshing, setRefreshing] = React.useState(false)
+  const [query, setQuery] = React.useState('')
+  const [filter, setFilter] = useDirectoryFilter()
+
+  const load = React.useCallback(async (refresh = false) => {
+    if (!activeWorkspaceId) return
+    try {
+      const [nextListing, nextSettings] = await Promise.all([
+        window.electronAPI.listCatalog(activeWorkspaceId, { refresh }),
+        window.electronAPI.getCatalogSettings(),
+      ])
+      setListing(nextListing)
+      setSettingsView(nextSettings)
+    } catch (error) {
+      toast.error(t('settings.directory.loadFailed'), { description: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setLoading(false)
+    }
+  }, [activeWorkspaceId, t])
+
+  React.useEffect(() => {
+    setLoading(true)
+    void load()
+    if (!activeWorkspaceId) return
+    // Installs and removals elsewhere (Plugins page, Sources) change the badges
+    const offPlugins = window.electronAPI.onPluginsChanged((id) => { if (id === activeWorkspaceId) void load() })
+    const offSources = window.electronAPI.onSourcesChanged((id) => { if (id === activeWorkspaceId) void load() })
+    return () => {
+      offPlugins()
+      offSources()
+    }
+  }, [activeWorkspaceId, load])
+
+  const refresh = async () => {
+    setRefreshing(true)
+    await load(true)
+    setRefreshing(false)
+  }
+
+  const onSettingsChanged = (view: CatalogSettingsView) => {
+    setSettingsView(view)
+    void load(true)
+  }
+
+  const visible = (listing?.entries ?? []).filter(item => matchesKind(item.entry.kind, filter) && matchesQuery(item, query.trim()))
+
+  return (
+    <SettingsPage
+      title={t('settings.directory.title')}
+      description={t('settings.directory.description')}
+      actions={<HeaderMenu route={routes.view.settings('directory')} />}
+    >
+      {!activeWorkspaceId ? null : (
+        <>
+          <SettingsSection
+            title={t('settings.directory.browse')}
+            description={t('settings.directory.browseDesc')}
+            action={(
+              <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={refreshing}>
+                {refreshing ? <Spinner className="text-sm" /> : <RefreshCw aria-hidden />}
+                {t('settings.directory.refresh')}
+              </Button>
+            )}
+          >
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <div className="relative min-w-48 flex-1">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-tertiary" aria-hidden />
+                <Input
+                  aria-label={t('settings.directory.search')}
+                  placeholder={t('settings.directory.searchPlaceholder')}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className="pl-8"
+                />
+              </div>
+              <SettingsSegmentedControl
+                aria-label={t('settings.directory.filter')}
+                value={filter}
+                onValueChange={setFilter}
+                options={[
+                  { value: 'all', label: t('settings.directory.filterAll') },
+                  { value: 'plugin', label: t('settings.directory.filterPlugins') },
+                  { value: 'connector', label: t('settings.directory.filterConnectors') },
+                ]}
+              />
+            </div>
+            {loading ? (
+              <div className="flex items-center justify-center py-12">
+                <Spinner className="text-lg text-tertiary" />
+              </div>
+            ) : visible.length === 0 ? (
+              <SettingsCard>
+                <div className="px-6 py-8 text-center text-label text-secondary">{t('settings.directory.noResults')}</div>
+              </SettingsCard>
+            ) : (
+              <SettingsCard>
+                {visible.map(item => (
+                  <EntryRow
+                    key={`${item.registryId}/${item.entry.id}`}
+                    item={item}
+                    workspaceId={activeWorkspaceId}
+                    onChanged={() => void load()}
+                  />
+                ))}
+              </SettingsCard>
+            )}
+            {filter !== 'plugin' && (
+              <p className="mt-2 text-label-sm text-tertiary">{t('settings.directory.perTaskHint')}</p>
+            )}
+          </SettingsSection>
+
+          <SettingsSection
+            title={t('settings.directory.registries')}
+            description={settingsView?.managed
+              ? t('settings.directory.registriesManaged', { path: settingsView.managed.path ?? '' })
+              : t('settings.directory.registriesDesc')}
+          >
+            <SettingsCard>
+              {(listing?.registries ?? []).map(registry => (
+                <RegistryRow key={registry.id} registry={registry} onChanged={onSettingsChanged} />
+              ))}
+              {settingsView?.allowCustomRegistries !== false && <AddRegistry onAdded={onSettingsChanged} />}
+            </SettingsCard>
+          </SettingsSection>
+        </>
+      )}
+    </SettingsPage>
+  )
+}

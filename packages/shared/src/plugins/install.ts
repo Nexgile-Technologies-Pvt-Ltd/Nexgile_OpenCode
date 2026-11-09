@@ -20,6 +20,7 @@ import { getPluginRecord, updatePluginRecord } from './state.ts';
 import type {
   LoadedPlugin,
   PluginCustomization,
+  PluginCatalogOrigin,
   PluginCustomizationPatch,
   PluginInstallRecord,
   PluginInstallResult,
@@ -38,6 +39,10 @@ export interface InstallPluginOptions {
   overwrite?: boolean;
   /** Pre-install check of the staged copy; `allowed: false` stops the install (#66) */
   scan?: (stagedPath: string) => Promise<PluginScanResult> | PluginScanResult;
+  /** The catalog entry this install comes from (#63) */
+  catalog?: PluginCatalogOrigin;
+  /** Required plugin name: the install fails when the folder holds another plugin (catalog entries, updates) */
+  expectedName?: string;
 }
 
 function invalidateCaches(workspaceRoot: string): void {
@@ -94,6 +99,9 @@ export async function installPluginFromFolder(
   const name = declaredName ?? toPluginName(basename(folderPath));
   if (!isValidPluginName(name)) {
     return failure(`Invalid plugin name "${name}": use lowercase letters, digits and hyphens`);
+  }
+  if (options.expectedName && options.expectedName !== name) {
+    return failure(`Expected the plugin "${options.expectedName}" but found "${name}"`);
   }
 
   const target = getPluginPath(workspaceRoot, name);
@@ -155,6 +163,7 @@ export async function installPluginFromFolder(
     contentHash,
     sourceSlugs: sync.sourceSlugs,
     customization: previous?.customization,
+    catalog: options.catalog ?? previous?.catalog,
   }));
 
   invalidateCaches(workspaceRoot);
