@@ -1,0 +1,235 @@
+/**
+ * Types for browser instances and the browser tool arguments and results.
+ *
+ * Split out of browser-pane-manager.ts (issue #90); browser-pane-manager.ts re-exports the public names.
+ */
+
+import { BrowserView, BrowserWindow } from 'electron'
+import { BrowserCDP, type ElementGeometry } from '../browser-cdp'
+
+export interface AgentControlState {
+  active: boolean
+  sessionId: string
+  displayName?: string
+  intent?: string
+}
+
+export interface AgentControlLockState {
+  active: boolean
+  previousResizable: boolean
+}
+
+export interface BrowserInstance {
+  id: string
+  window: BrowserWindow
+  toolbarView: BrowserView
+  pageView: BrowserView
+  /**
+   * `pageView.webContents.id`, captured at creation. Lookups and teardown use
+   * this copy because reading `webContents` on a destroyed window throws
+   * "Object has been destroyed" (OSS #1059).
+   */
+  pageWebContentsId: number
+  nativeOverlayView: BrowserView
+  cdp: BrowserCDP
+  currentUrl: string
+  title: string
+  favicon: string | null
+  isLoading: boolean
+  canGoBack: boolean
+  canGoForward: boolean
+  boundSessionId: string | null
+  ownerType: 'session' | 'manual'
+  ownerSessionId: string | null
+  /**
+   * Workspace this instance is associated with, or `null` for unbound manual
+   * windows. Renderers in other workspaces filter such entries out of the tab
+   * strip / status badge. Stamped at create-time (or first bind) — once non-null,
+   * subsequent rebinds may overwrite it with the new binder's workspace.
+   */
+  workspaceId: string | null
+  isVisible: boolean
+  isHiding: boolean
+  keepAliveOnWindowClose: boolean
+  toolbarReady: boolean
+  toolbarMenuOpen: boolean
+  toolbarMenuHeight: number
+  toolbarMenuOverlayActive: boolean
+  showOnCreate: boolean
+  pendingShowOnReady: boolean
+  pendingShowToken: number
+  lastAction: LastBrowserAction | null
+  agentControl: AgentControlState | null
+  lockState: AgentControlLockState
+  nativeOverlayReady: boolean
+  themeColor: string | null
+  inPageThemeTimer: ReturnType<typeof setTimeout> | null
+  themeObserverToken: string | null
+  consoleLogs: BrowserConsoleEntry[]
+  networkLogs: BrowserNetworkEntry[]
+  downloads: BrowserDownloadEntry[]
+  lastLaunchToken: string | null
+  /** Background throttling is off: the hidden page keeps painting (agent control, or a capture). */
+  rendersWhileHidden: boolean
+  /**
+   * The page shows (or is loading) the app's own empty-state page, whose requests (the Vite dev
+   * server in development) and console output are not the site's and are never logged.
+   */
+  onInternalPage: boolean
+  /** Origin and start time of the main-frame navigation in progress, for scoping logs to one site. */
+  pendingNavigation: { origin: string; startedAt: number } | null
+  /** Origin of the committed page the console and network logs belong to. */
+  logOrigin: string | null
+  /** When the navigation to that site started: requests started earlier belong to the previous site. */
+  logScopeStartedAt: number
+  /** Popups the page opened, or was refused because another window's sign-in was open (newest last). */
+  popupEvents: PopupEvent[]
+}
+
+export interface PopupEvent {
+  seq: number
+  kind: 'opened' | 'joined'
+  url: string
+  /** For `joined`: the browser window whose sign-in popup is already open. */
+  ownerInstanceId?: string
+}
+
+export interface CreateBrowserInstanceOptions {
+  show?: boolean
+  ownerType?: 'session' | 'manual'
+  ownerSessionId?: string
+  workspaceId?: string | null
+}
+
+export interface BrowserScreenshotOptions {
+  mode?: 'raw' | 'agent'
+  refs?: string[]
+  includeLastAction?: boolean
+  includeMetadata?: boolean
+  /** Annotate screenshot with @eN labels on all interactive elements from accessibility tree */
+  annotate?: boolean
+  format?: 'png' | 'jpeg'
+  jpegQuality?: number
+}
+
+export interface BrowserConsoleEntry {
+  timestamp: number
+  level: 'log' | 'info' | 'warn' | 'error'
+  message: string
+}
+
+export interface BrowserConsoleOptions {
+  level?: 'all' | BrowserConsoleEntry['level']
+  limit?: number
+}
+
+export interface BrowserScreenshotRegionTarget {
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+  ref?: string
+  selector?: string
+  padding?: number
+  format?: 'png' | 'jpeg'
+  jpegQuality?: number
+}
+
+export interface BrowserNetworkEntry {
+  timestamp: number
+  method: string
+  url: string
+  status: number
+  resourceType: string
+  ok: boolean
+}
+
+export interface BrowserNetworkOptions {
+  limit?: number
+  status?: 'all' | 'failed' | '2xx' | '3xx' | '4xx' | '5xx'
+  method?: string
+  resourceType?: string
+}
+
+export interface BrowserWaitArgs {
+  kind: 'selector' | 'text' | 'url' | 'network-idle'
+  value?: string
+  timeoutMs?: number
+  pollMs?: number
+  idleMs?: number
+}
+
+export interface BrowserWaitResult {
+  ok: true
+  kind: BrowserWaitArgs['kind']
+  elapsedMs: number
+  detail: string
+}
+
+export interface BrowserKeyArgs {
+  key: string
+  modifiers?: Array<'shift' | 'control' | 'alt' | 'meta'>
+}
+
+export interface BrowserDownloadEntry {
+  id: string
+  timestamp: number
+  url: string
+  filename: string
+  state: 'started' | 'completed' | 'interrupted' | 'cancelled'
+  bytesReceived: number
+  totalBytes: number
+  mimeType: string
+  savePath?: string
+}
+
+export interface BrowserDownloadOptions {
+  action?: 'list' | 'wait'
+  limit?: number
+  timeoutMs?: number
+}
+
+export interface BrowserScreenshotResult {
+  imageBuffer: Buffer
+  imageFormat: 'png' | 'jpeg'
+  metadata?: {
+    mode: 'raw' | 'agent'
+    viewport?: {
+      width: number
+      height: number
+      dpr: number
+      scrollX: number
+      scrollY: number
+    }
+    targets?: Array<{
+      ref: string
+      role?: string
+      name?: string
+      box: { x: number; y: number; width: number; height: number }
+      clickPoint: { x: number; y: number }
+    }>
+    action?: {
+      tool: string
+      ref?: string
+      status: 'succeeded' | 'failed'
+      timestamp: number
+    }
+    annotationPartial?: boolean
+    warnings?: string[]
+    region?: {
+      x: number
+      y: number
+      width: number
+      height: number
+    }
+    targetMode?: 'coords' | 'ref' | 'selector'
+  }
+}
+
+export interface LastBrowserAction {
+  tool: string
+  ref?: string
+  status: 'succeeded' | 'failed'
+  geometry?: ElementGeometry
+  timestamp: number
+}

@@ -1,0 +1,114 @@
+/**
+ * Navigation, focus and hiding of browser windows.
+ *
+ * Part of BrowserPaneManager, split out of browser-pane-manager.ts (issue #90). Functions that take
+ * `this: BrowserPaneManager` are the bodies of BrowserPaneManager methods; the class delegates to them.
+ */
+
+import { mainLog } from '../logger'
+import type { BrowserPaneManager } from '../browser-pane-manager'
+
+export async function navigate(this: BrowserPaneManager, id: string, url: string): Promise<{ url: string; title: string }> {
+  const instance = this.requireAliveInstance(id)
+
+  let normalizedUrl = url.trim()
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(normalizedUrl)
+  const isAbout = normalizedUrl.startsWith('about:')
+  if (!hasScheme && !isAbout) {
+    const looksLikeHost = /^(localhost|\d{1,3}(?:\.\d{1,3}){3}|[\w-]+(?:\.[\w-]+)+)(?::\d+)?(?:\/|$)/i.test(normalizedUrl)
+    if (looksLikeHost) {
+      normalizedUrl = `https://${normalizedUrl}`
+    } else {
+      normalizedUrl = `https://duckduckgo.com/?q=${encodeURIComponent(normalizedUrl)}`
+    }
+  }
+
+  const timeoutMs = 30_000
+  let timeoutHandle: ReturnType<typeof setTimeout> | null = null
+
+  try {
+    const loaded = instance.pageView.webContents.loadURL(normalizedUrl)
+    const timeout = new Promise<never>((_, reject) => {
+      timeoutHandle = setTimeout(() => reject(new Error(`Navigation to "${normalizedUrl}" timed out after ${timeoutMs / 1000}s`)), timeoutMs)
+    })
+    await Promise.race([loaded, timeout])
+    this.pushToolbarState(instance)
+
+    return { url: instance.currentUrl, title: instance.title }
+  } finally {
+    if (timeoutHandle) {
+      clearTimeout(timeoutHandle)
+    }
+  }
+}
+
+export function focus(this: BrowserPaneManager, id: string): void {
+  const instance = this.instances.get(id)
+  if (!instance) return
+
+  const win = instance.window
+  if (win.isDestroyed()) return
+
+  // If toolbar hasn't painted yet, defer showing until markToolbarReady runs.
+  // Token guard prevents stale deferred focus from showing after hide/destroy.
+  if (!instance.toolbarReady) {
+    if (instance.pendingShowOnReady) return
+    instance.pendingShowOnReady = true
+    const token = ++instance.pendingShowToken
+    mainLog.info(`[browser-pane] focus deferred until ready id=${instance.id} token=${token}`)
+    return
+  }
+
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+
+  instance.isVisible = true
+  this.emitStateChange(instance)
+}
+
+export function hide(this: BrowserPaneManager, id: string): void {
+  const instance = this.instances.get(id)
+  if (!instance) return
+
+  // Re-entrancy guard: bail if a hide is already in progress. Prevents the
+  // 'close' listener from re-entering hide() during teardown, which can crash
+  // Chromium's compositor when the BrowserView is mid-load.
+  if (instance.isHiding) return
+
+  const win = instance.window
+  if (win.isDestroyed()) return
+
+  instance.isHiding = true
+
+  // Cancel any deferred show request queued before toolbar was ready.
+  if (instance.pendingShowOnReady) {
+    instance.pendingShowOnReady = false
+    instance.pendingShowToken += 1
+  }
+
+  this.forceCloseToolbarMenu(instance, 'window-hide')
+
+  // Cancel an in-flight page load before hiding. Hiding the window while the
+  // BrowserView is still loading can trigger a Chromium compositor assertion
+  // and kill the main process.
+  if (instance.isLoading) {
+    try {
+      const pageWc = instance.pageView.webContents
+      if (!pageWc.isDestroyed()) pageWc.stop()
+    } catch (error) {
+      mainLog.warn(`[browser-pane] failed to stop page load before hide id=${id}: ${(error as Error)?.message ?? error}`)
+    }
+  }
+
+  win.hide()
+
+  instance.isVisible = false
+
+  // Defer the state-change callback so native window teardown completes before
+  // listeners (which may touch BrowserView/Chromium internals) run.
+  queueMicrotask(() => {
+    instance.isHiding = false
+    this.emitStateChange(instance)
+  })
+}
