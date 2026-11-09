@@ -63,6 +63,8 @@ export async function initialize(this: SessionManager): Promise<void> {
     const workspaces = getWorkspaces()
     for (const workspace of workspaces) {
       this.setupConfigWatcher(workspace.rootPath, workspace.id)
+      // File hooks (E7-3): the workspace's default project root
+      this.fileHookWatchers?.watchProjectRoot(workspace.id, workspace.rootPath)
     }
 
     // Signal fast-path readiness so the first window can open immediately.

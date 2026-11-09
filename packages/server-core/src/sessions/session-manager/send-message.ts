@@ -59,6 +59,8 @@ export async function sendMessage(
     throw new Error(`Session ${sessionId} not found`)
   }
   this.setLastMessageClientId(sessionId, rpcContext?.callerClientId)
+  // File hooks (E7-3): watch the project this session works in
+  this.fileHookWatchers?.watchProjectRoot(managed.workspace.id, managed.workspace.rootPath, managed.workingDirectory)
 
   // `/workflow-run <id> key="value"` starts a workflow instead of reaching the model.
   if (this.workflowCommandHandler && !options?.hidden && !existingMessageId && !_isAuthRetry && isWorkflowRunCommand(message)) {

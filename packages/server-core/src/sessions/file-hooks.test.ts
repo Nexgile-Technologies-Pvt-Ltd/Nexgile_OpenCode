@@ -1,0 +1,50 @@
+import { afterEach, describe, expect, it } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { FileHookWatchers, createFileHookIgnoreFilter } from './session-manager/file-hooks'
+
+const cleanups: Array<() => void> = []
+afterEach(() => {
+  for (const fn of cleanups.splice(0)) fn()
+})
+
+function temp(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+
+describe('FileHookWatchers (E7-3)', () => {
+  it('watches a project root only while it has file hooks', () => {
+    const workspace = temp('nexgile-fh-ws-')
+    const project = temp('nexgile-fh-project-')
+    const watchers = new FileHookWatchers({ startAgent: async () => ({ sessionId: 's' }), isSessionBusy: () => false })
+    cleanups.push(() => watchers.dispose())
+
+    const root = watchers.watchProjectRoot('ws', workspace, project)
+    expect(root).toBe(project)
+    expect(watchers.getDispatcher(project)).toBeNull()
+
+    // A file hook appears (written by hand or by the agent): the next refresh starts watching
+    mkdirSync(join(project, '.nexgile', 'hooks'), { recursive: true })
+    writeFileSync(join(project, '.nexgile', 'hooks', 'fmt.json'), JSON.stringify({ name: 'Format', trigger: 'fileSave', matcher: '*.ts', action: { type: 'shell', command: 'true' } }))
+    watchers.refresh()
+    expect(watchers.getDispatcher(project)?.isRunning).toBe(true)
+
+    // Disabled: watching stops
+    writeFileSync(join(project, '.nexgile', 'hooks', 'fmt.json'), JSON.stringify({ name: 'Format', enabled: false, trigger: 'fileSave', action: { type: 'shell', command: 'true' } }))
+    watchers.refresh()
+    expect(watchers.getDispatcher(project)).toBeNull()
+  })
+
+  it('never fires on app data in a workspace folder', () => {
+    const workspace = temp('nexgile-fh-ws-')
+    const filter = createFileHookIgnoreFilter(workspace, workspace)
+    expect(filter('sessions/abc/session.jsonl')).toBe(true)
+    expect(filter('hooks-history.jsonl')).toBe(true)
+    expect(filter('notes/todo.md')).toBe(false)
+    const project = temp('nexgile-fh-project-')
+    expect(createFileHookIgnoreFilter(project, workspace)('sessions/x.ts')).toBe(false)
+  })
+})

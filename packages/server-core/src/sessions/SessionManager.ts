@@ -87,6 +87,7 @@ import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
 import type { ComputerUseController, ComputerUseHost, ComputerUsePermissionAnswer, ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
 import * as specRequest from './session-manager/spec-request'
+import { FileHookWatchers } from './session-manager/file-hooks'
 
 export { sanitizeForTitle }
 export { setSessionPlatform, setSessionRuntimeHooks } from './session-manager/runtime'
@@ -116,6 +117,25 @@ export class SessionManager implements ISessionManager {
   configWatchers: Map<string, ConfigWatcher> = new Map()
   // Automation systems for workspace event automations - one per workspace (includes scheduler, diffing, and handlers)
   automationSystems: Map<string, AutomationSystem> = new Map()
+  // File hooks (E7-3): File Create / Save / Delete hook files, per watched project root
+  fileHookWatchers = new FileHookWatchers({
+    startAgent: async (target, request) => {
+      const { parsePromptReferences } = await import('@nexgile/shared/automations')
+      return this.executePromptAutomation({
+        workspaceId: target.workspaceId,
+        workspaceRootPath: target.workspaceRootPath,
+        prompt: request.prompt,
+        mentions: parsePromptReferences(request.prompt).mentions,
+        automationName: request.hook.hook.name,
+        automationId: `hook:${request.hook.scope}:${request.hook.id}`,
+        triggerEvent: `hook:${request.trigger}`,
+        ...(target.projectRoot !== target.workspaceRootPath ? { workingDirectory: target.projectRoot } : {}),
+        waitForCompletion: false,
+      })
+    },
+    isSessionBusy: sessionId => this.sessions.get(sessionId)?.isProcessing ?? false,
+    log: sessionLog,
+  })
   // Pending credential request resolvers (keyed by requestId)
   pendingCredentialResolvers: Map<string, (response: import('@nexgile/shared/protocol').CredentialResponse) => void> = new Map()
   // Permission request metadata tracking (keyed by requestId)
@@ -1157,6 +1177,9 @@ export class SessionManager implements ISessionManager {
    */
   cleanup(): void {
     sessionLog.info('Cleaning up resources...')
+
+    // Stop the file hook watchers (E7-3)
+    this.fileHookWatchers?.dispose()
 
     // Stop all ConfigWatchers (file system watchers)
     for (const [path, watcher] of this.configWatchers) {

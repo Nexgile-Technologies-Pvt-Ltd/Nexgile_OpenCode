@@ -88,8 +88,29 @@ agent action adds its `prompt` to the context the same way; on `agentStop` it
 starts a follow-up turn with the prompt. `postToolUse` hooks also get
 `NEXGILE_TOOL_OUTPUT` and `NEXGILE_TOOL_IS_ERROR` (`1` or `0`).
 
-File triggers (`fileCreate`, `fileSave`, `fileDelete`) and task triggers are
-saved, validated and listed, and start running as each is wired to its event.
+### File events
+
+`fileCreate`, `fileSave` and `fileDelete` hooks run when a file under the
+project root is created, saved (changed) or deleted, by you, another program or
+the agent. The matcher is one or more globs relative to the project root; a
+hook without one runs for every file. The app watches a project (the
+workspace's default working directory, and the working directory of each chat
+you send a message in) while it has an enabled file hook, and picks up new or
+changed hook files within a few seconds.
+
+- A shell action runs in the project root with the file in `NEXGILE_FILE_PATH`
+  (absolute). A non-zero exit is recorded; nothing is blocked.
+- An agent action starts a new chat with the hook's `prompt`, followed by the
+  file's path and what happened to it.
+- Folders that never hold sources (`.git`, `node_modules`, `dist`, `build`, …),
+  files the agent ignore files exclude, and the app's own files in a workspace
+  folder do not fire hooks. A burst of writes to one file is one event.
+- A hook does not fire again for a file it just ran on (for two seconds), nor
+  while the chat its agent action started for that file is still working, so a
+  formatter or an agent editing the file does not loop.
+
+Task triggers (`preTaskExecution`, `postTaskExecution`) are saved, validated and
+listed, and run in a later update.
 
 ### Matchers
 

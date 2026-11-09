@@ -361,7 +361,11 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                           ? (run.sessionId ? t('hooks.detail.sessionStarted') : run.error)
                           : run.timedOut ? t('hooks.detail.timedOut') : t('hooks.detail.exitCode', { code: run.exitCode ?? '—' })}
                       </span>
-                      <span className="ml-auto text-label-sm text-tertiary tabular-nums">{formatShortRelativeTime(run.ts)}</span>
+                      {/* What fired an event run: the file (file triggers) or the tool (tool triggers) */}
+                      {(run.filePath || run.toolName) && (
+                        <span className="min-w-0 truncate font-mono text-label-sm text-tertiary" title={run.filePath ?? run.toolName}>{run.filePath ?? run.toolName}</span>
+                      )}
+                      <span className="ml-auto shrink-0 text-label-sm text-tertiary tabular-nums">{formatShortRelativeTime(run.ts)}</span>
                     </li>
                   ))}
                 </ul>
