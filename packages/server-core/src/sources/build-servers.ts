@@ -125,6 +125,11 @@ export async function buildServersFromSources(
     log.info(`Marked source ${error.sourceSlug} as needing re-auth`)
   }
 
+  // ${VAR} references that did not expand (issue #17). The Output panel already has each one.
+  for (const warning of result.warnings ?? []) {
+    log.warn(warning.message)
+  }
+
   span.end()
   return result
 }

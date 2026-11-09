@@ -396,6 +396,11 @@ With environment variables:
 }
 ```
 
+**`${VAR}` references:** `command`, `args`, `env` values, `url` and `headers` values may refer to the app's environment variables as `${NAME}` (or `${NAME:-fallback}`). Only variables on the user's approved list expand (**Settings > Permissions > MCP config variables**; the default list is non-secret ones such as `HOME`, `USER`, `PATH`, `TMPDIR`, `APPDATA`). A reference to any other variable is passed to the server as written, and the source shows a warning naming the variable. So:
+
+- Use `"env": { "BRAVE_API_KEY": "${BRAVE_API_KEY}" }` instead of pasting a key into `config.json` only when the user keeps the key in their environment; then ask the user to approve `BRAVE_API_KEY`. You cannot approve variables yourself.
+- When `source_test` or `<source_issue status="unapproved_variable">` says a reference was not expanded, tell the user which variable to approve. Never replace the reference with the secret's value.
+
 **Resources and prompts:**
 
 Besides tools, an MCP server can publish *resources* (documents such as usage guides, schemas or files, addressed by URI) and *prompts* (reusable instructions or playbooks with arguments). They are not tools; read them with session tools:

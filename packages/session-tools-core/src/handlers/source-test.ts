@@ -745,6 +745,19 @@ async function testMcpConnection(
   let hasError = false;
   let error: string | undefined;
 
+  // ${VAR} references expand for approved variables only (issue #17). Test what will really run,
+  // and say which references did not expand: they are the likely cause of a failure below.
+  let envMessage = '';
+  if (source.mcp && ctx.expandMcpEnv) {
+    const expansion = ctx.expandMcpEnv(sourceSlug, source.mcp);
+    envMessage = expansion.message;
+    source = { ...source, mcp: expansion.mcp };
+    if (envMessage) {
+      lines.push(`⚠ ${envMessage}`);
+      lines.push('  Ask the user to approve the variable, or change the config so it does not need it.');
+    }
+  }
+
   if (source.mcp?.transport === 'stdio') {
     // Stdio MCP - use validateStdioMcpConnection if available
     if (ctx.validateStdioMcpConnection && source.mcp.command) {

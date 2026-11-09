@@ -252,6 +252,9 @@ export const RPC_CHANNELS = {
     SET_NETWORK_PROXY: 'settings:setNetworkProxy',
     GET_BROWSER_SITE_POLICY: 'settings:getBrowserSitePolicy',
     SET_BROWSER_SITE_POLICY: 'settings:setBrowserSitePolicy',
+    // Approved variables for ${VAR} expansion in MCP source config (issue #17)
+    GET_MCP_APPROVED_ENV_VARS: 'settings:getMcpApprovedEnvVars',
+    SET_MCP_APPROVED_ENV_VARS: 'settings:setMcpApprovedEnvVars',
     GET_SERVER_CONFIG: 'settings:getServerConfig',
     SET_SERVER_CONFIG: 'settings:setServerConfig',
     GET_SERVER_STATUS: 'settings:getServerStatus',

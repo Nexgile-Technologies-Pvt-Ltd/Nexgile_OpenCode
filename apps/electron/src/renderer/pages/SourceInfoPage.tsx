@@ -16,6 +16,9 @@ import { SourceMenu } from '@/components/app-shell/SourceMenu'
 import { routes, navigate } from '@/lib/navigate'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { findMcpEnvReferences } from '@nexgile/shared/config/mcp-env-expansion'
+import { MCP_APPROVED_ENV_VARS_CHANGED, notifyMcpApprovedEnvVarsChanged } from './settings/McpEnvVariablesSettings'
 import {
   Info_Page,
   Info_Section,
@@ -31,7 +34,7 @@ import {
   type StatePillTone,
   type ToolRow,
 } from '@/components/info'
-import type { LoadedSource, McpToolWithPermission } from '../../shared/types'
+import type { LoadedSource, McpApprovedEnvVarSettings, McpToolWithPermission } from '../../shared/types'
 import type { PermissionsConfigFile } from '@nexgile/shared/agent/modes'
 
 interface SourceInfoPageProps {
@@ -204,6 +207,9 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   const [mcpToolsLoading, setMcpToolsLoading] = useState(false)
   const [mcpToolsError, setMcpToolsError] = useState<string | null>(null)
   const [localMcpEnabled, setLocalMcpEnabled] = useState(true)
+  // Approved list for ${VAR} expansion in MCP config (issue #17)
+  const [approvedEnv, setApprovedEnv] = useState<McpApprovedEnvVarSettings | null>(null)
+  const [toolsReloadKey, setToolsReloadKey] = useState(0)
 
 
   // Load source data
@@ -279,7 +285,46 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
     return () => {
       isMounted = false
     }
-  }, [source, workspaceId, sourceSlug])
+  }, [source, workspaceId, sourceSlug, toolsReloadKey])
+
+  // Load the approved variable list, and follow changes made in Settings or here
+  useEffect(() => {
+    let isMounted = true
+    window.electronAPI.getMcpApprovedEnvVars()
+      .then((loaded) => { if (isMounted) setApprovedEnv(loaded) })
+      .catch((err) => console.error('[SourceInfoPage] Failed to load MCP config variables:', err))
+    const onChanged = (event: Event) => {
+      const detail = (event as CustomEvent<McpApprovedEnvVarSettings>).detail
+      if (detail) setApprovedEnv(detail)
+    }
+    window.addEventListener(MCP_APPROVED_ENV_VARS_CHANGED, onChanged)
+    return () => {
+      isMounted = false
+      window.removeEventListener(MCP_APPROVED_ENV_VARS_CHANGED, onChanged)
+    }
+  }, [])
+
+  // ${VAR} references in this source's MCP config that are not approved, so do not expand
+  const unapprovedEnvRefs = useMemo(() => {
+    if (!source?.config.mcp || !approvedEnv) return []
+    return findMcpEnvReferences(source.config.mcp, approvedEnv.variables).filter((ref) => !ref.approved)
+  }, [source, approvedEnv])
+  const unapprovedEnvVars = useMemo(() => [...new Set(unapprovedEnvRefs.map((ref) => ref.variable))], [unapprovedEnvRefs])
+
+  const handleApproveEnvVar = useCallback(async (variable: string) => {
+    if (!approvedEnv) return
+    try {
+      const saved = await window.electronAPI.setMcpApprovedEnvVars([...approvedEnv.variables, variable])
+      setApprovedEnv(saved)
+      notifyMcpApprovedEnvVarsChanged(saved)
+      setToolsReloadKey((key) => key + 1)
+      toast.success(t('sourceInfo.envVarApproved', { name: variable }))
+    } catch (err) {
+      toast.error(t('sourceInfo.envVarApproveFailed'), {
+        description: err instanceof Error ? err.message : undefined,
+      })
+    }
+  }, [approvedEnv, t])
 
   // Load workspace settings (for localMcpEnabled)
   useEffect(() => {
@@ -422,6 +467,28 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
             <Info_Alert variant="error" icon={<AlertCircle />}>
               <Info_Alert.Title>{t('sourceInfo.connectionErrorTitle', { name: source.config.name })}</Info_Alert.Title>
               <Info_TechnicalDetails className="mt-1.5">{source.config.connectionError.trim()}</Info_TechnicalDetails>
+            </Info_Alert>
+          )}
+
+          {/* ${VAR} references that are not approved, so were not expanded (issue #17) */}
+          {unapprovedEnvRefs.length > 0 && (
+            <Info_Alert variant="info" icon={<AlertCircle />} data-testid="mcp-env-warning">
+              <Info_Alert.Title>{t('sourceInfo.envVarsNotExpandedTitle')}</Info_Alert.Title>
+              <Info_Alert.Description>
+                {t('sourceInfo.envVarsNotExpandedDesc', {
+                  refs: unapprovedEnvRefs.map((ref) => `\${${ref.variable}} (${ref.field})`).join(', '),
+                })}
+              </Info_Alert.Description>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {unapprovedEnvVars.map((variable) => (
+                  <Button key={variable} variant="secondary" size="sm" onClick={() => void handleApproveEnvVar(variable)}>
+                    {t('sourceInfo.approveEnvVar', { name: variable })}
+                  </Button>
+                ))}
+                <Button variant="ghost" size="sm" onClick={() => navigate(routes.view.settings('permissions'))}>
+                  {t('sourceInfo.openEnvVarSettings')}
+                </Button>
+              </div>
             </Info_Alert>
           )}
 

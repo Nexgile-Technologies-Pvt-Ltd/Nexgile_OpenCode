@@ -106,6 +106,8 @@ import type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderTy
 export type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderType, NetworkProxySettings, BackgroundSettings };
 import type { BrowserSitePolicy } from '@nexgile/shared/config/browser-site-policy';
 export type { BrowserSitePolicy };
+import type { McpApprovedEnvVarSettings } from '@nexgile/shared/config/mcp-env-expansion';
+export type { McpApprovedEnvVarSettings };
 import type {
   DecisionLayerFeature,
   DecisionLayerSettings,
@@ -787,6 +789,9 @@ export interface ElectronAPI {
   // Built-in browser site allow-list / block-list (issue #16). Set rejects with a message naming invalid entries.
   getBrowserSitePolicy(): Promise<BrowserSitePolicy>
   setBrowserSitePolicy(policy: BrowserSitePolicy): Promise<BrowserSitePolicy>
+  // Approved variables for ${VAR} expansion in MCP source config (issue #17); null resets to defaults
+  getMcpApprovedEnvVars(): Promise<McpApprovedEnvVarSettings>
+  setMcpApprovedEnvVars(variables: string[] | null): Promise<McpApprovedEnvVarSettings>
 
   // Audit export of sessions and tool calls (#81)
   exportAuditRecord(options: import('@nexgile/shared/audit/types').AuditExportOptions): Promise<import('@nexgile/shared/audit/types').AuditExportResult>

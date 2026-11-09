@@ -18,6 +18,12 @@ import type { McpListCount } from '../../mcp/mcp-pool.ts';
 import { sourceNeedsAuthentication } from '../../sources/credential-manager.ts';
 import type { SourceManagerConfig } from './types.ts';
 import {
+  describeMcpEnvIssues,
+  findMcpEnvReferences,
+  type McpEnvIssue,
+} from '../../config/mcp-env-expansion.ts';
+import { getMcpApprovedEnvVars } from '../../config/storage/mcp-env-allowlist.ts';
+import {
   escapePromptXmlAttr,
   sanitizePromptBody,
   sanitizePromptLine,
@@ -330,7 +336,36 @@ export class SourceManager {
       output += `\n</source_issue>`;
     }
 
+    // Active MCP sources whose config refers to variables that are not approved (issue #17)
+    for (const { slug, message } of this.findUnapprovedEnvReferences(activeSources)) {
+      output += `\n\n<source_issue source="${escapePromptXmlAttr(slug)}" status="unapproved_variable">`;
+      output += `\n${sourceBody(message)}`;
+      output += `\nThe server got the reference as literal text, which is likely why it fails or lacks access.`;
+      output += `\nTo fix: ask the user to approve the variable in Settings, or to change the source's config.json so it does not need it. Do not add the variable's value to config.json yourself.`;
+      output += `\n</source_issue>`;
+    }
+
     return output;
+  }
+
+  /** Active MCP sources with `${VAR}` references that are not on the approved list. */
+  private findUnapprovedEnvReferences(sources: LoadedSource[]): Array<{ slug: string; message: string }> {
+    const candidates = sources.filter((s) => s.config.type === 'mcp' && s.config.mcp && JSON.stringify(s.config.mcp).includes('${'));
+    if (candidates.length === 0) return [];
+    let approved: string[];
+    try {
+      approved = getMcpApprovedEnvVars();
+    } catch {
+      return [];
+    }
+    const out: Array<{ slug: string; message: string }> = [];
+    for (const s of candidates) {
+      const issues: McpEnvIssue[] = findMcpEnvReferences(s.config.mcp!, approved)
+        .filter((ref) => !ref.approved)
+        .map((ref) => ({ variable: ref.variable, field: ref.field, reason: 'not-approved' }));
+      if (issues.length > 0) out.push({ slug: s.config.slug, message: describeMcpEnvIssues(s.config.slug, issues) });
+    }
+    return out;
   }
 
   /**

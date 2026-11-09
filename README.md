@@ -371,6 +371,26 @@ When spawning local MCP servers (stdio transport), sensitive environment variabl
 
 To explicitly pass an env var to a specific MCP server, use the `env` field in the source config.
 
+### Approved Variables for `${VAR}` in MCP Config
+
+A source's `config.json` can refer to the app's environment variables as `${NAME}` in the MCP `command`, `args`, `env` values, `url` and `headers` values. Only variables on an approved list expand, so a source config cannot pull a secret out of your environment unless you approved it:
+
+```json
+"mcp": {
+  "transport": "stdio",
+  "command": "${HOME}/bin/github-mcp",
+  "env": { "GITHUB_TOKEN": "${GITHUB_TOKEN}" }
+}
+```
+
+- **Approved:** the reference is replaced with the variable's value. `${NAME:-fallback}` uses the fallback when the variable is not set.
+- **Not approved:** the reference is not expanded; the server receives the text `${GITHUB_TOKEN}` as written. The source's page shows a warning naming the variable and the field, with an **Approve** button. The warning also goes to the Output panel's MCP channel and the session log, to the agent in its source context, and into the `source_test` result.
+- **Approved but not set:** the reference stays as written and is reported the same way (unless it has a fallback).
+
+**Settings → Permissions → MCP config variables** shows and edits the list. It is stored in `config.json` as `mcpApprovedEnvVars` (absent means the default list). The default list holds locations and language settings and nothing that is usually a secret: `HOME`, `USER`, `USERNAME`, `LOGNAME`, `PATH`, `SHELL`, `LANG`, `LC_ALL`, `TMPDIR`, `TEMP`, `TMP`, the `XDG_*_HOME` and `XDG_RUNTIME_DIR` folders, and on Windows `USERPROFILE`, `HOMEDRIVE`, `HOMEPATH`, `APPDATA`, `LOCALAPPDATA`, `PROGRAMFILES` and `SYSTEMROOT`. An entry ending in `*` approves a prefix (`MY_SERVER_*`); a lone `*` is refused. Names ignore case. Changes apply the next time a source connects.
+
+Earlier versions passed `${...}` text to MCP servers unchanged, so an existing config keeps working the same way until you approve the variable it names; the source page tells you which one. The isolation above is separate and unchanged: an approved `${GITHUB_TOKEN}` in a source's `env` passes the token to that one server, while servers still do not inherit it from the app.
+
 ### Built-in Browser Site Allow-list and Block-list
 
 **Settings → Browser → Site access** limits which sites the built-in browser can open, for you and for the agent. The lists are stored in `config.json` as `browserSitePolicy: { "allowList": [...], "blockList": [...] }`.

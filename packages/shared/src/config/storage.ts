@@ -177,3 +177,5 @@ export {
 export { getNetworkProxySettings, setNetworkProxySettings } from './storage/network-proxy.ts';
 export { getOpenTelemetrySettings, setOpenTelemetrySettings } from './storage/open-telemetry.ts';
 export { getBrowserSitePolicy, setBrowserSitePolicy } from './storage/browser-site-policy.ts';
+export { getMcpApprovedEnvVars, getMcpApprovedEnvVarSettings, setMcpApprovedEnvVars } from './storage/mcp-env-allowlist.ts';
+export type { McpApprovedEnvVarSettings } from './mcp-env-expansion.ts';

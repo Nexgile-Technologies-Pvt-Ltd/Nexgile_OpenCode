@@ -27,6 +27,7 @@ App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in
 | `autoCompactWindow` | Compact the conversation at this many tokens |
 | `networkProxy` | HTTP(S) proxy for the app and its agents |
 | `browserSitePolicy` | Built-in browser site access: `allowList` (when not empty, only these sites open) and `blockList` (never open; wins over the allow-list). Entries like `example.com` (and subdomains), `*.example.com`, `example.com/docs`, `https://example.com/docs`; `#` starts a comment. Applies to the user and the agent |
+| `mcpApprovedEnvVars` | Variables that `${NAME}` references in MCP source config may expand. Absent means the default list (non-secret ones such as `HOME`, `USER`, `PATH`, `TMPDIR`, `APPDATA`); `PREFIX_*` approves a prefix. Other references are passed on as written and the source shows a warning |
 | `gitBashPath` | Windows only: path to Git Bash `bash.exe` |
 
 ### Settings screens
@@ -39,7 +40,7 @@ App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in
 | **Browser** | Site access (allow-list and block-list for the built-in browser), cookie import |
 | **Input** | Send key, spell check, auto-capitalization |
 | **Workspace** | The current workspace's defaults |
-| **Permissions** | Permission rules |
+| **Permissions** | Permission rules, MCP config variables (the approved list for `${NAME}` in MCP source config) |
 | **Labels** | Labels and auto-apply rules |
 | **Shortcuts** | Keyboard shortcuts |
 | **Preferences** | The fields in `preferences.json` |

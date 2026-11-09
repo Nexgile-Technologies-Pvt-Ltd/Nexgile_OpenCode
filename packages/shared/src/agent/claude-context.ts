@@ -51,6 +51,7 @@ import {
 } from '../sources/storage.ts';
 import type { FolderSourceConfig, LoadedSource as SharedLoadedSource } from '../sources/types.ts';
 import { getSourceCredentialManager } from '../sources/index.ts';
+import { expandSourceMcpEnv } from '../sources/mcp-env.ts';
 import {
   inferGoogleServiceFromUrl,
   inferSlackServiceFromUrl,
@@ -262,6 +263,10 @@ export function createClaudeContext(options: ClaudeContextOptions): SessionToolC
     // MCP validation
     validateStdioMcpConnection,
     validateMcpConnection,
+    expandMcpEnv: (sourceSlug, mcp) => {
+      const expansion = expandSourceMcpEnv(sourceSlug, mcp);
+      return { mcp: expansion.config, message: expansion.message };
+    },
 
     // Icon helpers (simplified - full implementation would use logo.ts)
     isIconUrl: (value: string): boolean => {

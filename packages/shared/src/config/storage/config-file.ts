@@ -82,6 +82,9 @@ export interface StoredConfig {
   openTelemetry?: import('../../telemetry/otlp/config.ts').OpenTelemetrySettings;
   // Built-in browser site allow-list / block-list (issue #16). See ../browser-site-policy.ts
   browserSitePolicy?: import('../browser-site-policy.ts').BrowserSitePolicy;
+  // Variables that ${VAR} references in MCP source config may expand (issue #17). Unset means the
+  // default list. See ../mcp-env-expansion.ts
+  mcpApprovedEnvVars?: string[];
   // Windows: path to Git Bash (bash.exe) for the SDK subprocess
   gitBashPath?: string;
   // User chose "Setup later" during onboarding — skip showing onboarding on next launch

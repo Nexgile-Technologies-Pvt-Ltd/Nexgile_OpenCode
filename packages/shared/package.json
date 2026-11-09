@@ -35,6 +35,7 @@
     "./nexgile-services": "./src/nexgile-services.ts",
     "./config/types": "./src/config/types.ts",
     "./config/browser-site-policy": "./src/config/browser-site-policy.ts",
+    "./config/mcp-env-expansion": "./src/config/mcp-env-expansion.ts",
     "./credentials": "./src/credentials/index.ts",
     "./decisions": "./src/decisions/index.ts",
     "./decisions/types": "./src/decisions/types.ts",

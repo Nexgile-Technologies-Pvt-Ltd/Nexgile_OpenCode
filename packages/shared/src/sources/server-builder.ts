@@ -17,6 +17,8 @@ import { isSourceUsable } from './storage.ts';
 import { createApiServer, type SummarizeCallback } from './api-tools.ts';
 import { createSdkMcpServer } from '@anthropic-ai/claude-agent-sdk';
 import { debug } from '../utils/debug.ts';
+import { expandSourceMcpEnv } from './mcp-env.ts';
+import { describeMcpEnvIssues, type McpEnvIssue } from '../config/mcp-env-expansion.ts';
 
 /**
  * Standard error messages for server build failures.
@@ -56,6 +58,11 @@ export interface BuiltServers {
   apiServers: Record<string, ReturnType<typeof createSdkMcpServer>>;
   /** Sources that failed to build (missing auth, etc.) */
   errors: Array<{ sourceSlug: string; error: string }>;
+  /**
+   * Sources that built, but with `${VAR}` references that did not expand (issue #17): a variable
+   * not on the approved list, or approved but not set. The reference was passed on as written.
+   */
+  warnings?: Array<{ sourceSlug: string; message: string; issues: McpEnvIssue[] }>;
 }
 
 /**
@@ -82,13 +89,22 @@ export class SourceServerBuilder {
    * @param source - The source configuration
    * @param token - Authentication token (null for public/stdio sources)
    * @param credential - Multi-header credential from credential store (null if not set)
+   * @param envIssues - When given, receives the `${VAR}` references that did not expand
    */
-  buildMcpServer(source: LoadedSource, token: string | null, credential?: ApiCredential | null): McpServerConfig | null {
+  buildMcpServer(
+    source: LoadedSource,
+    token: string | null,
+    credential?: ApiCredential | null,
+    envIssues?: McpEnvIssue[],
+  ): McpServerConfig | null {
     if (source.config.type !== 'mcp' || !source.config.mcp) {
       return null;
     }
 
-    const mcp = source.config.mcp;
+    // Expand ${VAR} references, approved variables only (issue #17)
+    const expansion = expandSourceMcpEnv(source.config.slug, source.config.mcp);
+    envIssues?.push(...expansion.issues);
+    const mcp = expansion.config;
 
     // Handle stdio transport (local subprocess servers)
     if (mcp.transport === 'stdio') {
@@ -322,13 +338,22 @@ export class SourceServerBuilder {
     const mcpServers: Record<string, McpServerConfig> = {};
     const apiServers: Record<string, ReturnType<typeof createSdkMcpServer>> = {};
     const errors: BuiltServers['errors'] = [];
+    const warnings: NonNullable<BuiltServers['warnings']> = [];
 
     for (const { source, token, credential } of sourcesWithCredentials) {
       if (!isSourceUsable(source)) continue;
 
       try {
         if (source.config.type === 'mcp') {
-          const config = this.buildMcpServer(source, token ?? null, credential);
+          const envIssues: McpEnvIssue[] = [];
+          const config = this.buildMcpServer(source, token ?? null, credential, envIssues);
+          if (envIssues.length > 0) {
+            warnings.push({
+              sourceSlug: source.config.slug,
+              message: describeMcpEnvIssues(source.config.slug, envIssues),
+              issues: envIssues,
+            });
+          }
           if (config) {
             debug(`[SourceServerBuilder] Built MCP server for ${source.config.slug}`);
             mcpServers[source.config.slug] = config;
@@ -363,7 +388,7 @@ export class SourceServerBuilder {
       }
     }
 
-    return { mcpServers, apiServers, errors };
+    return { mcpServers, apiServers, errors, warnings };
   }
 }
 

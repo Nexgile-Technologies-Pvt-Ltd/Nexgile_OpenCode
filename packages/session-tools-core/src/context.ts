@@ -273,6 +273,12 @@ export interface SessionToolContext {
    */
   validateMcpConnection?(config: HttpMcpConfig): Promise<McpValidationResult>;
 
+  /**
+   * Expand `${VAR}` references in a source's MCP config, approved variables only (issue #17).
+   * `message` explains the references that did not expand (empty when all did).
+   */
+  expandMcpEnv?(sourceSlug: string, mcp: McpSourceConfig): { mcp: McpSourceConfig; message: string };
+
   // ============================================================
   // API Testing (for source_test)
   // ============================================================

@@ -95,6 +95,9 @@ export type {
   BuiltServers,
 } from './server-builder.ts';
 
+// Approved-variable ${VAR} expansion in MCP config (issue #17)
+export { expandSourceMcpEnv, type SourceMcpExpansion } from './mcp-env.ts';
+
 // API Tools (types)
 export type { SummarizeCallback } from './api-tools.ts';
 export {

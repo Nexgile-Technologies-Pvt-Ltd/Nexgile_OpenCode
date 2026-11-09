@@ -18,6 +18,7 @@ import { useAppShellContext, useActiveWorkspace } from '@/context/AppShellContex
 import { type PermissionsConfigFile, type PermissionPreset } from '@nexgile/shared/agent/modes'
 import { toast } from 'sonner'
 import { ConnectorToolPermissions } from './ConnectorToolPermissions'
+import { McpEnvVariablesSettings } from './McpEnvVariablesSettings'
 import {
   PermissionsDataTable,
   type PermissionRow,
@@ -291,6 +292,9 @@ export default function PermissionsSettingsPage() {
           {activeWorkspaceId && <ConnectorToolPermissions workspaceId={activeWorkspaceId} />}
           {/* Agent ignore files (.nexgileignore, global nexgileignore) */}
           <AgentIgnoreSettings />
+
+          {/* Approved variables for ${VAR} in MCP source config (issue #17); app-wide */}
+          <McpEnvVariablesSettings />
 
           {/* Default Permissions Section */}
           <SettingsSection

@@ -275,6 +275,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // built-in browser site allow-list / block-list (issue #16) — enforced by the local browser
   RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY,
   RPC_CHANNELS.settings.SET_BROWSER_SITE_POLICY,
+  RPC_CHANNELS.settings.GET_MCP_APPROVED_ENV_VARS,
+  RPC_CHANNELS.settings.SET_MCP_APPROVED_ENV_VARS,
 
   // server config — local embedded server settings
   RPC_CHANNELS.settings.GET_SERVER_CONFIG,

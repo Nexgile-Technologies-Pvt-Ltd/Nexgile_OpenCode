@@ -1,6 +1,6 @@
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
-import { loadWorkspaceSources } from '@nexgile/shared/sources'
+import { expandSourceMcpEnv, loadWorkspaceSources } from '@nexgile/shared/sources'
 import { safeJsonParse } from '@nexgile/shared/utils/files'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import type { RpcServer } from '@nexgile/server-core/transport'
@@ -160,6 +160,7 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) return { success: false, error: 'Workspace not found' }
 
+    let envMessage = ''
     try {
       const sources = await loadWorkspaceSources(workspace.rootPath)
       const source = sources.find(s => s.config.slug === sourceSlug)
@@ -179,20 +180,24 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
 
       const { CraftMcpClient } = await import('@nexgile/shared/mcp')
       let client: InstanceType<typeof CraftMcpClient>
+      // ${VAR} references expand for approved variables only (issue #17)
+      const expansion = expandSourceMcpEnv(sourceSlug, source.config.mcp)
+      envMessage = expansion.message
+      const mcp = expansion.config
 
-      if (source.config.mcp.transport === 'stdio') {
-        if (!source.config.mcp.command) {
+      if (mcp.transport === 'stdio') {
+        if (!mcp.command) {
           return { success: false, error: 'Stdio MCP source is missing required "command" field' }
         }
-        log.info(`Fetching MCP tools via stdio: ${source.config.mcp.command}`)
+        log.info(`Fetching MCP tools via stdio: ${mcp.command}`)
         client = new CraftMcpClient({
           transport: 'stdio',
-          command: source.config.mcp.command,
-          args: source.config.mcp.args,
-          env: source.config.mcp.env,
+          command: mcp.command,
+          args: mcp.args,
+          env: mcp.env,
         }, { logSource: sourceSlug })
       } else {
-        if (!source.config.mcp.url) {
+        if (!mcp.url) {
           return { success: false, error: 'MCP source URL is required for HTTP/SSE transport' }
         }
 
@@ -206,10 +211,10 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
           accessToken = credential?.value
         }
 
-        log.info(`Fetching MCP tools from ${source.config.mcp.url}`)
+        log.info(`Fetching MCP tools from ${mcp.url}`)
         client = new CraftMcpClient({
           transport: 'http',
-          url: source.config.mcp.url,
+          url: mcp.url,
           headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
         })
       }
@@ -245,14 +250,16 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       return { success: true, tools: toolsWithPermission }
     } catch (error) {
       log.error('Failed to get MCP tools:', error)
+      // A reference that did not expand is the likely cause, so say so first
+      const withEnv = (message: string) => envMessage ? `${envMessage}\n\n${message}` : message
       const errorMessage = error instanceof Error ? error.message : 'Failed to fetch tools'
       if (errorMessage.includes('404')) {
-        return { success: false, error: 'MCP server endpoint not found. The server may be offline or the URL may be incorrect.' }
+        return { success: false, error: withEnv('MCP server endpoint not found. The server may be offline or the URL may be incorrect.') }
       }
       if (errorMessage.includes('401') || errorMessage.includes('403')) {
-        return { success: false, error: 'Authentication failed. Please re-authenticate with this source.' }
+        return { success: false, error: withEnv('Authentication failed. Please re-authenticate with this source.') }
       }
-      return { success: false, error: errorMessage }
+      return { success: false, error: withEnv(errorMessage) }
     }
   })
 

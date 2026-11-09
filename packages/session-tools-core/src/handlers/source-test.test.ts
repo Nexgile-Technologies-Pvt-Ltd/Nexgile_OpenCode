@@ -24,6 +24,7 @@ interface CtxOverrides {
   validateStdioMcpConnection?: SessionToolContext['validateStdioMcpConnection'];
   validateMcpConnection?: SessionToolContext['validateMcpConnection'];
   credentialManager?: SessionToolContext['credentialManager'];
+  expandMcpEnv?: SessionToolContext['expandMcpEnv'];
 }
 
 function createCtx(workspacePath: string, overrides: CtxOverrides = {}): SessionToolContext {
@@ -69,6 +70,7 @@ function createCtx(workspacePath: string, overrides: CtxOverrides = {}): Session
     validateMcpConnection: overrides.validateMcpConnection,
     credentialManager: overrides.credentialManager,
     activateSourceInSession: overrides.activateSourceInSession,
+    expandMcpEnv: overrides.expandMcpEnv,
   } as unknown as SessionToolContext;
   // Expose saved for assertions (test-only — not on real ctx).
   (ctx as unknown as { _saved: typeof saved })._saved = saved;
@@ -949,5 +951,68 @@ describe('source_test header auth uses the runtime assembly (regression for #106
     expect(sentHeaders()['Content-Type']).toBe('application/x-www-form-urlencoded');
     expect(sentHeaders()['X-Key']).toBe('live');
     expect(captured?.init.body).toBe('grant=x');
+  });
+});
+
+describe('source_test ${VAR} expansion (issue #17, KR-113)', () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), 'source-test-env-'));
+  });
+
+  afterEach(() => {
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  // Stand-in for the app's expansion: HOME is approved, anything else is not
+  const expandMcpEnv: NonNullable<SessionToolContext['expandMcpEnv']> = (slug, mcp) => {
+    const unapproved = new Set<string>();
+    const one = (value: string) => value.replace(/\$\{([A-Z_]+)\}/g, (match, name: string) => {
+      if (name === 'HOME') return '/home/kr113';
+      unapproved.add(name);
+      return match;
+    });
+    const out = {
+      ...mcp,
+      command: mcp.command ? one(mcp.command) : mcp.command,
+      env: mcp.env ? Object.fromEntries(Object.entries(mcp.env).map(([k, v]) => [k, one(v)])) : mcp.env,
+    };
+    const message = unapproved.size > 0
+      ? `Source "${slug}" refers to ${[...unapproved].map((n) => `\${${n}}`).join(', ')}, which is not on the approved list for MCP config variables, so it was not expanded.`
+      : '';
+    return { mcp: out, message };
+  };
+
+  it('tests the expanded config, warns about the reference that did not expand and saves nothing expanded', async () => {
+    writeSource(tempDir, 'github', {
+      mcp: { transport: 'stdio', command: '${HOME}/bin/gh-mcp', env: { GITHUB_TOKEN: '${GITHUB_TOKEN}' } },
+    } as Partial<SourceConfig>);
+    const calls: Array<{ command: string; args?: string[]; env?: Record<string, string> }> = [];
+    const ctx = createCtx(tempDir, {
+      expandMcpEnv,
+      validateStdioMcpConnection: async (config) => {
+        calls.push(config);
+        return { success: false, error: 'Bad credentials' };
+      },
+    });
+
+    const result = await handleSourceTest(ctx, { sourceSlug: 'github', autoEnable: false });
+    const text = result.content.map((c) => ('text' in c ? c.text : '')).join('\n');
+
+    expect(calls).toEqual([{ command: '/home/kr113/bin/gh-mcp', args: [], env: { GITHUB_TOKEN: '${GITHUB_TOKEN}' } }]);
+    expect(text).toContain('⚠ Source "github" refers to ${GITHUB_TOKEN}, which is not on the approved list');
+    expect(text).toContain('Ask the user to approve the variable');
+    const persisted = JSON.parse(readFileSync(join(tempDir, 'sources', 'github', 'config.json'), 'utf-8')) as SourceConfig;
+    expect(persisted.mcp?.command).toBe('${HOME}/bin/gh-mcp');
+  });
+
+  it('adds no warning when every reference expands', async () => {
+    writeSource(tempDir, 'local', { mcp: { transport: 'stdio', command: '${HOME}/bin/local' } } as Partial<SourceConfig>);
+    const ctx = createCtx(tempDir, { expandMcpEnv, validateStdioMcpConnection: stubMcpOk() });
+    const result = await handleSourceTest(ctx, { sourceSlug: 'local', autoEnable: false });
+    const text = result.content.map((c) => ('text' in c ? c.text : '')).join('\n');
+    expect(text).not.toContain('approved list');
+    expect(text).toContain('MCP server started successfully');
   });
 });

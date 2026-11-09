@@ -49,6 +49,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED,
   RPC_CHANNELS.settings.GET_NETWORK_PROXY,
   RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY,
+  RPC_CHANNELS.settings.GET_MCP_APPROVED_ENV_VARS,
+  RPC_CHANNELS.settings.SET_MCP_APPROVED_ENV_VARS,
   RPC_CHANNELS.dialog.OPEN_FOLDER,
   RPC_CHANNELS.agentIgnore.GET_SETTINGS,
   RPC_CHANNELS.agentIgnore.SET_SETTINGS,
@@ -474,5 +476,19 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.settings.GET_BROWSER_SITE_POLICY, async () => {
     const { getBrowserSitePolicy } = await import('@nexgile/shared/config/storage')
     return getBrowserSitePolicy()
+  })
+
+  // Approved variables for ${VAR} expansion in MCP source config (issue #17). New connections
+  // read the list when they start; null resets it to the default list.
+  server.handle(RPC_CHANNELS.settings.GET_MCP_APPROVED_ENV_VARS, async () => {
+    const { getMcpApprovedEnvVarSettings } = await import('@nexgile/shared/config/storage')
+    return getMcpApprovedEnvVarSettings()
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_MCP_APPROVED_ENV_VARS, async (_ctx, variables: string[] | null) => {
+    const { setMcpApprovedEnvVars } = await import('@nexgile/shared/config/storage')
+    const saved = setMcpApprovedEnvVars(variables)
+    deps.platform.logger.info(`MCP config variables: ${saved.isDefault ? 'default list' : `${saved.variables.length} approved`}`)
+    return saved
   })
 }
