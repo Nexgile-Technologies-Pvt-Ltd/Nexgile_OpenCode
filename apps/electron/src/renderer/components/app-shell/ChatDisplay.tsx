@@ -65,6 +65,8 @@ import { navigate, routes } from "@/lib/navigate"
 import { CHAT_LAYOUT } from "@/config/layout"
 import { collectFileChangesFromActivities, collectReviewToolCallIds, getFirstFileChangeIdForActivity } from "@/lib/file-changes"
 import { formatHunkQuestion, useTurnReview } from "@/hooks/useTurnReview"
+import { MarkdownReviewOverlay } from "@/components/markdown-review/MarkdownReviewOverlay"
+import { isMarkdownReviewPath } from "@/lib/markdown-review"
 import { resolveBranchNewPanelOption } from "./branching"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
 import { ProcessingIndicator } from "./chat-display/ProcessingIndicator"
@@ -126,8 +128,15 @@ interface TaskOutputOverlayState {
   output: BackgroundTaskOutput
 }
 
+/** Markdown Review of a .md file the agent wrote (#25) */
+interface MarkdownReviewOverlayState {
+  type: 'markdown-review'
+  filePath: string
+}
+
 /** Union of all overlay states, or null for no overlay */
 type OverlayState =
+  | MarkdownReviewOverlayState
   | { type: 'activity'; activity: ActivityItem }
   | MultiDiffOverlayState
   | MarkdownOverlayState
@@ -1768,6 +1777,20 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           })
                         }}
                         onOpenActivityDetails={(activity) => {
+                          // Write of a Markdown file → Markdown Review of the file on disk (#25)
+                          if (activity.toolName === 'Write' && !activity.error) {
+                            const actInput = activity.toolInput as Record<string, unknown> | undefined
+                            const written = (actInput?.file_path as string) || (actInput?.path as string) || ''
+                            if (isMarkdownReviewPath(written)) {
+                              const isAbsolute = written.startsWith('/') || /^[A-Za-z]:[\\/]/.test(written) || written.startsWith('\\\\')
+                              const base = session.workingDirectory?.replace(/[\\/]+$/, '')
+                              setOverlayState({
+                                type: 'markdown-review',
+                                filePath: isAbsolute || !base ? written : `${base}/${written}`,
+                              })
+                              return
+                            }
+                          }
                           // Write tool for .md/.txt → Document overlay (rendered markdown)
                           // rather than multi-diff, since these are better viewed as formatted documents
                           const isDocumentWrite = activity.toolName === 'Write' && (() => {
@@ -1997,6 +2020,17 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
             theme={isDark ? 'dark' : 'light'}
           />
         )
+      )}
+
+      {/* Markdown Review of a .md file the agent wrote: comments and edits go to this chat (#25) */}
+      {overlayState?.type === 'markdown-review' && (
+        <MarkdownReviewOverlay
+          filePath={overlayState.filePath}
+          onClose={handleCloseOverlay}
+          theme={isDark ? 'dark' : 'light'}
+          onSendToAgent={(message) => onSendMessage(message)}
+          sendTarget="current"
+        />
       )}
 
       {/* Multi-diff preview overlay (Edit/Write tools) */}

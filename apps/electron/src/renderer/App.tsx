@@ -60,7 +60,9 @@ import {
   showBackgroundFinishedChipAtom,
   pushBackgroundFinishedAtom,
 } from '@/atoms/background-finished'
-import { visibleSessionIdsAtom } from '@/atoms/panel-stack'
+import { focusedSessionIdAtom, visibleSessionIdsAtom } from '@/atoms/panel-stack'
+import { MarkdownReviewOverlay } from '@/components/markdown-review/MarkdownReviewOverlay'
+import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { getSessionTitle } from '@/utils/session'
 import { extractBadges } from '@/lib/mentions'
 import { getDefaultStore } from 'jotai'
@@ -1806,6 +1808,21 @@ export default function App() {
     })
   }, [])
 
+  // Markdown Review (#25): comments and "Edit with agent" requests go to the focused chat,
+  // or to a new chat when none is open.
+  const focusedSessionId = useAtomValue(focusedSessionIdAtom)
+  const sendReviewMessage = useCallback(async (message: string) => {
+    let sessionId = focusedSessionId
+    if (!sessionId) {
+      if (!windowWorkspaceId) throw new Error(t('markdownReview.noWorkspace'))
+      const session = await handleCreateSession(windowWorkspaceId)
+      sessionId = session.id
+      navigate(routes.view.allSessions(session.id))
+    }
+    await handleSendMessage(sessionId, message)
+  }, [focusedSessionId, windowWorkspaceId, handleCreateSession, handleSendMessage, t])
+  const reviewSendTarget = focusedSessionId ? 'current' : 'new'
+
   const handleOpenFile = linkInterceptor.handleOpenFile
 
   // Nexgile docs links and Help > Documentation open the bundled page in the preview overlay
@@ -2205,6 +2222,8 @@ export default function App() {
               loadDataUrl={linkInterceptor.readFileDataUrl}
               loadPdfData={linkInterceptor.readFileBinary}
               isDark={isDark}
+              onSendReviewMessage={sendReviewMessage}
+              reviewSendTarget={reviewSendTarget}
             />
           )}
         </NavigationProvider>
@@ -2263,12 +2282,16 @@ function FilePreviewRenderer({
   loadDataUrl,
   loadPdfData,
   isDark,
+  onSendReviewMessage,
+  reviewSendTarget,
 }: {
   state: FilePreviewState
   onClose: () => void
   loadDataUrl: (path: string) => Promise<string>
   loadPdfData: (path: string) => Promise<Uint8Array>
   isDark: boolean
+  onSendReviewMessage: (message: string) => Promise<void>
+  reviewSendTarget: 'current' | 'new'
 }) {
   const theme = isDark ? 'dark' : 'light' as const
 
@@ -2311,6 +2334,20 @@ function FilePreviewRenderer({
       )
 
     case 'markdown': {
+      // Markdown documents and specs open in Review mode (#25): comment on passages,
+      // send the comments to the agent, or have the agent edit a passage in place.
+      if (isMarkdownReviewPath(state.filePath) && !state.error) {
+        return (
+          <MarkdownReviewOverlay
+            filePath={state.filePath}
+            initialContent={state.content}
+            onClose={onClose}
+            theme={theme}
+            onSendToAgent={onSendReviewMessage}
+            sendTarget={reviewSendTarget}
+          />
+        )
+      }
       // Show PLAN header for .md files in plans folder (handles both absolute and relative paths)
       const isPlanFile =
         (state.filePath.includes('/plans/') || state.filePath.startsWith('plans/')) &&

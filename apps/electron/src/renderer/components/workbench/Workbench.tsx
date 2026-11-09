@@ -10,8 +10,8 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAtomValue, useSetAtom } from 'jotai'
-import { Columns2, FileCode2, FolderOpen, MessageSquare, X } from 'lucide-react'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { Columns2, FileCode2, FolderOpen, MessageSquare, MessageSquareText, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { getPathBasename } from '@/lib/platform'
@@ -36,6 +36,8 @@ import {
 } from './workbench-state'
 import { CodeEditor } from './CodeEditor'
 import { fileModels, useFileModelsVersion } from './file-models'
+import { MarkdownReviewTab, markdownReviewPathsAtom } from './MarkdownReviewTab'
+import { isMarkdownReviewPath } from '@/lib/markdown-review'
 
 export type ChatTabStatus = 'working' | 'attention' | 'unread' | 'idle'
 
@@ -115,6 +117,10 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
   const update = useSetAtom(updateWorkbenchAtom)
   const activeTab = group.tabs.find(tab => tab.id === group.activeTabId) ?? null
   const [dragOver, setDragOver] = React.useState(false)
+  // Markdown Review mode for .md tabs (#25)
+  const [reviewPaths, setReviewPaths] = useAtom(markdownReviewPathsAtom)
+  const activeIsMarkdown = activeTab?.kind === 'file' && isMarkdownReviewPath(activeTab.path)
+  const reviewing = activeIsMarkdown && !!activeTab?.path && reviewPaths.has(activeTab.path)
 
   const requestClose = React.useCallback((tab: WorkbenchTab) => {
     if (tab.kind === 'file' && tab.path && fileModels.isDirty(tab.path)) {
@@ -187,6 +193,26 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
         <div className="flex-1" />
         {activeTab && (
           <div className="flex items-center gap-0.5 px-1">
+            {activeIsMarkdown && activeTab.path && (
+              <button
+                type="button"
+                aria-pressed={reviewing}
+                aria-label={t('markdownReview.toggle')}
+                title={reviewing ? t('markdownReview.toggleOffTitle') : t('markdownReview.toggleOnTitle')}
+                className={cn('flex items-center gap-1 px-1.5 py-1 rounded text-[11px] hover:bg-fill-hover', reviewing ? 'text-foreground bg-fill-hover' : 'text-muted-foreground')}
+                onClick={() => {
+                  const path = activeTab.path!
+                  setReviewPaths(prev => {
+                    const next = new Set(prev)
+                    if (next.has(path)) next.delete(path)
+                    else next.add(path)
+                    return next
+                  })
+                }}
+              >
+                <MessageSquareText className="h-3.5 w-3.5" /> {t('markdownReview.toggle')}
+              </button>
+            )}
             {canSplit && (
               <button
                 type="button"
@@ -212,7 +238,8 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
           </div>
         )}
       </div>
-      {activeTab?.kind === 'file' && activeTab.path && (
+      {reviewing && activeTab?.path && <MarkdownReviewTab path={activeTab.path} />}
+      {activeTab?.kind === 'file' && activeTab.path && !reviewing && (
         <CodeEditor
           groupId={group.id}
           path={activeTab.path}
