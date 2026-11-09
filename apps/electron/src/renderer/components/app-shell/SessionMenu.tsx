@@ -26,6 +26,7 @@ import {
   Copy,
   AppWindow,
   Columns2,
+  Code2,
   CloudUpload,
   RefreshCw,
   Tag,
@@ -45,6 +46,7 @@ import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/sessio
 import { MessagingSessionMenuItem } from '@/components/messaging/MessagingSessionMenuItem'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
 import { useShareCapabilities } from '@/hooks/useShareCapabilities'
+import { openChatInWorkbench } from '@/atoms/workbench'
 
 export interface SessionMenuProjectOption {
   id: string
@@ -289,6 +291,12 @@ export function SessionMenu({
       <MenuItem onClick={actions.openInNewPanel}>
         <Columns2 className="h-3.5 w-3.5" />
         <span className="flex-1">{t("sessionMenu.openInNewPanel")}</span>
+      </MenuItem>
+
+      {/* Open as a tab in the code editor beside the chat (KR-40) */}
+      <MenuItem onClick={() => openChatInWorkbench(sessionId)}>
+        <Code2 className="h-3.5 w-3.5" />
+        <span className="flex-1">{t("workbench.openChatInEditor")}</span>
       </MenuItem>
 
       {/* Open in New Window */}

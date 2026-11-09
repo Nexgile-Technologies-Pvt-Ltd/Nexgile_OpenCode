@@ -1,0 +1,306 @@
+/**
+ * The workbench: an IDE-style editor beside the chat (E2-1, KR-09/KR-40).
+ *
+ * Editor groups side by side (split view), each with a tab strip. Tabs show files (Monaco,
+ * with syntax highlighting, line numbers, folding and save) or a chat (the full chat UI,
+ * "Open in Editor"); chat tabs carry a live status dot.
+ *
+ * Loaded lazily by WorkbenchPane so Monaco costs nothing until the editor is first opened.
+ */
+
+import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { useAtomValue, useSetAtom } from 'jotai'
+import { Columns2, FileCode2, FolderOpen, MessageSquare, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
+import { getPathBasename } from '@/lib/platform'
+import { updateWorkbenchAtom, workbenchStateAtom } from '@/atoms/workbench'
+import { TITLE_BAR_HEIGHT } from '../../../shared/window-chrome'
+import { sessionMetaMapAtom } from '@/atoms/sessions'
+import { AppShellProvider, useAppShellContext } from '@/context/AppShellContext'
+import { ChatPage } from '@/pages'
+import { getSessionTitle } from '@/utils/session'
+import {
+  activateTab,
+  closeOtherTabs,
+  closeTab,
+  getOpenFilePaths,
+  makeFileTab,
+  moveTab,
+  openTab,
+  splitTabRight,
+  setWorkbenchOpen,
+  type EditorGroup,
+  type WorkbenchTab,
+} from './workbench-state'
+import { CodeEditor } from './CodeEditor'
+import { fileModels, useFileModelsVersion } from './file-models'
+
+export type ChatTabStatus = 'working' | 'attention' | 'unread' | 'idle'
+
+/** Live status of a chat tab's session (the dot on the tab). Exported for tests. */
+export function chatTabStatus(meta: { isProcessing?: boolean; hasUnread?: boolean } | undefined, hasPendingRequest: boolean): ChatTabStatus {
+  if (hasPendingRequest) return 'attention'
+  if (meta?.isProcessing) return 'working'
+  if (meta?.hasUnread) return 'unread'
+  return 'idle'
+}
+
+const STATUS_DOT: Record<ChatTabStatus, string> = {
+  working: 'bg-accent animate-pulse',
+  attention: 'bg-destructive',
+  unread: 'bg-info',
+  idle: 'bg-transparent',
+}
+
+function TabLabel({ tab }: { tab: WorkbenchTab }) {
+  const { t } = useTranslation()
+  const metaMap = useAtomValue(sessionMetaMapAtom)
+  const { pendingPermissions } = useAppShellContext()
+  useFileModelsVersion()
+  if (tab.kind === 'chat') {
+    const meta = tab.sessionId ? metaMap.get(tab.sessionId) : undefined
+    const status = chatTabStatus(meta, (pendingPermissions.get(tab.sessionId ?? '')?.length ?? 0) > 0)
+    const title = meta ? getSessionTitle(meta as Parameters<typeof getSessionTitle>[0]) : t('workbench.chat')
+    return (
+      <>
+        <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
+        <span className="truncate">{title}</span>
+        <span
+          data-testid="chat-tab-status"
+          data-status={status}
+          aria-label={t(`workbench.chatStatus.${status}`)}
+          className={cn('h-2 w-2 rounded-full shrink-0', STATUS_DOT[status])}
+        />
+      </>
+    )
+  }
+  const dirty = tab.path ? fileModels.isDirty(tab.path) : false
+  return (
+    <>
+      <FileCode2 className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
+      <span className="truncate">{getPathBasename(tab.path ?? '')}</span>
+      {dirty && <span data-testid="tab-dirty" aria-label={t('workbench.unsaved')} className="h-2 w-2 rounded-full bg-foreground/70 shrink-0" />}
+    </>
+  )
+}
+
+function ChatTabContent({ sessionId, focused }: { sessionId: string; focused: boolean }) {
+  const parent = useAppShellContext()
+  const value = React.useMemo(() => ({
+    ...parent,
+    rightSidebarButton: null,
+    leadingAction: undefined,
+    isFocusedPanel: focused,
+    panelId: `workbench-chat-${sessionId}`,
+  }), [parent, focused, sessionId])
+  return (
+    <div className="flex-1 min-h-0 flex flex-col" data-testid="workbench-chat-tab">
+      <AppShellProvider value={value}>
+        <ChatPage sessionId={sessionId} />
+      </AppShellProvider>
+    </div>
+  )
+}
+
+interface GroupViewProps {
+  group: EditorGroup
+  isActive: boolean
+  canSplit: boolean
+}
+
+function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
+  const { t } = useTranslation()
+  const update = useSetAtom(updateWorkbenchAtom)
+  const activeTab = group.tabs.find(tab => tab.id === group.activeTabId) ?? null
+  const [dragOver, setDragOver] = React.useState(false)
+
+  const requestClose = React.useCallback((tab: WorkbenchTab) => {
+    if (tab.kind === 'file' && tab.path && fileModels.isDirty(tab.path)) {
+      if (!window.confirm(t('workbench.confirmDiscard', { name: getPathBasename(tab.path) }))) return
+      void fileModels.reload(tab.path)
+    }
+    update(state => closeTab(state, group.id, tab.id))
+  }, [group.id, t, update])
+
+  return (
+    <section
+      aria-label={t('workbench.editorGroup')}
+      data-testid="workbench-group"
+      className={cn('flex-1 min-w-0 flex flex-col border-l border-separator first:border-l-0', dragOver && 'bg-fill-hover')}
+      onPointerDown={() => { if (!isActive) update(state => ({ ...state, activeGroupId: group.id })) }}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('application/x-workbench-tab')) return
+        e.preventDefault()
+        setDragOver(true)
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        setDragOver(false)
+        const raw = e.dataTransfer.getData('application/x-workbench-tab')
+        if (!raw) return
+        const { groupId, tabId } = JSON.parse(raw) as { groupId: string; tabId: string }
+        update(state => moveTab(state, groupId, tabId, group.id))
+      }}
+    >
+      <div role="tablist" aria-label={t('workbench.openEditors')} className="flex items-stretch h-9 shrink-0 overflow-x-auto border-b border-separator">
+        {group.tabs.map(tab => {
+          const selected = tab.id === group.activeTabId
+          return (
+            <div
+              key={tab.id}
+              role="tab"
+              aria-selected={selected}
+              tabIndex={selected ? 0 : -1}
+              draggable
+              title={tab.path ?? undefined}
+              data-tab-id={tab.id}
+              onDragStart={(e) => e.dataTransfer.setData('application/x-workbench-tab', JSON.stringify({ groupId: group.id, tabId: tab.id }))}
+              onClick={() => update(state => activateTab(state, group.id, tab.id))}
+              onAuxClick={(e) => { if (e.button === 1) requestClose(tab) }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') update(state => activateTab(state, group.id, tab.id))
+                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                  const index = group.tabs.findIndex(x => x.id === tab.id)
+                  const next = group.tabs[(index + (e.key === 'ArrowRight' ? 1 : -1) + group.tabs.length) % group.tabs.length]
+                  if (next) update(state => activateTab(state, group.id, next.id))
+                }
+              }}
+              className={cn(
+                'group/tab flex items-center gap-1.5 pl-3 pr-1 max-w-[220px] text-xs cursor-pointer select-none border-r border-separator',
+                selected ? 'bg-background text-foreground' : 'text-muted-foreground hover:bg-fill-hover',
+              )}
+            >
+              <TabLabel tab={tab} />
+              <button
+                type="button"
+                aria-label={t('workbench.closeTab')}
+                className="ml-0.5 p-0.5 rounded hover:bg-fill-pressed opacity-60 group-hover/tab:opacity-100"
+                onClick={(e) => { e.stopPropagation(); requestClose(tab) }}
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          )
+        })}
+        <div className="flex-1" />
+        {activeTab && (
+          <div className="flex items-center gap-0.5 px-1">
+            {canSplit && (
+              <button
+                type="button"
+                aria-label={t('workbench.splitRight')}
+                title={t('workbench.splitRight')}
+                className="p-1 rounded hover:bg-fill-hover text-muted-foreground"
+                onClick={() => update(state => splitTabRight(state, group.id, activeTab.id))}
+              >
+                <Columns2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {group.tabs.length > 1 && (
+              <button
+                type="button"
+                aria-label={t('workbench.closeOthers')}
+                title={t('workbench.closeOthers')}
+                className="p-1 rounded hover:bg-fill-hover text-muted-foreground text-[10px]"
+                onClick={() => update(state => closeOtherTabs(state, group.id, activeTab.id))}
+              >
+                {t('workbench.closeOthersShort')}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {activeTab?.kind === 'file' && activeTab.path && (
+        <CodeEditor
+          groupId={group.id}
+          path={activeTab.path}
+          isActiveGroup={isActive}
+          onFocus={() => update(state => (state.activeGroupId === group.id ? state : { ...state, activeGroupId: group.id }))}
+        />
+      )}
+      {activeTab?.kind === 'chat' && activeTab.sessionId && (
+        <ChatTabContent sessionId={activeTab.sessionId} focused={isActive} />
+      )}
+      {!activeTab && (
+        <div className="flex-1 flex items-center justify-center p-6 text-sm text-muted-foreground text-center">
+          {t('workbench.empty')}
+        </div>
+      )}
+    </section>
+  )
+}
+
+export default function Workbench() {
+  const { t } = useTranslation()
+  const state = useAtomValue(workbenchStateAtom)
+  const update = useSetAtom(updateWorkbenchAtom)
+  const openPaths = React.useMemo(() => getOpenFilePaths(state).sort(), [state])
+  const openPathsKey = openPaths.join('\n')
+
+  // Watch open files on disk; reload clean buffers when the agent (or anything) changes them.
+  React.useEffect(() => {
+    void window.electronAPI.workbenchWatchFiles(openPaths).catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openPathsKey])
+  React.useEffect(() => {
+    return window.electronAPI.onWorkbenchFilesChanged((paths) => {
+      void fileModels.handleDiskChanges(paths).then(() => window.electronAPI.workbenchWatchFiles(openPaths).catch(() => {}))
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openPathsKey])
+
+  // Free models of files no tab shows any more.
+  const previousPaths = React.useRef<string[]>([])
+  React.useEffect(() => {
+    for (const path of previousPaths.current) if (!openPaths.includes(path)) fileModels.release(path)
+    previousPaths.current = openPaths
+  }, [openPaths])
+
+  const handleOpenFile = React.useCallback(async () => {
+    try {
+      const paths = await window.electronAPI.openFileDialog()
+      for (const path of paths ?? []) update(s => openTab(s, makeFileTab(path)))
+    } catch (error) {
+      toast.error(t('workbench.openFailed', { error: error instanceof Error ? error.message : String(error) }))
+    }
+  }, [t, update])
+
+  return (
+    <div className="h-full flex flex-col min-w-0" data-testid="workbench">
+      {/* Desktop title-bar row: draggable, with the controls opting out */}
+      <div
+        data-panel-header=""
+        className="titlebar-drag-region flex items-center shrink-0 pl-3 pr-2.5 gap-1 border-b border-separator"
+        style={{ height: TITLE_BAR_HEIGHT }}
+      >
+        <span className="text-sm font-medium text-foreground/80 px-1">{t('workbench.title')}</span>
+        <div className="flex-1" />
+        <button
+          type="button"
+          aria-label={t('workbench.openFile')}
+          title={t('workbench.openFile')}
+          className="titlebar-no-drag p-1 rounded hover:bg-fill-hover text-muted-foreground"
+          onClick={() => { void handleOpenFile() }}
+        >
+          <FolderOpen className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          aria-label={t('workbench.closeEditor')}
+          title={t('workbench.closeEditor')}
+          className="titlebar-no-drag p-1 rounded hover:bg-fill-hover text-muted-foreground"
+          onClick={() => update(s => setWorkbenchOpen(s, false))}
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      <div className="flex-1 min-h-0 flex">
+        {state.groups.map(group => (
+          <EditorGroupView key={group.id} group={group} isActive={group.id === state.activeGroupId} canSplit={state.groups.length < 3} />
+        ))}
+      </div>
+    </div>
+  )
+}

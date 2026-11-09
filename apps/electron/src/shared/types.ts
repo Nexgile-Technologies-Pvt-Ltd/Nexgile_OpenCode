@@ -686,6 +686,13 @@ export interface ElectronAPI {
   broadcastWorkspaceThemeChange(workspaceId: string, themeId: string | null): Promise<void>
   onWorkspaceThemeChange(callback: (data: { workspaceId: string; themeId: string | null }) => void): () => void
 
+  // Workbench (code editor beside the chat): see protocol/workbench.ts
+  workbenchReadTextFile(path: string): Promise<import('@nexgile/shared/protocol').WorkbenchTextFile>
+  workbenchWriteTextFile(path: string, content: string, eol?: 'LF' | 'CRLF', options?: import('@nexgile/shared/protocol').WorkbenchWriteOptions): Promise<import('@nexgile/shared/protocol').WorkbenchWriteResult>
+  /** Replace the set of files this window watches (its open editor tabs) */
+  workbenchWatchFiles(paths: string[]): Promise<void>
+  onWorkbenchFilesChanged(callback: (paths: string[]) => void): () => void
+
   // Git operations
   getGitBranch(dirPath: string): Promise<string | null>
   /** Coding mode worktree picker: local repos (workspace folder + these recent folders) and `gh repo list` */

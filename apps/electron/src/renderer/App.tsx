@@ -85,6 +85,8 @@ import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
 import { toast } from 'sonner'
+import { expandChatContext } from '@/lib/chat-context'
+import '@/lib/workbench-bridge'
 
 type AppState = 'loading' | 'onboarding' | 'reauth' | 'workspace-picker' | 'ready'
 
@@ -1316,8 +1318,16 @@ export default function App() {
     window.electronAPI.sessionCommand(sessionId, { type: 'rename', name })
   }, [updateSessionById])
 
-  const handleSendMessage = useCallback(async (sessionId: string, message: string, attachments?: FileAttachment[], skillSlugs?: string[], externalBadges?: ContentBadge[]) => {
+  const handleSendMessage = useCallback(async (sessionId: string, rawMessage: string, attachments?: FileAttachment[], skillSlugs?: string[], rawExternalBadges?: ContentBadge[]) => {
     try {
+      // Step 0: Attach chat context — editor selections added with Cmd/Ctrl+L and `#code`,
+      // `#current`… tokens — as collapsed `<context>` blocks at the end of the message.
+      const context = await expandChatContext(sessionId, rawMessage)
+      if (context.empty.length > 0) {
+        toast.info(t('workbench.contextEmpty', { providers: context.empty.map(id => `#${id}`).join(', ') }))
+      }
+      const message = context.message
+      const externalBadges = context.badges.length > 0 ? [...(rawExternalBadges ?? []), ...context.badges] : rawExternalBadges
       // Capture pre-send processing state so we can flag mid-stream sends
       // for the queued badge (#616 follow-up — covers Pi steer path which
       // returns status 'accepted', not 'queued').
@@ -1483,7 +1493,7 @@ export default function App() {
         ]
       }))
     }
-  }, [sessionOptions, updateSessionById, skills, sources, windowWorkspaceId])
+  }, [sessionOptions, updateSessionById, skills, sources, windowWorkspaceId, t])
 
   /**
    * Unified handler for all session option changes.

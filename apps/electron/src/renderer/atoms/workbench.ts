@@ -1,0 +1,45 @@
+/**
+ * Workbench atoms: the editor pane beside the chat (tabs, split groups, width).
+ *
+ * `updateWorkbenchAtom` is the single write path; `openFileInWorkbench` / `openChatInWorkbench`
+ * are imperative helpers for code outside React (file links, context menus, hotkeys). The app
+ * renders under its own Jotai Provider, so they post an event that WorkbenchPane (inside that
+ * Provider) applies, instead of writing to the default store.
+ */
+
+import { atom } from 'jotai'
+import {
+  createInitialWorkbenchState,
+  makeChatTab,
+  makeFileTab,
+  openTab,
+  setWorkbenchOpen,
+  type WorkbenchState,
+} from '@/components/workbench/workbench-state'
+
+export const workbenchStateAtom = atom<WorkbenchState>(createInitialWorkbenchState())
+
+/** Apply a pure state transition (see workbench-state.ts). */
+export const updateWorkbenchAtom = atom(null, (get, set, update: (state: WorkbenchState) => WorkbenchState) => {
+  set(workbenchStateAtom, update(get(workbenchStateAtom)))
+})
+
+export const workbenchOpenAtom = atom(get => get(workbenchStateAtom).open)
+
+export const WORKBENCH_UPDATE_EVENT = 'nexgile:workbench-update'
+
+function update(fn: (state: WorkbenchState) => WorkbenchState): void {
+  window.dispatchEvent(new CustomEvent<(state: WorkbenchState) => WorkbenchState>(WORKBENCH_UPDATE_EVENT, { detail: fn }))
+}
+
+export function openFileInWorkbench(path: string): void {
+  update(state => openTab(state, makeFileTab(path)))
+}
+
+export function openChatInWorkbench(sessionId: string): void {
+  update(state => openTab(state, makeChatTab(sessionId)))
+}
+
+export function toggleWorkbench(open?: boolean): void {
+  update(state => setWorkbenchOpen(state, open ?? !state.open))
+}

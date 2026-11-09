@@ -17,6 +17,7 @@ import { useMenuComponents } from '@/components/ui/menu-context'
 import { getFileManagerName } from '@/lib/platform'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
 import { useShareCapabilities } from '@/hooks/useShareCapabilities'
+import { openChatInWorkbench } from '@/atoms/workbench'
 import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/session'
 import type { SessionMeta } from '@/atoms/sessions'
 import type { SessionStatus, SessionStatusId } from '@/config/session-status-config'
@@ -112,6 +113,10 @@ export function HistorySessionMenu({
           </MenuItem>
           <MenuItem onClick={onOpenInNewWindow}>
             <span className="flex-1">{t('historyMenu.newWindow')}</span>
+          </MenuItem>
+          {/* A tab in the code editor beside the chat (KR-40) */}
+          <MenuItem onClick={() => openChatInWorkbench(item.id)}>
+            <span className="flex-1">{t('historyMenu.editorTab')}</span>
           </MenuItem>
           <MenuItem onClick={actions.showInFinder}>
             <span className="flex-1">{getFileManagerName()}</span>

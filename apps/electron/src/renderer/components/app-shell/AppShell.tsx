@@ -72,6 +72,8 @@ import { SessionList, type ChatGroupingMode } from "./SessionList"
 import { MainContentPanel } from "./MainContentPanel"
 import { BoardListToggle } from "./kanban/BoardListToggle"
 import { PanelStackContainer } from "./PanelStackContainer"
+import { WorkbenchPane } from "@/components/workbench/WorkbenchPane"
+import { workbenchOpenAtom, toggleWorkbench } from "@/atoms/workbench"
 import { CompactSessionListFilter } from "./CompactSessionListFilter"
 import type { ChatDisplayHandle } from "./ChatDisplay"
 import type { SidebarItem as SidebarNavItem } from "./LeftSidebar"
@@ -149,6 +151,7 @@ import { EditPopover, getEditConfig, type EditContextKey } from "@/components/ui
 import SettingsNavigator from "@/pages/settings/SettingsNavigator"
 import {
   PANEL_GAP,
+  PANEL_MIN_WIDTH,
   PANEL_EDGE_INSET,
   PANEL_SASH_HALF_HIT_WIDTH,
   PANEL_SASH_HIT_WIDTH,
@@ -372,6 +375,7 @@ function AppShellContent({
   // the globe opens the focused session's browser pane
   const browserDockSessions = useAtomValue(browserDockSessionsAtom)
   const toggleBrowserDock = useSetAtom(toggleBrowserDockAtom)
+  const workbenchOpen = useAtomValue(workbenchOpenAtom)
   const showTitleBarActions = isSessionsNavigation(navState) && navState.viewMode !== "board" && !!navState.details
 
   // Derive source filter from navigation state (only when in sources navigator)
@@ -2538,11 +2542,22 @@ function AppShellContent({
           }
           navigatorWidth={isAutoCompact ? sessionListWidth : (effectiveSidebarAndNavigatorHidden || isNavigatorCollapsed ? 0 : sessionListWidth)}
           isSidebarAndNavigatorHidden={effectiveSidebarAndNavigatorHidden}
-          isRightSidebarVisible={false}
+          // The code editor, when open, takes the window's right edge (and the title-bar inset)
+          isRightSidebarVisible={!isAutoCompact && workbenchOpen}
           isCompact={isAutoCompact}
           isResizing={!!isResizing}
           animateLayout={animateShellLayout}
         />
+
+        {/* Code editor beside the chat (hidden in compact layouts, which have room for one panel) */}
+        {!isAutoCompact && (
+          <WorkbenchPane
+            // Leave the chat at least a panel's minimum width beside the sidebar and list.
+            maxWidth={Math.max(320, shellWidth
+              - (effectiveSidebarAndNavigatorHidden ? 0 : (isSidebarVisible ? sidebarWidth : 0) + (isNavigatorCollapsed ? 0 : sessionListWidth))
+              - PANEL_MIN_WIDTH - 3 * PANEL_GAP)}
+          />
+        )}
 
         {/* Seam handles (absolute, hidden in focused mode) — instant, never animated */}
         {!effectiveSidebarAndNavigatorHidden && (
@@ -2580,6 +2595,8 @@ function AppShellContent({
             <TitleBarActions
               browserOpen={!!effectiveSessionId && browserDockSessions.has(effectiveSessionId)}
               onToggleBrowser={() => { if (effectiveSessionId) toggleBrowserDock({ sessionId: effectiveSessionId }) }}
+              editorOpen={workbenchOpen}
+              onToggleEditor={() => toggleWorkbench()}
               onInsetChange={setTitleBarRightInset}
             />
           )}

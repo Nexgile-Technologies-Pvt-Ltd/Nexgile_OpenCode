@@ -33,6 +33,10 @@ export interface FakeToolCall {
 export interface FakeTurn {
   /** Text reply (streamed word by word). */
   content?: string
+  /** Same as `content`. */
+  text?: string
+  /** Hold the stream open this long before finishing (to observe "working" states). */
+  delayMs?: number
   /** Tool calls to make. The agent runs them and sends the results in its next request. */
   toolCalls?: FakeToolCall[]
   /** Fail the request with this HTTP status and error message instead of answering. */
@@ -48,8 +52,12 @@ export interface FakeLlmOptions {
    * to `reply`. Use it to script tool calls: answer with `toolCalls` while the last message is the
    * user's, then with text once the tool result came back (see `lastMessageRole`).
    */
-  respond?: (body: any) => FakeTurn | undefined
+  respond?: FakeResponder
 }
+
+/** Decides the answer to a streamed chat request; return undefined for the fixed reply. */
+export type FakeResponder = (body: any) => FakeTurn | undefined
+export type FakeLlmServerOptions = FakeLlmOptions
 
 export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeLlmServer> {
   const requests: RecordedRequest[] = []
@@ -92,26 +100,28 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
             })}\n\n`)
           }
           const turn: FakeTurn = scripted ?? { content: options.reply }
+          const text = turn.content ?? turn.text
           send({ role: 'assistant', content: '' }, null)
           // Stream word by word so the app's incremental rendering is exercised.
-          if (turn.content) for (const piece of turn.content.split(/(?<= )/)) send({ content: piece }, null)
-          if (turn.toolCalls?.length) {
-            turn.toolCalls.forEach((call, index) => {
-              send({
-                tool_calls: [{
-                  index,
-                  id: `call_e2e_${requests.length}_${index}`,
-                  type: 'function',
-                  function: { name: call.name, arguments: JSON.stringify(call.arguments) },
-                }],
-              }, null)
-            })
-            send({}, 'tool_calls', { usage })
-          } else {
-            send({}, 'stop', { usage })
+          if (text) for (const piece of text.split(/(?<= )/)) send({ content: piece }, null)
+          const toolCalls = turn.toolCalls ?? []
+          toolCalls.forEach((call, index) => {
+            send({
+              tool_calls: [{
+                index,
+                id: `call_e2e_${requests.length}_${index}`,
+                type: 'function',
+                function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+              }],
+            }, null)
+          })
+          const finish = () => {
+            send({}, toolCalls.length > 0 ? 'tool_calls' : 'stop', { usage })
+            res.write('data: [DONE]\n\n')
+            res.end()
           }
-          res.write('data: [DONE]\n\n')
-          res.end()
+          if (turn.delayMs) setTimeout(finish, turn.delayMs)
+          else finish()
           return
         }
         res.writeHead(200, { 'content-type': 'application/json' })
@@ -177,4 +187,40 @@ export function allMessagesText(body: any): string {
   return messages
     .map(m => typeof m?.content === 'string' ? m.content : Array.isArray(m?.content) ? m.content.map((p: any) => p?.text ?? '').join('\n') : '')
     .join('\n')
+}
+
+/** Text content of an OpenAI message (string or content parts). */
+export function messageText(message: any): string {
+  if (!message) return ''
+  if (typeof message.content === 'string') return message.content
+  if (Array.isArray(message.content)) {
+    return message.content.map((part: any) => (typeof part?.text === 'string' ? part.text : '')).join('\n')
+  }
+  return ''
+}
+
+/**
+ * A responder for tool tests: when the latest user prompt contains a trigger,
+ * the model makes that trigger's tool calls; once the tool results come back it
+ * replies `Tool result: <output>` so the transcript (and the test) can see what
+ * the agent was told. Any other prompt gets the fixed reply.
+ */
+export function toolCallsOnPrompt(triggers: Record<string, FakeToolCall[]>): FakeResponder {
+  return (body) => {
+    // Only the agent's own requests carry tools (title generation and other side queries do not).
+    if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+    const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
+    const last = messages[messages.length - 1]
+    if (last?.role === 'tool') {
+      const results: string[] = []
+      for (let i = messages.length - 1; i >= 0 && messages[i]?.role === 'tool'; i--) results.unshift(messageText(messages[i]))
+      return { content: `Tool result: ${results.join('\n')}` }
+    }
+    if (last?.role !== 'user') return undefined
+    const text = messageText(last)
+    for (const [trigger, calls] of Object.entries(triggers)) {
+      if (text.includes(trigger)) return { toolCalls: calls }
+    }
+    return undefined
+  }
 }

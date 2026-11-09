@@ -384,6 +384,15 @@ export const RPC_CHANNELS = {
     /** Creates a worktree (cloning first for a GitHub-only repo) for a new Coding session */
     CREATE_WORKTREE: 'git:createWorktree',
   },
+  /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
+  workbench: {
+    READ_TEXT_FILE: 'workbench:readTextFile',
+    WRITE_TEXT_FILE: 'workbench:writeTextFile',
+    /** Replace the set of files the calling client watches (open editor tabs) */
+    WATCH_FILES: 'workbench:watchFiles',
+    /** Push to the watching client: absolute paths that changed on disk */
+    FILES_CHANGED: 'workbench:filesChanged',
+  },
   /** Coding mode PR watcher (chat header PR chip): see protocol/pr-watch.ts */
   prWatch: {
     SUBSCRIBE: 'prWatch:subscribe',

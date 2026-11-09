@@ -5,14 +5,14 @@
  * top and act as the title bar. These pieces float in that 48px row:
  * - TitleBarNav — app menu, sidebar toggle, back / forward (the sidebar's first row; with the
  *   sidebar hidden only the toggle floats, and the first panel header insets past it).
- * - TitleBarActions — browser windows, top-right, just left of the Windows caption buttons.
+ * - TitleBarActions — code editor and browser toggles, top-right, just left of the Windows caption buttons.
  *
  * The compact (mobile) layout keeps TopBar.
  */
 
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { ChevronLeft, ChevronRight, Globe, TextAlignStart } from "lucide-react"
+import { ChevronLeft, ChevronRight, Code2, Globe, TextAlignStart } from "lucide-react"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@nexgile/ui"
 import { isMac, isWebUI, isWindows } from "@/lib/platform"
 import { useActionLabel } from "@/actions"
@@ -215,12 +215,15 @@ interface TitleBarActionsProps {
   /** The focused session's browser pane is open */
   browserOpen: boolean
   onToggleBrowser: () => void
+  /** The code editor (workbench) is open */
+  editorOpen: boolean
+  onToggleEditor: () => void
   /** Reports the cluster's width (plus the caption-button strip) so the last panel header insets past it */
   onInsetChange: (inset: number) => void
 }
 
-/** Top-right of the window: the session's browser pane toggle, left of the caption buttons. */
-export function TitleBarActions({ browserOpen, onToggleBrowser, onInsetChange }: TitleBarActionsProps) {
+/** Top-right of the window: the code editor and session browser toggles, left of the caption buttons. */
+export function TitleBarActions({ browserOpen, onToggleBrowser, editorOpen, onToggleEditor, onInsetChange }: TitleBarActionsProps) {
   const { t } = useTranslation()
   const ref = React.useRef<HTMLDivElement>(null)
 
@@ -240,6 +243,14 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, onInsetChange }:
       className="fixed top-0 flex items-center gap-1 pl-2"
       style={{ height: TITLE_BAR_HEIGHT, right: TITLE_BAR_CAPTION_INSET, paddingRight: TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
     >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <TopBarButton onClick={onToggleEditor} isActive={editorOpen} aria-pressed={editorOpen} aria-label={t("workbench.toggle")}>
+            <Code2 className="size-4" strokeWidth={1.75} />
+          </TopBarButton>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{t("workbench.toggle")}</TooltipContent>
+      </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>
           <TopBarButton onClick={onToggleBrowser} isActive={browserOpen} aria-pressed={browserOpen} aria-label={t("browser.togglePane")}>

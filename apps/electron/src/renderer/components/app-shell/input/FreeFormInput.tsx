@@ -80,6 +80,8 @@ import { ComposerModelMenu } from './ComposerModelMenu'
 import { ComposerModeChip } from './ComposerModeChip'
 import { ContextUsageChip } from './ContextUsageChip'
 import { FollowUpChips } from './FollowUpChips'
+import { ChatContextChips } from './ChatContextChips'
+import { getPendingContexts, listContextProviders } from '@/lib/chat-context'
 import { SendButton } from './SendButton'
 
 
@@ -1232,7 +1234,7 @@ export function FreeFormInput({
 
   // Submit message - backend handles queueing and interruption
   const submitMessage = React.useCallback(() => {
-    const hasContent = input.trim() || attachments.length > 0 || followUpItems.length > 0
+    const hasContent = input.trim() || attachments.length > 0 || followUpItems.length > 0 || (!!sessionId && getPendingContexts(sessionId).length > 0)
     if (!hasContent || disabled) return false
 
     // Tutorial may disable sending to guide user through specific steps
@@ -1521,6 +1523,21 @@ export function FreeFormInput({
     richInputRef.current?.focus()
   }, [inlineLabel, syncToParent, sessionId, onSessionStatusChange])
 
+  // `#code`, `#current`… context providers offered at the top of the # menu
+  const contextProviderItems = React.useMemo(
+    () => listContextProviders().map(provider => ({ id: provider.id, description: t(provider.descriptionKey) })),
+    [t],
+  )
+  const handleInlineContextSelect = React.useCallback((providerId: string) => {
+    const { value, cursorPosition } = inlineLabel.replaceTrigger(`#${providerId} `)
+    setInput(value)
+    syncToParent(value)
+    setTimeout(() => {
+      richInputRef.current?.focus()
+      richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
+    }, 0)
+  }, [inlineLabel, syncToParent, richInputRef])
+
   const followUpLayoutKey = React.useMemo(
     () => followUpItems.map(item => [
       item.id,
@@ -1660,6 +1677,8 @@ export function FreeFormInput({
           states={inlineLabel.states}
           activeStateId={inlineLabel.activeStateId}
           onSelectState={handleInlineStateSelect}
+          contextProviders={contextProviderItems}
+          onSelectContext={handleInlineContextSelect}
         />
 
         {/* Controlled EditPopover for "Add New Label" — opens when user selects
@@ -1725,6 +1744,9 @@ export function FreeFormInput({
           onItemClick={onFollowUpClick}
           onIndexClick={onFollowUpIndexClick}
         />
+
+        {/* Editor selections and other context attached with Cmd/Ctrl+L */}
+        <ChatContextChips sessionId={sessionId} />
 
         {/* Rich Text Input with inline mention badges */}
         {/* In compact mode, hide input while the agent is processing — until the

@@ -129,12 +129,44 @@ export const actions = {
     defaultHotkey: 'mod+b',
     category: 'View',
   },
+  'view.toggleWorkbench': {
+    id: 'view.toggleWorkbench',
+    label: 'Toggle Editor',
+    description: 'Show or hide the code editor beside the chat',
+    defaultHotkey: 'mod+e',
+    category: 'View',
+  },
   'view.toggleFocusMode': {
     id: 'view.toggleFocusMode',
     label: 'Toggle Focus Mode',
     description: 'Hide both sidebars for distraction-free work',
     defaultHotkey: 'mod+.',
     category: 'View',
+  },
+
+  // ═══════════════════════════════════════════
+  // Editor (the workbench beside the chat)
+  // ═══════════════════════════════════════════
+  'editor.addSelectionToChat': {
+    id: 'editor.addSelectionToChat',
+    label: 'Add Selection to Chat',
+    description: 'Attach the editor selection to the focused chat',
+    defaultHotkey: 'mod+l',
+    category: 'Editor',
+  },
+  'editor.newChatWithSelection': {
+    id: 'editor.newChatWithSelection',
+    label: 'New Chat with Selection',
+    description: 'Start a new chat with the editor selection attached',
+    defaultHotkey: 'mod+shift+l',
+    category: 'Editor',
+  },
+  'editor.splitRight': {
+    id: 'editor.splitRight',
+    label: 'Split Editor Right',
+    description: 'Open the active editor tab in a new group to the right',
+    defaultHotkey: 'mod+\\',
+    category: 'Editor',
   },
 
   // ═══════════════════════════════════════════

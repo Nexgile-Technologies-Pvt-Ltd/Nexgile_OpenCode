@@ -59,6 +59,9 @@ export const KEYS = {
   // What's New
   whatsNewLastSeenVersion: 'whats-new-last-seen-version',
 
+  // Workbench (code editor beside the chat): open tabs, split groups, pane width (workspace-scoped via suffix)
+  workbenchLayout: 'workbench-layout',
+
   // Workspace navigation state (workspace-scoped via suffix = workspaceSlug)
   // Stores the full URL search string so switching back restores panels/focus/sidebar
   workspaceUrl: 'workspace-url',

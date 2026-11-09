@@ -31,6 +31,8 @@ import * as storage from '@/lib/local-storage'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { getFileManagerName } from '@/lib/platform'
 import { restoreSessionFileWatch } from './session-files-watch'
+import { openFileInWorkbench } from '@/atoms/workbench'
+import { isEditorTextFile } from '@/components/workbench/editor-files'
 
 /**
  * Stagger animation variants for child items - matches LeftSidebar pattern
@@ -241,6 +243,8 @@ interface FileTreeItemProps {
   expandedPaths: Set<string>
   onToggleExpand: (path: string) => void
   onFileClick: (file: SessionFile) => void
+  /** Open the file in the code editor beside the chat */
+  onOpenInEditor: (file: SessionFile) => void
   onFileDoubleClick: (file: SessionFile) => void
   onRevealInFileManager: (path: string) => void
   /** Whether this item is inside an expanded folder (for stagger animation) */
@@ -260,6 +264,7 @@ function FileTreeItem({
   expandedPaths,
   onToggleExpand,
   onFileClick,
+  onOpenInEditor,
   onFileDoubleClick,
   onRevealInFileManager,
   isNested,
@@ -355,6 +360,12 @@ function FileTreeItem({
               {t("chat.openFile")}
             </StyledContextMenuItem>
           )}
+          {file.type !== 'directory' && (
+            <StyledContextMenuItem onSelect={() => onOpenInEditor(file)}>
+              <FileCode className="h-3.5 w-3.5" />
+              {t("workbench.openInEditor")}
+            </StyledContextMenuItem>
+          )}
           {/* Show in file manager */}
           <StyledContextMenuItem
             onSelect={() => onRevealInFileManager(file.path)}
@@ -397,6 +408,7 @@ function FileTreeItem({
                         expandedPaths={expandedPaths}
                         onToggleExpand={onToggleExpand}
                         onFileClick={onFileClick}
+                        onOpenInEditor={onOpenInEditor}
                         onFileDoubleClick={onFileDoubleClick}
                         onRevealInFileManager={onRevealInFileManager}
                         isNested={true}
@@ -533,11 +545,18 @@ export function SessionFilesSection({ sessionId, className, sessionFolderPath, h
     window.electronAPI.showInFolder(path)
   }, [])
 
-  // Handle file click — preview in-app if possible, open directory in file manager
+  const handleOpenInEditor = useCallback((file: SessionFile) => {
+    openFileInWorkbench(file.path)
+  }, [])
+
+  // Handle file click — code and text open in the editor; other files preview in-app if
+  // possible; directories open in the file manager
   const handleFileClick = useCallback((file: SessionFile) => {
     if (file.type === 'directory') {
       // eslint-disable-next-line craft-links/no-direct-file-open -- directories can't be previewed in-app
       window.electronAPI.openFile(file.path)
+    } else if (isEditorTextFile(file.name)) {
+      openFileInWorkbench(file.path)
     } else {
       onOpenFile(file.path)
     }
@@ -609,6 +628,7 @@ export function SessionFilesSection({ sessionId, className, sessionFolderPath, h
                 expandedPaths={expandedPaths}
                 onToggleExpand={handleToggleExpand}
                 onFileClick={handleFileClick}
+                onOpenInEditor={handleOpenInEditor}
                 onFileDoubleClick={handleFileDoubleClick}
                 onRevealInFileManager={handleRevealInFileManager}
               />

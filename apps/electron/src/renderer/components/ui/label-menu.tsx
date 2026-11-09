@@ -39,6 +39,16 @@ export interface InlineLabelMenuProps {
   activeStateId?: string
   /** Callback when a state is selected */
   onSelectState?: (stateId: string) => void
+  // ── Context providers (optional — shows a "Context" section: #code, #current…) ──
+  contextProviders?: InlineContextProviderItem[]
+  /** Callback when a context provider is picked; inserts its `#token` */
+  onSelectContext?: (providerId: string) => void
+}
+
+/** A `#token` context provider offered in the # menu (see lib/chat-context.ts). */
+export interface InlineContextProviderItem {
+  id: string
+  description: string
 }
 
 // ============================================================================
@@ -100,6 +110,8 @@ export function InlineLabelMenu({
   states = [],
   activeStateId,
   onSelectState,
+  contextProviders = [],
+  onSelectContext,
 }: InlineLabelMenuProps) {
   const { t } = useTranslation()
   const menuRef = React.useRef<HTMLDivElement>(null)
@@ -107,10 +119,12 @@ export function InlineLabelMenu({
   const [selectedIndex, setSelectedIndex] = React.useState(0)
   const filteredItems = filterItems(items, filter)
   const filteredStates_ = filterSessionStatuses(states, filter)
+  const filteredContexts = contextProviders.filter(p => p.id.startsWith(filter.toLowerCase()))
+  const contextCount = filteredContexts.length
 
   // Build a unified flat index for keyboard navigation:
-  // [0..filteredStates_.length-1] = states, [filteredStates_.length..] = labels
-  const totalItemCount = filteredStates_.length + filteredItems.length
+  // [contexts][states][labels]
+  const totalItemCount = contextCount + filteredStates_.length + filteredItems.length
 
   // When no items exist at all but onAddLabel is provided, show the "Add New Label" row
   const showAddLabel = totalItemCount === 0 && !!onAddLabel
@@ -154,13 +168,17 @@ export function InlineLabelMenu({
           if (showAddLabel) {
             onAddLabel?.(filter)
             onOpenChange(false)
-          } else if (selectedIndex < filteredStates_.length) {
+          } else if (selectedIndex < contextCount) {
+            // Selected item is a context provider
+            onSelectContext?.(filteredContexts[selectedIndex]!.id)
+            onOpenChange(false)
+          } else if (selectedIndex < contextCount + filteredStates_.length) {
             // Selected item is a state
-            onSelectState?.(filteredStates_[selectedIndex].id)
+            onSelectState?.(filteredStates_[selectedIndex - contextCount].id)
             onOpenChange(false)
           } else {
             // Selected item is a label
-            const labelIndex = selectedIndex - filteredStates_.length
+            const labelIndex = selectedIndex - contextCount - filteredStates_.length
             if (filteredItems[labelIndex]) {
               onSelect(filteredItems[labelIndex].id)
               onOpenChange(false)
@@ -176,7 +194,7 @@ export function InlineLabelMenu({
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, filteredStates_, filteredItems, totalItemCount, selectedIndex, onSelect, onSelectState, onAddLabel, onOpenChange, showAddLabel, filter])
+  }, [open, filteredContexts, contextCount, filteredStates_, filteredItems, totalItemCount, selectedIndex, onSelect, onSelectState, onSelectContext, onAddLabel, onOpenChange, showAddLabel, filter])
 
   // Close on click outside
   React.useEffect(() => {
@@ -200,8 +218,9 @@ export function InlineLabelMenu({
     ? window.innerHeight - Math.round(position.y) + 8
     : 0
 
-  // Whether to show section headers (only when both states and labels are present)
-  const showSectionHeaders = filteredStates_.length > 0 && filteredItems.length > 0
+  // Whether to show section headers (only when more than one section is present)
+  const sectionCount = (contextCount > 0 ? 1 : 0) + (filteredStates_.length > 0 ? 1 : 0) + (filteredItems.length > 0 ? 1 : 0)
+  const showSectionHeaders = sectionCount > 1
 
   return (
     <div
@@ -228,6 +247,41 @@ export function InlineLabelMenu({
           </div>
         ) : (
           <>
+            {/* ── Context providers section (#code, #current…) ── */}
+            {contextCount > 0 && (
+              <>
+                {showSectionHeaders && (
+                  <div className={INLINE_MENU_SECTION_LABEL}>
+                    {t('workbench.contextSection')}
+                  </div>
+                )}
+                {filteredContexts.map((provider, index) => {
+                  const isSelected = index === selectedIndex
+                  return (
+                    <div
+                      key={`context-${provider.id}`}
+                      data-selected={isSelected}
+                      role="option"
+                      aria-selected={isSelected}
+                      onClick={() => {
+                        onSelectContext?.(provider.id)
+                        onOpenChange(false)
+                      }}
+                      onMouseEnter={() => setSelectedIndex(index)}
+                      className={cn(MENU_ITEM_STYLE, isSelected && MENU_ITEM_SELECTED)}
+                    >
+                      <span className="shrink-0 font-mono text-secondary">#</span>
+                      <div className="flex-1 min-w-0 truncate">
+                        <span>{provider.id}</span>
+                        <span className="text-tertiary"> · {provider.description}</span>
+                      </div>
+                    </div>
+                  )
+                })}
+                {(filteredStates_.length > 0 || filteredItems.length > 0) && <div className={INLINE_MENU_SEPARATOR} />}
+              </>
+            )}
+
             {/* ── States section ── */}
             {filteredStates_.length > 0 && (
               <>
@@ -236,7 +290,8 @@ export function InlineLabelMenu({
                     States
                   </div>
                 )}
-                {filteredStates_.map((state, index) => {
+                {filteredStates_.map((state, stateIndex) => {
+                  const index = contextCount + stateIndex
                   const isSelected = index === selectedIndex
                   const isActive = state.id === activeStateId
                   return (
@@ -273,7 +328,7 @@ export function InlineLabelMenu({
             )}
 
             {/* ── Separator between sections ── */}
-            {showSectionHeaders && (
+            {filteredStates_.length > 0 && filteredItems.length > 0 && (
               <div className={INLINE_MENU_SEPARATOR} />
             )}
 
@@ -287,7 +342,7 @@ export function InlineLabelMenu({
                 )}
                 {filteredItems.map((item, index) => {
                   // Offset index by state count for unified selectedIndex
-                  const flatIndex = filteredStates_.length + index
+                  const flatIndex = contextCount + filteredStates_.length + index
                   const isSelected = flatIndex === selectedIndex
                   return (
                     <div
@@ -365,6 +420,8 @@ export interface UseInlineLabelMenuReturn {
   close: () => void
   /** Returns the cleaned input text after removing the #trigger text */
   handleSelect: (labelId: string) => string
+  /** Returns the input text with the #trigger text replaced by `replacement`, and the caret position after it */
+  replaceTrigger: (replacement: string) => { value: string; cursorPosition: number }
 }
 
 /**
@@ -450,6 +507,15 @@ export function useInlineLabelMenu({
     return result
   }, [onSelect, hashStart])
 
+  const replaceTrigger = React.useCallback((replacement: string) => {
+    const { value: currentValue, cursorPosition } = currentInputRef.current
+    if (hashStart < 0) return { value: currentValue, cursorPosition }
+    const before = currentValue.slice(0, hashStart)
+    const after = currentValue.slice(cursorPosition)
+    setIsOpen(false)
+    return { value: before + replacement + after, cursorPosition: before.length + replacement.length }
+  }, [hashStart])
+
   const close = React.useCallback(() => {
     setIsOpen(false)
     setFilter('')
@@ -466,5 +532,6 @@ export function useInlineLabelMenu({
     handleInputChange,
     close,
     handleSelect,
+    replaceTrigger,
   }
 }

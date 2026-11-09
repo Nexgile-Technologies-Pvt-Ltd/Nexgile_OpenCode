@@ -494,6 +494,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.pages.CHANGED,
 
   // git — workspace filesystem
+  // workbench — the editor reads and writes files where the workspace (and its sessions) live
+  RPC_CHANNELS.workbench.READ_TEXT_FILE,
+  RPC_CHANNELS.workbench.WRITE_TEXT_FILE,
+  RPC_CHANNELS.workbench.WATCH_FILES,
+  RPC_CHANNELS.workbench.FILES_CHANGED,
   RPC_CHANNELS.git.GET_BRANCH,
   RPC_CHANNELS.git.LIST_REPOS,
   RPC_CHANNELS.git.CREATE_WORKTREE,
