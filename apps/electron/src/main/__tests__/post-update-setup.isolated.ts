@@ -21,6 +21,9 @@ mock.module('@nexgile/shared/config', () => ({
   clearDismissedUpdateVersion: () => {},
   getLastLaunchedVersion: () => lastLaunched,
   setLastLaunchedVersion: (v: string) => { lastLaunched = v },
+  getUpdateHoldVersion: () => null,
+  setUpdateHoldVersion: () => {},
+  clearUpdateHoldVersion: () => {},
 }))
 
 const autoUpdate = await import('../auto-update')
