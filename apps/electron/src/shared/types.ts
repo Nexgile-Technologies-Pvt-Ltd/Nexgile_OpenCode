@@ -431,6 +431,9 @@ export interface ElectronAPI {
   // Deep link navigation listener (for external nexgilecode:// URLs)
   onDeepLinkNavigate(callback: (nav: DeepLinkNavigation) => void): () => void
 
+  // Bundled docs page to show in-app (pushed for Nexgile docs URLs and Help > Documentation)
+  onOpenDocs(callback: (target: { filePath: string; anchor?: string }) => void): () => void
+
   // Auth
   showLogoutConfirmation(): Promise<boolean>
   showDeleteSessionConfirmation(name: string): Promise<boolean>

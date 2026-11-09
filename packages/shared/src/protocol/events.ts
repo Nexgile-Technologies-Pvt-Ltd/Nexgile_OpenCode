@@ -65,6 +65,7 @@ export interface BroadcastEventMap {
   // Navigation events (per-window)
   [RPC_CHANNELS.notification.NAVIGATE]: [data: { workspaceId: string; sessionId: string }]
   [RPC_CHANNELS.deeplink.NAVIGATE]: [navigation: DeepLinkNavigation]
+  [RPC_CHANNELS.docs.OPEN]: [target: { filePath: string; anchor?: string }]
 
   // Copilot device code event
   [RPC_CHANNELS.copilot.DEVICE_CODE]: [data: { userCode: string; verificationUri: string }]

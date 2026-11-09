@@ -5,6 +5,7 @@ import { execSync } from 'child_process'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId, getGitBashPath, setGitBashPath, clearGitBashPath } from '@nexgile/shared/config'
 import { classifyExternalUrl, formatBlockedUrlError } from '@nexgile/shared/utils/url-safety'
+import { resolveBundledDocUrl } from '@nexgile/shared/docs'
 import { isUsableGitBashPath, validateGitBashPath } from '@nexgile/server-core/services'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import type { RpcServer } from '@nexgile/server-core/transport'
@@ -279,6 +280,15 @@ export function registerSystemCoreHandlers(server: RpcServer, deps: HandlerDeps)
       }
 
       const parsed = new URL(url)
+
+      // Nexgile docs links open the bundled page in-app (works offline and always
+      // matches the running version). Pages that are not bundled fall through to the browser.
+      const docPage = resolveBundledDocUrl(url)
+      if (docPage) {
+        deps.platform.logger.info('[OPEN_URL] Opening bundled docs page in-app:', docPage.filePath)
+        server.push(RPC_CHANNELS.docs.OPEN, { to: 'client', clientId: ctx.clientId }, docPage)
+        return
+      }
 
       if (classification.kind === 'internal-deeplink') {
         const deepLink = parseInternalCraftAgentsDeepLink(parsed)

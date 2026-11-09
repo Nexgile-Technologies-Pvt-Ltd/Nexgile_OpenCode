@@ -7,6 +7,8 @@ import type { WindowManager } from './window-manager'
 import type { EventSink } from '@nexgile/server-core/transport'
 import { mainLog, isDebugMode } from './logger'
 import { resetZoomOfFocusedWindow } from './zoom'
+import { getDocsIndexPath, getDocsIndexUrl } from '@nexgile/shared/docs'
+import { existsSync } from 'fs'
 
 type ClientResolver = (webContentsId: number) => string | undefined
 
@@ -235,7 +237,7 @@ export async function rebuildMenu(): Promise<void> {
       submenu: [
         {
           label: i18n.t("menu.helpAndDocs"),
-          click: () => shell.openExternal('https://thecraftagents.com/docs')
+          click: () => openDocsHome()
         },
         {
           label: i18n.t("menu.keyboardShortcuts"),
@@ -253,6 +255,24 @@ export async function rebuildMenu(): Promise<void> {
 
 /** Menu channels that are main→renderer push events in BroadcastEventMap */
 type MenuBroadcastChannel = Extract<keyof BroadcastEventMap, `menu:${string}`>
+
+/**
+ * Help > Documentation: show the bundled docs home in the focused window. Falls back to the
+ * online Nexgile docs when there is no window to show it in or the bundled page is missing.
+ */
+function openDocsHome(): void {
+  const filePath = getDocsIndexPath()
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const clientId = win && !win.isDestroyed() && cachedClientResolver
+    ? cachedClientResolver(win.webContents.id)
+    : undefined
+  if (cachedEventSink && clientId && existsSync(filePath)) {
+    win!.focus()
+    cachedEventSink(RPC_CHANNELS.docs.OPEN, { to: 'client', clientId }, { filePath })
+    return
+  }
+  void shell.openExternal(getDocsIndexUrl())
+}
 
 /**
  * Sends an event to the focused renderer window via the RPC event sink.

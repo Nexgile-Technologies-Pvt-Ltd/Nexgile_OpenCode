@@ -25,6 +25,7 @@
     "./config/legacy-config-migration": "./src/config/legacy-config-migration.ts",
     "./docs": "./src/docs/index.ts",
     "./docs/doc-links": "./src/docs/doc-links.ts",
+    "./nexgile-services": "./src/nexgile-services.ts",
     "./config/types": "./src/config/types.ts",
     "./credentials": "./src/credentials/index.ts",
     "./decisions": "./src/decisions/index.ts",

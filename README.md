@@ -565,7 +565,7 @@ Or configure manually in `~/.nexgile/workspaces/{id}/automations.json`:
 
 **Supported events:** `LabelAdd`, `LabelRemove`, `PermissionModeChange`, `FlagChange`, `SessionStatusChange`, `SchedulerTick`, `PreToolUse`, `PostToolUse`, `SessionStart`, `SessionEnd`, and more.
 
-See the [Automations documentation](https://thecraftagents.com/docs/automations/overview) for the full reference.
+See the [Automations documentation](apps/electron/resources/docs/automations.md) for the full reference (in the app: Help > Help & Documentation > Automations).
 
 ## Advanced Features
 

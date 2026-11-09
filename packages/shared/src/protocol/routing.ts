@@ -129,6 +129,9 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // deeplink — local deep link handling
   RPC_CHANNELS.deeplink.NAVIGATE,
 
+  // docs — bundled docs open in the local app
+  RPC_CHANNELS.docs.OPEN,
+
   // notification — local OS notifications
   RPC_CHANNELS.notification.SHOW,
   RPC_CHANNELS.notification.NAVIGATE,

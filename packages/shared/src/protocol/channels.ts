@@ -172,6 +172,10 @@ export const RPC_CHANNELS = {
   deeplink: {
     NAVIGATE: 'deeplink:navigate',
   },
+  docs: {
+    /** Server → client: show a bundled docs page in-app ({ filePath, anchor? }) */
+    OPEN: 'docs:open',
+  },
   auth: {
     LOGOUT: 'auth:logout',
     SHOW_LOGOUT_CONFIRMATION: 'auth:showLogoutConfirmation',

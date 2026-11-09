@@ -1,9 +1,16 @@
 /**
  * Documentation links and summaries for contextual help throughout the UI.
  * Summaries provide quick context; "Learn more" opens the full docs.
+ *
+ * Every page is a Markdown file bundled with the app in
+ * apps/electron/resources/docs/ and synced to ~/.nexgile/docs/ on launch, so
+ * the docs work offline. Doc URLs use the Nexgile docs site
+ * (`<site>/docs/<page>#<anchor>`, built from the same files by
+ * scripts/build-nexgile-site.ts); the desktop app intercepts them and opens the
+ * bundled page in-app (see parseDocUrl).
  */
 
-const DOC_BASE_URL = 'https://thecraftagents.com/docs'
+import { getNexgileDocsUrl } from '../nexgile-services.ts'
 
 export type DocFeature =
   | 'sources'
@@ -20,9 +27,10 @@ export type DocFeature =
   | 'preferences'
   | 'automations'
   | 'messaging'
+  | 'sharing'
 
 export interface DocInfo {
-  /** Path relative to DOC_BASE_URL */
+  /** Page path relative to the docs root: `/<page>` or `/<page>#<anchor>`. `<page>.md` is the bundled file. */
   path: string
   /** Display title for the help popover */
   title: string
@@ -32,96 +40,152 @@ export interface DocInfo {
 
 export const DOCS: Record<DocFeature, DocInfo> = {
   sources: {
-    path: '/sources/overview',
+    path: '/sources',
     title: 'Sources',
     summary:
       'Connect external data like MCP servers, REST APIs, and local filesystems. Sources give your agent tools to access services like GitHub, Linear, or your Obsidian vault.',
   },
   'sources-api': {
-    path: '/sources/apis/overview',
+    path: '/sources#api-sources',
     title: 'APIs',
     summary:
       'Connect to any REST API with flexible authentication. Make HTTP requests to external services directly from your conversations.',
   },
   'sources-mcp': {
-    path: '/sources/mcp-servers/overview',
+    path: '/sources#mcp-sources',
     title: 'MCP Servers',
     summary:
       'Connect to Model Context Protocol servers for rich tool integrations. MCP servers provide structured access to services like GitHub, Linear, and Notion.',
   },
   'sources-local': {
-    path: '/sources/local-filesystems',
+    path: '/sources#local-sources',
     title: 'Local Folders',
     summary:
       'Give your agent access to local directories like Obsidian vaults, code repositories, or data folders on your machine.',
   },
   skills: {
-    path: '/skills/overview',
+    path: '/skills',
     title: 'Skills',
     summary:
       'Reusable instruction sets that teach your agent specialized behaviors. Create a SKILL.md file and invoke it with @mention in your messages.',
   },
   statuses: {
-    path: '/statuses/overview',
+    path: '/statuses',
     title: 'Statuses',
     summary:
       'Organize conversations into workflow states like Todo, In Progress, and Done. Open statuses appear in your inbox; closed ones move to the archive.',
   },
   permissions: {
-    path: '/core-concepts/permissions',
+    path: '/permissions',
     title: 'Permissions',
     summary:
       'Control how much autonomy your agent has. Explore mode is read-only, Ask to Edit prompts before changes, and Execute mode runs without prompts.',
   },
   labels: {
-    path: '/labels/overview',
+    path: '/labels',
     title: 'Labels',
     summary:
       'Tag sessions with colored labels for organization and filtering. Labels support hierarchical nesting, typed values, and auto-apply rules that extract data from messages using regex patterns.',
   },
   workspaces: {
-    path: '/go-further/workspaces',
+    path: '/workspaces',
     title: 'Workspaces',
     summary:
       'Separate configurations for different contexts like personal projects or work. Each workspace has its own sources, skills, statuses, and session history.',
   },
   themes: {
-    path: '/go-further/themes',
+    path: '/themes',
     title: 'Themes',
     summary:
       'Customize the visual appearance with a 6-color system. Override specific colors in theme.json or install preset themes for complete visual styles.',
   },
   'app-settings': {
-    path: '/reference/config/config-file',
+    path: '/app-settings',
     title: 'App Settings',
     summary:
       'Configure global app settings like your default model, authentication method, and workspace list. Settings are stored in ~/.nexgile/config.json.',
   },
   preferences: {
-    path: '/reference/config/preferences',
+    path: '/app-settings#preferences',
     title: 'Preferences',
     summary:
       'Personal preferences like your name, timezone, and language that help the agent personalize responses. Stored in ~/.nexgile/preferences.json.',
   },
   automations: {
-    path: '/automations/overview',
+    path: '/automations',
     title: 'Automations',
     summary:
       'Automate actions when events occur — run commands on schedules, react to label changes, or trigger prompts. Configured in automations.json.',
   },
   messaging: {
-    path: '/messaging/overview',
+    path: '/messaging',
     title: 'Messaging',
     summary:
       'Connect a session to a chat platform — Telegram, WhatsApp, or Lark / Feishu — and reach your agent from anywhere. Pair workspace supergroups, route automations to forum topics, and send rich replies natively.',
   },
+  sharing: {
+    path: '/sharing',
+    title: 'Sharing',
+    summary:
+      'Share a session or a page with other people. Nexgile Code keeps your work on your computer, so sharing saves a copy you can send.',
+  },
 }
+
+/** Bundled page opened by the Help menu. */
+export const DOCS_INDEX_PAGE = 'index'
 
 /**
  * Get the full documentation URL for a feature
  */
 export function getDocUrl(feature: DocFeature): string {
-  return `${DOC_BASE_URL}${DOCS[feature].path}`
+  return `${getNexgileDocsUrl()}${DOCS[feature].path}`
+}
+
+/** URL of the docs home page. */
+export function getDocsIndexUrl(): string {
+  return `${getNexgileDocsUrl()}/${DOCS_INDEX_PAGE}`
+}
+
+/** A page of the bundled docs: `<file>` in ~/.nexgile/docs/, with an optional heading anchor. */
+export interface DocTarget {
+  /** File name in the docs folder, e.g. `sources.md` */
+  file: string
+  /** Heading slug without `#`, e.g. `mcp-sources` */
+  anchor?: string
+}
+
+/** The bundled file and anchor a feature's docs live in. */
+export function getDocTarget(feature: DocFeature): DocTarget {
+  return docPathToTarget(DOCS[feature].path)
+}
+
+function docPathToTarget(path: string): DocTarget {
+  const [pagePart, anchor] = path.replace(/^\/+/, '').split('#', 2)
+  const page = (pagePart || DOCS_INDEX_PAGE).replace(/\/+$/, '').replace(/\.(md|html)$/, '') || DOCS_INDEX_PAGE
+  return anchor ? { file: `${page}.md`, anchor } : { file: `${page}.md` }
+}
+
+/**
+ * Map a Nexgile docs URL to the bundled page it shows, or null for any other URL.
+ * Only single-segment page names are accepted, so a URL can never point outside the docs folder.
+ */
+export function parseDocUrl(url: string, docsBaseUrl: string = getNexgileDocsUrl()): DocTarget | null {
+  let parsed: URL
+  let base: URL
+  try {
+    parsed = new URL(url)
+    base = new URL(docsBaseUrl)
+  } catch {
+    return null
+  }
+  if (parsed.origin !== base.origin) return null
+  const basePath = base.pathname.replace(/\/+$/, '')
+  const path = parsed.pathname
+  if (path !== basePath && path !== `${basePath}/` && !path.startsWith(`${basePath}/`)) return null
+  const rest = path.slice(basePath.length).replace(/^\/+|\/+$/g, '')
+  if (rest && !/^[a-z0-9][a-z0-9-]*(\.(md|html))?$/i.test(rest)) return null
+  const anchor = parsed.hash.replace(/^#/, '')
+  return docPathToTarget(anchor ? `/${rest}#${anchor}` : `/${rest}`)
 }
 
 /**

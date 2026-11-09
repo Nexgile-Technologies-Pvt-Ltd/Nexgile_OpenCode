@@ -1,0 +1,50 @@
+# Nexgile Code Documentation
+
+Nexgile Code is a desktop app for working with an AI agent across your files, tools and data sources. These pages ship with the app, so they work offline. The app keeps a copy in `~/.nexgile/docs/`, and the agent reads the same files when it needs product guidance.
+
+## Getting around
+
+- **Help > Documentation** opens this page.
+- **Learn more** links in settings and empty screens open the matching page here.
+- The same pages are published online at `https://code.nexgile.com/docs/<page>`.
+
+## Guides
+
+| Page | What it covers |
+|---|---|
+| [Sources](./sources.md) | Connect MCP servers, REST APIs and local folders |
+| [Source setup guides](./source-guides.md) | Service-specific steps for GitHub, Linear, Slack, Google, Microsoft and more |
+| [Skills](./skills.md) | Reusable instruction sets the agent can use |
+| [Permissions](./permissions.md) | Explore, Ask to Edit and Execute modes, and permission rules |
+| [Statuses](./statuses.md) | Workflow states for sessions |
+| [Labels](./labels.md) | Tag and filter sessions, auto-apply rules |
+| [Automations](./automations.md) | Scheduled and event-driven prompts and commands |
+| [Workspaces](./workspaces.md) | Separate setups for different contexts |
+| [Themes](./themes.md) | Colors and preset themes |
+| [App settings and preferences](./app-settings.md) | `config.json`, `preferences.json` and the Settings screens |
+| [Sharing](./sharing.md) | Sharing sessions and pages |
+| [Messaging](./messaging.md) | Reaching a session from Telegram, WhatsApp or Lark |
+
+## Reference for the agent
+
+| Page | What it covers |
+|---|---|
+| [Pages](./pages.md) | Authoring HTML pages and their data bridge |
+| [Browser tools](./browser-tools.md) | The built-in browser tool |
+| [Data tables](./data-tables.md) | Rendering tabular data |
+| [Mermaid](./mermaid.md) | Diagram syntax that renders in chat |
+| [HTML preview](./html-preview.md), [PDF preview](./pdf-preview.md), [Image preview](./image-preview.md), [Markdown preview](./markdown-preview.md) | Rich previews in chat |
+| [LLM tool](./llm-tool.md) | Calling a secondary model from a session |
+| [Decisions](./decisions.md) | The decision layer |
+| [Tool icons](./tool-icons.md) | Icons for CLI commands in chat activity |
+| [CLI](./craft-cli.md) | Command-line config management |
+
+## Where things live
+
+| Path | Contents |
+|---|---|
+| `~/.nexgile/config.json` | App settings, LLM connections, workspace list |
+| `~/.nexgile/preferences.json` | Your name, timezone, language and other personal preferences |
+| `~/.nexgile/workspaces/<workspace>/` | A workspace: sources, skills, sessions, statuses, labels, automations |
+| `~/.nexgile/docs/` | These docs (rewritten from the app bundle on every launch) |
+| `~/.nexgile/themes/` | Preset themes |

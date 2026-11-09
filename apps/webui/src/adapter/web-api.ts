@@ -179,6 +179,7 @@ export function createWebApi(options: WebApiOptions): {
     onMenuToggleFocusMode: () => () => {},
     onMenuToggleSidebar: () => () => {},
     onDeepLinkNavigate: () => () => {},
+    onOpenDocs: () => () => {},
 
     // Menu actions — no-ops (web has no native menu)
     menuQuit: () => Promise.resolve(),

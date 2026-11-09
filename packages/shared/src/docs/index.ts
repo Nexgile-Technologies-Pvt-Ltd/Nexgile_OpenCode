@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from 
 import { getBundledAssetsDir } from '../utils/paths.ts';
 import { debug } from '../utils/debug.ts';
 import { CONFIG_DIR } from '../config/paths.ts';
+import { parseDocUrl, DOCS_INDEX_PAGE } from './doc-links.ts';
 
 const DOCS_DIR = join(CONFIG_DIR, 'docs');
 
@@ -101,7 +102,9 @@ export const APP_ROOT = '~/.nexgile';
  */
 export const DOC_REFS = {
   appRoot: APP_ROOT,
+  index: `${APP_ROOT}/docs/index.md`,
   sources: `${APP_ROOT}/docs/sources.md`,
+  sourceGuides: `${APP_ROOT}/docs/source-guides.md`,
   permissions: `${APP_ROOT}/docs/permissions.md`,
   skills: `${APP_ROOT}/docs/skills.md`,
   themes: `${APP_ROOT}/docs/themes.md`,
@@ -124,6 +127,32 @@ export const DOC_REFS = {
   craftCli: `${APP_ROOT}/docs/craft-cli.md`,
   docsDir: `${APP_ROOT}/docs/`,
 } as const;
+
+/** A bundled docs page on disk, ready to show in-app. */
+export interface ResolvedDocPage {
+  /** Absolute path of the page in ~/.nexgile/docs/ */
+  filePath: string;
+  /** Heading slug to scroll to, without `#` */
+  anchor?: string;
+}
+
+/**
+ * Resolve a Nexgile docs URL (see getDocUrl) to the bundled page on disk.
+ * Returns null for other URLs and for pages that are not bundled, so callers
+ * can fall back to opening the URL in the browser.
+ */
+export function resolveBundledDocUrl(url: string): ResolvedDocPage | null {
+  const target = parseDocUrl(url);
+  if (!target) return null;
+  const filePath = getDocPath(target.file);
+  if (!existsSync(filePath)) return null;
+  return target.anchor ? { filePath, anchor: target.anchor } : { filePath };
+}
+
+/** The docs home page on disk (Help > Documentation). */
+export function getDocsIndexPath(): string {
+  return getDocPath(`${DOCS_INDEX_PAGE}.md`);
+}
 
 /**
  * Check if docs directory exists
@@ -188,7 +217,12 @@ export {
 export {
   getDocUrl,
   getDocInfo,
+  getDocsIndexUrl,
+  getDocTarget,
+  parseDocUrl,
   DOCS,
+  DOCS_INDEX_PAGE,
   type DocFeature,
   type DocInfo,
+  type DocTarget,
 } from './doc-links.ts';

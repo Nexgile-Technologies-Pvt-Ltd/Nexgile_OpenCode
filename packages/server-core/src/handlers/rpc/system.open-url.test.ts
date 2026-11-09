@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test'
+import { mkdirSync, rmSync, writeFileSync } from 'fs'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { getDocsDir, getDocPath, getDocUrl, getDocsIndexUrl } from '@nexgile/shared/docs'
 import { CLIENT_OPEN_EXTERNAL } from '@nexgile/server-core/transport'
 import type { RpcServer, HandlerFn, RequestContext } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -146,5 +148,45 @@ describe('registerSystemCoreHandlers OPEN_URL', () => {
     await expect(openUrl(ctx, 'not a url')).rejects.toThrow(
       /^Failed to open URL: URL blocked\. URL is malformed and cannot be parsed\./,
     )
+  })
+
+  it('opens Nexgile docs links in-app as the bundled page, with the anchor', async () => {
+    mkdirSync(getDocsDir(), { recursive: true })
+    writeFileSync(getDocPath('sources.md'), '# Sources\n\n### MCP Sources\n')
+    writeFileSync(getDocPath('index.md'), '# Nexgile Code Documentation\n')
+    try {
+      const { openUrl, ctx, invokeClientCalls, pushCalls } = createTestHarness()
+
+      await openUrl(ctx, getDocUrl('sources-mcp'))
+      await openUrl(ctx, getDocsIndexUrl())
+
+      expect(invokeClientCalls).toHaveLength(0)
+      expect(pushCalls).toEqual([
+        {
+          channel: RPC_CHANNELS.docs.OPEN,
+          target: { to: 'client', clientId: 'client-1' },
+          args: [{ filePath: getDocPath('sources.md'), anchor: 'mcp-sources' }],
+        },
+        {
+          channel: RPC_CHANNELS.docs.OPEN,
+          target: { to: 'client', clientId: 'client-1' },
+          args: [{ filePath: getDocPath('index.md') }],
+        },
+      ])
+    } finally {
+      rmSync(getDocPath('sources.md'), { force: true })
+      rmSync(getDocPath('index.md'), { force: true })
+    }
+  })
+
+  it('opens docs pages that are not bundled in the browser', async () => {
+    const { openUrl, ctx, invokeClientCalls, pushCalls } = createTestHarness()
+
+    await openUrl(ctx, 'https://code.nexgile.com/docs/not-a-bundled-page')
+
+    expect(pushCalls).toHaveLength(0)
+    expect(invokeClientCalls).toEqual([
+      { clientId: 'client-1', channel: CLIENT_OPEN_EXTERNAL, args: ['https://code.nexgile.com/docs/not-a-bundled-page'] },
+    ])
   })
 })

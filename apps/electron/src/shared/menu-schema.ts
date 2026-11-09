@@ -14,6 +14,7 @@
 
 import { RPC_CHANNELS } from './types'
 import { FEATURE_FLAGS } from '@nexgile/shared/feature-flags'
+import { getDocsIndexUrl } from '@nexgile/shared/docs/doc-links'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -299,7 +300,7 @@ export const HELP_LINKS: MenuItemUrl[] = [
     type: 'url',
     id: 'helpAndDocs',
     labelKey: 'menu.helpAndDocs',
-    url: 'https://thecraftagents.com/docs',
+    url: getDocsIndexUrl(),
     icon: 'HelpCircle',
   },
 ]

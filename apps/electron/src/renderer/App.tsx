@@ -1776,6 +1776,16 @@ export default function App() {
   }, [])
 
   const handleOpenFile = linkInterceptor.handleOpenFile
+
+  // Nexgile docs links and Help > Documentation open the bundled page in the preview overlay
+  useEffect(() => {
+    return window.electronAPI.onOpenDocs?.((target) => {
+      void Promise.resolve(handleOpenFile(target.filePath)).then(() => {
+        if (target.anchor) scrollToDocAnchor(target.anchor)
+      })
+    }) ?? (() => {})
+  }, [handleOpenFile])
+
   const handleOpenUrl = linkInterceptor.handleOpenUrl
 
   const handleOpenSettings = useCallback(() => {
@@ -2184,6 +2194,23 @@ export default function App() {
 function WindowCloseHandler() {
   useWindowCloseHandler()
   return null
+}
+
+/** GitHub-style heading slug, matching the anchors used by Nexgile docs links. */
+function headingSlug(text: string): string {
+  return text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-')
+}
+
+/** Scroll the open docs overlay to the heading whose slug is `anchor` (waits for it to render). */
+function scrollToDocAnchor(anchor: string, attemptsLeft = 20): void {
+  const wanted = anchor.toLowerCase()
+  const heading = Array.from(document.querySelectorAll<HTMLElement>('h1, h2, h3, h4'))
+    .find(el => headingSlug(el.textContent ?? '') === wanted)
+  if (heading) {
+    heading.scrollIntoView({ block: 'start' })
+    return
+  }
+  if (attemptsLeft > 0) setTimeout(() => scrollToDocAnchor(anchor, attemptsLeft - 1), 50)
 }
 
 /**
