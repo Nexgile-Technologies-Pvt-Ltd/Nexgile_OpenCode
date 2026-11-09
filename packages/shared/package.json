@@ -20,6 +20,8 @@
     "./agent/intent": "./src/agent/intent.ts",
     "./account/types": "./src/account/types.ts",
     "./agent/command-timeout": "./src/agent/core/command-timeout.ts",
+    "./agent/model-router": "./src/agent/model-router.ts",
+    "./agent/turn-classifier": "./src/agent/turn-classifier.ts",
     "./auth": "./src/auth/index.ts",
     "./auth/callback-page": "./src/auth/callback-page.ts",
     "./auth/types": "./src/auth/types.ts",

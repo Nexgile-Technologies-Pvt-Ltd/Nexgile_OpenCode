@@ -1438,6 +1438,8 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
   currentUserMessage = msg.message;
 
   try {
+    await pendingModelChange;
+
     // If proxy tools changed since last session creation, dispose and recreate.
     // This avoids calling _buildRuntime() for dynamic tool updates — instead
     // we create a fresh session via continueRecent() with all tools known upfront.
@@ -1740,10 +1742,19 @@ async function handleUpdateRuntimeConfig(msg: RuntimeConfigUpdateMessage): Promi
   }
 }
 
+/**
+ * The latest model change. A prompt waits for it, so a model set just before a prompt (the "Auto"
+ * model choice sets one before every turn) applies to that prompt: messages are handled
+ * concurrently and setting a model awaits an auth check before it takes effect.
+ */
+let pendingModelChange: Promise<void> = Promise.resolve();
+
 async function handleSetModel(msg: Extract<InboundMessage, { type: 'set_model' }>): Promise<void> {
   debugLog(`[set_model] Received: ${msg.model}`);
   if (!piSession || !piModelRegistry) {
-    debugLog(`[set_model] No active session or model registry, ignoring`);
+    // No session yet (or it is being recreated): the next one is created with this model.
+    if (initConfig) initConfig.model = msg.model;
+    debugLog(`[set_model] No active session yet: the next session starts on ${msg.model}`);
     return;
   }
   let piModel = resolvePiModel(piModelRegistry, msg.model, initConfig?.piAuth?.provider, shouldPreferCustomEndpoint());
@@ -1884,9 +1895,12 @@ async function processMessage(msg: InboundMessage): Promise<void> {
       await handleEnsureSessionReady(msg);
       break;
 
-    case 'set_model':
-      await handleSetModel(msg);
+    case 'set_model': {
+      const change = pendingModelChange.then(() => handleSetModel(msg));
+      pendingModelChange = change.catch(() => undefined);
+      await change;
       break;
+    }
 
     case 'set_thinking_level':
       await handleSetThinkingLevel(msg);

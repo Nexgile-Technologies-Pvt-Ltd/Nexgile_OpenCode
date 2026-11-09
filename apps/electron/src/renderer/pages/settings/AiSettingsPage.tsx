@@ -1417,6 +1417,7 @@ export default function AiSettingsPage() {
       { feature: 'adaptiveThinking', label: t("settings.ai.decisions.featureAdaptiveThinking"), description: t("settings.ai.decisions.featureAdaptiveThinkingDesc"), tooltip: t("settings.ai.decisions.featureAdaptiveThinkingTooltip") },
       { feature: 'largeResults', label: t("settings.ai.decisions.featureLargeResults"), description: t("settings.ai.decisions.featureLargeResultsDesc"), tooltip: t("settings.ai.decisions.featureLargeResultsTooltip") },
       { feature: 'subagentModels', label: t("settings.ai.decisions.featureSubagentModels"), description: t("settings.ai.decisions.featureSubagentModelsDesc"), tooltip: t("settings.ai.decisions.featureSubagentModelsTooltip") },
+      { feature: 'autoModel', label: t("settings.ai.decisions.featureAutoModel"), description: t("settings.ai.decisions.featureAutoModelDesc"), tooltip: t("settings.ai.decisions.featureAutoModelTooltip") },
     ] },
     { id: 'conversation', title: t("settings.ai.decisions.groupConversation"), toggles: [
       { feature: 'midTurnMessages', label: t("settings.ai.decisions.featureMidTurnMessages"), description: t("settings.ai.decisions.featureMidTurnMessagesDesc"), tooltip: t("settings.ai.decisions.featureMidTurnMessagesTooltip") },

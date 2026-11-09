@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, Check, ChevronDown, Image as ImageIcon } from 'lucide-react'
+import { AlertCircle, Check, ChevronDown, Image as ImageIcon, Sparkles } from 'lucide-react'
 import { Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import * as storage from '@/lib/local-storage'
 import { cn } from '@/lib/utils'
@@ -20,6 +20,7 @@ import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
 import { ANTHROPIC_MODELS, getModelShortName, type ModelDefinition } from '@config/models'
 import { isCompatProvider, modelSupportsImages, type LlmConnectionWithStatus } from '@config/llm-connections'
 import { THINKING_LEVELS, getThinkingLevelNameKey, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import { AUTO_MODEL_ID, isAutoModel } from '@nexgile/shared/agent/model-router'
 import { stripPiPrefixForDisplay } from './model-picker-helpers'
 import type { PickerMode } from './picker-mode'
 import type { ToggleModelVision } from './useModelVisionToggle'
@@ -86,6 +87,31 @@ function VisionToggle({ visionOn, onToggle }: { visionOn: boolean; onToggle: () 
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
+  )
+}
+
+/** Distinct model ids of a list: Auto is offered only when there is more than one to choose from. */
+function countModels(models: Array<ModelDefinition | string>): number {
+  return new Set(models.map(m => typeof m === 'string' ? m : m.id)).size
+}
+
+/** "Auto": the model is picked per request from the connection's models (agent/model-router.ts). */
+function AutoModelItem({ selected, onSelect }: { selected: boolean; onSelect: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <StyledDropdownMenuItem onSelect={onSelect} className="flex cursor-pointer items-center justify-between py-1.5">
+        <div className="text-left">
+          <div className={cn(ITEM_NAME, 'flex items-center gap-1.5')}>
+            <Sparkles className="size-3.5 shrink-0 text-tertiary" />
+            {t('chat.modelPicker.auto')}
+          </div>
+          <div className={ITEM_DESCRIPTION}>{t('chat.modelPicker.autoDesc')}</div>
+        </div>
+        {selected && <Check className="ml-3 size-4 shrink-0 text-secondary" />}
+      </StyledDropdownMenuItem>
+      <StyledDropdownMenuSeparator className="my-1" />
+    </>
   )
 }
 
@@ -235,6 +261,15 @@ export function ComposerModelMenu({
                     </StyledDropdownMenuSubTrigger>
                     {isAuthenticated && (
                       <StyledDropdownMenuSubContent className="min-w-[220px]">
+                        {countModels(conn.models || ANTHROPIC_MODELS) > 1 && (
+                          <AutoModelItem
+                            selected={isCurrentConnection && isAutoModel(currentModel)}
+                            onSelect={() => {
+                              if (!isCurrentConnection && onConnectionChange) onConnectionChange(conn.slug)
+                              onModelChange(AUTO_MODEL_ID, conn.slug)
+                            }}
+                          />
+                        )}
                         {/* Show models for this connection - use provider-specific models as fallback */}
                         {(conn.models || ANTHROPIC_MODELS).map((model) => {
                           const modelId = typeof model === 'string' ? model : model.id
@@ -293,6 +328,12 @@ export function ComposerModelMenu({
                 </div>
                 <StyledDropdownMenuSeparator className="my-1" />
               </>
+            )}
+            {countModels(availableModels) > 1 && (
+              <AutoModelItem
+                selected={isAutoModel(currentModel)}
+                onSelect={() => onModelChange(AUTO_MODEL_ID, effectiveConnection)}
+              />
             )}
             {/* Model options based on effective connection's provider type */}
             {availableModels.map((model) => {

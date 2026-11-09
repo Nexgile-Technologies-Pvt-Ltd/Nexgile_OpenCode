@@ -26,6 +26,7 @@ import { sessionLog } from './runtime'
 import { buildServersFromSources } from './source-servers'
 import { hasConversationStarted, resolveSupportsBranching } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+import { withoutAutoModel } from '@nexgile/shared/agent/model-router'
 
 export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
   const managed = this.sessions.get(sessionId)
@@ -312,7 +313,8 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
       // Fallback chain: session model > workspace default > connection default
       const wsConfig = loadWorkspaceConfig(managed.workspace.rootPath)
       const sessionConn = resolveSessionConnection(managed.llmConnection, wsConfig?.defaults?.defaultLlmConnection)
-      const effectiveModel = model ?? wsConfig?.defaults?.model ?? sessionConn?.defaultModel!
+      // "Auto" sets the agent's model per turn (startAutoModelRoute); until then the default stands in.
+      const effectiveModel = withoutAutoModel(model ?? undefined) ?? withoutAutoModel(wsConfig?.defaults?.model) ?? sessionConn?.defaultModel!
       sessionLog.info(`[updateSessionModel] Calling agent.setModel(${effectiveModel}) [agent exists=${!!managed.agent}, connectionLocked=${managed.connectionLocked}]`)
       managed.agent.setModel(effectiveModel)
     } else {

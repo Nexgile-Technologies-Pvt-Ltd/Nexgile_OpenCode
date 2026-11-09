@@ -43,6 +43,8 @@ export type {
   Message,
   MessageIntent,
   StoredMessage,
+  TurnModelRoute,
+  TurnModelTier,
   TokenUsage,
   AgentEventUsage,
   RecoveryAction,

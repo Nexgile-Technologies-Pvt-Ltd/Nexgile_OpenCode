@@ -4,7 +4,8 @@
  * without a real provider, an API key or network access.
  *
  * It answers `POST <base>/chat/completions` (streaming and non-streaming) with
- * a fixed reply and `GET <base>/models`, and records every request.
+ * a fixed reply and `GET <base>/models` (one model, or the `models` given), and
+ * records every request, so a test can check which model each request went to.
  */
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -47,6 +48,8 @@ export interface FakeLlmOptions {
   /** Default text reply. */
   reply: string
   model?: string
+  /** Models `GET /models` lists (default: just `model`), e.g. a large and a small one. */
+  models?: string[]
   /**
    * Decide the answer per request (streaming chat requests only). Return undefined to fall back
    * to `reply`. Use it to script tool calls: answer with `toolCalls` while the last message is the
@@ -61,7 +64,8 @@ export type FakeLlmServerOptions = FakeLlmOptions
 
 export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeLlmServer> {
   const requests: RecordedRequest[] = []
-  const defaultModel = options.model ?? 'fake-model'
+  const defaultModel = options.model ?? options.models?.[0] ?? 'fake-model'
+  const advertised = options.models?.length ? options.models : [defaultModel]
 
   const server: Server = createServer((req, res) => {
     let raw = ''
@@ -74,7 +78,7 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
       const path = (req.url ?? '').split('?')[0] ?? ''
       if (req.method === 'GET' && path.endsWith('/models')) {
         res.writeHead(200, { 'content-type': 'application/json' })
-        res.end(JSON.stringify({ object: 'list', data: [{ id: defaultModel, object: 'model', owned_by: 'e2e' }] }))
+        res.end(JSON.stringify({ object: 'list', data: advertised.map(id => ({ id, object: 'model', owned_by: 'e2e' })) }))
         return
       }
 
@@ -152,6 +156,11 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
       server.close(() => resolve())
     }),
   }
+}
+
+/** Requests the agent made for a chat turn (they carry its tools; titles and connection tests do not). */
+export function agentTurnRequests(requests: RecordedRequest[], prompt: string): RecordedRequest[] {
+  return requests.filter(r => r.method === 'POST' && Array.isArray(r.body?.tools) && r.body.tools.length > 0 && lastUserText(r.body).includes(prompt))
 }
 
 /** Text of the last user message in an OpenAI chat request (string or content parts). */

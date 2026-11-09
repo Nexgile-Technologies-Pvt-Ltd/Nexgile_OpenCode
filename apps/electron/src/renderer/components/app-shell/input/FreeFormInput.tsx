@@ -54,6 +54,7 @@ import type { FileAttachment, LoadedSource, LoadedSkill } from '../../../../shar
 import { isPermissionMode, planExecutionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
 import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
 import { ToolbarStatusSlot } from './ToolbarStatusSlot'
@@ -363,14 +364,26 @@ export function FreeFormInput({
     return connection.models || ANTHROPIC_MODELS
   }, [llmConnections, currentConnection, workspaceDefaultConnection, connectionUnavailable])
 
+  // "Auto" picks the model per request; capability checks (thinking, images, context window) use
+  // the connection's default model, which Auto uses for substantial work.
+  const isAuto = isAutoModel(currentModel)
+  const capabilityModel = React.useMemo(() => {
+    if (!isAuto) return currentModel
+    const effectiveSlug = resolveEffectiveConnectionSlug(currentConnection, workspaceDefaultConnection, llmConnections)
+    const conn = llmConnections.find(c => c.slug === effectiveSlug)
+    const first = availableModels[0]
+    return conn?.defaultModel ?? (first ? (typeof first === 'string' ? first : first.id) : currentModel)
+  }, [isAuto, currentModel, currentConnection, workspaceDefaultConnection, llmConnections, availableModels])
+
   // Disable thinking selector when the current model explicitly doesn't support it
   const thinkingDisabled = React.useMemo(() => {
-    const model = availableModels.find(m => typeof m !== 'string' && m.id === currentModel)
+    const model = availableModels.find(m => typeof m !== 'string' && m.id === capabilityModel)
     return typeof model !== 'string' && model?.supportsThinking === false
-  }, [availableModels, currentModel])
+  }, [availableModels, capabilityModel])
 
   // Get display name for current model (full name, not short name)
   const currentModelDisplayName = React.useMemo(() => {
+    if (isAutoModel(currentModel) && !connectionDefaultModel) return t('chat.modelPicker.auto')
     const modelToDisplay = connectionDefaultModel ?? currentModel
     const model = availableModels.find(m =>
       typeof m === 'string' ? m === modelToDisplay : m.id === modelToDisplay
@@ -384,7 +397,7 @@ export function FreeFormInput({
     // promotions) may lack `name`. Fall back to the id so the trigger button
     // never goes blank.
     return model.name ?? stripPiPrefixForDisplay(model.id)
-  }, [availableModels, currentModel, connectionDefaultModel])
+  }, [availableModels, currentModel, connectionDefaultModel, t])
 
   // Group connections by provider type for hierarchical dropdown.
   // Each provider (Anthropic, Pi) can have multiple connections (API Key, OAuth, etc.)
@@ -1576,8 +1589,11 @@ export function FreeFormInput({
     hasStagedImages
     && !!effectiveConnectionDetails
     && isCompatProvider(effectiveConnectionDetails.providerType)
-    && !modelSupportsImages(effectiveConnectionDetails, currentModel)
-  const contextDisplay = getContextDisplay(contextStatus, getModelContextWindow(currentModel))
+    // Auto sends a message with images to a model that reads them, when the connection has one
+    && !(isAuto
+      ? availableModels.some(m => modelSupportsImages(effectiveConnectionDetails, typeof m === 'string' ? m : m.id))
+      : modelSupportsImages(effectiveConnectionDetails, currentModel))
+  const contextDisplay = getContextDisplay(contextStatus, getModelContextWindow(capabilityModel))
   const contextLabels = getContextDisplayLabels(contextDisplay, t)
 
   React.useLayoutEffect(() => {
@@ -1724,8 +1740,8 @@ export function FreeFormInput({
             flip the per-model supportsImages override on the spot. */}
         {showVisionWarning && effectiveConnectionDetails && (
           <ImageSupportWarningBanner
-            modelName={currentModelDisplayName}
-            onEnable={() => handleToggleModelVision(effectiveConnectionDetails.slug, currentModel, true)}
+            modelName={isAuto ? stripPiPrefixForDisplay(capabilityModel) : currentModelDisplayName}
+            onEnable={() => handleToggleModelVision(effectiveConnectionDetails.slug, capabilityModel, true)}
           />
         )}
 

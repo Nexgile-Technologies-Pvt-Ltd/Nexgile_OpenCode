@@ -47,6 +47,7 @@ import {
   handleUserMessage,
   handleMessageAnnotationsUpdated,
   handleUserMessageIntent,
+  handleTurnModelRouted,
   handleSessionShared,
   handleSessionUnshared,
   handleAuthRequest,
@@ -223,6 +224,9 @@ export function processEvent(
 
     case 'message_annotations_updated':
       return handleMessageAnnotationsUpdated(state, event)
+
+    case 'turn_model_routed':
+      return handleTurnModelRouted(state, event)
 
     case 'session_shared':
       return handleSessionShared(state, event)

@@ -380,6 +380,8 @@ export async function sendMessage(
   const preTurnDecisions = this.startPreTurnDecisions(managed, message, options, { activationResend, authRetry: _isAuthRetry, attachments })
   // Smart intent detection: a question is answered without changes (applied when the turn starts).
   const turnIntent = detectTurnIntent(managed, message, options, { retry: activationResend || _isAuthRetry })
+  // "Auto" model choice: rate the turn and pick the model meanwhile too (null when the session has a fixed model).
+  const autoModelRoute = this.startAutoModelRoute(managed, message, options, { activationResend, authRetry: _isAuthRetry, attachments }, preTurnDecisions)
 
   // Start perf span for entire sendMessage flow
   const sendSpan = perf.span('session.sendMessage', { sessionId })
@@ -478,6 +480,9 @@ export async function sendMessage(
       workspaceDefaultConnectionSlug: loadWorkspaceConfig(workspaceRootPath)?.defaults?.defaultLlmConnection,
       managedModel: managed.model,
     })
+    // Auto: the turn runs on the model picked for it (the agent's model is set just before chat).
+    const modelRoute = autoModelRoute ? await autoModelRoute : null
+    if (modelRoute) messageBackendContext.resolvedModel = modelRoute.model
     const modelInputAttachments = filterAttachmentsForModelInput(
       attachments,
       messageBackendContext.connection,
@@ -511,6 +516,7 @@ export async function sendMessage(
     if (suggestionHint) turnContext.push(suggestionHint)
     const intentReminder = isCompactCommand ? null : applyTurnIntent(this, managed, userMessage, turnIntent, options?.optimisticMessageId)
     if (intentReminder) turnContext.push(intentReminder)
+    if (modelRoute) this.applyTurnModelRoute(managed, agent, userMessage, modelRoute, options?.optimisticMessageId)
     // A /compact turn takes no context: text around it would become compaction instructions (a
     // task's spec then goes with the next turn).
     const sessionContext = isCompactCommand ? null : this.takeTaskSessionContext(managed, _isAuthRetry)

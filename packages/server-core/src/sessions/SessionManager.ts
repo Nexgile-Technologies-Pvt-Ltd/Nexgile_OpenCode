@@ -13,7 +13,7 @@ import {
 import { resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { PrivilegedExecutionBroker } from '@nexgile/server-core/services'
 import { InitGate } from '@nexgile/server-core/domain'
-import type { Workspace, WorkspaceInfo } from '@nexgile/shared/config'
+import type { LlmConnection, Workspace, WorkspaceInfo } from '@nexgile/shared/config'
 import type { ActiveSessionInfo } from '@nexgile/core/types'
 import type {
   SessionBundle,
@@ -42,7 +42,8 @@ import type {
   CheckpointRestoreOutcome,
 } from '@nexgile/shared/protocol'
 import type { CheckpointFileEntry, TurnBaseline } from '@nexgile/shared/checkpoints'
-import type { Message, StoredAttachment } from '@nexgile/core/types'
+
+import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { AutoLabelMatch } from '@nexgile/shared/labels/auto'
 import { candidatesUsedBy } from '../decisions/suggestions'
@@ -56,6 +57,7 @@ import { HANDOFF_SUMMARY_WAIT_MS } from './session-manager/constants'
 import type { AgentInstance, RunningBackgroundTask, ManagedSession } from './session-manager/managed-session'
 import type { PendingDelta, SessionCompletionEvent } from './session-manager/turn-helpers'
 import * as decisionLayer from './session-manager/decision-layer'
+import * as autoModel from './session-manager/auto-model'
 import * as automations from './session-manager/automations'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
@@ -269,6 +271,24 @@ export class SessionManager implements ISessionManager {
     turn: { activationResend?: boolean; authRetry?: boolean; attachments?: FileAttachment[] } = {},
   ): Promise<{ thinkingOverride: ThinkingLevel | null; suggestionHint: string | null }> | null {
     return decisionLayer.startPreTurnDecisions.call(this, managed, message, options, turn)
+  }
+
+  startAutoModelRoute(
+    managed: ManagedSession,
+    message: string,
+    options: SendMessageOptions | undefined,
+    turn: { activationResend?: boolean; authRetry?: boolean; attachments?: FileAttachment[] },
+    preTurnDecisions: Promise<unknown> | null,
+  ): Promise<TurnModelRoute | null> | null {
+    return autoModel.startAutoModelRoute.call(this, managed, message, options, turn, preTurnDecisions)
+  }
+
+  resolveAutoModelConnection(managed: ManagedSession): LlmConnection | null {
+    return autoModel.resolveAutoModelConnection.call(this, managed)
+  }
+
+    applyTurnModelRoute(managed: ManagedSession, agent: AgentInstance, userMessage: Message, route: TurnModelRoute, optimisticMessageId?: string): void {
+    autoModel.applyTurnModelRoute.call(this, managed, agent, userMessage, route, optimisticMessageId)
   }
 
   takeTaskSessionContext(managed: ManagedSession, authRetry?: boolean): string | null {

@@ -18,7 +18,7 @@ import {
 import { getSourceCredentialManager, TokenRefreshManager } from '@nexgile/shared/sources'
 import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import type { Session, FileAttachment, SendMessageOptions, BoundPr, PrMonitorState } from '@nexgile/shared/protocol'
-import type { Message, StoredAttachment } from '@nexgile/core/types'
+import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SuggestionTrace } from '../../decisions/suggestions'
 import type { DecisionResult } from '@nexgile/shared/decisions'
@@ -342,6 +342,8 @@ export interface ManagedSession {
   turnSteers?: string[]
   /** Thinking level adaptive thinking chose for the current request; an auto-retry keeps it. */
   turnThinkingOverride?: ThinkingLevel | null
+  /** Model the "Auto" model choice picked for the current request; its retries keep it. */
+  turnModelRoute?: TurnModelRoute | null
   /**
    * The current request began with a message the user sent, not an app-generated hidden one (a
    * background-task wake-up). Source-activation and auth retries keep it.

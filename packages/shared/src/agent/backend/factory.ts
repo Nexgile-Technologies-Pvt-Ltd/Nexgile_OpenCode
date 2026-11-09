@@ -39,7 +39,7 @@ import {
 import { parseValidationError, type LlmValidationResult } from '../../config/llm-validation.ts';
 import type { ModelFetchResult } from '../../config/model-fetcher.ts';
 // Model resolution utilities
-import { getModelProvider, DEFAULT_MODEL, normalizeDeprecatedModelId } from '../../config/models.ts';
+import { getModelProvider, DEFAULT_MODEL, normalizeDeprecatedModelId, AUTO_MODEL_ID } from '../../config/models.ts';
 import { homedir } from 'node:os';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -629,6 +629,8 @@ export function resolveModelForProvider(
   managedModel: string | undefined,
   connection: LlmConnection | null
 ): string {
+  // "Auto" picks the model per turn (agent/model-router.ts); until then the connection default stands in.
+  if (managedModel === AUTO_MODEL_ID) managedModel = undefined;
   // Cross-provider guard: if the model belongs to a different provider, fall back
   // to the connection's default. This prevents e.g. sending a Claude model to Pi.
   if (managedModel) {

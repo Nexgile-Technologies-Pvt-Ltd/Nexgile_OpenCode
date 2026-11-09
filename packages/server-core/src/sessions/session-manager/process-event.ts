@@ -29,6 +29,7 @@ import type { ManagedSession } from './managed-session'
 import { lastUserMessageContent, buildActivationRetryMessage, labelSystemNotice } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
+import { isAutoModel } from '@nexgile/shared/agent/model-router'
 
 export async function processEvent(this: SessionManager, managed: ManagedSession, event: AgentEvent): Promise<void> {
   const sessionId = managed.id
@@ -90,7 +91,8 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
       managed.messages.push(notice)
       this.persistSession(managed)
       this.sendEvent({ type: 'info', sessionId, message: event.message, level: 'warning', timestamp: notice.timestamp }, workspaceId)
-      if (event.fallbackModel && event.fallbackModel !== managed.model) {
+      // An "Auto" session stays on Auto: the next turn is routed again.
+      if (event.fallbackModel && event.fallbackModel !== managed.model && !isAutoModel(managed.model)) {
         sessionLog.info(`Session ${sessionId}: the model's safeguards stopped a reply; continuing on ${event.fallbackModel}`)
         await this.updateSessionModel(sessionId, workspaceId, event.fallbackModel)
       }

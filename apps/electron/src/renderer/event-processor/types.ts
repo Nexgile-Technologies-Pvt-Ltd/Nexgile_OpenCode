@@ -13,6 +13,8 @@ export type RetryEvent = Extract<SessionEvent, { type: 'retry' }>
 export type MessagesRetractedEvent = Extract<SessionEvent, { type: 'messages_retracted' }>
 /** The conversation was restored to a checkpoint (KR-107). */
 export type MessagesTruncatedEvent = Extract<SessionEvent, { type: 'messages_truncated' }>
+/** An "Auto" session's turn was routed to a model. */
+export type TurnModelRoutedEvent = Extract<SessionEvent, { type: 'turn_model_routed' }>
 
 /**
  * Streaming state for a session - replaces streamingTextRef
@@ -602,6 +604,7 @@ export type AgentEvent =
   | UserMessageEvent
   | MessageAnnotationsUpdatedEvent
   | UserMessageIntentEvent
+  | TurnModelRoutedEvent
   | SessionSharedEvent
   | SessionUnsharedEvent
   | AuthRequestEvent

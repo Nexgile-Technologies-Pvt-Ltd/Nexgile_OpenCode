@@ -39,6 +39,7 @@ import type {
   UserMessageEvent,
   MessageAnnotationsUpdatedEvent,
   UserMessageIntentEvent,
+  TurnModelRoutedEvent,
   SessionSharedEvent,
   SessionUnsharedEvent,
   AuthRequestEvent,
@@ -674,6 +675,34 @@ export function handleMessageAnnotationsUpdated(
         messages: session.messages.map(m =>
           m.id === event.messageId
             ? { ...m, annotations: event.annotations }
+            : m
+        ),
+      },
+      streaming,
+    },
+    effects: [],
+  }
+}
+
+/**
+ * Handle turn_model_routed - show which model "Auto" picked on the turn's user message.
+ */
+export function handleTurnModelRouted(
+  state: SessionState,
+  event: TurnModelRoutedEvent
+): ProcessResult {
+  const { session, streaming } = state
+  // The bubble may still carry its optimistic id (handleUserMessage keeps it).
+  const matches = (m: Message) => m.id === event.messageId || (!!event.optimisticMessageId && m.id === event.optimisticMessageId)
+  if (!session.messages.some(matches)) return { state, effects: [] }
+
+  return {
+    state: {
+      session: {
+        ...session,
+        messages: session.messages.map(m =>
+          matches(m)
+            ? { ...m, modelRoute: event.route }
             : m
         ),
       },

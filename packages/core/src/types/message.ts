@@ -251,6 +251,22 @@ export interface StoredAttachment {
 
 /** How the app read a user message: a question (answer it) or a request to act. */
 export type MessageIntent = 'question' | 'action';
+/** Model size class the "Auto" model choice routes a turn to. */
+export type TurnModelTier = 'fast' | 'balanced' | 'strong';
+
+/**
+ * Which model the "Auto" model choice ran a turn on. Set on the turn's user message (persisted),
+ * so the transcript can show it next to each request.
+ */
+export interface TurnModelRoute {
+  /** Model id the turn was sent to. */
+  model: string;
+  tier: TurnModelTier;
+  /** decision: rated by the decision model; heuristic: local rules; single: the connection has one model. */
+  source: 'decision' | 'heuristic' | 'single';
+  /** Short tags for why (e.g. 'small-talk', 'agentic-request'). */
+  reasons?: string[];
+}
 
 /**
  * Runtime message type (includes transient fields like isStreaming)
@@ -287,6 +303,8 @@ export interface Message {
   attachments?: StoredAttachment[];
   // Content badges for inline display (sources, skills)
   badges?: ContentBadge[];
+  /** User messages on an "Auto" session: the model this turn ran on. */
+  modelRoute?: TurnModelRoute;
   /** Annotation payloads for this message */
   annotations?: AnnotationV1[];
   isError?: boolean;
@@ -386,6 +404,8 @@ export interface StoredMessage {
   attachments?: StoredAttachment[];
   /** Content badges for inline display (sources, skills) */
   badges?: ContentBadge[];
+  /** User messages on an "Auto" session: the model this turn ran on. */
+  modelRoute?: TurnModelRoute;
   /** Annotations persisted at message level */
   annotations?: AnnotationV1[];
   /** Smart intent detection: the user message was read as a question (see Message.intent). */

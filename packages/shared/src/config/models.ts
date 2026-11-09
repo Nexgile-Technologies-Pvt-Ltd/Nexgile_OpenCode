@@ -104,6 +104,12 @@ export function normalizeDeprecatedModelId(modelId: string): string {
   return DEPRECATED_MODEL_REPLACEMENTS[modelId] ?? modelId;
 }
 
+/**
+ * Session model id for the "Auto" model choice (see agent/model-router.ts): the model is picked
+ * per turn from the connection's models. Never sent to a provider.
+ */
+export const AUTO_MODEL_ID = 'nexgile-auto';
+
 // ============================================
 // TYPES
 // ============================================
@@ -377,6 +383,7 @@ export function getModelById(modelId: string): ModelDefinition | undefined {
  * Get display name for a model ID (full name with version).
  */
 export function getModelDisplayName(modelId: string): string {
+  if (modelId === AUTO_MODEL_ID) return 'Auto';
   const model = getModelById(modelId);
   if (model) return model.name;
   // Fallback: normalize deprecated/Bedrock-native IDs, then strip prefix and date suffix
@@ -398,6 +405,7 @@ export function getModelDisplayName(modelId: string): string {
  * Get short display name for a model ID (without version number).
  */
 export function getModelShortName(modelId: string): string {
+  if (modelId === AUTO_MODEL_ID) return 'Auto';
   const model = getModelById(modelId);
   if (model) return model.shortName;
   // For provider-prefixed IDs (e.g. "openai/gpt-5"), show just the model part

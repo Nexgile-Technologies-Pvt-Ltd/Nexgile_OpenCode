@@ -14,6 +14,7 @@ import type {
   AnnotationV1,
   ContextUsageSnapshot,
   PermissionRequest as BasePermissionRequest,
+  TurnModelRoute,
 } from '@nexgile/core/types'
 import type { PermissionMode } from '../agent/mode-types'
 import type { ThinkingLevel } from '../agent/thinking-levels'
@@ -492,6 +493,9 @@ export type SessionEvent =
   | { type: 'usage_update'; sessionId: string; tokenUsage: Pick<NonNullable<Session['tokenUsage']>, 'inputTokens' | 'contextWindow' | 'contextUsage'> }
   | { type: 'message_annotations_updated'; sessionId: string; messageId: string; annotations: AnnotationV1[] }
   | { type: 'user_message_intent'; sessionId: string; messageId: string; optimisticMessageId?: string; intent: 'question' }
+  // An "Auto" session's turn was routed to a model (also stored as the user message's modelRoute)
+  // optimisticMessageId: the renderer keeps its optimistic id for the bubble (see handleUserMessage)
+  | { type: 'turn_model_routed'; sessionId: string; messageId: string; optimisticMessageId?: string; route: TurnModelRoute }
   | { type: 'working_directory_error'; sessionId: string; error: string }
 
 export interface SendMessageOptions {

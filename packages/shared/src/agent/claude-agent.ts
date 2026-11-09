@@ -10,7 +10,7 @@ import type { PostInitResult } from './backend/types.ts'
 import type { AgentError } from './errors.ts'
 import type { ClaudeSdkApiError } from './claude-sdk-error-mapper.ts'
 import { loadConfigDefaults, type Workspace, getLlmConnection } from '../config/storage.ts'
-import { DEFAULT_MODEL, getModelContextWindow } from '../config/models.ts'
+import { AUTO_MODEL_ID, DEFAULT_MODEL, getModelContextWindow } from '../config/models.ts'
 import type { FileAttachment } from '../utils/files.ts'
 import type { LLMQueryRequest, LLMQueryResult } from './llm-tool.ts'
 import { debug } from '../utils/debug.ts'
@@ -303,7 +303,9 @@ export class ClaudeAgent extends BaseAgent {
 
   constructor(config: ClaudeAgentConfig) {
     // Resolve model: prioritize session model > config model > current Anthropic default.
-    const model = config.session?.model ?? config.model ?? DEFAULT_MODEL;
+    // An "Auto" session picks its model per turn (setModel before each chat): start on the resolved one.
+    const sessionModel = config.session?.model === AUTO_MODEL_ID ? undefined : config.session?.model;
+    const model = sessionModel ?? config.model ?? DEFAULT_MODEL;
 
     // Context window from registry (1M for Opus/Sonnet 4.6, 200K for others)
     const CLAUDE_CONTEXT_WINDOW = getModelContextWindow(model) ?? 200_000;
