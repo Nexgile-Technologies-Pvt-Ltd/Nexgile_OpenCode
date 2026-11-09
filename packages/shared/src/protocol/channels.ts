@@ -329,6 +329,10 @@ export const RPC_CHANNELS = {
     GET_KEEP_AWAKE: 'power:getKeepAwake',
     SET_KEEP_AWAKE: 'power:setKeepAwake',
   },
+  privacy: {
+    GET_CRASH_REPORTING: 'privacy:getCrashReporting',
+    SET_CRASH_REPORTING: 'privacy:setCrashReporting',
+  },
   appearance: {
     GET_RICH_TOOL_DESCRIPTIONS: 'appearance:getRichToolDescriptions',
     SET_RICH_TOOL_DESCRIPTIONS: 'appearance:setRichToolDescriptions',

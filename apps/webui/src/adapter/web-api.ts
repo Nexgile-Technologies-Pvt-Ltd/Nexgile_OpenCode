@@ -229,6 +229,10 @@ export function createWebApi(options: WebApiOptions): {
     getKeepAwakeWhileRunning: () => Promise.resolve(false),
     setKeepAwakeWhileRunning: () => Promise.resolve(),
 
+    // Crash reporting — desktop only
+    getCrashReportingStatus: () => Promise.resolve({ consent: 'denied' as const, available: false, privacyPolicyUrl: '' }),
+    setCrashReportingConsent: () => Promise.resolve({ consent: 'denied' as const, available: false, privacyPolicyUrl: '' }),
+
     // Transport state
     getTransportConnectionState: () => Promise.resolve(client.getConnectionState() as TransportConnectionState),
     onTransportConnectionStateChanged: (cb: (state: TransportConnectionState) => void) => {

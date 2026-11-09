@@ -2,7 +2,7 @@
   "name": "nexgile-code",
   "version": "0.15.8",
   "license": "Apache-2.0",
-  "description": "Claude Code-like agent for Craft documents",
+  "description": "Nexgile Code: desktop app for working with AI agents (based on Craft Agents)",
   "type": "module",
   "private": true,
   "trustedDependencies": [

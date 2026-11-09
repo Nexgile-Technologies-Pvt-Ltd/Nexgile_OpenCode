@@ -6,6 +6,7 @@
  * Settings:
  * - Notifications
  * - Network (proxy)
+ * - Privacy (crash reporting consent)
  * - About (version, updates)
  *
  * Note: AI settings (connections, model, thinking) have been moved to AiSettingsPage.
@@ -31,6 +32,7 @@ import {
   SettingsInput,
 } from '@/components/settings'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
+import { PrivacySettingsSection } from '@/components/CrashReportingConsent'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -293,6 +295,9 @@ export default function AppSettingsPage() {
           )}
         </SettingsCard>
       </SettingsSection>
+
+      {/* Privacy: crash reporting consent (issue #8) */}
+      <PrivacySettingsSection />
 
       {/* About */}
       <SettingsSection title={t("settings.about.title")}>

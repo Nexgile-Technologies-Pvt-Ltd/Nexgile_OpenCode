@@ -1,11 +1,11 @@
 import { test as base, expect } from '@playwright/test'
-import { createProfile, launchApp, type AppProfile, type RunningApp } from './app'
+import { createProfile, launchApp, type AppProfile, type LaunchOptions, type RunningApp } from './app'
 
 interface Fixtures {
   /** An isolated user profile for this test (shared by every launch in the test). */
   profile: AppProfile
   /** Launches the app on `profile`. Call again after `app.close()` to test a restart. */
-  launch: () => Promise<RunningApp>
+  launch: (options?: LaunchOptions) => Promise<RunningApp>
 }
 
 export const test = base.extend<Fixtures>({
@@ -17,8 +17,8 @@ export const test = base.extend<Fixtures>({
 
   launch: async ({ profile }, use, testInfo) => {
     const launched: RunningApp[] = []
-    await use(async () => {
-      const running = await launchApp(profile)
+    await use(async (options?: LaunchOptions) => {
+      const running = await launchApp(profile, options)
       launched.push(running)
       return running
     })

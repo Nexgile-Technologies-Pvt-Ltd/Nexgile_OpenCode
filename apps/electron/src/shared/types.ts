@@ -239,6 +239,14 @@ import type {
 } from '@nexgile/shared/protocol'
 
 /** Native window material the renderer may paint translucently over (see ThemeContext data-vibrancy). */
+/** Crash reporting consent state shown in the consent prompt and Settings (issue #8). */
+export interface CrashReportingStatus {
+  consent: 'granted' | 'denied' | 'unset'
+  /** False when this build has no Nexgile Sentry DSN, so nothing could be sent. */
+  available: boolean
+  privacyPolicyUrl: string
+}
+
 export type WindowVibrancy = 'under-window' | 'mica'
 
 export interface ElectronAPI {
@@ -598,6 +606,10 @@ export interface ElectronAPI {
   // Power settings
   getKeepAwakeWhileRunning(): Promise<boolean>
   setKeepAwakeWhileRunning(enabled: boolean): Promise<void>
+
+  // Privacy: crash reporting consent (issue #8)
+  getCrashReportingStatus(): Promise<CrashReportingStatus>
+  setCrashReportingConsent(consent: 'granted' | 'denied'): Promise<CrashReportingStatus>
 
   // Tools settings
   getBrowserToolEnabled(): Promise<boolean>

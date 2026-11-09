@@ -1,0 +1,119 @@
+/**
+ * Crash reporting consent (issue #8).
+ *
+ * Crash reports are opt-in. `CrashReportingConsentPrompt` asks once, on the
+ * first launch of a build that has a Nexgile Sentry DSN, and records the
+ * answer in config.json through the main process (which gates the Sentry
+ * transport on it). Closing the dialog without choosing counts as "no" for
+ * now and asks again next launch. `PrivacySettingsSection` lets the user
+ * change the answer in Settings > App.
+ */
+
+import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useRegisterModal } from '@/context/ModalContext'
+import { SettingsCard, SettingsRow, SettingsSection, SettingsToggle } from '@/components/settings'
+import type { CrashReportingStatus } from '../../shared/types'
+
+function hasCrashReportingApi(): boolean {
+  return typeof window.electronAPI?.getCrashReportingStatus === 'function'
+}
+
+export function CrashReportingConsentPrompt() {
+  const { t } = useTranslation()
+  const [status, setStatus] = React.useState<CrashReportingStatus | null>(null)
+  const [open, setOpen] = React.useState(false)
+  const [saving, setSaving] = React.useState(false)
+  useRegisterModal(open, () => setOpen(false))
+
+  React.useEffect(() => {
+    if (!hasCrashReportingApi()) return
+    let cancelled = false
+    window.electronAPI.getCrashReportingStatus().then((current) => {
+      if (cancelled) return
+      setStatus(current)
+      if (current.available && current.consent === 'unset') setOpen(true)
+    }).catch((error) => {
+      console.warn('[CrashReportingConsent] Failed to read consent:', error)
+    })
+    return () => { cancelled = true }
+  }, [])
+
+  const choose = React.useCallback(async (consent: 'granted' | 'denied') => {
+    setSaving(true)
+    try {
+      setStatus(await window.electronAPI.setCrashReportingConsent(consent))
+      setOpen(false)
+    } finally {
+      setSaving(false)
+    }
+  }, [])
+
+  if (!status) return null
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="sm:max-w-[480px]" data-testid="crash-reporting-consent">
+        <DialogHeader>
+          <DialogTitle>{t('privacy.crashReports.title')}</DialogTitle>
+          <DialogDescription>{t('privacy.crashReports.body')}</DialogDescription>
+        </DialogHeader>
+        <p className="text-label-sm text-secondary">
+          {t('privacy.crashReports.details')}{' '}
+          <button
+            type="button"
+            className="underline underline-offset-2 hover:text-foreground"
+            onClick={() => { void window.electronAPI.openUrl(status.privacyPolicyUrl) }}
+          >
+            {t('privacy.policyLink')}
+          </button>
+        </p>
+        <DialogFooter>
+          <Button variant="ghost" disabled={saving} onClick={() => { void choose('denied') }}>
+            {t('privacy.crashReports.deny')}
+          </Button>
+          <Button variant="primary" disabled={saving} onClick={() => { void choose('granted') }}>
+            {t('privacy.crashReports.allow')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function PrivacySettingsSection() {
+  const { t } = useTranslation()
+  const [status, setStatus] = React.useState<CrashReportingStatus | null>(null)
+
+  React.useEffect(() => {
+    if (!hasCrashReportingApi()) return
+    window.electronAPI.getCrashReportingStatus().then(setStatus).catch((error) => {
+      console.warn('[PrivacySettings] Failed to read consent:', error)
+    })
+  }, [])
+
+  const onChange = React.useCallback(async (enabled: boolean) => {
+    setStatus(prev => prev ? { ...prev, consent: enabled ? 'granted' : 'denied' } : prev)
+    setStatus(await window.electronAPI.setCrashReportingConsent(enabled ? 'granted' : 'denied'))
+  }, [])
+
+  if (!status) return null
+  return (
+    <SettingsSection title={t('settings.privacy.title')}>
+      <SettingsCard>
+        <SettingsToggle
+          label={t('settings.privacy.crashReports')}
+          description={status.available ? t('settings.privacy.crashReportsDesc') : t('settings.privacy.crashReportsUnavailable')}
+          checked={status.consent === 'granted'}
+          onCheckedChange={(enabled) => { void onChange(enabled) }}
+        />
+        <SettingsRow label={t('settings.privacy.policy')}>
+          <Button variant="secondary" size="md" onClick={() => { void window.electronAPI.openUrl(status.privacyPolicyUrl) }}>
+            {t('settings.privacy.openPolicy')}
+          </Button>
+        </SettingsRow>
+      </SettingsCard>
+    </SettingsSection>
+  )
+}

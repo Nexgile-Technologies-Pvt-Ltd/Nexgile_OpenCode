@@ -45,7 +45,7 @@ export {
   getToolIconsDir,
   ensureToolIcons,
 } from './storage/config-file.ts';
-export type { StoredConfig } from './storage/config-file.ts';
+export type { StoredConfig, CrashReportingSettings } from './storage/config-file.ts';
 export {
   getNotificationsEnabled,
   setNotificationsEnabled,
@@ -57,6 +57,9 @@ export {
   setSpellCheck,
   getKeepAwakeWhileRunning,
   setKeepAwakeWhileRunning,
+  getCrashReportingConsent,
+  getCrashReportingDecidedAt,
+  setCrashReportingConsent,
   getRichToolDescriptions,
   setRichToolDescriptions,
   getExtendedPromptCache,
@@ -81,7 +84,7 @@ export {
   setGitBashPath,
   clearGitBashPath,
 } from './storage/preferences.ts';
-export type { SubagentModel } from './storage/preferences.ts';
+export type { SubagentModel, CrashReportingConsent } from './storage/preferences.ts';
 export {
   generateWorkspaceId,
   findWorkspaceIcon,

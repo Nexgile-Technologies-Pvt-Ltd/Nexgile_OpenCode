@@ -101,6 +101,7 @@ import { sessionMetaMapAtom, sendToWorkspaceAtom, type SessionMeta } from "@/ato
 import { sourcesAtom } from "@/atoms/sources"
 import { DEFAULT_PERMISSION_MODES } from "@nexgile/shared/agent/modes"
 import { RtkUpdatePrompt } from "@/components/RtkUpdateDialog"
+import { CrashReportingConsentPrompt } from "@/components/CrashReportingConsent"
 import { skillsAtom } from "@/atoms/skills"
 import { panelStackAtom, panelCountAtom, focusedPanelIdAtom, focusedSessionIdAtom, focusNextPanelAtom, focusPrevPanelAtom, parseSessionIdFromRoute } from "@/atoms/panel-stack"
 import { type SessionStatusId, type SessionStatus, statusConfigsToSessionStatuses } from "@/config/session-status-config"
@@ -2859,6 +2860,7 @@ function AppShellContent({
 
       {/* Asks to update rtk when Token Optimization is on but the installed rtk corrupts output */}
       <RtkUpdatePrompt workspaceId={activeWorkspaceId} />
+      <CrashReportingConsentPrompt />
     </AppShellProvider>
   )
 }

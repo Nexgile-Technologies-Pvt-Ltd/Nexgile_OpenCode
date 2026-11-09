@@ -59,6 +59,8 @@ export interface StoredConfig {
   rtkExcludeCommands?: string[];  // Base commands never routed through rtk, e.g. ["grep", "cat"] (default: none)
   // Decision layer (Jev / TypeSafe System One) — opt-in, off by default. See src/decisions/.
   decisionLayer?: DecisionLayerStoredSettings;
+  // Crash reporting: opt-in consent (issue #8). Nothing is sent to Sentry unless consent is 'granted'.
+  crashReporting?: CrashReportingSettings;
   // Network proxy
   networkProxy?: import('../types.ts').NetworkProxySettings;
   // OpenTelemetry export of agent activity (issue #80)
@@ -73,6 +75,13 @@ export interface StoredConfig {
   // once per user (e.g. restoring a previously-removed model to connection
   // lists without re-adding it if the user later removes it deliberately).
   migrationsApplied?: string[];
+}
+
+/** Crash reporting consent. Absent means the user has not been asked yet, which counts as "no". */
+export interface CrashReportingSettings {
+  consent: 'granted' | 'denied';
+  /** Epoch ms when the user made the choice. */
+  decidedAt: number;
 }
 
 export const CONFIG_FILE = join(CONFIG_DIR, 'config.json');

@@ -14,22 +14,27 @@ import { hostname, homedir } from 'os'
 import * as Sentry from '@sentry/electron/main'
 import { redactSensitiveHeadersInPlace, redactSensitiveKeysInPlace } from '@nexgile/shared/utils'
 
+import { consentGatedTransport, dropBreadcrumbsBeforeConsent, getCrashReportingDsn } from './crash-reporting'
+
 // Initialize Sentry error tracking as early as possible after app import.
-// Only enabled in production (packaged) builds to avoid noise during development.
-// DSN is baked in at build time via esbuild --define (same pattern as OAuth secrets).
+// Crash reports go to Nexgile's own Sentry project (NEXGILE_SENTRY_DSN, baked in at
+// build time via esbuild --define) and are opt-in: the transport drops every envelope
+// until the user agrees in the consent prompt or Settings > App (issue #8, crash-reporting.ts).
 //
 // NOTE: Source map upload is intentionally disabled. Stack traces in Sentry will show
 // bundled/minified code. To enable source map upload in the future:
 //   1. Add SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT to CI secrets
 //   2. Re-enable the @sentry/vite-plugin in vite.config.ts (handles renderer maps)
 //   3. Add @sentry/esbuild-plugin to scripts/electron-build-main.ts (handles main process maps)
+const sentryDsn = getCrashReportingDsn()
 Sentry.init({
-  dsn: process.env.SENTRY_ELECTRON_INGEST_URL,
+  dsn: sentryDsn,
   environment: app.isPackaged ? 'production' : 'development',
   release: app.getVersion(),
-  // Enabled whenever the ingest URL is available — works in both production (baked via CI)
-  // and development (injected via .env / 1Password). Filter by environment in Sentry dashboard.
-  enabled: !!process.env.SENTRY_ELECTRON_INGEST_URL,
+  // No DSN in this build: the SDK stays off entirely.
+  enabled: !!sentryDsn,
+  // Every envelope (events, renderer errors, minidumps, sessions) passes this gate.
+  transport: consentGatedTransport(Sentry.makeElectronOfflineTransport()),
 
   // Scrub sensitive data before sending to Sentry.
   // Shared logic in @nexgile/shared/utils redaction.ts (also used by the
@@ -39,6 +44,9 @@ Sentry.init({
     if (event.request?.headers) {
       redactSensitiveHeadersInPlace(event.request.headers)
     }
+
+    // Activity from before the user opted in is not sent
+    dropBreadcrumbsBeforeConsent(event)
 
     // Scrub breadcrumb data that may contain sensitive values
     if (event.breadcrumbs) {

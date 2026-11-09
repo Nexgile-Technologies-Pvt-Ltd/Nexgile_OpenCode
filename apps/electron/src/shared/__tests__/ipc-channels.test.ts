@@ -240,6 +240,8 @@ const EXPECTED_CHANNELS: string[] = [
   'prWatch:unsubscribe',
   'preferences:read',
   'preferences:write',
+  'privacy:getCrashReporting',
+  'privacy:setCrashReporting',
   'projects:changed',
   'projects:create',
   'projects:delete',

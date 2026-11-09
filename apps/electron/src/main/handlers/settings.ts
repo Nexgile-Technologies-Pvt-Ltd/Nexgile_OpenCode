@@ -5,6 +5,8 @@ import type { HandlerDeps } from './handler-deps'
 export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.power.SET_KEEP_AWAKE,
   RPC_CHANNELS.settings.SET_NETWORK_PROXY,
+  RPC_CHANNELS.privacy.GET_CRASH_REPORTING,
+  RPC_CHANNELS.privacy.SET_CRASH_REPORTING,
 ] as const
 
 // ============================================================
@@ -20,6 +22,21 @@ export function registerSettingsGuiHandlers(server: RpcServer, _deps: HandlerDep
     setKeepAwakeWhileRunning(enabled)
     // Update the power manager's cached value and power state
     setKeepAwakeSetting(enabled)
+  })
+
+  // Crash reporting consent (the Sentry client and its transport gate live in this process)
+  server.handle(RPC_CHANNELS.privacy.GET_CRASH_REPORTING, async () => {
+    const { getCrashReportingStatus } = await import('../crash-reporting')
+    return getCrashReportingStatus()
+  })
+
+  server.handle(RPC_CHANNELS.privacy.SET_CRASH_REPORTING, async (_ctx, consent: 'granted' | 'denied') => {
+    if (consent !== 'granted' && consent !== 'denied') {
+      throw new Error(`Invalid crash reporting consent: ${String(consent)}`)
+    }
+    const { setConsent, getCrashReportingStatus } = await import('../crash-reporting')
+    setConsent(consent)
+    return getCrashReportingStatus()
   })
 
   // Set network proxy settings (requires Electron session proxy)

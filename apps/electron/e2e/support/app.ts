@@ -50,7 +50,12 @@ export interface RunningApp {
   mainLog: string[]
 }
 
-export async function launchApp(profile: AppProfile): Promise<RunningApp> {
+export interface LaunchOptions {
+  /** Extra environment variables for the app process. */
+  env?: Record<string, string>
+}
+
+export async function launchApp(profile: AppProfile, options: LaunchOptions = {}): Promise<RunningApp> {
   const args = [APP_DIR, `--user-data-dir=${profile.userDataDir}`]
   // GitHub's Linux runners (and most containers) can't use Chromium's setuid sandbox.
   if (process.platform === 'linux') args.push('--no-sandbox')
@@ -66,6 +71,7 @@ export async function launchApp(profile: AppProfile): Promise<RunningApp> {
       HOME: profile.home,
       ...(process.platform === 'win32' ? { USERPROFILE: profile.home } : {}),
       NEXGILE_CONFIG_DIR: profile.configDir,
+      ...options.env,
     },
     timeout: 90_000,
   })

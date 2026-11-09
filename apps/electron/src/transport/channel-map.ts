@@ -315,6 +315,10 @@ export const CHANNEL_MAP = {
   getKeepAwakeWhileRunning: invoke(RPC_CHANNELS.power.GET_KEEP_AWAKE),
   setKeepAwakeWhileRunning: invoke(RPC_CHANNELS.power.SET_KEEP_AWAKE),
 
+  // Privacy: crash reporting consent
+  getCrashReportingStatus: invoke(RPC_CHANNELS.privacy.GET_CRASH_REPORTING),
+  setCrashReportingConsent: invoke(RPC_CHANNELS.privacy.SET_CRASH_REPORTING),
+
   // Appearance settings
   getRichToolDescriptions: invoke(RPC_CHANNELS.appearance.GET_RICH_TOOL_DESCRIPTIONS),
   setRichToolDescriptions: invoke(RPC_CHANNELS.appearance.SET_RICH_TOOL_DESCRIPTIONS),

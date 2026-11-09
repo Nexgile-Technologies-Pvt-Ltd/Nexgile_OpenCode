@@ -134,6 +134,32 @@ export function setKeepAwakeWhileRunning(enabled: boolean): void {
   saveConfig(config);
 }
 
+/** Crash reporting consent state. 'unset' means the user has not been asked yet. */
+export type CrashReportingConsent = 'granted' | 'denied' | 'unset';
+
+/**
+ * Get the user's crash reporting consent (issue #8). Crash reports are opt-in:
+ * anything other than an explicit 'granted' means no report leaves the machine.
+ */
+export function getCrashReportingConsent(): CrashReportingConsent {
+  const consent = loadStoredConfig()?.crashReporting?.consent;
+  return consent === 'granted' || consent === 'denied' ? consent : 'unset';
+}
+
+/** When the user last made their crash reporting choice (epoch ms), if ever. */
+export function getCrashReportingDecidedAt(): number | undefined {
+  const decidedAt = loadStoredConfig()?.crashReporting?.decidedAt;
+  return typeof decidedAt === 'number' ? decidedAt : undefined;
+}
+
+/** Record the user's crash reporting choice. */
+export function setCrashReportingConsent(consent: 'granted' | 'denied', now: number = Date.now()): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  config.crashReporting = { consent, decidedAt: now };
+  saveConfig(config);
+}
+
 /**
  * Get whether rich tool descriptions are enabled.
  * When enabled, all tool calls include intent and display name metadata.

@@ -150,6 +150,10 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.power.GET_KEEP_AWAKE,
   RPC_CHANNELS.power.SET_KEEP_AWAKE,
 
+  // privacy — crash reporting consent (Sentry client lives in the local main process)
+  RPC_CHANNELS.privacy.GET_CRASH_REPORTING,
+  RPC_CHANNELS.privacy.SET_CRASH_REPORTING,
+
   // appearance — local UI preferences
   RPC_CHANNELS.appearance.GET_RICH_TOOL_DESCRIPTIONS,
   RPC_CHANNELS.appearance.SET_RICH_TOOL_DESCRIPTIONS,
