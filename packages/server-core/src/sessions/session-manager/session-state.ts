@@ -1,0 +1,491 @@
+/**
+ * Per-session settings: flags, archive, status, connection, sources, labels, thinking level, coding mode, working directory, model, and deletion.
+ *
+ * Part of SessionManager, split out of SessionManager.ts (issue #90). Functions that take
+ * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
+ */
+
+import { unregisterSessionScopedToolCallbacks, AbortReason } from '@nexgile/shared/agent'
+import { resolveSessionConnection, cleanupSourceRuntimeArtifacts } from '@nexgile/shared/agent/backend'
+import { getLlmConnection } from '@nexgile/shared/config'
+import { isValidWorkingDirectory } from '../../utils/path-validation'
+import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
+import {
+  deleteSession as deleteStoredSession,
+  updateSessionMetadata,
+  getSessionPath as getSessionStoragePath,
+  sessionPersistenceQueue,
+  type SessionStatus,
+} from '@nexgile/shared/sessions'
+import { loadAllSources, getSourcesBySlugs, isSourceUsable } from '@nexgile/shared/sources'
+import { invalidateSkillsCache } from '@nexgile/shared/skills'
+import { invalidateContextFileCache } from '@nexgile/shared/prompts/system'
+import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import { sessionLog } from './runtime'
+import { buildServersFromSources } from './source-servers'
+import { hasConversationStarted, resolveSupportsBranching } from './managed-session'
+import type { SessionManager } from '../SessionManager'
+
+export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (managed) {
+    managed.isFlagged = true
+    // Persist in-memory state directly to avoid race with pending queue writes
+    this.persistSession(managed)
+    await this.flushSession(managed.id)
+    // Notify all windows for this workspace
+    this.sendEvent({ type: 'session_flagged', sessionId }, managed.workspace.id)
+    // Workaround: Bun's fs.watch({ recursive: true }) on Linux doesn't track
+    // directories created after the watcher started.
+    // https://github.com/oven-sh/bun/issues/15939
+    const watcher = this.configWatchers.get(managed.workspace.rootPath)
+    watcher?.notifyFileChange(`sessions/${sessionId}/session.jsonl`)
+  }
+}
+
+export async function unflagSession(this: SessionManager, sessionId: string): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (managed) {
+    managed.isFlagged = false
+    // Persist in-memory state directly to avoid race with pending queue writes
+    this.persistSession(managed)
+    await this.flushSession(managed.id)
+    // Notify all windows for this workspace
+    this.sendEvent({ type: 'session_unflagged', sessionId }, managed.workspace.id)
+    // Workaround: Bun's fs.watch({ recursive: true }) on Linux doesn't track
+    // directories created after the watcher started.
+    // https://github.com/oven-sh/bun/issues/15939
+    const watcher = this.configWatchers.get(managed.workspace.rootPath)
+    watcher?.notifyFileChange(`sessions/${sessionId}/session.jsonl`)
+  }
+}
+
+export async function archiveSession(this: SessionManager, sessionId: string): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) {
+    sessionLog.warn(`archiveSession: unknown session ${sessionId} — no-op`)
+  }
+  if (managed) {
+    managed.isArchived = true
+    managed.archivedAt = Date.now()
+    // Persist in-memory state directly to avoid race with pending queue writes
+    this.persistSession(managed)
+    await this.flushSession(managed.id)
+    // Notify all windows for this workspace
+    this.sendEvent({ type: 'session_archived', sessionId }, managed.workspace.id)
+    this.emitUnreadSummaryChanged()
+  }
+}
+
+export async function unarchiveSession(this: SessionManager, sessionId: string): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) {
+    sessionLog.warn(`unarchiveSession: unknown session ${sessionId} — no-op`)
+  }
+  if (managed) {
+    managed.isArchived = false
+    managed.archivedAt = undefined
+    // Persist in-memory state directly to avoid race with pending queue writes
+    this.persistSession(managed)
+    await this.flushSession(managed.id)
+    // Notify all windows for this workspace
+    this.sendEvent({ type: 'session_unarchived', sessionId }, managed.workspace.id)
+    this.emitUnreadSummaryChanged()
+  }
+}
+
+export async function setSessionStatus(this: SessionManager, sessionId: string, sessionStatus: SessionStatus): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (managed) {
+    managed.sessionStatus = sessionStatus
+    this.setMetadataWriteGuard(managed)
+    // Persist in-memory state directly to avoid race with pending queue writes
+    this.persistSession(managed)
+    await this.flushSession(managed.id)
+    // Notify all windows for this workspace
+    this.sendEvent({ type: 'session_status_changed', sessionId, sessionStatus }, managed.workspace.id)
+    // Workaround: Bun's fs.watch({ recursive: true }) on Linux doesn't track
+    // directories created after the watcher started.
+    // https://github.com/oven-sh/bun/issues/15939
+    const watcher = this.configWatchers.get(managed.workspace.rootPath)
+    watcher?.notifyFileChange(`sessions/${sessionId}/session.jsonl`)
+  }
+}
+
+/**
+ * Set the LLM connection for a session.
+ * Can only be changed before the first message is sent (connection is locked after).
+ * This determines which LLM provider/backend will be used for this session.
+ */
+export async function setSessionConnection(this: SessionManager, sessionId: string, connectionSlug: string): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) {
+    sessionLog.warn(`setSessionConnection: session ${sessionId} not found`)
+    throw new Error(`Session ${sessionId} not found`)
+  }
+
+  // Only allow changing connection before first message (session hasn't started)
+  if (managed.messages && managed.messages.length > 0) {
+    sessionLog.warn(`setSessionConnection: cannot change connection after session has started (${sessionId})`)
+    throw new Error('Cannot change connection after session has started')
+  }
+
+  // Validate connection exists
+  const { getLlmConnection } = await import('@nexgile/shared/config/storage')
+  const connection = getLlmConnection(connectionSlug)
+  if (!connection) {
+    sessionLog.warn(`setSessionConnection: connection "${connectionSlug}" not found`)
+    throw new Error(`LLM connection "${connectionSlug}" not found`)
+  }
+
+  managed.llmConnection = connectionSlug
+  // Persist in-memory state directly to avoid race with pending queue writes
+  this.persistSession(managed)
+  await this.flushSession(managed.id)
+  sessionLog.info(`Set LLM connection for session ${sessionId} to ${connectionSlug}`)
+
+  // Notify UI that connection changed (triggers capabilities refresh)
+  this.sendEvent({
+    type: 'connection_changed',
+    sessionId,
+    connectionSlug,
+    supportsBranching: resolveSupportsBranching(managed),
+  }, managed.workspace.id)
+}
+
+// ============================================
+// Session Sources
+// ============================================
+
+/**
+ * Update session's enabled sources
+ * If agent exists, builds and applies servers immediately.
+ * Otherwise, servers will be built fresh on next message.
+ */
+export async function setSessionSources(this: SessionManager, sessionId: string, sourceSlugs: string[]): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) {
+    throw new Error(`Session not found: ${sessionId}`)
+  }
+
+  const workspaceRootPath = managed.workspace.rootPath
+  sessionLog.info(`Setting sources for session ${sessionId}:`, sourceSlugs)
+
+  // Clean up credential cache for sources being disabled (security)
+  // This removes decrypted tokens from disk when sources are no longer active
+  const previousSlugs = new Set(managed.enabledSourceSlugs || [])
+  const newSlugs = new Set(sourceSlugs)
+  const disabledSlugs = [...previousSlugs].filter(prevSlug => !newSlugs.has(prevSlug))
+  if (disabledSlugs.length > 0) {
+    try {
+      await cleanupSourceRuntimeArtifacts(workspaceRootPath, disabledSlugs)
+    } catch (err) {
+      sessionLog.warn(`Failed to clean up source runtime artifacts: ${err}`)
+    }
+  }
+
+  // Store the selection
+  managed.enabledSourceSlugs = sourceSlugs
+
+  // If agent exists, build and apply servers immediately
+  if (managed.agent) {
+    const sources = getSourcesBySlugs(workspaceRootPath, sourceSlugs)
+    // Pass session path so large API responses can be saved to session folder
+    const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
+    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, managed.agent.getSummarizeCallback())
+    if (errors.length > 0) {
+      sessionLog.warn(`Source build errors:`, errors)
+    }
+
+    // Set all sources for context (agent sees full list with descriptions, including built-ins)
+    const allSources = loadAllSources(workspaceRootPath)
+    managed.agent.setAllSources(allSources)
+
+    // Set active source servers (tools are only available from these)
+    const intendedSlugs = sources.filter(isSourceUsable).map(s => s.config.slug)
+
+    await managed.agent.setSourceServers(mcpServers, apiServers, intendedSlugs)
+
+    sessionLog.info(`Applied ${Object.keys(mcpServers).length} MCP + ${Object.keys(apiServers).length} API sources to active agent (${allSources.length} total)`)
+  }
+
+  // Persist the session with updated sources
+  this.persistSession(managed)
+
+  // Notify renderer of the source change
+  this.sendEvent({
+    type: 'sources_changed',
+    sessionId,
+    enabledSourceSlugs: sourceSlugs,
+  }, managed.workspace.id)
+
+  sessionLog.info(`Session ${sessionId} sources updated: ${sourceSlugs.length} sources`)
+}
+
+/**
+ * Get the enabled source slugs for a session
+ */
+export function getSessionSources(this: SessionManager, sessionId: string): string[] {
+  const managed = this.sessions.get(sessionId)
+  return managed?.enabledSourceSlugs ?? []
+}
+
+/**
+ * Update the working directory for a session.
+ *
+ * If no messages have been sent yet (no SDK interaction), also updates sdkCwd
+ * so the SDK will use the new path for transcript storage. This prevents the
+ * confusing "bash shell runs from a different directory" warning when the user
+ * changes the working directory before their first message.
+ */
+export function updateWorkingDirectory(this: SessionManager, sessionId: string, path: string): void {
+  const managed = this.sessions.get(sessionId)
+  if (managed) {
+    const validation = isValidWorkingDirectory(path)
+    if (!validation.valid) {
+      sessionLog.warn(`Session ${sessionId}: rejected working directory "${path}" — ${validation.reason}`)
+      this.sendEvent({
+        type: 'working_directory_error',
+        sessionId,
+        error: validation.reason!,
+      }, managed.workspace.id)
+      return
+    }
+
+    managed.workingDirectory = path
+
+    // Invalidate filesystem caches that depend on working directory
+    invalidateContextFileCache(path)
+    invalidateSkillsCache()
+
+    // Check if we can also update sdkCwd (safe if no SDK interaction yet)
+    // Conditions: no messages sent AND no agent created yet (no SDK session)
+    const shouldUpdateSdkCwd =
+      managed.messages.length === 0 &&
+      !managed.sdkSessionId &&
+      !managed.agent
+
+    if (shouldUpdateSdkCwd) {
+      managed.sdkCwd = path
+      sessionLog.info(`Session ${sessionId}: sdkCwd updated to ${path} (no prior interaction)`)
+    }
+
+    // Also update the agent's session config if agent exists
+    if (managed.agent) {
+      managed.agent.updateWorkingDirectory(path)
+      // If agent exists but conditions still allow sdkCwd update (edge case),
+      // update the agent's sdkCwd as well
+      if (shouldUpdateSdkCwd) {
+        managed.agent.updateSdkCwd(path)
+      }
+    }
+
+    this.persistSession(managed)
+    // Notify renderer of the working directory change
+    this.sendEvent({ type: 'working_directory_changed', sessionId, workingDirectory: path }, managed.workspace.id)
+  }
+}
+
+/**
+ * Update the model for a session
+ * Pass null to clear the session-specific model (will use global config)
+ * @param connection - Optional LLM connection slug (only applied if not already locked)
+ */
+export async function updateSessionModel(this: SessionManager, sessionId: string, workspaceId: string, model: string | null, connection?: string): Promise<void> {
+  sessionLog.info(`[updateSessionModel] sessionId=${sessionId}, model=${model}, connection=${connection}`)
+  const managed = this.sessions.get(sessionId)
+  if (managed) {
+    managed.model = model ?? undefined
+    // Also update connection if provided and not already locked
+    if (connection && !managed.connectionLocked) {
+      managed.llmConnection = connection
+    }
+    // Persist to disk (include connection if it was updated)
+    const updates: { model?: string; llmConnection?: string } = { model: model ?? undefined }
+    if (connection && !managed.connectionLocked) {
+      updates.llmConnection = connection
+    }
+    await updateSessionMetadata(managed.workspace.rootPath, sessionId, updates)
+    // Update agent model if it already exists (takes effect on next query)
+    if (managed.agent) {
+      // Fallback chain: session model > workspace default > connection default
+      const wsConfig = loadWorkspaceConfig(managed.workspace.rootPath)
+      const sessionConn = resolveSessionConnection(managed.llmConnection, wsConfig?.defaults?.defaultLlmConnection)
+      const effectiveModel = model ?? wsConfig?.defaults?.model ?? sessionConn?.defaultModel!
+      sessionLog.info(`[updateSessionModel] Calling agent.setModel(${effectiveModel}) [agent exists=${!!managed.agent}, connectionLocked=${managed.connectionLocked}]`)
+      managed.agent.setModel(effectiveModel)
+    } else {
+      sessionLog.info(`[updateSessionModel] No agent yet, model will apply on next agent creation`)
+    }
+    // Notify renderer of the model change
+    this.sendEvent({ type: 'session_model_changed', sessionId, model }, managed.workspace.id)
+    sessionLog.info(`Session ${sessionId} model updated to: ${model ?? '(global config)'}`)
+  }
+}
+
+export async function deleteSession(this: SessionManager, sessionId: string): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) {
+    sessionLog.warn(`Cannot delete session: ${sessionId} not found`)
+    return
+  }
+
+  // Get workspace slug before deleting
+  const workspaceRootPath = managed.workspace.rootPath
+
+  // If processing is in progress, force-abort via Query.close() and wait for cleanup
+  if (managed.isProcessing && managed.agent) {
+    managed.agent.forceAbort(AbortReason.UserStop)
+    // Brief wait for the query to finish tearing down before we delete session files.
+    // Prevents file corruption from overlapping writes during rapid delete operations.
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+
+  // Revoke share if session was shared (prevent orphaned viewer copies)
+  if (managed.sharedId) {
+    try {
+      const { VIEWER_URL } = await import('@nexgile/shared/branding')
+      const response = await fetch(
+        `${VIEWER_URL}/s/api/${managed.sharedId}`,
+        { method: 'DELETE', signal: AbortSignal.timeout(5000) }
+      )
+      if (!response.ok) {
+        sessionLog.warn(`Failed to revoke share for ${sessionId}: HTTP ${response.status}`)
+      } else {
+        sessionLog.info(`Revoked share for deleted session ${sessionId}`)
+      }
+    } catch (error) {
+      sessionLog.warn(`Failed to revoke share for ${sessionId}:`, error)
+    }
+  }
+
+  // Clean up delta flush timers to prevent orphaned timers
+  const timer = this.deltaFlushTimers.get(sessionId)
+  if (timer) {
+    clearTimeout(timer)
+    this.deltaFlushTimers.delete(sessionId)
+  }
+  this.pendingDeltas.delete(sessionId)
+  this.clearAdminRememberApprovalsForSession(sessionId)
+  this.clearPendingPermissionRequestsForSession(sessionId)
+
+  // Cancel any pending persistence write (session is being deleted, no need to save)
+  sessionPersistenceQueue.cancel(sessionId)
+
+  // Clean up session-scoped tool callbacks to prevent memory accumulation
+  unregisterSessionScopedToolCallbacks(sessionId)
+
+  // Destroy browser instances bound to this session
+  const sessionBpm = this.getBrowserPaneManagerForSession(sessionId)
+  if (sessionBpm) {
+    sessionBpm.destroyForSession(sessionId)
+  }
+  // Drop the per-session remote bridge + host-client pin on destroy.
+  this.remoteBpms.delete(sessionId)
+  this.browserHostByCanvas.delete(sessionId)
+
+  // Dispose agent to clean up ConfigWatchers, event listeners, MCP connections
+  if (managed.agent) {
+    managed.agent.dispose()
+  }
+
+  // Stop pool server (HTTP MCP server for external SDK subprocesses)
+  if (managed.poolServer) {
+    managed.poolServer.stop().catch(err => {
+      sessionLog.warn(`Failed to stop pool server for ${sessionId}: ${err instanceof Error ? err.message : err}`)
+    })
+  }
+
+  // Cancel any pending source-activation auto-retry timer (craft-agents-oss#804).
+  if (managed.autoRetryTimer) {
+    clearTimeout(managed.autoRetryTimer)
+    managed.autoRetryTimer = undefined
+  }
+  managed.autoRetryPending = undefined
+
+  this.sessions.delete(sessionId)
+
+  // Clean up session metadata in AutomationSystem (prevents memory leak)
+  const automationSystem = this.automationSystems.get(workspaceRootPath)
+  if (automationSystem) {
+    automationSystem.removeSessionMetadata(sessionId)
+  }
+
+  // Delete from disk too
+  deleteStoredSession(workspaceRootPath, sessionId)
+
+  // Notify all windows for this workspace that the session was deleted
+  this.sendEvent({ type: 'session_deleted', sessionId }, managed.workspace.id)
+  this.emitUnreadSummaryChanged()
+
+  // Clean up attachments directory (handled by deleteStoredSession for workspace-scoped storage)
+  sessionLog.info(`Deleted session ${sessionId}`)
+}
+
+/**
+ * Set labels for a session (additive tags, many-per-session).
+ * Labels are IDs referencing workspace labels/config.json.
+ */
+export async function setSessionLabels(this: SessionManager, sessionId: string, labels: string[]): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (managed) {
+    managed.labels = this.canonicalLabels(managed.workspace.rootPath, labels) ?? []
+    this.setMetadataWriteGuard(managed)
+
+    this.sendEvent({
+      type: 'labels_changed',
+      sessionId: managed.id,
+      labels: managed.labels,
+    }, managed.workspace.id)
+    // Persist in-memory state directly to avoid race with pending queue writes
+    this.persistSession(managed)
+    await this.flushSession(managed.id)
+    // Workaround: Bun's fs.watch({ recursive: true }) on Linux doesn't track
+    // directories created after the watcher started.
+    // https://github.com/oven-sh/bun/issues/15939
+    const watcher = this.configWatchers.get(managed.workspace.rootPath)
+    watcher?.notifyFileChange(`sessions/${sessionId}/session.jsonl`)
+  }
+}
+
+/**
+ * Set the thinking level for a session. See {@link ThinkingLevel} for valid values.
+ * This is sticky and persisted across messages.
+ */
+export function setSessionThinkingLevel(this: SessionManager, sessionId: string, level: ThinkingLevel): void {
+  const managed = this.sessions.get(sessionId)
+  if (managed) {
+    // Update thinking level in managed session
+    managed.thinkingLevel = level
+
+    // Update the agent's thinking level if it exists
+    if (managed.agent) {
+      managed.agent.setThinkingLevel(level)
+    }
+
+    sessionLog.info(`Session ${sessionId}: thinking level set to ${level}`)
+    // Persist to disk
+    this.persistSession(managed)
+  }
+}
+
+/**
+ * Turn coding mode on or off: the lean coding system prompt and session-tool profile.
+ * Only before the conversation starts (see {@link hasConversationStarted}); after that the UI
+ * offers to continue in a new session instead, so this throws.
+ */
+export function setSessionCodingMode(this: SessionManager, sessionId: string, enabled: boolean): void {
+  const managed = this.sessions.get(sessionId)
+  if (!managed || !!managed.codingMode === enabled) return
+  if (hasConversationStarted(managed)) {
+    throw new Error('Coding mode is fixed once a session has messages. Continue in a new session to switch it.')
+  }
+
+  // Stored only when on, so sessions that never use it keep an unchanged header
+  managed.codingMode = enabled || undefined
+  managed.agent?.setAgentProfile(enabled ? 'coding' : 'default')
+
+  sessionLog.info(`Session ${sessionId}: coding mode ${enabled ? 'on' : 'off'}`)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'coding_mode_changed', sessionId, codingMode: enabled }, managed.workspace.id)
+}

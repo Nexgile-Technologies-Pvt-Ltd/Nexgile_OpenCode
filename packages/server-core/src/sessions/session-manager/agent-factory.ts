@@ -1,0 +1,1516 @@
+/**
+ * Agent creation for a session (getOrCreateAgent) and the callbacks wired onto it.
+ *
+ * Part of SessionManager, split out of SessionManager.ts (issue #90). Functions that take
+ * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
+ */
+
+import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
+import { join } from 'path'
+import { readFile, writeFile, mkdir } from 'fs/promises'
+import { randomUUID } from 'node:crypto'
+import {
+  type AgentEvent,
+  getPermissionMode,
+  setPermissionMode,
+  clampPermissionMode,
+  hydratePreviousPermissionMode,
+  getPermissionModeDiagnostics,
+  mergeSessionScopedToolCallbacks,
+  AbortReason,
+  type BrowserPaneFns,
+} from '@nexgile/shared/agent'
+import { resolveBackendContext, createBackendFromResolvedContext } from '@nexgile/shared/agent/backend'
+import type { PermissionRisk } from '@nexgile/core/types'
+import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
+import {
+  getSessionPath as getSessionStoragePath,
+  sessionPersistenceQueue,
+  type SessionStatus,
+} from '@nexgile/shared/sessions'
+import { loadWorkspaceSources, loadAllSources, getSourcesBySlugs, isSourceUsable } from '@nexgile/shared/sources'
+import { listTaskSlugs, parseTaskSpec, uniqueTaskSlug } from '@nexgile/shared/tasks'
+import { createTaskFromSpec, resolveCreateTaskProjectId } from '../../tasks'
+import { buildPagesToolCallbacks } from '../../pages/tool-callbacks'
+import { buildPrWatchToolCallbacks } from '../../pr-watch/tool-callbacks'
+import { getPrAutoFixMonitor, getPrWatchRegistry } from '../../handlers/rpc/pr-watch'
+import { buildDecisionToolCallbacks } from '../../decisions/tool-callbacks'
+import { buildMcpSourceToolCallbacks } from '../../sources/mcp-source-tool-callbacks'
+import { toolMetadataStore } from '@nexgile/shared/interceptor'
+import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
+import { type FileAttachment, generateMessageId } from '@nexgile/shared/protocol'
+import type { Message } from '@nexgile/core/types'
+import { perf, readFileAttachment } from '@nexgile/shared/utils'
+import { loadAllSkills } from '@nexgile/shared/skills'
+import { getMiniModel } from '@nexgile/shared/config'
+import { buildGuardedModeCheck } from '../../decisions/guarded-mode'
+import { buildSubagentModelPicker } from '../../decisions/subagent-models'
+import { assessPermissionRisks } from '../../decisions/permission-risks'
+import { loadLabelConfig } from '@nexgile/shared/labels/storage'
+import { extractLabelId, resolveSessionLabels } from '@nexgile/shared/labels'
+import { loadStatusConfig } from '@nexgile/shared/statuses/storage'
+import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../runtime-config'
+import { validateArchiveTarget } from '../archive-guards'
+import { spawnedSessionOptions } from '../spawn-options'
+import { branchStartTotals } from '../turn-usage'
+import { releaseBrowserOwnershipOnForcedStop } from '@nexgile/server-core/domain'
+import { resizeImageForAPI } from '@nexgile/server-core/services'
+import { _platform, sessionLog, buildBackendHostRuntimeContext } from './runtime'
+import { AGENT_FLAGS, DEFAULT_TOKEN_USAGE } from './constants'
+import { buildServersFromSources } from './source-servers'
+import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupportsBranching } from './managed-session'
+import type { SessionManager } from '../SessionManager'
+
+/**
+ * Get or create agent for a session (lazy loading)
+ * Creates the appropriate backend agent based on LLM connection.
+ *
+ * Provider resolution order:
+ * 1. session.llmConnection (locked after first message)
+ * 2. workspace.defaults.defaultLlmConnection
+ * 3. global defaultLlmConnection
+ * 4. fallback: no connection configured
+ */
+export async function getOrCreateAgent(this: SessionManager, managed: ManagedSession): Promise<AgentInstance> {
+  // Refresh runtime config in-place when the connection has drifted since
+  // the agent was created. May null out `managed.agent` if the in-place
+  // refresh fails, in which case the create branch below rebuilds it.
+  await this.tryRefreshAgentRuntime(managed, 'send-path refresh')
+
+  const workspaceConfig = loadWorkspaceConfig(managed.workspace.rootPath)
+  const backendContext = resolveBackendContext({
+    sessionConnectionSlug: managed.llmConnection,
+    workspaceDefaultConnectionSlug: workspaceConfig?.defaults?.defaultLlmConnection,
+    managedModel: managed.model,
+  })
+  const connection = backendContext.connection
+  const sigInput = {
+    connection,
+    provider: backendContext.provider,
+    authType: backendContext.authType,
+    resolvedModel: backendContext.resolvedModel,
+  }
+  const runtimeSignature = buildBackendRuntimeSignature(sigInput)
+  const restartSignature = buildRestartRequiredSignature(sigInput)
+
+  if (!managed.agent) {
+    const end = perf.start('agent.create', { sessionId: managed.id })
+
+    // Lock the connection after first resolution
+    // This ensures the session always uses the same provider
+    if (connection && !managed.connectionLocked) {
+      managed.llmConnection = connection.slug
+      managed.connectionLocked = true
+      sessionLog.info(`Locked session ${managed.id} to connection "${connection.slug}"`)
+      this.persistSession(managed)
+
+      // Keep renderer session capabilities in sync when auto-locking the connection.
+      this.sendEvent({
+        type: 'connection_changed',
+        sessionId: managed.id,
+        connectionSlug: connection.slug,
+        supportsBranching: resolveSupportsBranching(managed),
+      }, managed.workspace.id)
+    }
+
+    const provider = backendContext.provider
+    if (connection) {
+      sessionLog.info(`Using LLM connection "${connection.slug}" (${connection.providerType}) for session ${managed.id}`)
+    } else {
+      sessionLog.warn(`No LLM connection found for session ${managed.id}, using default anthropic provider`)
+    }
+
+    // Set session directory for tool metadata cross-process sharing.
+    // The SDK subprocess reads NEXGILE_SESSION_DIR to write tool-metadata.json;
+    // the main process reads it via toolMetadataStore.setSessionDir().
+    const sessionDirForMetadata = getSessionStoragePath(managed.workspace.rootPath, managed.id)
+    process.env.NEXGILE_SESSION_DIR = sessionDirForMetadata
+    toolMetadataStore.setSessionDir(sessionDirForMetadata)
+
+    // Set up agentReady promise so title generation can await agent creation
+    managed.agentReady = new Promise<void>(r => { managed.agentReadyResolve = r })
+
+    // ============================================================
+    // Common setup: sources, MCP pool, session config
+    // ============================================================
+
+    const sessionPath = getSessionStoragePath(managed.workspace.rootPath, managed.id)
+    const enabledSlugs = managed.enabledSourceSlugs || []
+    const allSources = loadAllSources(managed.workspace.rootPath)
+    const enabledSources = allSources.filter(s =>
+      enabledSlugs.includes(s.config.slug) && isSourceUsable(s)
+    )
+
+    // Build server configs for enabled sources
+    const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager)
+
+    // Create centralized MCP client pool (all backends use it)
+    managed.mcpPool = new McpClientPool({ debug: (msg) => sessionLog.debug(msg), workspaceRootPath: managed.workspace.rootPath, sessionPath })
+
+    // Backends that run as external subprocesses need an HTTP pool server
+    let poolServerUrl: string | undefined
+    if (backendContext.capabilities.needsHttpPoolServer) {
+      managed.poolServer = new McpPoolServer(managed.mcpPool, { debug: (msg) => sessionLog.debug(msg) })
+      managed.mcpPool.onToolsChanged = () => managed.poolServer?.notifyToolsChanged()
+      poolServerUrl = await managed.poolServer.start()
+      await managed.mcpPool.sync(mcpServers) // Ensure pool has tools before SDK connects
+    }
+
+    // Per-session env overrides
+    const miniModel = connection ? (getMiniModel(connection) ?? connection.defaultModel) : undefined
+    const envOverrides: Record<string, string> = {
+      NEXGILE_WORKSPACE_PATH: managed.workspace.rootPath,
+      // Pass mini model to SDK subprocess so built-in tools like WebFetch
+      // use the correct model for summarization (instead of hardcoded Haiku)
+      ...(miniModel ? { ANTHROPIC_DEFAULT_HAIKU_MODEL: miniModel } : {}),
+    }
+    managed.envOverrides = envOverrides
+
+    // ============================================================
+    // Common session + callback config (identical for all backends)
+    // ============================================================
+
+    const sessionConfig = {
+      id: managed.id,
+      workspaceRootPath: managed.workspace.rootPath,
+      sdkSessionId: managed.sdkSessionId,
+      branchFromSdkSessionId: managed.branchContextStrategy === 'sdk-fork' ? managed.branchFromSdkSessionId : undefined,
+      branchFromSessionPath: managed.branchContextStrategy === 'sdk-fork' ? managed.branchFromSessionPath : undefined,
+      branchFromSdkCwd: managed.branchContextStrategy === 'sdk-fork' ? managed.branchFromSdkCwd : undefined,
+      branchFromSdkTurnId: managed.branchContextStrategy === 'sdk-fork' ? managed.branchFromSdkTurnId : undefined,
+      branchFromMessageId: managed.branchFromMessageId,
+      createdAt: managed.lastMessageAt,
+      lastUsedAt: managed.lastMessageAt,
+      workingDirectory: managed.workingDirectory,
+      sdkCwd: managed.sdkCwd,
+      model: managed.model,
+      llmConnection: managed.llmConnection,
+      permissionMode: managed.permissionMode,
+      previousPermissionMode: managed.previousPermissionMode,
+      projectId: managed.projectId,
+    }
+
+    const onSdkSessionIdUpdate = (sdkSessionId: string) => {
+      managed.sdkSessionId = sdkSessionId
+      // Retire branch-only fork metadata now that child session is established
+      if (managed.branchFromSdkSessionId) {
+        sessionLog.info(`Branch fork established for ${managed.id}: child=${sdkSessionId}, retiring parent fork metadata (parent=${managed.branchFromSdkSessionId})`)
+        const startTotals = branchStartTotals(this.branchParent(managed), managed.branchFromSdkSessionId)
+        if (startTotals) managed.tokenUsage = { ...(managed.tokenUsage ?? DEFAULT_TOKEN_USAGE), lastRunningTotals: startTotals }
+        managed.branchFromSdkSessionId = undefined
+        managed.branchFromSdkCwd = undefined
+        managed.branchFromSdkTurnId = undefined
+      } else {
+        sessionLog.info(`SDK session ID captured for ${managed.id}: ${sdkSessionId}`)
+      }
+      this.persistSession(managed)
+      sessionPersistenceQueue.flush(managed.id)
+    }
+
+    const onSdkSessionIdCleared = () => {
+      managed.sdkSessionId = undefined
+      sessionLog.info(`SDK session ID cleared for ${managed.id} (resume recovery)`)
+      this.persistSession(managed)
+      sessionPersistenceQueue.flush(managed.id)
+    }
+
+    const onBranchForkInvalidated = () => {
+      managed.sdkSessionId = undefined
+      managed.branchFromSdkSessionId = undefined
+      managed.branchFromSdkCwd = undefined
+      managed.branchFromSdkTurnId = undefined
+      sessionLog.info(`Branch fork invalidated for ${managed.id}: cleared all fork metadata`)
+      this.persistSession(managed)
+      sessionPersistenceQueue.flush(managed.id)
+    }
+
+    const getRecoveryMessages = () => {
+      const relevantMessages = managed.messages
+        .filter(m => m.role === 'user' || m.role === 'assistant')
+        .filter(m => !m.isIntermediate)
+        .slice(-6)
+      return relevantMessages.map(m => ({
+        type: m.role as 'user' | 'assistant',
+        content: m.content,
+      }))
+    }
+
+    const getBranchFallbackMessages = () => {
+      if (!managed.branchFromMessageId) return []
+      return managed.messages
+        .filter(m => m.role === 'user' || m.role === 'assistant')
+        .filter(m => !m.isIntermediate)
+        .map(m => ({
+          type: m.role as 'user' | 'assistant',
+          content: m.content,
+        }))
+    }
+
+    const getBranchSeedMessages = () => {
+      if (managed.branchContextStrategy !== 'seeded-fresh-session') return []
+      if (managed.branchSeedApplied) return []
+
+      const seedMessages = managed.messages
+        .filter(m => m.role === 'user' || m.role === 'assistant')
+        .filter(m => !m.isIntermediate)
+
+      return seedMessages.map(m => ({
+        type: m.role as 'user' | 'assistant',
+        content: m.content,
+      }))
+    }
+
+    const markBranchSeedApplied = () => {
+      if (managed.branchContextStrategy !== 'seeded-fresh-session') return
+      if (managed.branchSeedApplied) return
+      managed.branchSeedApplied = true
+      sessionLog.info('Branch seed context applied', {
+        sessionId: managed.id,
+        strategy: managed.branchContextStrategy,
+      })
+    }
+
+    const getTransferredSessionSummary = () => {
+      const summary = managed.transferredSessionSummaryApplied ? null : (managed.transferredSessionSummary ?? null)
+      sessionLog.info(`[transfer-context] getTransferredSessionSummary for ${managed.id}: applied=${managed.transferredSessionSummaryApplied}, has_summary=${!!managed.transferredSessionSummary}, returning=${summary ? `${summary.length} chars` : 'null'}`)
+      return summary
+    }
+
+    const markTransferredSessionSummaryApplied = () => {
+      if (managed.transferredSessionSummaryApplied || !managed.transferredSessionSummary) return
+      managed.transferredSessionSummaryApplied = true
+      this.persistSession(managed)
+      sessionLog.info('Transferred session summary applied', {
+        sessionId: managed.id,
+      })
+    }
+
+    // ============================================================
+    // Construct backend via factory
+    // ============================================================
+
+    managed.agent = createBackendFromResolvedContext({
+      context: backendContext,
+      hostRuntime: buildBackendHostRuntimeContext(),
+      coreConfig: {
+      workspace: managed.workspace,
+      miniModel,
+      thinkingLevel: managed.thinkingLevel,
+      session: sessionConfig,
+      onSdkSessionIdUpdate,
+      onSdkSessionIdCleared,
+      onBranchForkInvalidated,
+      getRecoveryMessages,
+      getBranchFallbackMessages,
+      getBranchSeedMessages,
+      markBranchSeedApplied,
+      getTransferredSessionSummary,
+      markTransferredSessionSummaryApplied,
+      mcpPool: managed.mcpPool,
+      poolServerUrl,
+      envOverrides,
+      // Claude-specific
+      isHeadless: !AGENT_FLAGS.defaultModesEnabled,
+      skipConfigWatcher: true, // Server owns workspace-level ConfigWatcher — don't duplicate in agents
+      automationSystem: this.automationSystems.get(managed.workspace.rootPath),
+      systemPromptPreset: managed.systemPromptPreset,
+      agentProfile: managed.codingMode ? 'coding' : undefined,
+      debugMode: _platform?.isDebugMode ? { enabled: true, logFilePath: _platform.getLogFilePath?.() } : undefined,
+      enable1MContext: await (async () => { const { getEnable1MContext } = await import('@nexgile/shared/config/storage'); return getEnable1MContext(); })(),
+      autoCompactWindow: await (async () => { const { getAutoCompactWindow } = await import('@nexgile/shared/config/storage'); return getAutoCompactWindow(); })(),
+      // Image resize callback — prevents oversized images from entering conversation history
+      onImageResize: async (filePath: string, maxSizeBytes: number): Promise<string | null> => {
+        try {
+          const buffer = await readFile(filePath)
+          const result = await resizeImageForAPI(buffer, { maxSizeBytes })
+          if (!result) return null
+
+          // Write to session tmp directory (cleaned up with session)
+          const sessionTmpDir = join(sessionPath, 'tmp')
+          await mkdir(sessionTmpDir, { recursive: true })
+          const ext = result.format === 'jpeg' ? 'jpg' : 'png'
+          const outPath = join(sessionTmpDir, `resized-${randomUUID()}.${ext}`)
+          await writeFile(outPath, result.buffer)
+
+          sessionLog.info(`Image resized for Read: ${(buffer.length / 1024 / 1024).toFixed(1)}MB → ${(result.buffer.length / 1024 / 1024).toFixed(1)}MB (→ ${result.width}×${result.height})`)
+          return outPath
+        } catch (err) {
+          sessionLog.error('Image resize failed:', err)
+          return null
+        }
+      },
+      // Source configs for postInit() — backends set up their own bridge/config
+      initialSources: {
+        enabledSources,
+        mcpServers,
+        apiServers,
+        enabledSlugs,
+      },
+      },
+    }) as AgentInstance
+
+    sessionLog.info(`Created ${provider} agent for session ${managed.id} (model: ${backendContext.resolvedModel})${managed.sdkSessionId ? ' (resuming)' : ''}`)
+
+    // ============================================================
+    // Post-construction: debug callback, auth callback, postInit()
+    // ============================================================
+
+    managed.agent.onDebug = (msg: string) => {
+      const marker = '__PERMISSION_BLOCK__'
+      if (msg.includes(marker)) {
+        const idx = msg.indexOf(marker)
+        const payloadRaw = msg.slice(idx + marker.length)
+        try {
+          const payload = JSON.parse(payloadRaw) as {
+            sessionId: string
+            toolName: string
+            effectiveMode: string
+            modeVersion: number
+            changedBy: string
+            changedAt: string
+            reason: string
+          }
+          sessionLog.info('Tool blocked by permission mode', payload)
+          return
+        } catch {
+          // fall through to plain logging when payload parsing fails
+        }
+      }
+
+      sessionLog.info(msg)
+    }
+
+    // Unified auth callback — replaces per-backend onChatGptAuthRequired/onGithubAuthRequired
+    managed.agent.onBackendAuthRequired = (reason: string) => {
+      sessionLog.warn(`Backend auth required for session ${managed.id}: ${reason}`)
+      this.sendEvent({
+        type: 'info',
+        sessionId: managed.id,
+        message: `Authentication required: ${reason}`,
+        level: 'error',
+      }, managed.workspace.id)
+    }
+
+    // Run post-init (auth injection) — each backend handles its own
+    const postInitResult = await managed.agent.postInit()
+    if (postInitResult.authWarning) {
+      sessionLog.warn(`Auth warning for session ${managed.id}: ${postInitResult.authWarning}`)
+      this.sendEvent({
+        type: 'info',
+        sessionId: managed.id,
+        message: postInitResult.authWarning,
+        level: postInitResult.authWarningLevel || 'error',
+      }, managed.workspace.id)
+    }
+
+    // Wire up large response handling in the MCP pool (all backends)
+    if (managed.mcpPool && managed.agent) {
+      managed.mcpPool.setSummarizeCallback(managed.agent.getSummarizeCallback())
+    }
+
+    // Wire up browser pane tools — merge BrowserPaneFns into session callbacks
+    // so browser_* tools can delegate to BrowserPaneManager.
+    //
+    // Always register when EITHER a local BPM is set OR an RPC server is
+    // available (which lets `getBrowserPaneManagerForSession` lazily build a
+    // RemoteBrowserPaneManager). Calls fail per-method with
+    // BROWSER_NO_CAPABLE_CLIENT if no desktop client is connected, instead
+    // of "tool unavailable".
+    sessionLog.info('[browser-pane] BPF gate check', {
+      sessionId: managed.id,
+      hasLocalBpm: !!this.browserPaneManager,
+      hasRpcServer: !!this.rpcServer,
+    })
+    if (this.browserPaneManager || this.rpcServer) {
+      const sid = managed.id
+      const bpm = this.getBrowserPaneManagerForSession(sid)
+      if (!bpm) {
+        throw new Error('Browser pane manager unavailable despite passing the gate — this is a bug.')
+      }
+      sessionLog.info('[browser-pane] BPF block resolved BPM', {
+        sessionId: sid,
+        bpmKind: this.browserPaneManager === bpm ? 'local' : 'remote',
+      })
+
+      const workspaceId = managed.workspace.id
+      const resolveSessionBrowserInstance = async (toolName: string, options?: { show?: boolean }): Promise<string> => {
+        const instanceId = await bpm.createForSessionAsync(sid, {
+          show: options?.show ?? false,
+          workspaceId,
+        })
+        const info = await bpm.getInstanceAsync(instanceId)
+        sessionLog.info(`[browser-pane] tool target resolved: ${toolName} session=${sid} instance=${instanceId} ownerType=${info?.ownerType ?? 'unknown'} ownerSessionId=${info?.ownerSessionId ?? 'none'} visible=${info?.isVisible ?? false}`)
+        return instanceId
+      }
+
+      const resolveLifecycleWindowTarget = async (command: 'release' | 'close' | 'hide', requestedInstanceId?: string) => {
+        const windows = await bpm.listInstancesAsync()
+
+        if (windows.length === 0) {
+          return { windows, reason: 'No browser windows are available. Use "open" first.' }
+        }
+
+        const validateTarget = (target: (typeof windows)[number] | undefined) => {
+          if (!target) {
+            return { ok: false as const, reason: `Browser window "${requestedInstanceId}" not found. Use "windows" to list available windows.` }
+          }
+
+          if (target.boundSessionId && target.boundSessionId !== sid) {
+            return { ok: false as const, reason: `Browser window "${target.id}" is locked to session ${target.boundSessionId}.` }
+          }
+
+          if (!target.boundSessionId && target.ownerSessionId && target.ownerSessionId !== sid) {
+            return { ok: false as const, reason: `Browser window "${target.id}" is currently owned by session ${target.ownerSessionId}.` }
+          }
+
+          return { ok: true as const, target }
+        }
+
+        if (requestedInstanceId) {
+          const validated = validateTarget(windows.find((w) => w.id === requestedInstanceId))
+          if (!validated.ok) {
+            return { windows, reason: validated.reason }
+          }
+          return { windows, target: validated.target }
+        }
+
+        const fallbackTarget = windows.find((w) => w.boundSessionId === sid)
+          ?? windows.find((w) => w.ownerSessionId === sid)
+
+        if (!fallbackTarget) {
+          return { windows, reason: `No ${command} target is currently associated with this session. Use "windows", then "${command} <id>".` }
+        }
+
+        const validated = validateTarget(fallbackTarget)
+        if (!validated.ok) {
+          return { windows, reason: validated.reason }
+        }
+
+        return { windows, target: validated.target }
+      }
+
+      sessionLog.info('[browser-pane] BPF registering browserPaneFns', { sessionId: sid })
+      mergeSessionScopedToolCallbacks(sid, {
+        browserPaneFns: {
+          openPanel: async (options) => {
+            const instanceId = options?.background
+              ? await bpm.createForSessionAsync(sid, { show: false, workspaceId })
+              : await bpm.focusBoundForSessionAsync(sid, { workspaceId })
+            const info = await bpm.getInstanceAsync(instanceId)
+            sessionLog.info(`[browser-pane] route decision: browser_open session=${sid} instance=${instanceId} background=${options?.background ?? false} ownerType=${info?.ownerType ?? 'unknown'} ownerSessionId=${info?.ownerSessionId ?? 'none'} visible=${info?.isVisible ?? false}`)
+            return { instanceId }
+          },
+          navigate: async (url) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_navigate')
+            return bpm.navigate(instanceId, url)
+          },
+          snapshot: async () => {
+            const instanceId = await resolveSessionBrowserInstance('browser_snapshot')
+            return bpm.getAccessibilitySnapshot(instanceId)
+          },
+          click: async (ref, options) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_click')
+            return bpm.clickElement(instanceId, ref, options)
+          },
+          clickAt: async (x, y) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_click_at')
+            return bpm.clickAtCoordinates(instanceId, x, y)
+          },
+          drag: async (x1, y1, x2, y2) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_drag')
+            return bpm.drag(instanceId, x1, y1, x2, y2)
+          },
+          fill: async (ref, value) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_fill')
+            return bpm.fillElement(instanceId, ref, value)
+          },
+          type: async (text) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_type')
+            return bpm.typeText(instanceId, text)
+          },
+          select: async (ref, value) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_select')
+            return bpm.selectOption(instanceId, ref, value)
+          },
+          setClipboard: async (text) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_set_clipboard')
+            return bpm.setClipboard(instanceId, text)
+          },
+          getClipboard: async () => {
+            const instanceId = await resolveSessionBrowserInstance('browser_get_clipboard')
+            return bpm.getClipboard(instanceId)
+          },
+          screenshot: async (options) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_screenshot')
+            return bpm.screenshot(instanceId, options)
+          },
+          screenshotRegion: async (options) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_screenshot_region')
+            return bpm.screenshotRegion(instanceId, options)
+          },
+          getConsoleLogs: async (options) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_console')
+            return bpm.getConsoleLogs(instanceId, options)
+          },
+          windowResize: async (options) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_window_resize')
+            return bpm.windowResize(instanceId, options.width, options.height)
+          },
+          getNetworkLogs: async (options) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_network')
+            return bpm.getNetworkLogs(instanceId, options)
+          },
+          waitFor: async (options) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_wait')
+            return bpm.waitFor(instanceId, options)
+          },
+          sendKey: async (options) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_key')
+            return bpm.sendKey(instanceId, options)
+          },
+          getDownloads: async (options) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_downloads')
+            return bpm.getDownloads(instanceId, options)
+          },
+          upload: async (ref, filePaths) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_upload')
+            return bpm.uploadFile(instanceId, ref, filePaths).then(() => {})
+          },
+          scroll: async (direction, amount) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_scroll')
+            return bpm.scroll(instanceId, direction, amount)
+          },
+          goBack: async () => {
+            const instanceId = await resolveSessionBrowserInstance('browser_back')
+            return bpm.goBack(instanceId)
+          },
+          goForward: async () => {
+            const instanceId = await resolveSessionBrowserInstance('browser_forward')
+            return bpm.goForward(instanceId)
+          },
+          evaluate: async (expression) => {
+            const instanceId = await resolveSessionBrowserInstance('browser_evaluate')
+            return bpm.evaluate(instanceId, expression)
+          },
+          focusWindow: async (targetInstanceId) => {
+            const windows = await bpm.listInstancesAsync()
+            if (windows.length === 0) {
+              throw new Error('No browser windows available to focus. Use "open" first.')
+            }
+
+            const target = targetInstanceId
+              ? windows.find(w => w.id === targetInstanceId)
+              : windows.find(w => w.boundSessionId === sid || w.ownerSessionId === sid)
+
+            if (!target) {
+              if (targetInstanceId) {
+                throw new Error(`Browser window "${targetInstanceId}" not found. Use "windows" to list available windows.`)
+              }
+              throw new Error('No browser window is currently bound to this session. Use "open --foreground" to create or reuse one.')
+            }
+
+            const availableToSession = !target.boundSessionId || target.boundSessionId === sid
+            if (!availableToSession) {
+              throw new Error(`Browser window "${target.id}" is locked to session ${target.boundSessionId}.`)
+            }
+
+            if (!target.boundSessionId) {
+              bpm.bindSession(target.id, sid, { workspaceId })
+            }
+
+            bpm.focus(target.id)
+            const focused = await bpm.getInstanceAsync(target.id)
+            return {
+              instanceId: target.id,
+              title: focused?.title ?? target.title,
+              url: focused?.currentUrl ?? target.url,
+            }
+          },
+          releaseControl: async (requestedInstanceId) => {
+            if (requestedInstanceId === 'all') {
+              const before = await bpm.listInstancesAsync()
+              const beforeActive = before.filter((w) => !!w.agentControlActive).length
+              bpm.clearAgentControl(sid)
+              const after = await bpm.listInstancesAsync()
+              const afterActive = after.filter((w) => !!w.agentControlActive).length
+              const released = afterActive < beforeActive
+
+              sessionLog.info(`[browser-pane] lifecycle release-all session=${sid} overlays=${beforeActive}->${afterActive}`)
+
+              return {
+                action: released ? 'released' : 'noop',
+                requestedInstanceId,
+                affectedIds: released ? before.filter((w) => !!w.agentControlActive).map((w) => w.id) : [],
+                reason: released ? undefined : 'No active overlay was found for this session.',
+              }
+            }
+
+            const resolution = await resolveLifecycleWindowTarget('release', requestedInstanceId)
+            if (!resolution.target) {
+              sessionLog.info(`[browser-pane] lifecycle release session=${sid} requested=${requestedInstanceId ?? 'auto'} result=noop reason=${resolution.reason}`)
+              return {
+                action: 'noop',
+                requestedInstanceId,
+                affectedIds: [],
+                reason: resolution.reason,
+              }
+            }
+
+            const result = bpm.clearAgentControlForInstance(resolution.target.id, sid)
+            const action = result.released ? 'released' : 'noop'
+            sessionLog.info(`[browser-pane] lifecycle release session=${sid} requested=${requestedInstanceId ?? 'auto'} resolved=${resolution.target.id} result=${action} reason=${result.reason ?? 'none'}`)
+
+            return {
+              action,
+              requestedInstanceId,
+              resolvedInstanceId: resolution.target.id,
+              affectedIds: result.released ? [resolution.target.id] : [],
+              reason: result.reason,
+            }
+          },
+          closeWindow: async (requestedInstanceId) => {
+            const resolution = await resolveLifecycleWindowTarget('close', requestedInstanceId)
+            if (!resolution.target) {
+              sessionLog.info(`[browser-pane] lifecycle close session=${sid} requested=${requestedInstanceId ?? 'auto'} result=noop reason=${resolution.reason}`)
+              return {
+                action: 'noop',
+                requestedInstanceId,
+                affectedIds: [],
+                reason: resolution.reason,
+              }
+            }
+
+            bpm.destroyInstance(resolution.target.id)
+            sessionLog.info(`[browser-pane] lifecycle close session=${sid} requested=${requestedInstanceId ?? 'auto'} resolved=${resolution.target.id} result=closed`)
+
+            return {
+              action: 'closed',
+              requestedInstanceId,
+              resolvedInstanceId: resolution.target.id,
+              affectedIds: [resolution.target.id],
+            }
+          },
+          hideWindow: async (requestedInstanceId) => {
+            const resolution = await resolveLifecycleWindowTarget('hide', requestedInstanceId)
+            if (!resolution.target) {
+              sessionLog.info(`[browser-pane] lifecycle hide session=${sid} requested=${requestedInstanceId ?? 'auto'} result=noop reason=${resolution.reason}`)
+              return {
+                action: 'noop',
+                requestedInstanceId,
+                affectedIds: [],
+                reason: resolution.reason,
+              }
+            }
+
+            bpm.hide(resolution.target.id)
+            sessionLog.info(`[browser-pane] lifecycle hide session=${sid} requested=${requestedInstanceId ?? 'auto'} resolved=${resolution.target.id} result=hidden`)
+
+            return {
+              action: 'hidden',
+              requestedInstanceId,
+              resolvedInstanceId: resolution.target.id,
+              affectedIds: [resolution.target.id],
+            }
+          },
+          listWindows: async () => {
+            return bpm.listInstancesAsync()
+          },
+          detectChallenge: async () => {
+            const instanceId = await resolveSessionBrowserInstance('browser_detect_challenge')
+            return bpm.detectSecurityChallenge(instanceId)
+          },
+        } satisfies BrowserPaneFns,
+      })
+    }
+
+    // Signal that the agent instance is ready (unblocks title generation)
+    managed.agentReadyResolve?.()
+
+    // Set up permission handler to forward requests to renderer
+    // Guarded-mode risk check (decision model, toggle `guardedMode`), used only while the
+    // session is in Guarded mode. Only sessions with someone to answer a prompt are checked:
+    // automations, task runs and hidden/mini sessions run unattended, so they run as Execute.
+    managed.agent.guardedModeCheck = buildGuardedModeCheck({
+      sessionId: managed.id,
+      log: (line) => sessionLog.info(line),
+      isInteractive: () => isAttendedSession(managed),
+    })
+    // Subagent model choice (decision model, toggle `subagentModels`): the Claude agent asks it
+    // for Agent calls that name no model; no answer leaves the Settings default in charge.
+    managed.agent.subagentModelPicker = buildSubagentModelPicker({
+      sessionId: managed.id,
+      log: (line) => sessionLog.info(line),
+    })
+
+    managed.agent.onPermissionRequest = (request: {
+      requestId: string;
+      toolName: string;
+      command?: string;
+      description: string;
+      type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval';
+      appName?: string;
+      reason?: string;
+      impact?: string;
+      requiresSystemPrompt?: boolean;
+      rememberForMinutes?: number;
+      commandHash?: string;
+      approvalTtlSeconds?: number;
+      canRemember?: boolean;
+    }) => {
+      sessionLog.info(`Permission request for session ${managed.id}:`, request.command)
+      let brokerMetadata: {
+        commandHash?: string
+        approvalTtlSeconds?: number
+      } = {}
+
+      if (request.type === 'admin_approval' && request.command) {
+        const brokerRequest = this.privilegedExecutionBroker.createRequest({
+          requestId: request.requestId,
+          sessionId: managed.id,
+          command: request.command,
+          reason: request.reason,
+          impact: request.impact,
+          approvalTtlSeconds: request.approvalTtlSeconds,
+        })
+
+        brokerMetadata = {
+          commandHash: brokerRequest.commandHash,
+          approvalTtlSeconds: brokerRequest.approvalTtlSeconds,
+        }
+      }
+
+      const effectiveCommandHash = brokerMetadata.commandHash ?? request.commandHash
+
+      this.pendingPermissionRequests.set(request.requestId, {
+        sessionId: managed.id,
+        type: request.type,
+        commandHash: effectiveCommandHash,
+      })
+
+      if (request.type === 'admin_approval' && effectiveCommandHash && this.hasActiveAdminRememberApproval(managed.id, effectiveCommandHash)) {
+        const brokerResult = this.privilegedExecutionBroker.resolveApproval(request.requestId, true, {
+          expectedCommandHash: effectiveCommandHash,
+        })
+
+        this.pendingPermissionRequests.delete(request.requestId)
+
+        if (brokerResult.ok) {
+          this.privilegedExecutionBroker.auditEvent('privileged_auto_approved_remember_window', {
+            sessionId: managed.id,
+            requestId: request.requestId,
+            commandHash: effectiveCommandHash,
+          })
+          const liveAgent = managed.agent
+          if (liveAgent) {
+            liveAgent.respondToPermission(request.requestId, true, false)
+            return
+          }
+        }
+
+        sessionLog.warn(`Remember-window auto-approval skipped for ${request.requestId}: ${brokerResult.reason}`)
+      }
+
+      const emitPrompt = (risks?: PermissionRisk[] | null) => {
+        this.sendEvent({
+          type: 'permission_request',
+          sessionId: managed.id,
+          request: {
+            ...request,
+            ...brokerMetadata,
+            ...(risks && risks.length > 0 ? { risks } : {}),
+            sessionId: managed.id,
+          }
+        }, managed.workspace.id)
+      }
+
+      // Admin prompts already explain reason and impact; everything else may get risk badges
+      // from the decision model (toggle `riskBadges`). The prompt waits for them (bounded by the
+      // background deadline). It is dropped if, meanwhile, the request was answered, the session
+      // was stopped or deleted, or the agent was rebuilt; the agent side is then denied so nothing
+      // waits on it. A new turn alone does not drop it: keep-alive background agents still wait.
+      if (request.type === 'admin_approval' || !this.decisionFeatureActive('riskBadges')) {
+        emitPrompt()
+      } else {
+        const askedIn = { agent: managed.agent, stopEpoch: managed.stopEpoch ?? 0 }
+        void assessPermissionRisks(
+          { toolName: request.toolName, description: request.description, command: request.command },
+          { sessionId: managed.id, log: (line) => sessionLog.info(line) },
+        ).catch(() => null).then((risks) => {
+          if (!this.pendingPermissionRequests.has(request.requestId)) return
+          const stale = managed.agent !== askedIn.agent || (managed.stopEpoch ?? 0) !== askedIn.stopEpoch
+            || this.sessions.get(managed.id) !== managed
+          if (stale) {
+            this.pendingPermissionRequests.delete(request.requestId)
+            try {
+              askedIn.agent?.respondToPermission(request.requestId, false, false)
+            } catch (e) {
+              sessionLog.warn(`Denying dropped permission request ${request.requestId} failed:`, e)
+            }
+            sessionLog.info(`Permission request ${request.requestId} dropped: stopped or rebuilt while risk badges were computed`)
+            return
+          }
+          emitPrompt(risks)
+        })
+      }
+    }
+
+    // Note: Credential requests now flow through onAuthRequest (unified auth flow)
+    // The legacy onCredentialRequest callback has been removed from CraftAgent
+    // Auth refresh for mid-session token expiry is handled by the error handler in sendMessage
+    // which destroys/recreates the agent to get fresh credentials
+
+    // Set up mode change handlers
+    managed.agent.onPermissionModeChange = (mode) => {
+      if (managed.permissionMode === mode) {
+        return
+      }
+
+      managed.permissionMode = mode
+      const diagnostics = getPermissionModeDiagnostics(managed.id)
+      managed.previousPermissionMode = diagnostics.previousPermissionMode
+      sessionLog.info('Permission mode changed (agent callback)', {
+        sessionId: managed.id,
+        permissionMode: mode,
+        modeVersion: diagnostics.modeVersion,
+        changedBy: diagnostics.lastChangedBy,
+        changedAt: diagnostics.lastChangedAt,
+      })
+      this.sendEvent({
+        type: 'permission_mode_changed',
+        sessionId: managed.id,
+        permissionMode: managed.permissionMode,
+        modeVersion: diagnostics.modeVersion,
+        changedBy: diagnostics.lastChangedBy,
+        changedAt: diagnostics.lastChangedAt,
+        previousPermissionMode: diagnostics.previousPermissionMode,
+        transitionDisplay: diagnostics.transitionDisplay,
+      }, managed.workspace.id)
+    }
+
+    // Wire up onPlanSubmitted to add plan message to conversation
+    managed.agent.onPlanSubmitted = async (planPath) => {
+      sessionLog.info(`Plan submitted for session ${managed.id}:`, planPath)
+      try {
+        // Read the plan file content
+        const planContent = await readFile(planPath, 'utf-8')
+
+        // Mark the SubmitPlan tool message as completed (it won't get a tool_result due to forceAbort)
+        const submitPlanMsg = managed.messages.find(
+          m => m.toolName?.includes('SubmitPlan') && m.toolStatus === 'executing'
+        )
+        if (submitPlanMsg) {
+          submitPlanMsg.toolStatus = 'completed'
+          submitPlanMsg.content = 'Plan submitted for review'
+          submitPlanMsg.toolResult = 'Plan submitted for review'
+        }
+
+        // Create a plan message
+        const planMessage = {
+          id: `plan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          role: 'plan' as const,
+          content: planContent,
+          timestamp: this.monotonic(),
+          planPath,
+        }
+
+        // Add to session messages
+        managed.messages.push(planMessage)
+
+        // Update lastMessageRole for badge display
+        managed.lastMessageRole = 'plan'
+
+        // Send event to renderer
+        this.sendEvent({
+          type: 'plan_submitted',
+          sessionId: managed.id,
+          message: planMessage,
+        }, managed.workspace.id)
+
+        // Interrupt execution - plan presentation is a stopping point
+        // The user needs to review and respond before continuing
+        if (managed.isProcessing && managed.agent) {
+          sessionLog.info(`Interrupting for plan submission in session ${managed.id}`)
+          managed.agent.interruptForHandoff(AbortReason.PlanSubmitted)
+          this.recoverPendingSteers(managed)
+          this.setProcessing(managed, false)
+
+          // Release browser overlay + session binding because the agent is no longer running.
+          // Plan submission pauses execution until user review, so browser ownership should not remain locked.
+          await releaseBrowserOwnershipOnForcedStop(
+            (sid) => this.getBrowserPaneManagerForSession(sid),
+            managed.id,
+          )
+
+          // Send complete event so renderer knows processing stopped (include tokenUsage for real-time updates)
+          this.sendEvent({ type: 'complete', sessionId: managed.id, tokenUsage: managed.tokenUsage, backgroundTasksAlive: this.keepBackgroundTasksAlive }, managed.workspace.id)
+
+          // Persist session state
+          this.persistSession(managed)
+        }
+      } catch (error) {
+        sessionLog.error(`Failed to read plan file:`, error)
+      }
+    }
+
+    // Wire up onAuthRequest to add auth message to conversation and pause execution
+    managed.agent.onAuthRequest = (request) => {
+      sessionLog.info(`Auth request for session ${managed.id}:`, request.type, request.sourceSlug)
+
+      // Create auth-request message
+      const authMessage: Message = {
+        id: generateMessageId(),
+        role: 'auth-request',
+        content: this.getAuthRequestDescription(request),
+        timestamp: this.monotonic(),
+        authRequestId: request.requestId,
+        authRequestType: request.type,
+        authSourceSlug: request.sourceSlug,
+        authSourceName: request.sourceName,
+        authStatus: 'pending',
+        // Copy type-specific fields for credentials
+        ...(request.type === 'credential' && {
+          authCredentialMode: request.mode,
+          authLabels: request.labels,
+          authDescription: request.description,
+          authHint: request.hint,
+          authHeaderName: request.headerName,
+          authHeaderNames: request.headerNames,
+          authSourceUrl: request.sourceUrl,
+          authPasswordRequired: request.passwordRequired,
+        }),
+      }
+
+      // Add to session messages
+      managed.messages.push(authMessage)
+
+      // Store pending auth request for later resolution
+      managed.pendingAuthRequestId = request.requestId
+      managed.pendingAuthRequest = request
+
+      // Interrupt execution (like SubmitPlan)
+      if (managed.isProcessing && managed.agent) {
+        sessionLog.info(`Interrupting for auth request in session ${managed.id}`)
+        managed.agent.interruptForHandoff(AbortReason.AuthRequest)
+        this.recoverPendingSteers(managed)
+        this.setProcessing(managed, false)
+
+        // Release browser overlay + session binding because the agent is paused awaiting user auth.
+        void releaseBrowserOwnershipOnForcedStop(
+          (sid) => this.getBrowserPaneManagerForSession(sid),
+          managed.id,
+        )
+
+        // Send complete event so renderer knows processing stopped (include tokenUsage for real-time updates)
+        this.sendEvent({ type: 'complete', sessionId: managed.id, tokenUsage: managed.tokenUsage, backgroundTasksAlive: this.keepBackgroundTasksAlive }, managed.workspace.id)
+      }
+
+      // Emit auth_request event to renderer
+      this.sendEvent({
+        type: 'auth_request',
+        sessionId: managed.id,
+        message: authMessage,
+        request: request,
+      }, managed.workspace.id)
+
+      // Persist session state
+      this.persistSession(managed)
+
+      // OAuth flow is client-driven via performOAuth() (preload).
+      // The UI calls window.electronAPI.performOAuth() when user clicks "Sign in".
+    }
+
+    // Wire up onSpawnSession to create independent sessions from agent tool calls
+    managed.agent.onSpawnSession = async (request) => {
+      sessionLog.info(`Spawn session request from session ${managed.id}:`, request.name || '(unnamed)')
+
+      // The model picks the child's mode; it may be as strict as it likes but never looser
+      // than this session's effective mode, or an Ask session could spawn an Execute child
+      // without a prompt.
+      const parentMode = getPermissionMode(managed.id)
+      const permissionMode = clampPermissionMode(request.permissionMode, parentMode)
+      if (request.permissionMode && permissionMode !== request.permissionMode) {
+        sessionLog.warn(`Spawn session: lowered requested mode ${request.permissionMode} to ${permissionMode} (parent ${managed.id} runs in ${parentMode})`)
+      }
+
+      const session = await this.createSession(managed.workspace.id, {
+        ...spawnedSessionOptions(request, managed),
+        permissionMode,
+        // Nobody watches a session an automation, task or CLI run spawns either.
+        unattended: !isAttendedSession(managed) || undefined,
+      })
+
+      // Build FileAttachment[] from paths (if any)
+      let fileAttachments: FileAttachment[] | undefined
+      if (request.attachments?.length) {
+        const attachments: FileAttachment[] = []
+        for (const a of request.attachments) {
+          try {
+            const extraDirs = getWorkspaceAllowedDirs(managed.workspace.id)
+            if (request.workingDirectory) extraDirs.push(request.workingDirectory)
+            const safePath = await validateFilePath(a.path, extraDirs)
+            const attachment = readFileAttachment(safePath)
+            if (attachment) {
+              if (a.name) attachment.name = a.name
+              attachments.push(attachment)
+            } else {
+              sessionLog.warn(`Spawn session: attachment not found: ${a.path}`)
+            }
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            sessionLog.warn(`Spawn session: blocked attachment path ${a.path}: ${message}`)
+          }
+        }
+        if (attachments.length > 0) fileAttachments = attachments
+      }
+
+      // (session_created is emitted by createSession above.)
+
+      // Fire and forget — send the message but don't await completion
+      this.sendMessage(session.id, request.prompt, fileAttachments).catch(err => {
+        sessionLog.error(`Failed to send message to spawned session ${session.id}:`, err)
+      })
+
+      return {
+        sessionId: session.id,
+        name: session.name || request.name || session.id,
+        status: 'started' as const,
+        connection: session.llmConnection,
+        model: session.model,
+      }
+    }
+
+    // Wire up session self-management tools (set_session_labels, set_session_status, etc.)
+    mergeSessionScopedToolCallbacks(managed.id, {
+      setSessionLabelsFn: async (sessionId: string | undefined, labels: string[]) => {
+        await this.setSessionLabels(sessionId ?? managed.id, labels)
+      },
+      setSessionStatusFn: async (sessionId: string | undefined, status: string) => {
+        await this.setSessionStatus(sessionId ?? managed.id, status as SessionStatus)
+      },
+      // archive_session — archive/unarchive ANOTHER session by ID. Scoped to the
+      // invoking session's workspace and blocked mid-turn (guard logic lives in
+      // archive-guards.ts so it is unit-testable); delegates to the existing
+      // archive/unarchive methods (which persist + emit events).
+      archiveSessionFn: async (sessionId: string, archived: boolean) => {
+        const target = this.sessions.get(sessionId)
+        const guardError = validateArchiveTarget(
+          target ? { workspaceId: target.workspace.id, isProcessing: target.isProcessing } : undefined,
+          managed.workspace.id,
+          sessionId,
+          archived
+        )
+        if (guardError) throw new Error(guardError)
+        if (archived) {
+          await this.archiveSession(sessionId)
+        } else {
+          await this.unarchiveSession(sessionId)
+        }
+      },
+      // create_task — create a Task (board card + task.yaml + orchestrator session)
+      // WITHOUT running it. Spec building happens here (not in session-tools-core,
+      // which must stay dependency-free of @nexgile/shared); the creation flow
+      // itself is createTaskFromSpec, shared verbatim with the tasks:create RPC.
+      createTaskFn: async (input) => {
+        const ws = managed.workspace
+        // Match spawn_session: an explicit project wins, otherwise keep newly
+        // captured work in the project that owns the invoking session.
+        const projectId = resolveCreateTaskProjectId(input.projectId, managed.projectId)
+        // Slug is derived from the title and must never overwrite an existing task
+        // (unlike the TaskEditor, where re-saving the same slug is the edit flow).
+        const slug = uniqueTaskSlug(input.title, new Set(listTaskSlugs(ws.rootPath)))
+
+        // Fail-soft reference checks: unknown slugs warn, they don't block creation
+        // (matching the finish() philosophy in the tasks:create handler).
+        const warnings: string[] = []
+        if (input.sources?.length) {
+          const available = new Set(loadWorkspaceSources(ws.rootPath).map(s => s.config.slug))
+          const missing = input.sources.filter(s => !available.has(s))
+          if (missing.length) warnings.push(`Unknown sources (kept in the spec, but they don't exist in this workspace): ${missing.join(', ')}`)
+        }
+        if (input.skills?.length) {
+          // loadAllSkills matches dispatch-time [skill:slug] resolution (global + workspace).
+          const available = new Set(loadAllSkills(ws.rootPath).map(s => s.slug))
+          const missing = input.skills.filter(s => !available.has(s))
+          if (missing.length) warnings.push(`Unknown skills (kept in the spec, but they don't exist in this workspace): ${missing.join(', ')}`)
+        }
+
+        // A spec requires ≥1 node; synthesize the single executable node from the
+        // description. Multi-node DAG authoring stays with the TaskEditor/generate flow.
+        const parsed = parseTaskSpec({
+          id: slug,
+          title: input.title,
+          goal: input.description,
+          ...(input.acceptanceCriteria ? { acceptance_criteria: input.acceptanceCriteria } : {}),
+          ...(projectId ? { project: projectId } : {}),
+          ...(input.workingDirectory ? { cwd: input.workingDirectory } : {}),
+          ...(input.sources?.length ? { sources: input.sources } : {}),
+          ...(input.skills?.length ? { skills: input.skills } : {}),
+          ...(input.model || input.llmConnection
+            ? { defaults: { ...(input.model ? { model: input.model } : {}), ...(input.llmConnection ? { llmConnection: input.llmConnection } : {}) } }
+            : {}),
+          nodes: [{ id: 'main', title: input.title, prompt: input.description }],
+        })
+        if (!parsed.success) {
+          throw new Error(`Invalid task spec: ${parsed.error.issues.map(i => i.message).join('; ')}`)
+        }
+
+        const created = await createTaskFromSpec(this, ws.id, ws.rootPath, parsed.data)
+        return { ...created, warnings: [...warnings, ...created.warnings] }
+      },
+      // project_memory_append — one O_APPEND write per note, so sessions sharing a
+      // project never drop each other's notes (rewriting MEMORY.md from a
+      // session-start snapshot did). The project is read at call time.
+      appendProjectMemoryFn: async (input) => {
+        if (!managed.projectId) throw new Error('This session is not bound to a project.')
+        const { loadProjectById, appendProjectMemoryEntry } = await import('@nexgile/shared/projects')
+        const project = loadProjectById(managed.workspace.rootPath, managed.projectId)
+        if (!project) throw new Error(`Project ${managed.projectId} not found.`)
+        const who = (managed.name || managed.id).replace(/\s+/g, ' ').trim()
+        return appendProjectMemoryEntry(managed.workspace.rootPath, project.config.slug, `${new Date().toISOString()} — ${who}`, input.note)
+      },
+      // Pages tools (list_pages/get_page/create_page/update_page/
+      // write_page_data/delete_page) — grouped callbacks bound to the
+      // invoking session's workspace. Storage flows are shared with the
+      // pages RPC handlers; after each mutation we poke the watcher (Linux
+      // atomic-rename workaround) and broadcast pages:changed, exactly like
+      // those handlers do.
+      pages: buildPagesToolCallbacks({
+        workspaceId: managed.workspace.id,
+        workspaceRootPath: managed.workspace.rootPath,
+        log: (message: string) => sessionLog.info(message),
+        onPagesMutated: async (pageSlug: string) => {
+          this.notifyConfigFileChange(managed.workspace.rootPath, `pages/${pageSlug}/page.json`)
+          const { loadWorkspacePages } = await import('@nexgile/shared/pages')
+          this.broadcastPagesChanged(managed.workspace.id, loadWorkspacePages(managed.workspace.rootPath))
+        },
+        onContentChanged: (pageSlug: string) => {
+          this.enqueuePageThumbnail(managed.workspace.id, managed.workspace.rootPath, pageSlug)
+        },
+      }),
+      // MCP source resources & prompts (source_list_resources/source_read_resource/
+      // source_list_prompts/source_get_prompt). Pool and enabled sources are read
+      // at call time: getOrCreateAgent replaces the pool when it recreates the agent.
+      mcpSources: buildMcpSourceToolCallbacks({
+        getPool: () => managed.mcpPool,
+        getEnabledSourceSlugs: () => managed.enabledSourceSlugs,
+      }),
+      // Decision model (`decide`) — always wired; the callback re-checks the
+      // Settings switch, the feature toggle and the key on every call, so an
+      // agent that still advertises the tool after the user disabled it gets
+      // a clear "not enabled" answer instead of a stale client.
+      decide: buildDecisionToolCallbacks({
+        sessionId: managed.id,
+        log: (message: string) => sessionLog.info(message),
+      }),
+      // PR watcher tools (pr_status/pr_bind/pr_unbind/pr_set_auto_merge) — Coding mode. Bound to the
+      // invoking session; the registry (handlers/rpc/pr-watch) owns the GitHub credentials and the
+      // watcher, so tokens never reach the agent. getRegistry resolves the current instance at call
+      // time (it is recreated when the RPC handlers re-register).
+      prWatch: buildPrWatchToolCallbacks({
+        sessionId: managed.id,
+        sessionManager: this,
+        getRegistry: getPrWatchRegistry,
+        getAutoFixMonitor: getPrAutoFixMonitor,
+      }),
+      getSessionInfoFn: (sessionId?: string) => {
+        const targetId = sessionId ?? managed.id
+        const session = this.sessions.get(targetId)
+        if (!session) return null
+        return {
+          id: session.id,
+          name: session.name ?? session.id,
+          labels: session.labels ?? [],
+          status: session.sessionStatus ?? 'todo',
+          permissionMode: session.permissionMode ?? 'ask',
+          createdAt: session.createdAt ?? 0,
+          workingDirectory: session.workingDirectory,
+          projectId: session.projectId,
+          parentSessionId: session.parentSessionId,
+          llmConnection: session.llmConnection,
+          model: session.model,
+          isActive: session.agent != null,
+          task: this.taskInfoForSession(session),
+        }
+      },
+      listSessionsFn: (options) => {
+        const DEFAULT_LIMIT = 20
+        const MAX_LIMIT = 100
+        const limit = Math.min(options?.limit ?? DEFAULT_LIMIT, MAX_LIMIT)
+        const offset = options?.offset ?? 0
+
+        let sessions = this.getSessions(managed.workspace.id)
+
+        // Filter
+        if (options?.status) {
+          sessions = sessions.filter(s => s.sessionStatus === options.status)
+        }
+        if (options?.label) {
+          // By label id: valued entries (`priority::3`) carry the id before the separator
+          sessions = sessions.filter(s => s.labels?.some(entry => entry === options.label || extractLabelId(entry) === options.label))
+        }
+        if (options?.search) {
+          const needle = options.search.toLowerCase()
+          sessions = sessions.filter(s => s.name?.toLowerCase().includes(needle))
+        }
+
+        // Sort
+        const sortBy = options?.sortBy ?? 'recent'
+        if (sortBy === 'recent') {
+          sessions.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+        } else if (sortBy === 'name') {
+          sessions.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))
+        } else if (sortBy === 'status') {
+          sessions.sort((a, b) => (a.sessionStatus ?? '').localeCompare(b.sessionStatus ?? ''))
+        }
+
+        const total = sessions.length
+
+        // Paginate
+        const page = sessions.slice(offset, offset + limit)
+
+        return {
+          total,
+          returned: page.length,
+          sessions: page.map(s => ({
+            id: s.id,
+            name: s.name ?? s.id,
+            labels: s.labels ?? [],
+            status: s.sessionStatus ?? 'todo',
+            createdAt: s.createdAt ?? 0,
+            projectId: s.projectId,
+            parentSessionId: s.parentSessionId,
+            taskSlug: s.taskSlug,
+          })),
+        }
+      },
+      listBackgroundTasksFn: (sessionId?: string) => {
+        const targetId = sessionId ?? managed.id
+        const now = Date.now()
+        return this.listBackgroundTasks(targetId).map((t) => {
+          // No known start (someone else's task, or an unseen launch): report that instead of "0 s".
+          if (t.untracked || t.startUnknown) {
+            return {
+              taskId: t.taskId,
+              ...(t.intent ? { intent: t.intent } : {}),
+              ...(t.kind ? { kind: t.kind } : {}),
+              status: t.status,
+              completedAt: t.completedAt,
+              ...(t.untracked ? { untracked: true } : {}),
+            }
+          }
+          // Prefer wall-clock elapsed; running tasks tick off startTime, terminal
+          // tasks freeze at completion. Fall back to the last progress value.
+          const anchorEnd = t.status === 'running' ? now : (t.completedAt ?? now)
+          const wallElapsed = Math.max(0, Math.round((anchorEnd - t.startTime) / 1000))
+          return {
+            taskId: t.taskId,
+            intent: t.intent,
+            ...(t.kind ? { kind: t.kind } : {}),
+            status: t.status,
+            startTime: t.startTime,
+            elapsedSeconds: t.elapsedSeconds ?? wallElapsed,
+            completedAt: t.completedAt,
+          }
+        })
+      },
+      resolveLabelsFn: (labels: string[]) => {
+        const labelConfig = loadLabelConfig(managed.workspace.rootPath)
+        return resolveSessionLabels(labels, labelConfig.labels)
+      },
+      resolveStatusFn: (status: string) => {
+        const statusConfig = loadStatusConfig(managed.workspace.rootPath)
+        const allStatuses = statusConfig.statuses
+        const available = allStatuses.map(s => s.id)
+
+        // Exact ID match
+        const byId = allStatuses.find(s => s.id === status)
+        if (byId) return { resolved: byId.id, available, category: byId.category }
+        // Case-insensitive label → ID
+        const byLabel = allStatuses.find(s => s.label.toLowerCase() === status.toLowerCase())
+        if (byLabel) return { resolved: byLabel.id, available, category: byLabel.category }
+
+        return { resolved: null, available }
+      },
+      sendAgentMessageFn: async (sessionId: string, message: string, attachments?: Array<{ path: string; name?: string }>) => {
+        // Build FileAttachment[] from paths (same pattern as spawn_session)
+        let fileAttachments: FileAttachment[] | undefined
+        if (attachments?.length) {
+          const builtAttachments: FileAttachment[] = []
+          for (const a of attachments) {
+            try {
+              const extraDirs = getWorkspaceAllowedDirs(managed.workspace.id)
+              const safePath = await validateFilePath(a.path, extraDirs)
+              const attachment = readFileAttachment(safePath)
+              if (attachment) {
+                if (a.name) attachment.name = a.name
+                builtAttachments.push(attachment)
+              }
+            } catch (error) {
+              const msg = error instanceof Error ? error.message : String(error)
+              sessionLog.warn(`send_agent_message: blocked attachment path ${a.path}: ${msg}`)
+            }
+          }
+          if (builtAttachments.length > 0) fileAttachments = builtAttachments
+        }
+
+        // Capture the target's busy state BEFORE delivery so the sender gets a
+        // truthful ack. A busy (mid-turn) target queues the message and replays
+        // it after the current turn (anthropic defaults to 'queue'); an idle
+        // target starts processing immediately. sendMessage throws for an
+        // unknown session — that rejection propagates to the handler's catch.
+        const targetBusy = this.sessions.get(sessionId)?.isProcessing === true
+        await this.sendMessage(sessionId, message, fileAttachments)
+        return {
+          delivery: targetBusy ? ('queued' as const) : ('delivered' as const),
+          targetBusy,
+        }
+      },
+      activateSourceInSessionFn: async (sourceSlug: string) => {
+        const cb = managed.agent?.onSourceActivationRequest
+        if (!cb) {
+          return { ok: false, reason: 'Agent has no activation callback wired' }
+        }
+        const ok = await cb(sourceSlug)
+        if (!ok) {
+          return {
+            ok: false,
+            reason: 'Activation failed — source may be unusable (disabled/unauthenticated) or server build failed. Check session logs.',
+          }
+        }
+        // Both backends show new tools from the next turn on: Claude sets each turn's
+        // MCP servers on its keep-alive query at turn start (a per-turn query gets them
+        // at creation); Pi picks up new proxy tool defs on the next handlePrompt
+        // (`toolsChanged` flag in pi-agent-server). Mark a pending restart on the agent —
+        // ClaudeAgent/PiAgent consume it after the next tool_result, yield
+        // source_activated, and end the turn (Claude's keep-alive query is stopped like
+        // a user Stop, so its background agents survive). The `source_activated` handler
+        // in this class then schedules a server-side resend of the original user message
+        // with a "[{slug} activated]" suffix — a new turn with the tools live
+        // (craft-agents-oss#804).
+        const userMessage = managed.agent?.getCurrentTurnUserMessage?.() ?? ''
+        if (userMessage) {
+          managed.agent?.setPendingSourceActivationRestart({ sourceSlug, userMessage })
+        }
+        return { ok: true, availability: 'next-turn' as const }
+      },
+    })
+
+    // WS2 keep-alive: forward background task events that arrive BETWEEN turns
+    // (idle — no chat() generator consuming) into the normal event pipeline, so
+    // the running-task registry + renderer chips reflect a completion even when
+    // it lands while the session is idle. During a turn these events flow through
+    // the chat() generator as usual; this only covers the idle gap. No-op unless
+    // the backend supports a persistent cross-turn query (Claude keep-alive).
+    managed.agent.setBackgroundEventSink?.((event: AgentEvent) => {
+      void this.processEvent(managed, event)
+    })
+
+    // Wire up onSourceActivationRequest to auto-enable sources when agent tries to use them
+    managed.agent.onSourceActivationRequest = async (sourceSlug: string): Promise<boolean> => {
+      sessionLog.info(`Source activation request for session ${managed.id}:`, sourceSlug)
+
+      const workspaceRootPath = managed.workspace.rootPath
+
+      // Check if source is already enabled
+      if (managed.enabledSourceSlugs?.includes(sourceSlug)) {
+        sessionLog.info(`Source ${sourceSlug} already in enabledSourceSlugs, checking server status`)
+        // Source is in the list but server might not be active (e.g., build failed previously)
+      }
+
+      // Load the source to check if it exists and is ready
+      const sources = getSourcesBySlugs(workspaceRootPath, [sourceSlug])
+      if (sources.length === 0) {
+        sessionLog.warn(`Source ${sourceSlug} not found in workspace`)
+        return false
+      }
+
+      const source = sources[0]
+
+      // Check if source is usable (enabled and authenticated if auth is required)
+      if (!isSourceUsable(source)) {
+        sessionLog.warn(`Source ${sourceSlug} is not usable (disabled or requires authentication)`)
+        return false
+      }
+
+      // Track whether we added this slug (for rollback on failure)
+      const slugSet = new Set(managed.enabledSourceSlugs || [])
+      const wasAlreadyEnabled = slugSet.has(sourceSlug)
+
+      // Add to enabled sources if not already there
+      if (!wasAlreadyEnabled) {
+        slugSet.add(sourceSlug)
+        managed.enabledSourceSlugs = Array.from(slugSet)
+        sessionLog.info(`Added source ${sourceSlug} to session enabled sources`)
+      }
+
+      // Build server configs for all enabled sources
+      const allEnabledSources = getSourcesBySlugs(workspaceRootPath, managed.enabledSourceSlugs || [])
+      // Pass session path so large API responses can be saved to session folder
+      const sessionPath = getSessionStoragePath(workspaceRootPath, managed.id)
+      const { mcpServers, apiServers, errors } = await buildServersFromSources(allEnabledSources, sessionPath, managed.tokenRefreshManager, managed.agent?.getSummarizeCallback())
+
+      if (errors.length > 0) {
+        sessionLog.warn(`Source build errors during auto-enable:`, errors)
+      }
+
+      // Check if our target source was built successfully
+      const sourceBuilt = sourceSlug in mcpServers || sourceSlug in apiServers
+      if (!sourceBuilt) {
+        sessionLog.warn(`Source ${sourceSlug} failed to build`)
+        // Only remove if WE added it (not if it was already there)
+        if (!wasAlreadyEnabled) {
+          slugSet.delete(sourceSlug)
+          managed.enabledSourceSlugs = Array.from(slugSet)
+        }
+        return false
+      }
+
+      // Apply source servers to the agent
+      const intendedSlugs = allEnabledSources
+        .filter(isSourceUsable)
+        .map(s => s.config.slug)
+
+      await managed.agent!.setSourceServers(mcpServers, apiServers, intendedSlugs)
+
+      sessionLog.info(`Auto-enabled source ${sourceSlug} for session ${managed.id}`)
+
+      // Persist session with updated enabled sources
+      this.persistSession(managed)
+
+      // Notify renderer of source change
+      this.sendEvent({
+        type: 'sources_changed',
+        sessionId: managed.id,
+        enabledSourceSlugs: managed.enabledSourceSlugs || [],
+      }, managed.workspace.id)
+
+      return true
+    }
+
+    // NOTE: Source reloading is now handled by ConfigWatcher callbacks
+    // which detect filesystem changes and update all affected sessions.
+    // See setupConfigWatcher() for the full reload logic.
+
+    // Apply session-scoped permission mode to the newly created agent
+    // This ensures the UI toggle state is reflected in the agent before first message
+    if (managed.permissionMode) {
+      setPermissionMode(managed.id, managed.permissionMode, { changedBy: 'restore' })
+      if (managed.previousPermissionMode) {
+        hydratePreviousPermissionMode(managed.id, managed.previousPermissionMode)
+      }
+      managed.agent!.setPermissionMode(managed.permissionMode)
+      const diagnostics = getPermissionModeDiagnostics(managed.id)
+      sessionLog.info('Applied permission mode to agent', {
+        sessionId: managed.id,
+        permissionMode: managed.permissionMode,
+        modeVersion: diagnostics.modeVersion,
+        changedBy: diagnostics.lastChangedBy,
+        changedAt: diagnostics.lastChangedAt,
+      })
+    }
+    managed.backendRuntimeSignature = runtimeSignature
+    managed.backendRestartSignature = restartSignature
+    end()
+  }
+  return managed.agent
+}

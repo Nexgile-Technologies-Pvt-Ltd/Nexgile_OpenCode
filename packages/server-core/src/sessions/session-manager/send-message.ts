@@ -1,0 +1,734 @@
+/**
+ * Sending user messages to a session.
+ *
+ * Part of SessionManager, split out of SessionManager.ts (issue #90). Functions that take
+ * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
+ */
+
+import { type ChatOptions, AbortReason } from '@nexgile/shared/agent'
+import { resolveSessionConnection, resolveBackendContext } from '@nexgile/shared/agent/backend'
+import { resolveMidStreamBehavior } from '@nexgile/shared/config'
+import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
+import {
+  clearPendingPlanExecution as clearStoredPendingPlanExecution,
+  getSessionPath as getSessionStoragePath,
+  sessionPersistenceQueue,
+} from '@nexgile/shared/sessions'
+import { loadAllSources, getSourcesBySlugs, isSourceUsable, type LoadedSource } from '@nexgile/shared/sources'
+import { toolMetadataStore, getLastApiError } from '@nexgile/shared/interceptor'
+import { type FileAttachment, type SendMessageOptions, generateMessageId } from '@nexgile/shared/protocol'
+import type { Message, StoredAttachment } from '@nexgile/core/types'
+import { perf } from '@nexgile/shared/utils'
+import { loadSkillBySlug } from '@nexgile/shared/skills'
+import { evaluateAutoLabels } from '@nexgile/shared/labels/auto'
+import { listLabels } from '@nexgile/shared/labels/storage'
+import { filterAttachmentsForModelInput } from '../runtime-config'
+import { sanitizeForTitle } from '@nexgile/server-core/domain'
+import { sessionLog, sessionRuntimeHooks } from './runtime'
+import { buildServersFromSources, refreshExpiredCredentials } from './source-servers'
+import type { ManagedSession } from './managed-session'
+import {
+  claimAutoRetryPending,
+  labelSystemNotice,
+  resolveMidStreamDeliveryOutcome,
+  shouldAttemptMidStreamSteer,
+  canSteerTextPayload,
+} from './turn-helpers'
+import type { SessionManager } from '../SessionManager'
+
+export async function sendMessage(
+  this: SessionManager,
+  sessionId: string,
+  message: string,
+  attachments?: FileAttachment[],
+  storedAttachments?: StoredAttachment[],
+  options?: SendMessageOptions,
+  existingMessageId?: string,
+  _isAuthRetry?: boolean,
+  onAck?: (messageId: string) => void,
+  rpcContext?: { callerClientId?: string },
+): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) {
+    throw new Error(`Session ${sessionId} not found`)
+  }
+  this.setLastMessageClientId(sessionId, rpcContext?.callerClientId)
+
+  // Source-activation auto-retry dedup (craft-agents-oss#804). When the server
+  // has just scheduled or committed a "[<slug> activated]" retry, drop a matching
+  // duplicate that arrives from a legacy renderer still running the client-side
+  // auto_retry. The first matching caller wins (server timer or legacy RPC,
+  // whichever arrives first), subsequent matching calls within the deadline drop.
+  // The server's own retry may carry steered corrections, so a legacy renderer's plain copy no
+  // longer equals it: it claims the slot directly (that copy is then dropped as a duplicate).
+  const activationResend = managed.pendingActivationResend !== undefined && managed.pendingActivationResend === message
+  if (activationResend) {
+    managed.pendingActivationResend = undefined
+    if (managed.autoRetryPending) managed.autoRetryPending.committed = true
+  }
+  if (!activationResend && claimAutoRetryPending(managed, message) === 'drop') {
+    sessionLog.info(`sendMessage: dropped duplicate source-activation retry for ${sessionId}`)
+    return
+  }
+  if (!activationResend && !_isAuthRetry) managed.turnFromUser = !options?.hidden
+
+  // Clear any pending plan execution state when a new user message is sent.
+  // The explicit /compact turn immediately after "Accept & Compact" is the
+  // one exception: that command is what transitions the pending record from
+  // awaiting → ready. Any other message remains a safety valve that cancels it.
+  const isCompactCommand = /^\/compact(\s|$)/i.test(message.trim())
+  if (!isCompactCommand) {
+    delete managed.pendingPlanExecution
+    await clearStoredPendingPlanExecution(managed.workspace.rootPath, sessionId)
+  }
+
+  // Ensure messages are loaded before we try to add new ones
+  await this.ensureMessagesLoaded(managed)
+
+  // If currently processing, behavior depends on the connection's
+  // `midStreamBehavior` (resolved via {@link resolveMidStreamBehavior},
+  // defaults to provider-appropriate value):
+  //
+  // - 'steer': try to deliver into the in-flight turn. Pi steers natively;
+  //   Claude emulates via PreToolUse hook. If `redirect()` returns false
+  //   (Claude with no live query, or backend can't steer), the backend has
+  //   already called forceAbort(Redirect) and we queue for replay.
+  // - 'queue': hold the message untouched; the current turn keeps running
+  //   to natural completion; replay as a new turn afterwards. NO call to
+  //   `agent.redirect()`, NO forceAbort, NO interruption.
+  if (managed.isProcessing) {
+    const connection = resolveSessionConnection(managed.llmConnection, undefined)
+    // Fallback to 'steer' when no connection is resolvable — preserves
+    // today's exact behavior (call redirect, take whatever it returns).
+    const configured = connection ? resolveMidStreamBehavior(connection) : 'steer'
+    // Mid-turn messages (decision model, toggle `midTurnMessages`): a text message is recorded as
+    // queued right away, like any queued message, and the model decides in the background whether
+    // it corrects the running work and should be steered in (steerQueuedIfDecided). Recording
+    // first keeps send order and leaves the queue the single source of truth.
+    const decideDelivery = canSteerTextPayload(attachments, storedAttachments, options) && this.decisionFeatureActive('midTurnMessages')
+    const behavior = decideDelivery ? 'queue' : configured
+
+    // Create user message for UI
+    const userMessage: Message = {
+      id: generateMessageId(),
+      role: 'user',
+      content: message,
+      timestamp: this.monotonic(),
+      attachments: storedAttachments,
+      badges: options?.badges,
+      // Hidden system-generated messages reach the model but never render as a
+      // transcript bubble (e.g. background-task-completion nudge).
+      ...(options?.hidden ? { hidden: true } : {}),
+    }
+    managed.messages.push(userMessage)
+
+    const agent = managed.agent
+    // Redirect is text-only. Any semantic options/attachments use the normal
+    // host queue, without aborting the current turn or dropping the payload.
+    const textOnly = canSteerTextPayload(attachments, storedAttachments, options)
+    // A manual compaction owns the turn: nothing consumes steers, so queue for
+    // replay after `complete` instead of steering (OSS #1058). Not an interruption.
+    const compactionInFlight = agent?.isCompactionInFlight?.() === true
+    const attemptedSteer = shouldAttemptMidStreamSteer(behavior, textOnly, agent)
+    const steered = attemptedSteer && agent
+      ? agent.redirect(message, { messageId: userMessage.id })
+      : false
+    const payload: ManagedSession['messageQueue'][number] = { message, attachments, storedAttachments, options, messageId: userMessage.id, optimisticMessageId: options?.optimisticMessageId }
+    if (steered && agent?.takePendingSteers) {
+      (managed.acceptedSteers ??= new Map()).set(userMessage.id, payload)
+    }
+    if (steered) (managed.turnSteers ??= []).push(message)
+    sessionLog.info('mid-stream send', { sessionId, behavior, steered, textOnly, compactionInFlight, queueLengthBefore: managed.messageQueue.length })
+
+    const delivery = resolveMidStreamDeliveryOutcome(attemptedSteer ? 'steer' : 'queue', steered)
+    userMessage.isQueued = delivery.shouldQueue
+
+    // Emit to UI — 'accepted' iff a steer succeeded; 'queued' otherwise
+    // (covers both queue-direct and queue-after-abort paths).
+    this.sendEvent({
+      type: 'user_message',
+      sessionId,
+      message: userMessage,
+      status: delivery.shouldQueue ? 'queued' : 'accepted',
+      optimisticMessageId: options?.optimisticMessageId
+    }, managed.workspace.id)
+
+    if (delivery.shouldQueue) {
+      // Push for FIFO replay on next onProcessingStopped tick. Same shape
+      // for both queue-direct (current turn still running) and
+      // queue-after-abort (backend already aborted) — the replay path in
+      // processNextQueuedMessage is identical.
+      managed.messageQueue.push(payload)
+      if (this.decisionFeatureActive('midTurnMessages')) payload.continuationCheck = this.markQueuedContinuation(managed, payload)
+      if (decideDelivery) void this.steerQueuedIfDecided(managed, payload, userMessage, configured)
+      // Only claim interruption when a steer attempt actually aborted the
+      // in-flight turn. In 'queue' mode the current turn runs to natural
+      // completion, so the replayed turn must NOT inject the "previous response
+      // was interrupted" reminder (it would falsely tell the model its own
+      // complete answer was cut off → confusion).
+      if (delivery.wasInterrupted) managed.wasInterrupted = true
+    }
+
+    this.persistSession(managed)
+    // Force a synchronous flush so the user message is genuinely on disk
+    // before we tell the renderer "accepted" — `persistSession` only
+    // enqueues with a 500ms debounce. (#616 reliability fix.)
+    await this.flushSession(managed.id)
+    onAck?.(userMessage.id)
+    return
+  }
+
+  // Add user message with stored attachments for persistence
+  // Skip if existingMessageId is provided (message was already created when queued)
+  let userMessage: Message
+  if (existingMessageId) {
+    // Find existing message (already added when queued)
+    userMessage = managed.messages.find(m => m.id === existingMessageId)!
+    if (!userMessage) {
+      throw new Error(`Existing message ${existingMessageId} not found`)
+    }
+  } else {
+    // Create new message
+    userMessage = {
+      id: generateMessageId(),
+      role: 'user',
+      content: message,
+      timestamp: this.monotonic(),
+      attachments: storedAttachments, // Include for persistence (has thumbnailBase64)
+      badges: options?.badges,  // Include content badges (sources, skills with embedded icons)
+      // Hidden system-generated messages reach the model but never render as a
+      // transcript bubble (e.g. background-task-completion nudge).
+      ...(options?.hidden ? { hidden: true } : {}),
+    }
+    managed.messages.push(userMessage)
+
+    // Update lastMessageRole for badge display. Skip for hidden messages so the
+    // session-list preview isn't briefly driven by an invisible system nudge.
+    if (!options?.hidden) {
+      managed.lastMessageRole = 'user'
+    }
+
+    // Persist + flush before announcing — the user message must be
+    // genuinely on disk before we tell the renderer "accepted", and
+    // `persistSession` is debounced (500ms). #616.
+    this.persistSession(managed)
+    await this.flushSession(managed.id)
+    onAck?.(userMessage.id)
+
+    // Emit user_message event so UI can confirm the optimistic message
+    this.sendEvent({
+      type: 'user_message',
+      sessionId,
+      message: userMessage,
+      status: 'accepted',
+      optimisticMessageId: options?.optimisticMessageId
+    }, managed.workspace.id)
+
+    // If this is the first user message and no title exists, set one immediately
+    // AI generation will enhance it later, but we always have a title from the start
+    // Automation sessions (triggeredBy set) already have a title and skip AI generation entirely
+    const isFirstUserMessage = managed.messages.filter(m => m.role === 'user').length === 1
+    // Smart titles: the first message was small talk; title this one if the name is still automatic.
+    const titlesDeferredMessage = !isFirstUserMessage && !options?.hidden && managed.titleDeferred && managed.name === managed.autoTitle
+    if ((isFirstUserMessage && !managed.name && !managed.triggeredBy) || titlesDeferredMessage) {
+      managed.titleDeferred = false
+      // Replace bracket mentions with their display labels (e.g. [skill:ws:commit] -> "Commit")
+      // so titles show human-readable names instead of raw IDs
+      let titleSource = message
+      if (options?.badges) {
+        for (const badge of options.badges) {
+          if (badge.rawText && badge.label) {
+            titleSource = titleSource.replace(badge.rawText, badge.label)
+          }
+        }
+      }
+      // Sanitize: strip any remaining bracket mentions, XML blocks, tags
+      const sanitized = sanitizeForTitle(titleSource)
+      const initialTitle = sanitized.slice(0, 50) + (sanitized.length > 50 ? '…' : '')
+      managed.name = initialTitle
+      managed.autoTitle = initialTitle
+      this.persistSession(managed)
+      // Flush immediately so disk is authoritative before notifying renderer
+      await this.flushSession(managed.id)
+      this.sendEvent({
+        type: 'title_generated',
+        sessionId,
+        title: initialTitle,
+      }, managed.workspace.id)
+
+      // Generate AI title asynchronously using agent's SDK
+      // (waits briefly for agent creation if needed)
+      void this.generateTitleUnlessSmallTalk(managed, message)
+    }
+  }
+
+  // Evaluate auto-label rules against the user message (common path for both
+  // fresh and queued messages). Regex rules run synchronously here; semantic
+  // rules (decision model) run fire-and-forget so they never delay the turn,
+  // and merge their matches when they arrive.
+  // Hidden messages (auto-retries, system nudges) are not user-authored: they label nothing.
+  if (!options?.hidden) {
+    try {
+      const labelTree = listLabels(managed.workspace.rootPath)
+      this.applyAutoLabelMatches(managed, evaluateAutoLabels(message, labelTree, managed.labels ?? []), labelTree)
+      void this.applySemanticAutoLabels(managed, message, labelTree)
+    } catch (e) {
+      sessionLog.warn(`Auto-label evaluation failed for session ${sessionId}:`, e)
+    }
+  }
+
+  managed.lastMessageAt = Date.now()
+  this.setProcessing(managed, true)
+  managed.streamingText = ''
+  managed.streamingTurnId = undefined
+  managed.processingGeneration++
+  managed.turnStartFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
+  // A new turn: an auto-retry of this one already carries the earlier turn's steers.
+  managed.turnSteers = []
+
+  // Reset auth retry flag for this new message (allows one retry per message)
+  // IMPORTANT: Skip reset if this is an auth retry call - the flag is already true
+  // and resetting it would allow infinite retry loops
+  // Note: authRetryInProgress is NOT reset here - it's managed by the retry logic
+  if (!_isAuthRetry) {
+    managed.authRetryAttempted = false
+  }
+
+  // Store message/attachments for potential retry after auth refresh
+  // (SDK subprocess caches token at startup, so if it expires mid-session,
+  // we need to recreate the agent and retry the message)
+  managed.lastSentMessage = message
+  managed.lastSentAttachments = attachments
+  managed.lastSentStoredAttachments = storedAttachments
+  managed.lastSentOptions = options
+  const replayedIds = existingMessageId ? managed.replayMergedIds?.get(existingMessageId) : undefined
+  if (existingMessageId) managed.replayMergedIds?.delete(existingMessageId)
+  managed.lastSentMessageIds = replayedIds ?? [userMessage.id]
+
+  // Capture the generation to detect if a new request supersedes this one.
+  // This prevents the finally block from clobbering state when a follow-up message arrives.
+  const myGeneration = managed.processingGeneration
+  // A Stop from now on (not a stale stopRequested flag) keeps this turn from starting.
+  const turnStopEpoch = managed.stopEpoch ?? 0
+
+  // Pre-enable sources required by invoked skills (Issue #249)
+  // This eliminates the two-turn penalty where the agent discovers missing sources at runtime.
+  // Uses targeted loadSkillBySlug() instead of loadAllSkills() to avoid O(N) filesystem scans.
+  if (options?.skillSlugs?.length) {
+    try {
+      const workspaceRoot = managed.workspace.rootPath
+
+      const requiredSources = new Set<string>()
+      for (const slug of options.skillSlugs) {
+        const skill = loadSkillBySlug(workspaceRoot, slug, managed.workingDirectory)
+        if (skill?.metadata.requiredSources) {
+          for (const src of skill.metadata.requiredSources) {
+            requiredSources.add(src)
+          }
+        }
+      }
+
+      if (requiredSources.size > 0) {
+        const currentSlugs = new Set(managed.enabledSourceSlugs || [])
+        const toEnable: string[] = []
+        const skipped: string[] = []
+        const candidateSlugs = Array.from(requiredSources)
+        const loadedSources = getSourcesBySlugs(workspaceRoot, candidateSlugs)
+        const usableSources = new Set(
+          loadedSources
+            .filter(isSourceUsable)
+            .map(source => source.config.slug)
+        )
+
+        for (const srcSlug of candidateSlugs) {
+          if (currentSlugs.has(srcSlug)) continue
+          if (usableSources.has(srcSlug)) {
+            toEnable.push(srcSlug)
+          } else {
+            skipped.push(srcSlug)
+          }
+        }
+
+        if (skipped.length > 0) {
+          sessionLog.warn(`Skill requires sources that are not usable (missing or unauthenticated): ${skipped.join(', ')}`)
+        }
+
+        if (toEnable.length > 0) {
+          managed.enabledSourceSlugs = [...(managed.enabledSourceSlugs || []), ...toEnable]
+          sessionLog.info(`Pre-enabled sources for skill invocation: ${toEnable.join(', ')}`)
+          this.persistSession(managed)
+          this.sendEvent({
+            type: 'sources_changed',
+            sessionId,
+            enabledSourceSlugs: managed.enabledSourceSlugs,
+          }, managed.workspace.id)
+        }
+      }
+    } catch (e) {
+      sessionLog.warn(`Failed to pre-enable skill sources for session ${sessionId}:`, e)
+    }
+  }
+
+  // Decision-model checks for this turn run while the agent is set up below.
+  const preTurnDecisions = this.startPreTurnDecisions(managed, message, options, { activationResend, authRetry: _isAuthRetry, attachments })
+
+  // Start perf span for entire sendMessage flow
+  const sendSpan = perf.span('session.sendMessage', { sessionId })
+
+  const workspaceRootPath = managed.workspace.rootPath
+  const enabledSlugs = managed.enabledSourceSlugs ?? []
+  const hasSources = enabledSlugs.length > 0
+
+  // Load enabled sources up-front so we can refresh tokens BEFORE getOrCreateAgent
+  // runs its internal cold-session build. Otherwise that build sees stale tokens
+  // and emits AUTH_REQUIRED, causing a brief "needs_auth" UI flicker before the
+  // post-build refresh restores state (#710).
+  const sources: LoadedSource[] = hasSources
+    ? getSourcesBySlugs(workspaceRootPath, enabledSlugs)
+    : []
+
+  if (hasSources && managed.tokenRefreshManager) {
+    const refreshResult = await refreshExpiredCredentials(sources, managed.tokenRefreshManager)
+    if (refreshResult.failedSources.length > 0) {
+      sessionLog.warn('[OAuth] Some sources failed token refresh:', refreshResult.failedSources.map(f => f.slug))
+    }
+    if (refreshResult.refreshedCount > 0) {
+      sendSpan.mark('oauth.refreshed')
+    }
+  }
+
+  // Get or create the agent (lazy loading). Its internal cold-session build at
+  // ~L2956 now sees fresh tokens (or correctly-needs_auth failed sources, since
+  // ensureFreshToken mirrors the disk write to source.config in-memory).
+  const agent = await this.getOrCreateAgent(managed)
+  sendSpan.mark('agent.ready')
+
+  // Always set all sources for context (even if none are enabled), including built-ins
+  const allSources = loadAllSources(workspaceRootPath)
+  agent.setAllSources(allSources)
+  sendSpan.mark('sources.loaded')
+
+  // Apply source servers if any are enabled
+  if (hasSources) {
+    const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
+    // Single fresh build — tokens already refreshed above.
+    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, agent.getSummarizeCallback())
+    if (errors.length > 0) {
+      sessionLog.warn(`Source build errors:`, errors)
+    }
+
+    const mcpCount = Object.keys(mcpServers).length
+    const apiCount = Object.keys(apiServers).length
+    if (mcpCount > 0 || apiCount > 0 || enabledSlugs.length > 0) {
+      const usableSources = sources.filter(isSourceUsable)
+      const intendedSlugs = usableSources.map(s => s.config.slug)
+      await agent.setSourceServers(mcpServers, apiServers, intendedSlugs)
+      sessionLog.info(`Applied ${mcpCount} MCP + ${apiCount} API sources to session ${sessionId} (${allSources.length} total)`)
+    }
+    sendSpan.mark('servers.applied')
+  }
+
+  // Continued from another session: the summary this first turn carries may still be generating
+  // (the agent above was set up meanwhile)
+  if (managed.pendingHandoffSummary) await this.waitForHandoffSummary(managed)
+
+  try {
+    sessionLog.info('Starting chat for session:', sessionId)
+    sessionLog.info('Workspace:', JSON.stringify(managed.workspace, null, 2))
+    sessionLog.info('Message:', message)
+    sessionLog.info('Agent model:', agent.getModel())
+    sessionLog.info('process.cwd():', process.cwd())
+
+    // Process the message through the agent
+    sessionLog.info('Calling agent.chat()...')
+    if (attachments?.length) {
+      sessionLog.info('Attachments:', attachments.length)
+    }
+
+    // Skills mentioned via @mentions are resolved by the UI layer (extractBadges
+    // in mentions.ts), which injects fully-qualified names in the rawText.
+    // No transformation needed here.
+
+    // Ensure main process reads tool metadata from the correct session directory.
+    // This must be set before each chat() call since multiple sessions share the process.
+    const chatSessionDir = getSessionStoragePath(workspaceRootPath, sessionId)
+    toolMetadataStore.setSessionDir(chatSessionDir)
+
+    // Transient guidance for this turn (interruption notice, decision-model suggestion) travels
+    // as `turnContext`: the model sees it after the message, in <system-reminder> tags, but it
+    // is not part of the stored message nor of the resend after a source activation.
+    const turnContext: string[] = []
+    // A /compact turn takes no turn context, so the notice waits for the next real turn.
+    if (managed.wasInterrupted && !isCompactCommand) {
+      turnContext.push('<system-reminder>The previous assistant response was interrupted by the user and may be incomplete. Do not repeat or continue the interrupted response unless asked. Focus on the new message above.</system-reminder>')
+      managed.wasInterrupted = false
+    }
+
+    const messageBackendContext = resolveBackendContext({
+      sessionConnectionSlug: managed.llmConnection,
+      workspaceDefaultConnectionSlug: loadWorkspaceConfig(workspaceRootPath)?.defaults?.defaultLlmConnection,
+      managedModel: managed.model,
+    })
+    const modelInputAttachments = filterAttachmentsForModelInput(
+      attachments,
+      messageBackendContext.connection,
+      messageBackendContext.resolvedModel,
+    )
+    if (modelInputAttachments.omittedImages.length > 0) {
+      const omittedNames = modelInputAttachments.omittedImages.map(a => a.name).join(', ')
+      sessionLog.info(`Omitting ${modelInputAttachments.omittedImages.length} image attachment(s) from model input for ${messageBackendContext.resolvedModel}: ${omittedNames}`)
+      this.sendEvent({
+        type: 'info',
+        sessionId,
+        message: `Image attachment${modelInputAttachments.omittedImages.length === 1 ? '' : 's'} not sent because image input is disabled for ${messageBackendContext.resolvedModel}.`,
+        level: 'warning',
+      }, managed.workspace.id)
+    }
+
+    const { thinkingOverride, suggestionHint } = preTurnDecisions ? await preTurnDecisions : { thinkingOverride: null, suggestionHint: null }
+    // Stopped, superseded or deleted while the agent was set up or the pre-turn checks ran: do not
+    // start the turn.
+    const stoppedMeanwhile = (managed.stopEpoch ?? 0) !== turnStopEpoch
+    const superseded = managed.processingGeneration !== myGeneration
+    const deleted = this.sessions.get(sessionId) !== managed
+    if (stoppedMeanwhile || superseded || deleted) {
+      sessionLog.info(`Turn for session ${sessionId} not started: ${deleted ? 'deleted' : superseded ? 'superseded' : 'stopped'} before it began`)
+      sendSpan.mark('chat.not_started')
+      if (deleted) return  // the finally block below cleans up
+      sendSpan.end()
+      if (!superseded) this.onProcessingStopped(sessionId, 'interrupted')
+      return
+    }
+    if (suggestionHint) turnContext.push(suggestionHint)
+    // A /compact turn takes no context: text around it would become compaction instructions (a
+    // task's spec then goes with the next turn).
+    const sessionContext = isCompactCommand ? null : this.takeTaskSessionContext(managed, _isAuthRetry)
+    const chatOptions: ChatOptions = {
+      ...(thinkingOverride ? { thinkingOverride } : {}),
+      ...(sessionContext ? { sessionContext } : {}),
+      ...(turnContext.length > 0 && !isCompactCommand ? { turnContext: turnContext.join('\n\n') } : {}),
+    }
+
+    sendSpan.mark('chat.starting')
+    const chatIterator = agent.chat(message, modelInputAttachments.attachments, Object.keys(chatOptions).length > 0 ? chatOptions : undefined)
+    sessionLog.info('Got chat iterator, starting iteration...')
+
+    for await (const event of chatIterator) {
+      // Handoff may start a new turn before the old SDK iterator settles.
+      // Pending steers were transferred synchronously at the handoff boundary;
+      // trailing old events must not complete or mutate the replacement turn.
+      if (managed.processingGeneration !== myGeneration) {
+        sendSpan.mark('chat.superseded')
+        sendSpan.end()
+        return
+      }
+      // Log events (skip noisy text_delta)
+      if (event.type !== 'text_delta') {
+        if (event.type === 'tool_start') {
+          sessionLog.info(`tool_start: ${event.toolName} (${event.toolUseId})`)
+        } else if (event.type === 'tool_result') {
+          sessionLog.info(`tool_result: ${event.toolUseId} isError=${event.isError}`)
+        } else {
+          sessionLog.info('Got event:', event.type)
+        }
+      }
+
+      // Process the event first
+      await this.processEvent(managed, event)
+
+      // Fallback: Capture SDK session ID if the onSdkSessionIdUpdate callback didn't fire.
+      // Primary capture happens in getOrCreateAgent() via onSdkSessionIdUpdate callback,
+      // which immediately flushes to disk. This fallback handles edge cases where the
+      // callback might not fire (e.g., SDK version mismatch, callback not supported).
+      if (!managed.sdkSessionId) {
+        const sdkId = agent.getSessionId()
+        if (sdkId) {
+          managed.sdkSessionId = sdkId
+          sessionLog.info(`Captured SDK session ID via fallback: ${sdkId}`)
+          // Also flush here since we're in fallback mode
+          this.persistSession(managed)
+          sessionPersistenceQueue.flush(managed.id)
+        }
+      }
+
+      // Handle complete event - SDK always sends this (even after interrupt)
+      // This is the central place where processing ends
+      if (event.type === 'complete') {
+        // Skip normal completion handling if auth retry is in progress
+        // The retry will handle its own completion
+        if (managed.authRetryInProgress) {
+          sessionLog.info('Chat completed but auth retry is in progress, skipping normal completion handling')
+          sendSpan.mark('chat.complete.auth_retry_pending')
+          sendSpan.end()
+          return  // Exit function - retry will handle completion
+        }
+
+        // Auth/plan handoff paths already stopped processing and emitted a complete
+        // event to the renderer. Ignore the backend's trailing complete to avoid
+        // double cleanup and duplicate UI completion events.
+        if (!managed.isProcessing) {
+          sessionLog.info('Chat completed after explicit handoff/stop; skipping normal completion handling')
+          sendSpan.mark('chat.complete.already_stopped')
+          sendSpan.end()
+          return
+        }
+
+        sessionLog.info('Chat completed via complete event')
+
+        // Check if we got an assistant response in this turn
+        // If not, the SDK may have hit context limits or other issues
+        const lastAssistantMsg = [...managed.messages].reverse().find(m =>
+          m.role === 'assistant' && !m.isIntermediate
+        )
+        const lastUserMsg = [...managed.messages].reverse().find(m => m.role === 'user')
+
+        // If the last user message is newer than any assistant response, we got no reply
+        // This can happen due to context overflow or API issues
+        if (lastUserMsg && (!lastAssistantMsg || lastUserMsg.timestamp > lastAssistantMsg.timestamp)) {
+          sessionLog.warn(`Session ${sessionId} completed without assistant response - possible context overflow or API issue`)
+
+          // Check if there's a captured API error that explains the silent failure.
+          // Pass explicit session path to avoid reading from the wrong session
+          // (_sessionDir singleton can be clobbered by concurrent sessions).
+          const sessionErrorPath = getSessionStoragePath(managed.workspace.rootPath, managed.id)
+          const apiError = getLastApiError(sessionErrorPath)
+
+          if (apiError && apiError.status === 400) {
+            const isImageError = apiError.message?.includes('image exceeds')
+
+            const errorMessage: Message = {
+              id: generateMessageId(),
+              role: 'error',
+              content: isImageError
+                ? `Image Too Large: ${apiError.message}`
+                : `Request Error: ${apiError.message}`,
+              timestamp: this.monotonic(),
+              errorCode: isImageError ? 'image_too_large' : 'invalid_request',
+              errorTitle: isImageError ? 'Image Too Large' : 'Invalid Request',
+              errorDetails: isImageError
+                ? ['An image in the conversation exceeds the 5 MB API limit.',
+                   'This session cannot recover — the image is embedded in the history.',
+                   'Please start a new session to continue.']
+                : [apiError.message],
+              errorCanRetry: false,
+            }
+            managed.messages.push(errorMessage)
+            this.sendEvent({
+              type: 'typed_error',
+              sessionId,
+              error: {
+                code: isImageError ? 'image_too_large' as const : 'invalid_request' as const,
+                title: errorMessage.errorTitle!,
+                message: apiError.message,
+                actions: [],
+                canRetry: false,
+                details: errorMessage.errorDetails,
+              },
+            }, managed.workspace.id)
+          }
+        }
+
+        sendSpan.mark('chat.complete')
+        sendSpan.end()
+        // The backend also ends a turn the user stopped with `complete`. Reporting that as a
+        // completion marked a stopped task step done with no output (found 2026-10-11).
+        const stoppedDuringTurn = (managed.stopEpoch ?? 0) !== turnStopEpoch
+        this.onProcessingStopped(sessionId, stoppedDuringTurn ? 'interrupted' : 'complete')
+        return  // Exit function, skip finally block (onProcessingStopped handles cleanup)
+      }
+
+      // NOTE: We no longer break early on !isProcessing or stopRequested.
+      // After soft interrupt (forceAbort), the backend sets turnComplete=true which causes
+      // the generator to yield remaining queued events and then complete naturally.
+      // This ensures we don't lose in-flight messages.
+    }
+
+    if (managed.processingGeneration !== myGeneration) {
+      sendSpan.mark('chat.superseded')
+      sendSpan.end()
+      return
+    }
+    // Loop exited - either via complete event (normal) or generator ended after soft interrupt
+    if (!managed.isProcessing) {
+      sessionLog.info('Chat loop exited after explicit handoff/stop')
+      sendSpan.mark('chat.exit.already_stopped')
+      sendSpan.end()
+    } else if (managed.stopRequested) {
+      sessionLog.info('Chat loop completed after stop request - events drained successfully')
+      this.onProcessingStopped(sessionId, 'interrupted')
+    } else {
+      sessionLog.info('Chat loop exited unexpectedly')
+    }
+  } catch (error) {
+    if (managed.processingGeneration !== myGeneration) {
+      sendSpan.mark('chat.superseded')
+      sendSpan.end()
+      return
+    }
+    // Check if this is an abort error (expected when interrupted)
+    const isAbortError = error instanceof Error && (
+      error.name === 'AbortError' ||
+      error.message === 'Request was aborted.' ||
+      error.message.includes('aborted')
+    )
+
+    if (isAbortError) {
+      // Extract abort reason if available (safety net for unexpected abort propagation)
+      const reason = (error as DOMException).cause as AbortReason | undefined
+
+      sessionLog.info(`Chat aborted (reason: ${reason || 'unknown'})`)
+      sendSpan.mark('chat.aborted')
+      sendSpan.setMetadata('abort_reason', reason || 'unknown')
+      sendSpan.end()
+
+      // UI handoff paths (plan submission, auth request) handle their own cleanup
+      // by setting isProcessing = false directly. All other abort reasons route
+      // through onProcessingStopped for queue draining.
+      if (reason === AbortReason.UserStop || reason === AbortReason.Redirect || reason === undefined) {
+        this.onProcessingStopped(sessionId, 'interrupted')
+      }
+    } else {
+      sessionLog.error('Error in chat:', error)
+      sessionLog.error('Error message:', error instanceof Error ? error.message : String(error))
+      sessionLog.error('Error stack:', error instanceof Error ? error.stack : 'No stack')
+
+      // Report chat/SDK errors via runtime hooks (Electron can forward to Sentry)
+      sessionRuntimeHooks.captureException(error, { errorSource: 'chat', sessionId })
+
+      sendSpan.mark('chat.error')
+      sendSpan.setMetadata('error', error instanceof Error ? error.message : String(error))
+      sendSpan.end()
+      this.sendEvent({
+        type: 'error',
+        sessionId,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      }, managed.workspace.id)
+      // Handle error via centralized handler
+      this.onProcessingStopped(sessionId, 'error')
+    }
+  } finally {
+    // Only handle cleanup for unexpected exits (loop break without complete event)
+    // Normal completion returns early after calling onProcessingStopped
+    // Errors are handled in catch block
+    if (managed.isProcessing && managed.processingGeneration === myGeneration) {
+      sessionLog.info('Finally block cleanup - unexpected exit')
+      sendSpan.mark('chat.unexpected_exit')
+      sendSpan.end()
+      this.onProcessingStopped(sessionId, 'interrupted')
+    }
+  }
+}
+
+/**
+ * Start a turn in an idle session with an app-generated notice: hidden (never a transcript bubble)
+ * and labelled as sent by Craft Agents, not the user — the same path background-task completions
+ * use. Returns false, sending nothing, when the session is missing or busy, so the caller can retry.
+ */
+export function wakeIdleSessionWithNotice(this: SessionManager, sessionId: string, text: string): boolean {
+  const managed = this.sessions.get(sessionId)
+  if (!managed || managed.isProcessing) return false
+  void this.sendMessage(sessionId, labelSystemNotice(text), [], [], { hidden: true }).catch((err) => {
+    sessionLog.error(`Session ${sessionId}: failed to start a system-notice turn:`, err)
+  })
+  return true
+}
