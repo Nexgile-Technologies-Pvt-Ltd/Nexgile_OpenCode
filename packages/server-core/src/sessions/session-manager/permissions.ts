@@ -1,0 +1,239 @@
+/**
+ * Permission requests, admin "remember" approvals and per-session permission modes.
+ *
+ * Part of SessionManager, split out of SessionManager.ts (issue #90). Functions that take
+ * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
+ */
+
+import {
+  setPermissionMode,
+  hydratePreviousPermissionMode,
+  getPermissionModeDiagnostics,
+  type PermissionMode,
+} from '@nexgile/shared/agent'
+import { sessionLog } from './runtime'
+import { MAX_ADMIN_REMEMBER_MINUTES } from './constants'
+import type { SessionManager } from '../SessionManager'
+
+export function getAdminRememberKey(this: SessionManager, sessionId: string, commandHash: string): string {
+  return `${sessionId}:${commandHash}`
+}
+
+export function hasActiveAdminRememberApproval(this: SessionManager, sessionId: string, commandHash: string): boolean {
+  const key = this.getAdminRememberKey(sessionId, commandHash)
+  const entry = this.adminRememberApprovals.get(key)
+  if (!entry) {
+    return false
+  }
+
+  if (Date.now() > entry.expiresAt) {
+    this.adminRememberApprovals.delete(key)
+    this.privilegedExecutionBroker.auditEvent('privileged_remember_window_expired', {
+      sessionId,
+      commandHash,
+      sourceRequestId: entry.sourceRequestId,
+      expiresAt: entry.expiresAt,
+    })
+    return false
+  }
+
+  return true
+}
+
+export function storeAdminRememberApproval(this: SessionManager, sessionId: string, commandHash: string, sourceRequestId: string, rememberForMinutes: number): void {
+  const boundedMinutes = Math.min(Math.max(Math.floor(rememberForMinutes), 1), MAX_ADMIN_REMEMBER_MINUTES)
+  const now = Date.now()
+  const expiresAt = now + boundedMinutes * 60 * 1000
+
+  this.adminRememberApprovals.set(this.getAdminRememberKey(sessionId, commandHash), {
+    createdAt: now,
+    expiresAt,
+    sourceRequestId,
+  })
+
+  this.privilegedExecutionBroker.auditEvent('privileged_remember_window_stored', {
+    sessionId,
+    commandHash,
+    sourceRequestId,
+    rememberForMinutes: boundedMinutes,
+    createdAt: now,
+    expiresAt,
+  })
+}
+
+export function clearAdminRememberApprovalsForSession(this: SessionManager, sessionId: string): void {
+  const prefix = `${sessionId}:`
+  for (const key of this.adminRememberApprovals.keys()) {
+    if (key.startsWith(prefix)) {
+      this.adminRememberApprovals.delete(key)
+    }
+  }
+}
+
+export function clearPendingPermissionRequestsForSession(this: SessionManager, sessionId: string): void {
+  for (const [requestId, metadata] of this.pendingPermissionRequests.entries()) {
+    if (metadata.sessionId === sessionId) {
+      this.pendingPermissionRequests.delete(requestId)
+    }
+  }
+}
+
+/**
+ * Respond to a pending permission request
+ * Returns true if the response was delivered, false if agent/session is gone
+ */
+export function respondToPermission(
+  this: SessionManager,
+  sessionId: string,
+  requestId: string,
+  allowed: boolean,
+  alwaysAllow: boolean,
+  options?: import('@nexgile/shared/protocol').PermissionResponseOptions,
+): boolean {
+  const managed = this.sessions.get(sessionId)
+  if (managed?.agent) {
+    const requestMeta = this.pendingPermissionRequests.get(requestId)
+    this.pendingPermissionRequests.delete(requestId)
+
+    if (requestMeta?.type === 'admin_approval') {
+      const brokerResult = this.privilegedExecutionBroker.resolveApproval(requestId, allowed, {
+        expectedCommandHash: requestMeta.commandHash,
+      })
+      if (!brokerResult.ok) {
+        sessionLog.warn(`Admin approval rejected by broker for ${requestId}: ${brokerResult.reason}`)
+        // Broker rejection should fail closed.
+        managed.agent.respondToPermission(requestId, false, false)
+        return false
+      }
+
+      if (allowed && requestMeta.commandHash && options?.rememberForMinutes) {
+        this.storeAdminRememberApproval(sessionId, requestMeta.commandHash, requestId, options.rememberForMinutes)
+      }
+    }
+
+    sessionLog.info(`Permission response for ${requestId}: allowed=${allowed}, alwaysAllow=${alwaysAllow}`)
+    managed.agent.respondToPermission(requestId, allowed, alwaysAllow)
+    return true
+  } else {
+    sessionLog.warn(`Cannot respond to permission - no agent for session ${sessionId}`)
+    return false
+  }
+}
+
+/**
+ * Set the permission mode for a session ('safe', 'ask', 'guarded', 'allow-all')
+ */
+export function setSessionPermissionMode(this: SessionManager, sessionId: string, mode: PermissionMode): void {
+  const managed = this.sessions.get(sessionId)
+  if (managed) {
+    const previousManagedMode = managed.permissionMode ?? 'ask'
+    const diagnosticsBefore = getPermissionModeDiagnostics(sessionId)
+    const previousEffectiveMode = diagnosticsBefore.permissionMode
+
+    // No-op only when BOTH managed state and mode-manager state already match.
+    // If managed state matches but diagnostics drifted, heal authoritative mode state.
+    if (previousManagedMode === mode && previousEffectiveMode === mode) {
+      return
+    }
+
+    if (previousManagedMode === mode && previousEffectiveMode !== mode) {
+      sessionLog.warn('Permission mode drift detected on same-mode update; reconciling authoritative mode state', {
+        sessionId,
+        managedMode: previousManagedMode,
+        diagnosticsMode: previousEffectiveMode,
+        targetMode: mode,
+        modeVersion: diagnosticsBefore.modeVersion,
+        changedBy: diagnosticsBefore.lastChangedBy,
+      })
+    }
+
+    // Update in-memory managed mode first
+    managed.permissionMode = mode
+
+    // Reconcile mode-manager state for this specific session.
+    if (previousEffectiveMode !== mode) {
+      const changedBy = previousManagedMode === mode ? 'restore' : 'user'
+      setPermissionMode(sessionId, mode, { changedBy })
+    }
+
+    const diagnostics = getPermissionModeDiagnostics(sessionId)
+    managed.previousPermissionMode = diagnostics.previousPermissionMode
+    sessionLog.info('Permission mode changed', {
+      sessionId,
+      permissionMode: mode,
+      modeVersion: diagnostics.modeVersion,
+      changedBy: diagnostics.lastChangedBy,
+      changedAt: diagnostics.lastChangedAt,
+    })
+
+    // Forward to the agent instance so backends can propagate mode changes downstream.
+    if (managed.agent) {
+      managed.agent.setPermissionMode(mode)
+    }
+
+    this.sendEvent({
+      type: 'permission_mode_changed',
+      sessionId: managed.id,
+      permissionMode: mode,
+      modeVersion: diagnostics.modeVersion,
+      changedBy: diagnostics.lastChangedBy,
+      changedAt: diagnostics.lastChangedAt,
+      previousPermissionMode: diagnostics.previousPermissionMode,
+      transitionDisplay: diagnostics.transitionDisplay,
+    }, managed.workspace.id)
+    // Persist to disk
+    this.persistSession(managed)
+  }
+}
+
+/**
+ * Get authoritative permission mode diagnostics for a session.
+ * Used by renderer to reconcile optimistic/stale mode state.
+ */
+export function getSessionPermissionModeState(this: SessionManager, sessionId: string): {
+  permissionMode: PermissionMode
+  previousPermissionMode?: PermissionMode
+  transitionDisplay?: string
+  modeVersion: number
+  changedAt: string
+  changedBy: 'user' | 'system' | 'restore' | 'automation' | 'unknown'
+} | null {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) return null
+
+  let diagnostics = getPermissionModeDiagnostics(sessionId)
+
+  // Hydrate persisted transition context when mode-manager has been reset (e.g. app restart).
+  if (managed.previousPermissionMode && !diagnostics.previousPermissionMode) {
+    hydratePreviousPermissionMode(sessionId, managed.previousPermissionMode)
+    diagnostics = getPermissionModeDiagnostics(sessionId)
+  }
+
+  // Heal restore races where mode-manager still has default state while
+  // session metadata already has a persisted non-default mode.
+  if (managed.permissionMode && diagnostics.permissionMode !== managed.permissionMode) {
+    sessionLog.warn('Permission mode diagnostics mismatch, reconciling to managed session mode', {
+      sessionId,
+      managedMode: managed.permissionMode,
+      diagnosticsMode: diagnostics.permissionMode,
+      modeVersion: diagnostics.modeVersion,
+      changedBy: diagnostics.lastChangedBy,
+    })
+    setPermissionMode(sessionId, managed.permissionMode, { changedBy: 'restore' })
+    if (managed.previousPermissionMode) {
+      hydratePreviousPermissionMode(sessionId, managed.previousPermissionMode)
+    }
+    diagnostics = getPermissionModeDiagnostics(sessionId)
+  }
+
+  managed.previousPermissionMode = diagnostics.previousPermissionMode
+
+  return {
+    permissionMode: diagnostics.permissionMode,
+    previousPermissionMode: diagnostics.previousPermissionMode,
+    transitionDisplay: diagnostics.transitionDisplay,
+    modeVersion: diagnostics.modeVersion,
+    changedAt: diagnostics.lastChangedAt,
+    changedBy: diagnostics.lastChangedBy,
+  }
+}

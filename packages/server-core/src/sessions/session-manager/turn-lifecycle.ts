@@ -1,0 +1,459 @@
+/**
+ * Turn lifecycle: processing state, cancellation, completion/activity listeners, steer recovery and the message queue.
+ *
+ * Part of SessionManager, split out of SessionManager.ts (issue #90). Functions that take
+ * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
+ */
+
+import { AbortReason } from '@nexgile/shared/agent'
+import { updateSessionMetadata } from '@nexgile/shared/sessions'
+import { generateMessageId } from '@nexgile/shared/protocol'
+import type { Message } from '@nexgile/core/types'
+import { finishLargeResultExcerpts } from '../../decisions/large-results'
+import { sessionLog, sessionRuntimeHooks } from './runtime'
+import type { ManagedSession } from './managed-session'
+import type { SessionCompletionEvent } from './turn-helpers'
+import type { SessionManager } from '../SessionManager'
+
+/**
+ * Centralized setter for session processing state.
+ * Automatically notifies the power manager on transitions (true→false, false→true)
+ * so callers don't need to remember to call onSessionStarted/onSessionStopped.
+ */
+export function setProcessing(this: SessionManager, managed: ManagedSession, processing: boolean): void {
+  const was = managed.isProcessing
+  managed.isProcessing = processing
+  if (!was && processing) {
+    sessionRuntimeHooks.onSessionStarted()
+  } else if (was && !processing) {
+    sessionRuntimeHooks.onSessionStopped()
+  }
+}
+
+export async function cancelProcessing(this: SessionManager, sessionId: string, silent = false): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed?.isProcessing) {
+    return // Not processing, nothing to cancel
+  }
+
+  sessionLog.info('Cancelling processing for session:', sessionId, silent ? '(silent)' : '')
+
+  // A hard Stop visibly cancels undelivered accepted steers just like queued
+  // sends. Transfer first so the existing input-restoration path includes them.
+  this.recoverPendingSteers(managed)
+
+  // Collect queued message text for input restoration before clearing
+  const queuedTexts = managed.messageQueue.map(q => q.message)
+
+  // Collect queued message IDs so we can remove them from the messages array
+  // (they were added when sendMessage was called during processing)
+  const queuedMessageIds = new Set(
+    managed.messageQueue.map(q => q.messageId).filter((id): id is string => !!id)
+  )
+
+  // Clear queue - user explicitly stopped, don't process queued messages
+  managed.messageQueue = []
+
+  // Remove queued user messages from the persisted messages array
+  if (queuedMessageIds.size > 0) {
+    managed.messages = managed.messages.filter(m => !queuedMessageIds.has(m.id))
+  }
+
+  // Signal intent to stop - let the event loop drain remaining events before clearing isProcessing
+  // This prevents losing in-flight messages after soft interrupt
+  managed.stopRequested = true
+  // Prompts of the stopped turn can no longer be answered, and a turn still being prepared must
+  // not start (see the risk-badge path and sendMessage).
+  managed.stopEpoch = (managed.stopEpoch ?? 0) + 1
+
+  // Track interruption so the next user message gets a context note
+  // telling the LLM the previous response was cut short
+  managed.wasInterrupted = true
+
+  // Stop the turn, keeping background agents alive where the backend can (Claude keep-alive);
+  // otherwise hard-abort.
+  if (managed.agent && !managed.agent.stopTurn?.()) {
+    managed.agent.forceAbort(AbortReason.UserStop)
+  }
+
+  // Only show "Response interrupted" message when user explicitly clicked Stop
+  // Silent mode is used when redirecting (sending new message while processing)
+  if (!silent) {
+    const interruptedMessage: Message = {
+      id: generateMessageId(),
+      role: 'info',
+      content: 'Response interrupted',
+      timestamp: this.monotonic(),
+    }
+    managed.messages.push(interruptedMessage)
+    this.sendEvent({
+      type: 'interrupted',
+      sessionId,
+      message: interruptedMessage,
+      // Include queued texts so the UI can restore them to the input field
+      ...(queuedTexts.length > 0 ? { queuedMessages: queuedTexts } : {}),
+    }, managed.workspace.id)
+  } else {
+    // Still send interrupted event but without the message (for UI state update)
+    this.sendEvent({
+      type: 'interrupted',
+      sessionId,
+      // Include queued texts so the UI can restore them to the input field
+      ...(queuedTexts.length > 0 ? { queuedMessages: queuedTexts } : {}),
+    }, managed.workspace.id)
+  }
+
+  // Safety timeout: if event loop doesn't complete within 5 seconds, force cleanup
+  // This handles cases where the generator gets stuck
+  setTimeout(() => {
+    if (managed.stopRequested && managed.isProcessing) {
+      sessionLog.warn('Generator did not complete after stop request, forcing cleanup')
+      this.onProcessingStopped(sessionId, 'timeout')
+    }
+  }, 5000)
+
+  // NOTE: We don't clear isProcessing or send complete event here anymore.
+  // The event loop will drain remaining events and call onProcessingStopped when done.
+}
+
+/**
+ * Subscribe to in-process session completion (Tasks Conductor seam).
+ * Returns an unsubscribe function. Not a renderer event; not agent-facing.
+ */
+export function onSessionComplete(this: SessionManager, listener: (evt: SessionCompletionEvent) => void): () => void {
+  this.sessionCompletionListeners.add(listener)
+  return () => {
+    this.sessionCompletionListeners.delete(listener)
+  }
+}
+
+/**
+ * Subscribe to a session's activity: called for every event its agent emits (text, thinking,
+ * tool calls, status). Lets a caller time out only a turn that has stalled, not one that is
+ * slow but working. In-process only. Returns an unsubscribe function.
+ */
+export function onSessionActivity(this: SessionManager, sessionId: string, listener: () => void): () => void {
+  let listeners = this.sessionActivityListeners.get(sessionId)
+  if (!listeners) {
+    listeners = new Set()
+    this.sessionActivityListeners.set(sessionId, listeners)
+  }
+  listeners.add(listener)
+  return () => {
+    const current = this.sessionActivityListeners.get(sessionId)
+    current?.delete(listener)
+    if (current?.size === 0) this.sessionActivityListeners.delete(sessionId)
+  }
+}
+
+export function notifySessionActivity(this: SessionManager, sessionId: string): void {
+  const listeners = this.sessionActivityListeners.get(sessionId)
+  if (!listeners) return
+  for (const listener of [...listeners]) {
+    try {
+      listener()
+    } catch (err) {
+      sessionLog.error(`onSessionActivity listener threw for session ${sessionId}:`, err)
+    }
+  }
+}
+
+export function emitSessionComplete(this: SessionManager, evt: SessionCompletionEvent): void {
+  if (this.sessionCompletionListeners.size === 0) return
+  // Iterate a snapshot: a listener that re-subscribes synchronously while handling this event
+  // (the Conductor re-attaches its one-shot verdict listener before re-asking the orchestrator)
+  // must see the NEXT completion, not be re-entered by this one. Live-Set iteration visits
+  // entries added mid-loop, which re-asked the same reply up to MAX_UNPARSED_REASKS+1 times and
+  // failed runs before the orchestrator could answer.
+  for (const listener of [...this.sessionCompletionListeners]) {
+    try {
+      listener(evt)
+    } catch (err) {
+      sessionLog.error(`onSessionComplete listener threw for session ${evt.sessionId}:`, err)
+    }
+  }
+}
+
+/** Reconcile an accepted steer with its original bubble and full host payload. */
+export function recoverUndeliveredSteer(this: SessionManager, managed: ManagedSession, steer: { message: string; messageId?: string }): void {
+  const payload = steer.messageId ? managed.acceptedSteers?.get(steer.messageId) : { message: steer.message }
+  // Identity-bearing events are idempotent, including trailing events after Stop.
+  if (!payload) return
+  if (steer.messageId) managed.acceptedSteers?.delete(steer.messageId)
+  const existing = payload.messageId ? managed.messages.find(m => m.id === payload.messageId) : undefined
+  if (existing) {
+    existing.isQueued = true
+    this.sendEvent({ type: 'user_message', sessionId: managed.id, message: existing,
+      status: 'queued', optimisticMessageId: payload.optimisticMessageId }, managed.workspace.id)
+  }
+  // Recover into original arrival order, including attachment sends that were
+  // already queued while this text steer was pending inside the backend.
+  const index = existing ? managed.messages.indexOf(existing) : -1
+  const before = index < 0 ? -1 : managed.messageQueue.findIndex(item => {
+    const queuedIndex = managed.messages.findIndex(m => m.id === item.messageId)
+    return queuedIndex > index
+  })
+  if (before < 0) managed.messageQueue.push(payload)
+  else managed.messageQueue.splice(before, 0, payload)
+  this.persistSession(managed)
+}
+
+/** Synchronous ownership transfer before a backend is paused or disposed. */
+export function recoverPendingSteers(this: SessionManager, managed: ManagedSession): void {
+  for (const steer of managed.agent?.takePendingSteers?.() ?? []) {
+    this.recoverUndeliveredSteer(managed, steer)
+  }
+  managed.acceptedSteers?.clear()
+}
+
+/**
+ * Central handler for when processing stops (any reason).
+ * Single source of truth for cleanup and queue processing.
+ *
+ * @param sessionId - The session that stopped processing
+ * @param reason - Why processing stopped ('complete' | 'interrupted' | 'error')
+ */
+export async function onProcessingStopped(
+  this: SessionManager,
+  sessionId: string,
+  reason: 'complete' | 'interrupted' | 'error' | 'timeout',
+): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) return
+
+  sessionLog.info(`Processing stopped for session ${sessionId}: ${reason}`)
+
+  // Backend recovery events precede complete; discard payloads already delivered.
+  managed.acceptedSteers?.clear()
+
+  // 1. Cleanup state
+  this.setProcessing(managed, false)
+  managed.stopRequested = false  // Reset for next turn
+  // The request is over unless a source activation is about to re-send it.
+  if (!managed.autoRetryTimer && managed.pendingActivationResend === undefined) {
+    this.finishSuggestionTrace(managed)
+    finishLargeResultExcerpts(managed.id)
+  }
+
+  // 1b. Orphan backstop: with the default per-turn subprocess model, any
+  // background sub-agent still marked `running` dies when this turn's
+  // subprocess is torn down. Flip those registry entries to `orphaned` so a
+  // later "status?" query never reports a dead task as running. Suppressed
+  // when WS2 keep-alive keeps the query alive across turns.
+  this.markOrphanedBackgroundTasks(sessionId)
+
+  const turnStartFinalMessageId = managed.turnStartFinalMessageId
+  managed.turnStartFinalMessageId = undefined
+
+  // Clear agent control overlay between turns. The session keeps browser
+  // ownership (boundSessionId) — only the visual overlay is removed.
+  // Full unbind happens below when the queue is empty (session truly done).
+  const turnBpm = this.getBrowserPaneManagerForSession(sessionId)
+  if (turnBpm) {
+    // Same guard as the queue-empty teardown below: a remote BPM throw on a
+    // headless server must not abort processing-stop handling.
+    try {
+      await turnBpm.clearVisualsForSession(sessionId)
+    } catch (err) {
+      sessionLog.warn(`Browser-pane visual clear failed for ${sessionId} (continuing):`, err)
+    }
+  }
+
+  // 2. Handle unread state based on whether user is viewing this session
+  //    This is the explicit state machine for NEW badge:
+  //    - If user is viewing: mark as read (they saw it complete)
+  //    - If user is NOT viewing: mark as unread (they have new content)
+  //    IMPORTANT: only apply this when the turn produced a NEW final assistant message.
+  const isViewing = this.isSessionBeingViewed(sessionId, managed.workspace.id)
+  const currentFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
+  const didReceiveNewFinalMessage = !!currentFinalMessageId && currentFinalMessageId !== turnStartFinalMessageId
+
+  if (reason === 'complete' && didReceiveNewFinalMessage) {
+    if (isViewing) {
+      // User is watching - mark as read immediately
+      await this.markSessionRead(sessionId)
+    } else {
+      // User is not watching - mark as unread for NEW badge
+      if (!managed.hasUnread) {
+        managed.hasUnread = true
+        await updateSessionMetadata(managed.workspace.rootPath, sessionId, { hasUnread: true })
+        this.emitUnreadSummaryChanged()
+      }
+    }
+  }
+
+  // 3. Auto-complete mini agent sessions to avoid session list clutter
+  //    Mini agents are spawned from EditPopovers for quick config edits
+  //    and should automatically move to 'done' when finished
+  if (reason === 'complete' && managed.systemPromptPreset === 'mini' && managed.sessionStatus !== 'done') {
+    sessionLog.info(`Auto-completing mini agent session ${sessionId}`)
+    await this.setSessionStatus(sessionId, 'done')
+  }
+
+  // 4. Apply deferred external metadata updates captured while processing.
+  if (managed.pendingExternalMetadata) {
+    const pendingHeader = managed.pendingExternalMetadata
+    managed.pendingExternalMetadata = undefined
+    sessionLog.info(`Applying deferred external metadata for session ${sessionId} after processing stop`)
+    this.applyExternalSessionMetadata(managed, pendingHeader)
+  }
+
+  // 5. Check queue and process or complete
+  if (managed.messageQueue.length > 0) {
+    // Has queued messages - process next
+    this.processNextQueuedMessage(sessionId)
+  } else {
+    // Session is truly done — release browser ownership.
+    // The window stays alive (hidden) and becomes reusable by future sessions.
+    // On the next turn, getOrCreateForSession() will re-bind it.
+    const doneBpm = this.getBrowserPaneManagerForSession(sessionId)
+    if (doneBpm) {
+      // Teardown must never block completion. On a headless/WebUI server the BPM is
+      // remote and these calls throw (BROWSER_NO_CAPABLE_CLIENT) when no desktop
+      // browser client is connected — which previously aborted onProcessingStopped
+      // before emitSessionComplete, hanging the Tasks Conductor completion seam.
+      try {
+        await doneBpm.clearVisualsForSession(sessionId)
+        doneBpm.unbindAllForSession(sessionId)
+      } catch (err) {
+        sessionLog.warn(`Browser-pane teardown failed for ${sessionId} (continuing to completion):`, err)
+      }
+    }
+
+    // No queue - emit complete to UI (include tokenUsage and hasUnread for state updates)
+    this.sendEvent({
+      type: 'complete',
+      sessionId,
+      tokenUsage: managed.tokenUsage,
+      hasUnread: managed.hasUnread,  // Propagate unread state to renderer
+      // WS2: when keep-alive keeps the persistent query open across turns, the
+      // turn ending does NOT kill background sub-agents. Tell the renderer so its
+      // chip orphan-backstop does not falsely flip live tasks to `orphaned`; a
+      // real `task_completed` will arrive when the agent actually finishes.
+      backgroundTasksAlive: this.keepBackgroundTasksAlive,
+    }, managed.workspace.id)
+
+    // Tasks Conductor seam: signal true completion (queue empty) with the stop
+    // reason + this turn's final assistant message, so the Conductor can advance
+    // the corresponding node. In-process only; never sent to the renderer/agents.
+    const turnFinalMessageId = didReceiveNewFinalMessage ? currentFinalMessageId : undefined
+    this.emitSessionComplete({
+      sessionId,
+      workspaceId: managed.workspace.id,
+      reason,
+      finalMessageId: turnFinalMessageId,
+      finalText: turnFinalMessageId
+        ? managed.messages.find(m => m.id === turnFinalMessageId)?.content
+        : undefined,
+      backgroundWorkRunning: this.countRunningBackgroundWork(managed),
+      fromUser: managed.turnFromUser !== false,
+      tokenUsage: managed.tokenUsage,
+    })
+
+    // Hidden/mini sessions have no status worth changing; task sessions are the Conductor's.
+    if (reason === 'complete' && didReceiveNewFinalMessage && currentFinalMessageId
+        && !managed.hidden && managed.systemPromptPreset !== 'mini' && !managed.taskRunId && !managed.taskSlug) {
+      void this.applyTurnOutcome(managed, currentFinalMessageId)
+      if (!managed.triggeredBy) void this.refreshTitleIfDrifted(managed)
+    }
+  }
+
+  // 6. Always persist
+  this.persistSession(managed)
+}
+
+/**
+ * Process the next message in the queue.
+ * Called by onProcessingStopped when queue has messages.
+ */
+export function processNextQueuedMessage(this: SessionManager, sessionId: string): void {
+  const managed = this.sessions.get(sessionId)
+  if (!managed || managed.messageQueue.length === 0) return
+
+  const first = managed.messageQueue.shift()!
+  // Mid-turn messages: entries judged to continue this one are replayed with it as one turn.
+  const merged: typeof managed.messageQueue = []
+  let last: object = first
+  while (managed.messageQueue[0]?.mergeWith === last) {
+    last = managed.messageQueue.shift()!
+    merged.push(last as typeof first)
+  }
+  const next = merged.length > 0
+    ? { ...first, message: [first, ...merged].map(entry => entry.message).join('\n\n') }
+    : first
+  if (merged.length > 0 && first.messageId) {
+    const ids = [first, ...merged].map(entry => entry.messageId).filter((id): id is string => !!id)
+    ;(managed.replayMergedIds ??= new Map()).set(first.messageId, ids)
+  }
+  sessionLog.info('replay queued', {
+    sessionId,
+    messageId: next.messageId,
+    mergedMessageIds: merged.length > 0 ? merged.map(entry => entry.messageId) : undefined,
+    queueLengthAfterShift: managed.messageQueue.length,
+  })
+
+  // Update UI: queued → processing (merged continuations are delivered in the same turn)
+  for (const entry of [first, ...merged]) {
+    if (!entry.messageId) continue
+    const existingMessage = managed.messages.find(m => m.id === entry.messageId)
+    if (existingMessage) {
+      // Clear isQueued flag and persist - prevents re-queueing if crash during processing
+      existingMessage.isQueued = false
+      // Re-stamp so this replayed message sorts AFTER the previous turn's
+      // finalized assistant reply. It was created mid-stream (an earlier
+      // timestamp) while queued; groupMessagesByTurn sorts by timestamp, so
+      // without this the prior turn's completed response would render BELOW it.
+      existingMessage.timestamp = this.monotonic()
+      this.persistSession(managed)
+
+      this.sendEvent({
+        type: 'user_message',
+        sessionId,
+        message: existingMessage,
+        status: 'processing',
+        optimisticMessageId: entry.optimisticMessageId
+      }, managed.workspace.id)
+    }
+  }
+
+  // Process message (use setImmediate to allow current stack to clear)
+  setImmediate(() => {
+    this.sendMessage(
+      sessionId,
+      next.message,
+      next.attachments,
+      next.storedAttachments,
+      next.options,
+      next.messageId
+    ).catch(err => {
+      sessionLog.error('replay failed', {
+        sessionId,
+        messageId: next.messageId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+      // Report queued message failures via runtime hooks
+      sessionRuntimeHooks.captureException(err, { errorSource: 'chat-queue', sessionId })
+      // Surface a typed error so the UI can show a clear, actionable banner
+      // instead of a generic "Unknown error" (#616).
+      this.sendEvent({
+        type: 'typed_error',
+        sessionId,
+        error: {
+          code: 'queued_message_replay_failed',
+          title: 'Queued message could not be sent',
+          message: 'A message you sent while the agent was running could not be re-sent automatically. Tap retry to send it now.',
+          actions: [{ key: 'r', label: 'Retry', action: 'retry' }],
+          canRetry: true,
+          originalError: err instanceof Error ? err.message : String(err),
+        },
+      }, managed.workspace.id)
+      // Call onProcessingStopped to handle cleanup and check for more queued messages
+      this.onProcessingStopped(sessionId, 'error')
+    })
+  })
+}
+
+export function onTurnComplete(this: SessionManager, listener: (sessionId: string) => void): () => void {
+  this.turnCompleteListeners.add(listener)
+  return () => this.turnCompleteListeners.delete(listener)
+}
