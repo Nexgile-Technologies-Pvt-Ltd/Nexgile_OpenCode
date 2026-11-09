@@ -123,6 +123,10 @@ export interface RevealRequest {
   path: string
   line: number
   column: number
+  /** Characters to select from the column (a search match) */
+  length?: number
+  /** Leave keyboard focus where it is (e.g. in the Search view's results) */
+  preserveFocus?: boolean
 }
 
 export const EDITOR_REVEAL_EVENT = 'nexgile:editor-reveal'

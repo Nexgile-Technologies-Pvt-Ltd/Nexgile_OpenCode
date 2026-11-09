@@ -115,22 +115,27 @@ export async function validateFilePath(
   }
 
   // Block sensitive files even within allowed directories.
-  // Use [\\/] to match both Unix / and Windows \ separators.
-  const sensitivePatterns = [
-    /\.ssh[\\/]/,
-    /\.gnupg[\\/]/,
-    /\.aws[\\/]credentials/,
-    /\.env$/,
-    /\.env\./,
-    /credentials\.json$/,
-    /secrets?\./i,
-    /\.pem$/,
-    /\.key$/,
-  ]
-
-  if (sensitivePatterns.some(pattern => pattern.test(realFilePath))) {
+  if (isSensitivePath(realFilePath)) {
     throw new Error('Access denied: cannot read sensitive files')
   }
 
   return realFilePath
+}
+
+// Use [\\/] to match both Unix / and Windows \ separators.
+const SENSITIVE_PATH_PATTERNS = [
+  /\.ssh[\\/]/,
+  /\.gnupg[\\/]/,
+  /\.aws[\\/]credentials/,
+  /\.env$/,
+  /\.env\./,
+  /credentials\.json$/,
+  /secrets?\./i,
+  /\.pem$/,
+  /\.key$/,
+]
+
+/** Files never served even within allowed directories (keys, credentials, env files). */
+export function isSensitivePath(path: string): boolean {
+  return SENSITIVE_PATH_PATTERNS.some(pattern => pattern.test(path))
 }

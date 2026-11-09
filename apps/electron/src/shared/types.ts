@@ -949,6 +949,10 @@ export interface ElectronAPI {
   workbenchExplorerStatus(root: string): Promise<import('@nexgile/shared/protocol').WorkbenchExplorerStatus>
   workbenchWatchFolders(folders: string[]): Promise<void>
   onWorkbenchFoldersChanged(callback: (folders: string[]) => void): () => void
+  /** Search view: find text in a folder's files; a newer call from this window cancels the running one */
+  workbenchSearchText(query: import('@nexgile/shared/protocol').WorkbenchSearchQuery): Promise<import('@nexgile/shared/protocol').WorkbenchSearchResult>
+  /** Search view: replace matches (or preview with `dryRun`); files with unsaved edits go in `skipPaths` */
+  workbenchReplaceText(request: import('@nexgile/shared/protocol').WorkbenchReplaceRequest): Promise<import('@nexgile/shared/protocol').WorkbenchReplaceResult>
 
   // Git operations
   getGitBranch(dirPath: string): Promise<string | null>

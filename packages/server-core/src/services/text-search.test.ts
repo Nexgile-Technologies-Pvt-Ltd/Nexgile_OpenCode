@@ -1,0 +1,252 @@
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { resolveBackendHostTooling } from '@nexgile/shared/agent/backend'
+import type { WorkbenchSearchQuery } from '@nexgile/shared/protocol'
+import { replaceText, resolveInsideRoot, resolveSearchRoot, searchText, splitGlobs } from './text-search'
+
+const rgPath = resolveBackendHostTooling({ hostRuntime: { appRootPath: import.meta.dir, isPackaged: false } }).ripgrepPath!
+let base: string
+let n = 0
+
+/** A fresh folder with the given files (relative path → content). */
+function folder(files: Record<string, string | Buffer>): string {
+  n += 1
+  const dir = join(base, `case-${n}`)
+  for (const [rel, content] of Object.entries(files)) {
+    const path = join(dir, rel)
+    mkdirSync(join(path, '..'), { recursive: true })
+    writeFileSync(path, content)
+  }
+  return dir
+}
+
+const search = (root: string, query: string, options: Partial<WorkbenchSearchQuery> = {}) =>
+  searchText(rgPath, { root, query, ...options })
+
+const summary = (result: Awaited<ReturnType<typeof search>>) =>
+  result.files.map(f => `${f.relativePath}:${f.matches.map(m => `${m.line}.${m.column}`).join(',')}`)
+
+beforeAll(() => {
+  base = realpathSync(mkdtempSync(join(tmpdir(), 'kr11-text-search-')))
+})
+
+afterAll(() => {
+  rmSync(base, { recursive: true, force: true })
+})
+
+describe('splitGlobs', () => {
+  it('splits on commas outside braces and normalizes', () => {
+    expect(splitGlobs(' src, *.{ts,tsx} ,./lib/** ,, ')).toEqual(['src', '*.{ts,tsx}', 'lib/**'])
+    expect(splitGlobs(undefined)).toEqual([])
+  })
+})
+
+describe('searchText', () => {
+  it('is case-insensitive by default and honours match case, whole word and regex', async () => {
+    const root = folder({
+      'a.txt': 'Foo foo food\nbar\n',
+      'b.txt': 'nothing here\nFOO\n',
+    })
+    const all = await search(root, 'foo')
+    expect(all.totalMatches).toBe(4)
+    expect(summary(all)).toEqual(['a.txt:1.1,1.5,1.9', 'b.txt:2.1'])
+
+    expect(summary(await search(root, 'foo', { matchCase: true }))).toEqual(['a.txt:1.5,1.9'])
+    expect(summary(await search(root, 'foo', { wholeWord: true }))).toEqual(['a.txt:1.1,1.5', 'b.txt:2.1'])
+    // Without regex, metacharacters are literal
+    expect((await search(root, 'fo+')).totalMatches).toBe(0)
+    const regex = await search(root, 'fo+d?$', { isRegex: true, matchCase: true })
+    expect(summary(regex)).toEqual(['a.txt:1.9'])
+    expect(regex.files[0]!.matches[0]).toMatchObject({ text: 'food', length: 4, before: 'Foo foo ', after: '' })
+  })
+
+  it('reports an invalid regular expression instead of no results', async () => {
+    const root = folder({ 'a.txt': 'x\n' })
+    const result = await search(root, 'foo(', { isRegex: true })
+    expect(result.files).toEqual([])
+    expect(result.error).toContain('regex')
+  })
+
+  it('counts columns in UTF-16 units after multi-byte text and a BOM', async () => {
+    const root = folder({
+      'u.txt': '\uFEFFhéllo wörld 🎉 needle\r\nnext needle\r\n',
+    })
+    const result = await search(root, 'needle')
+    const [first, second] = result.files[0]!.matches
+    // "héllo wörld 🎉 " is 15 UTF-16 units (the emoji is two), and the BOM is not counted
+    expect(first).toMatchObject({ line: 1, column: 16, length: 6, before: 'héllo wörld 🎉 ', after: '' })
+    expect(second).toMatchObject({ line: 2, column: 6, after: '' })
+  })
+
+  it('applies include and exclude globs relative to the folder', async () => {
+    const root = folder({
+      'src/a.ts': 'needle\n',
+      'src/sub/b.md': 'needle\n',
+      'lib/c.ts': 'needle\n',
+      'top.md': 'needle\n',
+    })
+    const files = async (options: Partial<WorkbenchSearchQuery>) => (await search(root, 'needle', options)).files.map(f => f.relativePath)
+    expect(await files({ include: 'src' })).toEqual(['src/a.ts', 'src/sub/b.md'])
+    expect(await files({ include: '*.ts' })).toEqual(['lib/c.ts', 'src/a.ts'])
+    expect(await files({ include: '*.md', exclude: 'src/sub' })).toEqual(['top.md'])
+    expect(await files({ exclude: 'src, *.md' })).toEqual(['lib/c.ts'])
+    expect(await files({ include: 'src/**/*.{md,txt}' })).toEqual(['src/sub/b.md'])
+  })
+
+  it('respects .gitignore, skips hidden and sensitive files and a session folder\'s own data', async () => {
+    const root = folder({
+      '.gitignore': 'build/\n*.log\n',
+      'build/out.js': 'needle\n',
+      'debug.log': 'needle\n',
+      '.hidden/x.txt': 'needle\n',
+      'secrets.json': 'needle\n',
+      'keep.txt': 'needle\n',
+      'session.jsonl': '{"needle":1}\n',
+      'checkpoints/1/keep.txt': 'needle\n',
+    })
+    expect((await search(root, 'needle')).files.map(f => f.relativePath)).toEqual(['keep.txt'])
+  })
+
+  it('stops at the result and file caps and says so', async () => {
+    const files: Record<string, string> = {}
+    for (let i = 0; i < 6; i++) files[`f${i}.txt`] = 'x x x\n'
+    const root = folder(files)
+    const byResults = await search(root, 'x', { maxResults: 7 })
+    expect(byResults.totalMatches).toBe(7)
+    expect(byResults.limitHit).toBe('results')
+    const byFiles = await search(root, 'x', { maxFiles: 2 })
+    expect(byFiles.files).toHaveLength(2)
+    expect(byFiles.totalMatches).toBe(6)
+    expect(byFiles.limitHit).toBe('files')
+    expect((await search(root, 'x')).limitHit).toBeUndefined()
+  })
+
+  it('stops when cancelled', async () => {
+    const root = folder({ 'a.txt': 'needle\n' })
+    const controller = new AbortController()
+    const pending = searchText(rgPath, { root, query: 'needle' }, { signal: controller.signal })
+    controller.abort()
+    expect(await pending).toMatchObject({ cancelled: true, files: [] })
+  })
+
+  it('shows what each match would be replaced with, expanding regex groups', async () => {
+    const root = folder({ 'a.txt': 'get_name get_value\n' })
+    const literal = await search(root, 'get_', { replacement: '$1fetch_' })
+    expect(literal.files[0]!.matches.map(m => m.replacement)).toEqual(['$1fetch_', '$1fetch_'])
+    const regex = await search(root, 'get_(\\w+)', { isRegex: true, replacement: '${1}_getter' })
+    expect(regex.files[0]!.matches.map(m => m.replacement)).toEqual(['name_getter', 'value_getter'])
+  })
+})
+
+describe('replaceText', () => {
+  it('replaces every match byte-exactly, keeping CRLF and multi-byte text', async () => {
+    const root = folder({
+      'crlf.txt': 'naïve café\r\ncafé au lait, café\r\n',
+      'lf.txt': '日本語 café\n',
+      'none.txt': 'tea\n',
+    })
+    const result = await replaceText(rgPath, { root, query: 'café', replacement: 'コーヒー' })
+    expect(result.totalReplacements).toBe(4)
+    expect(result.files.map(f => [f.relativePath, f.replacements])).toEqual([['crlf.txt', 3], ['lf.txt', 1]])
+    expect(readFileSync(join(root, 'crlf.txt'), 'utf8')).toBe('naïve コーヒー\r\nコーヒー au lait, コーヒー\r\n')
+    expect(readFileSync(join(root, 'lf.txt'), 'utf8')).toBe('日本語 コーヒー\n')
+    expect(readFileSync(join(root, 'none.txt'), 'utf8')).toBe('tea\n')
+  })
+
+  it('expands capture groups in regex mode, case-insensitively, and can insert newlines', async () => {
+    const root = folder({ 'a.ts': 'const A = getName()\r\nconst b = GETvalue()\r\n' })
+    await replaceText(rgPath, { root, query: 'get(\\w+)\\(\\)', isRegex: true, replacement: 'read$1()' })
+    expect(readFileSync(join(root, 'a.ts'), 'utf8')).toBe('const A = readName()\r\nconst b = readvalue()\r\n')
+    await replaceText(rgPath, { root, query: '^const (\\w)', isRegex: true, matchCase: true, replacement: 'let $1\n//' })
+    expect(readFileSync(join(root, 'a.ts'), 'utf8')).toBe('let A\n// = readName()\r\nlet b\n// = readvalue()\r\n')
+  })
+
+  it('previews without writing (dry run)', async () => {
+    const root = folder({ 'a.txt': 'one foo two foo\nfoo\n' })
+    const preview = await replaceText(rgPath, { root, query: 'foo', replacement: 'bar', dryRun: true })
+    expect(preview.dryRun).toBe(true)
+    expect(preview.totalReplacements).toBe(3)
+    expect(preview.files[0]!.lines).toEqual([
+      { line: 1, before: 'one foo two foo', after: 'one bar two bar' },
+      { line: 2, before: 'foo', after: 'bar' },
+    ])
+    expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('one foo two foo\nfoo\n')
+  })
+
+  it('replaces one picked match, or every match in picked files, and only those', async () => {
+    const root = folder({ 'a.txt': 'foo foo\nfoo\n', 'b.txt': 'foo\n', 'c.txt': 'foo\n' })
+    const one = await replaceText(rgPath, {
+      root, query: 'foo', replacement: 'X',
+      matches: [{ path: join(root, 'a.txt'), line: 1, column: 5, text: 'foo' }],
+    })
+    expect(one.totalReplacements).toBe(1)
+    expect(one.staleMatches).toBe(0)
+    expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('foo X\nfoo\n')
+
+    const files = await replaceText(rgPath, { root, query: 'foo', replacement: 'Y', paths: [join(root, 'a.txt'), join(root, 'b.txt')] })
+    expect(files.totalReplacements).toBe(3)
+    expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('Y X\nY\n')
+    expect(readFileSync(join(root, 'b.txt'), 'utf8')).toBe('Y\n')
+    expect(readFileSync(join(root, 'c.txt'), 'utf8')).toBe('foo\n')
+  })
+
+  it('does not touch a match that moved or changed since the search', async () => {
+    const root = folder({ 'a.txt': 'foo foo\n' })
+    const searched = await search(root, 'foo')
+    const second = searched.files[0]!.matches[1]!
+    writeFileSync(join(root, 'a.txt'), 'xx foo foo\n')
+    const result = await replaceText(rgPath, {
+      root, query: 'foo', replacement: 'bar',
+      matches: [{ path: join(root, 'a.txt'), line: second.line, column: second.column, text: second.text }],
+    })
+    expect(result.totalReplacements).toBe(0)
+    expect(result.staleMatches).toBe(1)
+    expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('xx foo foo\n')
+  })
+
+  it('skips files with unsaved edits in the editor', async () => {
+    const root = folder({ 'open.txt': 'foo\n', 'closed.txt': 'foo\n' })
+    const result = await replaceText(rgPath, { root, query: 'foo', replacement: 'bar', skipPaths: [join(root, 'open.txt')] })
+    expect(result.totalReplacements).toBe(1)
+    expect(result.skipped).toEqual([{ path: join(root, 'open.txt'), reason: 'unsaved' }])
+    expect(readFileSync(join(root, 'open.txt'), 'utf8')).toBe('foo\n')
+    expect(readFileSync(join(root, 'closed.txt'), 'utf8')).toBe('bar\n')
+  })
+
+  it('refuses files outside the folder, through .. or a symlink, and sensitive files', async () => {
+    const outside = folder({ 'victim.txt': 'foo\n' })
+    const root = folder({ 'a.txt': 'foo\n', '.env.local': 'foo\n' })
+    symlinkSync(join(outside, 'victim.txt'), join(root, 'link.txt'))
+    const result = await replaceText(rgPath, {
+      root, query: 'foo', replacement: 'bar',
+      paths: [join(root, '..', `case-${n - 1}`, 'victim.txt'), join(root, 'link.txt'), join(root, '.env.local'), 'relative.txt'],
+    })
+    expect(result.totalReplacements).toBe(0)
+    expect(result.skipped.map(s => s.reason)).toEqual(['outsideRoot', 'outsideRoot', 'outsideRoot', 'outsideRoot'])
+    expect(readFileSync(join(outside, 'victim.txt'), 'utf8')).toBe('foo\n')
+    expect(readFileSync(join(root, '.env.local'), 'utf8')).toBe('foo\n')
+  })
+})
+
+describe('paths', () => {
+  it('accepts an allowed folder and rejects files, relative and disallowed paths', async () => {
+    const root = folder({ 'a.txt': 'x\n' })
+    expect(await resolveSearchRoot(root, [])).toBe(root)
+    await expect(resolveSearchRoot(join(root, 'a.txt'), [])).rejects.toThrow('Not a folder')
+    await expect(resolveSearchRoot('relative/dir', [])).rejects.toThrow('absolute')
+    await expect(resolveSearchRoot('', [])).rejects.toThrow()
+    const system = process.platform === 'win32' ? 'C:\\Windows' : '/usr'
+    await expect(resolveSearchRoot(system, [])).rejects.toThrow('outside allowed')
+    expect(await resolveSearchRoot(system, [system]).catch(() => null)).toBeTruthy()
+  })
+
+  it('keeps paths inside the folder', async () => {
+    const root = folder({ 'a.txt': 'x\n', 'sub/b.txt': 'x\n' })
+    expect(await resolveInsideRoot(root, join(root, 'sub', 'b.txt'))).toBe(join(root, 'sub', 'b.txt'))
+    expect(await resolveInsideRoot(root, join(root, 'sub', '..', '..'))).toBeNull()
+    expect(await resolveInsideRoot(root, root)).toBeNull()
+    expect(await resolveInsideRoot(root, join(root, 'missing.txt'))).toBeNull()
+  })
+})

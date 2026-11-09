@@ -24,6 +24,7 @@ import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-inpu
 import { navigate, routes } from '@/lib/navigate'
 import { useFocusedChatSessionId } from './use-workbench-root'
 import { requestExplorerFocus } from './explorer/focus-request'
+import { focusSearchView } from './search-view-events'
 import {
   getActiveTab,
   normalizeWorkbenchState,
@@ -104,6 +105,12 @@ export function WorkbenchPane({
   useAction('view.showExplorer', () => {
     update(s => showSideView(s, 'explorer'))
     requestExplorerFocus()
+  })
+  // Search in files: show the Search view, seeded with a one-line selection in the editor
+  useAction('view.showSearch', () => {
+    const selection = getActiveEditor()?.getSelection()?.text
+    update(s => showSideView(s, 'search'))
+    focusSearchView(selection && !selection.includes('\n') ? selection : undefined)
   })
 
   const hasSelection = () => !!getActiveEditor()?.getSelection()

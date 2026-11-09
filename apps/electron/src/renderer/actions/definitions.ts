@@ -164,6 +164,13 @@ export const actions = {
     defaultHotkey: 'mod+shift+e',
     category: 'View',
   },
+  'view.showSearch': {
+    id: 'view.showSearch',
+    label: 'Search in Files',
+    description: 'Find and replace text in the files of the session\'s folder',
+    defaultHotkey: 'mod+shift+f',
+    category: 'View',
+  },
   'view.toggleSidebarPosition': {
     id: 'view.toggleSidebarPosition',
     label: 'Toggle Sidebar Position',

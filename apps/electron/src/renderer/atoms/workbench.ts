@@ -16,6 +16,7 @@ import {
   setWorkbenchOpen,
   type WorkbenchState,
 } from '@/components/workbench/workbench-state'
+import { requestReveal, type RevealRequest } from '@/lib/editor-status'
 
 export const workbenchStateAtom = atom<WorkbenchState>(createInitialWorkbenchState())
 
@@ -32,8 +33,10 @@ function update(fn: (state: WorkbenchState) => WorkbenchState): void {
   window.dispatchEvent(new CustomEvent<(state: WorkbenchState) => WorkbenchState>(WORKBENCH_UPDATE_EVENT, { detail: fn }))
 }
 
-export function openFileInWorkbench(path: string): void {
+/** Open a file in the editor; with a position, the editor moves there once the file is loaded. */
+export function openFileInWorkbench(path: string, position?: Omit<RevealRequest, 'path'>): void {
   update(state => openTab(state, makeFileTab(path)))
+  if (position) requestReveal({ path, ...position })
 }
 
 export function openChatInWorkbench(sessionId: string): void {

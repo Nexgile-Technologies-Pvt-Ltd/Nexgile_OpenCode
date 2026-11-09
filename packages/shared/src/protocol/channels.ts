@@ -588,6 +588,10 @@ export const RPC_CHANNELS = {
     FOLDERS_CHANGED: 'workbench:foldersChanged',
     /** Files under a folder for Quick Open (ripgrep `--files`, .gitignore respected, capped) */
     LIST_FILES: 'workbench:listFiles',
+    /** Search view: find text in a folder's files (see protocol/workbench-search.ts) */
+    SEARCH_TEXT: 'workbench:searchText',
+    /** Search view: replace matches in files, or preview what would change */
+    REPLACE_TEXT: 'workbench:replaceText',
   },
   /** Source Control view: see protocol/source-control.ts. Each call takes the session's folder. */
   sourceControl: {

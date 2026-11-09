@@ -40,6 +40,7 @@ import { registerTelemetryHandlers } from './telemetry'
 import { registerAccountHandlers } from './account'
 import { registerOfficeHandlers } from './office'
 import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './workbench'
+import { cleanupWorkbenchSearchForClient, registerWorkbenchSearchHandlers } from './workbench-search'
 import { registerChatContextHandlers } from './chat-context'
 
 export function registerCoreRpcHandlers(
@@ -82,6 +83,7 @@ export function registerCoreRpcHandlers(
   registerAccountHandlers(server, deps)
   registerOfficeHandlers(server, deps)
   registerWorkbenchHandlers(server, deps)
+  registerWorkbenchSearchHandlers(server, deps)
   registerChatContextHandlers(server, deps)
 }
 
@@ -90,4 +92,5 @@ export function cleanupRpcClientResources(clientId: string): void {
   cleanupSessionFileWatchForClient(clientId)
   cleanupPrWatchForClient(clientId)
   cleanupWorkbenchWatchForClient(clientId)
+  cleanupWorkbenchSearchForClient(clientId)
 }

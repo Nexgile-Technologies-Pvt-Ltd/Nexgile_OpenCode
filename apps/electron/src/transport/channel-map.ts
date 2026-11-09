@@ -515,6 +515,8 @@ export const CHANNEL_MAP = {
   workbenchExplorerStatus: invoke(RPC_CHANNELS.workbench.EXPLORER_STATUS),
   workbenchWatchFolders: invoke(RPC_CHANNELS.workbench.WATCH_FOLDERS),
   onWorkbenchFoldersChanged: listener(RPC_CHANNELS.workbench.FOLDERS_CHANGED),
+  workbenchSearchText: invoke(RPC_CHANNELS.workbench.SEARCH_TEXT),
+  workbenchReplaceText: invoke(RPC_CHANNELS.workbench.REPLACE_TEXT),
   listCodingRepos: invoke(RPC_CHANNELS.git.LIST_REPOS),
   createCodingWorktree: invoke(RPC_CHANNELS.git.CREATE_WORKTREE),
 

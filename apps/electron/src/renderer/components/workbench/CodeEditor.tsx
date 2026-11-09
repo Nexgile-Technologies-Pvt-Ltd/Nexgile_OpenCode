@@ -21,12 +21,19 @@ import { trackEditorProblems } from './editor-problems'
 const NO_KEYBINDINGS: KeybindingEntry[] = []
 const viewStates = new Map<string, monaco.editor.ICodeEditorViewState | null>()
 
-/** Moves the cursor to a position and scrolls it into view (problems list, Go to line). */
+/** Moves the cursor to a position and scrolls it into view (problems list, Go to line, search results). */
 function revealPosition(editor: monaco.editor.IStandaloneCodeEditor, request: RevealRequest): void {
   const position = { lineNumber: Math.max(1, request.line), column: Math.max(1, request.column) }
-  editor.setPosition(position)
-  editor.revealPositionInCenterIfOutsideViewport(position)
-  editor.focus()
+  if (request.length) {
+    // Select the match (a search result)
+    const range = new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column + request.length)
+    editor.setSelection(range)
+    editor.revealRangeInCenterIfOutsideViewport(range)
+  } else {
+    editor.setPosition(position)
+    editor.revealPositionInCenterIfOutsideViewport(position)
+  }
+  if (!request.preserveFocus) editor.focus()
 }
 
 interface CodeEditorProps {

@@ -8,7 +8,7 @@
  */
 
 import * as React from 'react'
-import { Files, type LucideIcon } from 'lucide-react'
+import { Files, Search, type LucideIcon } from 'lucide-react'
 
 export interface SideViewProps {
   /** Folder the view works in: the focused chat's working directory; null before a chat is focused */
@@ -34,6 +34,13 @@ export const SIDE_VIEWS: SideViewDefinition[] = [
     icon: Files,
     actionId: 'view.showExplorer',
     component: React.lazy(() => import('./explorer/ExplorerView')),
+  },
+  {
+    id: 'search',
+    labelKey: 'search.title',
+    icon: Search,
+    actionId: 'view.showSearch',
+    component: React.lazy(() => import('./SearchView')),
   },
 ]
 

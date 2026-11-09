@@ -527,6 +527,8 @@ const EXPECTED_CHANNELS: string[] = [
   'workbench:listFiles',
   'workbench:readDirectory',
   'workbench:readTextFile',
+  'workbench:replaceText',
+  'workbench:searchText',
   'workbench:watchFiles',
   'workbench:watchFolders',
   'workbench:writeTextFile',
