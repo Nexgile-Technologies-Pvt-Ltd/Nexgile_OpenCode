@@ -74,8 +74,8 @@
       "comment": "PDF read operations: extract text/pages, view info"
     },
     {
-      "pattern": "^xlsx-tool\\s+(read|info|export)\\b",
-      "comment": "Excel read operations: read cells, view info, export"
+      "pattern": "^xlsx-tool\\s+(read|info|export|schema)\\b",
+      "comment": "Excel read operations: read cells, view info, export, print the build spec format"
     },
     {
       "pattern": "^doc-diff\\b",

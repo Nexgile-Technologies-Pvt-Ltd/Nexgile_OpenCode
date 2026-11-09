@@ -224,3 +224,15 @@ export function toolCallsOnPrompt(triggers: Record<string, FakeToolCall[]>): Fak
     return undefined
   }
 }
+
+/** Name of the offered tool whose name matches `pattern` (e.g. the agent's shell tool), if any. */
+export function offeredToolName(body: any, pattern: RegExp): string | undefined {
+  const tools: any[] = Array.isArray(body?.tools) ? body.tools : []
+  return tools.map(t => t?.function?.name ?? t?.name).find((name): name is string => typeof name === 'string' && pattern.test(name))
+}
+
+/** Text of every tool result message in an OpenAI chat request. */
+export function toolResultTexts(body: any): string[] {
+  const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
+  return messages.filter(m => m?.role === 'tool').map(m => messageText(m))
+}

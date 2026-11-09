@@ -391,6 +391,8 @@ describe('coding agent profile', () => {
       '## Preview Blocks', 'html-preview', '## Structured Data', 'transform_data', '## Diagrams', 'mermaid_validate',
       '## Sessions', 'spawn_session', 'get_session_info', 'list_sessions', '## LLM Tool', 'call_llm',
       '## Pages', 'create_page', DOC_REFS.pages, '## Document Tools', 'markitdown', 'source_test',
+      // Excel output with working formulas, formatting and charts (#70, CW-13)
+      DOC_REFS.spreadsheets, 'xlsx-tool build', '=SUM(B2:B9)',
     ]) {
       expect(prompt).toContain(text)
     }

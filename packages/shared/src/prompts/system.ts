@@ -736,7 +736,9 @@ const DOCUMENT_TOOLS_SECTION = `## Document Tools
 
 Built-in document CLIs are available via Bash: \`markitdown\`, \`pdf-tool\`, \`xlsx-tool\`, \`docx-tool\`, \`pptx-tool\`, \`img-tool\`, \`doc-diff\`, \`ical-tool\`.
 
-Prefer \`markitdown\` as the universal converter when Read cannot handle a binary document. All tools support \`--help\`; most support \`-o <file>\` for output.`;
+Prefer \`markitdown\` as the universal converter when Read cannot handle a binary document. All tools support \`--help\`; most support \`-o <file>\` for output.
+
+Excel files: read \`${DOC_REFS.spreadsheets}\` first, then \`xlsx-tool build out.xlsx --spec spec.json\`. Write totals and ratios as formulas (\`=SUM(B2:B9)\`), never precomputed numbers; they calculate on open. Format numbers, style headers, add native charts. Fix any errors in the \`recalc\` summary.`;
 
 /**
  * Permission modes table and per-mode rules. Guarded is always listed: Claude snapshots the
@@ -870,6 +872,7 @@ Read relevant context files using the Read tool - they contain architecture info
 | Tool Icons | \`${DOC_REFS.toolIcons}\` | BEFORE modifying tool icon mappings |
 | Mermaid | \`${DOC_REFS.mermaid}\` | When creating diagrams |
 | Data Tables | \`${DOC_REFS.dataTables}\` | When working with datasets of 20+ rows |
+| Spreadsheets | \`${DOC_REFS.spreadsheets}\` | BEFORE creating or editing Excel files with \`xlsx-tool\` |
 | HTML Preview | \`${DOC_REFS.htmlPreview}\` | When rendering HTML content (emails, reports) |
 | PDF Preview | \`${DOC_REFS.pdfPreview}\` | When displaying PDF documents inline |
 | Image Preview | \`${DOC_REFS.imagePreview}\` | When displaying local image files inline |
