@@ -727,9 +727,10 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     managed.agentReadyResolve?.()
 
     // Set up permission handler to forward requests to renderer
-    // Guarded-mode risk check (decision model, toggle `guardedMode`), used only while the
-    // session is in Guarded mode. Only sessions with someone to answer a prompt are checked:
-    // automations, task runs and hidden/mini sessions run unattended, so they run as Execute.
+    // Guarded mode's host hooks: the optional AI model check (toggle `guardedMode`, attended
+    // sessions only) and whether anyone can answer a prompt. The built-in rules screen every
+    // Guarded-mode session; in unattended ones (automations, task runs, hidden/mini sessions) a
+    // flagged call is blocked instead of prompting.
     managed.agent.guardedModeCheck = buildGuardedModeCheck({
       sessionId: managed.id,
       log: (line) => sessionLog.info(line),

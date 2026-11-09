@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import {
+  DEFAULT_NEW_SESSION_PERMISSION_MODE,
   DEFAULT_PERMISSION_MODES,
   PERMISSION_MODE_ORDER,
   availablePermissionModes,
@@ -9,7 +10,7 @@ import {
   parsePermissionMode,
   toCanonicalPermissionMode,
 } from '../mode-types.ts';
-import { cleanupModeState, cyclePermissionMode, getPermissionMode, initializeModeState, resolveEffectivePermissionMode, setGuardedModeActiveResolver, shouldAllowToolInMode } from '../mode-manager.ts';
+import { cleanupModeState, cyclePermissionMode, getPermissionMode, initializeModeState, shouldAllowToolInMode } from '../mode-manager.ts';
 import { PermissionManager } from '../core/permission-manager.ts';
 
 const SESSION = 'guarded-permission-mode-test';
@@ -33,11 +34,10 @@ describe('Guarded permission mode', () => {
     expect(isPermissionMode(undefined)).toBe(false);
   });
 
-  it('is offered only while its feature is on, unless it is the current mode', () => {
-    expect(DEFAULT_PERMISSION_MODES).toEqual(['safe', 'ask', 'allow-all']);
-    expect(availablePermissionModes(false)).toEqual(['safe', 'ask', 'allow-all']);
-    expect(availablePermissionModes(true)).toEqual(['safe', 'ask', 'guarded', 'allow-all']);
-    expect(availablePermissionModes(false, 'guarded')).toEqual(['safe', 'ask', 'guarded', 'allow-all']);
+  it('is always offered next to Explore, Ask to Edit and Execute, and is the default for new sessions (#14, CW-38)', () => {
+    expect(DEFAULT_PERMISSION_MODES).toEqual(['safe', 'ask', 'guarded', 'allow-all']);
+    expect(availablePermissionModes()).toEqual(['safe', 'ask', 'guarded', 'allow-all']);
+    expect(DEFAULT_NEW_SESSION_PERMISSION_MODE).toBe('guarded');
   });
 
   it('runs tool calls like Execute: no Ask-mode prompts, no Explore blocks', () => {
@@ -52,33 +52,19 @@ describe('Guarded permission mode', () => {
     beforeEach(() => cleanupModeState(SESSION));
     afterEach(() => {
       cleanupModeState(SESSION);
-      setGuardedModeActiveResolver(null);
     });
 
-    it('never requires bash permission while its check runs (its prompts come from the check)', () => {
-      setGuardedModeActiveResolver(() => true);
+    it('never requires Ask-mode bash permission: its prompts come from its screen, with or without the AI model', () => {
       initializeModeState(SESSION, 'guarded');
       const manager = new PermissionManager({ workspaceId: 'test-workspace', sessionId: SESSION, workingDirectory: '/tmp/ws', plansFolderPath: '/tmp/ws/plans' });
       expect(manager.checkBashCommand('rm -rf build')).toBeNull();
       expect(manager.requiresBashPermission('rm -rf build')).toBe(false);
     });
 
-    it('falls back to Ask while its check cannot run, and by default until the host installs it', () => {
-      expect(resolveEffectivePermissionMode('guarded')).toBe('ask');
-      setGuardedModeActiveResolver(() => true);
-      expect(resolveEffectivePermissionMode('guarded')).toBe('guarded');
-      setGuardedModeActiveResolver(() => { throw new Error('config unreadable'); });
-      expect(resolveEffectivePermissionMode('guarded')).toBe('ask');
-      expect(resolveEffectivePermissionMode('allow-all')).toBe('allow-all');
-
-      initializeModeState(SESSION, 'guarded');
-      setGuardedModeActiveResolver(() => false);
-      const manager = new PermissionManager({ workspaceId: 'test-workspace', sessionId: SESSION, workingDirectory: '/tmp/ws', plansFolderPath: '/tmp/ws/plans' });
-      expect(manager.requiresBashPermission('rm -rf build')).toBe(true);
-    });
-
-    it('is left out of the default SHIFT+TAB cycle and reachable when listed', () => {
-      initializeModeState(SESSION, 'allow-all');
+    it('is part of the default SHIFT+TAB cycle, and of a custom one when listed', () => {
+      initializeModeState(SESSION, 'ask');
+      expect(cyclePermissionMode(SESSION)).toBe('guarded');
+      expect(cyclePermissionMode(SESSION)).toBe('allow-all');
       expect(cyclePermissionMode(SESSION)).toBe('safe');
       initializeModeState(SESSION, 'ask');
       expect(cyclePermissionMode(SESSION, ['ask', 'guarded'])).toBe('guarded');

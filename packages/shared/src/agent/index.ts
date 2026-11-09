@@ -56,8 +56,6 @@ export {
   getModeState,
   hydratePreviousPermissionMode,
   getPermissionModeDiagnostics,
-  resolveEffectivePermissionMode,
-  setGuardedModeActiveResolver,
   initializeModeState,
   cleanupModeState,
   // Tool blocking (centralized)

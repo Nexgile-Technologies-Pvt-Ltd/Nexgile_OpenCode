@@ -26,7 +26,7 @@ import type { PermissionMode, WorkspaceSettings, LoadedSource } from '../../../s
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
-import { PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER } from '@nexgile/shared/agent/mode-types'
+import { DEFAULT_NEW_SESSION_PERMISSION_MODE, DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER } from '@nexgile/shared/agent/mode-types'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import { toast } from 'sonner'
@@ -64,7 +64,7 @@ export default function WorkspaceSettingsPage() {
   const [renameDialogOpen, setRenameDialogOpen] = useState(false)
   const [wsIconUrl, setWsIconUrl] = useState<string | null>(null)
   const [isUploadingIcon, setIsUploadingIcon] = useState(false)
-  const [permissionMode, setPermissionMode] = useState<PermissionMode>('ask')
+  const [permissionMode, setPermissionMode] = useState<PermissionMode>(DEFAULT_NEW_SESSION_PERMISSION_MODE)
   const [workingDirectory, setWorkingDirectory] = useState('')
   const [localMcpEnabled, setLocalMcpEnabled] = useState(true)
   const [codingModeDefault, setCodingModeDefault] = useState(false)
@@ -75,11 +75,11 @@ export default function WorkspaceSettingsPage() {
   const [enabledSourceSlugs, setEnabledSourceSlugs] = useState<string[]>([])
 
   // Mode cycling state
-  const [enabledModes, setEnabledModes] = useState<PermissionMode[]>(['safe', 'ask', 'allow-all'])
+  const [enabledModes, setEnabledModes] = useState<PermissionMode[]>(DEFAULT_PERMISSION_MODES)
   const [modeCyclingError, setModeCyclingError] = useState<string | null>(null)
-  // Guarded is offered only while its decision-model feature is on (or already chosen here)
+  // All four modes (Explore, Ask to Edit, Guarded, Execute) are always offered
   const defaultModeOptions = useAvailablePermissionModes(permissionMode)
-  const cyclingModeOptions = useAvailablePermissionModes(enabledModes.includes('guarded') ? 'guarded' : undefined)
+  const cyclingModeOptions = defaultModeOptions
 
   // Load workspace settings when active workspace changes
   useEffect(() => {
@@ -95,7 +95,7 @@ export default function WorkspaceSettingsPage() {
         if (settings) {
           setWsName(settings.name || '')
           setWsNameEditing(settings.name || '')
-          setPermissionMode(settings.permissionMode || 'ask')
+          setPermissionMode(settings.permissionMode || DEFAULT_NEW_SESSION_PERMISSION_MODE)
           setWorkingDirectory(settings.workingDirectory || '')
           setLocalMcpEnabled(settings.localMcpEnabled ?? true)
           setCodingModeDefault(settings.codingMode === true)

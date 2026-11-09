@@ -6,6 +6,17 @@ This guide explains how to configure custom permission rules for Explore mode.
 > - `craft-agent permission --help`
 > - Canonical command reference: [craft-cli.md](./craft-cli.md)
 
+## Permission modes
+
+| Mode | What happens |
+|------|--------------|
+| **Explore** | Read-only. Writes and commands that are not read-only are blocked; it never prompts. |
+| **Ask to Edit** | Prompts before every edit, command or mutation that is not read-only. |
+| **Guarded** (default for new sessions) | Runs automatically, but screens each action that is not read-only first. Built-in rules flag actions that are hard to undo (deleting files, `git reset --hard`, `git push --force`, `DROP TABLE`, an MCP `delete_*` tool), that reach other people or services (`git push`, `npm publish`, `curl -X POST`, `ssh`, deploy CLIs, an MCP `send_*` tool) or that change the machine outside the project (`sudo`, global installs, shell profiles, writes outside the working folder). A flagged action asks first; in an unattended session (automations, task runs) it is blocked. When the AI decision model's "AI screening in Guarded mode" feature is on (Settings → AI), the model also checks the actions the rules let through. |
+| **Execute** | Runs everything without prompts. |
+
+Change the default mode and the SHIFT+TAB cycle in Workspace settings. Existing workspaces whose default was Explore or Ask switched to Guarded once, when Guarded became the default; pick another mode there to change it back.
+
 ## Overview
 
 Explore mode is a read-only mode that blocks potentially destructive operations.

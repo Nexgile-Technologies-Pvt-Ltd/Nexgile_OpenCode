@@ -6,7 +6,7 @@
  */
 
 import { basename } from 'path'
-import { setPermissionMode, setGuardedModeActiveResolver, hydratePreviousPermissionMode } from '@nexgile/shared/agent'
+import { setPermissionMode, hydratePreviousPermissionMode } from '@nexgile/shared/agent'
 import { resolveSessionConnection } from '@nexgile/shared/agent/backend'
 import {
   getWorkspaces,
@@ -27,7 +27,6 @@ import {
   pickSessionFields,
 } from '@nexgile/shared/sessions'
 import { messageToStored, storedToMessage } from '@nexgile/core/types'
-import { isDecisionFeatureActive } from '@nexgile/shared/decisions'
 import { setLargeResultFilter } from '@nexgile/shared/utils'
 import { buildLargeResultFilter } from '../../decisions/large-results'
 import { listLabels } from '@nexgile/shared/labels/storage'
@@ -42,8 +41,6 @@ export async function initialize(this: SessionManager): Promise<void> {
   // Large tool results (decision model, toggle `largeResults`): the process-wide filter keeps the
   // parts the agent's intent needs instead of a summary; it no-ops while the toggle is off.
   setLargeResultFilter(buildLargeResultFilter({ log: (line) => sessionLog.info(line) }))
-  // Guarded mode behaves as Ask while its risk check cannot run (decision layer or feature off).
-  setGuardedModeActiveResolver(() => isDecisionFeatureActive('guardedMode'))
 
   try {
     // Backfill missing `models` arrays on existing LLM connections

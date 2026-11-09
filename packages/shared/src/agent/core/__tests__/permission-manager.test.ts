@@ -48,14 +48,11 @@ describe('PermissionManager', () => {
       // Starting from 'ask'
       permissionManager.setPermissionMode('ask');
 
-      const nextMode = permissionManager.cyclePermissionMode();
-      expect(nextMode).toBe('allow-all');
-
-      const nextMode2 = permissionManager.cyclePermissionMode();
-      expect(nextMode2).toBe('safe');
-
-      const nextMode3 = permissionManager.cyclePermissionMode();
-      expect(nextMode3).toBe('ask');
+      // Ask → Guarded → Execute → Explore → Ask (all four modes cycle by default)
+      expect(permissionManager.cyclePermissionMode()).toBe('guarded');
+      expect(permissionManager.cyclePermissionMode()).toBe('allow-all');
+      expect(permissionManager.cyclePermissionMode()).toBe('safe');
+      expect(permissionManager.cyclePermissionMode()).toBe('ask');
     });
   });
 

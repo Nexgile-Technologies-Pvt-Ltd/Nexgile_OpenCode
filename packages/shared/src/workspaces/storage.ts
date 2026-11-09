@@ -25,7 +25,7 @@ import { CONFIG_DIR, DEFAULT_CONFIG_DIR_NAME } from '../config/paths.ts';
 import { getDefaultStatusConfig, saveStatusConfig, ensureDefaultIconFiles } from '../statuses/storage.ts';
 import { getDefaultLabelConfig, saveLabelConfig } from '../labels/storage.ts';
 import { loadConfigDefaults } from '../config/storage.ts';
-import { parsePermissionMode, DEFAULT_PERMISSION_MODES } from '../agent/mode-types.ts';
+import { parsePermissionMode, DEFAULT_PERMISSION_MODES, DEFAULT_NEW_SESSION_PERMISSION_MODE, PERMISSION_MODE_ORDER, type PermissionMode } from '../agent/mode-types.ts';
 import { normalizeThinkingLevel } from '../agent/thinking-levels.ts';
 import type {
   WorkspaceConfig,
@@ -220,6 +220,9 @@ export function loadWorkspace(rootPath: string): LoadedWorkspace | null {
   // Ensure plugin manifest exists (migration for existing workspaces)
   ensurePluginManifest(rootPath, config.name);
 
+  // Guarded became the default permission mode (issue #14)
+  migrateGuardedDefault(rootPath, config);
+
   // Ensure skills directory exists (migration for existing workspaces)
   const skillsPath = getWorkspaceSkillsPath(rootPath);
   if (!existsSync(skillsPath)) {
@@ -231,6 +234,32 @@ export function loadWorkspace(rootPath: string): LoadedWorkspace | null {
     sourceSlugs: listSubdirNames(getWorkspaceSourcesPath(rootPath)),
     sessionCount: countSubdirs(getWorkspaceSessionsPath(rootPath)),
   };
+}
+
+/**
+ * One-time migration (issue #14): Guarded became the default mode for new sessions
+ * and joined the SHIFT+TAB cycle. A workspace whose default was Explore or Ask
+ * (the old built-in defaults) now starts new sessions in Guarded; one that chose
+ * Execute keeps it. Runs once per workspace (`permissionDefaultsVersion`), so a
+ * mode picked afterwards in Workspace settings sticks.
+ */
+export function migrateGuardedDefault(rootPath: string, config: WorkspaceConfig): boolean {
+  if ((config.permissionDefaultsVersion ?? 0) >= 1) return false;
+  const defaults = config.defaults ?? (config.defaults = {});
+  if (!defaults.permissionMode || defaults.permissionMode === 'safe' || defaults.permissionMode === 'ask') {
+    defaults.permissionMode = DEFAULT_NEW_SESSION_PERMISSION_MODE;
+  }
+  if (Array.isArray(defaults.cyclablePermissionModes) && !defaults.cyclablePermissionModes.includes('guarded')) {
+    const listed = new Set<PermissionMode>([...defaults.cyclablePermissionModes, 'guarded']);
+    defaults.cyclablePermissionModes = PERMISSION_MODE_ORDER.filter(mode => listed.has(mode));
+  }
+  config.permissionDefaultsVersion = 1;
+  try {
+    saveWorkspaceConfig(rootPath, config);
+  } catch {
+    // Read-only workspace folder: the migration runs again next time.
+  }
+  return true;
 }
 
 /**

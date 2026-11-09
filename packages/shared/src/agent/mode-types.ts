@@ -22,11 +22,12 @@ import { z } from 'zod';
  * - guarded  -> guarded
  * - execute  -> allow-all
  *
- * `guarded` runs like Execute, except that a call the decision model flags as
- * risky becomes a permission prompt (`core/guarded-mode.ts`). It is offered only
- * while the decision layer's `guardedMode` feature is on; without an answer from
- * the model the call asks, as in Ask to Edit. Execute itself never asks the
- * model.
+ * `guarded` runs like Execute, except that each call that is not read-only is
+ * screened first (`core/guarded-mode.ts`): built-in rules, plus the AI decision
+ * model when its `guardedMode` feature is on, flag calls that are hard to undo,
+ * reach other people or services, or change the machine outside the project; a
+ * flagged call becomes a permission prompt (or is blocked when nobody can answer).
+ * It is the default for new sessions. Execute itself is never screened.
  */
 export type PermissionMode = 'safe' | 'ask' | 'guarded' | 'allow-all';
 
@@ -35,28 +36,23 @@ export type PermissionMode = 'safe' | 'ask' | 'guarded' | 'allow-all';
  */
 export type PermissionModeCanonical = 'explore' | 'ask' | 'guarded' | 'execute';
 
-/**
- * Every mode, strictest → loosest (what `clampPermissionMode` compares).
- * UI lists and SHIFT+TAB cycling use {@link availablePermissionModes}, which
- * leaves out `guarded` unless its feature is on.
- */
+/** Every mode, strictest → loosest (what `clampPermissionMode` compares, and the mode pickers' order). */
 export const PERMISSION_MODE_ORDER: PermissionMode[] = ['safe', 'ask', 'guarded', 'allow-all'];
 
-/** Modes offered without the Guarded mode feature (and the default cycle). */
-export const DEFAULT_PERMISSION_MODES: PermissionMode[] = ['safe', 'ask', 'allow-all'];
+/** The SHIFT+TAB cycle when a workspace lists no modes of its own: every mode. */
+export const DEFAULT_PERMISSION_MODES: PermissionMode[] = [...PERMISSION_MODE_ORDER];
 
-/**
- * Modes a picker offers, in {@link PERMISSION_MODE_ORDER}. `guarded` is included
- * while its feature is available, or when it is the current mode (so a session
- * left in Guarded mode still shows where it is and can switch away).
- */
-export function availablePermissionModes(guardedAvailable: boolean, current?: PermissionMode): PermissionMode[] {
-  return PERMISSION_MODE_ORDER.filter(mode => mode !== 'guarded' || guardedAvailable || current === 'guarded');
+/** The mode new sessions start in unless the workspace sets another (issue #14). */
+export const DEFAULT_NEW_SESSION_PERMISSION_MODE: PermissionMode = 'guarded';
+
+/** Modes a picker offers, in {@link PERMISSION_MODE_ORDER}. All four are always available. */
+export function availablePermissionModes(): PermissionMode[] {
+  return [...PERMISSION_MODE_ORDER];
 }
 
 /**
  * Modes that run tool calls without Ask-mode prompts: Execute, and Guarded
- * (whose only prompts come from the decision model's risk check).
+ * (whose prompts come from its screen, `core/guarded-mode.ts`).
  */
 export function isAutonomousPermissionMode(mode: PermissionMode): boolean {
   return mode === 'allow-all' || mode === 'guarded';
@@ -390,7 +386,7 @@ export const PERMISSION_MODE_CONFIG: Record<PermissionMode, {
   'guarded': {
     displayName: 'Guarded',
     shortName: 'Guarded',
-    description: 'Automatic execution; risky actions ask first.',
+    description: 'Automatic execution; each action is screened and risky ones ask first.',
     // Shield-check icon from Lucide
     svgPath: 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z M9 12l2 2 4-4',
     colorClass: {

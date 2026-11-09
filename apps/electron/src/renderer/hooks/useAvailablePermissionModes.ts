@@ -1,14 +1,11 @@
 import { useMemo } from 'react'
-import { useAtomValue } from 'jotai'
 import { availablePermissionModes, type PermissionMode } from '@nexgile/shared/agent/modes'
-import { guardedModeAvailableAtom } from '@/atoms/permission-modes'
 
 /**
- * Modes a picker offers, strictest → loosest. Guarded appears while its feature is
- * on, or when it is `current` (a session left in it can still see and leave it).
- * The array is stable between renders until either input changes.
+ * Modes a picker offers, strictest → loosest: Explore, Ask to Edit, Guarded and
+ * Execute (all four are always available). The array is stable between renders.
+ * `current` is accepted for call-site compatibility; every mode is listed anyway.
  */
-export function useAvailablePermissionModes(current?: PermissionMode): PermissionMode[] {
-  const guardedAvailable = useAtomValue(guardedModeAvailableAtom)
-  return useMemo(() => availablePermissionModes(guardedAvailable, current), [guardedAvailable, current])
+export function useAvailablePermissionModes(_current?: PermissionMode): PermissionMode[] {
+  return useMemo(() => availablePermissionModes(), [])
 }

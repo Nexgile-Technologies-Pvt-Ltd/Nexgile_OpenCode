@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { PiAgent } from '../pi-agent.ts'
-import { cleanupModeState, initializeModeState, setGuardedModeActiveResolver } from '../mode-manager.ts'
+import { cleanupModeState, initializeModeState } from '../mode-manager.ts'
 import type { BackendConfig } from '../backend/types.ts'
 import type { GuardedModeCheck } from '../core/guarded-mode.ts'
 
@@ -20,16 +20,15 @@ function createAgent() {
   return { agent, sent }
 }
 
-const pushRequest = { requestId: 'req-1', toolName: 'Bash', input: { command: 'git push --force origin main' } }
+// The built-in rules let `make release` through, so these tests reach the AI model check.
+const pushRequest = { requestId: 'req-1', toolName: 'Bash', input: { command: 'make release' } }
 
 describe('PiAgent Guarded mode', () => {
   beforeEach(() => {
     initializeModeState(SESSION, 'guarded')
-    setGuardedModeActiveResolver(() => true)
   })
   afterEach(() => {
     cleanupModeState(SESSION)
-    setGuardedModeActiveResolver(null)
   })
 
   it('turns a flagged call into a prompt without "Always Allow"', async () => {

@@ -21,7 +21,6 @@ import {
   isApiEndpointAllowed,
   getBashRejectionReason,
   formatBashRejectionMessage,
-  resolveEffectivePermissionMode,
   type ToolCheckResult,
 } from '../mode-manager.ts';
 import { createLogger } from '../../utils/debug.ts';
@@ -173,7 +172,7 @@ export class PermissionManager {
    * @returns null if allowed, or rejection reason string if blocked
    */
   checkBashCommand(command: string): string | null {
-    const mode = resolveEffectivePermissionMode(this.getPermissionMode());
+    const mode = this.getPermissionMode();
 
     // In execute (and guarded) mode, all commands are allowed
     if (isAutonomousPermissionMode(mode)) {
@@ -204,7 +203,7 @@ export class PermissionManager {
    * @returns true if permission should be requested
    */
   requiresBashPermission(command: string): boolean {
-    const mode = resolveEffectivePermissionMode(this.getPermissionMode());
+    const mode = this.getPermissionMode();
 
     // Execute mode never requires permission (Guarded's prompts come from its risk check)
     if (isAutonomousPermissionMode(mode)) {

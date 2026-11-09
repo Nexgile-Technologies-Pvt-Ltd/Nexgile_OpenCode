@@ -14,7 +14,7 @@ import { readJsonFileSync } from '../../utils/files.ts';
 import { CONFIG_DIR } from '../paths.ts';
 import type { PermissionMode } from '../../agent/mode-manager.ts';
 import type { ThinkingLevel } from '../../agent/thinking-levels.ts';
-import { parsePermissionMode, DEFAULT_PERMISSION_MODES } from '../../agent/mode-types.ts';
+import { parsePermissionMode, DEFAULT_PERMISSION_MODES, DEFAULT_NEW_SESSION_PERMISSION_MODE } from '../../agent/mode-types.ts';
 import type { ConfigDefaults } from '../config-defaults-schema.ts';
 import type { DecisionLayerStoredSettings } from '../../decisions/settings.ts';
 import type { Workspace } from '@nexgile/core/types';
@@ -105,8 +105,8 @@ export const FALLBACK_CONFIG_DEFAULTS: ConfigDefaults = {
   },
   workspaceDefaults: {
     thinkingLevel: 'medium',
-    permissionMode: 'ask',
-    cyclablePermissionModes: ['safe', 'ask', 'allow-all'],
+    permissionMode: DEFAULT_NEW_SESSION_PERMISSION_MODE,
+    cyclablePermissionModes: [...DEFAULT_PERMISSION_MODES],
     localMcpServers: { enabled: true },
   },
 };
@@ -155,7 +155,7 @@ export function loadConfigDefaults(): ConfigDefaults {
     typeof defaults.workspaceDefaults?.permissionMode === 'string'
       ? parsePermissionMode(defaults.workspaceDefaults.permissionMode)
       : null;
-  defaults.workspaceDefaults.permissionMode = parsedPermissionMode ?? 'ask';
+  defaults.workspaceDefaults.permissionMode = parsedPermissionMode ?? DEFAULT_NEW_SESSION_PERMISSION_MODE;
 
   const rawCyclable = Array.isArray(defaults.workspaceDefaults?.cyclablePermissionModes)
     ? defaults.workspaceDefaults.cyclablePermissionModes

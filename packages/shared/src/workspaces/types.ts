@@ -53,12 +53,18 @@ export interface WorkspaceConfig {
     defaultLlmConnection?: string;
     enabledSourceSlugs?: string[]; // Sources to enable by default
     permissionMode?: PermissionMode; // Default permission mode ('safe', 'ask', 'guarded', 'allow-all')
-    cyclablePermissionModes?: PermissionMode[]; // Which modes can be cycled with SHIFT+TAB (min 2, default: Explore, Ask, Execute)
+    cyclablePermissionModes?: PermissionMode[]; // Which modes can be cycled with SHIFT+TAB (min 2, default: all four)
     workingDirectory?: string;
     thinkingLevel?: ThinkingLevel; // Default thinking level for new sessions (default: 'medium')
     codingMode?: boolean; // Start new sessions in coding mode (default: off)
     colorTheme?: string; // Color theme override for this workspace (preset ID). Undefined = inherit from app default.
   };
+
+  /**
+   * Version of the one-time permission-default migrations applied to this workspace.
+   * 1: Guarded became the default mode and joined the SHIFT+TAB cycle (issue #14).
+   */
+  permissionDefaultsVersion?: number;
 
   /**
    * Local MCP server configuration.

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cleanupModeState, initializeModeState, setGuardedModeActiveResolver, shouldAllowToolInMode } from '../../mode-manager.ts';
+import { cleanupModeState, initializeModeState, shouldAllowToolInMode } from '../../mode-manager.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../../permissions-config.ts';
 import { getGuardedModeCall, needsGuardedModeCheck } from '../guarded-mode.ts';
 import { shouldPromptInAskMode, type PermissionManagerLike } from '../pre-tool-use.ts';
@@ -35,7 +35,6 @@ afterEach(() => {
   else process.env.NEXGILE_CONFIG_DIR = originalConfigDir;
   permissionsConfigCache.clear();
   cleanupModeState(SESSION);
-  setGuardedModeActiveResolver(null);
   rmSync(configDir, { recursive: true, force: true });
   rmSync(workspaceRootPath, { recursive: true, force: true });
 });
@@ -75,7 +74,6 @@ describe('Monitor commands get the Bash checks', () => {
     expect(getGuardedModeCall('Monitor', RUN, ctx)).toMatchObject({ toolName: 'Monitor', promptType: 'bash', command: RUN.command });
 
     initializeModeState(SESSION, 'guarded');
-    setGuardedModeActiveResolver(() => true);
     const check = { isActive: () => true, check: async () => null } as never;
     expect(needsGuardedModeCheck({ type: 'allow' }, { sessionId: SESSION, toolName: 'Monitor' }, check)).toBe(true);
   });

@@ -1,5 +1,8 @@
 /**
- * Guarded permission mode: the risk check via the decision model (feature toggle `guardedMode`).
+ * Guarded permission mode: the optional AI half of its screen, via the decision model
+ * (feature toggle `guardedMode`). Guarded mode itself is always available and screens
+ * with built-in rules (`@nexgile/shared` `core/guarded-rules.ts`); this check is asked
+ * about the calls those rules let through.
  *
  * In Guarded mode the agent describes each non-read-only tool call (see
  * `@nexgile/shared` `core/guarded-mode.ts`); three yes/no questions ask
@@ -70,6 +73,8 @@ export function buildGuardedModeCheck(deps: GuardedModeCheckDeps): GuardedModeCh
     // Synchronous: with the toggle off (the default) the tool path does no work at all.
     // (Only Guarded-mode sessions ask; `needsGuardedModeCheck` checks the mode first.)
     isActive: () => isDecisionFeatureActive('guardedMode') && deps.isInteractive(),
+    // Unattended sessions (automations, task runs) have nobody to answer a prompt: flagged calls are blocked.
+    isAttended: () => deps.isInteractive(),
     check: async (call, signal) => {
       // The tool call waits on the answer: cap it like the other foreground points.
       const decide = await openDecisionPoint({ ...deps, feature: 'guardedMode', record: 'guarded_mode', maxDeadlineMs: FOREGROUND_MAX_DEADLINE_MS })

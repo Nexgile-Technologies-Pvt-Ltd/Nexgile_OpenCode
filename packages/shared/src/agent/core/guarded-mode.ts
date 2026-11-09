@@ -1,20 +1,24 @@
 /**
- * Guarded permission mode: the risk check seam (decision model, feature `guardedMode`).
+ * Guarded permission mode (issue #14, CW-39): screened automatic execution.
  *
- * Guarded mode runs tool calls like Execute. When the host installs an active
- * check, a call that is not read-only (a Bash command outside the read-only
- * allowlist, an MCP mutation including session tools Explore blocks, a non-GET
- * API call) is described to it first; if the check reports a risk, the call
- * becomes an ordinary permission prompt. A file write outside the working
- * directory and the session's plans/data folders always prompts, without asking
- * the model. File writes inside the project run as in Execute.
- * Execute mode itself is never checked: it always runs without prompts.
+ * Guarded mode runs tool calls like Execute, but screens every call that is not
+ * read-only first (a Bash command outside the read-only allowlist, an MCP
+ * mutation including session tools Explore blocks, a non-GET API call, a file
+ * write outside the project):
+ * - the built-in rules (`guarded-rules.ts`) flag calls that are hard to undo,
+ *   reach other people or services, or change the machine outside the project;
+ * - when the AI decision model's `guardedMode` feature is also on, calls the
+ *   rules let through are described to the model, which can flag them too.
+ * A flagged call becomes an ordinary permission prompt in an attended session,
+ * and is blocked in an unattended one (automations, task runs), where nobody
+ * could answer. A file write outside the working directory and the session's
+ * plans/data folders always prompts. File writes inside the project run as in
+ * Execute. Execute mode itself is never screened.
  *
- * Tighten-only by construction: the check can turn an allow into a prompt,
- * never a block or prompt into an allow. No check or an inactive check means the
- * call proceeds as it would in Execute mode; an active check that gives no answer
- * or fails turns the call into a prompt ("could not be checked"), as in Ask to
- * Edit. If the mode changes while the check thinks, the call is re-decided under
+ * Tighten-only by construction: the screen can turn an allow into a prompt or
+ * block, never a block or prompt into an allow. A model that gives no answer or
+ * fails turns the call into a prompt ("could not be checked"), as in Ask to
+ * Edit. If the mode changes while the model thinks, the call is re-decided under
  * the new mode; if the turn stops, it is blocked instead of raising a late prompt.
  * Its prompts carry no `remember` key, so "Always Allow" cannot whitelist them.
  */
@@ -25,6 +29,7 @@ import { getPermissionModeDiagnostics, isReadOnlyBashCommandWithConfig, shouldAl
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
 import { runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
+import { screenGuardedCall } from './guarded-rules.ts';
 
 /** `unchecked`: the check gave no usable answer, so the call asks rather than runs unjudged. */
 export type GuardedModeRisk = 'irreversible' | 'outside_workspace' | 'external' | 'unchecked';
@@ -49,12 +54,21 @@ export interface GuardedModeVerdict {
   risks: GuardedModeRisk[];
 }
 
-/** Host check. `isActive` is synchronous so an off toggle costs the tool path nothing. */
+/**
+ * Host hooks for Guarded mode. The built-in rules run without any host; the host
+ * adds the AI model check and says whether anyone can answer a prompt.
+ * `isActive` is synchronous so an off toggle costs the tool path nothing.
+ */
 export interface GuardedModeCheck {
-  /** Feature on and someone there to answer a prompt; checked on every call. */
+  /** The AI model check can run (feature on and someone there to answer a prompt); checked on every call. */
   isActive(): boolean;
-  /** Judge one call; `null` means no answer. `signal` aborts when the turn stops. */
+  /** Judge one call with the model; `null` means no answer. `signal` aborts when the turn stops. */
   check(call: GuardedModeCall, signal?: AbortSignal): Promise<GuardedModeVerdict | null>;
+  /**
+   * Someone can answer a permission prompt in this session. When `false`
+   * (automations, task runs), a flagged call is blocked instead. Default: attended.
+   */
+  isAttended?(): boolean;
 }
 
 export interface GuardedModeCheckOptions {
@@ -145,22 +159,35 @@ function isGuardableTool(toolName: string): boolean {
 }
 
 /**
- * Whether a pre-tool-use result goes to the check at all: an allow for a
- * guardable tool in Guarded mode with an active check. Synchronous, so call sites
- * skip `applyGuardedModeCheck` (and its await) entirely otherwise; Execute mode
- * never gets here.
+ * Whether a pre-tool-use result goes to the Guarded-mode screen at all: an allow
+ * for a guardable tool in Guarded mode. Synchronous, so call sites skip
+ * `applyGuardedModeCheck` (and its await) entirely otherwise; Execute mode never
+ * gets here. The built-in rules need no host, so `check` may be null.
  */
 export function needsGuardedModeCheck(
   result: PreToolUseCheckResult,
   ctx: Pick<PreToolUseInput, 'sessionId' | 'toolName'>,
-  check: GuardedModeCheck | null | undefined,
-): check is GuardedModeCheck {
-  if (!check || (result.type !== 'allow' && result.type !== 'modify') || !isGuardableTool(ctx.toolName)) return false;
-  if (getPermissionModeDiagnostics(ctx.sessionId).permissionMode !== 'guarded') return false;
+  _check?: GuardedModeCheck | null,
+): boolean {
+  if ((result.type !== 'allow' && result.type !== 'modify') || !isGuardableTool(ctx.toolName)) return false;
+  return getPermissionModeDiagnostics(ctx.sessionId).permissionMode === 'guarded';
+}
+
+function modelCheckActive(check: GuardedModeCheck | null | undefined): check is GuardedModeCheck {
+  if (!check) return false;
   try {
     return check.isActive();
   } catch {
     return false;
+  }
+}
+
+function isAttended(check: GuardedModeCheck | null | undefined): boolean {
+  if (!check?.isAttended) return true;
+  try {
+    return check.isAttended();
+  } catch {
+    return true;
   }
 }
 
@@ -191,10 +218,18 @@ export async function applyGuardedModeCheck(
     risks = [call.alwaysAsk];
   } else {
     try {
-      const verdict = await check.check(call, options.signal);
-      risks = Array.isArray(verdict?.risks) ? verdict.risks.filter(risk => Object.hasOwn(RISK_LABELS, risk)) : ['unchecked'];
+      risks = screenGuardedCall(call);
     } catch {
       risks = ['unchecked'];
+    }
+    // The rules let it through: the AI model, when on, gets a say too (it can only add risks).
+    if (risks.length === 0 && modelCheckActive(check)) {
+      try {
+        const verdict = await check.check(call, options.signal);
+        risks = Array.isArray(verdict?.risks) ? verdict.risks.filter(risk => Object.hasOwn(RISK_LABELS, risk)) : ['unchecked'];
+      } catch {
+        risks = ['unchecked'];
+      }
     }
   }
 
@@ -206,6 +241,13 @@ export async function applyGuardedModeCheck(
 
   const reason = risks.map(risk => RISK_LABELS[risk]).join(', ');
   ctx.onDebug?.(`Guarded mode: ${ctx.toolName} flagged (${reason})`);
+  if (!isAttended(check)) {
+    return {
+      type: 'block',
+      reason: `Guarded mode blocked this action because it ${reason}: ${call.description}. `
+        + 'Nobody is watching this session to approve it. Run it from an attended session, or switch this one to Execute mode.',
+    };
+  }
   return {
     type: 'prompt',
     promptType: call.promptType,

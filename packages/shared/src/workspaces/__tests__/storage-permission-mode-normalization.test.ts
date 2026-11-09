@@ -62,7 +62,7 @@ describe('workspace storage: config normalization', () => {
     const loaded = loadWorkspaceConfig(workspaceRoot);
     expect(loaded).not.toBeNull();
     expect(loaded?.defaults?.permissionMode).toBe('allow-all');
-    expect(loaded?.defaults?.cyclablePermissionModes).toEqual(['safe', 'ask', 'allow-all']);
+    expect(loaded?.defaults?.cyclablePermissionModes).toEqual(['safe', 'ask', 'guarded', 'allow-all']);
   });
 
   it('normalizes legacy defaults.thinkingLevel=think on read', () => {
