@@ -171,6 +171,13 @@ export const actions = {
     defaultHotkey: 'ctrl+`',
     category: 'View',
   },
+  'view.toggleStatusBar': {
+    id: 'view.toggleStatusBar',
+    label: 'Toggle Status Bar',
+    description: 'Show or hide the status bar along the bottom of the window',
+    defaultHotkey: null,
+    category: 'View',
+  },
 
   // ═══════════════════════════════════════════
   // Editor (the workbench beside the chat)

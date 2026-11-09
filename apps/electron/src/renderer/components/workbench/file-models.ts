@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from 'react'
 import type { WorkbenchTextFile } from '@nexgile/shared/protocol'
 import { monaco, languageForPath } from './monaco'
+import { setFileProblems } from '@/lib/editor-status'
 
 export type FileEntryStatus = 'loading' | 'ready' | 'error' | 'binary' | 'tooLarge'
 
@@ -46,6 +47,14 @@ class FileModelStore {
   private emit(): void {
     this.version += 1
     for (const listener of this.listeners) listener()
+  }
+
+  /** The open file whose model has this URI (`uri.toString()`) */
+  pathForUri(uri: string): string | undefined {
+    for (const entry of this.entries.values()) {
+      if (entry.model && entry.model.uri.toString() === uri) return entry.path
+    }
+    return undefined
   }
 
   get(path: string): FileEntry | undefined {
@@ -167,6 +176,7 @@ class FileModelStore {
     if (!entry) return
     entry.model?.dispose()
     this.entries.delete(path)
+    setFileProblems(path, [])
     this.emit()
   }
 }

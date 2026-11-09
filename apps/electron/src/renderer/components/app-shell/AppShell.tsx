@@ -99,6 +99,8 @@ import { SettingsModal } from "@/components/settings/SettingsModal"
 import { browserDockSessionsAtom, toggleBrowserDockAtom } from "@/atoms/browser-dock"
 import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from "@/atoms/source-control-dock"
 import { terminalDockSessionsAtom, toggleTerminalDockAtom } from "@/atoms/terminal-dock"
+import { statusBarVisibleAtom } from "@/atoms/status-bar"
+import { StatusBar, STATUS_BAR_HEIGHT } from "./StatusBar"
 import { SessionFilterMenu } from "./SessionFilterMenu"
 import { ShellResizeHandle } from "./ShellResizeHandle"
 import { useSession } from "@/hooks/useSession"
@@ -420,6 +422,7 @@ function AppShellContent({
   const toggleSourceControlDock = useSetAtom(toggleSourceControlDockAtom)
   const terminalDockSessions = useAtomValue(terminalDockSessionsAtom)
   const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
+  const [statusBarVisible, setStatusBarVisible] = useAtom(statusBarVisibleAtom)
   const showTitleBarActions = isSessionsNavigation(navState) && navState.viewMode !== "board" && !!navState.details
 
   // Desktop shell arrangement (shell-layout.ts): sidebar and list on either window edge, the code
@@ -1043,6 +1046,12 @@ function AppShellContent({
   useAction('view.toggleTerminal', () => {
     if (effectiveSessionId) toggleTerminalDock({ sessionId: effectiveSessionId })
   }, { enabled: () => !!effectiveSessionId && !isAutoCompact && !isWebUI })
+
+  // The status bar along the bottom of the window (desktop)
+  const showStatusBar = statusBarVisible && !isAutoCompact && !isWebUI
+  useAction('view.toggleStatusBar', () => setStatusBarVisible(visible => !visible), {
+    enabled: () => !isAutoCompact && !isWebUI,
+  })
 
   // Panel focus navigation (CMD+SHIFT+[ / ])
   const focusNextPanel = useSetAtom(focusNextPanelAtom)
@@ -2391,7 +2400,7 @@ function AppShellContent({
         data-sidebar-position={sidebarPosition}
         className="flex items-stretch relative"
         style={{
-          height: '100%',
+          height: showStatusBar ? `calc(100% - ${STATUS_BAR_HEIGHT}px)` : '100%',
           paddingRight: 0,
           paddingBottom: 0,
           paddingLeft: 0,
@@ -2819,6 +2828,15 @@ function AppShellContent({
         )}
 
       </div>
+
+      {/* Status bar: branch, problems, agent, file and sandbox state (issue #24) */}
+      {showStatusBar && (
+        <StatusBar
+          sessionId={showTitleBarActions ? effectiveSessionId ?? null : null}
+          onToggleSourceControl={() => { if (effectiveSessionId) toggleSourceControlDock({ sessionId: effectiveSessionId }) }}
+          onOpenSandboxSettings={() => handleSettingsClick('app')}
+        />
+      )}
 
       {/* Desktop title-bar controls floating over the panel headers. They come after the shell:
           Electron applies drag / no-drag regions in document order, so a later header drag region

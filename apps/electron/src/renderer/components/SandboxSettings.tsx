@@ -6,7 +6,7 @@
  * whether a sandbox is actually available on this computer. Commands read
  * these settings before each run, so changes apply to the next command.
  *
- * The status-bar indicator for the sandbox comes with the status bar (#24).
+ * The status bar (#24) shows the same state (lib/sandbox-status.ts).
  */
 
 import * as React from 'react'
@@ -21,6 +21,7 @@ import {
   SettingsToggle,
 } from '@/components/settings'
 import type { SandboxSettings, SandboxStatus } from '../../shared/types'
+import { publishSandboxStatus } from '@/lib/sandbox-status'
 
 type NetworkMode = SandboxSettings['network']
 
@@ -41,7 +42,10 @@ export function SandboxSettingsSection() {
   const refreshStatus = React.useCallback(async (recheck = false) => {
     setChecking(recheck)
     try {
-      setStatus(await window.electronAPI.getSandboxStatus({ recheck }))
+      const next = await window.electronAPI.getSandboxStatus({ recheck })
+      setStatus(next)
+      // The status bar shows it too
+      publishSandboxStatus(next)
     } finally {
       setChecking(false)
     }

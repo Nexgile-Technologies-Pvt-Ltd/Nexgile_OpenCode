@@ -8,10 +8,20 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useTheme } from '@/hooks/useTheme'
 import { clearActiveEditor, setActiveEditor, type ActiveEditorInfo } from '@/lib/workbench-bridge'
+import { clearActiveFile, EDITOR_REVEAL_EVENT, setActiveFile, takeReveal, type RevealRequest } from '@/lib/editor-status'
 import { monaco, monacoThemeName } from './monaco'
 import { fileModels, useFileModelsVersion } from './file-models'
+import { trackEditorProblems } from './editor-problems'
 
 const viewStates = new Map<string, monaco.editor.ICodeEditorViewState | null>()
+
+/** Moves the cursor to a position and scrolls it into view (problems list, Go to line). */
+function revealPosition(editor: monaco.editor.IStandaloneCodeEditor, request: RevealRequest): void {
+  const position = { lineNumber: Math.max(1, request.line), column: Math.max(1, request.column) }
+  editor.setPosition(position)
+  editor.revealPositionInCenterIfOutsideViewport(position)
+  editor.focus()
+}
 
 interface CodeEditorProps {
   groupId: string
@@ -64,6 +74,7 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
       ariaLabel: t('workbench.editorAriaLabel'),
     })
     editorRef.current = editor
+    trackEditorProblems()
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { void saveRef.current() })
     const focusSub = editor.onDidFocusEditorWidget(() => onFocusRef.current())
     return () => {
@@ -93,6 +104,8 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
       editor.setModel(loaded.model)
       const state = viewStates.get(`${groupId}:${path}`)
       if (state) editor.restoreViewState(state)
+      const reveal = takeReveal(path)
+      if (reveal) revealPosition(editor, reveal)
     })
     return () => {
       cancelled = true
@@ -119,8 +132,46 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
       },
     }
     setActiveEditor(info)
-    return () => clearActiveEditor(info)
+
+    // The status bar's file, cursor and selection
+    const editor = editorRef.current
+    const publishCursor = () => {
+      const position = editor?.getPosition()
+      const model = editor?.getModel()
+      const selections = editor?.getSelections() ?? []
+      const selected = model ? selections.reduce((sum, range) => sum + model.getValueLengthInRange(range), 0) : 0
+      setActiveFile(info, {
+        path,
+        languageId: entry.languageId,
+        line: position?.lineNumber ?? 1,
+        column: position?.column ?? 1,
+        selected,
+      })
+    }
+    publishCursor()
+    const cursorSub = editor?.onDidChangeCursorSelection(publishCursor)
+    const modelSub = editor?.onDidChangeModel(publishCursor)
+    return () => {
+      cursorSub?.dispose()
+      modelSub?.dispose()
+      clearActiveEditor(info)
+      clearActiveFile(info)
+    }
   }, [isActiveGroup, path, entry?.status, entry?.languageId])
+
+  // "Go to this position" for the file this editor already shows (the problems list)
+  React.useEffect(() => {
+    if (!isActiveGroup) return
+    const onReveal = (event: Event) => {
+      const request = (event as CustomEvent<RevealRequest>).detail
+      const editor = editorRef.current
+      if (!request || request.path !== path || !editor || !editor.getModel()) return
+      takeReveal(path)
+      revealPosition(editor, request)
+    }
+    window.addEventListener(EDITOR_REVEAL_EVENT, onReveal)
+    return () => window.removeEventListener(EDITOR_REVEAL_EVENT, onReveal)
+  }, [isActiveGroup, path])
 
   const status = entry?.status ?? 'loading'
   return (

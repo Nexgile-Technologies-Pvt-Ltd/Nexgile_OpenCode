@@ -103,6 +103,7 @@ const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'editor.splitRight': 'shortcuts.action.splitRight',
   'view.toggleSourceControl': 'shortcuts.action.toggleSourceControl',
   'view.toggleTerminal': 'shortcuts.action.toggleTerminal',
+  'view.toggleStatusBar': 'shortcuts.action.toggleStatusBar',
   'navigator.selectAll': 'shortcuts.action.selectAll',
   'navigator.clearSelection': 'shortcuts.action.clearSelection',
   'panel.focusNext': 'shortcuts.action.focusNextPanel',
