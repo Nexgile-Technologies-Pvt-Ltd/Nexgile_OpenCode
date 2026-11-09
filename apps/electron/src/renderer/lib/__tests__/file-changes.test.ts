@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { ActivityItem } from '@nexgile/ui'
-import { collectFileChangesFromActivities, getFirstFileChangeIdForActivity } from '../file-changes'
+import { collectReviewToolCallIds, collectFileChangesFromActivities, getFirstFileChangeIdForActivity } from '../file-changes'
 
 function activity(overrides: Partial<ActivityItem>): ActivityItem {
   return {
@@ -88,5 +88,24 @@ describe('collectFileChangesFromActivities', () => {
     ])
 
     expect(getFirstFileChangeIdForActivity('edit-4', changes)).toBe('edit-4-/src/a.ts')
+  })
+})
+
+describe('collectReviewToolCallIds', () => {
+  const activity = (overrides: Partial<ActivityItem>): ActivityItem => ({
+    id: 'a', type: 'tool', status: 'completed', timestamp: 0, ...overrides,
+  } as ActivityItem)
+
+  it('lists successful Write/Edit calls in order, by tool use id, without duplicates', () => {
+    const ids = collectReviewToolCallIds([
+      activity({ id: 'm1', toolUseId: 'call-1', toolName: 'Edit' }),
+      activity({ id: 'm2', toolUseId: 'call-2', toolName: 'Bash' }),
+      activity({ id: 'm3', toolUseId: 'call-3', toolName: 'Write', status: 'error' }),
+      activity({ id: 'm4', toolUseId: 'call-4', toolName: 'Write', error: 'denied' }),
+      activity({ id: 'm5', toolUseId: 'call-5', toolName: 'Write' }),
+      activity({ id: 'm6', toolUseId: 'call-1', toolName: 'Edit' }),
+      activity({ id: 'm7', toolName: 'Edit' }),
+    ])
+    expect(ids).toEqual(['call-1', 'call-5', 'm7'])
   })
 })

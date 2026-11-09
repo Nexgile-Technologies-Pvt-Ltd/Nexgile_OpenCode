@@ -428,6 +428,7 @@
   "chat.processing.zooming": "ズーム中...",
   "chat.queuedBadge": "キュー待機中",
   "chat.renameSession": "セッション名を変更",
+  "chat.reviewFileChanges": "変更をレビュー",
   "chat.runCommandInBackground": "バックグラウンドで実行",
   "chat.runCommandStarted": "バックグラウンドで開始しました",
   "chat.scrollUpForEarlier": "上にスクロールして以前のメッセージを表示 (あと {{count}} 件)",

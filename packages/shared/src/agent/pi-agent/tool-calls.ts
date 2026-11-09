@@ -13,6 +13,7 @@ import { createClaudeContext, type SessionToolContext } from '../claude-context.
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getRtkEnabled, getRtkExcludeCommands } from '../../config/storage.ts'
@@ -64,6 +65,17 @@ export async function handlePreToolUseRequest(
   const rootPath = this.config.workspace.rootPath ?? this.workingDirectory;
   const workspaceSlug = extractWorkspaceSlug(rootPath, this.config.workspace.id);
   const sessionId = this.config.session?.id || this._sessionId;
+
+  // Snapshot the file a Write/Edit is about to change, for per-hunk review (#34).
+  await captureFileBaselineForTool({
+    workspaceRootPath: rootPath,
+    sessionId,
+    toolName,
+    toolCallId,
+    input,
+    workingDirectory: this.resolvedCwd(),
+    onDebug: (msg) => this.debug(msg),
+  });
   const plansFolderPath = sessionId
     ? getSessionPlansPath(rootPath, sessionId)
     : undefined;

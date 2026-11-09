@@ -428,6 +428,7 @@
   "chat.processing.zooming": "Zoom...",
   "chat.queuedBadge": "Várakozik",
   "chat.renameSession": "Munkamenet átnevezése",
+  "chat.reviewFileChanges": "Módosítások áttekintése",
   "chat.runCommandInBackground": "Futtatás a háttérben",
   "chat.runCommandStarted": "Elindítva a háttérben",
   "chat.scrollUpForEarlier": "Görgess fel a korábbi üzenetekért (még {{count}})",

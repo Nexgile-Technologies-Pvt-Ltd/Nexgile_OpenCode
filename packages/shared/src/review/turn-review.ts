@@ -1,0 +1,255 @@
+/**
+ * Review of the file changes an agent turn made: per-file and per-hunk
+ * Accept / Reject, and Accept All / Reject All.
+ *
+ * Model
+ * - The baseline of a file is its content before the turn's first change to
+ *   it (the earliest file baseline among the turn's tool calls).
+ * - The current content is what is on disk now.
+ * - Pending changes are the hunks between the two.
+ * - Accepting a hunk folds it into the baseline (kept in the session folder,
+ *   `review/<reviewKey>.json`), so it stops showing as pending. The file on
+ *   disk is not touched.
+ * - Rejecting a hunk writes the baseline lines back into the file on disk.
+ *   Rejecting a whole file restores it (or deletes it if the turn created it).
+ */
+
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { readFileBaseline, toolCallIdToFileName, type FileBaseline } from './file-baselines.ts'
+import { acceptHunk, computeHunks, hunkStats, revertHunk, type ReviewHunk } from './line-diff.ts'
+
+export type ReviewFileStatus = 'added' | 'modified' | 'deleted' | 'unchanged'
+
+export interface ReviewFile {
+  /** Absolute path. */
+  filePath: string
+  /** Tool call ids in this turn that changed the file, in order. */
+  toolCallIds: string[]
+  status: ReviewFileStatus
+  /** False when the file could not be snapshotted; only the read-only diff is available. */
+  reviewable: boolean
+  notReviewableReason?: string
+  baselineExisted: boolean
+  baselineContent: string
+  currentExists: boolean
+  currentContent: string
+  /** Pending (not yet accepted or rejected) change blocks. */
+  hunks: ReviewHunk[]
+  additions: number
+  deletions: number
+}
+
+export interface TurnReview {
+  reviewKey: string
+  files: ReviewFile[]
+  /** Tool calls with no baseline (for example, sessions from before review existed). */
+  untrackedToolCallIds: string[]
+  /** Total pending hunks across reviewable files. */
+  pendingHunks: number
+}
+
+export type ReviewAction =
+  | { type: 'accept' | 'reject'; scope: 'all' }
+  | { type: 'accept' | 'reject'; scope: 'file'; filePath: string }
+  | { type: 'accept' | 'reject'; scope: 'hunk'; filePath: string; hunkId: string }
+
+export interface TurnReviewRequest {
+  /** The session's folder (where file baselines are kept). */
+  sessionPath: string
+  /** The turn's Write/Edit tool call ids, in the order they ran. */
+  toolCallIds: string[]
+}
+
+interface ReviewStateFile {
+  version: 1
+  /** Accepted baselines, by absolute file path. */
+  files: Record<string, { existed: boolean; content: string }>
+}
+
+export class ReviewActionError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ReviewActionError'
+  }
+}
+
+/** The turn's review is keyed by its first file-changing tool call. */
+export function getReviewKey(toolCallIds: string[]): string {
+  return toolCallIdToFileName(toolCallIds[0] ?? 'turn').replace(/\.json$/, '')
+}
+
+function reviewStatePath(sessionPath: string, reviewKey: string): string {
+  return join(sessionPath, 'review', `${reviewKey}.json`)
+}
+
+async function readReviewState(path: string): Promise<ReviewStateFile> {
+  try {
+    const parsed = JSON.parse(await readFile(path, 'utf-8')) as ReviewStateFile
+    if (parsed?.version === 1 && parsed.files && typeof parsed.files === 'object') return parsed
+  } catch {
+    // missing or unreadable: no accepted changes yet
+  }
+  return { version: 1, files: {} }
+}
+
+async function writeReviewState(path: string, state: ReviewStateFile): Promise<void> {
+  await mkdir(dirname(path), { recursive: true })
+  await writeFile(path, JSON.stringify(state), 'utf-8')
+}
+
+async function readCurrent(filePath: string): Promise<{ exists: boolean; content: string }> {
+  try {
+    return { exists: true, content: await readFile(filePath, 'utf-8') }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return { exists: false, content: '' }
+    throw error
+  }
+}
+
+function statusOf(baselineExisted: boolean, currentExists: boolean, hunks: ReviewHunk[]): ReviewFileStatus {
+  if (!baselineExisted && currentExists) return 'added'
+  if (baselineExisted && !currentExists) return 'deleted'
+  if (!baselineExisted && !currentExists) return 'unchanged'
+  return hunks.length > 0 ? 'modified' : 'unchanged'
+}
+
+/** Build the review of a turn from its tool calls' baselines and the files on disk. */
+export async function getTurnReview(request: TurnReviewRequest): Promise<TurnReview> {
+  const { sessionPath, toolCallIds } = request
+  const reviewKey = getReviewKey(toolCallIds)
+  const state = await readReviewState(reviewStatePath(sessionPath, reviewKey))
+
+  const byFile = new Map<string, { first: FileBaseline; toolCallIds: string[] }>()
+  const untrackedToolCallIds: string[] = []
+  for (const toolCallId of toolCallIds) {
+    const baseline = await readFileBaseline(sessionPath, toolCallId)
+    if (!baseline) {
+      untrackedToolCallIds.push(toolCallId)
+      continue
+    }
+    const entry = byFile.get(baseline.filePath)
+    if (entry) entry.toolCallIds.push(toolCallId)
+    else byFile.set(baseline.filePath, { first: baseline, toolCallIds: [toolCallId] })
+  }
+
+  const files: ReviewFile[] = []
+  for (const [filePath, { first, toolCallIds: fileCallIds }] of byFile) {
+    const current = await readCurrent(filePath).catch(() => null)
+    if (first.skipped || !current) {
+      const reason = first.skipped === 'too-large' ? 'The file is too large to review per change.'
+        : first.skipped === 'binary' ? 'Binary files cannot be reviewed per change.'
+          : 'The file could not be read.'
+      files.push({
+        filePath,
+        toolCallIds: fileCallIds,
+        status: 'modified',
+        reviewable: false,
+        notReviewableReason: reason,
+        baselineExisted: first.existed,
+        baselineContent: '',
+        currentExists: current?.exists ?? true,
+        currentContent: '',
+        hunks: [],
+        additions: 0,
+        deletions: 0,
+      })
+      continue
+    }
+    const accepted = state.files[filePath]
+    const baselineExisted = accepted ? accepted.existed : first.existed
+    const baselineContent = accepted ? accepted.content : (first.content ?? '')
+    const hunks = computeHunks(baselineContent, current.content)
+    const stats = hunkStats(hunks)
+    const status = statusOf(baselineExisted, current.exists, hunks)
+    files.push({
+      filePath,
+      toolCallIds: fileCallIds,
+      status,
+      reviewable: true,
+      baselineExisted,
+      baselineContent,
+      currentExists: current.exists,
+      currentContent: current.content,
+      hunks,
+      ...stats,
+    })
+  }
+
+  const pendingHunks = files.reduce((total, file) => total + (file.reviewable ? file.hunks.length : 0), 0)
+  return { reviewKey, files, untrackedToolCallIds, pendingHunks }
+}
+
+function hasPending(file: ReviewFile): boolean {
+  return file.reviewable && (file.hunks.length > 0 || file.baselineExisted !== file.currentExists)
+}
+
+async function restoreFile(file: ReviewFile, content: string, existed: boolean): Promise<void> {
+  if (!existed) {
+    await unlink(file.filePath).catch((error: NodeJS.ErrnoException) => {
+      if (error?.code !== 'ENOENT') throw error
+    })
+    return
+  }
+  await mkdir(dirname(file.filePath), { recursive: true })
+  await writeFile(file.filePath, content, 'utf-8')
+}
+
+/**
+ * Apply an Accept or Reject to a hunk, a file or the whole turn, then return
+ * the updated review. Rejections change files on disk.
+ */
+export async function applyReviewAction(request: TurnReviewRequest, action: ReviewAction): Promise<TurnReview> {
+  const review = await getTurnReview(request)
+  const statePath = reviewStatePath(request.sessionPath, review.reviewKey)
+  const state = await readReviewState(statePath)
+  let stateChanged = false
+
+  const acceptWhole = (file: ReviewFile) => {
+    state.files[file.filePath] = { existed: file.currentExists, content: file.currentContent }
+    stateChanged = true
+  }
+  const rejectWhole = async (file: ReviewFile) => {
+    await restoreFile(file, file.baselineContent, file.baselineExisted)
+  }
+
+  const findFile = (filePath: string): ReviewFile => {
+    const file = review.files.find(f => f.filePath === filePath)
+    if (!file) throw new ReviewActionError('That file is not part of this turn.')
+    if (!file.reviewable) throw new ReviewActionError(file.notReviewableReason ?? 'This file cannot be reviewed.')
+    return file
+  }
+
+  if (action.scope === 'all') {
+    for (const file of review.files) {
+      if (!hasPending(file)) continue
+      if (action.type === 'accept') acceptWhole(file)
+      else await rejectWhole(file)
+    }
+  } else if (action.scope === 'file') {
+    const file = findFile(action.filePath)
+    if (action.type === 'accept') acceptWhole(file)
+    else await rejectWhole(file)
+  } else {
+    const file = findFile(action.filePath)
+    const hunk = file.hunks.find(h => h.id === action.hunkId)
+    if (!hunk) throw new ReviewActionError('This change is out of date. The diff has been refreshed.')
+    if (action.type === 'accept') {
+      const content = acceptHunk(file.baselineContent, hunk)
+      // Accepting any part of a file the turn created accepts its creation too.
+      state.files[file.filePath] = { existed: true, content }
+      stateChanged = true
+    } else {
+      const content = revertHunk(file.currentContent, hunk)
+      // Rejecting everything in a file the turn created removes the file again.
+      if (!file.baselineExisted && content === '' && file.hunks.length === 1) {
+        await restoreFile(file, '', false)
+      } else {
+        await restoreFile(file, content, true)
+      }
+    }
+  }
+
+  if (stateChanged) await writeReviewState(statePath, state)
+  return getTurnReview(request)
+}

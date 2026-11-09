@@ -69,6 +69,7 @@
     "./feature-flags": "./src/feature-flags.ts",
     "./interceptor": "./src/interceptor-common.ts",
     "./search": "./src/search/index.ts",
+    "./review": "./src/review/index.ts",
     "./tools": "./src/tools/index.ts",
     "./mentions": "./src/mentions/index.ts",
     "./skills/types": "./src/skills/types.ts",

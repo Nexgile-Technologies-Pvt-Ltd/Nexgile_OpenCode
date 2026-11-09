@@ -487,6 +487,10 @@ export const CHANNEL_MAP = {
   exportResources: invoke(RPC_CHANNELS.resources.EXPORT),
   importResources: invoke(RPC_CHANNELS.resources.IMPORT),
 
+  // Review of a turn's file changes (per file / per hunk Accept and Reject)
+  getTurnReview: invoke(RPC_CHANNELS.review.GET_TURN),
+  applyTurnReviewAction: invoke(RPC_CHANNELS.review.APPLY),
+
   // Messaging gateway
   getMessagingConfig: invoke(RPC_CHANNELS.messaging.GET_CONFIG),
   updateMessagingConfig: invoke(RPC_CHANNELS.messaging.UPDATE_CONFIG),

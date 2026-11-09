@@ -428,6 +428,7 @@
   "chat.processing.zooming": "Rast...",
   "chat.queuedBadge": "In Warteschlange",
   "chat.renameSession": "Sitzung umbenennen",
+  "chat.reviewFileChanges": "Änderungen prüfen",
   "chat.runCommandInBackground": "Im Hintergrund ausführen",
   "chat.runCommandStarted": "Im Hintergrund gestartet",
   "chat.scrollUpForEarlier": "Nach oben scrollen für ältere Nachrichten ({{count}} weitere)",

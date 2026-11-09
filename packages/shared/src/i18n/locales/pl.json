@@ -438,6 +438,7 @@
   "chat.processing.zooming": "Pędzę...",
   "chat.queuedBadge": "W kolejce",
   "chat.renameSession": "Zmień nazwę sesji",
+  "chat.reviewFileChanges": "Przejrzyj zmiany",
   "chat.runCommandInBackground": "Uruchom w tle",
   "chat.runCommandStarted": "Uruchomiono w tle",
   "chat.scrollUpForEarlier": "Przewiń w górę, aby zobaczyć wcześniejsze wiadomości (jeszcze {{count}})",

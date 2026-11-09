@@ -63,7 +63,8 @@ import { useNavigation } from "@/contexts/NavigationContext"
 import { useAppShellContext } from "@/context/AppShellContext"
 import { navigate, routes } from "@/lib/navigate"
 import { CHAT_LAYOUT } from "@/config/layout"
-import { collectFileChangesFromActivities, getFirstFileChangeIdForActivity } from "@/lib/file-changes"
+import { collectFileChangesFromActivities, collectReviewToolCallIds, getFirstFileChangeIdForActivity } from "@/lib/file-changes"
+import { formatHunkQuestion, useTurnReview } from "@/hooks/useTurnReview"
 import { resolveBranchNewPanelOption } from "./branching"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
 import { ProcessingIndicator } from "./chat-display/ProcessingIndicator"
@@ -104,6 +105,8 @@ interface MultiDiffOverlayState {
   changes: FileChange[]
   consolidated: boolean
   focusedChangeId?: string
+  /** The turn's Write/Edit tool call ids, for per-hunk review (#34) */
+  reviewToolCallIds: string[]
 }
 
 /** State for markdown overlay (pop-out, turn details, generic activities) */
@@ -870,6 +873,18 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const handleCloseOverlay = useCallback(() => {
     setOverlayState(null)
   }, [])
+
+  // Review of the open multi-diff's turn: Accept / Reject per hunk, per file, or all (#34).
+  // "Ask" on a hunk sends the question with the change to the agent in this chat.
+  const handleAskAboutHunk = useCallback((request: Parameters<typeof formatHunkQuestion>[0]) => {
+    onSendMessage(formatHunkQuestion(request))
+    setOverlayState(null)
+  }, [onSendMessage])
+  const turnReview = useTurnReview({
+    sessionId: session?.id,
+    toolCallIds: overlayState?.type === 'multi-diff' ? overlayState.reviewToolCallIds : null,
+    onAskAboutHunk: handleAskAboutHunk,
+  })
 
   // Extract overlay cards for activity-based overlays (Input/Output, future extensible)
   const overlayCards = useMemo(() => {
@@ -1738,6 +1753,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                                 changes,
                                 consolidated: false, // Ungrouped mode - show individual changes
                                 focusedChangeId: getFirstFileChangeIdForActivity(activity.id, changes),
+                                reviewToolCallIds: collectReviewToolCallIds(turn.activities),
                               })
                             }
                           } else {
@@ -1755,6 +1771,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                               type: 'multi-diff',
                               changes,
                               consolidated: true, // Consolidated mode - group by file
+                              reviewToolCallIds: collectReviewToolCallIds(turn.activities),
                             })
                           }
                         }}
@@ -1956,6 +1973,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           theme={isDark ? 'dark' : 'light'}
           diffViewerSettings={diffViewerSettings}
           onDiffViewerSettingsChange={handleDiffViewerSettingsChange}
+          review={turnReview}
         />
       )}
 

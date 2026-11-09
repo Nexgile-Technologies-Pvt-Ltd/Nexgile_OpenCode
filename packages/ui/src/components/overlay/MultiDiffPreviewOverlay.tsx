@@ -11,11 +11,13 @@
  * - Unified/split diff viewer for each change
  * - Focused change support (scroll to specific change on open)
  * - Header shows file path for single file, "N edits" summary for multiple files
+ * - Review mode (when `review` is passed): per-file and per-hunk Accept / Reject,
+ *   Accept all / Reject all, and Ask about a hunk (see TurnReviewView)
  */
 
 import * as React from 'react'
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
-import { PencilLine, FilePlus, X } from 'lucide-react'
+import { PencilLine, FilePlus, X, ListChecks } from 'lucide-react'
 import { parseDiffFromFile, parsePatchFiles, type FileContents } from '@pierre/diffs'
 import { ShikiDiffViewer, getDiffStats } from '../code-viewer/ShikiDiffViewer'
 import { UnifiedDiffViewer, getUnifiedDiffStats } from '../code-viewer/UnifiedDiffViewer'
@@ -23,6 +25,13 @@ import { DiffViewerControls } from '../code-viewer/DiffViewerControls'
 import { LANGUAGE_MAP } from '../code-viewer/language-map'
 import { PreviewOverlay, type BadgeVariant } from './PreviewOverlay'
 import { usePlatform } from '../../context/PlatformContext'
+import {
+  TurnReviewHeaderActions,
+  TurnReviewView,
+  isTurnReviewUsable,
+  type TurnReviewAction,
+  type TurnReviewControls,
+} from './TurnReviewView'
 import { cn } from '../../lib/utils'
 
 /**
@@ -77,6 +86,19 @@ export interface MultiDiffPreviewOverlayProps {
   diffViewerSettings?: Partial<DiffViewerSettings>
   /** Callback when diff viewer settings change (to persist to preferences) */
   onDiffViewerSettingsChange?: (settings: DiffViewerSettings) => void
+  /**
+   * Turns on review mode: the turn's files compared with disk, with Accept / Reject
+   * per hunk, per file and for the whole turn. Without it (or when the turn has no
+   * reviewable files) the overlay shows the read-only per-edit diffs.
+   */
+  review?: TurnReviewControls
+}
+
+/** Match a review file (absolute path) to a change's path (may be relative). */
+function samePath(absolutePath: string, changePath: string): boolean {
+  const a = absolutePath.replace(/\\/g, '/')
+  const b = changePath.replace(/\\/g, '/').replace(/^\.\//, '')
+  return a === b || a.endsWith('/' + b)
 }
 
 // ============================================
@@ -150,8 +172,35 @@ export function MultiDiffPreviewOverlay({
   embedded,
   diffViewerSettings,
   onDiffViewerSettingsChange,
+  review,
 }: MultiDiffPreviewOverlayProps) {
   const { onOpenFileExternal } = usePlatform()
+
+  // ── Review mode ─────────────────────────────────────────────────────
+  const reviewMode = !!review && (review.review === null ? !!review.loading : isTurnReviewUsable(review.review))
+  const [reviewBusy, setReviewBusy] = useState(false)
+  const handleReviewAction = useCallback((action: TurnReviewAction) => {
+    if (!review || reviewBusy) return
+    setReviewBusy(true)
+    Promise.resolve(review.onAction(action)).finally(() => setReviewBusy(false))
+  }, [review, reviewBusy])
+  const reviewFileRefs = useRef<Map<string, HTMLElement>>(new Map())
+  const registerReviewFileRef = useCallback((filePath: string, el: HTMLElement | null) => {
+    if (el) reviewFileRefs.current.set(filePath, el)
+    else reviewFileRefs.current.delete(filePath)
+  }, [])
+  const reviewScrolledRef = useRef(false)
+  useEffect(() => {
+    if (!reviewMode || reviewScrolledRef.current || !review?.review || !focusedChangeId) return
+    const focusedPath = changes.find(c => c.id === focusedChangeId)?.filePath
+    if (!focusedPath) return
+    const file = review.review.files.find(f => samePath(f.filePath, focusedPath))
+    const el = file ? reviewFileRefs.current.get(file.filePath) : undefined
+    if (el) {
+      reviewScrolledRef.current = true
+      el.scrollIntoView({ behavior: 'instant', block: 'start' })
+    }
+  }, [reviewMode, review?.review, focusedChangeId, changes])
 
   // Ref map for scroll-to-focused-change support
   const changeRefs = useRef<Map<string, HTMLDivElement>>(new Map())
@@ -220,6 +269,13 @@ export function MultiDiffPreviewOverlay({
   const totalStats = useMemo(() => {
     let additions = 0
     let deletions = 0
+    if (reviewMode && review?.review) {
+      for (const file of review.review.files) {
+        additions += file.additions
+        deletions += file.deletions
+      }
+      return { additions, deletions }
+    }
     for (const change of changes) {
       if (change.error) continue
       const stats = computeChangeStats(change)
@@ -227,7 +283,7 @@ export function MultiDiffPreviewOverlay({
       deletions += stats.deletions
     }
     return { additions, deletions }
-  }, [changes])
+  }, [changes, reviewMode, review?.review])
 
   // Scroll to focused change after mount, then signal scroll completion for reveal
   useEffect(() => {
@@ -256,6 +312,7 @@ export function MultiDiffPreviewOverlay({
 
   // Type badge: for single file, show Edit/Write; for multi-file, show edit count
   const typeBadge = useMemo((): { icon: typeof PencilLine; label: string; variant: BadgeVariant } => {
+    if (reviewMode) return { icon: ListChecks, label: 'Review', variant: 'blue' }
     const hasWrite = changes.some(c => c.toolType === 'Write' && !c.error)
     if (isMultiFile) {
       return {
@@ -276,16 +333,23 @@ export function MultiDiffPreviewOverlay({
         : (sectionHasWrite ? 'Write' : 'Edit'),
       variant: sectionHasWrite ? 'green' : 'orange',
     }
-  }, [changes, isMultiFile, totalChangeCount, fileSections])
+  }, [changes, isMultiFile, totalChangeCount, fileSections, reviewMode])
 
   // Header file path (single file) or summary title (multi-file)
-  const headerFilePath = !isMultiFile ? fileSections[0]?.filePath : undefined
-  const headerTitle = isMultiFile
-    ? `${totalChangeCount} edit${totalChangeCount !== 1 ? 's' : ''} across ${fileSections.length} file${fileSections.length !== 1 ? 's' : ''}`
-    : undefined
+  const reviewFileCount = review?.review?.files.length ?? 0
+  const headerFilePath = reviewMode ? undefined : !isMultiFile ? fileSections[0]?.filePath : undefined
+  const headerTitle = reviewMode
+    ? `Review changes in ${reviewFileCount} file${reviewFileCount !== 1 ? 's' : ''}`
+    : isMultiFile
+      ? `${totalChangeCount} edit${totalChangeCount !== 1 ? 's' : ''} across ${fileSections.length} file${fileSections.length !== 1 ? 's' : ''}`
+      : undefined
 
-  // Header actions: total diff stats + viewer controls
+  // Header actions: total diff stats + viewer controls (+ Accept all / Reject all in review mode)
   const headerActions = (
+    <>
+    {reviewMode && review && (
+      <TurnReviewHeaderActions controls={review} busy={reviewBusy} onAction={handleReviewAction} />
+    )}
     <DiffViewerControls
       additions={totalStats.additions}
       deletions={totalStats.deletions}
@@ -294,6 +358,7 @@ export function MultiDiffPreviewOverlay({
       disableBackground={disableBackground}
       onBackgroundChange={setDisableBackground}
     />
+    </>
   )
 
   // Ref callback to register each change element for scroll-to support
@@ -324,11 +389,23 @@ export function MultiDiffPreviewOverlay({
           "flex px-6 min-h-full",
           animateReveal && "transition-opacity duration-150"
         )}
-        style={{ opacity: contentVisible ? 1 : 0 }}
+        style={{ opacity: contentVisible || reviewMode ? 1 : 0 }}
       >
         <div className="m-auto" style={{ width: 'max-content', maxWidth: '100%', minWidth: 'min(850px, 100%)' }}>
-          {/* Stacked diffs: each ShikiDiffViewer renders with pierre's native file header.
-              No card chrome or collapse — continuous stacked layout like a GitHub PR diff. */}
+          {reviewMode && review ? (
+            <TurnReviewView
+              controls={review}
+              busy={reviewBusy}
+              onAction={handleReviewAction}
+              diffStyle={diffStyle}
+              disableBackground={disableBackground}
+              theme={theme}
+              onOpenFile={onOpenFileExternal}
+              registerFileRef={registerReviewFileRef}
+            />
+          ) : (
+          // Stacked diffs: each ShikiDiffViewer renders with pierre's native file header.
+          // No card chrome or collapse — continuous stacked layout like a GitHub PR diff.
           <div className="flex flex-col gap-4">
             {fileSections.map((section) => (
               <div key={section.key} className="flex flex-col gap-4">
@@ -388,6 +465,7 @@ export function MultiDiffPreviewOverlay({
               </div>
             ))}
           </div>
+          )}
         </div>
       </div>
     </PreviewOverlay>

@@ -455,6 +455,11 @@ export const RPC_CHANNELS = {
     EXPORT: 'resources:export',
     IMPORT: 'resources:import',
   },
+  review: {
+    /** Per-file / per-hunk review of the file changes an agent turn made (#34). */
+    GET_TURN: 'review:getTurn',
+    APPLY: 'review:apply',
+  },
   projects: {
     GET: 'projects:get',
     GET_ONE: 'projects:getOne',

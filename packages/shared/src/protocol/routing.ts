@@ -518,6 +518,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.resources.EXPORT,
   RPC_CHANNELS.resources.IMPORT,
 
+  // review — reads and restores files where the session's agent edited them
+  RPC_CHANNELS.review.GET_TURN,
+  RPC_CHANNELS.review.APPLY,
+
   // messaging — gateway channels run on workspace server
   RPC_CHANNELS.messaging.WA_REGISTER,
   RPC_CHANNELS.messaging.WA_INCOMING,

@@ -10,7 +10,7 @@
 
 import * as React from 'react'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { FileDiff, type FileDiffMetadata, type FileDiffProps } from '@pierre/diffs/react'
+import { FileDiff, type DiffLineAnnotation, type FileDiffMetadata, type FileDiffProps } from '@pierre/diffs/react'
 import { parseDiffFromFile, DIFFS_TAG_NAME, type FileContents } from '@pierre/diffs'
 import { cn } from '../../lib/utils'
 import { LANGUAGE_MAP } from './language-map'
@@ -59,6 +59,10 @@ export interface ShikiDiffViewerProps {
   onReady?: () => void
   /** Additional class names */
   className?: string
+  /** Rows rendered under specific diff lines (for example per-hunk Accept / Reject controls) */
+  lineAnnotations?: DiffLineAnnotation<string>[]
+  /** Renders one line annotation; required for `lineAnnotations` to show */
+  renderAnnotation?: (annotation: DiffLineAnnotation<string>) => React.ReactNode
 }
 
 /**
@@ -97,6 +101,8 @@ export function ShikiDiffViewer({
   onFileHeaderClick,
   onReady,
   className,
+  lineAnnotations,
+  renderAnnotation,
 }: ShikiDiffViewerProps) {
   const hasCalledReady = useRef(false)
   const [isReady, setIsReady] = useState(false)
@@ -132,7 +138,7 @@ export function ShikiDiffViewer({
     ? '[data-diffs-header] { cursor: pointer; } [data-diffs-header]:hover [data-title] { text-decoration: underline; }'
     : undefined
 
-  const options: FileDiffProps<undefined>['options'] = useMemo(() => ({
+  const options: FileDiffProps<string>['options'] = useMemo(() => ({
     theme: resolvedThemeName,
     diffStyle,
     diffIndicators: 'bars',
@@ -211,10 +217,12 @@ export function ShikiDiffViewer({
         lineHeight: 1.6,
       }}
     >
-      <FileDiff
+      <FileDiff<string>
         fileDiff={fileDiff}
         options={options}
         className="min-h-full h-full"
+        lineAnnotations={lineAnnotations}
+        renderAnnotation={renderAnnotation}
       />
     </div>
   )

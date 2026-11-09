@@ -428,6 +428,7 @@
   "chat.processing.zooming": "¡Zoom!...",
   "chat.queuedBadge": "En cola",
   "chat.renameSession": "Renombrar sesión",
+  "chat.reviewFileChanges": "Revisar cambios",
   "chat.runCommandInBackground": "Ejecutar en segundo plano",
   "chat.runCommandStarted": "Iniciado en segundo plano",
   "chat.scrollUpForEarlier": "Sube para ver mensajes anteriores ({{count}} más)",

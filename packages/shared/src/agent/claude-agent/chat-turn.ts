@@ -23,6 +23,7 @@ import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from
 import { getSessionDataPath, getSessionPlansPath, getSessionPath } from '../../sessions/storage.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getRtkEnabled, getRtkExcludeCommands, getSubagentModel } from '../../config/storage.ts'
@@ -392,6 +393,17 @@ export async function* chatTurn(
             this.onDebug?.(`PreToolUse hook: ${input.tool_name} (sessionId=${sessionId}, permissionMode=${permissionMode})`);
 
             const toolInput = input.tool_input as Record<string, unknown>;
+
+            // Snapshot the file a Write/Edit is about to change, for per-hunk review (#34).
+            await captureFileBaselineForTool({
+              workspaceRootPath: this.workspaceRootPath,
+              sessionId,
+              toolName: input.tool_name,
+              toolCallId: input.tool_use_id,
+              input: toolInput,
+              workingDirectory: resolvedCwd,
+              onDebug: (msg) => this.onDebug?.(msg),
+            });
 
             // Build RTK context fresh per call so toggling the preference
             // takes effect without restart. `getRtkPath()` is cached per

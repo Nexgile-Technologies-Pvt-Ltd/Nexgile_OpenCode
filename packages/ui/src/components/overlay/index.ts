@@ -12,6 +12,7 @@ export { OverlayErrorBanner, type OverlayErrorBannerProps } from './OverlayError
 // Specialized overlays
 export { CodePreviewOverlay, type CodePreviewOverlayProps } from './CodePreviewOverlay'
 export { MultiDiffPreviewOverlay, type MultiDiffPreviewOverlayProps, type FileChange, type DiffViewerSettings } from './MultiDiffPreviewOverlay'
+export { isTurnReviewUsable, fileHasPendingChanges, type TurnReview, type TurnReviewFile, type TurnReviewHunk, type TurnReviewAction, type TurnReviewControls, type AskAboutHunkRequest } from './TurnReviewView'
 export { TerminalPreviewOverlay, type TerminalPreviewOverlayProps } from './TerminalPreviewOverlay'
 export { GenericOverlay, detectLanguage, detectLanguageFromPath, type GenericOverlayProps } from './GenericOverlay'
 export { JSONPreviewOverlay, type JSONPreviewOverlayProps } from './JSONPreviewOverlay'

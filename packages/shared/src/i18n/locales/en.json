@@ -428,6 +428,7 @@
   "chat.processing.zooming": "Zooming...",
   "chat.queuedBadge": "Queued",
   "chat.renameSession": "Rename Session",
+  "chat.reviewFileChanges": "Review changes",
   "chat.runCommandInBackground": "Run in background",
   "chat.runCommandStarted": "Started in background",
   "chat.scrollUpForEarlier": "Scroll up for earlier messages ({{count}} more)",

@@ -104,6 +104,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     coreWorkspace,
     onboarding,
     resources,
+    review,
     transfer,
     tasks,
     projects,
@@ -112,6 +113,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     prWatch,
     codingRepos,
     telemetry,
+    workbench,
   ] = await Promise.all([
     import('@nexgile/server-core/handlers/rpc/auth'),
     import('@nexgile/server-core/handlers/rpc/automations'),
@@ -128,6 +130,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     import('@nexgile/server-core/handlers/rpc/workspace'),
     import('@nexgile/server-core/handlers/rpc/onboarding'),
     import('@nexgile/server-core/handlers/rpc/resources'),
+    import('@nexgile/server-core/handlers/rpc/review'),
     import('@nexgile/server-core/handlers/rpc/transfer'),
     import('@nexgile/server-core/handlers/rpc/tasks'),
     import('@nexgile/server-core/handlers/rpc/projects'),
@@ -136,6 +139,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     import('@nexgile/server-core/handlers/rpc/pr-watch'),
     import('@nexgile/server-core/handlers/rpc/coding-repos'),
     import('@nexgile/server-core/handlers/rpc/telemetry'),
+    import('@nexgile/server-core/handlers/rpc/workbench'),
   ])
 
   // GUI handler channels (remain in electron)
@@ -162,6 +166,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     ...coreWorkspace.CORE_HANDLED_CHANNELS,
     ...onboarding.HANDLED_CHANNELS,
     ...resources.HANDLED_CHANNELS,
+    ...review.HANDLED_CHANNELS,
     ...transfer.HANDLED_CHANNELS,
     ...tasks.HANDLED_CHANNELS,
     ...projects.HANDLED_CHANNELS,
@@ -170,6 +175,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     ...prWatch.HANDLED_CHANNELS,
     ...codingRepos.HANDLED_CHANNELS,
     ...telemetry.HANDLED_CHANNELS,
+    ...workbench.HANDLED_CHANNELS,
     ...browser.HANDLED_CHANNELS,
     ...guiSystem.GUI_HANDLED_CHANNELS,
     ...guiWorkspace.GUI_HANDLED_CHANNELS,

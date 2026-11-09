@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { ToolDisplayMeta, AnnotationV1 } from '@nexgile/core'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import { motion, AnimatePresence } from 'motion/react'
-import { ListTodo } from 'lucide-react'
+import { FileDiff, ListTodo } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { TWEEN } from '../../motion/presets'
@@ -1747,6 +1747,10 @@ export const TurnCard = React.memo(function TurnCard({
     />
   )
 
+  // Only edits that ran changed files, so only they have something to review.
+  const hasSuccessfulFileEdits = activities.some(a =>
+    (a.toolName === 'Edit' || a.toolName === 'Write') && a.status !== 'error' && !a.error)
+
   // A turn is a quiet work log + the answer, 10px apart (spec §7.4, mockup `.turn`)
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
@@ -1778,6 +1782,20 @@ export const TurnCard = React.memo(function TurnCard({
           animateInserts={hasMounted.current}
           listRef={activitiesContainerRef}
         />
+      )}
+
+      {/* Review the turn's file changes: Accept / Reject per hunk and per file (#34) */}
+      {hasActivities && hasEditOrWriteActivities && onOpenMultiFileDiff && isComplete && hasSuccessfulFileEdits && (
+        <div className="flex">
+          <button
+            type="button"
+            onClick={onOpenMultiFileDiff}
+            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[8px] text-[13px] text-foreground/70 bg-foreground/[0.04] hover:bg-foreground/[0.08] hover:text-foreground transition-colors cursor-pointer"
+          >
+            <FileDiff className="w-3.5 h-3.5" />
+            {t('chat.reviewFileChanges')}
+          </button>
+        </div>
       )}
 
       {/* Standalone thinking indicator - when no activities but still working */}

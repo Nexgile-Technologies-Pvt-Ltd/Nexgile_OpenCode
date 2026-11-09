@@ -77,6 +77,7 @@ export type { LoadedSkill, SkillMetadata };
 
 // Resource bundle types (cross-workspace export/import)
 import type { ExportResourcesOptions, ExportResult, ResourceImportMode, ResourceBundle, ResourceImportResult } from '@nexgile/shared/resources';
+import type { ReviewAction, TurnReview } from '@nexgile/shared/review';
 export type { ExportResourcesOptions, ExportResult, ResourceImportMode, ResourceBundle, ResourceImportResult };
 
 // LLM connection types
@@ -846,6 +847,11 @@ export interface ElectronAPI {
   // Resources (cross-workspace export/import)
   exportResources(workspaceId: string, options: ExportResourcesOptions): Promise<ExportResult>
   importResources(workspaceId: string, bundle: ResourceBundle, mode: ResourceImportMode): Promise<ResourceImportResult>
+
+  // Review of a turn's file changes (#34). A turn is named by its Write/Edit tool call ids, in order.
+  getTurnReview(sessionId: string, toolCallIds: string[]): Promise<TurnReview>
+  /** Accept or reject a hunk, a file or the whole turn; rejecting restores the file on disk. Returns the updated review. */
+  applyTurnReviewAction(sessionId: string, toolCallIds: string[], action: ReviewAction): Promise<TurnReview>
 
   // Messaging gateway — workspaceId is taken from the client handshake (ctx.workspaceId)
   getMessagingConfig(): Promise<{

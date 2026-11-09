@@ -89,3 +89,19 @@ export function getFirstFileChangeIdForActivity(activityId: string, changes: Fil
     change.id.startsWith(`${activityId}-`),
   )?.id
 }
+
+/**
+ * The tool call ids of a turn's Write/Edit calls, in order: the key the
+ * review service uses to find each change's file baseline (#34).
+ * Failed calls changed nothing and are left out.
+ */
+export function collectReviewToolCallIds(activities: ActivityItem[]): string[] {
+  const ids: string[] = []
+  for (const activity of activities) {
+    if (activity.toolName !== 'Edit' && activity.toolName !== 'Write') continue
+    if (activity.error || activity.status === 'error') continue
+    const id = activity.toolUseId || activity.id
+    if (id && !ids.includes(id)) ids.push(id)
+  }
+  return ids
+}
