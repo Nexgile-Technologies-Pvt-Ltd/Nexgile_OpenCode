@@ -576,6 +576,13 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.steering.DELETE,
   RPC_CHANNELS.steering.CHANGED,
 
+  // Claude Code sync — runs on the machine that holds the workspace, against its ~/.claude
+  RPC_CHANNELS.claudeCodeSync.GET_STATUS,
+  RPC_CHANNELS.claudeCodeSync.UPDATE_SETTINGS,
+  RPC_CHANNELS.claudeCodeSync.SYNC_NOW,
+  RPC_CHANNELS.claudeCodeSync.RESOLVE_CONFLICT,
+  RPC_CHANNELS.claudeCodeSync.CHANGED,
+
   // catalog — listing and installing entries into the workspace
   RPC_CHANNELS.catalog.LIST,
   RPC_CHANNELS.catalog.INSTALL,

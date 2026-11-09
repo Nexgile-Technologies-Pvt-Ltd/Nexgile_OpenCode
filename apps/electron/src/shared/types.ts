@@ -113,6 +113,12 @@ import type {
 export type { CatalogEntry, CatalogInstallResult, CatalogListing, CatalogListingEntry, CatalogRegistryStatus, CatalogSettingsView };
 import type { SteeringFile, SteeringFileInput, SteeringInclusion, SteeringListResult, SteeringScope } from '@nexgile/shared/steering/types';
 export type { SteeringFile, SteeringFileInput, SteeringInclusion, SteeringListResult, SteeringScope };
+import type {
+  ClaudeCodeSyncSettingsPatch,
+  ClaudeCodeSyncSide,
+  ClaudeCodeSyncStatus,
+} from '@nexgile/shared/claude-code-sync/types';
+export type { ClaudeCodeSyncSettingsPatch, ClaudeCodeSyncSide, ClaudeCodeSyncStatus };
 
 // Agent ignore settings (E6-4)
 import type { AgentIgnoreSettingsView } from '@nexgile/shared/ignore';
@@ -709,6 +715,13 @@ export interface ElectronAPI {
   saveSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string, input: SteeringFileInput): Promise<SteeringFile>
   deleteSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string): Promise<void>
   onSteeringChanged(callback: (workspaceId: string) => void): () => void
+  // Claude Code sync (#65): skills and plugins kept in step with ~/.claude
+  getClaudeCodeSyncStatus(workspaceId: string): Promise<ClaudeCodeSyncStatus>
+  updateClaudeCodeSyncSettings(workspaceId: string, patch: ClaudeCodeSyncSettingsPatch): Promise<ClaudeCodeSyncStatus>
+  syncClaudeCodeNow(workspaceId: string): Promise<ClaudeCodeSyncStatus>
+  /** Settle a conflict by keeping Claude Code's ('claude') or the workspace's ('nexgile') copy */
+  resolveClaudeCodeSyncConflict(workspaceId: string, key: string, keep: ClaudeCodeSyncSide): Promise<ClaudeCodeSyncStatus>
+  onClaudeCodeSyncChanged(callback: (workspaceId: string, status: ClaudeCodeSyncStatus) => void): () => void
 
   // Statuses (workspace-scoped)
   listStatuses(workspaceId: string): Promise<import('@nexgile/shared/statuses').StatusConfig[]>

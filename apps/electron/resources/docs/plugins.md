@@ -144,3 +144,20 @@ A registry is a JSON file served over https or read from disk:
 ```
 
 An organization manages registries with `managed-catalog.json` (in `/Library/Application Support/Nexgile/` on macOS, `%ProgramData%\Nexgile\` on Windows, `/etc/nexgile/` on Linux, the app's config folder, or the file named by `NEXGILE_MANAGED_CATALOG`): `{ "registries": [{ "id", "name", "url" }], "includeBuiltin": false, "allowCustomRegistries": false }`.
+
+## Sync with Claude Code
+
+Settings → Plugins → Claude Code keeps the workspace in step with Claude Code on this computer. With **Sync with Claude Code** on, the app watches both sides and copies changes as they happen (and re-checks every minute); **Sync now** runs a pass on demand. The direction is **Both ways**, **Import only** or **Export only**.
+
+| Claude Code (`~/.claude`, or `$CLAUDE_CONFIG_DIR`) | Workspace |
+|---|---|
+| `skills/{slug}/SKILL.md` | `skills/{slug}/` |
+| Installed plugins (`plugins/installed_plugins.json`, user scope), plugins under `skills/{name}/.claude-plugin/`, plugins synced from claude.ai | `plugins/{name}/` (installed through the normal install path, so validation and the install scan apply) |
+| `{project}/.claude/skills/{slug}/` (option "Project skills", for each project's working directory) | `{project}/.agents/skills/{slug}/` |
+| `mcpServers` in `~/.claude.json` (option "MCP servers", import only) | workspace sources |
+
+- Workspace plugins are exported as skills-directory plugins (`~/.claude/skills/{name}/.claude-plugin/plugin.json`), which Claude Code loads in place as `{name}@skills-dir`. Edits to a plugin imported from a Claude Code marketplace are written back to the folder Claude Code loads it from.
+- Imports fill in what Claude Code allows to be missing (a skill's `name` defaults to its folder, its `description` to the first paragraph).
+- Conflicts: an item that already exists on both sides with different content when sync starts is listed under Claude Code with **Keep Claude Code version** / **Keep workspace version**. When both copies change between passes, the newer one wins and the other is backed up.
+- Deletions: removing an item on one side removes the other copy only when the sync created that copy and nobody changed it since. The user's originals are never deleted; a removed copy is not brought back until the original changes.
+- Provenance, settings, the last run and conflicts are stored in `{workspace}/.claude-code-sync/state.json`; replaced or removed copies are backed up in `{workspace}/.claude-code-sync/backups/` (the newest 30 runs are kept).

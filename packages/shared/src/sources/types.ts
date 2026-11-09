@@ -492,6 +492,9 @@ export interface FolderSourceConfig {
   // Catalog entry this source was added from, as "{registryId}/{entryId}" (#63)
   catalog?: string;
 
+  // Claude Code MCP server (~/.claude.json) this source is synced from (#65)
+  claudeCode?: string;
+
   // Status tracking
   isAuthenticated?: boolean;
   connectionStatus?: SourceConnectionStatus;

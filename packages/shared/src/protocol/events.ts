@@ -9,6 +9,7 @@ import type { EditorSettingsState } from '../editor-settings/format'
 import type { LoadedSource } from '../sources/types'
 import type { LoadedSkill } from '../skills/types'
 import type { LoadedPlugin } from '../plugins/types'
+import type { ClaudeCodeSyncStatus } from '../claude-code-sync/types'
 import type { LoadedProject } from '../projects/types'
 import type { LoadedPage } from '../pages/types'
 import type { PrWatchSessionState } from './pr-watch'
@@ -43,6 +44,7 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.specs.CHANGED]: [workspaceId: string, projectRoot: string]
   // Steering files changed (the client refetches with its own working directory)
   [RPC_CHANNELS.steering.CHANGED]: [workspaceId: string]
+  [RPC_CHANNELS.claudeCodeSync.CHANGED]: [workspaceId: string, status: ClaudeCodeSyncStatus]
   [RPC_CHANNELS.projects.CHANGED]: [workspaceId: string, projects: LoadedProject[]]
   [RPC_CHANNELS.pages.CHANGED]: [workspaceId: string, pages: LoadedPage[]]
   // PR watcher: to the subscribing client only

@@ -29,6 +29,7 @@ import { registerPluginsHandlers } from './plugins'
 import { registerCatalogHandlers } from './catalog'
 import { registerSpecsHandlers } from './specs'
 import { registerSteeringHandlers } from './steering'
+import { registerClaudeCodeSyncHandlers } from './claude-code-sync'
 import { registerSourcesHandlers } from './sources'
 import { registerStatusesHandlers } from './statuses'
 import { registerSystemCoreHandlers } from './system'
@@ -70,6 +71,7 @@ export function registerCoreRpcHandlers(
   registerCatalogHandlers(server, deps)
   registerSpecsHandlers(server, deps)
   registerSteeringHandlers(server, deps)
+  registerClaudeCodeSyncHandlers(server, deps)
   registerSourcesHandlers(server, deps)
   registerStatusesHandlers(server, deps)
   registerSystemCoreHandlers(server, deps)

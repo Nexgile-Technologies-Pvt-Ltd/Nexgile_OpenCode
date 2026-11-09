@@ -106,7 +106,9 @@ export type PluginInstallSource =
       /** Commit that was installed */
       commit?: string;
     }
-  | { type: 'marketplace'; marketplace: string; url?: string };
+  | { type: 'marketplace'; marketplace: string; url?: string }
+  /** Synced from Claude Code (#65): its plugin id and the folder Claude Code loads it from */
+  | { type: 'claude-code'; id: string; path: string };
 
 /** The catalog entry a plugin was installed from (#63) */
 export interface PluginCatalogOrigin {

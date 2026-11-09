@@ -11,6 +11,7 @@
  * - Create a plugin with the agent (EditPopover → plugin_validate)
  * - Customize an installed plugin: on/off, activation keywords and mode,
  *   single skills/commands/agents on/off, edit with the agent, uninstall
+ * - Sync skills and plugins with Claude Code continuously (#65)
  */
 
 import * as React from 'react'
@@ -36,6 +37,7 @@ import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { LoadedPlugin, PluginCustomizationPatch, PluginInstallResult, PluginIssue } from '@nexgile/shared/plugins/types'
 import { openDirectory } from '@/lib/directory-navigation'
+import { ClaudeCodeSyncSection } from './ClaudeCodeSyncSection'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -288,6 +290,7 @@ function describeSource(plugin: LoadedPlugin, t: (key: string, options?: Record<
     case 'local': return t('settings.plugins.sourceLocal')
     case 'upload': return t('settings.plugins.sourceUpload', { file: source.fileName })
     case 'created': return t('settings.plugins.sourceCreated')
+    case 'claude-code': return t('settings.plugins.sourceClaudeCode', { id: source.id })
     default: return null
   }
 }
@@ -607,6 +610,8 @@ export default function PluginsSettingsPage() {
               </div>
             )}
           </SettingsSection>
+
+          <ClaudeCodeSyncSection workspaceId={activeWorkspaceId} />
         </>
       )}
     </SettingsPage>

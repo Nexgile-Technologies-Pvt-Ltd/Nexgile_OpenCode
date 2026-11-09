@@ -362,6 +362,19 @@ export const RPC_CHANNELS = {
     /** push: (workspaceId, plugins: LoadedPlugin[]) */
     CHANGED: 'plugins:changed',
   },
+  /** Continuous two-way sync of skills and plugins with Claude Code (#65) */
+  claudeCodeSync: {
+    /** (workspaceId) → ClaudeCodeSyncStatus */
+    GET_STATUS: 'claudeCodeSync:getStatus',
+    /** (workspaceId, patch: ClaudeCodeSyncSettingsPatch) → ClaudeCodeSyncStatus; turning it on starts the watchers */
+    UPDATE_SETTINGS: 'claudeCodeSync:updateSettings',
+    /** (workspaceId) → ClaudeCodeSyncStatus after one pass */
+    SYNC_NOW: 'claudeCodeSync:syncNow',
+    /** (workspaceId, key, keep: 'claude' | 'nexgile') → ClaudeCodeSyncStatus */
+    RESOLVE_CONFLICT: 'claudeCodeSync:resolveConflict',
+    /** push: (workspaceId, status: ClaudeCodeSyncStatus) */
+    CHANGED: 'claudeCodeSync:changed',
+  },
   /** Catalog of plugins, MCP servers and APIs from registries (#63) */
   catalog: {
     /** (workspaceId, { refresh? }) → CatalogListing */

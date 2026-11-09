@@ -474,6 +474,7 @@ export const FolderSourceConfigSchema = z.object({
   brand: SourceBrandSchema.optional(),
   plugin: z.string().optional(),
   catalog: z.string().optional(),
+  claudeCode: z.string().optional(),
   isAuthenticated: z.boolean().optional(),
   lastTestedAt: z.number().int().min(0).optional(),
   // Timestamps are optional - manually created configs may not have them
