@@ -5,7 +5,7 @@
  */
 
 import { CONFIG_DIR } from '../config/paths.ts';
-import { readManagedCatalogSettings } from '../catalog/registry.ts';
+import { readManagedCatalogSettings } from '../catalog/managed.ts';
 import type { ScanPolicy } from './types.ts';
 
 export function readScanPolicy(configDir: string = CONFIG_DIR): ScanPolicy {

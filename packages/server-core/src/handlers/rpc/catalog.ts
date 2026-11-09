@@ -1,12 +1,21 @@
 /**
  * Catalog (#63): list plugins, MCP servers and APIs from the registries,
- * install an entry into a workspace, and manage registries.
+ * install an entry into a workspace, and manage registries. Plugin
+ * marketplaces from Git repositories (#64) are managed here too: their
+ * plugins appear in the catalog.
  */
 
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
   addCatalogRegistry,
+  addMarketplace,
+  invalidateCatalogCache,
+  listMarketplaces,
+  refreshMarketplaces,
+  removeMarketplace,
+  setMarketplaceEnabled,
+  type MarketplacesView,
   buildCatalogListing,
   findCatalogEntry,
   getCatalogSettingsView,
@@ -30,6 +39,11 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.catalog.ADD_REGISTRY,
   RPC_CHANNELS.catalog.REMOVE_REGISTRY,
   RPC_CHANNELS.catalog.SET_REGISTRY_ENABLED,
+  RPC_CHANNELS.marketplaces.LIST,
+  RPC_CHANNELS.marketplaces.ADD,
+  RPC_CHANNELS.marketplaces.REMOVE,
+  RPC_CHANNELS.marketplaces.SET_ENABLED,
+  RPC_CHANNELS.marketplaces.REFRESH,
 ] as const
 
 export function registerCatalogHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -75,4 +89,35 @@ export function registerCatalogHandlers(server: RpcServer, deps: HandlerDeps): v
     setCatalogRegistryEnabled(String(registryId), !!enabled)
     return getCatalogSettingsView()
   })
+
+  // Marketplaces (#64): every change also drops the cached catalog so the Directory shows it at once
+  const marketplaceChange = async (label: string, action: () => MarketplacesView | Promise<MarketplacesView>): Promise<MarketplacesView> => {
+    try {
+      const view = await action()
+      deps.platform.logger?.info(`MARKETPLACES: ${label}${view.changedId ? ` → ${view.changedId}` : ''}`)
+      return view
+    } catch (error) {
+      deps.platform.logger?.info(`MARKETPLACES: ${label} failed: ${error instanceof Error ? error.message : String(error)}`)
+      throw error
+    } finally {
+      invalidateCatalogCache()
+    }
+  }
+
+  server.handle(RPC_CHANNELS.marketplaces.LIST, async (): Promise<MarketplacesView> => listMarketplaces())
+
+  server.handle(RPC_CHANNELS.marketplaces.ADD, async (_ctx, input: string, options?: { ref?: string }): Promise<MarketplacesView> => {
+    if (typeof input !== 'string' || !input.trim()) throw new Error('Enter a GitHub repository (owner/repo), a Git URL or a local folder')
+    const ref = typeof options?.ref === 'string' && options.ref.trim() ? options.ref.trim() : undefined
+    return marketplaceChange('add', () => addMarketplace(input, { ref }))
+  })
+
+  server.handle(RPC_CHANNELS.marketplaces.REMOVE, async (_ctx, marketplaceId: string): Promise<MarketplacesView> =>
+    marketplaceChange(`remove ${String(marketplaceId)}`, () => removeMarketplace(String(marketplaceId))))
+
+  server.handle(RPC_CHANNELS.marketplaces.SET_ENABLED, async (_ctx, marketplaceId: string, enabled: boolean): Promise<MarketplacesView> =>
+    marketplaceChange(`${enabled ? 'enable' : 'disable'} ${String(marketplaceId)}`, () => setMarketplaceEnabled(String(marketplaceId), !!enabled)))
+
+  server.handle(RPC_CHANNELS.marketplaces.REFRESH, async (_ctx, marketplaceId?: string): Promise<MarketplacesView> =>
+    marketplaceChange(`refresh ${marketplaceId ? String(marketplaceId) : 'all'}`, () => refreshMarketplaces(typeof marketplaceId === 'string' && marketplaceId ? marketplaceId : undefined)))
 }

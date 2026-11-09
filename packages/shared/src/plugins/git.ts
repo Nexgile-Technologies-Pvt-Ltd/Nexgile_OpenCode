@@ -18,7 +18,7 @@ export interface GitPluginLocation {
   path?: string;
 }
 
-const COMMIT_PATTERN = /^[0-9a-f]{40}$/i;
+export const COMMIT_PATTERN = /^[0-9a-f]{40}$/i;
 const GIT_TIMEOUT_MS = 120_000;
 
 /** Clean a folder path inside a repository: forward slashes, no leading/trailing slash, no `..` */
@@ -82,7 +82,8 @@ export function describeGitUrl(url: string): string {
   return github ? `${github[1]}/${github[2]}` : url;
 }
 
-function runGit(args: string[], cwd?: string): Promise<string> {
+/** Run a git command without prompts; rejects with git's last error lines */
+export function runGit(args: string[], cwd?: string): Promise<string> {
   return new Promise((resolvePromise, reject) => {
     execFile('git', args, {
       cwd,
@@ -95,7 +96,7 @@ function runGit(args: string[], cwd?: string): Promise<string> {
       if (error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code === 'ENOENT') {
-          reject(new Error('Git is not installed. Install Git to add plugins from a repository.'));
+          reject(new Error('Git is not installed. Install Git to add plugins or marketplaces from a repository.'));
           return;
         }
         const detail = String(stderr || error.message).trim().split('\n').filter(Boolean).slice(-3).join(' ');

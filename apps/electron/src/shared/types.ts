@@ -109,8 +109,9 @@ import type {
   CatalogListingEntry,
   CatalogRegistryStatus,
   CatalogSettingsView,
+  MarketplacesView,
 } from '@nexgile/shared/catalog/types';
-export type { CatalogEntry, CatalogInstallResult, CatalogListing, CatalogListingEntry, CatalogRegistryStatus, CatalogSettingsView };
+export type { CatalogEntry, CatalogInstallResult, CatalogListing, CatalogListingEntry, CatalogRegistryStatus, CatalogSettingsView, MarketplacesView };
 import type { SteeringFile, SteeringFileInput, SteeringInclusion, SteeringListResult, SteeringScope } from '@nexgile/shared/steering/types';
 export type { SteeringFile, SteeringFileInput, SteeringInclusion, SteeringListResult, SteeringScope };
 import type {
@@ -705,6 +706,12 @@ export interface ElectronAPI {
   addCatalogRegistry(name: string, url: string): Promise<CatalogSettingsView>
   removeCatalogRegistry(registryId: string): Promise<CatalogSettingsView>
   setCatalogRegistryEnabled(registryId: string, enabled: boolean): Promise<CatalogSettingsView>
+  // Plugin marketplaces from Git repositories (#64)
+  listMarketplaces(): Promise<MarketplacesView>
+  addMarketplace(input: string, options?: { ref?: string }): Promise<MarketplacesView>
+  removeMarketplace(marketplaceId: string): Promise<MarketplacesView>
+  setMarketplaceEnabled(marketplaceId: string, enabled: boolean): Promise<MarketplacesView>
+  refreshMarketplaces(marketplaceId?: string): Promise<MarketplacesView>
   // Specs (.nexgile/specs/<name>/ of the project root for a working directory; see @nexgile/shared/specs)
   listSpecs(workspaceId: string, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecsListResult | null>
   getSpec(workspaceId: string, name: string, workingDirectory?: string): Promise<import('@nexgile/shared/specs/types').SpecDetail | null>

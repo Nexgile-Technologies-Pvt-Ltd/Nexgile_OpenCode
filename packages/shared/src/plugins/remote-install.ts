@@ -17,6 +17,7 @@ import { getPluginPath, isValidPluginName, toPluginName } from './paths.ts';
 import { getPluginRecord, readPluginState, updatePluginRecord } from './state.ts';
 import type { PluginInstallResult, PluginUpdateInfo, PluginUpdateStatus } from './types.ts';
 import { installSkillFromFolder, isSkillFolder } from '../skills/install.ts';
+import { checkMarketplacePlugin, installMarketplacePlugin } from '../marketplaces/install.ts';
 
 type ExtraOptions = Pick<InstallPluginOptions, 'scan' | 'catalog' | 'expectedName' | 'overwrite' | 'acceptScan' | 'policy'>;
 
@@ -160,13 +161,23 @@ export async function installPluginFromArchive(
   }
 }
 
+/** Options for update checks and updates: the config folder that holds the marketplaces (#64) */
+interface UpdateContext {
+  configDir?: string;
+  /** Marketplaces already refreshed during this check */
+  refreshed?: Map<string, Promise<void>>;
+}
+
 /** Check one installed plugin's source for changes since it was installed */
-async function checkRecord(workspaceRoot: string, name: string): Promise<PluginUpdateStatus> {
+async function checkRecord(workspaceRoot: string, name: string, context: UpdateContext = {}): Promise<PluginUpdateStatus> {
   const record = getPluginRecord(workspaceRoot, name);
   const checkedAt = Date.now();
   if (!record) return { name, checkedAt, status: 'unknown' };
   const source = record.source;
   try {
+    if (source.type === 'marketplace') {
+      return await checkMarketplacePlugin(name, source, { ...context, version: record.version, contentHash: record.contentHash });
+    }
     if (source.type === 'git') {
       const latest = await getRemoteCommit(source.url, source.ref);
       const current = source.commit;
@@ -199,10 +210,11 @@ async function checkRecord(workspaceRoot: string, name: string): Promise<PluginU
 }
 
 /** Check installed plugins (all, or the given names) for updates and remember the result */
-export async function checkPluginUpdates(workspaceRoot: string, names?: string[]): Promise<PluginUpdateStatus[]> {
+export async function checkPluginUpdates(workspaceRoot: string, names?: string[], options: { configDir?: string } = {}): Promise<PluginUpdateStatus[]> {
   const state = readPluginState(workspaceRoot);
   const targets = (names ?? Object.keys(state.plugins)).filter(name => state.plugins[name]);
-  const results = await Promise.all(targets.map(name => checkRecord(workspaceRoot, name)));
+  const context: UpdateContext = { configDir: options.configDir, refreshed: new Map() };
+  const results = await Promise.all(targets.map(name => checkRecord(workspaceRoot, name, context)));
   for (const result of results) {
     const update: PluginUpdateInfo = { checkedAt: result.checkedAt, status: result.status, latest: result.latest, error: result.error };
     updatePluginRecord(workspaceRoot, result.name, record => record ? { ...record, update } : record);
@@ -211,15 +223,16 @@ export async function checkPluginUpdates(workspaceRoot: string, names?: string[]
 }
 
 /**
- * Reinstall a plugin from where it came from (Git or local folder). Keeps its
+ * Reinstall a plugin from where it came from (Git, local folder or marketplace). Keeps its
  * customization, on/off state and sources. Local edits to the installed copy
  * are replaced; the result warns when there were any.
  */
 export async function updatePlugin(
   workspaceRoot: string,
   name: string,
-  options: Pick<InstallPluginOptions, 'scan' | 'acceptScan' | 'policy'> = {},
+  options: Pick<InstallPluginOptions, 'scan' | 'acceptScan' | 'policy'> & { configDir?: string } = {},
 ): Promise<PluginInstallResult> {
+  const { configDir, ...installOptions } = options;
   const record = getPluginRecord(workspaceRoot, name);
   if (!record) return failure(`Plugin "${name}" is not installed`);
   const edited = !!record.contentHash && existsSync(getPluginPath(workspaceRoot, name))
@@ -229,12 +242,19 @@ export async function updatePlugin(
   let result: PluginInstallResult;
   if (source.type === 'git') {
     result = await installPluginFromGit(workspaceRoot, { url: source.url, ref: source.ref, path: source.path }, {
-      ...options,
+      ...installOptions,
       overwrite: true,
       expectedName: name,
     });
   } else if (source.type === 'local') {
-    result = await installPluginFromFolder(workspaceRoot, source.path, { ...options, overwrite: true, expectedName: name, source });
+    result = await installPluginFromFolder(workspaceRoot, source.path, { ...installOptions, overwrite: true, expectedName: name, source });
+  } else if (source.type === 'marketplace') {
+    result = await installMarketplacePlugin(workspaceRoot, source.marketplace, source.plugin ?? name, {
+      ...installOptions,
+      overwrite: true,
+      expectedName: name,
+      configDir,
+    });
   } else {
     return failure('This plugin has no source to update from. Install the new version again.');
   }

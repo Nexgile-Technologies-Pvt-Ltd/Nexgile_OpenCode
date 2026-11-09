@@ -7,6 +7,7 @@
  *
  * - Registries and settings: registry.ts
  * - Install and listing: install.ts
+ * - Plugin marketplaces from Git repositories (#64): ../marketplaces
  */
 
 export * from './types.ts';
@@ -38,3 +39,4 @@ export {
   installCatalogEntry,
   buildCatalogListing,
 } from './install.ts';
+export * from '../marketplaces/index.ts';

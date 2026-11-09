@@ -82,6 +82,12 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.catalog.ADD_REGISTRY,
   RPC_CHANNELS.catalog.REMOVE_REGISTRY,
   RPC_CHANNELS.catalog.SET_REGISTRY_ENABLED,
+  // marketplaces (#64) — cloned into this machine's config folder
+  RPC_CHANNELS.marketplaces.LIST,
+  RPC_CHANNELS.marketplaces.ADD,
+  RPC_CHANNELS.marketplaces.REMOVE,
+  RPC_CHANNELS.marketplaces.SET_ENABLED,
+  RPC_CHANNELS.marketplaces.REFRESH,
 
   // system — local OS info
   RPC_CHANNELS.system.VERSIONS,

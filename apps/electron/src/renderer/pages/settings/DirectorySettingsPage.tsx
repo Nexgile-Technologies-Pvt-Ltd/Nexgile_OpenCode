@@ -9,12 +9,17 @@
  * Registries: the curated registry that ships with the app (works offline),
  * registries the user adds (URL or JSON file), and registries an organization
  * manages through managed-catalog.json.
+ *
+ * Marketplaces (#64): Git repositories in the Claude Code marketplace format
+ * (owner/repo, a Git URL or a local folder). Curated ones are one switch
+ * away; an organization can add, lock or forbid them. Their plugins show in
+ * Browse with the marketplace as their source.
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Globe, Puzzle, RefreshCw, Search, Server } from 'lucide-react'
+import { Globe, Puzzle, RefreshCw, Search, Server, Store } from 'lucide-react'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -40,6 +45,8 @@ import type {
   CatalogListingEntry,
   CatalogRegistryStatus,
   CatalogSettingsView,
+  MarketplaceStatus,
+  MarketplacesView,
 } from '@nexgile/shared/catalog/types'
 import type { PluginInstallResult } from '@nexgile/shared/plugins/types'
 
@@ -54,6 +61,13 @@ function matchesKind(kind: CatalogEntryKind, filter: KindFilter): boolean {
   if (filter === 'all') return true
   if (filter === 'plugin') return kind === 'plugin'
   return kind === 'mcp' || kind === 'api'
+}
+
+/** Catalog registries of plugin marketplaces are `marketplace:{id}` (#64) */
+const MARKETPLACE_REGISTRY_PREFIX = 'marketplace:'
+
+function isMarketplaceRegistry(registryId: string): boolean {
+  return registryId.startsWith(MARKETPLACE_REGISTRY_PREFIX)
 }
 
 function matchesQuery(item: CatalogListingEntry, query: string): boolean {
@@ -145,7 +159,13 @@ function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry;
         </div>
         <p className={cn(settingsUI.description, settingsUI.labelDescriptionGap)}>{entry.description}</p>
         <p className="mt-0.5 text-caption text-tertiary">
-          {[entry.publisher, t('settings.directory.fromRegistry', { name: item.registryName }), entry.kind !== 'plugin' && 'setup' in entry ? entry.setup : null]
+          {[
+            entry.publisher,
+            isMarketplaceRegistry(item.registryId)
+              ? t('settings.directory.fromMarketplace', { name: item.registryName })
+              : t('settings.directory.fromRegistry', { name: item.registryName }),
+            entry.kind !== 'plugin' && 'setup' in entry ? entry.setup : null,
+          ]
             .filter(Boolean).join(' · ')}
         </p>
       </div>
@@ -269,11 +289,161 @@ function AddRegistry({ onAdded }: { onAdded: (view: CatalogSettingsView) => void
   )
 }
 
+function shortCommit(commit?: string): string {
+  return commit ? commit.slice(0, 7) : ''
+}
+
+function MarketplaceRow({ marketplace, onChanged }: { marketplace: MarketplaceStatus; onChanged: (view: MarketplacesView) => void }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = React.useState<'toggle' | 'refresh' | 'remove' | null>(null)
+  const run = async (kind: 'toggle' | 'refresh' | 'remove', action: () => Promise<MarketplacesView>, success?: string) => {
+    setBusy(kind)
+    try {
+      const view = await action()
+      onChanged(view)
+      const after = view.marketplaces.find(m => m.id === marketplace.id)
+      if (kind === 'refresh' && after?.error) {
+        toast.error(t('settings.directory.marketplaceRefreshFailed', { name: marketplace.name }), { description: after.error })
+      } else if (success) {
+        toast.success(success)
+      }
+    } catch (error) {
+      toast.error(t('settings.directory.actionFailed'), { description: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const origin = marketplace.origin === 'managed'
+    ? t('settings.directory.managedByOrg')
+    : marketplace.origin === 'curated' ? t('settings.directory.curatedMarketplace') : null
+  const state = marketplace.blocked === 'policy'
+    ? t('settings.directory.marketplaceBlocked')
+    : marketplace.blocked === 'custom'
+      ? t('settings.directory.marketplaceCustomBlocked')
+      : !marketplace.enabled
+        ? null
+        : marketplace.cloned
+          ? [
+              t('settings.directory.marketplacePlugins', { count: marketplace.pluginCount }),
+              marketplace.commit ? t('settings.directory.marketplaceCommit', { commit: shortCommit(marketplace.commit) }) : null,
+            ].filter(Boolean).join(' · ')
+          : t('settings.directory.marketplaceNotDownloaded')
+  const description = [marketplace.label, marketplace.description].filter(Boolean).join(' — ')
+
+  return (
+    <div role="group" aria-label={t('settings.directory.marketplaceNamed', { name: marketplace.name })}>
+      <div className="flex items-center">
+        <div className="min-w-0 flex-1">
+          <SettingsToggle
+            label={marketplace.name}
+            description={description}
+            note={[state, origin].filter(Boolean).join(' · ') || undefined}
+            checked={marketplace.enabled && !marketplace.blocked}
+            disabled={marketplace.locked || !!marketplace.blocked || busy !== null}
+            onCheckedChange={(enabled) => void run('toggle', () => window.electronAPI.setMarketplaceEnabled(marketplace.id, enabled))}
+          />
+        </div>
+        <div className="mr-4 flex shrink-0 items-center gap-1">
+          {busy && <Spinner className="text-sm" />}
+          {marketplace.enabled && !marketplace.blocked && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy !== null}
+              aria-label={t('settings.directory.refreshMarketplaceNamed', { name: marketplace.name })}
+              onClick={() => void run('refresh', () => window.electronAPI.refreshMarketplaces(marketplace.id),
+                t('settings.directory.marketplaceRefreshed', { name: marketplace.name }))}
+            >
+              {t('settings.directory.refresh')}
+            </Button>
+          )}
+          {marketplace.origin === 'user' && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy !== null}
+              aria-label={t('settings.directory.removeMarketplaceNamed', { name: marketplace.name })}
+              onClick={() => void run('remove', () => window.electronAPI.removeMarketplace(marketplace.id),
+                t('settings.directory.marketplaceRemoved', { name: marketplace.name }))}
+            >
+              {t('settings.directory.remove')}
+            </Button>
+          )}
+        </div>
+      </div>
+      {(marketplace.error || marketplace.warnings?.length) && marketplace.enabled && !marketplace.blocked ? (
+        <div className={cn(settingsUI.cardPadding, 'space-y-0.5 pt-0 text-caption')}>
+          {marketplace.error && <p className="text-destructive" role="status">{marketplace.error}</p>}
+          {marketplace.warnings?.length ? (
+            <p className="text-tertiary">
+              {t('settings.directory.marketplaceSkipped', { count: marketplace.warnings.length, reasons: marketplace.warnings.slice(0, 3).join('; ') })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function AddMarketplace({ onAdded }: { onAdded: (view: MarketplacesView) => void }) {
+  const { t } = useTranslation()
+  const [input, setInput] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
+
+  const add = async () => {
+    if (!input.trim()) return
+    setBusy(true)
+    setError(null)
+    try {
+      const view = await window.electronAPI.addMarketplace(input.trim())
+      onAdded(view)
+      const added = view.marketplaces.find(m => m.id === view.changedId)
+      toast.success(t('settings.directory.marketplaceAdded', { name: added?.name ?? input.trim() }))
+      setInput('')
+    } catch (e) {
+      // Errors from the main process arrive as "Error invoking remote method …: Error: message"
+      const message = (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+      setError(message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className={cn(settingsUI.cardPadding, 'space-y-2')}>
+      <div className={settingsUI.label}>{t('settings.directory.addMarketplace')}</div>
+      <p className={settingsUI.description}>{t('settings.directory.addMarketplaceDesc')}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          aria-label={t('settings.directory.marketplaceSource')}
+          placeholder={t('settings.directory.marketplaceSourcePlaceholder')}
+          value={input}
+          onChange={(e) => { setInput(e.target.value); setError(null) }}
+          onKeyDown={(e) => { if (e.key === 'Enter') void add() }}
+          className="min-w-48 flex-1"
+        />
+        <Button onClick={() => void add()} disabled={busy || !input.trim()}>
+          {busy ? <Spinner className="text-sm" /> : <Store aria-hidden />}
+          {t('settings.directory.addMarketplaceButton')}
+        </Button>
+      </div>
+      {error && (
+        <p className="text-label-sm text-destructive" role="alert">
+          {t('settings.directory.addMarketplaceFailed', { error })}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export default function DirectorySettingsPage() {
   const { t } = useTranslation()
   const { activeWorkspaceId } = useAppShellContext()
   const [listing, setListing] = React.useState<CatalogListing | null>(null)
   const [settingsView, setSettingsView] = React.useState<CatalogSettingsView | null>(null)
+  const [marketplaces, setMarketplaces] = React.useState<MarketplacesView | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [refreshing, setRefreshing] = React.useState(false)
   const [query, setQuery] = React.useState('')
@@ -288,6 +458,8 @@ export default function DirectorySettingsPage() {
       ])
       setListing(nextListing)
       setSettingsView(nextSettings)
+      // After the catalog: loading it downloads marketplaces that were just turned on
+      setMarketplaces(await window.electronAPI.listMarketplaces())
     } catch (error) {
       toast.error(t('settings.directory.loadFailed'), { description: error instanceof Error ? error.message : String(error) })
     } finally {
@@ -317,6 +489,11 @@ export default function DirectorySettingsPage() {
   const onSettingsChanged = (view: CatalogSettingsView) => {
     setSettingsView(view)
     void load(true)
+  }
+
+  const onMarketplacesChanged = (view: MarketplacesView) => {
+    setMarketplaces(view)
+    void load()
   }
 
   const visible = (listing?.entries ?? []).filter(item => matchesKind(item.entry.kind, filter) && matchesQuery(item, query.trim()))
@@ -393,10 +570,28 @@ export default function DirectorySettingsPage() {
               : t('settings.directory.registriesDesc')}
           >
             <SettingsCard>
-              {(listing?.registries ?? []).map(registry => (
+              {(listing?.registries ?? []).filter(registry => registry.kind !== 'marketplace').map(registry => (
                 <RegistryRow key={registry.id} registry={registry} onChanged={onSettingsChanged} />
               ))}
               {settingsView?.allowCustomRegistries !== false && <AddRegistry onAdded={onSettingsChanged} />}
+            </SettingsCard>
+          </SettingsSection>
+
+          <SettingsSection
+            title={t('settings.directory.marketplaces')}
+            description={marketplaces?.managedPath
+              ? t('settings.directory.marketplacesManaged', { path: marketplaces.managedPath })
+              : t('settings.directory.marketplacesDesc')}
+          >
+            <SettingsCard>
+              {(marketplaces?.marketplaces ?? []).map(marketplace => (
+                <MarketplaceRow key={marketplace.id} marketplace={marketplace} onChanged={onMarketplacesChanged} />
+              ))}
+              {marketplaces?.allowCustom === false ? (
+                <div className={cn(settingsUI.cardPadding, 'text-label-sm text-secondary')}>{t('settings.directory.marketplacesCustomOff')}</div>
+              ) : (
+                <AddMarketplace onAdded={onMarketplacesChanged} />
+              )}
             </SettingsCard>
           </SettingsSection>
         </>

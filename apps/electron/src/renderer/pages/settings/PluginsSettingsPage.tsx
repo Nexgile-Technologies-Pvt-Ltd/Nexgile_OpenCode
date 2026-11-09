@@ -15,6 +15,8 @@
  * - Customize an installed plugin: on/off, activation keywords and mode,
  *   single skills/commands/agents on/off, edit with the agent, uninstall
  * - Sync skills and plugins with Claude Code continuously (#65)
+ * - Plugins from a marketplace name it; after the marketplace is removed the
+ *   plugin stays installed and is marked (#64)
  */
 
 import * as React from 'react'
@@ -315,8 +317,38 @@ function describeSource(plugin: LoadedPlugin, t: (key: string, options?: Record<
     case 'upload': return t('settings.plugins.sourceUpload', { file: source.fileName })
     case 'created': return t('settings.plugins.sourceCreated')
     case 'claude-code': return t('settings.plugins.sourceClaudeCode', { id: source.id })
+    // Marketplace plugins are described by marketplaceNote
     default: return null
   }
+}
+
+/** Marketplace ids with their names, or null while loading (#64) */
+type MarketplaceNames = Map<string, string> | null
+
+/** The marketplace a plugin came from: its own folder in the marketplace, or a catalog entry of it */
+function pluginMarketplace(plugin: LoadedPlugin): { id: string; name: string } | null {
+  const source = plugin.install?.source
+  if (source?.type === 'marketplace') return { id: source.marketplace, name: source.marketplaceName ?? source.marketplace }
+  const registryId = plugin.install?.catalog?.registryId
+  if (registryId?.startsWith('marketplace:')) {
+    const id = registryId.slice('marketplace:'.length)
+    return { id, name: id }
+  }
+  return null
+}
+
+/** "From marketplace X", or a mark that the marketplace was removed (the plugin stays installed) */
+function marketplaceNote(
+  plugin: LoadedPlugin,
+  marketplaces: MarketplaceNames,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): { text: string; removed: boolean } | null {
+  const origin = pluginMarketplace(plugin)
+  if (!origin) return null
+  if (marketplaces && !marketplaces.has(origin.id)) {
+    return { text: t('settings.plugins.marketplaceRemoved', { name: origin.name }), removed: true }
+  }
+  return { text: t('settings.plugins.sourceMarketplace', { name: marketplaces?.get(origin.id) ?? origin.name }), removed: false }
 }
 
 /** Comma-separated keywords editor */
@@ -355,8 +387,9 @@ function KeywordsEditor({ plugin, onSave }: { plugin: LoadedPlugin; onSave: (key
   )
 }
 
-function PluginCard({ plugin, workspaceId }: { plugin: LoadedPlugin; workspaceId: string }) {
+function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugin; workspaceId: string; marketplaces: MarketplaceNames }) {
   const { t } = useTranslation()
+  const fromMarketplace = marketplaceNote(plugin, marketplaces, t)
   const [expanded, setExpanded] = React.useState(false)
   const [confirmUninstall, setConfirmUninstall] = React.useState(false)
   const title = plugin.manifest.displayName ?? plugin.name
@@ -440,6 +473,7 @@ function PluginCard({ plugin, workspaceId }: { plugin: LoadedPlugin; workspaceId
         note={[
           parts,
           describeSource(plugin, t),
+          fromMarketplace && !fromMarketplace.removed ? fromMarketplace.text : null,
           updateAvailable ? t('settings.plugins.updateAvailable') : null,
           plugin.customized ? t('settings.plugins.customized') : null,
           errorCount > 0 ? t('settings.plugins.problems', { count: errorCount }) : null,
@@ -448,6 +482,12 @@ function PluginCard({ plugin, workspaceId }: { plugin: LoadedPlugin; workspaceId
         checked={plugin.enabled}
         onCheckedChange={setEnabled}
       />
+      {fromMarketplace?.removed && (
+        <div className={cn(settingsUI.cardPadding, 'flex items-center gap-2 bg-fill-hover')} role="status">
+          <Store className="size-4 shrink-0 text-secondary" aria-hidden />
+          <p className="min-w-0 flex-1 text-label-sm text-secondary">{fromMarketplace.text}</p>
+        </div>
+      )}
       {reviewPending && scan && (
         <div className={cn(settingsUI.cardPadding, 'flex items-center gap-2 bg-destructive-tint')} role="alert">
           <ShieldAlert className="size-4 shrink-0 text-destructive" aria-hidden />
@@ -616,6 +656,16 @@ export default function PluginsSettingsPage() {
   const rootPath = activeWorkspace?.rootPath || ''
   const createConfig = getEditConfig('add-plugin', rootPath)
   const [checking, setChecking] = React.useState(false)
+  const [marketplaces, setMarketplaces] = React.useState<MarketplaceNames>(null)
+
+  // Marketplace names for the plugin cards, and which marketplaces were removed (#64)
+  React.useEffect(() => {
+    let cancelled = false
+    window.electronAPI.listMarketplaces()
+      .then(view => { if (!cancelled) setMarketplaces(new Map(view.marketplaces.map(m => [m.id, m.name]))) })
+      .catch(() => { /* Cards then show the name saved at install */ })
+    return () => { cancelled = true }
+  }, [plugins])
 
   const checkUpdates = async () => {
     if (!activeWorkspaceId) return
@@ -698,7 +748,7 @@ export default function PluginsSettingsPage() {
             ) : (
               <div className="space-y-3">
                 {plugins.map(plugin => (
-                  <PluginCard key={plugin.name} plugin={plugin} workspaceId={activeWorkspaceId} />
+                  <PluginCard key={plugin.name} plugin={plugin} workspaceId={activeWorkspaceId} marketplaces={marketplaces} />
                 ))}
               </div>
             )}

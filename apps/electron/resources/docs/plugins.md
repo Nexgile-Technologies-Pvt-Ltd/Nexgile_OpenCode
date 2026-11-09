@@ -145,6 +145,32 @@ A registry is a JSON file served over https or read from disk:
 
 An organization manages registries with `managed-catalog.json` (in `/Library/Application Support/Nexgile/` on macOS, `%ProgramData%\Nexgile\` on Windows, `/etc/nexgile/` on Linux, the app's config folder, or the file named by `NEXGILE_MANAGED_CATALOG`): `{ "registries": [{ "id", "name", "url" }], "includeBuiltin": false, "allowCustomRegistries": false }`.
 
+## Plugin marketplaces
+
+Settings → Directory → Marketplaces adds a third-party marketplace from a Git repository in the Claude Code format: a GitHub repository (`owner/repo`, optionally `#branch`), any Git URL, or a local folder. The repository has a `.claude-plugin/marketplace.json`:
+
+```json
+{
+  "name": "acme-plugins",
+  "owner": { "name": "Acme" },
+  "metadata": { "description": "…", "pluginRoot": "./plugins" },
+  "plugins": [
+    { "name": "formatter", "source": "./plugins/formatter", "description": "…" },
+    { "name": "reviewer", "source": { "source": "github", "repo": "acme/reviewer", "ref": "v2" } },
+    { "name": "linter", "source": { "source": "url", "url": "https://git.acme.com/linter.git" } },
+    { "name": "docs", "source": { "source": "git-subdir", "url": "https://github.com/acme/mono.git", "path": "tools/docs" } }
+  ]
+}
+```
+
+- A relative `source` is a folder inside the marketplace; the other sources are separate Git repositories (`sha` or `ref` pins a commit, branch or tag). An entry with `"strict": false` needs no `plugin.json`: the entry's fields become the plugin's manifest. Entries with other sources (npm, pip…) are skipped and listed under the marketplace.
+- Git marketplaces are cloned into `{config}/catalog/marketplaces/{id}`; a local folder with a `marketplace.json` is read in place. **Refresh** pulls the latest commit, and so does "Check for updates" for plugins that live in the marketplace (they are compared with the folder they were installed from).
+- The marketplace's plugins appear in Browse "from marketplace {name}" and install, update and uninstall like any directory plugin, including the security scan.
+- **Remove** deletes the marketplace's local copy. Plugins installed from it stay installed and are marked on the Plugins page; plugins from a separate repository still update from it.
+- Curated marketplaces ship with the app (Anthropic's Claude Code plugins marketplace). They are off until turned on, so nothing is downloaded without asking.
+
+An organization manages marketplaces in `managed-catalog.json`: `"marketplaces": [{ "id", "name", "url", "ref" }]` adds marketplaces everyone gets (always on, cannot be removed), `"allowCustomMarketplaces": false` stops users from adding their own, `"includeCuratedMarketplaces": false` hides the curated ones, and `"blockedMarketplaces": ["owner/repo", "owner/*", "https://…", "{id}"]` forbids marketplaces (their plugins leave the catalog).
+
 ## Sync with Claude Code
 
 Settings → Plugins → Claude Code keeps the workspace in step with Claude Code on this computer. With **Sync with Claude Code** on, the app watches both sides and copies changes as they happen (and re-checks every minute); **Sync now** runs a pass on demand. The direction is **Both ways**, **Import only** or **Export only**.

@@ -337,6 +337,11 @@ export const CHANNEL_MAP = {
   addCatalogRegistry: invoke(RPC_CHANNELS.catalog.ADD_REGISTRY),
   removeCatalogRegistry: invoke(RPC_CHANNELS.catalog.REMOVE_REGISTRY),
   setCatalogRegistryEnabled: invoke(RPC_CHANNELS.catalog.SET_REGISTRY_ENABLED),
+  listMarketplaces: invoke(RPC_CHANNELS.marketplaces.LIST),
+  addMarketplace: invoke(RPC_CHANNELS.marketplaces.ADD),
+  removeMarketplace: invoke(RPC_CHANNELS.marketplaces.REMOVE),
+  setMarketplaceEnabled: invoke(RPC_CHANNELS.marketplaces.SET_ENABLED),
+  refreshMarketplaces: invoke(RPC_CHANNELS.marketplaces.REFRESH),
   // Specs (.nexgile/specs/<name>/)
   listSpecs: invoke(RPC_CHANNELS.specs.LIST),
   getSpec: invoke(RPC_CHANNELS.specs.GET),

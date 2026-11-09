@@ -12,6 +12,10 @@ import { fileURLToPath } from 'url';
 import { CONFIG_DIR } from '../config/paths.ts';
 import type { ApiSourceConfig } from '../sources/types.ts';
 import { BUILTIN_REGISTRY_ID, BUILTIN_REGISTRY_NAME, getBuiltinRegistry } from './builtin.ts';
+import { ID_PATTERN, isRegistryConfig, readManagedCatalogSettings } from './managed.ts';
+import { loadMarketplaceRegistries, marketplaceStateKey } from '../marketplaces/catalog.ts';
+
+export { MANAGED_CATALOG_ENV, MANAGED_CATALOG_FILE, readManagedCatalogSettings } from './managed.ts';
 import type {
   CatalogEntry,
   CatalogEntryKind,
@@ -20,17 +24,11 @@ import type {
   CatalogRegistryStatus,
   CatalogSettings,
   CatalogSettingsView,
-  ManagedCatalogSettings,
 } from './types.ts';
 
-const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const FETCH_TIMEOUT_MS = 15_000;
 const MAX_REGISTRY_BYTES = 5 * 1024 * 1024;
 const MEMORY_TTL_MS = 5 * 60_000;
-
-/** Environment variable naming a managed catalog file */
-export const MANAGED_CATALOG_ENV = 'NEXGILE_MANAGED_CATALOG';
-export const MANAGED_CATALOG_FILE = 'managed-catalog.json';
 
 function catalogDir(configDir: string): string {
   return join(configDir, 'catalog');
@@ -216,47 +214,6 @@ export function writeCatalogSettings(settings: CatalogSettings, configDir: strin
   invalidateCatalogCache();
 }
 
-function isRegistryConfig(value: unknown): value is CatalogRegistryConfig {
-  const v = value as CatalogRegistryConfig;
-  return !!v && typeof v.id === 'string' && ID_PATTERN.test(v.id) && typeof v.url === 'string' && !!v.url.trim();
-}
-
-/** System-wide places an organization can put managed-catalog.json */
-function systemManagedPaths(): string[] {
-  if (process.platform === 'darwin') return ['/Library/Application Support/Nexgile/' + MANAGED_CATALOG_FILE];
-  if (process.platform === 'win32') return [join(process.env.ProgramData ?? 'C:\\ProgramData', 'Nexgile', MANAGED_CATALOG_FILE)];
-  return ['/etc/nexgile/' + MANAGED_CATALOG_FILE];
-}
-
-/** Read managed catalog settings: NEXGILE_MANAGED_CATALOG, then the system folder, then the config folder */
-export function readManagedCatalogSettings(configDir: string = CONFIG_DIR): ManagedCatalogSettings | null {
-  const candidates = [
-    process.env[MANAGED_CATALOG_ENV],
-    ...systemManagedPaths(),
-    join(configDir, MANAGED_CATALOG_FILE),
-  ].filter((p): p is string => !!p);
-  for (const path of candidates) {
-    if (!existsSync(path)) continue;
-    try {
-      const raw = readJson(path) as Record<string, unknown>;
-      return {
-        path,
-        registries: Array.isArray(raw.registries)
-          ? (raw.registries as unknown[]).filter(isRegistryConfig).map(r => ({ ...r, enabled: true }))
-          : [],
-        includeBuiltin: typeof raw.includeBuiltin === 'boolean' ? raw.includeBuiltin : undefined,
-        allowCustomRegistries: typeof raw.allowCustomRegistries === 'boolean' ? raw.allowCustomRegistries : undefined,
-        security: raw.security && typeof raw.security === 'object' && typeof (raw.security as Record<string, unknown>).allowOverride === 'boolean'
-          ? { allowOverride: (raw.security as Record<string, unknown>).allowOverride as boolean }
-          : undefined,
-      };
-    } catch {
-      continue;
-    }
-  }
-  return null;
-}
-
 export function getCatalogSettingsView(configDir: string = CONFIG_DIR): CatalogSettingsView {
   const settings = readCatalogSettings(configDir);
   const managed = readManagedCatalogSettings(configDir);
@@ -395,22 +352,28 @@ export function invalidateCatalogCache(): void {
 
 /**
  * All registries with their entries, in priority order: managed registries,
- * the user's registries, then the curated registry. Remote registries are
+ * the user's registries, plugin marketplaces (#64), then the curated registry. Remote registries are
  * fetched at most every few minutes unless `refresh` is set.
  */
 export async function loadCatalogRegistries(options: { refresh?: boolean; configDir?: string } = {}): Promise<LoadedRegistry[]> {
   const configDir = options.configDir ?? CONFIG_DIR;
   const view = getCatalogSettingsView(configDir);
-  const key = JSON.stringify([configDir, view]);
-  if (!options.refresh && memory && memory.key === key && Date.now() - memory.at < MEMORY_TTL_MS) return memory.registries;
+  // Marketplace changes (add, refresh, remove) change their state file and so the key
+  const cacheKey = () => JSON.stringify([configDir, view, marketplaceStateKey(configDir)]);
+  if (!options.refresh && memory && memory.key === cacheKey() && Date.now() - memory.at < MEMORY_TTL_MS) return memory.registries;
 
   const managed = view.managed?.registries ?? [];
   const managedIds = new Set(managed.map(r => r.id));
   const user = view.allowCustomRegistries ? view.settings.registries.filter(r => !managedIds.has(r.id)) : [];
-  const loaded = await Promise.all([
-    ...managed.map(r => loadRegistry(r, true, configDir)),
-    ...user.map(r => loadRegistry(r, false, configDir)),
+  const [loaded, marketplaces] = await Promise.all([
+    Promise.all([
+      ...managed.map(r => loadRegistry(r, true, configDir)),
+      ...user.map(r => loadRegistry(r, false, configDir)),
+    ]),
+    // Plugin marketplaces from Git repositories (#64)
+    loadMarketplaceRegistries({ configDir, refresh: options.refresh }),
   ]);
+  loaded.push(...marketplaces);
   const builtin = getBuiltinRegistry();
   loaded.push({
     status: {
@@ -423,7 +386,7 @@ export async function loadCatalogRegistries(options: { refresh?: boolean; config
     },
     entries: view.includeBuiltin ? builtin.entries : [],
   });
-  memory = { key, at: Date.now(), registries: loaded };
+  memory = { key: cacheKey(), at: Date.now(), registries: loaded };
   return loaded;
 }
 

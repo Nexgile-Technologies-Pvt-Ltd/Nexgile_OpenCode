@@ -394,6 +394,19 @@ export const RPC_CHANNELS = {
     /** (registryId, enabled) → CatalogSettingsView */
     SET_REGISTRY_ENABLED: 'catalog:setRegistryEnabled',
   },
+  /** Plugin marketplaces from Git repositories (#64) */
+  marketplaces: {
+    /** () → MarketplacesView */
+    LIST: 'marketplaces:list',
+    /** (input: owner/repo | Git URL | folder, { ref? }) → MarketplacesView */
+    ADD: 'marketplaces:add',
+    /** (marketplaceId) → MarketplacesView */
+    REMOVE: 'marketplaces:remove',
+    /** (marketplaceId, enabled) → MarketplacesView */
+    SET_ENABLED: 'marketplaces:setEnabled',
+    /** (marketplaceId?) → MarketplacesView: pulls the latest commit (all marketplaces that are on when no id) */
+    REFRESH: 'marketplaces:refresh',
+  },
   specs: {
     LIST: 'specs:list',
     GET: 'specs:get',

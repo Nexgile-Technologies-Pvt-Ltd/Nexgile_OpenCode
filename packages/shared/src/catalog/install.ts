@@ -15,6 +15,7 @@ import { getPluginPath } from '../plugins/paths.ts';
 import { readPluginState } from '../plugins/state.ts';
 import { installPluginFromFolder, type InstallPluginOptions } from '../plugins/install.ts';
 import { installPluginFromGit } from '../plugins/remote-install.ts';
+import { installMarketplacePlugin } from '../marketplaces/install.ts';
 import { generateSourceSlug, loadWorkspaceSources, saveSourceConfig, saveSourceGuide } from '../sources/storage.ts';
 import type { FolderSourceConfig } from '../sources/types.ts';
 import { validateIconValue } from '../utils/icon.ts';
@@ -109,18 +110,22 @@ export function addCatalogConnector(
   return { success: true, kind: entry.kind, sourceSlug: slug };
 }
 
-/** Install a plugin entry from its Git repository or local folder */
+/** Install a plugin entry from its Git repository, local folder or marketplace (#64) */
 export async function installCatalogPlugin(
   workspaceRoot: string,
   registryId: string,
   entry: PluginCatalogEntry,
-  options: Pick<InstallPluginOptions, 'scan' | 'overwrite' | 'acceptScan' | 'policy'> = {},
+  options: Pick<InstallPluginOptions, 'scan' | 'overwrite' | 'acceptScan' | 'policy'> & { configDir?: string } = {},
 ): Promise<CatalogInstallResult> {
+  const { configDir, ...installOptions } = options;
   const catalog = { registryId, entryId: entry.id };
   const expectedName = entry.pluginName;
-  const result = entry.install.type === 'git'
-    ? await installPluginFromGit(workspaceRoot, { url: entry.install.url, ref: entry.install.ref, path: entry.install.path }, { ...options, catalog, expectedName })
-    : await installPluginFromFolder(workspaceRoot, entry.install.path, { ...options, catalog, expectedName });
+  const install = entry.install;
+  const result = install.type === 'git'
+    ? await installPluginFromGit(workspaceRoot, { url: install.url, ref: install.ref, path: install.path }, { ...installOptions, catalog, expectedName })
+    : install.type === 'marketplace'
+      ? await installMarketplacePlugin(workspaceRoot, install.marketplace, install.plugin, { ...installOptions, catalog, expectedName, configDir })
+      : await installPluginFromFolder(workspaceRoot, install.path, { ...installOptions, catalog, expectedName });
   return {
     success: result.success,
     kind: 'plugin',
@@ -138,7 +143,7 @@ export async function installCatalogEntry(
   workspaceRoot: string,
   registryId: string,
   entry: CatalogEntry,
-  options: Pick<InstallPluginOptions, 'scan' | 'acceptScan' | 'policy'> = {},
+  options: Pick<InstallPluginOptions, 'scan' | 'acceptScan' | 'policy'> & { configDir?: string } = {},
 ): Promise<CatalogInstallResult> {
   if (entry.kind === 'plugin') return installCatalogPlugin(workspaceRoot, registryId, entry, options);
   try {

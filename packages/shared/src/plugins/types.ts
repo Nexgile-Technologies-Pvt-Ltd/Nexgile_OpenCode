@@ -108,7 +108,24 @@ export type PluginInstallSource =
       /** Commit that was installed */
       commit?: string;
     }
-  | { type: 'marketplace'; marketplace: string; url?: string }
+  | {
+      /** A plugin folder inside a marketplace repository (#64) */
+      type: 'marketplace';
+      /** Marketplace id */
+      marketplace: string;
+      /** Marketplace name when installed (shown after the marketplace is removed) */
+      marketplaceName?: string;
+      /** Marketplace repository or folder, for display */
+      url?: string;
+      /** The plugin's entry name in marketplace.json */
+      plugin?: string;
+      /** Plugin folder inside the marketplace */
+      path?: string;
+      /** Hash of that folder when installed: a different hash means an update */
+      sourceHash?: string;
+      /** Marketplace commit when installed */
+      commit?: string;
+    }
   /** Synced from Claude Code (#65): its plugin id and the folder Claude Code loads it from */
   | { type: 'claude-code'; id: string; path: string };
 

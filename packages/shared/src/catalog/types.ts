@@ -28,7 +28,9 @@ export type CatalogEntryKind = 'plugin' | 'mcp' | 'api';
 /** Where a catalog plugin is installed from */
 export type CatalogPluginInstall =
   | { type: 'git'; url: string; ref?: string; path?: string }
-  | { type: 'local'; path: string };
+  | { type: 'local'; path: string }
+  /** A plugin folder inside an added marketplace's repository (#64): `plugin` is its marketplace entry name */
+  | { type: 'marketplace'; marketplace: string; plugin: string; path: string };
 
 interface CatalogEntryBase {
   /** Unique within its registry: lowercase letters, digits and hyphens */
@@ -106,6 +108,14 @@ export interface ManagedCatalogSettings {
   allowCustomRegistries?: boolean;
   /** Security scan policy (#66): `allowOverride: false` forbids installing packages with critical findings */
   security?: { allowOverride?: boolean };
+  /** Plugin marketplaces everyone gets (#64): always on, cannot be removed or turned off in the app */
+  marketplaces?: ManagedMarketplaceConfig[];
+  /** false stops users from adding their own marketplaces (#64) */
+  allowCustomMarketplaces?: boolean;
+  /** false hides the curated marketplaces that ship with the app (#64) */
+  includeCuratedMarketplaces?: boolean;
+  /** Forbidden marketplaces (#64): ids, `owner/repo`, Git URLs or folder paths */
+  blockedMarketplaces?: string[];
   /** Where the managed settings were read from */
   path?: string;
 }
@@ -123,6 +133,10 @@ export interface CatalogRegistryStatus {
   id: string;
   name: string;
   url?: string;
+  /** 'marketplace': a plugin marketplace from a Git repository (#64); default: a registry file */
+  kind?: 'registry' | 'marketplace';
+  /** Marketplaces: the commit the local copy is at */
+  commit?: string;
   /** The curated registry that ships with the app */
   builtin: boolean;
   /** Set by an organization: cannot be removed in the app */
@@ -168,4 +182,77 @@ export interface CatalogInstallResult {
   needsReview?: boolean;
   /** Critical findings and the organization does not allow installing anyway */
   blockedByPolicy?: boolean;
+}
+
+// ============================================================
+// Plugin marketplaces (#64, CW-29)
+// ============================================================
+
+/**
+ * Where a marketplace comes from: a Git repository (GitHub `owner/repo`, any
+ * clone URL or a local repository) or a local folder used in place. The
+ * repository holds `.claude-plugin/marketplace.json` (the Claude Code format).
+ */
+export type MarketplaceSource =
+  | { type: 'git'; url: string; ref?: string; path?: string }
+  | { type: 'local'; path: string };
+
+/** A marketplace listed by an organization in managed-catalog.json */
+export interface ManagedMarketplaceConfig {
+  id?: string;
+  name?: string;
+  /** `owner/repo`, a Git URL or a local path */
+  url: string;
+  ref?: string;
+}
+
+/** A marketplace the user added ({config}/catalog/marketplaces.json) */
+export interface MarketplaceConfig {
+  id: string;
+  name: string;
+  source: MarketplaceSource;
+  enabled: boolean;
+  addedAt: number;
+}
+
+export type MarketplaceOrigin = 'user' | 'curated' | 'managed';
+
+export interface MarketplaceStatus {
+  id: string;
+  name: string;
+  description?: string;
+  /** Who publishes it (the `owner` in marketplace.json) */
+  owner?: string;
+  source: MarketplaceSource;
+  /** `owner/repo`, the URL or the folder, for display */
+  label: string;
+  origin: MarketplaceOrigin;
+  enabled: boolean;
+  /** Managed by the organization: cannot be removed or turned off */
+  locked: boolean;
+  /**
+   * Hidden by the organization's policy: 'policy' when it is forbidden,
+   * 'custom' when users may not add their own marketplaces
+   */
+  blocked?: 'policy' | 'custom';
+  /** The local copy exists */
+  cloned: boolean;
+  commit?: string;
+  /** Last successful clone or refresh */
+  updatedAt?: number;
+  pluginCount: number;
+  /** Last clone, refresh or read error */
+  error?: string;
+  /** Plugin entries that were skipped, with the reason */
+  warnings?: string[];
+}
+
+export interface MarketplacesView {
+  marketplaces: MarketplaceStatus[];
+  /** Users may add their own marketplaces */
+  allowCustom: boolean;
+  /** managed-catalog.json path when an organization manages marketplaces */
+  managedPath?: string;
+  /** The marketplace the call added or changed */
+  changedId?: string;
 }
