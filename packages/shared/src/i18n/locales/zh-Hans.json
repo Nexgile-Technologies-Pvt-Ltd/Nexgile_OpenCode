@@ -549,6 +549,7 @@
   "chat.workflowAgentsDone_one": "{{count}} 个智能体",
   "chat.workflowAgentsDone_other": "{{count}} 个智能体",
   "chat.workingDirectory": "工作目录",
+  "chatContext.docs": "库文档",
   "chatContext.failed": "无法添加 {{token}}：{{error}}",
   "chatContext.folder": "文件夹及其文件",
   "chatContext.gitDiff": "未提交的 git 更改",

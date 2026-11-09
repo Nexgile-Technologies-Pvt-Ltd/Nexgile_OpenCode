@@ -1,5 +1,5 @@
 /**
- * `#folder`, `#git diff`, `#url` and `#repository` context providers (issue #56).
+ * `#folder`, `#git diff`, `#url`, `#repository` (issue #56) and `#docs` (issue #57) context providers.
  *
  * They register with the composer's `#token` framework (lib/chat-context.ts) and are
  * resolved in the main process, which reads the session's working directory, runs git
@@ -47,4 +47,12 @@ registerContextProvider({
   id: 'repository',
   descriptionKey: 'chatContext.repository',
   resolve: request => resolveRemoteContext('repository', request),
+})
+
+// `#docs react`, `#docs react@18`, `#docs pypi:requests`: the installed copy's README first, then npm / PyPI.
+registerContextProvider({
+  id: 'docs',
+  descriptionKey: 'chatContext.docs',
+  argument: { required: true },
+  resolve: request => resolveRemoteContext('docs', request),
 })

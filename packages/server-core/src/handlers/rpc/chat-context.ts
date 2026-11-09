@@ -1,5 +1,5 @@
 /**
- * Resolve the composer's `#folder`, `#git diff`, `#url` and `#repository` tokens for a
+ * Resolve the composer's `#folder`, `#git diff`, `#url`, `#repository` and `#docs` tokens for a
  * session. Paths, git and the repository are read from the session's working directory.
  */
 

@@ -549,6 +549,7 @@
   "chat.workflowAgentsDone_one": "{{count}} agente",
   "chat.workflowAgentsDone_other": "{{count}} agentes",
   "chat.workingDirectory": "Directorio de trabajo",
+  "chatContext.docs": "documentación de una biblioteca",
   "chatContext.failed": "No se pudo añadir {{token}}: {{error}}",
   "chatContext.folder": "una carpeta y sus archivos",
   "chatContext.gitDiff": "cambios de git sin confirmar",

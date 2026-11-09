@@ -549,6 +549,7 @@
   "chat.workflowAgentsDone_one": "{{count}} 個のエージェント",
   "chat.workflowAgentsDone_other": "{{count}} 個のエージェント",
   "chat.workingDirectory": "作業ディレクトリ",
+  "chatContext.docs": "ライブラリのドキュメント",
   "chatContext.failed": "{{token}} を追加できませんでした: {{error}}",
   "chatContext.folder": "フォルダーとそのファイル",
   "chatContext.gitDiff": "コミットされていない git の変更",
