@@ -32,7 +32,17 @@ import {
   type CompiledBlockedCommandHint,
   type BlockedCommandHintRule,
   type PermissionPaths,
+  type PermissionPreset,
+  type PermissionRule,
 } from './mode-types.ts';
+import {
+  blockedToolsToRules,
+  compilePermissionRule,
+  compilePresetRules,
+  samePermissionRule,
+  type CompiledPermissionRule,
+  type PermissionRuleOrigin,
+} from './core/permission-rules.ts';
 
 // ============================================================
 // App-level Permissions Directory
@@ -229,9 +239,9 @@ export interface PatternWithComment {
 /**
  * Parsed and normalized permissions configuration
  *
- * Note: blockedTools (Write, Edit, MultiEdit, NotebookEdit) are hardcoded in
- * SAFE_MODE_CONFIG and not configurable here - they're fundamental write
- * operations that must always be blocked in Explore mode.
+ * Note: Explore mode's own blocked tools (Write, Edit, MultiEdit, NotebookEdit) are
+ * hardcoded in SAFE_MODE_CONFIG. `blockedTools` here blocks tools in every mode
+ * (as deny rules, see core/permission-rules.ts).
  */
 export interface PermissionsCustomConfig {
   /** Additional bash patterns to allow (with optional comments for error messages) */
@@ -244,6 +254,12 @@ export interface PermissionsCustomConfig {
   allowedWritePaths: string[];
   /** Command-specific hints for blocked Bash commands */
   blockedCommandHints: BlockedCommandHintRule[];
+  /** Permission rules (issue #13), as written */
+  rules: PermissionRule[];
+  /** `blockedTools` entries (enforced as deny rules) */
+  blockedTools: string[];
+  /** Built-in rule set (workspace or app default level) */
+  preset?: PermissionPreset;
 }
 
 /**
@@ -269,6 +285,10 @@ export interface MergedPermissionsConfig {
   shortcutHint: string;
   /** Paths to permission files for actionable error messages */
   permissionPaths?: PermissionPaths;
+  /** Permission rules from every level, then the preset's (see core/permission-rules.ts) */
+  rules: CompiledPermissionRule[];
+  /** The preset in effect, if any */
+  preset?: PermissionPreset;
 }
 
 /**
@@ -294,6 +314,8 @@ export function parsePermissionsJson(content: string): PermissionsCustomConfig {
     allowedApiEndpoints: [],
     allowedWritePaths: [],
     blockedCommandHints: [],
+    rules: [],
+    blockedTools: [],
   };
 
   try {
@@ -334,6 +356,9 @@ export function parsePermissionsJson(content: string): PermissionsCustomConfig {
       allowedApiEndpoints: data.allowedApiEndpoints ?? [],
       allowedWritePaths: normalizePatterns(data.allowedWritePaths),
       blockedCommandHints: data.blockedCommandHints ?? [],
+      rules: data.rules ?? [],
+      blockedTools: normalizePatterns(data.blockedTools),
+      ...(data.preset ? { preset: data.preset } : {}),
     };
   } catch (error) {
     debug('[SafeMode] JSON parse error:', error);
@@ -538,6 +563,55 @@ export function saveSourcePermissions(workspaceRootPath: string, sourceSlug: str
   permissionsConfigCache.invalidateSource(workspaceRootPath, sourceSlug);
 }
 
+/**
+ * Add a rule to the workspace (or a source's) permissions.json, unless the same
+ * rule is already there. Used by "Always deny" and the per-tool settings. A file
+ * that exists but does not parse is left alone (throws), so nothing is lost.
+ */
+export function addPermissionRule(workspaceRootPath: string, rule: PermissionRule, sourceSlug?: string): boolean {
+  const filePath = sourceSlug ? getSourcePermissionsPath(workspaceRootPath, sourceSlug) : getWorkspacePermissionsPath(workspaceRootPath);
+  const existing = sourceSlug ? loadRawSourcePermissions(workspaceRootPath, sourceSlug) : loadRawWorkspacePermissions(workspaceRootPath);
+  if (!existing && existsSync(filePath)) throw new Error(`${filePath} is not valid; fix it before adding rules`);
+  const config: PermissionsConfigFile = existing ?? {};
+  const rules = config.rules ?? [];
+  if (rules.some(r => samePermissionRule(r, rule))) return false;
+  const next = { ...config, rules: [...rules, rule] };
+  if (sourceSlug) saveSourcePermissions(workspaceRootPath, sourceSlug, next);
+  else saveWorkspacePermissions(workspaceRootPath, next);
+  return true;
+}
+
+/**
+ * Set the effect for one connector tool in the source's permissions.json, replacing
+ * any earlier rule for exactly that tool. `null` removes it (back to the mode's default).
+ * Returns the rules as saved.
+ */
+export function setConnectorToolRule(
+  workspaceRootPath: string,
+  sourceSlug: string,
+  capability: 'mcp' | 'api',
+  match: string,
+  effect: PermissionRule['effect'] | null,
+): PermissionRule[] {
+  const filePath = getSourcePermissionsPath(workspaceRootPath, sourceSlug);
+  const existing = loadRawSourcePermissions(workspaceRootPath, sourceSlug);
+  if (!existing && existsSync(filePath)) throw new Error(`${filePath} is not valid; fix it before changing tool permissions`);
+  const config: PermissionsConfigFile = existing ?? {};
+  const rules = (config.rules ?? []).filter(r => !(r.capability === capability && r.match === match && (!r.source || r.source === sourceSlug)));
+  if (effect) rules.push({ capability, match, effect });
+  saveSourcePermissions(workspaceRootPath, sourceSlug, { ...config, rules });
+  return rules;
+}
+
+/** Set (or clear, with null) the workspace's permission preset. */
+export function setWorkspacePermissionPreset(workspaceRootPath: string, preset: PermissionPreset | null): void {
+  const filePath = getWorkspacePermissionsPath(workspaceRootPath);
+  const existing = loadRawWorkspacePermissions(workspaceRootPath);
+  if (!existing && existsSync(filePath)) throw new Error(`${filePath} is not valid; fix it before changing the preset`);
+  const { preset: _old, ...rest } = existing ?? {};
+  saveWorkspacePermissions(workspaceRootPath, preset ? { ...rest, preset } : rest);
+}
+
 // ============================================================
 // API Endpoint Checking
 // ============================================================
@@ -700,6 +774,7 @@ class PermissionsConfigCache {
         appDefaultPath: join(getAppPermissionsDir(), 'default.json'),
         docsPath: join(CONFIG_DIR, 'docs', 'permissions.md'),
       },
+      rules: [],
     };
 
     // Load and apply app-level default permissions from JSON
@@ -707,12 +782,14 @@ class PermissionsConfigCache {
     const defaultConfig = this.getDefaultConfig();
     if (defaultConfig) {
       this.applyDefaultConfig(merged, defaultConfig);
+      this.applyRules(merged, defaultConfig, 'default', join(getAppPermissionsDir(), 'default.json'));
     }
 
     // Add workspace-level customizations
     const wsConfig = this.getWorkspaceConfig(context.workspaceRootPath);
     if (wsConfig) {
       this.applyCustomConfig(merged, wsConfig);
+      this.applyRules(merged, wsConfig, 'workspace', getWorkspacePermissionsPath(context.workspaceRootPath));
     }
 
     // Add source-level customizations (additive, with auto-scoped MCP patterns)
@@ -722,11 +799,34 @@ class PermissionsConfigCache {
         if (srcConfig) {
           // Use applySourceConfig which auto-scopes MCP patterns to this source
           this.applySourceConfig(merged, srcConfig, sourceSlug);
+          this.applyRules(merged, srcConfig, 'source', getSourcePermissionsPath(context.workspaceRootPath, sourceSlug), sourceSlug);
         }
       }
     }
 
+    // The preset's rules come last: the workspace's own rules are checked first.
+    const preset = wsConfig?.preset ?? defaultConfig?.preset;
+    if (preset) {
+      merged.preset = preset;
+      merged.rules.push(...compilePresetRules(preset));
+    }
+
     return merged;
+  }
+
+  /** Compile `rules` and `blockedTools` (as deny rules) of one permissions file. */
+  private applyRules(
+    merged: MergedPermissionsConfig,
+    config: PermissionsCustomConfig,
+    origin: PermissionRuleOrigin,
+    file: string,
+    scopeSource?: string,
+  ): void {
+    for (const rule of [...blockedToolsToRules(config.blockedTools, scopeSource), ...config.rules]) {
+      const compiled = compilePermissionRule(rule, origin, { scopeSource, file });
+      if (compiled) merged.rules.push(compiled);
+      else debug(`[Permissions] Invalid permission rule in ${file}, skipping: ${JSON.stringify(rule)}`);
+    }
   }
 
   /**

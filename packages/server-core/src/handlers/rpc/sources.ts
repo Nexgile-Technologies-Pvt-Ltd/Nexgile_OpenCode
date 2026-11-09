@@ -16,6 +16,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.workspace.GET_PERMISSIONS,
   RPC_CHANNELS.permissions.GET_DEFAULTS,
   RPC_CHANNELS.sources.GET_MCP_TOOLS,
+  RPC_CHANNELS.sources.SET_TOOL_PERMISSION,
+  RPC_CHANNELS.permissions.SET_PRESET,
 ] as const
 
 export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -223,12 +225,20 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
         activeSourceSlugs: [sourceSlug],
       })
 
+      const { evaluatePermissionRules, describePermissionRule, loadRawSourcePermissions } = await import('@nexgile/shared/agent')
+      const ownRules = (loadRawSourcePermissions(workspace.rootPath, sourceSlug)?.rules ?? [])
+        .filter(rule => rule.capability === 'mcp' && (!rule.source || rule.source === sourceSlug))
       const toolsWithPermission = tools.map(tool => {
         const allowed = mergedConfig.readOnlyMcpPatterns.some((pattern: RegExp) => pattern.test(tool.name))
+        const own = ownRules.filter(rule => rule.match === tool.name).pop()
+        const decision = evaluatePermissionRules(`mcp__${sourceSlug}__${tool.name}`, {}, mergedConfig.rules, { workingDirectory: workspace.rootPath, workspaceRootPath: workspace.rootPath })
+        const decidedByOther = decision && !(own && decision.rule.rule.match === own.match && decision.rule.origin === 'source')
         return {
           name: tool.name,
           description: tool.description,
           allowed,
+          ...(own ? { rule: own.effect } : {}),
+          ...(decision && decidedByOther ? { effectiveRule: { effect: decision.effect, description: `${describePermissionRule(decision.rule.rule)}${decision.rule.origin === 'preset' ? ' (preset)' : ''}` } } : {}),
         }
       })
 
@@ -243,6 +253,40 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
         return { success: false, error: 'Authentication failed. Please re-authenticate with this source.' }
       }
       return { success: false, error: errorMessage }
+    }
+  })
+
+  // Per-tool connector permission (issue #13, CW-35): Always allow / Needs approval / Blocked,
+  // saved as an `mcp` rule in the source's permissions.json (null removes it).
+  server.handle(RPC_CHANNELS.sources.SET_TOOL_PERMISSION, async (_ctx, workspaceId: string, sourceSlug: string, toolName: string, effect: 'allow' | 'ask' | 'deny' | null) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) return { success: false, error: 'Workspace not found' }
+    if (!/^[\w.-]+$/.test(sourceSlug) || !toolName || /[\s*?]/.test(toolName)) return { success: false, error: 'Invalid source or tool name' }
+    if (effect !== null && effect !== 'allow' && effect !== 'ask' && effect !== 'deny') return { success: false, error: 'Invalid effect' }
+    try {
+      const { setConnectorToolRule } = await import('@nexgile/shared/agent')
+      setConnectorToolRule(workspace.rootPath, sourceSlug, 'mcp', toolName, effect)
+      log.info(`Tool permission for ${sourceSlug}/${toolName}: ${effect ?? 'mode default'}`)
+      return { success: true }
+    } catch (error) {
+      log.error('Failed to set tool permission:', error)
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+
+  // Workspace permission preset (issue #13, KR-129)
+  server.handle(RPC_CHANNELS.permissions.SET_PRESET, async (_ctx, workspaceId: string, preset: 'strict' | 'balanced' | 'trusted' | null) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) return { success: false, error: 'Workspace not found' }
+    if (preset !== null && preset !== 'strict' && preset !== 'balanced' && preset !== 'trusted') return { success: false, error: 'Invalid preset' }
+    try {
+      const { setWorkspacePermissionPreset } = await import('@nexgile/shared/agent')
+      setWorkspacePermissionPreset(workspace.rootPath, preset)
+      log.info(`Permission preset for ${workspace.rootPath}: ${preset ?? 'none'}`)
+      return { success: true }
+    } catch (error) {
+      log.error('Failed to set permission preset:', error)
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
     }
   })
 }

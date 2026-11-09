@@ -758,6 +758,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       approvalTtlSeconds?: number;
       canRemember?: boolean;
       alwaysAsk?: 'deletion' | 'protected_path';
+      denyRule?: import('@nexgile/shared/agent/modes').PermissionRule;
     }) => {
       sessionLog.info(`Permission request for session ${managed.id}:`, request.command)
       let brokerMetadata: {
@@ -788,6 +789,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         type: request.type,
         commandHash: effectiveCommandHash,
         toolName: request.toolName,
+        denyRule: request.denyRule,
       })
 
       if (request.type === 'admin_approval' && effectiveCommandHash && this.hasActiveAdminRememberApproval(managed.id, effectiveCommandHash)) {

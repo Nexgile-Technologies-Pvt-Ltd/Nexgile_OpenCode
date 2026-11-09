@@ -562,6 +562,20 @@ export interface PermissionRequest {
    * (`protected_path`). These ask in every permission mode and are never remembered.
    */
   alwaysAsk?: 'deletion' | 'protected_path';
+  /**
+   * The permission rule "Always Deny" saves to the workspace permissions.json (issue #13),
+   * e.g. `{ capability: 'shell', match: 'git push *', effect: 'deny' }`. Absent: no "Always Deny".
+   */
+  denyRule?: PermissionDenyRule;
+}
+
+/** A deny rule suggested by a permission prompt (see `PermissionRequest.denyRule`). */
+export interface PermissionDenyRule {
+  capability: 'shell' | 'file_write' | 'mcp' | 'api' | 'tool';
+  match: string;
+  source?: string;
+  effect: 'allow' | 'ask' | 'deny';
+  comment?: string;
 }
 
 /**

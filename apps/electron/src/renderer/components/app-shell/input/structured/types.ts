@@ -34,6 +34,8 @@ export interface PermissionResponse {
   type: 'permission'
   allowed: boolean
   alwaysAllow: boolean
+  /** "Always Deny": deny and save the request's deny rule (issue #13) */
+  alwaysDeny?: boolean
 }
 
 /**

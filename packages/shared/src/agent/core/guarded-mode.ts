@@ -28,8 +28,10 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { applyTurnPermissionCeiling, getPermissionModeDiagnostics, isReadOnlyBashCommandWithConfig, shouldAllowToolInMode } from '../mode-manager.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
-import { runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
+import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
 import { screenGuardedCall } from './guarded-rules.ts';
+import { suggestDenyRule } from './permission-rules.ts';
+import type { PermissionRule } from '../mode-types.ts';
 
 /** `unchecked`: the check gave no usable answer, so the call asks rather than runs unjudged. */
 export type GuardedModeRisk = 'irreversible' | 'outside_workspace' | 'external' | 'unchecked';
@@ -170,8 +172,19 @@ export function needsGuardedModeCheck(
   _check?: GuardedModeCheck | null,
 ): boolean {
   if ((result.type !== 'allow' && result.type !== 'modify') || !isGuardableTool(ctx.toolName)) return false;
+  // An allow permission rule (issue #13) is the user's own say: it is not screened.
+  if (result.byRule) return false;
   // A turn ceiling (a question: changes ask first) takes the turn out of Guarded mode.
   return applyTurnPermissionCeiling(ctx.sessionId, getPermissionModeDiagnostics(ctx.sessionId).permissionMode) === 'guarded';
+}
+
+/** The "Always Deny" suggestion for a Guarded-mode prompt. */
+function withDenyRule(ctx: PreToolUseInput): { denyRule?: PermissionRule } {
+  const denyRule = suggestDenyRule(ctx.toolName, expandToolPaths(ctx.toolName, ctx.input).input, {
+    workingDirectory: ctx.workingDirectory ?? ctx.workspaceRootPath,
+    workspaceRootPath: ctx.workspaceRootPath,
+  });
+  return denyRule ? { denyRule } : {};
 }
 
 function modelCheckActive(check: GuardedModeCheck | null | undefined): check is GuardedModeCheck {
@@ -255,5 +268,6 @@ export async function applyGuardedModeCheck(
     description: `Guarded mode (${reason}) · ${call.description}`,
     command: call.command,
     modifiedInput: result.type === 'modify' ? result.input : undefined,
+    ...withDenyRule(ctx),
   };
 }

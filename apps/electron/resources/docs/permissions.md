@@ -26,6 +26,75 @@ These prompts never offer "Always Allow", and earlier "Always Allow" answers do 
 
 Change the default mode and the SHIFT+TAB cycle in Workspace settings. Existing workspaces whose default was Explore or Ask switched to Guarded once, when Guarded became the default; pick another mode there to change it back.
 
+## Permission rules: deny, ask, allow
+
+Rules say, per tool and per connector, what happens regardless of the permission mode. Each rule has a **capability**, a **match** and an **effect**, in the `rules` list of a `permissions.json` (app `default.json`, workspace, or source):
+
+```json
+{
+  "preset": "balanced",
+  "rules": [
+    { "capability": "shell", "match": "git push *", "effect": "ask" },
+    { "capability": "shell", "match": "npm publish *", "effect": "deny", "comment": "Publishing is done by CI" },
+    { "capability": "file_write", "match": "migrations/**", "effect": "ask" },
+    { "capability": "mcp", "source": "linear", "match": "delete_*", "effect": "deny" },
+    { "capability": "api", "source": "stripe", "match": "POST /v1/refunds*", "effect": "ask" },
+    { "capability": "tool", "match": "WebFetch", "effect": "deny" }
+  ]
+}
+```
+
+| Capability | Matches |
+|------------|---------|
+| `shell` | Each command of a shell line, as written (`git push origin main`). Deny and ask rules also see through `sudo`, `env`, `timeout` and `sh -c '...'`. |
+| `file_write` | The path a Write / Edit / MultiEdit / NotebookEdit call writes, relative to the working folder (`src/**`, `*.env`) or absolute (`/etc/**`, `~/.ssh/**`). |
+| `mcp` | A connector tool's name (`delete_issue`), or its full name (`mcp__linear__delete_issue`). `source` limits it to one connector. |
+| `api` | An API connector call as `METHOD /path` (`DELETE /v1/customers/*`). |
+| `tool` | Any tool by name (`WebFetch`, `mcp__github__*`). |
+
+**Match syntax:** a glob (`*` any characters, `?` one character, `\*` a literal star; a trailing ` *` also matches nothing, so `git push *` matches `git push`), a regular expression with a `re:` prefix (`re:^npm (publish|unpublish)\b`), or a risk class judged by the Guarded-mode screen: `@irreversible`, `@external`, `@outside_workspace`, `@risky` (any of the three).
+
+| Effect | What happens |
+|--------|--------------|
+| `deny` | Blocked in every mode, including Execute. The agent is told which rule blocked it. |
+| `ask` | Asks every time, in Ask, Guarded and Execute. "Always Allow" is not offered and earlier ones do not apply. Explore never asks, so it blocks. |
+| `allow` | Runs without a prompt in Ask mode and without Guarded screening. In Explore it lets a connector (`mcp`/`api`) tool run, like `allowedMcpPatterns`; Explore still never runs shell commands or writes that its own lists do not allow. |
+
+**Precedence:** deny beats ask beats allow. Your own rules (app, workspace and active sources together) are checked first; the preset's only when none of yours match, so an explicit `allow` for `git push origin *` overrides a preset that asks before `git push`. For a line with several commands (`npm test && git push`), deny and ask apply when any command matches, allow only when every command does. The always-ask class above (deletion, protected paths) still asks even when an allow rule matches.
+
+Rules in a source's `permissions.json` that are `mcp` or `api` rules are scoped to that source automatically, like `allowedMcpPatterns`.
+
+### Presets
+
+`"preset"` (workspace or app default) adds a built-in rule set after your own rules. Pick it in **Settings → Permissions → Preset**.
+
+| Preset | Rules |
+|--------|-------|
+| `strict` | Never force-push (`git push --force` / `-f` is denied). Asks before anything `@risky` (irreversible, external or outside the project) for shell, connector tools and API calls, and before file writes outside the project, in every mode. |
+| `balanced` | Asks before `@irreversible` and `@external` actions (shell, connector tools, API calls), even in Execute. |
+| `trusted` | Allows shell commands, file writes inside the project and connector tools without asking (Ask and Guarded modes too); still asks before `@irreversible` actions. |
+
+### Per-tool connector permissions
+
+**Settings → Permissions → Connector Tools** lists every tool of each MCP connector with **Always allow**, **Needs approval** or **Blocked** (or **Mode default**). A choice is saved as an `mcp` rule in that connector's `permissions.json`, for example `{ "capability": "mcp", "match": "create_issue", "effect": "ask" }`. When another rule or the preset decides a tool, the list says which.
+
+### "Always Deny"
+
+Permission prompts for commands, file writes and connector tools offer **Always Deny** next to **Deny**. It denies the call and saves a deny rule to the workspace `permissions.json`, so later attempts are blocked in every mode:
+
+| Prompt | Saved rule |
+|--------|------------|
+| Shell | The command and, for CLIs with subcommands, the subcommand: `git push *`, `npm publish *`, `rm *` |
+| File write | That file: `{ "capability": "file_write", "match": "src/config.ts" }` |
+| MCP tool | That tool of that connector |
+| API call | That method and path |
+
+Remove the rule from `permissions.json` (or the Permissions settings) to undo it.
+
+### blockedTools
+
+`blockedTools` entries are deny rules: a tool name blocks that tool in every mode. In a source's `permissions.json`, a bare name (`create_issue`) is that connector's tool.
+
 ## Overview
 
 Explore mode is a read-only mode that blocks potentially destructive operations.
@@ -150,7 +219,7 @@ Regex patterns for bash commands to allow.
 
 ### blockedTools
 
-Additional tools to block (rarely needed).
+Tools to block in every mode (each entry is a `deny` rule; see "Permission rules" above).
 
 ```json
 {
@@ -303,7 +372,7 @@ Rules cascade from workspace → source → agent:
 2. Source rules extend workspace rules for that source
 3. Agent rules extend both for that agent's session
 
-Rules are additive - they can only allow more operations, not restrict further.
+The Explore-mode lists (`allowed*`) are additive: they can only allow more operations. To restrict, use `rules` with `ask` or `deny`, or `blockedTools`.
 
 ## Best Practices
 

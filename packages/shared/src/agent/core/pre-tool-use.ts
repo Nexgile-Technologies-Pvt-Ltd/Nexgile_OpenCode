@@ -15,6 +15,10 @@
  * 4. call_llm detection: Intercept mcp__session__call_llm
  * 5. Input transforms: Path expansion, config validation, skill qualification, metadata stripping
  * 6. Ask-mode prompt decision: Determine if user approval is needed
+ *
+ * Permission rules (issue #13, `permission-rules.ts`) cut across these: a deny rule
+ * blocks before step 1, an allow rule can let a connector tool through Explore's
+ * step 1, and ask/allow rules decide before step 6 (after the always-ask class).
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -52,6 +56,15 @@ import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
 import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
 import { alwaysAskBlockReason, alwaysAskPromptDescription, getAlwaysAskMatch, type AlwaysAskKind } from './always-ask.ts';
+import {
+  evaluatePermissionRules,
+  permissionRuleAskBlockReason,
+  permissionRuleBlockReason,
+  permissionRulePromptDescription,
+  suggestDenyRule,
+  type PermissionRuleDecision,
+} from './permission-rules.ts';
+import type { PermissionRule } from '../mode-types.ts';
 
 // ============================================================
 // TYPES
@@ -583,8 +596,8 @@ export function getConfigDomainBashRedirect(
  * Each agent translates these into its SDK-specific format via a simple switch.
  */
 export type PreToolUseCheckResult =
-  | { type: 'allow' }
-  | { type: 'modify'; input: Record<string, unknown> }
+  | { type: 'allow'; byRule?: string }
+  | { type: 'modify'; input: Record<string, unknown>; byRule?: string }
   | { type: 'block'; reason: string; source?: 'prerequisite' }
   | {
       type: 'prompt';
@@ -603,6 +616,8 @@ export type PreToolUseCheckResult =
       remember?: PermissionRemember;
       /** Set for the always-ask class (issue #12): asks in every mode, never remembered. */
       alwaysAsk?: AlwaysAskKind;
+      /** The rule an "Always Deny" answer saves to the workspace permissions.json (issue #13). */
+      denyRule?: PermissionRule;
     }
   | { type: 'source_activation_needed'; sourceSlug: string; sourceExists: boolean }
   | { type: 'call_llm_intercept'; input: Record<string, unknown> }
@@ -706,6 +721,32 @@ function withPermissionModeContext(reason: string, sessionId: string, effectiveM
 }
 
 export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
+  const result = runChecks(ctx);
+  if (result.type !== 'prompt' || result.promptType === 'admin_approval') return result;
+  const denyRule = suggestDenyRule(ctx.toolName, expandToolPaths(ctx.toolName, ctx.input).input, {
+    workingDirectory: ctx.workingDirectory ?? ctx.workspaceRootPath,
+    workspaceRootPath: ctx.workspaceRootPath,
+  });
+  return denyRule ? { ...result, denyRule } : result;
+}
+
+/** Prompt type for a rule's "needs approval" prompt. */
+function rulePromptType(toolName: string): 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' {
+  if (toolName === 'Bash' || toolName === 'Monitor') return 'bash';
+  if (FILE_WRITE_TOOLS.has(toolName)) return 'file_write';
+  if (toolName.startsWith('api_')) return 'api_mutation';
+  return 'mcp_mutation';
+}
+
+function ruleCallDetail(toolName: string, input: Record<string, unknown>): string {
+  if (typeof input.command === 'string') return input.command;
+  const path = input.file_path ?? input.notebook_path;
+  if (typeof path === 'string') return `${toolName}: ${path}`;
+  if (toolName.startsWith('api_')) return `${String(input.method ?? 'GET').toUpperCase()} ${String(input.path ?? '/')}`;
+  return toolName;
+}
+
+function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   const {
     toolName,
     input,
@@ -745,6 +786,23 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
   }
 
   // ============================================================
+  // 0. PERMISSION RULES: deny (issue #13)
+  // ============================================================
+  // Judged on the agent's own input with `~` expanded, in every mode.
+  const ruleContext = { workingDirectory: workingDirectory ?? workspaceRootPath, workspaceRootPath };
+  let ruleDecision: PermissionRuleDecision | null = null;
+  try {
+    const rules = permissionsConfigCache.getMergedConfig(permissionsContext).rules ?? [];
+    ruleDecision = evaluatePermissionRules(toolName, expandToolPaths(toolName, input).input, rules, ruleContext);
+  } catch (error) {
+    onDebug?.(`Permission rules not evaluated: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (ruleDecision?.effect === 'deny') {
+    onDebug?.(`Permission rule denies ${toolName}`);
+    return { type: 'block', reason: permissionRuleBlockReason(ruleDecision, toolName) };
+  }
+
+  // ============================================================
   // 1. PERMISSION MODE CHECK
   // ============================================================
   const modeResult = shouldAllowToolInMode(
@@ -753,8 +811,11 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
     effectivePermissionMode,
     { plansFolderPath, dataFolderPath, permissionsContext }
   );
+  // An allow rule lets a connector tool run in Explore, like allowedMcpPatterns does.
+  const connectorAllowedByRule = ruleDecision?.effect === 'allow'
+    && (ruleDecision.capability === 'mcp' || ruleDecision.capability === 'api');
 
-  if (!modeResult.allowed) {
+  if (!modeResult.allowed && !connectorAllowedByRule) {
     const reasonWithContext = withPermissionModeContext(modeResult.reason, sessionId, effectivePermissionMode);
     onDebug?.(`Permission mode ${effectivePermissionMode}: blocking ${toolName} — ${reasonWithContext}`);
     return { type: 'block', reason: reasonWithContext };
@@ -907,6 +968,31 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
       modifiedInput: wasModified ? currentInput : undefined,
       alwaysAsk: alwaysAsk.kind,
     };
+  }
+
+  // ============================================================
+  // 5i. PERMISSION RULES: ask / allow (issue #13)
+  // ============================================================
+  if (ruleDecision?.effect === 'ask') {
+    if (effectivePermissionMode === 'safe') {
+      const reason = permissionRuleAskBlockReason(ruleDecision, toolName, PERMISSION_MODE_CONFIG.safe.displayName);
+      return { type: 'block', reason: withPermissionModeContext(reason, sessionId, effectivePermissionMode) };
+    }
+    onDebug?.(`Permission rule asks for ${toolName}`);
+    const promptType = rulePromptType(toolName);
+    const detail = ruleCallDetail(toolName, input);
+    return {
+      type: 'prompt',
+      promptType,
+      description: permissionRulePromptDescription(ruleDecision, detail),
+      command: promptType === 'bash' ? String(input.command ?? '') : detail,
+      modifiedInput: wasModified ? currentInput : undefined,
+    };
+  }
+  if (ruleDecision?.effect === 'allow') {
+    const byRule = `${ruleDecision.rule.rule.effect} ${ruleDecision.rule.rule.capability} "${ruleDecision.rule.rule.match}"`;
+    onDebug?.(`Permission rule allows ${toolName} (${byRule})`);
+    return wasModified ? { type: 'modify', input: currentInput, byRule } : { type: 'allow', byRule };
   }
 
   // ============================================================

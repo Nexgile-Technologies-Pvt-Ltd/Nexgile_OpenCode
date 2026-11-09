@@ -122,6 +122,10 @@ export {
   loadRawSourcePermissions,
   saveWorkspacePermissions,
   saveSourcePermissions,
+  // Permission rules (issue #13)
+  addPermissionRule,
+  setConnectorToolRule,
+  setWorkspacePermissionPreset,
   // App-level default permissions (at ~/.nexgile/permissions/)
   getAppPermissionsDir,
   ensureDefaultPermissions,
@@ -136,6 +140,14 @@ export {
   type MergedPermissionsConfig,
   type PermissionsContext,
 } from './permissions-config.ts';
+export {
+  PERMISSION_PRESET_RULES,
+  describePermissionRule,
+  evaluatePermissionRules,
+  suggestDenyRule,
+  type CompiledPermissionRule,
+  type PermissionRuleDecision,
+} from './core/permission-rules.ts';
 
 // Export BaseAgent - shared abstract class for all agent backends
 export {

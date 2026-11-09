@@ -9,6 +9,8 @@ import {
   setPermissionMode,
   hydratePreviousPermissionMode,
   getPermissionModeDiagnostics,
+  addPermissionRule,
+  describePermissionRule,
   type PermissionMode,
 } from '@nexgile/shared/agent'
 import { sessionLog } from './runtime'
@@ -109,6 +111,16 @@ export function respondToPermission(
 
       if (allowed && requestMeta.commandHash && options?.rememberForMinutes) {
         this.storeAdminRememberApproval(sessionId, requestMeta.commandHash, requestId, options.rememberForMinutes)
+      }
+    }
+
+    // "Always Deny" (issue #13): save the prompt's deny rule; later runs are blocked in every mode.
+    if (!allowed && options?.alwaysDeny && requestMeta?.denyRule) {
+      try {
+        const added = addPermissionRule(managed.workspace.rootPath, requestMeta.denyRule)
+        sessionLog.info(`Always Deny saved rule ${describePermissionRule(requestMeta.denyRule)} (new=${added})`)
+      } catch (error) {
+        sessionLog.warn(`Always Deny could not save its rule for ${requestId}:`, error)
       }
     }
 

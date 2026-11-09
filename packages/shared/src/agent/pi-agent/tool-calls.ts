@@ -228,6 +228,7 @@ export async function handlePreToolUseRequest(
         // "Always Allow" only has something to remember when the check produced a key.
         canRemember: checkResult.promptType === 'admin_approval' ? undefined : !!checkResult.remember,
         alwaysAsk: checkResult.alwaysAsk,
+        denyRule: checkResult.denyRule,
         rememberForMinutes: checkResult.rememberForMinutes,
         commandHash: checkResult.commandHash,
         approvalTtlSeconds: checkResult.approvalTtlSeconds,

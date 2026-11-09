@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils'
 import { useTheme } from '@/hooks/useTheme'
 import { toast } from 'sonner'
 
-export type PermissionAccess = 'allowed' | 'blocked'
+export type PermissionAccess = 'allowed' | 'blocked' | 'requires-permission'
 export type PermissionType = 'tool' | 'bash' | 'api' | 'mcp'
 
 export interface PermissionRow {

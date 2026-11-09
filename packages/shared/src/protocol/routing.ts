@@ -418,6 +418,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.sources.CHANGED,
   RPC_CHANNELS.sources.GET_PERMISSIONS,
   RPC_CHANNELS.sources.GET_MCP_TOOLS,
+  RPC_CHANNELS.sources.SET_TOOL_PERMISSION,
 
   // oauth — OAuth state management
   RPC_CHANNELS.oauth.START,
@@ -436,6 +437,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // permissions — workspace permissions
   RPC_CHANNELS.permissions.GET_DEFAULTS,
   RPC_CHANNELS.permissions.DEFAULTS_CHANGED,
+  RPC_CHANNELS.permissions.SET_PRESET,
 
   // skills — skill content per-workspace (not openEditor/openFinder which are local OS)
   RPC_CHANNELS.skills.GET,

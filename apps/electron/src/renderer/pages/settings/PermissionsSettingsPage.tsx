@@ -15,7 +15,9 @@ import { useTranslation } from 'react-i18next'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Spinner } from '@nexgile/ui'
 import { useAppShellContext, useActiveWorkspace } from '@/context/AppShellContext'
-import { type PermissionsConfigFile } from '@nexgile/shared/agent/modes'
+import { type PermissionsConfigFile, type PermissionPreset } from '@nexgile/shared/agent/modes'
+import { toast } from 'sonner'
+import { ConnectorToolPermissions } from './ConnectorToolPermissions'
 import {
   PermissionsDataTable,
   type PermissionRow,
@@ -24,6 +26,7 @@ import {
   SettingsPage,
   SettingsSection,
   SettingsCard,
+  SettingsMenuSelectRow,
 } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopover'
@@ -89,7 +92,7 @@ function buildDefaultPermissionsData(config: PermissionsConfigFile | null): Perm
  * Build custom permissions data from workspace permissions.json.
  * These are user-added patterns that extend the defaults.
  */
-function buildCustomPermissionsData(config: PermissionsConfigFile, fallbackLabels: { blockedTool: string; bashPattern: string; mcpPattern: string; apiEndpoint: string; writePath: string }): PermissionRow[] {
+function buildCustomPermissionsData(config: PermissionsConfigFile, fallbackLabels: { blockedTool: string; bashPattern: string; mcpPattern: string; apiEndpoint: string; writePath: string; rule: string }): PermissionRow[] {
   const rows: PermissionRow[] = []
 
   // Additional blocked tools
@@ -127,6 +130,14 @@ function buildCustomPermissionsData(config: PermissionsConfigFile, fallbackLabel
     rows.push({ access: 'allowed', type: 'tool', pattern: `Write to: ${pattern}`, comment })
   })
 
+  // Permission rules (issue #13): deny = Blocked, ask = Needs approval, allow = Always allow
+  config.rules?.forEach((rule) => {
+    const access: PermissionRow['access'] = rule.effect === 'deny' ? 'blocked' : rule.effect === 'ask' ? 'requires-permission' : 'allowed'
+    const type: PermissionRow['type'] = rule.capability === 'shell' ? 'bash' : rule.capability === 'mcp' ? 'mcp' : rule.capability === 'api' ? 'api' : 'tool'
+    const pattern = rule.capability === 'file_write' ? `Write to: ${rule.match}` : rule.source ? `${rule.source}: ${rule.match}` : rule.match
+    rows.push({ access, type, pattern, comment: rule.comment || fallbackLabels.rule })
+  })
+
   return rows
 }
 
@@ -151,7 +162,27 @@ export default function PermissionsSettingsPage() {
     mcpPattern: t("settings.permissions.customMcpPattern"),
     apiEndpoint: t("settings.permissions.customApiEndpoint"),
     writePath: t("settings.permissions.allowedWritePath"),
+    rule: t("settings.permissions.customRule"),
   }), [t])
+
+  // Workspace preset (issue #13): '' = none
+  const presetValue: PermissionPreset | '' = customConfig?.preset ?? ''
+  const presetOptions = useMemo(() => [
+    { value: '', label: t('settings.permissions.presetNone'), description: t('settings.permissions.presetNoneDesc') },
+    { value: 'strict', label: t('settings.permissions.presetStrict'), description: t('settings.permissions.presetStrictDesc') },
+    { value: 'balanced', label: t('settings.permissions.presetBalanced'), description: t('settings.permissions.presetBalancedDesc') },
+    { value: 'trusted', label: t('settings.permissions.presetTrusted'), description: t('settings.permissions.presetTrustedDesc') },
+  ], [t])
+  const handlePresetChange = async (value: string) => {
+    if (!activeWorkspaceId) return
+    const preset = value === '' ? null : (value as PermissionPreset)
+    const result = await window.electronAPI.setPermissionPreset(activeWorkspaceId, preset)
+    if (!result.success) {
+      toast.error(t('settings.permissions.presetSaveFailed'), { description: result.error })
+      return
+    }
+    setCustomConfig(await window.electronAPI.getWorkspacePermissionsConfig(activeWorkspaceId))
+  }
 
   // Build custom permissions data from workspace permissions.json
   const customPermissionsData = useMemo(() => {
@@ -236,6 +267,27 @@ export default function PermissionsSettingsPage() {
               </div>
             </SettingsCard>
           </SettingsSection>
+
+          {/* Preset (issue #13) */}
+          {activeWorkspaceId && (
+            <SettingsSection title={t('settings.permissions.preset')} description={t('settings.permissions.presetDesc')}>
+              <SettingsCard>
+                <div data-testid="permission-preset" data-state={presetValue || 'none'}>
+                  <SettingsMenuSelectRow
+                    inCard
+                    label={t('settings.permissions.presetLabel')}
+                    value={presetValue}
+                    onValueChange={(value) => void handlePresetChange(value)}
+                    options={presetOptions}
+                    menuWidth={320}
+                  />
+                </div>
+              </SettingsCard>
+            </SettingsSection>
+          )}
+
+          {/* Per-tool connector permissions (issue #13) */}
+          {activeWorkspaceId && <ConnectorToolPermissions workspaceId={activeWorkspaceId} />}
 
           {/* Default Permissions Section */}
           <SettingsSection

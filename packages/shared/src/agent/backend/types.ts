@@ -87,6 +87,8 @@ export type PermissionCallback = (request: {
   canRemember?: boolean;
   /** Always-ask class (issue #12): permanent deletion or a protected path; asks in every mode. */
   alwaysAsk?: 'deletion' | 'protected_path';
+  /** The rule an "Always Deny" answer saves (issue #13). */
+  denyRule?: import('../mode-types.ts').PermissionRule;
 }) => void;
 
 /**

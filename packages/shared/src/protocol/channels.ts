@@ -277,6 +277,7 @@ export const RPC_CHANNELS = {
     CHANGED: 'sources:changed',
     GET_PERMISSIONS: 'sources:getPermissions',
     GET_MCP_TOOLS: 'sources:getMcpTools',
+    SET_TOOL_PERMISSION: 'sources:setToolPermission',
   },
   oauth: {
     START: 'oauth:start',
@@ -295,6 +296,7 @@ export const RPC_CHANNELS = {
   permissions: {
     GET_DEFAULTS: 'permissions:getDefaults',
     DEFAULTS_CHANGED: 'permissions:defaultsChanged',
+    SET_PRESET: 'permissions:setPreset',
   },
   skills: {
     GET: 'skills:get',

@@ -571,6 +571,8 @@ export interface PermissionRequest extends BasePermissionRequest {
 
 export interface PermissionResponseOptions {
   rememberForMinutes?: number
+  /** "Always Deny" (issue #13): deny, and save the prompt's suggested deny rule to the workspace permissions.json */
+  alwaysDeny?: boolean
 }
 
 // Re-export for handler convenience
@@ -728,7 +730,12 @@ export interface McpValidationResult {
 export interface McpToolWithPermission {
   name: string
   description?: string
+  /** Read-only by the Explore-mode patterns */
   allowed: boolean
+  /** The source's own rule for exactly this tool (Always allow / Needs approval / Blocked), if any */
+  rule?: 'allow' | 'ask' | 'deny'
+  /** What decides the tool when it is not this tool's own rule (another rule or the preset) */
+  effectiveRule?: { effect: 'allow' | 'ask' | 'deny'; description: string }
 }
 
 export interface McpToolsResult {

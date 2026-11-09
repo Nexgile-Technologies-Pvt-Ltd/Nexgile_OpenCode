@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Hand, Lock, RefreshCw, TriangleAlert } from 'lucide-react'
+import { Ban, Hand, Lock, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PermissionRisk } from '@nexgile/core/types'
 import type { PermissionRequest as PermissionRequestType } from '../../../../../shared/types'
@@ -61,6 +61,12 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
 
   const handleDeny = () => {
     onResponse({ type: 'permission', allowed: false, alwaysAllow: false })
+  }
+
+  // "Always Deny" (issue #13): saves a deny rule (e.g. `git push *`) to the workspace permissions.json
+  const denyRule = request.denyRule
+  const handleAlwaysDeny = () => {
+    onResponse({ type: 'permission', allowed: false, alwaysAllow: false, alwaysDeny: true })
   }
 
   return (
@@ -126,6 +132,18 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
           </Button>
         )}
         <DecisionSpacer />
+        {denyRule && (
+          <Button
+            variant="ghost"
+            size="lg"
+            className={DECISION_ACTION}
+            onClick={handleAlwaysDeny}
+            title={t('chat.permissionAlwaysDenyTitle', { rule: denyRule.match })}
+            data-testid="permission-always-deny"
+          >
+            {t('chat.permissionAlwaysDeny')}
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="lg"
@@ -135,6 +153,13 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
           {t('chat.permissionDeny')}
         </Button>
       </DecisionActions>
+
+      {/* What "Always Deny" saves */}
+      {denyRule && (
+        <DecisionFoot icon={<Ban />}>
+          {t('chat.permissionAlwaysDenyTip', { rule: denyRule.match })}
+        </DecisionFoot>
+      )}
 
       {/* Why this asks even in Execute mode */}
       {alwaysAsk && (

@@ -114,6 +114,8 @@ export class SessionManager implements ISessionManager {
     commandHash?: string
     /** For the tool_decision telemetry event (#80) */
     toolName?: string
+    /** What "Always Deny" saves (issue #13) */
+    denyRule?: import('@nexgile/shared/agent/modes').PermissionRule
   }> = new Map()
   // Privileged approval binding + audit logger
   privilegedExecutionBroker = new PrivilegedExecutionBroker(sessionLog)
