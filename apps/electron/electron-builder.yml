@@ -130,6 +130,10 @@ mac:
     # ripgrep (used by packages/server-core/src/services/search.ts).
     - from: node_modules/@vscode/ripgrep
       to: app/node_modules/@vscode/ripgrep
+    # node-pty for the session terminals (loader + this platform's prebuilt binaries,
+    # staged by the build script)
+    - from: node_modules/@lydell
+      to: app/node_modules/@lydell
     # WhatsApp worker subprocess (self-contained; Baileys bundled in).
     - from: ../../packages/messaging-whatsapp-worker/dist/worker.cjs
       to: messaging-whatsapp-worker/worker.cjs
@@ -191,6 +195,10 @@ win:
       to: app/node_modules/@anthropic-ai/claude-agent-sdk-binary
     - from: node_modules/@vscode/ripgrep
       to: app/node_modules/@vscode/ripgrep
+    # node-pty for the session terminals (loader + this platform's prebuilt binaries,
+    # staged by the build script)
+    - from: node_modules/@lydell
+      to: app/node_modules/@lydell
     - from: vendor/bun/bun.exe
       to: vendor/bun/bun.exe
     - from: resources/bin/win32-x64
@@ -222,6 +230,10 @@ linux:
       to: app/node_modules/@anthropic-ai/claude-agent-sdk-binary
     - from: node_modules/@vscode/ripgrep
       to: app/node_modules/@vscode/ripgrep
+    # node-pty for the session terminals (loader + this platform's prebuilt binaries,
+    # staged by the build script)
+    - from: node_modules/@lydell
+      to: app/node_modules/@lydell
     # WhatsApp worker subprocess (self-contained; Baileys bundled in).
     - from: ../../packages/messaging-whatsapp-worker/dist/worker.cjs
       to: messaging-whatsapp-worker/worker.cjs

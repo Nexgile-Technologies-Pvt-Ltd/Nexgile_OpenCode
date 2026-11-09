@@ -43,7 +43,7 @@ import { TitleBarNav, TitleBarActions, TitleBarFloatingToggle, TITLE_BAR_FLOATIN
 import { SquarePenRounded } from "../icons/SquarePenRounded"
 import { McpIcon } from "../icons/McpIcon"
 import { cn } from "@/lib/utils"
-import { isMac } from "@/lib/platform"
+import { isMac, isWebUI } from "@/lib/platform"
 import { Button } from "@/components/ui/button"
 import { HeaderIconButton } from "@/components/ui/HeaderIconButton"
 import { resolveInheritedFilterParams, type FilterMode } from "./inherited-filter-params"
@@ -86,6 +86,7 @@ import { RenameDialog } from "@/components/ui/rename-dialog"
 import { SettingsModal } from "@/components/settings/SettingsModal"
 import { browserDockSessionsAtom, toggleBrowserDockAtom } from "@/atoms/browser-dock"
 import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from "@/atoms/source-control-dock"
+import { terminalDockSessionsAtom, toggleTerminalDockAtom } from "@/atoms/terminal-dock"
 import { SessionFilterMenu } from "./SessionFilterMenu"
 import { ShellResizeHandle } from "./ShellResizeHandle"
 import { useSession } from "@/hooks/useSession"
@@ -382,6 +383,8 @@ function AppShellContent({
   const workbenchOpen = useAtomValue(workbenchOpenAtom)
   const sourceControlDockSessions = useAtomValue(sourceControlDockSessionsAtom)
   const toggleSourceControlDock = useSetAtom(toggleSourceControlDockAtom)
+  const terminalDockSessions = useAtomValue(terminalDockSessionsAtom)
+  const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
   const showTitleBarActions = isSessionsNavigation(navState) && navState.viewMode !== "board" && !!navState.details
 
   // Derive source filter from navigation state (only when in sources navigator)
@@ -969,6 +972,11 @@ function AppShellContent({
     setAnimateShellLayout(false)
     setIsSidebarAndNavigatorHidden(v => !v)
   })
+
+  // Terminal toggle (Ctrl+`) - the focused session's terminal panel
+  useAction('view.toggleTerminal', () => {
+    if (effectiveSessionId) toggleTerminalDock({ sessionId: effectiveSessionId })
+  }, { enabled: () => !!effectiveSessionId && !isAutoCompact && !isWebUI })
 
   // Panel focus navigation (CMD+SHIFT+[ / ])
   const focusNextPanel = useSetAtom(focusNextPanelAtom)
@@ -2625,6 +2633,8 @@ function AppShellContent({
               onToggleEditor={() => toggleWorkbench()}
               sourceControlOpen={!!effectiveSessionId && sourceControlDockSessions.has(effectiveSessionId)}
               onToggleSourceControl={() => { if (effectiveSessionId) toggleSourceControlDock({ sessionId: effectiveSessionId }) }}
+              terminalOpen={!!effectiveSessionId && terminalDockSessions.has(effectiveSessionId)}
+              onToggleTerminal={() => { if (effectiveSessionId) toggleTerminalDock({ sessionId: effectiveSessionId }) }}
               onInsetChange={setTitleBarRightInset}
             />
           )}

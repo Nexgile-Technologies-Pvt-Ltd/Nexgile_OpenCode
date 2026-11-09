@@ -273,6 +273,9 @@ import type {
   WorkspaceSettings,
   PermissionModeState,
   BrowserInstanceInfo,
+  TerminalInfo,
+  TerminalOutput,
+  TerminalSize,
   DeepLinkNavigation,
   TestAutomationPayload,
   TestAutomationResult,
@@ -932,6 +935,22 @@ export interface ElectronAPI {
     status(): Promise<WorkflowRecordingStatus>
     /** Saves the steps as a skill in the current workspace */
     save(request: SaveWorkflowRequest): Promise<SaveWorkflowResult>
+  }
+
+  // Integrated terminal (one PTY per session, desktop only)
+  terminal: {
+    /** Open the session's terminal, or reattach to the running one (its output so far is in `buffer`) */
+    open(sessionId: string, size: TerminalSize): Promise<TerminalInfo>
+    write(sessionId: string, data: string): Promise<void>
+    resize(sessionId: string, cols: number, rows: number): Promise<void>
+    /** Stop the shell and start a fresh one in the same folder */
+    restart(sessionId: string, size: TerminalSize): Promise<TerminalInfo>
+    /** Stop the shell and forget the terminal */
+    close(sessionId: string): Promise<void>
+    /** Recent output as plain text (for #terminal); null when the session has no terminal */
+    getOutput(sessionId: string, options?: { maxLines?: number }): Promise<TerminalOutput | null>
+    onData(callback: (sessionId: string, data: string) => void): () => void
+    onExit(callback: (sessionId: string, exitCode: number) => void): () => void
   }
 
   // LLM Connections (provider configurations)

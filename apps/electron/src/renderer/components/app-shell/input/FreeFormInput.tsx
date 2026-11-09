@@ -1561,10 +1561,10 @@ export function FreeFormInput({
     const { value, cursorPosition } = inlineLabel.replaceTrigger(`${token}${quoted} `)
     setInput(value)
     syncToParent(value)
-    setTimeout(() => {
-      richInputRef.current?.focus()
-      richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
-    }, 0)
+    // Set the caret before the value syncs into the editor (same event), not a tick later:
+    // keys typed right after picking the item then land after the token, not inside it
+    richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
+    richInputRef.current?.focus()
   }, [inlineLabel, syncToParent, richInputRef])
 
   const followUpLayoutKey = React.useMemo(

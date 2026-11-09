@@ -12,7 +12,7 @@
 
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { ChevronLeft, ChevronRight, Code2, GitBranch, Globe, TextAlignStart } from "lucide-react"
+import { ChevronLeft, ChevronRight, Code2, GitBranch, Globe, SquareTerminal, TextAlignStart } from "lucide-react"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@nexgile/ui"
 import { isMac, isWebUI, isWindows } from "@/lib/platform"
 import { useActionLabel } from "@/actions"
@@ -221,14 +221,18 @@ interface TitleBarActionsProps {
   /** The focused session's Source Control pane is open */
   sourceControlOpen: boolean
   onToggleSourceControl: () => void
+  /** The focused session's terminal panel is open */
+  terminalOpen: boolean
+  onToggleTerminal: () => void
   /** Reports the cluster's width (plus the caption-button strip) so the last panel header insets past it */
   onInsetChange: (inset: number) => void
 }
 
-/** Top-right of the window: the code editor, Source Control and session browser toggles, left of the caption buttons. */
-export function TitleBarActions({ browserOpen, onToggleBrowser, editorOpen, onToggleEditor, sourceControlOpen, onToggleSourceControl, onInsetChange }: TitleBarActionsProps) {
+/** Top-right of the window: the session terminal, code editor, Source Control and session browser toggles, left of the caption buttons. */
+export function TitleBarActions({ browserOpen, onToggleBrowser, editorOpen, onToggleEditor, sourceControlOpen, onToggleSourceControl, terminalOpen, onToggleTerminal, onInsetChange }: TitleBarActionsProps) {
   const { t } = useTranslation()
   const sourceControlHotkey = useActionLabel('view.toggleSourceControl').hotkey
+  const terminalHotkey = useActionLabel('view.toggleTerminal').hotkey
   const ref = React.useRef<HTMLDivElement>(null)
 
   React.useLayoutEffect(() => {
@@ -247,6 +251,17 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, editorOpen, onTo
       className="fixed top-0 flex items-center gap-1 pl-2"
       style={{ height: TITLE_BAR_HEIGHT, right: TITLE_BAR_CAPTION_INSET, paddingRight: TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
     >
+      {/* Desktop only: the shell runs in the app's main process */}
+      {!isWebUI && <Tooltip>
+        <TooltipTrigger asChild>
+          <TopBarButton onClick={onToggleTerminal} isActive={terminalOpen} aria-pressed={terminalOpen} aria-label={t("terminal.togglePane")}>
+            <SquareTerminal className="size-4" strokeWidth={1.75} />
+          </TopBarButton>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">
+          {t("terminal.togglePane")}{terminalHotkey ? <span className="ml-2 text-tertiary">{terminalHotkey}</span> : null}
+        </TooltipContent>
+      </Tooltip>}
       <Tooltip>
         <TooltipTrigger asChild>
           <TopBarButton onClick={onToggleEditor} isActive={editorOpen} aria-pressed={editorOpen} aria-label={t("workbench.toggle")}>

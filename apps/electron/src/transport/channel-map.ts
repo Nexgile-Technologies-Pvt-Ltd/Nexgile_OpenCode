@@ -487,6 +487,16 @@ export const CHANNEL_MAP = {
   menuPaste: invoke(RPC_CHANNELS.menu.PASTE),
   menuSelectAll: invoke(RPC_CHANNELS.menu.SELECT_ALL),
 
+  // Integrated terminal
+  'terminal.open': invoke(RPC_CHANNELS.terminal.OPEN),
+  'terminal.write': invoke(RPC_CHANNELS.terminal.WRITE),
+  'terminal.resize': invoke(RPC_CHANNELS.terminal.RESIZE),
+  'terminal.restart': invoke(RPC_CHANNELS.terminal.RESTART),
+  'terminal.close': invoke(RPC_CHANNELS.terminal.CLOSE),
+  'terminal.getOutput': invoke(RPC_CHANNELS.terminal.GET_OUTPUT),
+  'terminal.onData': listener(RPC_CHANNELS.terminal.DATA),
+  'terminal.onExit': listener(RPC_CHANNELS.terminal.EXIT),
+
   // Browser pane management
   'browserPane.create': invoke(RPC_CHANNELS.browserPane.CREATE),
   'browserPane.destroy': invoke(RPC_CHANNELS.browserPane.DESTROY),

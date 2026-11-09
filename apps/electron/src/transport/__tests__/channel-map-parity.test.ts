@@ -12,6 +12,7 @@ type BrowserPaneKeys = `browserPane.${FunctionKeys<ElectronAPI['browserPane']>}`
 type BrowserCookiesKeys = `browserCookies.${FunctionKeys<ElectronAPI['browserCookies']>}`
 type ChromeBrowserKeys = `chromeBrowser.${FunctionKeys<ElectronAPI['chromeBrowser']>}`
 type BrowserWorkflowKeys = `browserWorkflow.${FunctionKeys<ElectronAPI['browserWorkflow']>}`
+type TerminalKeys = `terminal.${FunctionKeys<ElectronAPI['terminal']>}`
 
 // Methods excluded from CHANNEL_MAP because they are implemented directly in the preload
 // (no IPC round-trip to the main process). Each reads local state or orchestrates client-side.
@@ -34,7 +35,7 @@ type ApiToChannelMapKeys = Exclude<
   | 'onTransferProgress' // direct IPC listener — chunk upload progress
   | 'changeLanguage' // direct IPC to main process — syncs i18n language
   | 'getFilePath' // renderer-local — webUtils.getPathForFile, no IPC round-trip
-> | BrowserPaneKeys | BrowserCookiesKeys | ChromeBrowserKeys | BrowserWorkflowKeys
+> | BrowserPaneKeys | BrowserCookiesKeys | ChromeBrowserKeys | BrowserWorkflowKeys | TerminalKeys
 type ChannelMapKeys = keyof typeof CHANNEL_MAP & string
 
 type AssertNever<T extends never> = true

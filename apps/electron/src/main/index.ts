@@ -94,6 +94,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@nexgile/server-core/sessions'
 import { PageThumbnailer } from './page-thumbnailer'
 import { registerAllRpcHandlers } from './handlers/index'
+import { closeAllTerminals, withTerminalCleanup } from './terminal'
 import { registerCoreRpcHandlers, cleanupRpcClientResources } from '@nexgile/server-core/handlers/rpc'
 import type { PlatformServices } from '../runtime/platform'
 import { createElectronPlatform } from './platform'
@@ -862,7 +863,7 @@ app.whenReady().then(async () => {
         registerAllRpcHandlers: isHeadless
           ? (server, deps, serverCtx) => registerCoreRpcHandlers(server, deps, serverCtx)
           : registerAllRpcHandlers,
-        setSessionEventSink: (sm, sink) => sm.setEventSink(sink),
+        setSessionEventSink: (sm, sink) => sm.setEventSink(withTerminalCleanup(sink)),
         initializeSessionManager: (sm) => sm.initialize(),
         initModelRefreshService: () => initModelRefreshService(async (slug: string) => {
           const { getCredentialManager } = await import('@nexgile/shared/credentials')
@@ -917,7 +918,7 @@ app.whenReady().then(async () => {
         // Always install — this lets workspaces enable messaging at runtime
         // without a process restart.
         const baseSink = instance.wsServer.push.bind(instance.wsServer)
-        instance.sessionManager.setEventSink(messagingHandle.wrapSink(baseSink))
+        instance.sessionManager.setEventSink(withTerminalCleanup(messagingHandle.wrapSink(baseSink)))
         if (messagingHandle.registry.size > 0) {
           mainLog.info(`[messaging] Fan-out sink active for ${messagingHandle.registry.size} workspace(s)`)
         }
@@ -1430,6 +1431,9 @@ async function performQuitCleanup(): Promise<void> {
   if (browserPaneManager) {
     browserPaneManager.destroyAll()
   }
+
+  // End the session terminals' shells
+  closeAllTerminals()
 
   // Clean up OAuth flow store (stop periodic cleanup timer)
   if (oauthFlowStore) {

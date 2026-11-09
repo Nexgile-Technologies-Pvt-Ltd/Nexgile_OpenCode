@@ -183,7 +183,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
 }
 
 async function getExpectedGuiChannels(): Promise<Set<string>> {
-  const [browser, browserCookies, chromeBrowser, browserWorkflows, system, workspace, settings, audit] = await Promise.all([
+  const [browser, browserCookies, chromeBrowser, browserWorkflows, system, workspace, settings, audit, terminal] = await Promise.all([
     import('../browser'),
     import('../browser-cookies'),
     import('../chrome-browser'),
@@ -192,6 +192,7 @@ async function getExpectedGuiChannels(): Promise<Set<string>> {
     import('../workspace'),
     import('../settings'),
     import('../audit'),
+    import('../terminal'),
   ])
 
   return new Set([
@@ -203,6 +204,7 @@ async function getExpectedGuiChannels(): Promise<Set<string>> {
     ...workspace.GUI_HANDLED_CHANNELS,
     ...settings.GUI_HANDLED_CHANNELS,
     ...audit.GUI_HANDLED_CHANNELS,
+    ...terminal.HANDLED_CHANNELS,
   ])
 }
 

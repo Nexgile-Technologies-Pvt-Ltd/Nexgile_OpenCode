@@ -2,7 +2,8 @@ import React, { createContext, useContext, useCallback, useRef, useEffect, useMe
 import type { KeybindingChange, KeybindingsState } from '@nexgile/shared/keybindings'
 import { actions, type ActionId } from './definitions'
 import type { ActionDefinition, ActionHandler } from './types'
-import { getKeybindingContext, evaluateWhen } from './keybinding-context'
+import { isMac } from '@/lib/platform'
+import { getKeybindingContext, evaluateWhen, hotkeyAllowedInTerminal } from './keybinding-context'
 import { formatHotkeyDisplay, formatHotkeyKeys, hotkeysEqual, matchesHotkey } from './hotkeys'
 
 /** Effective overrides for known actions: hotkey, or null when the user removed the shortcut. */
@@ -216,6 +217,9 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
           ? overrides[actionId as ActionId] ?? null
           : (action as ActionDefinition).defaultHotkey
         if (!hotkey || !matchesHotkey(e, hotkey)) continue
+
+        // Keys typed into the terminal belong to the shell
+        if (context.terminalFocus && !hotkeyAllowedInTerminal(actionId, hotkey, isMac)) continue
 
         // Evaluate when-clause against current context
         if (!evaluateWhen((action as ActionDefinition).when, context)) continue

@@ -90,6 +90,7 @@ import { toast } from 'sonner'
 import { expandChatContext } from '@/lib/chat-context'
 import '@/lib/context-providers'
 import '@/lib/workbench-bridge'
+import '@/lib/terminal-context'
 
 type AppState = 'loading' | 'onboarding' | 'reauth' | 'workspace-picker' | 'ready'
 
@@ -1418,9 +1419,11 @@ export default function App() {
       // Badges are self-contained for display in UserMessageBubble and viewer
       // Merge with any externally provided badges (e.g., from EditPopover context badges)
       // Use workspace slug (not UUID) for skill qualification - SDK expects "workspaceSlug:skillSlug"
-      const mentionBadges: ContentBadge[] = windowWorkspaceSlug
+      // (none inside the context blocks: terminal output or code can print an "@name")
+      const mentionBadges: ContentBadge[] = (windowWorkspaceSlug
         ? extractBadges(message, skills, sources, windowWorkspaceSlug)
         : []
+      ).filter(b => !context.badges.some(c => b.start < c.end && b.end > c.start))
       const badges: ContentBadge[] = [...(externalBadges || []), ...mentionBadges]
 
       // Step 4.1: Detect SDK slash commands (e.g., /compact) and create command badges

@@ -150,6 +150,13 @@ export const actions = {
     defaultHotkey: 'mod+.',
     category: 'View',
   },
+  'view.toggleTerminal': {
+    id: 'view.toggleTerminal',
+    label: 'Toggle Terminal',
+    description: "Show or hide the session's terminal",
+    defaultHotkey: 'ctrl+`',
+    category: 'View',
+  },
 
   // ═══════════════════════════════════════════
   // Editor (the workbench beside the chat)

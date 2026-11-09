@@ -12,9 +12,12 @@ import { AlertCircle } from 'lucide-react'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { BrowserDock } from '@/components/browser/BrowserDock'
 import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
+import { TerminalDock } from '@/components/terminal/TerminalDock'
 import { cn } from '@/lib/utils'
+import { isWebUI } from '@/lib/platform'
 import { browserDockSessionsAtom, browserDockTabsAtom, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from '@/atoms/source-control-dock'
+import { terminalDockSessionsAtom, toggleTerminalDockAtom } from '@/atoms/terminal-dock'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ChatHeader } from '@/components/app-shell/chat-header/ChatHeader'
 import { toast } from 'sonner'
@@ -89,6 +92,14 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   const closeSourceControl = React.useCallback(
     () => toggleSourceControl({ sessionId, open: false }),
     [toggleSourceControl, sessionId],
+  )
+
+  // The session's terminal, under the transcript (desktop only; the shell runs in the main process)
+  const terminalDockOpen = useAtomValue(terminalDockSessionsAtom).has(sessionId) && !isCompactMode && !isWebUI
+  const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
+  const closeTerminalDock = React.useCallback(
+    () => toggleTerminalDock({ sessionId, open: false }),
+    [toggleTerminalDock, sessionId],
   )
 
   // Use the unified session options hook for clean access
@@ -590,6 +601,10 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
           compactMode={!!isCompactMode}
           enableCompactModelPicker={!!isCompactMode}
         />
+        {/* The session's terminal, under the transcript (title bar terminal button / Ctrl+`) */}
+        {terminalDockOpen && (
+          <TerminalDock sessionId={sessionId} onClose={closeTerminalDock} />
+        )}
       </div>
       {/* The session's browser, docked beside the transcript (title bar globe) */}
       {browserDockOpen && (

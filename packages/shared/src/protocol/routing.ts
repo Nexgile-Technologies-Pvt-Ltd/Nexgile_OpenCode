@@ -239,6 +239,15 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
   RPC_CHANNELS.browserCookies.IMPORT,
+  // terminal — PTY processes run in the local desktop app (node-pty)
+  RPC_CHANNELS.terminal.OPEN,
+  RPC_CHANNELS.terminal.WRITE,
+  RPC_CHANNELS.terminal.RESIZE,
+  RPC_CHANNELS.terminal.RESTART,
+  RPC_CHANNELS.terminal.CLOSE,
+  RPC_CHANNELS.terminal.GET_OUTPUT,
+  RPC_CHANNELS.terminal.DATA,
+  RPC_CHANNELS.terminal.EXIT,
 
   // chromeBrowser — local server for the Chrome extension, files on this computer
   RPC_CHANNELS.chromeBrowser.GET_STATUS,

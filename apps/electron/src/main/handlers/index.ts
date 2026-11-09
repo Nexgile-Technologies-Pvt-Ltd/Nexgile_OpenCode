@@ -12,6 +12,7 @@ import { registerChromeBrowserHandlers } from './chrome-browser'
 import { registerBrowserWorkflowHandlers } from './browser-workflows'
 import { registerSettingsGuiHandlers } from './settings'
 import { registerAuditGuiHandlers } from './audit'
+import { registerTerminalHandlers } from './terminal'
 
 export function registerGuiRpcHandlers(server: RpcServer, deps: HandlerDeps): void {
   registerSystemGuiHandlers(server, deps)
@@ -22,6 +23,7 @@ export function registerGuiRpcHandlers(server: RpcServer, deps: HandlerDeps): vo
   registerBrowserWorkflowHandlers(server, deps)
   registerSettingsGuiHandlers(server, deps)
   registerAuditGuiHandlers(server, deps)
+  registerTerminalHandlers(server, deps)
 }
 
 export function registerAllRpcHandlers(server: RpcServer, deps: HandlerDeps, serverCtx?: ServerHandlerContext): void {

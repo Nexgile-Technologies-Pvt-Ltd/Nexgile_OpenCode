@@ -74,6 +74,10 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.browserPane.REMOVED]: [id: string]
   [RPC_CHANNELS.browserPane.INTERACTED]: [id: string]
 
+  // Integrated terminal output (global; renderers filter by session)
+  [RPC_CHANNELS.terminal.DATA]: [sessionId: string, data: string]
+  [RPC_CHANNELS.terminal.EXIT]: [sessionId: string, exitCode: number]
+
   // Navigation events (per-window)
   [RPC_CHANNELS.notification.NAVIGATE]: [data: { workspaceId: string; sessionId: string }]
   [RPC_CHANNELS.deeplink.NAVIGATE]: [navigation: DeepLinkNavigation]

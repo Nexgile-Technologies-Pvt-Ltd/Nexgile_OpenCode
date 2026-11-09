@@ -1044,6 +1044,46 @@ export interface BrowserInstanceInfo {
   workspaceId?: string | null
 }
 
+// ---------------------------------------------------------------------------
+// Integrated terminal (desktop app; one PTY per session)
+// ---------------------------------------------------------------------------
+
+/** Size of the terminal view, in character cells */
+export interface TerminalSize {
+  cols: number
+  rows: number
+}
+
+/** A session's terminal as the renderer sees it when it opens or reattaches */
+export interface TerminalInfo {
+  sessionId: string
+  /** Folder the shell started in (the session's working directory, else the session folder) */
+  cwd: string
+  /** Shell executable, e.g. /bin/zsh or powershell.exe */
+  shell: string
+  pid: number
+  /** False once the shell has exited (the output is kept until the terminal is restarted or closed) */
+  running: boolean
+  exitCode: number | null
+  /** Output so far (raw, with escape sequences), replayed into a freshly mounted view */
+  buffer: string
+}
+
+/** Recent terminal output as plain text, for the #terminal prompt context */
+export interface TerminalOutput {
+  sessionId: string
+  cwd: string
+  shell: string
+  running: boolean
+  exitCode: number | null
+  /** Plain text: escape sequences removed, carriage-return overwrites applied */
+  text: string
+  /** Lines in `text` */
+  lineCount: number
+  /** True when older output was left out to stay within the line limit */
+  truncated: boolean
+}
+
 /**
  * Verdict of a security-challenge check on a browser page (Cloudflare interstitial,
  * captcha challenge, …). Classified in apps/electron/src/main/security-challenge.ts.

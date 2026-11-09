@@ -555,6 +555,25 @@ export const RPC_CHANNELS = {
     STATUS: 'browser-workflow:status',
     SAVE: 'browser-workflow:save',
   },
+  /** Integrated terminal: one PTY per session, in the desktop app's main process */
+  terminal: {
+    /** Open (or reattach to) the session's terminal: (sessionId, { cols, rows }) → TerminalInfo */
+    OPEN: 'terminal:open',
+    /** Keyboard input: (sessionId, data) */
+    WRITE: 'terminal:write',
+    /** (sessionId, cols, rows) */
+    RESIZE: 'terminal:resize',
+    /** Stop the shell and start a fresh one in the same folder: (sessionId, { cols, rows }) → TerminalInfo */
+    RESTART: 'terminal:restart',
+    /** Stop the shell and forget the terminal: (sessionId) */
+    CLOSE: 'terminal:close',
+    /** Recent output as plain text, for #terminal context: (sessionId, { maxLines? }) → TerminalOutput | null */
+    GET_OUTPUT: 'terminal:getOutput',
+    /** Server → client push: (sessionId, data) */
+    DATA: 'terminal:data',
+    /** Server → client push: (sessionId, exitCode) */
+    EXIT: 'terminal:exit',
+  },
   automations: {
     GET: 'automations:get',
     TEST: 'automations:test',

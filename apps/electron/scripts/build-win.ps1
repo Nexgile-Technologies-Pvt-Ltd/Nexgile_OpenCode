@@ -224,6 +224,20 @@ New-Item -ItemType Directory -Force -Path "$ElectronDir\node_modules\@vscode" | 
 Remove-Item -Recurse -Force "$ElectronDir\node_modules\@vscode\ripgrep" -ErrorAction SilentlyContinue
 Copy-Item -Recurse -Force $RgSource "$ElectronDir\node_modules\@vscode\"
 
+# 5b. Copy node-pty (session terminals): the loader package and the x64 prebuilt binaries.
+$PtySource = "$RootDir\node_modules\@lydell\node-pty"
+$PtyBinSource = "$RootDir\node_modules\@lydell\node-pty-win32-x64"
+if (-not (Test-Path $PtySource) -or -not (Test-Path "$PtyBinSource\prebuilds")) {
+    Write-Host "ERROR: @lydell/node-pty or @lydell/node-pty-win32-x64 not installed" -ForegroundColor Red
+    Write-Host "Run 'bun install' from the repository root."
+    exit 1
+}
+Write-Host "Copying @lydell/node-pty..."
+Remove-Item -Recurse -Force "$ElectronDir\node_modules\@lydell" -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path "$ElectronDir\node_modules\@lydell" | Out-Null
+Copy-Item -Recurse -Force $PtySource "$ElectronDir\node_modules\@lydell\"
+Copy-Item -Recurse -Force $PtyBinSource "$ElectronDir\node_modules\@lydell\"
+
 # 6. Copy network interceptor sources (for Pi subprocess; Claude no longer
 #    uses --preload — Phase 2 will move that to SDK hooks or a local proxy).
 $InterceptorSource = "$RootDir\packages\shared\src\unified-network-interceptor.ts"

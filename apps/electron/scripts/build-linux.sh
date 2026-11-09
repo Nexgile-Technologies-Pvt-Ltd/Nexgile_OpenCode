@@ -167,6 +167,28 @@ mkdir -p "$ELECTRON_DIR/node_modules/@vscode"
 rm -rf "$ELECTRON_DIR/node_modules/@vscode/ripgrep"
 cp -r "$RG_SOURCE" "$ELECTRON_DIR/node_modules/@vscode/"
 
+# 5b. Copy node-pty (session terminals): the loader package and the target's prebuilt binaries.
+#     A cross-arch build fetches the other arch's binary package from npm.
+PTY_VERSION=$(node -p "require('$ELECTRON_DIR/package.json').dependencies['@lydell/node-pty']")
+PTY_SOURCE="$ROOT_DIR/node_modules/@lydell/node-pty"
+PTY_BIN_PKG="node-pty-linux-${ARCH}"
+PTY_BIN_SOURCE="$ROOT_DIR/node_modules/@lydell/${PTY_BIN_PKG}"
+require_path "$PTY_SOURCE" "@lydell/node-pty" "Run 'bun install' from the repository root."
+rm -rf "$ELECTRON_DIR/node_modules/@lydell"
+mkdir -p "$ELECTRON_DIR/node_modules/@lydell"
+cp -r "$PTY_SOURCE" "$ELECTRON_DIR/node_modules/@lydell/"
+if [ -d "$PTY_BIN_SOURCE" ]; then
+    cp -r "$PTY_BIN_SOURCE" "$ELECTRON_DIR/node_modules/@lydell/"
+else
+    echo "Cross-arch build: @lydell/${PTY_BIN_PKG} not in node_modules — fetching from npm..."
+    PTY_TMP=$(mktemp -d)
+    (cd "$PTY_TMP" && npm pack "@lydell/${PTY_BIN_PKG}@${PTY_VERSION}" >/dev/null && tar -xzf lydell-*.tgz)
+    mkdir -p "$ELECTRON_DIR/node_modules/@lydell/${PTY_BIN_PKG}"
+    cp -r "$PTY_TMP/package/." "$ELECTRON_DIR/node_modules/@lydell/${PTY_BIN_PKG}/"
+    rm -rf "$PTY_TMP"
+fi
+require_path "$ELECTRON_DIR/node_modules/@lydell/${PTY_BIN_PKG}/prebuilds" "node-pty prebuilt binaries" "Check your network for the npm fetch."
+
 # 6. Copy network interceptor sources (for Pi subprocess; Claude no longer
 #    uses --preload — Phase 2 will move that to SDK hooks or a local proxy).
 INTERCEPTOR_SOURCE="$ROOT_DIR/packages/shared/src/unified-network-interceptor.ts"

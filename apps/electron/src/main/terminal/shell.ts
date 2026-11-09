@@ -1,0 +1,71 @@
+/**
+ * Which shell a session terminal runs, and the environment it gets.
+ */
+
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+
+export interface ShellCommand {
+  file: string
+  args: string[]
+}
+
+/**
+ * The user's shell:
+ * - NEXGILE_TERMINAL_SHELL when set (an absolute path or a command on PATH);
+ * - Windows: Windows PowerShell, else ComSpec (cmd.exe);
+ * - macOS: $SHELL (zsh by default) as a login shell, as Terminal.app starts it;
+ * - Linux: $SHELL, else bash, else sh.
+ */
+export function resolveShell(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (path: string) => boolean = existsSync,
+): ShellCommand {
+  const override = env.NEXGILE_TERMINAL_SHELL?.trim()
+  if (override) return { file: override, args: [] }
+
+  if (platform === 'win32') {
+    const systemRoot = env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows'
+    const powershell = join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    if (exists(powershell)) return { file: powershell, args: ['-NoLogo'] }
+    return { file: env.ComSpec || env.COMSPEC || 'cmd.exe', args: [] }
+  }
+
+  const userShell = env.SHELL?.trim()
+  if (platform === 'darwin') {
+    return { file: userShell && exists(userShell) ? userShell : '/bin/zsh', args: ['-l'] }
+  }
+  if (userShell && exists(userShell)) return { file: userShell, args: [] }
+  return { file: exists('/bin/bash') ? '/bin/bash' : '/bin/sh', args: [] }
+}
+
+/** Variables an Electron app sets for itself that would change how tools in the shell behave */
+const STRIPPED_ENV = [
+  'ELECTRON_RUN_AS_NODE',
+  'ELECTRON_NO_ATTACH_CONSOLE',
+  'ELECTRON_ENABLE_LOGGING',
+  'ELECTRON_ENABLE_STACK_DUMPING',
+  'NODE_OPTIONS',
+  'GOOGLE_API_KEY',
+]
+
+export function buildShellEnv(
+  base: NodeJS.ProcessEnv = process.env,
+  extra: { appVersion?: string; sessionId?: string } = {},
+): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(base)) {
+    if (value === undefined || STRIPPED_ENV.includes(key)) continue
+    env[key] = value
+  }
+  env.TERM = 'xterm-256color'
+  env.COLORTERM = 'truecolor'
+  env.TERM_PROGRAM = 'NexgileCode'
+  if (extra.appVersion) env.TERM_PROGRAM_VERSION = extra.appVersion
+  if (extra.sessionId) env.NEXGILE_SESSION_ID = extra.sessionId
+  // A UTF-8 locale so prompts and tools print non-ASCII text correctly (macOS apps launched from
+  // Finder get none).
+  if (!env.LANG && !env.LC_ALL && !env.LC_CTYPE) env.LANG = 'en_US.UTF-8'
+  return env
+}

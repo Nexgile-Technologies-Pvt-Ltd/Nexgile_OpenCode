@@ -28,6 +28,8 @@ export interface KeybindingContext {
   sidebarFocus: boolean
   /** A modal dialog or dropdown/popover is open */
   menuOpen: boolean
+  /** The integrated terminal has focus (its keys belong to the shell) */
+  terminalFocus: boolean
 }
 
 // ─────────────────────────────────────────────
@@ -100,7 +102,18 @@ export function getKeybindingContext(e: KeyboardEvent): KeybindingContext {
     navigatorFocus: _currentZone === 'navigator',
     sidebarFocus: _currentZone === 'sidebar',
     menuOpen: hasOpenOverlay(),
+    terminalFocus: typeof target.closest === 'function' && target.closest('[data-terminal]') !== null,
   }
+}
+
+/**
+ * Whether an app shortcut may fire while the integrated terminal has focus. The shell gets every
+ * other key: Ctrl+K, Ctrl+B, Escape, Shift+Tab… mean something to the shell or the program in it.
+ * On macOS, ⌘ shortcuts still reach the app (terminal programs don't see ⌘).
+ */
+export function hotkeyAllowedInTerminal(actionId: string, hotkey: string, mac: boolean): boolean {
+  if (actionId === 'view.toggleTerminal') return true
+  return mac && hotkey.toLowerCase().split('+').includes('mod')
 }
 
 // ─────────────────────────────────────────────
