@@ -131,3 +131,13 @@ export {
 } from './bundle.ts';
 
 
+
+// Markdown export (issue #86)
+export {
+  sessionToMarkdown,
+  markdownExportFileName,
+  type MarkdownExport,
+  type MarkdownExportMessage,
+  type MarkdownExportOptions,
+  type MarkdownExportSession,
+} from './markdown-export.ts';

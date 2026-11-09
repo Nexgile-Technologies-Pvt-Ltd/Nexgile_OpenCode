@@ -162,6 +162,12 @@ export function HistorySessionMenu({
         </Sub>
       )}
 
+      <Separator />
+
+      <MenuItem onClick={actions.exportMarkdown}>
+        <span className="flex-1">{t('sessionMenu.exportMarkdown')}</span>
+      </MenuItem>
+
       {/* The link exists once the session is shared */}
       {(sessionSharingEnabled || !!item.sharedUrl) && (
         <MenuItem data-menu-shortcut="c" disabled={!item.sharedUrl} onClick={actions.copySharedLink}>

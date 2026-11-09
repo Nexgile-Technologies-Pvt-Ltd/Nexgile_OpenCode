@@ -535,6 +535,8 @@ export type SessionCommand =
   | { type: 'setKanbanColumn'; column: string | null }
   | { type: 'showInFinder' }
   | { type: 'copyPath' }
+  /** The chat as Markdown (issue #86). Returns `{ success, markdown, fileName }` or `{ success: false, error }`. */
+  | { type: 'exportMarkdown'; includeToolCalls?: boolean }
   | { type: 'shareToViewer' }
   | { type: 'updateShare' }
   | { type: 'revokeShare' }

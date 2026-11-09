@@ -88,6 +88,7 @@ const EXPECTED_CHANNELS: string[] = [
   'decisions:test',
   'deeplink:navigate',
   'dialog:openFolder',
+  'dialog:saveTextFile',
   'docs:open',
   'drafts:delete',
   'drafts:get',

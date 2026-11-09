@@ -35,6 +35,7 @@ import {
   CloudUpload,
   Columns2,
   Copy,
+  FileDown,
   Flag,
   FlagOff,
   FolderOpen,
@@ -279,6 +280,7 @@ export function CompactSessionMenu({
               onOpenInNewWindow={closeAfter(onOpenInNewWindow)}
               onShowInFinder={closeAfter(actions.showInFinder)}
               onCopyPath={closeAfter(actions.copyPath)}
+              onExportMarkdown={closeAfter(actions.exportMarkdown)}
               onDelete={closeAfter(onDelete)}
             />
           )}
@@ -353,6 +355,7 @@ interface RootPaneProps {
   onOpenInNewWindow?: () => void
   onShowInFinder?: () => void
   onCopyPath?: () => void
+  onExportMarkdown?: () => void
   onDelete?: () => void
 }
 
@@ -385,6 +388,7 @@ function RootPane({
   onOpenInNewWindow,
   onShowInFinder,
   onCopyPath,
+  onExportMarkdown,
   onDelete,
 }: RootPaneProps) {
   const { t } = useTranslation()
@@ -476,6 +480,7 @@ function RootPane({
         onTap={onShowInFinder}
       />
       <Row icon={<Copy className="h-4 w-4" />} label={t('sessionMenu.copyPath')} onTap={onCopyPath} />
+      <Row icon={<FileDown className="h-4 w-4" />} label={t('sessionMenu.exportMarkdown')} onTap={onExportMarkdown} />
 
       <Separator />
 

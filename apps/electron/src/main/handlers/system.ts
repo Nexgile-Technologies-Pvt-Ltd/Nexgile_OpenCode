@@ -20,6 +20,7 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.badge.SET_ICON,
   RPC_CHANNELS.window.GET_FOCUS_STATE,
   RPC_CHANNELS.notification.SHOW,
+  RPC_CHANNELS.dialog.SAVE_TEXT_FILE,
   RPC_CHANNELS.notification.GET_ENABLED,
   RPC_CHANNELS.notification.SET_ENABLED,
   RPC_CHANNELS.notification.GET_TYPES,
@@ -174,6 +175,32 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
     if (!windowManager) return
     const win = windowManager.getWindowByWebContentsId(ctx.webContentsId!)
     win?.webContents.selectAll()
+  })
+
+  // Save a text file (chat export) where the user picks
+  let lastSaveDirectory: string | null = null
+  server.handle(RPC_CHANNELS.dialog.SAVE_TEXT_FILE, async (ctx, options: import('../../shared/types').SaveTextFileOptions) => {
+    if (!options || typeof options.content !== 'string' || typeof options.defaultFileName !== 'string') {
+      throw new Error('saveTextFile needs a file name and content')
+    }
+    const { app, dialog, BrowserWindow } = await import('electron')
+    const { basename, dirname, join } = await import('path')
+    const { writeFile } = await import('fs/promises')
+    const win = (ctx.webContentsId != null ? windowManager?.getWindowByWebContentsId(ctx.webContentsId) : null)
+      ?? BrowserWindow.getFocusedWindow()
+      ?? undefined
+    const dialogOptions = {
+      title: options.title,
+      // Only the name is taken from the caller; the folder is the last one used, else Documents
+      defaultPath: join(lastSaveDirectory ?? app.getPath('documents'), basename(options.defaultFileName)),
+      filters: options.filters,
+      properties: ['createDirectory', 'showOverwriteConfirmation'] as Array<'createDirectory' | 'showOverwriteConfirmation'>,
+    }
+    const result = win ? await dialog.showSaveDialog(win, dialogOptions) : await dialog.showSaveDialog(dialogOptions)
+    if (result.canceled || !result.filePath) return null
+    await writeFile(result.filePath, options.content, 'utf-8')
+    lastSaveDirectory = dirname(result.filePath)
+    return { filePath: result.filePath }
   })
 
   // Notifications

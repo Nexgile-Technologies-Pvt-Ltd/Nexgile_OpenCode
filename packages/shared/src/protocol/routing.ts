@@ -46,8 +46,9 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // would send the local path to a remote filesystem that can't resolve it.
   RPC_CHANNELS.file.READ_USER_ATTACHMENT,
 
-  // dialog — native folder dialog
+  // dialog — native folder dialog, and saving a file on this machine
   RPC_CHANNELS.dialog.OPEN_FOLDER,
+  RPC_CHANNELS.dialog.SAVE_TEXT_FILE,
 
   // auth — local auth state + native dialogs
   RPC_CHANNELS.auth.LOGOUT,

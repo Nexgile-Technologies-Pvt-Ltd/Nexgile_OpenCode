@@ -243,6 +243,8 @@ export const RPC_CHANNELS = {
   },
   dialog: {
     OPEN_FOLDER: 'dialog:openFolder',
+    /** Ask where to save a text file, then write it (local only). */
+    SAVE_TEXT_FILE: 'dialog:saveTextFile',
   },
   preferences: {
     READ: 'preferences:read',

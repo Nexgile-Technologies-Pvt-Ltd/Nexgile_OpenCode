@@ -360,6 +360,14 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         const sessionPath = sessionManager.getSessionPath(sessionId)
         return sessionPath ? { success: true, path: sessionPath } : { success: false }
       }
+      case 'exportMarkdown': {
+        // The chat as a Markdown document; the client decides where to save it
+        const session = await sessionManager.getSession(sessionId)
+        if (!session) return { success: false, error: `Session ${sessionId} not found` }
+        const { sessionToMarkdown } = await import('@nexgile/shared/sessions')
+        const { markdown, fileName } = sessionToMarkdown(session, { includeToolCalls: command.includeToolCalls !== false })
+        return { success: true, markdown, fileName }
+      }
       case 'shareToViewer':
         return sessionManager.shareToViewer(sessionId)
       case 'updateShare':

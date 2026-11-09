@@ -50,6 +50,17 @@ export type {
 import type { AuthState, SetupNeeds } from '@nexgile/shared/auth/types';
 import type { AuthType } from '@nexgile/shared/config/types';
 import type { NotificationKind, NotificationTypeSettings } from '@nexgile/shared/config/notification-types';
+
+/** A text file the renderer asks the main process to save where the user picks. */
+export interface SaveTextFileOptions {
+  /** Suggested file name, e.g. "my-chat.md" */
+  defaultFileName: string
+  content: string
+  /** Dialog title */
+  title?: string
+  /** File type filters, e.g. [{ name: 'Markdown', extensions: ['md'] }] */
+  filters?: Array<{ name: string; extensions: string[] }>
+}
 export type { AuthState, SetupNeeds, AuthType };
 
 // Credential health types
@@ -495,6 +506,8 @@ export interface ElectronAPI {
 
   // Folder dialog
   openFolderDialog(): Promise<string | null>
+  /** Ask where to save a text file (native save dialog), then write it. Null when cancelled. */
+  saveTextFile(options: SaveTextFileOptions): Promise<{ filePath: string } | null>
 
   // User Preferences
   readPreferences(): Promise<{ content: string; exists: boolean; path: string }>

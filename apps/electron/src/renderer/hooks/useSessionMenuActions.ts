@@ -30,6 +30,7 @@ import { toast } from 'sonner'
 import { navigate, routes } from '@/lib/navigate'
 import { extractLabelId, toggleLabelInList } from '@nexgile/shared/labels'
 import type { SessionMeta } from '@/atoms/sessions'
+import { getFileManagerName } from '@/lib/platform'
 
 export interface UseSessionMenuActionsOptions {
   item: SessionMeta
@@ -44,6 +45,8 @@ export interface SessionMenuActions {
   share: () => Promise<void>
   showInFinder: () => void
   copyPath: () => Promise<void>
+  /** Save the chat as a Markdown file where the user picks (issue #86). */
+  exportMarkdown: () => Promise<void>
   refreshTitle: () => Promise<void>
   openInNewPanel: () => void
   /** Open the session's published share URL in the system browser (no-op if not shared). */
@@ -155,6 +158,33 @@ export function useSessionMenuActions({
     }
   }, [sessionId, t])
 
+  const exportMarkdown = React.useCallback(async () => {
+    try {
+      const result = await window.electronAPI.sessionCommand(sessionId, { type: 'exportMarkdown' }) as
+        { success: true; markdown: string; fileName: string } | { success: false; error?: string } | undefined
+      if (!result?.success) {
+        toast.error(t('toast.exportFailed'), { description: (result && 'error' in result && result.error) || t('toast.unknownError') })
+        return
+      }
+      const saved = await window.electronAPI.saveTextFile({
+        defaultFileName: result.fileName,
+        content: result.markdown,
+        title: t('sessionMenu.exportMarkdownTitle'),
+        filters: [{ name: 'Markdown', extensions: ['md'] }],
+      })
+      if (!saved) return // cancelled
+      toast.success(t('toast.chatExported'), {
+        description: saved.filePath,
+        action: {
+          label: t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() }),
+          onClick: () => { void window.electronAPI.showInFolder(saved.filePath) },
+        },
+      })
+    } catch (error) {
+      toast.error(t('toast.exportFailed'), { description: error instanceof Error ? error.message : String(error) })
+    }
+  }, [sessionId, t])
+
   const refreshTitle = React.useCallback(async () => {
     const result = await window.electronAPI.sessionCommand(sessionId, { type: 'refreshTitle' }) as { success: boolean; title?: string; error?: string } | undefined
     if (result?.success) {
@@ -205,6 +235,7 @@ export function useSessionMenuActions({
     share,
     showInFinder,
     copyPath,
+    exportMarkdown,
     refreshTitle,
     openInNewPanel,
     openSharedInBrowser,
