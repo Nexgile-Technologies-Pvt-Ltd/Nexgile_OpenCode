@@ -10,7 +10,7 @@
  */
 
 import { RPC_CHANNELS, type SendMessageOptions } from '@nexgile/shared/protocol'
-import { SPEC_AGENT_ID } from '@nexgile/shared/agents'
+import { BUGFIX_AGENT_ID, isSpecWritingAgentId } from '@nexgile/shared/agents'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import {
   createSpec,
@@ -79,10 +79,11 @@ export function prepareSpecRequest(
   message: string,
   options: SendMessageOptions | undefined,
 ): string | null {
-  if (managed.agentId !== SPEC_AGENT_ID || options?.hidden) return null
+  if (!isSpecWritingAgentId(managed.agentId) || options?.hidden) return null
 
   const projectRoot = sessionProjectRoot(managed)
-  const type: SpecType = options?.specType === 'bugfix' ? 'bugfix' : 'feature'
+  // The Bug Fix agent always starts a bugfix spec (E5-5); the Spec agent asks Feature or Bug
+  const type: SpecType = managed.agentId === BUGFIX_AGENT_ID || options?.specType === 'bugfix' ? 'bugfix' : 'feature'
 
   // A retry of the request turn (auth refresh, source activation) reuses the spec it created
   if (managed.specRequestName) {

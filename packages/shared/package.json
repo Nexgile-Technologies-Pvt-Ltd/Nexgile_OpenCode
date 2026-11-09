@@ -115,6 +115,7 @@
     "./specs": "./src/specs/index.ts",
     "./specs/types": "./src/specs/types.ts",
     "./specs/ears": "./src/specs/ears.ts",
+    "./specs/bugfix": "./src/specs/bugfix.ts",
     "./agents": "./src/agents/index.ts",
     "./agents/builtin": "./src/agents/builtin.ts",
     "./agents/prompt": "./src/agents/prompt.ts",

@@ -3,14 +3,14 @@
  * Design-First flows with approval gates, Analyze Requirements, running tasks.md with live
  * status, Quick Spec and Sync Files.
  *
- * Rows: KR-69 (EARS).
+ * Rows: KR-69 (EARS), KR-71 (bugfix specs).
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { lastUserText, startFakeLlmServer, systemPromptText, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
-import { completeOnboardingWithFakeLlm, openCustomizeEntry, transcriptMessage } from './support/setup'
+import { allMessagesText, lastMessageRole, lastUserText, startFakeLlmServer, systemPromptText, toolResultTexts, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
+import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt, transcriptMessage } from './support/setup'
 
 const REPLY = 'Done with this step.'
 
@@ -58,6 +58,25 @@ async function createSpecFromPanel(
   await dialog.getByRole('button', { name: 'Create spec' }).click()
   await expect.poll(() => findSpecDir(roots, opts.slug)).not.toBeNull()
   return findSpecDir(roots, opts.slug)!
+}
+
+/** Switch the open session to Execute, so the fake model's file writes run without prompts. */
+async function useExecuteMode(window: Page): Promise<void> {
+  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('option', { name: /^Execute/ }).click()
+  await expect(window.getByRole('button', { name: 'Permission Mode: Execute' })).toBeVisible()
+}
+
+/** Choose an agent in the composer's agent picker. */
+async function chooseAgent(window: Page, name: RegExp): Promise<void> {
+  await window.getByRole('button', { name: 'Agent' }).click()
+  await window.getByRole('listbox', { name: 'Agent' }).getByRole('option', { name }).click()
+  await window.keyboard.press('Escape')
+}
+
+/** The spec folder the server created for this turn (from its <spec_request> context). */
+function specRequestPath(body: any): string | null {
+  return /<spec_request [^>]*path="([^"]+)"/.exec(allMessagesText(body))?.[1] ?? null
 }
 
 /** Open a spec's page from the Specs panel. */
@@ -121,6 +140,99 @@ test('writes requirements in EARS form from templates and flags criteria that ar
   ].join('\n'))
   await expect(check.getByText('1 of 2 acceptance criteria are in EARS form')).toBeVisible({ timeout: 15_000 })
   await expect(check.locator('[data-ears-issue="1.2"]')).toContainText('uses "should" instead of SHALL')
+
+  expect(pageErrors).toEqual([])
+})
+
+test('the Bug Fix agent writes a bugfix spec: current, expected and unchanged behaviour, root cause (KR-71)', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  const roots = [profile.home, profile.configDir]
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  const BUG = 'Export crashes on empty notes'
+  respond = (body) => {
+    if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+    if (lastMessageRole(body) === 'tool') return { content: 'I wrote bugfix.md. Please review it.' }
+    const dir = specRequestPath(body)
+    if (!dir || !lastUserText(body).includes(BUG)) return undefined
+    return {
+      toolCalls: [{
+        name: 'write',
+        arguments: {
+          path: `${dir}/bugfix.md`,
+          content: [
+            `# Bugfix Document: ${BUG}`,
+            '',
+            '## Summary',
+            '',
+            'Exporting an empty note crashes the app.',
+            '',
+            '## Current Behaviour',
+            '',
+            '### Steps to Reproduce',
+            '',
+            '1. Create an empty note',
+            '2. Choose Export > Markdown',
+            '',
+            'The app throws "Cannot read properties of undefined (reading \'blocks\')".',
+            '',
+            '## Expected Behaviour',
+            '',
+            '1. WHEN the user exports an empty note THEN THE system SHALL write an empty Markdown file',
+            '',
+            '## Unchanged Behaviour',
+            '',
+            'Notes with content export exactly as before.',
+            '',
+            '## Root Cause',
+            '',
+            '`exportNote()` in export.ts reads `note.body.blocks` without checking that `body` exists (high confidence).',
+            '',
+          ].join('\n'),
+        },
+      }],
+    }
+  }
+
+  // KR-27 / KR-71: the Bug Fix agent is a built-in agent of the composer's picker
+  await chooseAgent(window, /Bug Fix/)
+  await expect(window.getByRole('button', { name: 'Agent' })).toHaveAttribute('data-agent', 'bugfix')
+  await useExecuteMode(window)
+  await sendPrompt(window, BUG)
+
+  // Its first message starts a bugfix spec: bugfix.md, the fix design and the fix tasks
+  const slug = 'export-crashes-on-empty-notes'
+  await expect.poll(() => findSpecDir(roots, slug)).not.toBeNull()
+  const specDir = findSpecDir(roots, slug)!
+  expect(existsSync(join(specDir, 'requirements.md'))).toBe(false)
+  expect(readFileSync(join(specDir, 'design.md'), 'utf-8')).toContain('## Regression Risk')
+  expect(readFileSync(join(specDir, 'tasks.md'), 'utf-8')).toContain('Write a failing test that reproduces the bug')
+
+  // The agent writes bugfix.md with the four sections
+  await expect(transcriptMessage(window, 'I wrote bugfix.md. Please review it.')).toBeVisible({ timeout: 90_000 })
+  const firstTurn = chatRequests().find(r => lastUserText(r.body).includes(BUG))!
+  expect(systemPromptText(firstTurn.body)).toContain('<bugfix_agent>')
+  expect(allMessagesText(firstTurn.body)).toContain('<spec_request type="bugfix"')
+  await expect.poll(() => readFileSync(join(specDir, 'bugfix.md'), 'utf-8')).toContain('## Root Cause')
+  expect(toolResultTexts(chatRequests().at(-1)!.body).join('\n')).not.toMatch(/blocked/i)
+
+  // The spec page's Bugfix tab checks the four sections
+  await openSpec(window, slug)
+  const check = window.getByTestId('bugfix-check')
+  await expect(check.getByText('4 of 4 sections written')).toBeVisible()
+  await expect(check.locator('[data-bugfix-section="current"]')).toContainText('Written, with 2 steps to reproduce')
+  for (const section of ['current', 'expected', 'unchanged', 'rootCause']) {
+    await expect(check.locator(`[data-bugfix-section="${section}"]`)).toHaveAttribute('data-complete', 'true')
+  }
+
+  // A Bug spec started from the panel "+" also uses the bugfix layout and the Bug Fix agent
+  const panelDir = await createSpecFromPanel(window, roots, { name: 'Search ignores accents', slug: 'search-ignores-accents', description: 'Searching cafe does not find café', type: 'Bug' })
+  const panelBugfix = readFileSync(join(panelDir, 'bugfix.md'), 'utf-8')
+  expect(panelBugfix).toContain('Searching cafe does not find café')
+  expect(panelBugfix).toContain('## Unchanged Behaviour')
+  await expect(window.getByRole('button', { name: 'Agent' })).toHaveAttribute('data-agent', 'bugfix')
+  await openSpec(window, 'search-ignores-accents')
+  await expect(window.getByTestId('bugfix-check').getByText('0 of 4 sections written')).toBeVisible()
 
   expect(pageErrors).toEqual([])
 })

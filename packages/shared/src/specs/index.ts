@@ -22,7 +22,13 @@ export {
   resolveSpecMentions,
   type ResolvedSpecMentions,
 } from './mentions.ts';
-export { SPEC_AGENT_PROMPT_TAG, getSpecAgentPrompt, type SpecAgentPromptContext } from './spec-agent-prompt.ts';
+export {
+  SPEC_AGENT_PROMPT_TAG,
+  BUGFIX_AGENT_PROMPT_TAG,
+  getSpecAgentPrompt,
+  getBugfixAgentPrompt,
+  type SpecAgentPromptContext,
+} from './spec-agent-prompt.ts';
 export {
   EARS_PATTERNS,
   EARS_PROMPT_GUIDE,
@@ -43,3 +49,16 @@ export {
   type EarsLintIssue,
   type RequirementsTemplateInput,
 } from './ears.ts';
+export {
+  BUGFIX_SECTIONS,
+  BUGFIX_PROMPT_GUIDE,
+  parseBugfixMd,
+  validateBugfixMd,
+  buildBugfixTemplate,
+  buildBugfixDesignTemplate,
+  buildBugfixTasksTemplate,
+  type BugfixSectionId,
+  type BugfixDocument,
+  type BugfixIssue,
+  type BugfixTemplateInput,
+} from './bugfix.ts';

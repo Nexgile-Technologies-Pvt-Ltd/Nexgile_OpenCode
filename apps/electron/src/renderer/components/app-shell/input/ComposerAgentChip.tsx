@@ -9,10 +9,10 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Check, ClipboardList, UserCog } from 'lucide-react'
+import { Bot, Bug, Check, ClipboardList, UserCog } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { BUILTIN_AGENTS, DEFAULT_AGENT_ID, SPEC_AGENT_ID, type AgentDefinition } from '@nexgile/shared/agents'
+import { BUGFIX_AGENT_ID, BUILTIN_AGENTS, DEFAULT_AGENT_ID, SPEC_AGENT_ID, type AgentDefinition } from '@nexgile/shared/agents'
 import type { SpecType } from '@nexgile/shared/specs/types'
 import { SpecTypeToggle } from '@/components/specs/SpecTypeToggle'
 import { COMPOSER_CHIP } from './composer-styles'
@@ -33,7 +33,7 @@ export interface ComposerAgentChipProps {
 }
 
 function AgentIcon({ agent, className }: { agent: AgentDefinition | undefined; className?: string }) {
-  const Icon = agent?.id === SPEC_AGENT_ID ? ClipboardList : agent?.id === DEFAULT_AGENT_ID || !agent ? Bot : UserCog
+  const Icon = agent?.id === SPEC_AGENT_ID ? ClipboardList : agent?.id === BUGFIX_AGENT_ID ? Bug : agent?.id === DEFAULT_AGENT_ID || !agent ? Bot : UserCog
   return <Icon className={cn('size-4 shrink-0', className)} aria-hidden />
 }
 
@@ -69,11 +69,13 @@ export function ComposerAgentChip({
   const nameOf = (agent: AgentDefinition | undefined, id: string): string => {
     if (agent?.id === DEFAULT_AGENT_ID) return t('agents.default.name')
     if (agent?.id === SPEC_AGENT_ID) return t('agents.spec.name')
+    if (agent?.id === BUGFIX_AGENT_ID) return t('agents.bugfix.name')
     return agent?.name ?? id
   }
   const descriptionOf = (agent: AgentDefinition): string => {
     if (agent.id === DEFAULT_AGENT_ID) return t('agents.default.description')
     if (agent.id === SPEC_AGENT_ID) return t('agents.spec.description')
+    if (agent.id === BUGFIX_AGENT_ID) return t('agents.bugfix.description')
     return agent.description
   }
 

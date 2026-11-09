@@ -14,15 +14,17 @@ export interface StartSpecSessionOptions {
   prompt: string
   /** Working directory of the project the spec belongs to (the active session's) */
   workingDirectory?: string
+  /** Agent to run as: the Spec agent (default) or the Bug Fix agent for bug specs */
+  agentId?: string
 }
 
 export function useStartSpecSession() {
   const { activeWorkspaceId, onCreateSession, onSendMessage } = useAppShellContext()
 
-  return useCallback(async ({ prompt, workingDirectory }: StartSpecSessionOptions): Promise<string | null> => {
+  return useCallback(async ({ prompt, workingDirectory, agentId }: StartSpecSessionOptions): Promise<string | null> => {
     if (!activeWorkspaceId) return null
     const session = await onCreateSession(activeWorkspaceId, {
-      agentId: SPEC_AGENT_ID,
+      agentId: agentId ?? SPEC_AGENT_ID,
       ...(workingDirectory ? { workingDirectory } : {}),
     })
     navigate(routes.view.allSessions(session.id))

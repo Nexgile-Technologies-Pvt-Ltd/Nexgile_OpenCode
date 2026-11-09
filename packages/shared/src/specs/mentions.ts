@@ -12,6 +12,7 @@ import { escapePromptXmlAttr, sanitizePromptBody } from '../prompts/prompt-sanit
 import { SPEC_MENTION_PATTERN } from '../mentions/index.ts';
 import { loadSpec } from './storage.ts';
 import { lintEarsRequirements, parseRequirementsMd } from './ears.ts';
+import { validateBugfixMd } from './bugfix.ts';
 import type { SpecDetail } from './types.ts';
 
 /** Per-document cap on injected characters. */
@@ -19,7 +20,7 @@ export const SPEC_CONTEXT_MAX_DOC_CHARS = 24_000;
 /** Cap on all injected spec content of one message. */
 export const SPEC_CONTEXT_MAX_TOTAL_CHARS = 60_000;
 
-const SPEC_CONTEXT_TAGS = ['spec_context', 'spec_document', 'ears_check'] as const;
+const SPEC_CONTEXT_TAGS = ['spec_context', 'spec_document', 'ears_check', 'bugfix_check'] as const;
 
 /** Spec names mentioned via `[spec:<name>]`, in order, without duplicates. */
 export function parseSpecMentions(text: string): string[] {
@@ -69,6 +70,16 @@ export function formatSpecContext(spec: SpecDetail, options: FormatSpecContextOp
       for (const issue of issues.slice(0, 20)) lines.push(`- ${issue.message}`);
       if (issues.length > 20) lines.push(`- … and ${issues.length - 20} more.`);
       lines.push('</ears_check>');
+    }
+  }
+  // Completeness of bugfix.md (E5-5): the four sections must be filled in.
+  const bugfix = spec.contents.bugfix;
+  if (bugfix !== undefined) {
+    const issues = validateBugfixMd(bugfix);
+    if (issues.length > 0) {
+      lines.push(`<bugfix_check issues="${issues.length}">`);
+      for (const issue of issues) lines.push(`- ${issue.message}`);
+      lines.push('</bugfix_check>');
     }
   }
   lines.push('</spec_context>');

@@ -18,6 +18,7 @@ import {
   type SpecType,
 } from './types.ts';
 import { buildRequirementsTemplate } from './ears.ts';
+import { buildBugfixDesignTemplate, buildBugfixTasksTemplate, buildBugfixTemplate } from './bugfix.ts';
 
 /** Longest spec folder name that createSpec produces. */
 const MAX_SPEC_NAME_LENGTH = 64;
@@ -197,37 +198,18 @@ export function nextAvailableSpecName(projectRoot: string, base: string): string
   }
 }
 
-function starterDocument(kind: SpecDocKind, title: string, description: string | undefined): string {
+function starterDocument(kind: SpecDocKind, title: string, description: string | undefined, type: SpecType = 'feature'): string {
   const intro = description?.trim() || '';
+  // A bug spec's design is the fix design, its tasks reproduce, fix and guard (E5-5)
+  if (type === 'bugfix' && kind === 'design') return buildBugfixDesignTemplate(title);
+  if (type === 'bugfix' && kind === 'tasks') return buildBugfixTasksTemplate();
   switch (kind) {
     case 'requirements':
       // EARS layout (E5-3): user stories with WHEN/IF/WHILE … THE system SHALL … criteria
       return buildRequirementsTemplate({ featureName: title, introduction: intro || undefined });
     case 'bugfix':
-      return [
-        `# Bugfix Document: ${title}`,
-        '',
-        '## Summary',
-        '',
-        intro || '<Describe the bug in one or two sentences.>',
-        '',
-        '## Current Behaviour',
-        '',
-        '<What happens now, with steps to reproduce.>',
-        '',
-        '## Expected Behaviour',
-        '',
-        '<What should happen instead.>',
-        '',
-        '## Unchanged Behaviour',
-        '',
-        '<What must keep working exactly as it does today.>',
-        '',
-        '## Root Cause',
-        '',
-        '<Why it happens (to be filled in after investigation).>',
-        '',
-      ].join('\n');
+      // Current / Expected / Unchanged Behaviour and Root Cause (E5-5)
+      return buildBugfixTemplate({ title, report: intro || undefined });
     case 'design':
       return [
         `# Design Document: ${title}`,
@@ -268,7 +250,7 @@ export function createSpec(projectRoot: string, name: string, type: SpecType, op
   mkdirSync(dir, { recursive: true });
   const title = name.trim() || slug;
   for (const kind of SPEC_DOC_KINDS_BY_TYPE[type]) {
-    writeFileSync(join(dir, SPEC_DOC_FILE_NAMES[kind]), starterDocument(kind, title, options.description), 'utf-8');
+    writeFileSync(join(dir, SPEC_DOC_FILE_NAMES[kind]), starterDocument(kind, title, options.description, type), 'utf-8');
   }
   return buildSummary(dir, slug);
 }

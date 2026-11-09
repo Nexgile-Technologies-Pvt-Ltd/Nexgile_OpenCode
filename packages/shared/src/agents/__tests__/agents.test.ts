@@ -18,8 +18,9 @@ afterEach(() => {
 });
 
 describe('built-in agents (KR-27)', () => {
-  it('has Default and Spec', () => {
-    expect(BUILTIN_AGENTS.map(a => a.id)).toEqual(['default', 'spec']);
+  it('has Default, Spec and Bug Fix', () => {
+    expect(BUILTIN_AGENTS.map(a => a.id)).toEqual(['default', 'spec', 'bugfix']);
+    expect(getBuiltinAgent('bugfix')?.name).toBe('Bug Fix');
     expect(getBuiltinAgent('spec')?.name).toBe('Spec');
     expect(isBuiltinAgentId('spec')).toBe(true);
     expect(isBuiltinAgentId('nope')).toBe(false);
@@ -70,5 +71,15 @@ describe('agent prompt sections', () => {
     expect(back).toContain('agent="default"');
     expect(back).not.toContain('<spec_agent>');
     expect(getAgentSwitchNotice('my-custom', { workspaceRootPath: ws })).toContain('agent="my-custom"');
+  });
+});
+
+describe('Bug Fix agent (E5-5)', () => {
+  it('has its own prompt section with the bugfix.md sections', () => {
+    const section = getAgentPromptSection('bugfix', { workspaceRootPath: '/tmp/nexgile-ws-none' });
+    expect(section).toContain('<bugfix_agent>');
+    for (const heading of ['## Current Behaviour', '## Expected Behaviour', '## Unchanged Behaviour', '## Root Cause']) expect(section).toContain(heading);
+    expect(section).toContain('Do not change the code until the user approves the spec');
+    expect(getAgentSwitchNotice('bugfix', { workspaceRootPath: '/tmp/nexgile-ws-none' })).toContain('switched this session to the Bug Fix agent');
   });
 });

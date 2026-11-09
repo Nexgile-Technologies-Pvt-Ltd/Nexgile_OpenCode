@@ -17,6 +17,8 @@ import { Info_Page, Info_Section, Info_Markdown, Info_HeaderMenu } from '@/compo
 import { SpecMenu } from '@/components/specs/SpecMenu'
 import { SpecTypeIcon } from '@/components/specs/NewSpecDialog'
 import { EarsCheck } from '@/components/specs/EarsCheck'
+import { BugfixCheck } from '@/components/specs/BugfixCheck'
+import { BUGFIX_AGENT_ID } from '@nexgile/shared/agents'
 import { useSpecActions } from '@/components/specs/useSpecActions'
 import { useStartSpecSession } from '@/hooks/useStartSpecSession'
 import { routes, navigate } from '@/lib/navigate'
@@ -97,6 +99,7 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
           mention: `[spec:${spec.name}]`,
         }),
         workingDirectory,
+        ...(spec.type === 'bugfix' ? { agentId: BUGFIX_AGENT_ID } : {}),
       })
     } catch (err) {
       toast.error(t('specs.reviewFailed'), { description: err instanceof Error ? err.message : undefined })
@@ -174,6 +177,9 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
 
             {shownDoc?.kind === 'requirements' && shownContent !== undefined && (
               <EarsCheck markdown={shownContent} />
+            )}
+            {shownDoc?.kind === 'bugfix' && shownContent !== undefined && (
+              <BugfixCheck markdown={shownContent} />
             )}
           </Info_Page.Content>
         )}

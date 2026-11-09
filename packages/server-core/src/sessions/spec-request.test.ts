@@ -79,3 +79,20 @@ describe('prepareSpecRequest (KR-66: "Spec" in chat)', () => {
     expect(text).toContain('requirements.md')
   })
 })
+
+describe('prepareSpecRequest with the Bug Fix agent (E5-5, KR-71)', () => {
+  it('always starts a bugfix spec with bugfix.md, the fix design and the fix tasks', () => {
+    const { workspaceRoot, run } = setup('bugfix', 1)
+    const context = run('Export crashes on empty notes')
+    expect(context).toContain('<spec_request type="bugfix" name="export-crashes-on-empty-notes"')
+    const dir = join(workspaceRoot, '.nexgile', 'specs', 'export-crashes-on-empty-notes')
+    const bugfix = readFileSync(join(dir, 'bugfix.md'), 'utf-8')
+    for (const heading of ['## Summary', '## Current Behaviour', '### Steps to Reproduce', '## Expected Behaviour', '## Unchanged Behaviour', '## Root Cause']) {
+      expect(bugfix).toContain(heading)
+    }
+    expect(bugfix).toContain('Export crashes on empty notes')
+    expect(existsSync(join(dir, 'requirements.md'))).toBe(false)
+    expect(readFileSync(join(dir, 'design.md'), 'utf-8')).toContain('## Regression Risk')
+    expect(readFileSync(join(dir, 'tasks.md'), 'utf-8')).toContain('- [ ] 1. Write a failing test that reproduces the bug')
+  })
+})

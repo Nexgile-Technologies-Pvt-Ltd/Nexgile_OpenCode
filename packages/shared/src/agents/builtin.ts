@@ -11,14 +11,16 @@
 
 export const DEFAULT_AGENT_ID = 'default';
 export const SPEC_AGENT_ID = 'spec';
+/** Bug Fix agent (E5-5): bugfix specs (current, expected, unchanged behaviour, root cause), then the fix. */
+export const BUGFIX_AGENT_ID = 'bugfix';
 
 /**
  * Ids reserved for built-in agents (present or planned). Any other `agentId` names a custom agent,
  * resolved by the custom-agents code; an id nothing resolves behaves like the default agent.
  */
-export const RESERVED_AGENT_IDS: readonly string[] = [DEFAULT_AGENT_ID, SPEC_AGENT_ID, 'bugfix', 'quick-spec'];
+export const RESERVED_AGENT_IDS: readonly string[] = [DEFAULT_AGENT_ID, SPEC_AGENT_ID, BUGFIX_AGENT_ID, 'quick-spec'];
 
-export type BuiltinAgentId = typeof DEFAULT_AGENT_ID | typeof SPEC_AGENT_ID;
+export type BuiltinAgentId = typeof DEFAULT_AGENT_ID | typeof SPEC_AGENT_ID | typeof BUGFIX_AGENT_ID;
 
 export interface AgentDefinition {
   /** Stable id, stored on sessions (`agentId`) */
@@ -52,7 +54,20 @@ export const BUILTIN_AGENTS: readonly AgentDefinition[] = [
     builtin: true,
     group: 'builtin',
   },
+  {
+    id: BUGFIX_AGENT_ID,
+    name: 'Bug Fix',
+    description: 'Fixes a bug through a bugfix spec: current, expected and unchanged behaviour, root cause, then the fix.',
+    icon: 'bug',
+    builtin: true,
+    group: 'builtin',
+  },
 ];
+
+/** Agents whose sessions write specs: their first message starts a new spec. */
+export function isSpecWritingAgentId(id: string | null | undefined): boolean {
+  return id === SPEC_AGENT_ID || id === BUGFIX_AGENT_ID;
+}
 
 export function getBuiltinAgent(id: string | null | undefined): AgentDefinition | undefined {
   return BUILTIN_AGENTS.find(agent => agent.id === id);

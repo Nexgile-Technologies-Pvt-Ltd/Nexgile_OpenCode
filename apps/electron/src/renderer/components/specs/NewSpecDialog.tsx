@@ -23,6 +23,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { useRegisterModal } from '@/context/ModalContext'
 import { useStartSpecSession } from '@/hooks/useStartSpecSession'
+import { BUGFIX_AGENT_ID } from '@nexgile/shared/agents'
 import { cn } from '@/lib/utils'
 import type { SpecType } from '@nexgile/shared/specs/types'
 import { SpecTypeToggle } from './SpecTypeToggle'
@@ -85,6 +86,8 @@ export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirector
       await startSpecSession({
         prompt: buildWriteSpecPrompt(t, spec.name, type, description.trim() || name.trim()),
         workingDirectory,
+        // Bug specs are written by the Bug Fix agent (E5-5)
+        ...(type === 'bugfix' ? { agentId: BUGFIX_AGENT_ID } : {}),
       })
     } catch (err) {
       toast.error(t('specs.createFailed'), {
