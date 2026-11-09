@@ -1,16 +1,14 @@
 /**
  * SendResourceToWorkspaceDialog — Copy a source, skill, or automation to another workspace.
  *
- * Uses the resources:export → resources:import RPC pipeline.
- * Supports both local and remote target workspaces:
- * - Local: both RPC calls go to the same server
- * - Remote: export runs locally, import runs via invokeOnServer on the target
+ * Uses the resources:export → resources:import RPC pipeline on the app's
+ * embedded server (every workspace is local).
  *
  * Adapted from SendToWorkspaceDialog (session transfer).
  */
 
 import * as React from 'react'
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback } from 'react'
 import { Send } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -23,7 +21,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useWorkspaceIcons } from '@/hooks/useWorkspaceIcon'
-import { WorkspaceTargetList, type RemoteHealth } from './WorkspaceTargetList'
+import { WorkspaceTargetList } from './WorkspaceTargetList'
 import type { Workspace, ExportResourcesOptions, ResourceImportMode } from '../../../shared/types'
 
 export type SendResourceType = 'source' | 'skill' | 'automation'
@@ -65,49 +63,8 @@ export function SendResourceToWorkspaceDialog({
   const [isSending, setIsSending] = useState(false)
   const workspaceIconMap = useWorkspaceIcons(workspaces)
 
-  // Health check results for remote workspaces
-  const [remoteHealthMap, setRemoteHealthMap] = useState<Map<string, RemoteHealth>>(new Map())
-  const healthCheckAbort = useRef<AbortController | null>(null)
-
-  // All workspaces except current (both local and remote)
+  // All workspaces except current
   const targetWorkspaces = workspaces.filter(w => w.id !== activeWorkspaceId)
-
-  // Health-check remote workspaces when dialog opens
-  useEffect(() => {
-    if (!open) {
-      healthCheckAbort.current?.abort()
-      return
-    }
-
-    healthCheckAbort.current?.abort()
-    const abort = new AbortController()
-    healthCheckAbort.current = abort
-
-    const remoteTargets = targetWorkspaces.filter(w => w.remoteServer)
-    if (remoteTargets.length === 0) return
-
-    // Mark all remote as checking
-    setRemoteHealthMap(() => {
-      const next = new Map<string, 'ok' | 'error' | 'checking'>()
-      for (const ws of remoteTargets) next.set(ws.id, 'checking')
-      return next
-    })
-
-    // Fire parallel checks
-    for (const ws of remoteTargets) {
-      window.electronAPI.testRemoteConnection(ws.remoteServer!.url, ws.remoteServer!.token)
-        .then(result => {
-          if (abort.signal.aborted) return
-          setRemoteHealthMap(prev => new Map(prev).set(ws.id, result.ok ? 'ok' : 'error'))
-        })
-        .catch(() => {
-          if (abort.signal.aborted) return
-          setRemoteHealthMap(prev => new Map(prev).set(ws.id, 'error'))
-        })
-    }
-
-    return () => abort.abort()
-  }, [open, targetWorkspaces.map(w => w.id).join(',')])
 
   const handleSend = useCallback(async () => {
     if (!selectedWorkspaceId || !activeWorkspaceId || resourceIds.length === 0) return
@@ -137,23 +94,11 @@ export function SendResourceToWorkspaceDialog({
       )
 
       // 2. Import into target workspace
-      let importResult
-      if (targetWorkspace.remoteServer) {
-        // Remote target — use invokeOnServer
-        const { url, token, remoteWorkspaceId } = targetWorkspace.remoteServer
-        importResult = await window.electronAPI.invokeOnServer(
-          url, token,
-          'resources:import',
-          remoteWorkspaceId, bundle, mode,
-        )
-      } else {
-        // Local target — direct RPC
-        importResult = await window.electronAPI.importResources(
-          selectedWorkspaceId,
-          bundle,
-          mode,
-        )
-      }
+      const importResult: any = await window.electronAPI.importResources(
+        selectedWorkspaceId,
+        bundle,
+        mode,
+      )
 
       // 3. Report result
       const bucket = importResult[`${resourceType}s`] ?? importResult[resourceType + 's']
@@ -215,7 +160,6 @@ export function SendResourceToWorkspaceDialog({
           selectedId={selectedWorkspaceId}
           onSelect={setSelectedWorkspaceId}
           disabled={isSending}
-          remoteHealth={remoteHealthMap}
           iconById={workspaceIconMap}
           emptyLabel="No other workspaces available."
         />

@@ -1,24 +1,14 @@
 {
   "name": "@nexgile/server",
   "version": "0.15.8",
-  "description": "Standalone headless Craft Agent server (Bun runtime)",
+  "private": true,
+  "description": "Internal headless server used only by the CLI validation tests. Not shipped.",
   "type": "module",
   "main": "src/index.ts",
-  "bin": {
-    "craft-server": "src/index.ts"
-  },
-  "files": [
-    "src/"
-  ],
   "engines": {
     "bun": ">=1.0.0"
   },
-  "author": {
-    "name": "Craft Docs Ltd.",
-    "email": "support@craft.do"
-  },
   "license": "Apache-2.0",
-  "homepage": "https://thecraftagents.com",
   "scripts": {
     "start": "bun run src/index.ts",
     "generate-token": "bun run src/index.ts --generate-token",
@@ -26,7 +16,6 @@
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",
-    "@nexgile/messaging-gateway": "workspace:*",
     "@nexgile/server-core": "workspace:*",
     "@nexgile/shared": "workspace:*"
   },

@@ -7,7 +7,7 @@
  *   platform log folder (macOS ~/Library/Logs/<app>, Windows %APPDATA%/<app>/logs,
  *   Linux ~/.config/<app>/logs).
  * - `<config>/logs/`: the Output panel channels (output-mcp.log, output-hooks.log),
- *   auto-update.log and messaging-gateway.log (+ their `.1` rotations).
+ *   and auto-update.log (+ their `.1` rotations).
  *
  * The debug zip holds those files (text redacted for credential-looking
  * values), a system-info.json (versions, OS, update state, workspaces and
@@ -108,7 +108,7 @@ export function buildDebugZip(input: DebugZipInput): { data: Uint8Array; files: 
     'Values that look like API keys, tokens and passwords were replaced with [REDACTED].',
     '',
     'app-logs/      the app\'s main log (main.log, main.old.log)',
-    'nexgile-logs/  Output panel channels (output-mcp.log, output-hooks.log), auto-update and messaging logs',
+    'nexgile-logs/  Output panel channels (output-mcp.log, output-hooks.log) and the auto-update log',
     'system-info.json  app and OS versions, update state, workspaces and their sources (no URLs or credentials)',
     ...(skipped.length > 0 ? ['', 'Files that could not be read:', ...skipped.map(s => `  ${s}`)] : []),
     '',

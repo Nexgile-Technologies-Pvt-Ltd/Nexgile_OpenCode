@@ -14,7 +14,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "@nexgile/ui"
 import { PanelLeftRounded } from "../icons/PanelLeftRounded"
 import { TopBarButton } from "../ui/TopBarButton"
 import { cn } from "@/lib/utils"
-import { isMac, isWebUI } from "@/lib/platform"
+import { isMac } from "@/lib/platform"
 import { useActionLabel } from "@/actions"
 import {
   DropdownMenu,
@@ -129,7 +129,7 @@ export function TopBar({
   // in the Electron desktop window. The webui runs in a regular browser tab
   // and has no traffic lights regardless of host OS — there the first glyph
   // lands on the 16px gutter (28px desktop buttons pad 6px, 36px compact ones 8px).
-  const menuLeftPadding = isMac && !isWebUI ? 86 : isCompact ? 8 : 10
+  const menuLeftPadding = isMac ? 86 : isCompact ? 8 : 10
   // The last glyph lines up with the panel headers' trailing glyphs: 6px window inset + 16px gutter,
   // minus the button's 6px inner padding.
   const menuRightPadding = 16
@@ -276,10 +276,6 @@ export function TopBar({
             <StyledDropdownMenuItem onClick={() => window.electronAPI.openUrl(getDocUrl('automations'))}>
               <Icons.Webhook className="h-3.5 w-3.5" />
               <span className="flex-1">{t("sidebar.automations")}</span>
-            </StyledDropdownMenuItem>
-            <StyledDropdownMenuItem onClick={() => window.electronAPI.openUrl(getDocUrl('messaging'))}>
-              <Icons.MessageSquare className="h-3.5 w-3.5" />
-              <span className="flex-1">{t("settings.messaging.title")}</span>
             </StyledDropdownMenuItem>
             <StyledDropdownMenuSeparator />
             <StyledDropdownMenuItem onClick={() => window.electronAPI.openUrl(getDocsIndexUrl())}>

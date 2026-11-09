@@ -13,7 +13,6 @@
  */
 
 import { RPC_CHANNELS } from './types'
-import { FEATURE_FLAGS } from '@nexgile/shared/feature-flags'
 import { getDocsIndexUrl } from '@nexgile/shared/docs/doc-links'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -414,9 +413,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   labels: 'Tag',
   plugins: 'Puzzle',
   directory: 'Store',
-  messaging: 'MessageSquare',
   office: 'FileSpreadsheet',
-  server: 'Server',
   enterprise: 'Activity',
   account: 'BadgeCheck',
   shortcuts: 'Keyboard',
@@ -430,7 +427,6 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
  * Order is determined by SETTINGS_PAGES in settings-registry.ts
  */
 export const SETTINGS_ITEMS: SettingsMenuItem[] = SETTINGS_PAGES
-  .filter(page => page.id !== 'server' || FEATURE_FLAGS.embeddedServer)
   .map(page => ({
     id: page.id,
     labelKey: page.labelKey,

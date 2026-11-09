@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 import type { Session } from '../../../shared/types'
 import { PlaygroundSessionProviders } from '../PlaygroundSessionProviders'
 import { ensureMockElectronAPI } from '../mock-utils'
-import { MOCK_LABELS, MOCK_SESSION_STATUSES } from '../demos/mobile-webui/mock-mobile-data'
+import { MOCK_LABELS, MOCK_SESSION_STATUSES } from '../demos/mock-labels'
 import type { ComponentEntry } from './types'
 
 const WORKSPACE_ID = 'playground-sub-sessions'

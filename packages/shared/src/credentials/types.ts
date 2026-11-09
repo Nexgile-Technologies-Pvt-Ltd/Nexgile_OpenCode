@@ -33,8 +33,9 @@ export type CredentialType =
   | 'source_bearer'      // Bearer tokens
   | 'source_apikey'      // API keys
   | 'source_basic'       // Basic auth (base64 encoded user:pass)
-  // Messaging gateway credentials (keyed by workspaceId + platform)
-  | 'messaging_bearer'   // Platform tokens (e.g., Telegram bot token)
+  // Legacy: tokens of the removed messaging gateway (issue #7). Kept only so
+  // startup clean-up can find and delete them (main/removed-surfaces.ts).
+  | 'messaging_bearer'
   // Page publication admin token (keyed by workspaceId + pageId)
   | 'page_publish_token' // Secret capability that authorizes publication update/unpublish
   // Decision layer (Jev / System One) API key, keyed by decision provider id via `name`

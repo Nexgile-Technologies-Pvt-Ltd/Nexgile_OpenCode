@@ -337,7 +337,7 @@ export interface GroupTurnsOptions {
    * to response" branch fires and the chat doesn't sit on "Thinking…" forever
    * when a turn ends on a tool call with no non-intermediate `text_complete`.
    *
-   * Mirrors the messaging-gateway/renderer.ts lastAssistantText fallback.
+   * Falls back to the last assistant text when the turn ends without a final message.
    */
   isSessionProcessing?: boolean
 }
@@ -652,7 +652,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
     }
   }
 
-  // Session-complete fallback (mirrors messaging-gateway/renderer.ts lastAssistantText fallback).
+  // Session-complete fallback: use the last assistant text.
   // When the session has stopped processing and the open turn has activities but never received
   // a non-intermediate assistant final, mark it complete so the existing "promote last
   // intermediate to response" branch in flushCurrentTurn fires. Without this the chat sits on

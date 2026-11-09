@@ -15,14 +15,10 @@ import { RPC_CHANNELS } from './channels'
 // ---------------------------------------------------------------------------
 
 export const LOCAL_ONLY_CHANNELS = new Set<string>([
-  // remote — local connectivity management (reaches out to remote server from local app)
-  RPC_CHANNELS.remote.TEST_CONNECTION,
-
   // workspaces — local workspace CRUD (workspace list is local config)
   RPC_CHANNELS.workspaces.GET,
   RPC_CHANNELS.workspaces.CREATE,
   RPC_CHANNELS.workspaces.CHECK_SLUG,
-  RPC_CHANNELS.workspaces.UPDATE_REMOTE,
 
   // trust — trusted folders on this machine (issue #15)
   RPC_CHANNELS.trust.LIST,
@@ -309,11 +305,6 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.settings.SET_BROWSER_SITE_POLICY,
   RPC_CHANNELS.settings.GET_MCP_APPROVED_ENV_VARS,
   RPC_CHANNELS.settings.SET_MCP_APPROVED_ENV_VARS,
-
-  // server config — local embedded server settings
-  RPC_CHANNELS.settings.GET_SERVER_CONFIG,
-  RPC_CHANNELS.settings.SET_SERVER_CONFIG,
-  RPC_CHANNELS.settings.GET_SERVER_STATUS,
 
   // telemetry — OpenTelemetry export settings of this app (#80)
   RPC_CHANNELS.telemetry.GET_OTEL_SETTINGS,
@@ -710,49 +701,6 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // review — reads and restores files where the session's agent edited them
   RPC_CHANNELS.review.GET_TURN,
   RPC_CHANNELS.review.APPLY,
-
-  // messaging — gateway channels run on workspace server
-  RPC_CHANNELS.messaging.WA_REGISTER,
-  RPC_CHANNELS.messaging.WA_INCOMING,
-  RPC_CHANNELS.messaging.WA_BUTTON_PRESS,
-  RPC_CHANNELS.messaging.WA_STATUS,
-  RPC_CHANNELS.messaging.WA_QR,
-  RPC_CHANNELS.messaging.WA_SEND,
-  RPC_CHANNELS.messaging.WA_SEND_BUTTONS,
-  RPC_CHANNELS.messaging.WA_SEND_TYPING,
-  RPC_CHANNELS.messaging.WA_SEND_FILE,
-  RPC_CHANNELS.messaging.WA_CONNECT,
-  RPC_CHANNELS.messaging.WA_DISCONNECT,
-  RPC_CHANNELS.messaging.BINDING_CHANGED,
-  RPC_CHANNELS.messaging.PLATFORM_STATUS,
-  RPC_CHANNELS.messaging.PENDING_CHANGED,
-  RPC_CHANNELS.messaging.GET_CONFIG,
-  RPC_CHANNELS.messaging.UPDATE_CONFIG,
-  RPC_CHANNELS.messaging.TEST_TELEGRAM,
-  RPC_CHANNELS.messaging.SAVE_TELEGRAM,
-  RPC_CHANNELS.messaging.TEST_LARK,
-  RPC_CHANNELS.messaging.SAVE_LARK,
-  RPC_CHANNELS.messaging.DISCONNECT,
-  RPC_CHANNELS.messaging.FORGET,
-  RPC_CHANNELS.messaging.GET_BINDINGS,
-  RPC_CHANNELS.messaging.GENERATE_CODE,
-  RPC_CHANNELS.messaging.GENERATE_SUPERGROUP_CODE,
-  RPC_CHANNELS.messaging.GET_SUPERGROUP,
-  RPC_CHANNELS.messaging.UNBIND_SUPERGROUP,
-  RPC_CHANNELS.messaging.UNBIND,
-  RPC_CHANNELS.messaging.UNBIND_BINDING,
-  RPC_CHANNELS.messaging.WA_START_CONNECT,
-  RPC_CHANNELS.messaging.WA_SUBMIT_PHONE,
-  RPC_CHANNELS.messaging.WA_UI_EVENT,
-  // messaging access control — UI ↔ Server, per-platform owners + per-binding allow-list
-  RPC_CHANNELS.messaging.GET_PLATFORM_OWNERS,
-  RPC_CHANNELS.messaging.SET_PLATFORM_OWNERS,
-  RPC_CHANNELS.messaging.GET_PLATFORM_ACCESS_MODE,
-  RPC_CHANNELS.messaging.SET_PLATFORM_ACCESS_MODE,
-  RPC_CHANNELS.messaging.GET_PENDING_SENDERS,
-  RPC_CHANNELS.messaging.DISMISS_PENDING_SENDER,
-  RPC_CHANNELS.messaging.ALLOW_PENDING_SENDER,
-  RPC_CHANNELS.messaging.SET_BINDING_ACCESS,
 ])
 
 // ---------------------------------------------------------------------------

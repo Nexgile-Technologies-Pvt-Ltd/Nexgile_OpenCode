@@ -22,7 +22,7 @@ import { HookFormDialog } from '@/components/hooks-panel/HookFormDialog'
 import { hookMatcherText, hookTriggerLabel } from '@/components/hooks-panel/hook-format'
 import { formatShortRelativeTime } from '@/components/automations/utils'
 import { navigate, routes } from '@/lib/navigate'
-import { useActiveWorkspace, useAppShellContext } from '@/context/AppShellContext'
+import { useAppShellContext } from '@/context/AppShellContext'
 import { canHookTriggerBlock, type HookRunRecord } from '@nexgile/shared/hooks/types'
 import type { HookDetailResult, HookScope } from '../../shared/types'
 
@@ -81,9 +81,9 @@ function RunOutput({ run }: { run: HookRunRecord }) {
 
 export default function HookInfoPage({ scope, hookId, workspaceId, workingDirectory }: HookInfoPageProps) {
   const { t } = useTranslation()
-  const activeWorkspace = useActiveWorkspace()
   const { onOpenFile } = useAppShellContext()
-  const canOpenLocally = !activeWorkspace?.remoteServer
+  // Every workspace is local (issue #7), so the files can always be opened here
+  const canOpenLocally = true
   const [detail, setDetail] = useState<HookDetailResult | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

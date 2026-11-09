@@ -23,7 +23,6 @@ Nexgile Code is a desktop app for working with an AI agent across your files, to
 | [Themes](./themes.md) | Colors and preset themes |
 | [App settings and preferences](./app-settings.md) | `config.json`, `preferences.json` and the Settings screens |
 | [Sharing](./sharing.md) | Sharing sessions and pages |
-| [Messaging](./messaging.md) | Reaching a session from Telegram, WhatsApp or Lark |
 
 ## Reference for the agent
 

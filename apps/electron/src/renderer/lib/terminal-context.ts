@@ -6,7 +6,6 @@
  */
 
 import type { TerminalOutput } from '@nexgile/shared/protocol'
-import { isWebUI } from '@/lib/platform'
 import { newContextItemId, registerContextProvider, type ChatContextItem } from '@/lib/chat-context'
 
 /** Last path segment (either separator) */
@@ -41,11 +40,9 @@ export async function resolveTerminalContext(sessionId: string): Promise<ChatCon
   return terminalContextItem(output)
 }
 
-// Desktop only: the shell runs in the app's main process
-if (!isWebUI) {
-  registerContextProvider({
-    id: 'terminal',
-    descriptionKey: 'terminal.contextDescription',
-    resolve: ({ sessionId }) => resolveTerminalContext(sessionId),
-  })
-}
+// The shell runs in the app's main process
+registerContextProvider({
+  id: 'terminal',
+  descriptionKey: 'terminal.contextDescription',
+  resolve: ({ sessionId }) => resolveTerminalContext(sessionId),
+})

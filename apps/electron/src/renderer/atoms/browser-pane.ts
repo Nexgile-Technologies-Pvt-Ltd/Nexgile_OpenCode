@@ -22,36 +22,18 @@ export const browserInstanceCountAtom = atom<number>(
 )
 
 /**
- * Filter browser instances to those visible in the given workspace context.
+ * Filter browser instances to those visible in the given workspace.
  *
- * Renderers in remote-connected workspaces have TWO relevant workspace IDs:
- *
- * - `activeWorkspaceId` — the local Craft Agents window's workspace identity
- *   (used to stamp locally-opened manual tabs).
- * - `remoteWorkspaceId` — the remote server's workspace identity for the same
- *   conceptual workspace (used by the remote agent when it stamps tabs
- *   through the WS bridge). Read from `activeWorkspace.remoteServer.remoteWorkspaceId`.
- *
- * An instance is visible when:
- *   - its `workspaceId` is null/undefined (truly unbound, visible everywhere), OR
- *   - its `workspaceId` matches the local workspace, OR
- *   - its `workspaceId` matches the remote-mirror workspace.
- *
- * When both context IDs are null (no workspace resolved yet), returns the
- * unfiltered list — safe default.
+ * An instance is visible when its `workspaceId` is null/undefined (unbound,
+ * visible everywhere) or matches the workspace. When no workspace is resolved
+ * yet, returns the unfiltered list (safe default).
  */
 export function filterInstancesForWorkspace(
   all: BrowserInstanceInfo[],
   activeWorkspaceId: string | null,
-  remoteWorkspaceId: string | null,
 ): BrowserInstanceInfo[] {
-  if (!activeWorkspaceId && !remoteWorkspaceId) return all
-  return all.filter(
-    (i) =>
-      !i.workspaceId ||
-      i.workspaceId === activeWorkspaceId ||
-      i.workspaceId === remoteWorkspaceId,
-  )
+  if (!activeWorkspaceId) return all
+  return all.filter((i) => !i.workspaceId || i.workspaceId === activeWorkspaceId)
 }
 
 /** Currently active browser instance ID (selected/focused by user interactions) */

@@ -175,8 +175,8 @@ export const AutomationMatcherSchema = z.object({
     question: z.string().trim().min(1, 'Question cannot be empty').max(500),
     threshold: z.number().gt(0).lte(1).optional(),
   }).strict().optional(),
-  // Telegram forum-topic name (1–128 chars). Silently ignored at runtime when
-  // no supergroup is paired or the Telegram adapter is not connected.
+  // Legacy key from the removed messaging gateway (issue #7). Still accepted so
+  // older automations.json files validate; it has no effect.
   telegramTopic: z.string().min(1).max(128).optional(),
   actions: z.array(ActionDefinitionSchema).min(1, 'At least one action required'),
 });

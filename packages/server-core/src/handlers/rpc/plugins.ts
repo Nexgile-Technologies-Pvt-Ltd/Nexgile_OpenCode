@@ -141,7 +141,6 @@ export function registerPluginsHandlers(server: RpcServer, deps: HandlerDeps): v
 
   server.handle(RPC_CHANNELS.plugins.OPEN_FOLDER, async (_ctx, workspaceId: string, name: string) => {
     const workspace = requireWorkspace(workspaceId)
-    if (workspace.remoteServer) throw new Error('Show in Finder is not available for remote workspaces')
     if (!isValidPluginName(name)) throw new Error('Invalid plugin name')
     await deps.platform.showItemInFolder?.(getPluginPath(workspace.rootPath, name))
   })

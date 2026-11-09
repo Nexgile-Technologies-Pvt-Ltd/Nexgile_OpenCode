@@ -271,8 +271,8 @@ function buildBaseEventEnv(event: AutomationEvent, payload: BaseEventPayload): R
 /**
  * Variables for prompt actions: the event's NEXGILE_* variables only, as raw text.
  *
- * The prompt text, labels and Telegram topic name are expanded with these, and
- * the result goes to the model, the session and Telegram. So no process
+ * The prompt text and labels are expanded with these, and the result goes
+ * to the model and the session. So no process
  * environment — in the app it holds the connection's OAuth token or API key
  * (ClaudeAgent.postInit sets them), and `$CLAUDE_CODE_OAUTH_TOKEN` in a prompt
  * used to expand to the real token — and no NEXGILE_WH_* webhook secrets. Values are not shell-escaped: prompts are not a

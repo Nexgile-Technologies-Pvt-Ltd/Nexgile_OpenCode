@@ -1,13 +1,12 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { useState, useCallback, useRef } from "react"
-import { Check, FolderPlus, ExternalLink, ChevronDown, Cloud, CloudOff, Trash2 } from "lucide-react"
+import { useState, useCallback } from "react"
+import { Check, FolderPlus, ExternalLink, ChevronDown, Trash2 } from "lucide-react"
 import { AnimatePresence } from "motion/react"
 import { useSetAtom } from "jotai"
 import { toast } from "sonner"
 
 import { cn } from "@/lib/utils"
-import { isWebUI } from "@/lib/platform"
 import { fullscreenOverlayOpenAtom } from "@/atoms/overlay"
 import {
   DropdownMenu,
@@ -20,9 +19,7 @@ import { WorkspaceAvatar } from "@/components/ui/workspace-avatar"
 import { FadingText } from "@/components/ui/fading-text"
 import { WorkspaceCreationScreen } from "@/components/workspace"
 import { RemoveWorkspaceDialog } from "@/components/workspace/RemoveWorkspaceDialog"
-import { waitForTransportConnected } from '@/lib/transport-wait'
 import { useWorkspaceIcons } from "@/hooks/useWorkspaceIcon"
-import { useTransportConnectionState } from "@/hooks/useTransportConnectionState"
 import type { Workspace } from "../../../shared/types"
 
 interface WorkspaceSwitcherProps {
@@ -56,72 +53,11 @@ export function WorkspaceSwitcher({
 }: WorkspaceSwitcherProps) {
   const { t } = useTranslation()
   const [showCreationScreen, setShowCreationScreen] = useState(false)
-  const [reconnectTarget, setReconnectTarget] = useState<Workspace | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [pendingRemoval, setPendingRemoval] = useState<Workspace | null>(null)
   const setFullscreenOverlayOpen = useSetAtom(fullscreenOverlayOpenAtom)
   const selectedWorkspace = workspaces.find(w => w.id === activeWorkspaceId)
   const workspaceIconMap = useWorkspaceIcons(workspaces)
-  const connectionState = useTransportConnectionState()
-  const isRemote = connectionState?.mode === 'remote'
-
-  // Health check results for non-active remote workspaces (checked on dropdown open)
-  const [remoteHealthMap, setRemoteHealthMap] = useState<Map<string, 'ok' | 'error' | 'checking'>>(new Map())
-  const healthCheckAbort = useRef<AbortController | null>(null)
-
-  /** Check connectivity for all non-active remote workspaces when dropdown opens. */
-  const checkRemoteHealth = useCallback(() => {
-    // Cancel any in-flight checks
-    healthCheckAbort.current?.abort()
-    const abort = new AbortController()
-    healthCheckAbort.current = abort
-
-    const remoteWorkspaces = workspaces.filter(w => w.remoteServer && w.id !== activeWorkspaceId)
-    if (remoteWorkspaces.length === 0) return
-
-    // Mark all as checking
-    setRemoteHealthMap(prev => {
-      const next = new Map(prev)
-      for (const ws of remoteWorkspaces) next.set(ws.id, 'checking')
-      return next
-    })
-
-    // Fire parallel checks
-    for (const ws of remoteWorkspaces) {
-      window.electronAPI.testRemoteConnection(ws.remoteServer!.url, ws.remoteServer!.token)
-        .then(result => {
-          if (abort.signal.aborted) return
-          setRemoteHealthMap(prev => new Map(prev).set(ws.id, result.ok ? 'ok' : 'error'))
-        })
-        .catch(() => {
-          if (abort.signal.aborted) return
-          setRemoteHealthMap(prev => new Map(prev).set(ws.id, 'error'))
-        })
-    }
-  }, [workspaces, activeWorkspaceId])
-
-  /** Tooltip for disconnected remote workspaces — shows error kind. */
-  const getDisconnectTooltip = (workspaceId: string): string => {
-    if (workspaceId === activeWorkspaceId && connectionState?.lastError) {
-      const { kind } = connectionState.lastError
-      if (kind === 'auth') return t('toast.authenticationFailed')
-      if (kind === 'timeout') return t('toast.serverUnreachable')
-      if (kind === 'network') return t('toast.serverUnreachable')
-    }
-    return t('toast.disconnected')
-  }
-
-  /** True when we know a remote workspace is unreachable. */
-  const isRemoteDisconnected = (workspaceId: string) => {
-    // Active workspace: use live transport state
-    if (workspaceId === activeWorkspaceId) {
-      if (!isRemote || !connectionState) return false
-      const { status } = connectionState
-      return status !== 'connected' && status !== 'connecting' && status !== 'idle'
-    }
-    // Non-active: use health check result
-    return remoteHealthMap.get(workspaceId) === 'error'
-  }
 
   const hasUnreadInOtherWorkspaces = React.useMemo(() => {
     if (!activeWorkspaceId || !workspaceUnreadMap) return false
@@ -153,24 +89,8 @@ export function WorkspaceSwitcher({
 
   const handleCloseCreationScreen = useCallback(() => {
     setShowCreationScreen(false)
-    setReconnectTarget(null)
     setFullscreenOverlayOpen(false)
   }, [setFullscreenOverlayOpen])
-
-  const handleReconnectWorkspace = useCallback(async (workspaceId: string, remoteServer: { url: string; token: string; remoteWorkspaceId: string }) => {
-    await window.electronAPI.updateWorkspaceRemoteServer(workspaceId, remoteServer)
-
-    if (workspaceId === activeWorkspaceId) {
-      await window.electronAPI.reconnectTransport()
-      await waitForTransportConnected(window.electronAPI)
-    } else {
-      await Promise.resolve(onSelect(workspaceId))
-      await waitForTransportConnected(window.electronAPI)
-    }
-
-    handleCloseCreationScreen()
-    toast.success(t('toast.workspaceReconnected'))
-  }, [activeWorkspaceId, handleCloseCreationScreen, onSelect])
 
   return (
     <>
@@ -180,8 +100,6 @@ export function WorkspaceSwitcher({
           <WorkspaceCreationScreen
             onWorkspaceCreated={handleWorkspaceCreated}
             onClose={handleCloseCreationScreen}
-            reconnectWorkspace={reconnectTarget ?? undefined}
-            onReconnectWorkspace={handleReconnectWorkspace}
           />
         )}
       </AnimatePresence>
@@ -193,7 +111,7 @@ export function WorkspaceSwitcher({
         onRemoved={onWorkspaceRemoved}
       />
 
-      <DropdownMenu open={menuOpen} onOpenChange={(open) => { setMenuOpen(open); if (open) checkRemoteHealth() }}>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           {variant === 'topbar' ? (
             <button
@@ -210,11 +128,6 @@ export function WorkspaceSwitcher({
                 fallbackClassName="rounded-sm"
               />
               <span className="truncate min-w-0 text-left">{selectedWorkspace?.name || 'Workspace'}</span>
-              {selectedWorkspace?.remoteServer && (
-                isRemoteDisconnected(selectedWorkspace.id)
-                  ? <CloudOff className="size-3.5 text-destructive shrink-0" />
-                  : <Cloud className="size-3.5 text-tertiary shrink-0" />
-              )}
               <ChevronDown data-slot="chevron" className="size-3.5 text-tertiary shrink-0" />
               {hasUnreadInOtherWorkspaces && <span className="size-1.5 rounded-full bg-accent-solid shrink-0" />}
             </button>
@@ -240,11 +153,6 @@ export function WorkspaceSwitcher({
                   <FadingText className="ml-1 font-sans min-w-0 text-sm" fadeWidth={36}>
                     {selectedWorkspace?.name || 'Select workspace'}
                   </FadingText>
-                  {selectedWorkspace?.remoteServer && (
-                    isRemoteDisconnected(selectedWorkspace.id)
-                      ? <CloudOff className="h-3 w-3 text-destructive shrink-0" />
-                      : <Cloud className="h-3 w-3 text-muted-foreground shrink-0" />
-                  )}
                   <ChevronDown className="h-3 w-3 opacity-50 shrink-0" />
                 </>
               )}
@@ -260,25 +168,16 @@ export function WorkspaceSwitcher({
           onCloseAutoFocus={(event) => { if (pendingRemoval) event.preventDefault() }}
         >
           {workspaces.map((workspace) => {
-            const disconnected = isRemoteDisconnected(workspace.id)
             return (
               <StyledDropdownMenuItem
                 key={workspace.id}
                 onClick={(e) => {
-                  if (disconnected && workspace.remoteServer) {
-                    setReconnectTarget(workspace)
-                    setShowCreationScreen(true)
-                    setFullscreenOverlayOpen(true)
-                    return
-                  }
-                  if (disconnected) return
                   const openInNewWindow = e.metaKey || e.ctrlKey
                   onSelect(workspace.id, openInNewWindow)
                 }}
                 className={cn(
                   "justify-between group",
                   activeWorkspaceId === workspace.id && "bg-foreground/10",
-                  disconnected && "opacity-60",
                 )}
               >
                 <div className="flex items-center gap-3 font-sans min-w-0 flex-1">
@@ -290,17 +189,11 @@ export function WorkspaceSwitcher({
                     fallbackClassName="rounded-full text-xs"
                   />
                   <span className="truncate">{workspace.name}</span>
-                  {workspace.remoteServer && (
-                    disconnected
-                      ? <span title={getDisconnectTooltip(workspace.id)} className="shrink-0"><CloudOff className="h-3.5 w-3.5 text-destructive" /></span>
-                      : <Cloud className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                  )}
                   {workspaceUnreadMap?.[workspace.id] && <span className="h-2 w-2 rounded-full bg-accent shrink-0" />}
                 </div>
                 <div className="flex items-center gap-1">
-                  {/* Action buttons - only visible on hover for non-active workspaces.
-                      Remove is Electron-only: the Web UI can't remove workspaces. */}
-                  {activeWorkspaceId !== workspace.id && !isWebUI && (
+                  {/* Action buttons - only visible on hover for non-active workspaces. */}
+                  {activeWorkspaceId !== workspace.id && (
                     <button
                       data-touch-reveal="true"
                       className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-destructive/20 hover:text-destructive transition-opacity"
@@ -313,7 +206,7 @@ export function WorkspaceSwitcher({
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   )}
-                  {activeWorkspaceId !== workspace.id && !disconnected && (
+                  {activeWorkspaceId !== workspace.id && (
                     <button
                       data-touch-reveal="true"
                       className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-foreground/10 transition-opacity"

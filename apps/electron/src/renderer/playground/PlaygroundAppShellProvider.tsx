@@ -2,7 +2,7 @@
  * PlaygroundAppShellProvider
  *
  * Minimal stand-in for the real AppShellProvider so components that rely on
- * `useActiveWorkspace()` / `useAppShellContext()` (e.g. MessagingSettingsPage)
+ * `useActiveWorkspace()` / `useAppShellContext()` (e.g. settings pages)
  * can render inside the playground without the full app shell wiring.
  *
  * All callbacks are no-op logging stubs — interactions just go to the console.
@@ -69,8 +69,6 @@ export const playgroundAppShellValue: AppShellContextType = {
   onSessionOptionsChange: logCall('onSessionOptionsChange'),
   onInputChange: logCall('onInputChange'),
   onAttachmentsChange: logCall('onAttachmentsChange'),
-  // The mobile-webui demos rely on this signal to flip `AppMenu` into its
-  // compact layout; harmless for other demos that don't read it.
   isCompactMode: true,
 }
 

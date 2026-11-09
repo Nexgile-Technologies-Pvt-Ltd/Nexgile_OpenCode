@@ -7,7 +7,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { PauseCircle, AlertCircle, Hash, FolderKanban } from 'lucide-react'
+import { PauseCircle, AlertCircle, FolderKanban } from 'lucide-react'
 import { useAtomValue } from 'jotai'
 import { projectsAtom } from '@/atoms/projects'
 import { navigate, routes } from '@/lib/navigate'
@@ -63,25 +63,6 @@ export function AutomationInfoPage({
   const projects = useAtomValue(projectsAtom)
   const project = automation.projectId ? projects.find(p => p.config.id === automation.projectId) : undefined
   const nextRuns = automation.cron ? computeNextRuns(automation.cron, 3, automation.timezone) : []
-
-  // Lightweight per-mount fetch — mirrors the pattern used in MessagingSettingsPage.
-  // Only fired when the matcher actually declares a topic to avoid unnecessary IPC.
-  const [hasSupergroup, setHasSupergroup] = React.useState<boolean | null>(null)
-  React.useEffect(() => {
-    if (!automation.telegramTopic) {
-      setHasSupergroup(null)
-      return
-    }
-    let cancelled = false
-    void window.electronAPI.getMessagingSupergroup().then((sg) => {
-      if (!cancelled) setHasSupergroup(Boolean(sg?.chatId))
-    }).catch(() => {
-      if (!cancelled) setHasSupergroup(false)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [automation.telegramTopic])
 
   const editActions = workspace?.rootPath ? (
     <EditPopover
@@ -264,21 +245,6 @@ export function AutomationInfoPage({
                 </div>
               </Info_Table.Row>
             )}
-            {automation.telegramTopic && (
-              <Info_Table.Row label={t('automations.labelTelegramTopic')}>
-                <div className="flex flex-col gap-1">
-                  <div className="inline-flex items-center gap-1.5 text-foreground">
-                    <Hash className="size-3.5 text-tertiary" aria-hidden />
-                    <span className="font-mono text-mono-ui">{automation.telegramTopic}</span>
-                  </div>
-                  <span className="text-label-sm text-tertiary">
-                    {hasSupergroup === false
-                      ? t('automations.telegramTopicHintNoSupergroup')
-                      : t('automations.telegramTopicHintBound')}
-                  </span>
-                </div>
-              </Info_Table.Row>
-            )}
           </Info_Table>
         </Info_Section>
 
@@ -302,7 +268,6 @@ export function AutomationInfoPage({
                 timezone: automation.timezone,
                 permissionMode: automation.permissionMode,
                 labels: automation.labels,
-                telegramTopic: automation.telegramTopic,
                 enabled: automation.enabled,
                 actions: automation.actions,
               }, null, 2)}\n\`\`\``}

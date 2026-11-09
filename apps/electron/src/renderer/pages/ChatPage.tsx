@@ -14,7 +14,6 @@ import { BrowserDock } from '@/components/browser/BrowserDock'
 import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
 import { TerminalDock } from '@/components/terminal/TerminalDock'
 import { cn } from '@/lib/utils'
-import { isWebUI } from '@/lib/platform'
 import { browserDockSessionsAtom, browserDockTabsAtom, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from '@/atoms/source-control-dock'
 import { terminalDockSessionsAtom, toggleTerminalDockAtom } from '@/atoms/terminal-dock'
@@ -95,7 +94,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   )
 
   // The session's terminal, under the transcript (desktop only; the shell runs in the main process)
-  const terminalDockOpen = useAtomValue(terminalDockSessionsAtom).has(sessionId) && !isCompactMode && !isWebUI
+  const terminalDockOpen = useAtomValue(terminalDockSessionsAtom).has(sessionId) && !isCompactMode
   const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
   const closeTerminalDock = React.useCallback(
     () => toggleTerminalDock({ sessionId, open: false }),

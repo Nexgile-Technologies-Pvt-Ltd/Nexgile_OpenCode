@@ -18,7 +18,7 @@ import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { ChevronLeft, ChevronRight, Code2, GitBranch, Globe, SquareTerminal, TextAlignStart } from "lucide-react"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@nexgile/ui"
-import { isMac, isWebUI, isWindows } from "@/lib/platform"
+import { isMac, isWindows } from "@/lib/platform"
 import { useActionLabel } from "@/actions"
 import { TopBarButton } from "../ui/TopBarButton"
 import { PanelLeftRounded } from "../icons/PanelLeftRounded"
@@ -27,9 +27,9 @@ import { TITLE_BAR_HEIGHT, TITLE_BAR_OVERLAY_WIDTH } from "../../../shared/windo
 import type { ShellSide } from "./shell-layout"
 
 /** Space the macOS traffic lights take at the row's left edge (Electron window only) */
-export const TITLE_BAR_STOPLIGHT_INSET = isMac && !isWebUI ? 86 : 0
+export const TITLE_BAR_STOPLIGHT_INSET = isMac ? 86 : 0
 /** Space Windows reserves for its caption buttons at the row's right edge (Electron window only) */
-export const TITLE_BAR_CAPTION_INSET = isWindows && !isWebUI ? TITLE_BAR_OVERLAY_WIDTH : 0
+export const TITLE_BAR_CAPTION_INSET = isWindows ? TITLE_BAR_OVERLAY_WIDTH : 0
 /** Floating title-bar controls sit over the panels' header row: above --z-panel (50), below popovers/modals */
 const TITLE_BAR_CONTROLS_Z = 'calc(var(--z-panel) + 1)'
 /** First glyph of the row lands on the 16px gutter (28px buttons pad 6px) */
@@ -227,7 +227,7 @@ function captionBackgroundLayers(paper: string): string[] {
  */
 export function useWindowsTitleBarOverlaySync() {
   React.useEffect(() => {
-    if (!isWindows || isWebUI) return
+    if (!isWindows) return
     const probe = document.createElement("div")
     probe.setAttribute("aria-hidden", "true")
     probe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;background-color:var(--surface-paper);color:var(--text-secondary);border-top:0 solid var(--scrim)"
@@ -319,8 +319,8 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, editorOpen, onTo
       className="fixed top-0 flex items-center gap-1 pl-2"
       style={{ height: TITLE_BAR_HEIGHT, right: TITLE_BAR_CAPTION_INSET, paddingRight: TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
     >
-      {/* Desktop only: the shell runs in the app's main process */}
-      {!isWebUI && <Tooltip>
+      {/* The shell runs in the app's main process */}
+      <Tooltip>
         <TooltipTrigger asChild>
           <TopBarButton onClick={onToggleTerminal} isActive={terminalOpen} aria-pressed={terminalOpen} aria-label={t("terminal.togglePane")}>
             <SquareTerminal className="size-4" strokeWidth={1.75} />
@@ -329,7 +329,7 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, editorOpen, onTo
         <TooltipContent side="bottom">
           {t("terminal.togglePane")}{terminalHotkey ? <span className="ml-2 text-tertiary">{terminalHotkey}</span> : null}
         </TooltipContent>
-      </Tooltip>}
+      </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>
           <TopBarButton onClick={onToggleEditor} isActive={editorOpen} aria-pressed={editorOpen} aria-label={t("workbench.toggle")}>

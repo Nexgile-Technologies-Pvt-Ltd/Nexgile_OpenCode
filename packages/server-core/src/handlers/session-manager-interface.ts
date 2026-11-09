@@ -226,8 +226,8 @@ export interface ISessionManager {
    * If the session is in Explore (safe) mode, also switches it to allow-all
    * so the plan can actually run without per-tool prompts.
    *
-   * Used by the messaging gateway so Telegram/WhatsApp accept buttons produce
-   * the same server-side effect as the desktop accept button.
+   * Lets callers other than the plan card (e.g. automations) produce the same
+   * server-side effect as the desktop accept button.
    */
   acceptPlan(sessionId: string, planPath?: string): Promise<void>
 
@@ -340,18 +340,6 @@ export interface ISessionManager {
     boundRequests?: Array<{ sessionId: string; authRequestId: string }>,
   ): string[]
   executePromptAutomation(input: ExecutePromptAutomationInput): Promise<{ sessionId: string }>
-
-  /**
-   * Install a callback invoked from `executePromptAutomation` after a session
-   * is created when the matcher declared `telegramTopic`. Wired by the
-   * messaging-gateway bootstrap so the SessionManager doesn't need to import
-   * the messaging package (avoids a circular package-level import).
-   *
-   * The callback should be best-effort: failures must not block the session.
-   */
-  setAutomationBinder?(
-    fn: (input: { workspaceId: string; sessionId: string; topicName: string }) => Promise<void>,
-  ): void
 }
 
 /**
@@ -380,12 +368,6 @@ export interface ExecutePromptAutomationInput {
   triggerEvent?: string
   /** Chain depth of the new session (see `automationLoopGuard`); 1 when omitted. */
   chainDepth?: number
-  /**
-   * Optional Telegram forum-topic name. When set and the workspace has a
-   * paired supergroup, the new session is bound to a topic of this name
-   * (created on first use). Silently ignored when prerequisites aren't met.
-   */
-  telegramTopic?: string
   /**
    * Working directory of the new session (hooks run their agent action in the
    * hook's project root). Workspace default when omitted.

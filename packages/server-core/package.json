@@ -20,7 +20,6 @@
     "./handlers/rpc/*": "./src/handlers/rpc/*.ts",
     "./sessions": "./src/sessions/index.ts",
     "./tasks": "./src/tasks/index.ts",
-    "./webui": "./src/webui/index.ts",
     "./telemetry": "./src/telemetry/index.ts",
     "./account": "./src/account/index.ts",
     "./office": "./src/office/index.ts"

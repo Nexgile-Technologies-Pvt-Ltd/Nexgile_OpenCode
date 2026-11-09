@@ -14,12 +14,10 @@ import {
   FileSpreadsheet,
   Globe,
   Keyboard,
-  MessageSquare,
   Palette,
   ScrollText,
   Puzzle,
   Store,
-  Server,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -41,8 +39,6 @@ export const PermissionsIcon = ({ className }: IconProps) => <ShieldCheck classN
 export const LabelsIcon = ({ className }: IconProps) => <Tag className={className} />
 export const PluginsIcon = ({ className }: IconProps) => <Puzzle className={className} />
 export const DirectoryIcon = ({ className }: IconProps) => <Store className={className} />
-export const MessagingSettingsIcon = ({ className }: IconProps) => <MessageSquare className={className} />
-export const ServerSettingsIcon = ({ className }: IconProps) => <Server className={className} />
 export const ShortcutsIcon = ({ className }: IconProps) => <Keyboard className={className} />
 export const PreferencesIcon = ({ className }: IconProps) => <UserCircle className={className} />
 export const OfficeSettingsIcon = ({ className }: IconProps) => <FileSpreadsheet className={className} />
@@ -65,8 +61,6 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   labels: LabelsIcon,
   plugins: PluginsIcon,
   directory: DirectoryIcon,
-  messaging: MessagingSettingsIcon,
-  server: ServerSettingsIcon,
   shortcuts: ShortcutsIcon,
   output: OutputIcon,
   preferences: PreferencesIcon,

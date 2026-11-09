@@ -103,7 +103,6 @@ export function useAutomations(
       actions: automation.actions,
       permissionMode: automation.permissionMode,
       labels: automation.labels,
-      telegramTopic: automation.telegramTopic,
       projectId: automation.projectId,
     }).then((result) => {
       const actions = result.actions

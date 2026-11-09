@@ -134,9 +134,6 @@ mac:
     # staged by the build script)
     - from: node_modules/@lydell
       to: app/node_modules/@lydell
-    # WhatsApp worker subprocess (self-contained; Baileys bundled in).
-    - from: ../../packages/messaging-whatsapp-worker/dist/worker.cjs
-      to: messaging-whatsapp-worker/worker.cjs
   # Exclude binaries for other platforms. The first entry repeats a root
   # pattern on purpose (see the linux section).
   files:
@@ -213,9 +210,6 @@ win:
       to: vendor/bun/bun.exe
     - from: resources/bin/win32-x64
       to: app/resources/bin/win32-x64
-    # WhatsApp worker subprocess (self-contained; Baileys bundled in).
-    - from: ../../packages/messaging-whatsapp-worker/dist/worker.cjs
-      to: messaging-whatsapp-worker/worker.cjs
 
 nsis:
   oneClick: true
@@ -246,9 +240,6 @@ linux:
     # staged by the build script)
     - from: node_modules/@lydell
       to: app/node_modules/@lydell
-    # WhatsApp worker subprocess (self-contained; Baileys bundled in).
-    - from: ../../packages/messaging-whatsapp-worker/dist/worker.cjs
-      to: messaging-whatsapp-worker/worker.cjs
   # Exclude binaries for other platforms. The first entry repeats a root
   # pattern on purpose: a platform `files` list made only of exclusions makes
   # electron-builder add "**/*", which packaged the whole source tree.

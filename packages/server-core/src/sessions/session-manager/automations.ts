@@ -128,7 +128,6 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
         automationId: pending.matcherId,
         triggerEvent: pending.event,
         chainDepth: guard.depth,
-        telegramTopic: pending.telegramTopic,
       })
       if (pending.matcherId) void writeHistory({ matcherId: pending.matcherId, ok: true, sessionId, prompt: pending.prompt })
       sessionLog.info(`[Automations] Created session ${sessionId} from prompt action`)
@@ -200,7 +199,6 @@ export async function executePromptAutomation(
     automationId,
     triggerEvent,
     chainDepth,
-    telegramTopic,
     waitForCompletion,
     workingDirectory,
   } = input
@@ -257,26 +255,6 @@ export async function executePromptAutomation(
 
   // (session_created is emitted by createSession above; triggeredBy is set synchronously
   // before the renderer's hydrate round-trip resolves, so it is observed.)
-
-  // Bind the new session to its Telegram forum topic if the matcher
-  // declared `telegramTopic`. Done before `sendMessage` so the first
-  // assistant tokens already route through the bound topic. Failure
-  // is logged inside the binder; the session continues unbound.
-  if (this.automationBinder && telegramTopic && telegramTopic.trim().length > 0) {
-    try {
-      await this.automationBinder({
-        workspaceId,
-        sessionId: session.id,
-        topicName: telegramTopic.trim(),
-      })
-    } catch (err) {
-      sessionLog.warn('[Automations] automation binder threw', {
-        sessionId: session.id,
-        telegramTopic,
-        error: err instanceof Error ? err.message : String(err),
-      })
-    }
-  }
 
   // Send the prompt.
   // Test runs pass `waitForCompletion: false` so we return as soon as the

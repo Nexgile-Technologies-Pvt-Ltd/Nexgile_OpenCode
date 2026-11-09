@@ -173,18 +173,6 @@ export class SessionManager implements ISessionManager {
   agentRefreshLocks: Map<string, Promise<void>> = new Map()
   /** Monotonic clock to ensure strictly increasing message timestamps */
   lastTimestamp = 0
-  /**
-   * Optional binder installed by the messaging-gateway bootstrap. When set,
-   * `executePromptAutomation` calls it after creating a session whose matcher
-   * declared `telegramTopic`, so the new session is bound to a Telegram forum
-   * topic in the workspace's paired supergroup. Best-effort — failures must
-   * not block the session.
-   */
-  automationBinder?: (input: {
-    workspaceId: string
-    sessionId: string
-    topicName: string
-  }) => Promise<void>
   browserPaneManager: IBrowserPaneManager | null = null
   /**
    * When set and it returns functions for a session, the agent's browser_tool uses them instead of
@@ -326,17 +314,6 @@ export class SessionManager implements ISessionManager {
    *  settled; rejects only if the fast-path init itself failed. */
   waitForSessionsLoaded(): Promise<void> {
     return this.sessionsGate.wait()
-  }
-
-  /**
-   * Install the automation→topic binder. Wired by the messaging-gateway
-   * bootstrap so SessionManager doesn't need to import the messaging
-   * package (avoids a package-level circular dependency).
-   */
-  setAutomationBinder(
-    fn: (input: { workspaceId: string; sessionId: string; topicName: string }) => Promise<void>,
-  ): void {
-    this.automationBinder = fn
   }
 
   setEventSink(sink: EventSink): void {

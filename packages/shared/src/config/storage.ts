@@ -114,7 +114,7 @@ export {
   getWorkspaces,
   getActiveWorkspace,
   getWorkspaceByNameOrId,
-  updateWorkspaceRemoteServer,
+  removeRemoteWorkspaces,
   setActiveWorkspace,
   switchWorkspaceAtomic,
   addWorkspace,
@@ -157,8 +157,6 @@ export {
   clearUpdateHoldVersion,
   isSetupDeferred,
   setSetupDeferred,
-  getServerConfig,
-  setServerConfig,
 } from './storage/app-state.ts';
 export {
   shouldMigratePiOpenAiProvider,

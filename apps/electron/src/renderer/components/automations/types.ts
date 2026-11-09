@@ -235,12 +235,6 @@ export interface AutomationListItem {
   conditions?: AutomationConditionUI[]
   /** The actions this automation performs */
   actions: AutomationAction[]
-  /**
-   * Optional Telegram forum-topic name. When set, sessions spawned by this
-   * matcher are bound to a topic of this name in the workspace's paired
-   * supergroup (created on first use).
-   */
-  telegramTopic?: string
   /** Project the sessions this automation starts belong to (scheduled tasks made from a project) */
   projectId?: string
   /** Timestamp of last execution (ms since epoch) */
@@ -553,10 +547,6 @@ export function parseAutomationsConfig(json: unknown): AutomationListItem[] {
       // Nothing to show: list it only when the server says why it won't run.
       if (actions.length === 0 && !issues) continue
 
-      const rawTopic = (matcher as { telegramTopic?: unknown }).telegramTopic
-      const telegramTopic =
-        typeof rawTopic === 'string' && rawTopic.trim().length > 0 ? rawTopic.trim() : undefined
-
       items.push({
         id: matcher.id ?? `${eventName}-${index}`,
         event,
@@ -571,7 +561,6 @@ export function parseAutomationsConfig(json: unknown): AutomationListItem[] {
         labels: matcher.labels,
         conditions: matcher.conditions,
         actions,
-        telegramTopic,
         ...(typeof matcher.projectId === 'string' && matcher.projectId.length > 0 ? { projectId: matcher.projectId } : {}),
         issues,
       })

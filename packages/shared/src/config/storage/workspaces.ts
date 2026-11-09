@@ -4,7 +4,7 @@
  * Split out of storage.ts (issue #90); storage.ts re-exports the public names.
  */
 
-import { existsSync, rmSync, statSync } from 'fs';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
 import { join, basename } from 'path';
 import { getCredentialManager } from '../../credentials/index.ts';
 import { getOrCreateLatestSession, type SessionConfig } from '../../sessions/index.ts';
@@ -19,6 +19,7 @@ import { extractWorkspaceSlugFromPath } from '../../utils/workspace-slug.ts';
 import type { Workspace } from '@nexgile/core/types';
 import { loadStoredConfig, saveConfig } from './config-file.ts';
 import { WORKSPACES_DIR } from './workspace-data.ts';
+import { CONFIG_DIR } from '../paths.ts';
 
 // ============================================
 // Workspace Management Functions
@@ -96,16 +97,55 @@ export function getWorkspaceByNameOrId(nameOrId: string): Workspace | null {
   ) || null;
 }
 
-export function updateWorkspaceRemoteServer(
-  workspaceId: string,
-  remoteServer: { url: string; token: string; remoteWorkspaceId: string },
-): void {
+/** File that keeps the remote-workspace entries removed by removeRemoteWorkspaces(). */
+export const REMOVED_REMOTE_WORKSPACES_FILE = 'removed-remote-workspaces.json';
+
+/**
+ * Remove workspaces that pointed at a remote server (issue #7).
+ *
+ * Nexgile Code is desktop-only: it no longer connects to remote servers, so a
+ * workspace entry carrying the old `remoteServer` setting cannot be opened.
+ * Its sessions live on that server, not on this machine; the entry is only a
+ * connection. The removed entries are appended to
+ * `<config>/removed-remote-workspaces.json` so nothing is lost silently.
+ *
+ * Returns the removed entries (empty when there were none).
+ */
+export function removeRemoteWorkspaces(): Array<{ id: string; rootPath: string; remoteServer: unknown }> {
   const config = loadStoredConfig();
-  if (!config) return;
-  const ws = config.workspaces.find(w => w.id === workspaceId);
-  if (!ws) throw new Error('Workspace not found');
-  ws.remoteServer = remoteServer;
+  if (!config) return [];
+  const isRemote = (w: unknown): boolean =>
+    !!w && typeof w === 'object' && (w as { remoteServer?: unknown }).remoteServer != null;
+  const removed = config.workspaces.filter(isRemote);
+  if (removed.length === 0) return [];
+
+  const backupPath = join(CONFIG_DIR, REMOVED_REMOTE_WORKSPACES_FILE);
+  let previous: unknown[] = [];
+  try {
+    if (existsSync(backupPath)) {
+      const parsed = JSON.parse(readFileSync(backupPath, 'utf-8'));
+      if (Array.isArray(parsed)) previous = parsed;
+    }
+  } catch {
+    // unreadable backup: start a new list
+  }
+  const removedAt = new Date().toISOString();
+  writeFileSync(
+    backupPath,
+    JSON.stringify([...previous, ...removed.map(w => ({ ...w, removedAt }))], null, 2),
+    'utf-8',
+  );
+
+  config.workspaces = config.workspaces.filter(w => !isRemote(w));
+  if (config.activeWorkspaceId && !config.workspaces.some(w => w.id === config.activeWorkspaceId)) {
+    config.activeWorkspaceId = config.workspaces[0]?.id ?? null;
+  }
   saveConfig(config);
+  return removed.map(w => ({
+    id: w.id,
+    rootPath: w.rootPath,
+    remoteServer: (w as { remoteServer?: unknown }).remoteServer,
+  }));
 }
 
 export function setActiveWorkspace(workspaceId: string): void {

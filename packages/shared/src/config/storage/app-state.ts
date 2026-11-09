@@ -1,11 +1,9 @@
 /**
- * Small app state kept in config: dismissed update version, deferred setup and server config.
+ * Small app state kept in config: dismissed update version and deferred setup.
  *
  * Split out of storage.ts (issue #90); storage.ts re-exports the public names.
  */
 
-import { DEFAULT_SERVER_CONFIG, type ServerConfig } from '../server-config.ts';
-import { randomUUID } from 'crypto';
 import { loadStoredConfig, saveConfig } from './config-file.ts';
 
 // ============================================
@@ -104,31 +102,5 @@ export function setSetupDeferred(deferred: boolean): void {
   } else {
     delete config.setupDeferred;
   }
-  saveConfig(config);
-}
-
-/**
- * Get the current server configuration.
- * Returns defaults if not yet configured.
- */
-export function getServerConfig(): ServerConfig {
-  const config = loadStoredConfig();
-  return config?.serverConfig ?? { ...DEFAULT_SERVER_CONFIG };
-}
-
-/**
- * Persist server configuration.
- * Auto-generates a stable auth token on first enable if none exists.
- */
-export function setServerConfig(serverConfig: ServerConfig): void {
-  const config = loadStoredConfig();
-  if (!config) return;
-
-  // Generate a stable token when first enabled (or if token is missing)
-  if (serverConfig.enabled && !serverConfig.token) {
-    serverConfig.token = randomUUID();
-  }
-
-  config.serverConfig = serverConfig;
   saveConfig(config);
 }

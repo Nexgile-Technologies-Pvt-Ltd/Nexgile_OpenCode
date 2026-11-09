@@ -95,8 +95,6 @@ export interface StoredConfig {
   gitBashPath?: string;
   // User chose "Setup later" during onboarding — skip showing onboarding on next launch
   setupDeferred?: boolean;
-  // Server mode — embedded remote server settings
-  serverConfig?: import('../server-config.ts').ServerConfig;
   // One-shot migration markers. Used by migrations that should run at most
   // once per user (e.g. restoring a previously-removed model to connection
   // lists without re-adding it if the user later removes it deliberately).

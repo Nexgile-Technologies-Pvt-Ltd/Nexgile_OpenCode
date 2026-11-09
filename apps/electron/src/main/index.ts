@@ -89,18 +89,17 @@ const machineId = createHash('sha256').update(hostname() + homedir()).digest('he
 Sentry.setUser({ id: machineId })
 
 import { join, delimiter } from 'path'
-import { existsSync, readFileSync } from 'fs'
+import { existsSync } from 'fs'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@nexgile/server-core/sessions'
 import { PageThumbnailer } from './page-thumbnailer'
 import { registerAllRpcHandlers } from './handlers/index'
 import { closeAllTerminals, withTerminalCleanup } from './terminal'
-import { registerCoreRpcHandlers, cleanupRpcClientResources } from '@nexgile/server-core/handlers/rpc'
+import { cleanupRpcClientResources } from '@nexgile/server-core/handlers/rpc'
 import type { PlatformServices } from '../runtime/platform'
 import { createElectronPlatform } from './platform'
 import type { HandlerDeps } from './handlers/handler-deps'
 import { bootstrapServer, releaseServerLock } from '@nexgile/server-core/bootstrap'
-import { createMessagingBootstrap, type MessagingBootstrapHandle } from '@nexgile/messaging-gateway'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { initModelRefreshService, getModelRefreshService, setFetcherPlatform } from '@nexgile/server-core/model-fetchers'
 import { setSearchPlatform, setImageProcessor } from '@nexgile/server-core/services'
@@ -124,7 +123,7 @@ import { BrowserPaneManager } from './browser-pane-manager'
 import { OAuthFlowStore } from '@nexgile/shared/auth'
 import { registerThumbnailScheme, registerThumbnailHandler } from './thumbnail-protocol'
 import { createComputerUseHost } from './computer-use'
-import log, { isDebugMode, mainLog, getLogFilePath, getMessagingGatewayLogFilePath, messagingGatewayLog, autoUpdateLog } from './logger'
+import log, { isDebugMode, mainLog, getLogFilePath, autoUpdateLog } from './logger'
 import { setPerfEnabled, enableDebug } from '@nexgile/shared/utils'
 import { registerPiModelResolver } from '@nexgile/shared/config'
 import { getPiModelsForAuthProvider, getAllPiModels } from '@nexgile/shared/config'
@@ -244,13 +243,6 @@ let oauthFlowStore: OAuthFlowStore | null = null
 let moduleSink: EventSink | null = null
 let moduleClientResolver: ((webContentsId: number) => string | undefined) | null = null
 
-// Messaging gateway: the bootstrap handle is created once sessionManager is
-// available (inside createHandlerDeps) and populated with the WS publisher
-// after bootstrapServer resolves. Both hosts (Electron + standalone) wire
-// through createMessagingBootstrap — do not construct MessagingGatewayRegistry
-// directly.
-let messagingHandle: MessagingBootstrapHandle | null = null
-
 // Store pending deep link if app not ready yet (cold start)
 let pendingDeepLink: string | null = null
 
@@ -274,51 +266,8 @@ if (process.defaultApp) {
 import { applyConfiguredProxySettings } from './network-proxy'
 void applyConfiguredProxySettings()
 
-// Accept self-signed / untrusted certificates when connecting to a user-configured remote server.
-// Only bypasses cert validation for the exact origins of NEXGILE_SERVER_URL and of workspaces'
-// remote servers — all other connections use standard certificate verification. Without this, wss:// to self-signed servers fails with
-// ERR_CERT_AUTHORITY_INVALID because Chromium's WebSocket rejects untrusted certs.
-//
-// Electron's certificate-error always reports URLs with https:// scheme, so we normalize
-// wss:// → https:// (and ws:// → http://) to ensure origins compare correctly.
-function normalizeOriginForCert(urlStr: string): string {
-  const u = new URL(urlStr)
-  if (u.protocol === 'wss:') u.protocol = 'https:'
-  else if (u.protocol === 'ws:') u.protocol = 'http:'
-  return u.origin
-}
-
-// Origins whose certificate errors are accepted: the thin-client server and every
-// workspace's remote server. The main window's preload is sandboxed (issue #9), so
-// remote-workspace sockets use Chromium's WebSocket and are checked here, with the
-// same trust the preload's `ws` client (rejectUnauthorized: false) used to give them.
-function trustedRemoteServerOrigins(): Set<string> {
-  const origins = new Set<string>()
-  const add = (url: string | undefined) => {
-    if (!url) return
-    try { origins.add(normalizeOriginForCert(url)) } catch { /* invalid URL: never trusted */ }
-  }
-  add(process.env.NEXGILE_SERVER_URL)
-  try {
-    for (const workspace of getWorkspaces()) add(workspace.remoteServer?.url)
-  } catch {
-    // config unreadable: trust nothing extra
-  }
-  return origins
-}
-
-app.on('certificate-error', (event, _webContents, url, _error, _certificate, callback) => {
-  try {
-    if (trustedRemoteServerOrigins().has(normalizeOriginForCert(url))) {
-      event.preventDefault()
-      callback(true)
-      return
-    }
-  } catch {
-    // URL parse failure — fall through to default rejection
-  }
-  callback(false)
-})
+// Nexgile Code is desktop-only (issue #7): it never connects to a remote server,
+// so certificate errors are always rejected (Electron's default).
 
 // Register thumbnail:// custom protocol for file preview thumbnails in the sidebar.
 // Must happen before app.whenReady() — Electron requires early scheme registration.
@@ -589,16 +538,6 @@ app.whenReady().then(async () => {
       mainLog.warn('[background] init failed (non-critical):', err instanceof Error ? err.message : err)
     }
 
-    // When NEXGILE_SERVER_URL is set, this Electron instance is a thin client —
-    // it only creates windows whose preload connects to the remote server.
-    // Skip server-side initialization (SessionManager, model refresh, platform injection).
-    const isClientOnly = !!process.env.NEXGILE_SERVER_URL
-    const isHeadless = !!process.env.NEXGILE_HEADLESS
-
-    if (isClientOnly) {
-      mainLog.info(`Client-only mode: NEXGILE_SERVER_URL=${process.env.NEXGILE_SERVER_URL} (server initialization skipped)`)
-    }
-
     // Initialize notification service (always — triggered by server push events)
     initNotificationService(windowManager)
 
@@ -628,41 +567,6 @@ app.whenReady().then(async () => {
       e.returnValue = windowManager?.getWorkspaceForWindow(e.sender.id) ?? ''
     })
 
-    // Transport diagnostics bridge — preload reports remote WS connection state changes
-    // so failures are visible in terminal/main.log (not only renderer console).
-    ipcMain.on('__transport:status', (_event, payload: unknown) => {
-      if (!payload || typeof payload !== 'object') return
-      const p = payload as {
-        level?: 'info' | 'warn' | 'error'
-        message?: string
-        status?: string
-        attempt?: number
-        nextRetryInMs?: number
-        error?: unknown
-        close?: unknown
-        url?: string
-      }
-
-      const level = p.level ?? 'info'
-      const message = p.message ?? '[transport] status update'
-      const context = {
-        status: p.status,
-        attempt: p.attempt,
-        nextRetryInMs: p.nextRetryInMs,
-        error: p.error,
-        close: p.close,
-        url: p.url,
-      }
-
-      if (level === 'error') {
-        mainLog.error(message, context)
-      } else if (level === 'warn') {
-        mainLog.warn(message, context)
-      } else {
-        mainLog.info(message, context)
-      }
-    })
-
     // Sandboxed-preload bridge (issue #9): shell actions and the OAuth callback
     // server run here because the main window's preload is sandboxed.
     const { registerPreloadBridge } = await import('./preload-bridge')
@@ -687,7 +591,9 @@ app.whenReady().then(async () => {
       return { canceled: result.canceled, filePaths: result.filePaths }
     })
 
-    if (!isClientOnly) {
+    // The app always runs its own embedded server: there is no thin-client,
+    // headless or "server mode" in the desktop-only product (issue #7).
+    {
       // Restore persisted Git Bash path on Windows (must happen before any SDK subprocess spawn)
       if (process.platform === 'win32') {
         const { getGitBashPath, clearGitBashPath } = await import('@nexgile/shared/config')
@@ -727,45 +633,25 @@ app.whenReady().then(async () => {
       const clientMap = new Map<number, string>()
       const resolveClientId = (wcId: number) => clientMap.get(wcId)
 
-      // Read embedded server config (Server settings page)
-      const { getServerConfig } = await import('@nexgile/shared/config')
-      const embeddedServerConfig = getServerConfig()
-      const serverModeEnabled = embeddedServerConfig.enabled && !isClientOnly
+      // Clear settings left over from the removed remote-server and messaging
+      // features (issue #7) before the session manager loads the workspaces.
+      const { cleanUpRemovedSurfaces } = await import('./removed-surfaces')
+      await cleanUpRemovedSurfaces(mainLog)
 
-      // Derive host/port/token from server config (or env overrides)
-      const serverToken = serverModeEnabled && embeddedServerConfig.token
-        ? embeddedServerConfig.token
-        : randomUUID()
-      const rpcHost = process.env.NEXGILE_RPC_HOST
-        ?? (serverModeEnabled ? '0.0.0.0' : '127.0.0.1')
+      // The embedded server only listens on loopback with a fresh random token,
+      // reachable by this app's own windows and nothing else (issue #7: no
+      // remote server mode). NEXGILE_RPC_PORT pins the port for local debugging.
+      const serverToken = randomUUID()
+      const rpcHost = '127.0.0.1'
       const rpcPort = process.env.NEXGILE_RPC_PORT
         ? parseInt(process.env.NEXGILE_RPC_PORT, 10)
-        : (serverModeEnabled ? embeddedServerConfig.port : 0)
-
-      // Load TLS certificates if configured
-      let tls: import('@nexgile/server-core/transport').WsRpcTlsOptions | undefined
-      if (serverModeEnabled && embeddedServerConfig.tlsCertPath && embeddedServerConfig.tlsKeyPath) {
-        try {
-          tls = {
-            cert: readFileSync(embeddedServerConfig.tlsCertPath),
-            key: readFileSync(embeddedServerConfig.tlsKeyPath),
-          }
-          mainLog.info('[server-mode] TLS enabled')
-        } catch (err) {
-          mainLog.error('[server-mode] Failed to load TLS certificates:', err)
-        }
-      }
-
-      if (serverModeEnabled) {
-        mainLog.info(`[server-mode] Enabled — binding ${rpcHost}:${rpcPort}${tls ? ' (TLS)' : ''}`)
-      }
+        : 0
 
       // Bootstrap the WS RPC server via shared bootstrap function.
       const instance = await bootstrapServer<SessionManager, HandlerDeps>({
         serverToken,
         rpcHost,
         rpcPort,
-        tls,
         bundledAssetsRoot: __dirname,
         serverId: 'local',
         serverVersion: app.getVersion(),
@@ -826,47 +712,15 @@ app.whenReady().then(async () => {
         },
         bindRpcServer: (sm, server) => sm.setRpcServer(server),
         createHandlerDeps: ({ sessionManager: sm, platform: p, oauthFlowStore: ofs }) => {
-          // The messaging handle is built here because it needs sessionManager.
-          // The WS publisher is attached after bootstrapServer resolves (via
-          // handle.setPublisher) because wsServer isn't available yet.
-          messagingHandle = createMessagingBootstrap({
-            sessionManager: sm,
-            credentialManager: getCredentialManager(),
-            getMessagingDir: (wsId: string) =>
-              join(CONFIG_DIR, 'workspaces', wsId, 'messaging'),
-            getLegacyMessagingDir: (wsId: string) => {
-              const ws = getWorkspaces().find((w) => w.id === wsId)
-              return ws ? join(ws.rootPath, 'messaging') : undefined
-            },
-            // Route messaging diagnostics through the dedicated messaging log
-            // at ~/.nexgile/logs/messaging-gateway.log.
-            logger: messagingGatewayLog,
-            // WhatsApp worker runs under Electron's embedded Node via
-            // ELECTRON_RUN_AS_NODE (WhatsAppAdapter defaults nodeBin to
-            // process.execPath). In dev we resolve worker.cjs from the
-            // monorepo; in packaged builds it's shipped via extraResources
-            // (see apps/electron/electron-builder.yml).
-            whatsapp: {
-              workerEntry: app.isPackaged
-                ? join(process.resourcesPath, 'messaging-whatsapp-worker', 'worker.cjs')
-                : join(process.cwd(), 'packages', 'messaging-whatsapp-worker', 'dist', 'worker.cjs'),
-              pairingMode: 'qr',
-            },
-          })
           return {
             sessionManager: sm,
             platform: p,
             windowManager: windowManager ?? undefined,
             browserPaneManager: browserPaneManager ?? undefined,
             oauthFlowStore: ofs,
-            messagingRegistry: messagingHandle.registry,
           }
         },
-        // Headless: register only core handlers (no GUI handlers for browser, settings, etc.)
-        // GUI: register all handlers (core + GUI)
-        registerAllRpcHandlers: isHeadless
-          ? (server, deps, serverCtx) => registerCoreRpcHandlers(server, deps, serverCtx)
-          : registerAllRpcHandlers,
+        registerAllRpcHandlers,
         setSessionEventSink: (sm, sink) => sm.setEventSink(withTerminalCleanup(sink)),
         initializeSessionManager: (sm) => sm.initialize(),
         initModelRefreshService: () => initModelRefreshService(async (slug: string) => {
@@ -900,36 +754,6 @@ app.whenReady().then(async () => {
       moduleSink = instance.wsServer.push.bind(instance.wsServer)
       moduleClientResolver = resolveClientId
 
-      // -----------------------------------------------------------------------
-      // Messaging Gateway — attach the WS publisher, init local workspaces,
-      // install the fan-out event sink. The handle was created inside
-      // createHandlerDeps so the registry could be wired into HandlerDeps.
-      // -----------------------------------------------------------------------
-      try {
-        if (!messagingHandle) {
-          throw new Error('Messaging handle was not constructed in createHandlerDeps')
-        }
-
-        messagingHandle.setPublisher(instance.wsServer.push.bind(instance.wsServer))
-
-        // Skip remote-owned workspaces — messaging runs on the remote server.
-        const localWorkspaceIds = getWorkspaces()
-          .filter((ws) => !ws.remoteServer)
-          .map((ws) => ws.id)
-        await messagingHandle.initializeWorkspaces(localWorkspaceIds)
-
-        // Compose fan-out event sink: RPC push + messaging gateway dispatch.
-        // Always install — this lets workspaces enable messaging at runtime
-        // without a process restart.
-        const baseSink = instance.wsServer.push.bind(instance.wsServer)
-        instance.sessionManager.setEventSink(withTerminalCleanup(messagingHandle.wrapSink(baseSink)))
-        if (messagingHandle.registry.size > 0) {
-          mainLog.info(`[messaging] Fan-out sink active for ${messagingHandle.registry.size} workspace(s)`)
-        }
-      } catch (err) {
-        mainLog.error('[messaging] Gateway initialization failed:', err)
-      }
-
       // IPC handlers — preload uses sendSync to get WS connection details
 
       // Remove workspace from config (cleanup stale entries)
@@ -938,35 +762,12 @@ app.whenReady().then(async () => {
         return remove(workspaceId)
       })
 
-      // Cross-server RPC — invoke a channel on an arbitrary remote server
-      ipcMain.handle('server:invokeOnServer', async (_event, url: string, token: string, channel: string, ...args: unknown[]) => {
-        const { connectToRemote } = await import('./handlers/workspace')
-        const { client, error } = await connectToRemote(url, token)
-        if (!client) throw new Error(error ?? 'Connection failed')
-        try {
-          return await client.invoke(channel, ...args)
-        } finally {
-          client.destroy()
-        }
-      })
-
-      // Transfer session to another workspace — orchestrated in main process so
-      // bundles can be moved directly between owning servers. Every connection is
-      // outbound from this process: remote sources/targets are reached over WS,
-      // a local target imports in-process on the embedded server — the local
-      // machine never needs to accept an inbound connection.
+      // Transfer a session to another workspace. Both workspaces are local
+      // (issue #7: no remote workspaces), so the bundle is exported and
+      // imported in-process on the embedded server.
       ipcMain.handle('session:transferToWorkspace', async (_event, sessionId: string, targetWorkspaceId: string, sessionIndex?: number, sessionCount?: number) => {
         const idx = sessionIndex ?? 0
         const count = sessionCount ?? 1
-        const { getWorkspaceByNameOrId } = await import('@nexgile/shared/config')
-        const { connectToRemote } = await import('./handlers/workspace')
-        const { CHUNKED_TRANSFER_THRESHOLD, getChunkCount, invokeChunked, prepareChunkedPayload } = await import('./chunked-rpc')
-
-        // The pull side (sessions:export) returns the whole bundle as a single
-        // unchunked response frame — up to MAX_BUNDLE_SIZE_BYTES over WAN — so
-        // the 30s default request timeout is not enough for transfer clients.
-        const TRANSFER_REQUEST_TIMEOUT_MS = 120_000
-
         const targetWorkspace = getWorkspaceByNameOrId(targetWorkspaceId)
         if (!targetWorkspace) throw new Error(`Workspace ${targetWorkspaceId} not found`)
         if (!sessionManager) throw new Error('Session manager not initialized')
@@ -977,48 +778,20 @@ app.whenReady().then(async () => {
         const sourceWorkspace = getWorkspaceByNameOrId(sourceWorkspaceLocalId)
         if (!sourceWorkspace) throw new Error(`Source workspace ${sourceWorkspaceLocalId} not found`)
 
-        let bundle: any = null
+        console.log(`[Transfer] Exporting session ${sessionId} from workspace ${sourceWorkspace.id}...`)
+        const bundle = await sessionManager.exportSession(sessionId, sourceWorkspace.id)
+        if (!bundle) throw new Error(`Failed to export session ${sessionId}`)
 
-        if (sourceWorkspace.remoteServer) {
-          const { url: sourceUrl, token: sourceToken, remoteWorkspaceId: sourceRemoteWorkspaceId } = sourceWorkspace.remoteServer
-          console.log(`[Transfer] Exporting remote-owned session ${sessionId} from workspace ${sourceRemoteWorkspaceId}...`)
-          const { client: sourceClient, error: sourceError } = await connectToRemote(sourceUrl, sourceToken, sourceRemoteWorkspaceId, { requestTimeout: TRANSFER_REQUEST_TIMEOUT_MS })
-          if (!sourceClient) throw new Error(sourceError ?? 'Connection failed to source remote server')
-
-          try {
-            bundle = await sourceClient.invoke('sessions:export', sessionId)
-            if (!bundle) throw new Error(`Failed to export session ${sessionId}`)
-
-            try {
-              console.log('[Transfer] Generating conversation summary on source server...')
-              const transferPayload = await sourceClient.invoke('sessions:exportRemoteTransfer', sessionId)
-              if (transferPayload?.summary && bundle.session?.header) {
-                ;(bundle.session.header as any).transferredSessionSummary = transferPayload.summary
-                ;(bundle.session.header as any).transferredSessionSummaryApplied = false
-                console.log(`[Transfer] Summary generated: ${transferPayload.summary.length} chars`)
-              }
-            } catch (err) {
-              console.warn('[Transfer] Source-server summary generation failed:', err)
-            }
-          } finally {
-            sourceClient.destroy()
+        try {
+          console.log('[Transfer] Generating conversation summary...')
+          const transferPayload = await sessionManager.exportRemoteSessionTransfer(sessionId, sourceWorkspace.id)
+          if (transferPayload?.summary && bundle.session?.header) {
+            ;(bundle.session.header as any).transferredSessionSummary = transferPayload.summary
+            ;(bundle.session.header as any).transferredSessionSummaryApplied = false
+            console.log(`[Transfer] Summary generated: ${transferPayload.summary.length} chars`)
           }
-        } else {
-          console.log(`[Transfer] Exporting local-owned session ${sessionId} from workspace ${sourceWorkspace.id}...`)
-          bundle = await sessionManager.exportSession(sessionId, sourceWorkspace.id)
-          if (!bundle) throw new Error(`Failed to export session ${sessionId}`)
-
-          try {
-            console.log('[Transfer] Generating conversation summary...')
-            const transferPayload = await sessionManager.exportRemoteSessionTransfer(sessionId, sourceWorkspace.id)
-            if (transferPayload?.summary && bundle.session?.header) {
-              ;(bundle.session.header as any).transferredSessionSummary = transferPayload.summary
-              ;(bundle.session.header as any).transferredSessionSummaryApplied = false
-              console.log(`[Transfer] Summary generated: ${transferPayload.summary.length} chars`)
-            }
-          } catch (err) {
-            console.warn('[Transfer] Summary generation failed:', err)
-          }
+        } catch (err) {
+          console.warn('[Transfer] Summary generation failed:', err)
         }
 
         console.log(`[Transfer] Export complete: ${bundle.session?.messages?.length ?? 0} messages, ${bundle.files?.length ?? 0} files`)
@@ -1027,55 +800,11 @@ app.whenReady().then(async () => {
           try { _event.sender.send('transfer:progress', { sessionIndex: idx, sessionCount: count, chunkSent, chunkTotal }) } catch { /* renderer may be gone */ }
         }
 
-        if (!targetWorkspace.remoteServer) {
-          // Local target — import in-process on the embedded server. Same method
-          // the sessions:import RPC handler runs on a remote target, so the
-          // result shape matches the remote path.
-          console.log(`[Transfer] Target workspace ${targetWorkspace.id} is local → importing in-process`)
-          emitProgress(0, 1)
-          const result = await sessionManager.importSession(targetWorkspace.id, bundle, 'fork')
-          emitProgress(1, 1)
-          return result
-        }
-
-        const { url, token, remoteWorkspaceId } = targetWorkspace.remoteServer
-        console.log(`[Transfer] Connecting to target remote server: ${url}`)
-        const { client, error } = await connectToRemote(url, token, remoteWorkspaceId, { requestTimeout: TRANSFER_REQUEST_TIMEOUT_MS })
-        if (!client) throw new Error(error ?? 'Connection failed to target remote server')
-        console.log('[Transfer] Connected to target remote server')
-
-        try {
-          const preparedBundle = prepareChunkedPayload(bundle)
-          const payloadSize = preparedBundle.bytes.length
-          const payloadMB = (payloadSize / (1024 * 1024)).toFixed(1)
-
-          if (payloadSize < CHUNKED_TRANSFER_THRESHOLD) {
-            console.log(`[Transfer] Bundle size: ${payloadMB}MB (< 5MB threshold) → using direct RPC`)
-            emitProgress(0, 1)
-            const result = await client.invoke('sessions:import', remoteWorkspaceId, bundle, 'fork')
-            emitProgress(1, 1)
-            return result
-          }
-
-          const chunkCount = getChunkCount(payloadSize)
-          console.log(`[Transfer] Bundle size: ${payloadMB}MB (>= 5MB threshold) → using chunked transfer (${chunkCount} chunks)`)
-          return await invokeChunked(
-            client,
-            'sessions:import',
-            [remoteWorkspaceId, bundle, 'fork'],
-            1,
-            emitProgress,
-            preparedBundle,
-          )
-        } finally {
-          client.destroy()
-        }
-      })
-
-      // App relaunch (for server config changes — NOT an update install)
-      ipcMain.handle('app:relaunch', () => {
-        app.relaunch()
-        app.exit(0)
+        console.log(`[Transfer] Importing into workspace ${targetWorkspace.id}`)
+        emitProgress(0, 1)
+        const result = await sessionManager.importSession(targetWorkspace.id, bundle, 'fork')
+        emitProgress(1, 1)
+        return result
       })
 
       // Language change: sync from renderer to main process, persist, and rebuild native menu.
@@ -1111,100 +840,6 @@ app.whenReady().then(async () => {
       ipcMain.on('__get-ws-token', (e) => {
         e.returnValue = instance.token
       })
-      ipcMain.on('__get-workspace-remote-config', (e) => {
-        const wsId = windowManager?.getWorkspaceForWindow(e.sender.id)
-        if (!wsId) { e.returnValue = null; return }
-        const ws = getWorkspaceByNameOrId(wsId)
-        e.returnValue = ws?.remoteServer ?? null
-      })
-
-      // Server config RPC handlers (LOCAL_ONLY — Electron-specific)
-      const runningServerState = {
-        host: rpcHost,
-        port: instance.port,
-        tls: !!tls,
-        token: serverToken,
-        enabled: serverModeEnabled,
-      }
-
-      instance.wsServer.handle(RPC_CHANNELS.settings.GET_SERVER_CONFIG, async () => {
-        const { getServerConfig: getConfig } = await import('@nexgile/shared/config')
-        return getConfig()
-      })
-
-      instance.wsServer.handle(RPC_CHANNELS.settings.SET_SERVER_CONFIG, async (_ctx: unknown, config: unknown) => {
-        const { setServerConfig: setConfig } = await import('@nexgile/shared/config')
-        const cfg = config as import('@nexgile/shared/config/server-config').ServerConfig
-        // Validate port range
-        if (cfg.port < 1024 || cfg.port > 65535) {
-          throw new Error(`Port must be between 1024 and 65535, got ${cfg.port}`)
-        }
-        // Validate cert/key files exist if provided
-        if (cfg.tlsCertPath && !existsSync(cfg.tlsCertPath)) {
-          throw new Error(`Certificate file not found: ${cfg.tlsCertPath}`)
-        }
-        if (cfg.tlsKeyPath && !existsSync(cfg.tlsKeyPath)) {
-          throw new Error(`Private key file not found: ${cfg.tlsKeyPath}`)
-        }
-        setConfig(cfg)
-      })
-
-      instance.wsServer.handle(RPC_CHANNELS.settings.GET_SERVER_STATUS, async () => {
-        const { getServerConfig: getConfig } = await import('@nexgile/shared/config')
-        const saved = getConfig()
-        const protocol = runningServerState.tls ? 'wss' : 'ws'
-
-        // Determine display host (LAN IP if bound to 0.0.0.0)
-        let displayHost = runningServerState.host
-        if (displayHost === '0.0.0.0' || displayHost === '::') {
-          const os = await import('os')
-          const nets = os.networkInterfaces()
-          for (const name of Object.keys(nets)) {
-            for (const net of nets[name] ?? []) {
-              if (net.family === 'IPv4' && !net.internal) {
-                displayHost = net.address
-                break
-              }
-            }
-            if (displayHost !== '0.0.0.0' && displayHost !== '::') break
-          }
-        }
-
-        // Only compare port/tls/token when at least one side has server mode enabled.
-        // When both are disabled, the running port is random — comparing it to the
-        // saved default (9100) would always produce a false "restart required" banner.
-        const needsRestart = saved.enabled !== runningServerState.enabled
-          || ((saved.enabled || runningServerState.enabled) && (
-            saved.port !== runningServerState.port
-            || (!!saved.tlsCertPath) !== runningServerState.tls
-            || (saved.token ?? '') !== runningServerState.token
-          ))
-
-        return {
-          running: true,
-          host: runningServerState.host,
-          port: runningServerState.port,
-          tls: runningServerState.tls,
-          url: `${protocol}://${displayHost}:${runningServerState.port}`,
-          token: runningServerState.token,
-          needsRestart,
-          insecureWarning: isInsecureBind,
-        }
-      })
-
-      // TLS enforcement — warn when server mode binds to a network address without TLS
-      // Mirrors the hard guard in packages/server/src/index.ts but warns instead of blocking,
-      // since the user explicitly enabled server mode via UI (may be on a trusted LAN).
-      const isInsecureBind = serverModeEnabled && !tls
-        && !['127.0.0.1', 'localhost', '::1'].includes(rpcHost)
-      if (isInsecureBind) {
-        mainLog.warn(
-          '[server-mode] WARNING: Listening on a network address without TLS. ' +
-          'Auth tokens will be sent in cleartext. ' +
-          'Configure TLS certificates in Settings > Server.'
-        )
-      }
-
       // Wire EventSink to Electron-specific services
       // Must happen BEFORE createInitialWindows() so event handlers use WS from the start
       windowManager.setRpcEventSink(moduleSink!, resolveClientId)
@@ -1213,11 +848,6 @@ app.whenReady().then(async () => {
       const { setNotificationEventSink } = await import('./notifications')
       setNotificationEventSink(moduleSink!, resolveClientId)
 
-      // Headless: print connection details
-      if (isHeadless) {
-        console.log(`NEXGILE_SERVER_URL=${instance.protocol}://${instance.host}:${instance.port}`)
-        console.log(`NEXGILE_SERVER_TOKEN=${instance.token}`)
-      }
     }
 
     // Output panel (Settings → Output): push new MCP / hook log lines to every window
@@ -1229,24 +859,22 @@ app.whenReady().then(async () => {
     beginPostUpdateSetup()
 
     // Create initial windows (restores from saved state or opens first workspace)
-    // In headless mode the server runs without any UI — skip window creation.
-    if (!isHeadless) {
+    {
       // Started by the OS at login with background running on: stay in the
       // tray / menu bar without a window until the user opens one.
-      const startInTray = !isClientOnly && wasLaunchedAtLogin() && shouldKeepRunningInBackground()
+      const startInTray = wasLaunchedAtLogin() && shouldKeepRunningInBackground()
       if (startInTray) {
         mainLog.info('[background] Launched at login: starting in the tray without a window')
       } else {
         await createInitialWindows()
       }
       // Tray / menu-bar icon (open window, new session, status, pause schedules, quit)
-      if (!isClientOnly) setupAppTray()
+      setupAppTray()
     }
 
     // Run credential health check at startup to detect issues early
     // (corruption, machine migration, missing credentials for default connection)
-    // Skip in thin-client mode — credentials are managed by the remote server.
-    if (!isClientOnly) {
+    {
       try {
         const { getCredentialManager } = await import('@nexgile/shared/credentials')
         const credentialManager = getCredentialManager()
@@ -1302,7 +930,7 @@ app.whenReady().then(async () => {
       await performQuitCleanup()
     })
     // If quitAndInstall throws after the cleanup above already ran, the process
-    // is a zombie: sessions flushed but no watchers/messaging/lock, and isQuitting
+    // is a zombie: sessions flushed but no watchers/lock, and isQuitting
     // makes the next quit skip the flush. The only honest recovery is a controlled
     // relaunch into a fresh process (#891).
     setInstallQuitFailedHook(() => {
@@ -1336,7 +964,6 @@ app.whenReady().then(async () => {
     if (isDebugMode) {
       mainLog.info('Debug mode enabled - logs at:', getLogFilePath())
     }
-    mainLog.info('Messaging gateway log path:', getMessagingGatewayLogFilePath())
   } catch (error) {
     mainLog.error('Failed to initialize app:', error instanceof Error ? error.message : error, (error as any)?.stack)
     // Continue anyway - the app will show errors in the UI
@@ -1355,12 +982,11 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => {
-  if (process.env.NEXGILE_HEADLESS) return  // headless server stays alive
   // On macOS, apps typically stay active until explicitly quit
   if (process.platform === 'darwin') return
   // Background running (default on): stay in the tray so scheduled automations
   // keep firing; Quit in the tray menu ends the app.
-  if (!process.env.NEXGILE_SERVER_URL && shouldKeepRunningInBackground()) {
+  if (shouldKeepRunningInBackground()) {
     mainLog.info('[background] Last window closed: still running in the tray')
     return
   }
@@ -1454,15 +1080,6 @@ async function performQuitCleanup(): Promise<void> {
 
   // Stop all model refresh timers
   getModelRefreshService().stopAll()
-
-  // Stop messaging gateways so the WhatsApp worker subprocess exits cleanly.
-  if (messagingHandle) {
-    try {
-      await messagingHandle.dispose()
-    } catch (err) {
-      mainLog.error('[messaging] dispose failed:', err)
-    }
-  }
 
   // Clean up power manager (release power blocker)
   const { cleanup: cleanupPowerManager } = await import('./power-manager')

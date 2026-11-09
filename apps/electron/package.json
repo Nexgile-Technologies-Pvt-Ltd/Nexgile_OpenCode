@@ -41,7 +41,6 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@lydell/node-pty": "1.2.0-beta.18",
     "@nexgile/core": "workspace:*",
-    "@nexgile/messaging-gateway": "workspace:*",
     "@nexgile/server-core": "workspace:*",
     "@nexgile/shared": "workspace:*",
     "@nexgile/ui": "workspace:*",

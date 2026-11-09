@@ -8,7 +8,7 @@ Nexgile Code is built by Nexgile Technologies Pvt Ltd. It is **based on [Craft A
 
 ## Product scope
 
-Nexgile Code is a **desktop app only**. The repository still contains code inherited from Craft Agents for a web UI, a headless server, a CLI and messaging bots; those are not part of the Nexgile Code product and are not supported.
+Nexgile Code is a **desktop app only**. There is no web UI, no remote-server or server mode, and no Telegram, WhatsApp or Lark messaging. The repository keeps a small headless server (`packages/server`) and CLI (`apps/cli`) as internal test tools for checking the RPC handlers (`--validate-server`); they are private packages and are not shipped in any release.
 
 ## Install
 
@@ -309,7 +309,7 @@ Nexgile_OpenCode/
     └── shared/                # Business logic: agents, config, credentials, sources, sessions
 ```
 
-`apps/cli`, `apps/webui`, `packages/server` and the messaging packages are inherited from Craft Agents and are outside the product scope.
+`apps/cli` and `packages/server` are internal test tools (private, never shipped).
 
 ## Tech stack
 

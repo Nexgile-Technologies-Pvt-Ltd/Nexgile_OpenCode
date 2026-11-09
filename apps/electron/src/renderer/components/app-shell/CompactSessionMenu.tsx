@@ -4,7 +4,7 @@
  * Bottom-sheet replacement for the desktop `SessionMenu` dropdowns (the chat
  * header's ⋯ and the session row's ⋯) when
  * `AppShellContext.isCompactMode === true`. Mirrors the same actions but
- * routes Status / Labels / Connect Messaging submenus through
+ * routes Status / Labels submenus through
  * an internal view stack instead of nested Radix popovers — Radix submenus
  * get clipped by the panel container query on narrow viewports, and the
  * Status submenu in particular falls off the right edge.
@@ -76,10 +76,9 @@ import type { SessionMeta } from '@/atoms/sessions'
 import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/session'
 import { getFileManagerName } from '@/lib/platform'
 import { statusDisplayLabel } from '@/components/ui/session-status-menu'
-import { useMessagingConnect, type MessagingPlatform } from '@/components/messaging/MessagingSessionMenuItem'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
 
-type View = 'root' | 'status' | 'labels' | 'messaging'
+type View = 'root' | 'status' | 'labels'
 
 export interface CompactSessionMenuProps {
   /** Title shown in the drawer header's root pane. */
@@ -204,12 +203,6 @@ export function CompactSessionMenu({
     [setOpen],
   )
 
-  const connectMessaging = useMessagingConnect({ sessionId: item.id })
-  const handleConnectMessaging = (platform: MessagingPlatform) => {
-    setOpen(false)
-    void connectMessaging(platform)
-  }
-
   // ---------------------------------------------------------------------------
   // Drawer header — shared between root + sub-panes. Sub-panes show a back
   // chevron; the root pane shows the session title.
@@ -218,7 +211,6 @@ export function CompactSessionMenu({
     switch (view) {
       case 'status':    return t('sessionMenu.status')
       case 'labels':    return t('sessionMenu.labels')
-      case 'messaging': return t('sessionMenu.connectMessaging')
       default:          return title ?? ''
     }
   })()
@@ -258,7 +250,6 @@ export function CompactSessionMenu({
               hasTransferTargets={hasTransferTargets}
               onShowInfo={closeAfter(onShowInfo)}
               onSendToWorkspace={closeAfter(onSendToWorkspace)}
-              onOpenMessagingSub={() => setView('messaging')}
               onOpenStatusSub={() => setView('status')}
               onOpenLabelsSub={() => setView('labels')}
               memoryEnabled={actions.memoryEnabled}
@@ -299,10 +290,6 @@ export function CompactSessionMenu({
               onToggle={actions.toggleLabel}
             />
           )}
-
-          {view === 'messaging' && (
-            <MessagingPane onConnect={handleConnectMessaging} />
-          )}
         </div>
       </DrawerContent>
     </Drawer>
@@ -325,7 +312,6 @@ interface RootPaneProps {
   hasTransferTargets?: boolean
   onShowInfo?: () => void
   onSendToWorkspace?: () => void
-  onOpenMessagingSub: () => void
   onOpenStatusSub: () => void
   onOpenLabelsSub: () => void
   memoryEnabled: boolean
@@ -359,7 +345,6 @@ function RootPane({
   hasTransferTargets,
   onShowInfo,
   onSendToWorkspace,
-  onOpenMessagingSub,
   onOpenStatusSub,
   onOpenLabelsSub,
   memoryEnabled,
@@ -397,13 +382,6 @@ function RootPane({
       {hasTransferTargets && onSendToWorkspace && (
         <Row icon={<Send className="h-4 w-4" />} label={t('sessionMenu.sendToWorkspace')} onTap={onSendToWorkspace} />
       )}
-
-      <Row
-        icon={<MessageSquare className="h-4 w-4" />}
-        label={t('sessionMenu.connectMessaging')}
-        chevron
-        onTap={onOpenMessagingSub}
-      />
 
       <Separator />
 
@@ -540,16 +518,6 @@ function LabelsPane({
           />
         )
       })}
-    </div>
-  )
-}
-
-function MessagingPane({ onConnect }: { onConnect: (platform: MessagingPlatform) => void }) {
-  return (
-    <div className="flex flex-col">
-      <Row icon={<MessageSquare className="h-4 w-4" />} label="Telegram" onTap={() => onConnect('telegram')} />
-      <Row icon={<MessageSquare className="h-4 w-4" />} label="WhatsApp" onTap={() => onConnect('whatsapp')} />
-      <Row icon={<MessageSquare className="h-4 w-4" />} label="Lark / Feishu" onTap={() => onConnect('lark')} />
     </div>
   )
 }

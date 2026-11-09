@@ -330,7 +330,6 @@ describe('PromptHandler', () => {
         const configProvider = createMockConfigProvider({
           LabelAdd: [{
             labels: ['key::$TEST_PROMPT_SECRET'],
-            telegramTopic: 'Topic $TEST_PROMPT_SECRET',
             actions: [{ type: 'prompt', prompt: 'Keys: $TEST_PROMPT_SECRET ${NEXGILE_WH_TEST_PROMPT_SECRET} $NEXGILE_LABEL' }],
           }],
         });
@@ -342,7 +341,6 @@ describe('PromptHandler', () => {
         const prompts: PendingPrompt[] = onPromptsReady.mock.calls[0]![0];
         expect(prompts[0]!.prompt).toBe('Keys:   urgent');
         expect(prompts[0]!.labels).toEqual(['key::']);
-        expect(prompts[0]!.telegramTopic).toBe('Topic');
 
         handler.dispose();
       } finally {

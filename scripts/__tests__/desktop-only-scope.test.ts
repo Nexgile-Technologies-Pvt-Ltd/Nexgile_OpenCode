@@ -1,0 +1,90 @@
+/**
+ * Issue #7: Nexgile Code is a desktop app only.
+ *
+ * Guards against the removed surfaces coming back: the web UI, the messaging
+ * gateway (Telegram / WhatsApp / Lark) and its worker, remote-server
+ * workspaces, server mode, and shipping the internal CLI / headless server.
+ */
+import { describe, expect, it } from 'bun:test'
+import { existsSync, readdirSync, readFileSync } from 'fs'
+import { join } from 'path'
+import { RPC_CHANNELS } from '../../packages/shared/src/protocol/channels.ts'
+import { SETTINGS_PAGES } from '../../apps/electron/src/shared/settings-registry.ts'
+
+const ROOT = join(import.meta.dir, '..', '..')
+const read = (p: string) => readFileSync(join(ROOT, p), 'utf-8')
+const json = (p: string) => JSON.parse(read(p))
+
+describe('desktop-only product scope (issue #7)', () => {
+  it('has no web UI, viewer, messaging packages or server Dockerfile', () => {
+    for (const p of [
+      'apps/webui',
+      'apps/viewer',
+      'packages/messaging-gateway',
+      'packages/messaging-whatsapp-worker',
+      'packages/server-core/src/webui',
+      'Dockerfile.server',
+      'scripts/build-server.ts',
+      'scripts/install-server.sh',
+      'scripts/build-wa-worker.ts',
+    ]) {
+      expect({ path: p, exists: existsSync(join(ROOT, p)) }).toEqual({ path: p, exists: false })
+    }
+  })
+
+  it('keeps the CLI and headless server private (internal test tools only)', () => {
+    for (const p of ['apps/cli/package.json', 'packages/server/package.json']) {
+      const pkg = json(p)
+      expect({ p, private: pkg.private }).toEqual({ p, private: true })
+      expect({ p, bin: pkg.bin }).toEqual({ p, bin: undefined })
+    }
+  })
+
+  it('the desktop app does not depend on the messaging gateway, CLI or headless server', () => {
+    const pkg = json('apps/electron/package.json')
+    const deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies }
+    for (const name of ['@nexgile/messaging-gateway', '@nexgile/messaging-whatsapp-worker', '@nexgile/server', '@nexgile/cli']) {
+      expect(deps[name]).toBeUndefined()
+    }
+  })
+
+  it('release packaging ships no messaging worker, CLI or headless server', () => {
+    const builder = read('apps/electron/electron-builder.yml')
+    expect(builder).not.toContain('messaging-whatsapp-worker')
+    expect(builder).not.toContain('packages/server/')
+    expect(builder).not.toContain('apps/cli')
+    expect(builder).not.toContain('webui')
+  })
+
+  it('has no root scripts that build or run the web UI, server releases or the WhatsApp worker', () => {
+    const scripts = Object.keys(json('package.json').scripts ?? {})
+    expect(scripts.filter(s => s.startsWith('webui:'))).toEqual([])
+    expect(scripts.filter(s => /^server:build(?!:subprocess$)/.test(s))).toEqual([])
+    expect(scripts).not.toContain('server:prod')
+    expect(scripts).not.toContain('build:wa-worker')
+  })
+
+  it('has no Messaging or Server pages in Settings', () => {
+    const ids = SETTINGS_PAGES.map(p => p.id as string)
+    expect(ids).not.toContain('messaging')
+    expect(ids).not.toContain('server')
+  })
+
+  it('has no messaging, remote-connection or server-mode RPC channels', () => {
+    const channels = RPC_CHANNELS as Record<string, Record<string, string>>
+    expect(channels.messaging).toBeUndefined()
+    expect(channels.remote).toBeUndefined()
+    expect(channels.workspaces.UPDATE_REMOTE).toBeUndefined()
+    const all = Object.values(channels).flatMap(group => Object.values(group))
+    expect(all.filter(c => c.startsWith('messaging:'))).toEqual([])
+    expect(all).not.toContain('settings:getServerConfig')
+    expect(all).not.toContain('settings:setServerConfig')
+  })
+
+  it('offers no "Connect to remote server" step when adding a workspace', () => {
+    const dir = 'apps/electron/src/renderer/components/workspace'
+    expect(readdirSync(join(ROOT, dir)).filter(f => /remote/i.test(f))).toEqual([])
+    const choice = read(`${dir}/AddWorkspaceStep_Choice.tsx`)
+    expect(choice).not.toMatch(/connectRemote/i)
+  })
+})

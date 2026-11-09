@@ -11,13 +11,12 @@ const localWorkspace: Workspace = {
   createdAt: 0,
 }
 
-const remoteWorkspace: Workspace = {
+const otherWorkspace: Workspace = {
   ...localWorkspace,
   id: 'ws-team',
-  name: 'Team server',
+  name: 'Team notes',
   slug: 'team',
   rootPath: '/Users/you/.nexgile/workspaces/team',
-  remoteServer: { url: 'wss://agents.example.com:9100', token: 'playground', remoteWorkspaceId: 'w1' },
 }
 
 const noop = () => console.log('[Playground] RemoveWorkspaceDialog closed')
@@ -43,7 +42,6 @@ export const workspaceComponents: ComponentEntry[] = [
           },
         },
       },
-      { name: 'Remote server', props: { workspace: remoteWorkspace } },
     ],
   },
   {
@@ -55,7 +53,7 @@ export const workspaceComponents: ComponentEntry[] = [
     props: [],
     mockData: () => ({
       variant: 'topbar',
-      workspaces: [{ ...localWorkspace, id: 'ws-active', name: 'My Workspace', slug: 'my-workspace' }, localWorkspace, remoteWorkspace],
+      workspaces: [{ ...localWorkspace, id: 'ws-active', name: 'My Workspace', slug: 'my-workspace' }, localWorkspace, otherWorkspace],
       activeWorkspaceId: 'ws-active',
       onSelect: (id: string) => console.log('[Playground] select workspace', id),
       onWorkspaceRemoved: () => console.log('[Playground] workspace removed'),

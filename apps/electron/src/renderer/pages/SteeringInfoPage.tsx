@@ -22,7 +22,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { useActiveWorkspace } from '@/context/AppShellContext'
 import { useRegisterModal } from '@/context/ModalContext'
 import { getFileManagerName } from '@/lib/platform'
 import { navigate, routes } from '@/lib/navigate'
@@ -59,8 +58,8 @@ function sameDraft(a: Draft, b: Draft): boolean {
 export default function SteeringInfoPage({ workspaceId, workingDirectory, scope, name }: SteeringInfoPageProps) {
   const { t } = useTranslation()
   const inclusionLabel = useInclusionLabel()
-  const activeWorkspace = useActiveWorkspace()
-  const canRevealLocally = !activeWorkspace?.remoteServer
+  // Every workspace is local (issue #7), so the files can always be opened here
+  const canRevealLocally = true
   const [file, setFile] = React.useState<SteeringFile | null>(null)
   const [draft, setDraft] = React.useState<Draft | null>(null)
   const [loading, setLoading] = React.useState(true)

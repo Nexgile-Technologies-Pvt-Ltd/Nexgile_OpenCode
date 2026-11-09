@@ -15,7 +15,6 @@ import { toast } from 'sonner'
 import { SkillMenu } from '@/components/app-shell/SkillMenu'
 import { SkillAvatar } from '@/components/ui/skill-avatar'
 import { routes, navigate } from '@/lib/navigate'
-import { useActiveWorkspace } from '@/context/AppShellContext'
 import { getFileManagerName } from '@/lib/platform'
 import {
   Info_Page,
@@ -37,8 +36,6 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
   const [skill, setSkill] = useState<LoadedSkill | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const activeWorkspace = useActiveWorkspace()
-  const canRevealLocally = !activeWorkspace?.remoteServer
 
   // Load skill data
   useEffect(() => {
@@ -86,7 +83,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
 
   // Handle open in finder
   const handleOpenInFinder = useCallback(async () => {
-    if (!skill || !canRevealLocally) return
+    if (!skill) return
     try {
       await window.electronAPI.showInFolder(skill.path)
     } catch (err) {
@@ -95,7 +92,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
         description: message,
       })
     }
-  }, [canRevealLocally, skill, t])
+  }, [skill, t])
 
   // Handle delete
   const handleDelete = useCallback(async () => {
@@ -133,7 +130,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
 
   // Open the skill folder in Finder
   const handleLocationClick = async () => {
-    if (!skill || !canRevealLocally) return
+    if (!skill) return
     try {
       await window.electronAPI.showInFolder(skill.path)
     } catch (err) {
@@ -159,7 +156,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
               skillName={skillName}
               onOpenInNewWindow={handleOpenInNewWindow}
               onShowInFinder={handleOpenInFinder}
-              canShowInFinder={canRevealLocally}
+              canShowInFinder
               onDelete={canDeleteSkill ? handleDelete : undefined}
               canDelete={canDeleteSkill}
               deleteLabel={canDeleteSkill ? t('skillInfo.deleteSkill') : t('skillInfo.managedByProject')}

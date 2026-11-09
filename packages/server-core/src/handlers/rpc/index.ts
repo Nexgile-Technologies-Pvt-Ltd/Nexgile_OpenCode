@@ -35,7 +35,6 @@ import { registerSystemCoreHandlers } from './system'
 import { registerTasksHandlers } from './tasks'
 import { registerTransferHandlers } from './transfer'
 import { registerWorkspaceCoreHandlers } from './workspace'
-import { registerMessagingHandlers } from './messaging'
 import { registerTelemetryHandlers } from './telemetry'
 import { registerAccountHandlers } from './account'
 import { registerOfficeHandlers } from './office'
@@ -77,7 +76,6 @@ export function registerCoreRpcHandlers(
   registerTasksHandlers(server, deps)
   registerTransferHandlers(server)
   registerWorkspaceCoreHandlers(server, deps)
-  registerMessagingHandlers(server, deps)
   registerTelemetryHandlers(server, deps)
   registerAccountHandlers(server, deps)
   registerOfficeHandlers(server, deps)

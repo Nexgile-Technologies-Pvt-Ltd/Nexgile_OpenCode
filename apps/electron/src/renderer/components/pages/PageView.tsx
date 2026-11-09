@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
-import { getFileManagerName, isWebUI } from '@/lib/platform'
+import { getFileManagerName } from '@/lib/platform'
 import { pagesAtom } from '@/atoms/pages'
 import { LoadingIndicator, Spinner } from '@nexgile/ui'
 import { Info_Alert } from '@/components/info'
@@ -146,7 +146,7 @@ export function PageView({ pageSlug }: PageViewProps) {
   // Claude artifacts need a claude.ai account; the server picks the connection by the same rule.
   // Desktop only: in the Web UI the server's Claude account would publish, not the viewer's.
   const canPublishClaudeArtifact = React.useMemo(
-    () => !isWebUI && llmConnections.some(isClaudeAccountConnection),
+    () => llmConnections.some(isClaudeAccountConnection),
     [llmConnections],
   )
   const [publishingArtifact, setPublishingArtifact] = React.useState(false)
@@ -365,33 +365,31 @@ export function PageView({ pageSlug }: PageViewProps) {
             </Button>
           )}
           {/* Export: an offline HTML file or a PDF, saved where the user picks (issue #4) */}
-          {!isWebUI && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={exporting}
-                  aria-label={t('pages.export.title')}
-                  title={t('pages.export.title')}
-                  className="px-1.5 text-secondary hover:text-foreground @max-mobile/shell:h-9 @max-mobile/shell:min-w-9"
-                >
-                  {exporting ? <Spinner className="text-sm" /> : <FileText />}
-                  <span className="hidden pr-0.5 @[28rem]/panel:inline">{t('pages.export.button')}</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <StyledDropdownMenuContent align="end">
-                <StyledDropdownMenuItem onClick={() => void exportPage('html')}>
-                  <FileCode />
-                  {t('pages.export.html')}
-                </StyledDropdownMenuItem>
-                <StyledDropdownMenuItem onClick={() => void exportPage('pdf')}>
-                  <FileText />
-                  {t('pages.export.pdf')}
-                </StyledDropdownMenuItem>
-              </StyledDropdownMenuContent>
-            </DropdownMenu>
-          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={exporting}
+                aria-label={t('pages.export.title')}
+                title={t('pages.export.title')}
+                className="px-1.5 text-secondary hover:text-foreground @max-mobile/shell:h-9 @max-mobile/shell:min-w-9"
+              >
+                {exporting ? <Spinner className="text-sm" /> : <FileText />}
+                <span className="hidden pr-0.5 @[28rem]/panel:inline">{t('pages.export.button')}</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <StyledDropdownMenuContent align="end">
+              <StyledDropdownMenuItem onClick={() => void exportPage('html')}>
+                <FileCode />
+                {t('pages.export.html')}
+              </StyledDropdownMenuItem>
+              <StyledDropdownMenuItem onClick={() => void exportPage('pdf')}>
+                <FileText />
+                {t('pages.export.pdf')}
+              </StyledDropdownMenuItem>
+            </StyledDropdownMenuContent>
+          </DropdownMenu>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton icon={<MoreHorizontal />} aria-label={t('common.more')} />

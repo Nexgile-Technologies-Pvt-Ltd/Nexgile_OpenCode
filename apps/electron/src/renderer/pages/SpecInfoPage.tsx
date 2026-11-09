@@ -19,7 +19,6 @@ import { SpecTypeIcon } from '@/components/specs/NewSpecDialog'
 import { EarsCheck } from '@/components/specs/EarsCheck'
 import { useSpecActions } from '@/components/specs/useSpecActions'
 import { useStartSpecSession } from '@/hooks/useStartSpecSession'
-import { useActiveWorkspace } from '@/context/AppShellContext'
 import { routes, navigate } from '@/lib/navigate'
 import type { SpecDetail, SpecDocKind } from '@nexgile/shared/specs/types'
 
@@ -42,8 +41,8 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
   const [error, setError] = useState<string | null>(null)
   const [activeKind, setActiveKind] = useState<SpecDocKind | null>(null)
   const [reviewing, setReviewing] = useState(false)
-  const activeWorkspace = useActiveWorkspace()
-  const canRevealLocally = !activeWorkspace?.remoteServer
+  // Every workspace is local (issue #7), so the files can always be opened here
+  const canRevealLocally = true
   const actions = useSpecActions(workspaceId, workingDirectory)
   const startSpecSession = useStartSpecSession()
 

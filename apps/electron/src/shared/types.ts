@@ -377,24 +377,17 @@ export interface ElectronAPI {
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'restoreCheckpoint' | 'revertLatestTurn' }>): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
   sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'markPendingPlanExecutionDispatched' | 'continueInNewSession' | 'listCheckpoints' | 'previewCheckpointRestore' | 'restoreCheckpoint' | 'revertLatestTurn' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
 
-  // Server info (REMOTE_ELIGIBLE — returns data from whichever server owns the workspace)
+  // Server info (the embedded local server's home directory)
   getServerHomeDir(): Promise<string>
 
-  // Server mode configuration
-  getServerConfig(): Promise<import('@nexgile/shared/config/server-config').ServerConfig>
-  setServerConfig(config: import('@nexgile/shared/config/server-config').ServerConfig): Promise<void>
-  getServerStatus(): Promise<import('@nexgile/shared/config/server-config').ServerStatus>
-
   // App lifecycle
-  relaunchApp(): Promise<void>
   removeWorkspace(workspaceId: string): Promise<boolean>
   /** Default zoom for app windows in percent (Electron only; Appearance settings). */
   getDefaultZoomLevel?(): Promise<number>
   /** Saves and applies the default zoom; resolves to the stored (snapped) level. */
   setDefaultZoomLevel?(level: number): Promise<number>
-  invokeOnServer(url: string, token: string, channel: string, ...args: any[]): Promise<any>
 
-  // Remote session transfer (main-process orchestrated, supports chunked upload)
+  // Session transfer between local workspaces (main-process orchestrated)
   transferSessionToWorkspace(sessionId: string, targetWorkspaceId: string, sessionIndex?: number, sessionCount?: number): Promise<{ sessionId: string }>
   onTransferProgress(callback: (progress: { sessionIndex: number; sessionCount: number; chunkSent: number; chunkTotal: number }) => void): () => void
 
@@ -411,23 +404,8 @@ export interface ElectronAPI {
 
   // Workspace management
   getWorkspaces(): Promise<Workspace[]>
-  createWorkspace(folderPath: string, name: string, remoteServer?: { url: string; token: string; remoteWorkspaceId: string }): Promise<Workspace>
+  createWorkspace(folderPath: string, name: string): Promise<Workspace>
   checkWorkspaceSlug(slug: string): Promise<{ exists: boolean; path: string }>
-  updateWorkspaceRemoteServer(workspaceId: string, remoteServer: { url: string; token: string; remoteWorkspaceId: string }): Promise<{ success: boolean }>
-
-  // Server-level workspace operations (for thin client / remote workspace discovery)
-  getServerWorkspaces(): Promise<WorkspaceInfo[]>
-  createServerWorkspace(name: string): Promise<WorkspaceInfo>
-
-  testRemoteConnection(url: string, token: string): Promise<{
-    ok: boolean
-    error?: string
-    needsWorkspace?: boolean
-    remoteWorkspaces?: Array<{ id: string; name: string }>
-    remoteWorkspaceId?: string   // auto-set when exactly one workspace
-    remoteWorkspaceName?: string // auto-set when exactly one workspace
-    serverVersion?: string       // server app version from handshake
-  }>
 
   // Window management
   getWindowWorkspace(): Promise<string | null>
@@ -1148,102 +1126,7 @@ export interface ElectronAPI {
   getTurnReview(sessionId: string, toolCallIds: string[]): Promise<TurnReview>
   /** Accept or reject a hunk, a file or the whole turn; rejecting restores the file on disk. Returns the updated review. */
   applyTurnReviewAction(sessionId: string, toolCallIds: string[], action: ReviewAction): Promise<TurnReview>
-
-  // Messaging gateway — workspaceId is taken from the client handshake (ctx.workspaceId)
-  getMessagingConfig(): Promise<{
-    enabled: boolean
-    platforms: Record<string, { enabled: boolean; accessMode?: MessagingPlatformAccessMode; owners?: MessagingPlatformOwnerInfo[] } | undefined>
-    runtime: Record<string, MessagingPlatformRuntimeInfo | undefined>
-  } | null>
-  updateMessagingConfig(config: Record<string, unknown>): Promise<void>
-  testTelegramToken(token: string): Promise<{ success: boolean; botName?: string; botUsername?: string; error?: string }>
-  saveTelegramToken(token: string): Promise<void>
-  testLarkCredentials(creds: { appId: string; appSecret: string; domain: 'lark' | 'feishu' }): Promise<{ success: boolean; botName?: string; error?: string }>
-  saveLarkCredentials(creds: { appId: string; appSecret: string; domain: 'lark' | 'feishu' }): Promise<void>
-  disconnectMessagingPlatform(platform: string): Promise<void>
-  forgetMessagingPlatform(platform: string): Promise<void>
-  getMessagingBindings(): Promise<Array<{ id: string; workspaceId: string; sessionId: string; platform: string; channelId: string; threadId?: number; channelName?: string; enabled: boolean; createdAt: number; accessMode?: MessagingBindingAccessMode; allowedSenderIds?: string[] }>>
-  generateMessagingPairingCode(sessionId: string, platform: string): Promise<{ code: string; expiresAt: number; botUsername?: string }>
-  /** Telegram supergroup pairing — returns a code typed in the supergroup to capture its chatId. */
-  generateMessagingSupergroupCode(platform: string): Promise<{ code: string; expiresAt: number; botUsername?: string }>
-  /** Read the workspace's currently paired Telegram supergroup, if any. */
-  getMessagingSupergroup(): Promise<{ chatId: string; title: string; capturedAt: number } | null>
-  /** Forget the paired Telegram supergroup (existing topic bindings stay on disk but stop matching). */
-  unbindMessagingSupergroup(): Promise<{ success: boolean }>
-  unbindMessagingSession(sessionId: string, platform?: string): Promise<void>
-  unbindMessagingBinding(bindingId: string): Promise<{ success: boolean }>
-  onMessagingBindingChanged(callback: (workspaceId: string) => void): () => void
-  onMessagingPlatformStatus(callback: (workspaceId: string, platform: string, status: MessagingPlatformRuntimeInfo) => void): () => void
-  // WhatsApp (subprocess-based Baileys adapter)
-  startWhatsAppConnect(): Promise<{ success: boolean }>
-  submitWhatsAppPhone(phoneNumber: string): Promise<{ success: boolean }>
-  onWhatsAppEvent(callback: (payload: { workspaceId: string; event: WhatsAppUiEvent }) => void): () => void
-  // Messaging access control (Phase 3)
-  getMessagingPlatformOwners(platform: string): Promise<MessagingPlatformOwnerInfo[]>
-  setMessagingPlatformOwners(platform: string, owners: MessagingPlatformOwnerInfo[]): Promise<MessagingPlatformOwnerInfo[]>
-  getMessagingPlatformAccessMode(platform: string): Promise<MessagingPlatformAccessMode>
-  setMessagingPlatformAccessMode(platform: string, mode: MessagingPlatformAccessMode): Promise<{ success: boolean }>
-  getMessagingPendingSenders(platform?: string): Promise<MessagingPendingSenderInfo[]>
-  dismissMessagingPendingSender(platform: string, userId: string, opts?: { reason?: MessagingPendingRejectReason; bindingId?: string }): Promise<{ success: boolean }>
-  allowMessagingPendingSender(
-    platform: string,
-    userId: string,
-    entryKey?: { reason?: MessagingPendingRejectReason; bindingId?: string },
-  ): Promise<{ owners: MessagingPlatformOwnerInfo[]; bindingId?: string }>
-  setMessagingBindingAccess(bindingId: string, access: { mode: MessagingBindingAccessMode; allowedSenderIds?: string[] }): Promise<{ success: boolean }>
-  onMessagingPendingChanged(callback: (workspaceId: string) => void): () => void
 }
-
-export interface MessagingPlatformRuntimeInfo {
-  platform: string
-  configured: boolean
-  connected: boolean
-  state: 'disconnected' | 'connecting' | 'connected' | 'reconnect_required' | 'error'
-  identity?: string
-  lastError?: string
-  updatedAt: number
-}
-
-/**
- * Workspace-level access policy for a messaging platform.
- * Mirrors the canonical type in `@nexgile/messaging-gateway`.
- */
-export type MessagingPlatformAccessMode = 'open' | 'owner-only'
-
-/** Per-binding access policy. */
-export type MessagingBindingAccessMode = 'inherit' | 'allow-list' | 'open'
-
-export interface MessagingPlatformOwnerInfo {
-  userId: string
-  displayName?: string
-  username?: string
-  addedAt: number
-}
-
-export type MessagingPendingRejectReason = 'not-owner' | 'not-on-binding-allowlist'
-
-export interface MessagingPendingSenderInfo {
-  platform: string
-  userId: string
-  displayName?: string
-  username?: string
-  lastAttemptAt: number
-  attemptCount: number
-  reason?: MessagingPendingRejectReason
-  bindingId?: string
-  sessionId?: string
-  channelId?: string
-  threadId?: number
-}
-
-/** Event payloads broadcast from the WhatsApp subprocess to the UI. */
-export type WhatsAppUiEvent =
-  | { type: 'qr'; qr: string }
-  | { type: 'pairing_code'; code: string }
-  | { type: 'connected'; jid?: string; name?: string }
-  | { type: 'disconnected'; loggedOut: boolean; reason?: string }
-  | { type: 'unavailable'; reason: string; message: string }
-  | { type: 'error'; message: string }
 
 // =============================================================================
 // Navigation types (renderer-only)

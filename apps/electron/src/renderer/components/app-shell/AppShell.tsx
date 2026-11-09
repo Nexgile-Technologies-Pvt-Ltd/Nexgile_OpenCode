@@ -55,7 +55,7 @@ import { sidebarPositionAtom, editorPositionAtom, toggleSidebarPositionAtom, tog
 import { SquarePenRounded } from "../icons/SquarePenRounded"
 import { McpIcon } from "../icons/McpIcon"
 import { cn } from "@/lib/utils"
-import { isMac, isWebUI } from "@/lib/platform"
+import { isMac } from "@/lib/platform"
 import { Button } from "@/components/ui/button"
 import { HeaderIconButton } from "@/components/ui/HeaderIconButton"
 import { resolveInheritedFilterParams, type FilterMode } from "./inherited-filter-params"
@@ -176,7 +176,6 @@ import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { CreateProjectDialog } from "../projects/CreateProjectDialog"
 import { FeedbackDialog } from "../feedback/FeedbackDialog"
-import { MessagingDialogHost } from "@/components/messaging/MessagingDialogHost"
 import { EditPopover, getEditConfig, type EditContextKey } from "@/components/ui/EditPopover"
 import SettingsNavigator from "@/pages/settings/SettingsNavigator"
 import {
@@ -1045,12 +1044,12 @@ function AppShellContent({
   // Terminal toggle (Ctrl+`) - the focused session's terminal panel
   useAction('view.toggleTerminal', () => {
     if (effectiveSessionId) toggleTerminalDock({ sessionId: effectiveSessionId })
-  }, { enabled: () => !!effectiveSessionId && !isAutoCompact && !isWebUI })
+  }, { enabled: () => !!effectiveSessionId && !isAutoCompact })
 
   // The status bar along the bottom of the window (desktop)
-  const showStatusBar = statusBarVisible && !isAutoCompact && !isWebUI
+  const showStatusBar = statusBarVisible && !isAutoCompact
   useAction('view.toggleStatusBar', () => setStatusBarVisible(visible => !visible), {
-    enabled: () => !isAutoCompact && !isWebUI,
+    enabled: () => !isAutoCompact,
   })
 
   // Panel focus navigation (CMD+SHIFT+[ / ])
@@ -1279,16 +1278,11 @@ function AppShellContent({
 
   // Filter session metadata by active workspace
   // Also exclude hidden sessions (mini-agent sessions) from all counts and lists
-  // For remote workspaces, sessions have the remote workspace ID (not the local one),
-  // so we match against both the local and remote workspace IDs.
-  const remoteWorkspaceId = activeWorkspace?.remoteServer?.remoteWorkspaceId
   const workspaceSessionMetas = useMemo(() => {
     const metas = Array.from(sessionMetaMap.values())
     if (!activeWorkspaceId) return metas.filter(s => !s.hidden)
-    return metas.filter(s =>
-      !s.hidden && (s.workspaceId === activeWorkspaceId || (remoteWorkspaceId && s.workspaceId === remoteWorkspaceId))
-    )
-  }, [sessionMetaMap, activeWorkspaceId, remoteWorkspaceId])
+    return metas.filter(s => !s.hidden && s.workspaceId === activeWorkspaceId)
+  }, [sessionMetaMap, activeWorkspaceId])
 
   // Active sessions exclude archived - use this for all counts and filters except archived view
   const activeSessionMetas = useMemo(() => {
@@ -2659,7 +2653,7 @@ function AppShellContent({
                 }}
                 onOpenInEditor={(spec) => void specActions.openInEditor(spec.name)}
                 onShowInFolder={(spec) => void specActions.showInFolder(spec.name)}
-                canRevealLocally={!activeWorkspace?.remoteServer}
+                canRevealLocally
               />
             )}
             {isSteeringNavigation(navState) && activeWorkspaceId && (
@@ -3147,10 +3141,6 @@ function AppShellContent({
         onCancel={() => setCreateProjectDialogOpen(false)}
         onSubmit={handleCreateProjectSubmit}
       />
-
-      {/* Messaging dialogs (pairing-code + WA connect) — driven by messagingDialogAtom.
-          Mounted here so they survive context-menu / dropdown close. */}
-      <MessagingDialogHost />
 
       {/* Asks to update rtk when Token Optimization is on but the installed rtk corrupts output */}
       <RtkUpdatePrompt workspaceId={activeWorkspaceId} />

@@ -186,7 +186,6 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
   // Open a spec document (default: its first document) in the default editor
   server.handle(RPC_CHANNELS.specs.OPEN_EDITOR, async (_ctx, workspaceId: string, name: string, kind?: SpecDocKind, workingDirectory?: string) => {
     const workspace = requireWorkspace(workspaceId)
-    if (workspace.remoteServer) throw new Error('Open in editor is not available for remote workspaces')
     const { loadSpec } = await import('@nexgile/shared/specs')
     const spec = loadSpec(projectRootFor(workspace.rootPath, workingDirectory), name)
     if (!spec) throw new Error(`Spec not found: ${name}`)
@@ -197,7 +196,6 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
   // Show a spec folder in Finder/Explorer
   server.handle(RPC_CHANNELS.specs.OPEN_FINDER, async (_ctx, workspaceId: string, name: string, workingDirectory?: string) => {
     const workspace = requireWorkspace(workspaceId)
-    if (workspace.remoteServer) throw new Error('Show in Finder is not available for remote workspaces')
     const { getSpecDir } = await import('@nexgile/shared/specs')
     await deps.platform.showItemInFolder?.(getSpecDir(projectRootFor(workspace.rootPath, workingDirectory), name))
   })
