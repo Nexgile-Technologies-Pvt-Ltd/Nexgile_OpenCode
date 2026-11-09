@@ -73,10 +73,11 @@ function countTaskProgress(markdown: string): SpecTaskProgress {
       continue;
     }
     if (inFence) continue;
-    const match = /^\s*[-*+]\s+\[([ xX])\]\s/.exec(line);
+    // `[ ]` to do, `[~]` queued, `[-]` in progress (a running spec task, E5-7), `[x]` done
+    const match = /^\s*[-*+]\s+\[([ xX~-])\]\s/.exec(line);
     if (!match) continue;
     total++;
-    if (match[1] !== ' ') done++;
+    if (match[1] === 'x' || match[1] === 'X') done++;
   }
   return { done, total };
 }

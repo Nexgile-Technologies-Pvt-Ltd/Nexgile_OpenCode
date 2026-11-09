@@ -1,0 +1,44 @@
+/**
+ * One Tasks Conductor (TaskRunner) per workspace, shared by the Tasks handlers and the spec
+ * task runs (E5-7), so both see the same active runs. Created on demand.
+ */
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { TaskRunner } from '../../tasks'
+import { buildTaskVerdictDecider } from '../../decisions/task-verdict'
+import { buildNodeOutcomeClassifier } from '../../decisions/turn-outcome'
+import { buildRepairScopePicker } from '../../decisions/task-repairs'
+import type { HandlerDeps } from '../handler-deps'
+
+/** Runners per session manager (one app server; tests may build several). */
+const runnersByHost = new WeakMap<object, Map<string, TaskRunner>>()
+
+export function getTaskRunner(deps: Pick<HandlerDeps, 'sessionManager'>, workspaceId: string): TaskRunner {
+  const host = deps.sessionManager as unknown as object
+  let runners = runnersByHost.get(host)
+  if (!runners) {
+    runners = new Map()
+    runnersByHost.set(host, runners)
+  }
+  let runner = runners.get(workspaceId)
+  if (!runner) {
+    const ws = getWorkspaceByNameOrId(workspaceId)
+    if (!ws) throw new Error(`Workspace ${workspaceId} not found`)
+    runner = new TaskRunner({
+      host: deps.sessionManager,
+      workspaceId: ws.id,
+      workspaceRoot: ws.rootPath,
+      // Decision model (Jev) reads verdicts out of replies without a VERDICT line; gated per call,
+      // `null` when the layer is off → the runner re-asks exactly as before.
+      decide: buildTaskVerdictDecider(),
+      // Decision model reads how a child's turn ended; a child that asked for input or gave up
+      // is failed (retry / needs-review) instead of marked done. `null` → marked done as before.
+      classifyNodeOutcome: buildNodeOutcomeClassifier(),
+      // Decision model narrows a FAIL without named subtasks to the ones its reason implicates.
+      pickRepairNodes: buildRepairScopePicker(),
+    })
+    runners.set(workspaceId, runner)
+    // Runners are keyed by the id the caller used; keep the canonical id pointing at the same one
+    if (ws.id !== workspaceId) runners.set(ws.id, runner)
+  }
+  return runner
+}

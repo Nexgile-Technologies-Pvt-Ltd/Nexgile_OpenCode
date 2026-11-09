@@ -117,3 +117,24 @@ export {
   type RequirementsFinding,
   type RequirementsAnalysis,
 } from './analyze.ts';
+export {
+  parseTasksMd,
+  leafTasks,
+  leavesOf,
+  effectiveStatus,
+  tasksProgress,
+  leafDependencies,
+  checkTaskDependencies,
+  computeWaves,
+  setTaskStatuses,
+  clearTransientStatuses,
+  selectRunnableTasks,
+  taskNodeId,
+  taskLabel,
+  type SpecTaskStatus,
+  type SpecTask,
+  type ParsedTasksMd,
+  type TaskProgress,
+  type DependencyProblem,
+} from './tasks-md.ts';
+export { specRunSlug, buildSpecRunPlan, type SpecRunPlanInput, type SpecRunPlan } from './run-plan.ts';

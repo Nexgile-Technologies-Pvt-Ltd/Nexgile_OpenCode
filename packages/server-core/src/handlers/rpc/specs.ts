@@ -1,8 +1,11 @@
 import { existsSync, readdirSync, watch, type FSWatcher } from 'fs'
+import { dirname } from 'path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getProjectNexgileDir, getProjectSpecsDir, NEXGILE_PROJECT_DIR_NAME, NEXGILE_SPECS_DIR_NAME, resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
-import type { CreateSpecInput, SpecDocKind, SpecPhaseApprovalResult, SpecsListResult } from '@nexgile/shared/specs'
+import type { CreateSpecInput, SpecDocKind, SpecPhaseApprovalResult, SpecRunTasksInput, SpecRunTasksResult, SpecsListResult } from '@nexgile/shared/specs'
+import { SpecTaskRunController, type SpecRunSessions } from '../../specs/spec-task-runner'
+import { getTaskRunner } from './task-runners'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 
@@ -15,11 +18,15 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.specs.OPEN_FINDER,
   RPC_CHANNELS.specs.APPROVE_PHASE,
   RPC_CHANNELS.specs.REOPEN_PHASE,
+  RPC_CHANNELS.specs.RUN_TASKS,
+  RPC_CHANNELS.specs.STOP_TASKS,
 ] as const
 
 /** Most project spec folders watched at once (the oldest watch is dropped beyond this). */
 const MAX_SPEC_WATCHERS = 16
 const SPECS_CHANGED_DEBOUNCE_MS = 150
+/** Linux: Node emulates recursive watches per file inode (see SpecsWatch.rearm). */
+const REARM_ON_CHANGE = process.platform === 'linux'
 
 interface SpecsWatch {
   projectRoot: string
@@ -30,6 +37,12 @@ interface SpecsWatch {
   /** Spec folder names when the watcher was armed (re-armed when they change; Bun's recursive watch misses new folders) */
   folders: string
   debounce: ReturnType<typeof setTimeout> | null
+  /**
+   * Re-arm on the next change: Node's recursive watch on Linux watches each file's inode, so a
+   * file replaced by an atomic write (a temp file renamed over it, as the agent's and the task
+   * runner's writes do) is no longer watched until the watcher is re-armed.
+   */
+  rearm: boolean
 }
 
 /** Watches on projects' `.nexgile/specs/` folders, keyed by project root. Shared by all clients. */
@@ -73,6 +86,7 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
     const onEvent = (filter: string | null) => (_event: string, filename: string | Buffer | null) => {
       // Above the specs folder only its creation matters
       if (filter && filename != null && String(filename) !== filter) return
+      if (REARM_ON_CHANGE) entry.rearm = true
       schedule(entry)
     }
     try {
@@ -107,7 +121,8 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
       entry.debounce = null
       const specsDirExists = existsSync(getProjectSpecsDir(entry.projectRoot))
       if ((entry.target !== 'specs' && specsDirExists) || (entry.target === 'specs' && !specsDirExists)
-        || specFolderNames(entry.projectRoot) !== entry.folders) {
+        || specFolderNames(entry.projectRoot) !== entry.folders || entry.rearm) {
+        entry.rearm = false
         arm(entry)
       }
       broadcastChanged(entry.workspaceIds, entry.projectRoot)
@@ -128,7 +143,7 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
       if (oldest.debounce) clearTimeout(oldest.debounce)
       specsWatches.delete(oldestRoot)
     }
-    entry = { projectRoot, workspaceIds: new Set([workspaceId]), watcher: null, target: null, folders: '', debounce: null }
+    entry = { projectRoot, workspaceIds: new Set([workspaceId]), watcher: null, target: null, folders: '', debounce: null, rearm: false }
     specsWatches.set(projectRoot, entry)
     arm(entry)
   }
@@ -227,5 +242,51 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
     log.info(`SPECS_REOPEN: Reopened ${phase} of spec "${name}" in ${projectRoot}`)
     broadcastChanged([workspaceId], projectRoot)
     return loadSpec(projectRoot, name)
+  })
+
+  // Spec task runs (E5-7): one controller per workspace on the shared Conductor; it mirrors the
+  // run's progress into tasks.md
+  const taskRuns = new Map<string, SpecTaskRunController>()
+  function taskRunsFor(workspaceId: string, workspaceRoot: string): SpecTaskRunController {
+    let controller = taskRuns.get(workspaceId)
+    if (!controller) {
+      controller = new SpecTaskRunController({
+        runner: getTaskRunner(deps, workspaceId),
+        sessions: deps.sessionManager as unknown as SpecRunSessions,
+        workspaceId,
+        workspaceRoot,
+        // <projectRoot>/.nexgile/specs/<name>/tasks.md
+        onTasksChanged: (_name, tasksMdPath) => broadcastChanged([workspaceId], dirname(dirname(dirname(dirname(tasksMdPath))))),
+      })
+      taskRuns.set(workspaceId, controller)
+    }
+    return controller
+  }
+
+  // Run one task, or every unfinished task ("Run all Tasks"), of a spec's tasks.md
+  server.handle(RPC_CHANNELS.specs.RUN_TASKS, async (_ctx, workspaceId: string, name: string, input?: SpecRunTasksInput): Promise<SpecRunTasksResult> => {
+    const workspace = requireWorkspace(workspaceId)
+    const projectRoot = projectRootFor(workspace.rootPath, input?.workingDirectory)
+    const { loadSpec } = await import('@nexgile/shared/specs')
+    const spec = loadSpec(projectRoot, name)
+    if (!spec) throw new Error(`Spec not found: ${name}`)
+    const started = await taskRunsFor(workspace.id, workspace.rootPath).run({
+      specName: spec.name,
+      specDir: spec.path,
+      projectRoot,
+      taskId: input?.taskId,
+      includeOptional: input?.includeOptional,
+      firstDocFile: spec.type === 'bugfix' ? 'bugfix.md' : 'requirements.md',
+    })
+    log.info(`SPECS_RUN_TASKS: Spec "${name}" run ${started.runId}: ${started.taskIds.length} task(s) in ${started.waves.length} wave(s)`)
+    ensureWatch(projectRoot, workspaceId)
+    broadcastChanged([workspaceId], projectRoot)
+    return started
+  })
+
+  // Stop the spec's running tasks (running ones are cancelled, queued ones go back to "to do")
+  server.handle(RPC_CHANNELS.specs.STOP_TASKS, async (_ctx, workspaceId: string, name: string, _workingDirectory?: string): Promise<boolean> => {
+    const workspace = requireWorkspace(workspaceId)
+    return taskRunsFor(workspace.id, workspace.rootPath).stop(name)
   })
 }

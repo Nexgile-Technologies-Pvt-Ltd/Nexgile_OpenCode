@@ -404,6 +404,9 @@ export const RPC_CHANNELS = {
     // Workflow gates (E5-2): approve the current document / reopen an approved one
     APPROVE_PHASE: 'specs:approvePhase',
     REOPEN_PHASE: 'specs:reopenPhase',
+    // Spec task runs (E5-7): run one task or all of tasks.md on the Tasks Conductor / stop the run
+    RUN_TASKS: 'specs:runTasks',
+    STOP_TASKS: 'specs:stopTasks',
     // Push: (workspaceId, projectRoot) when files under a project's .nexgile/specs change
     CHANGED: 'specs:changed',
   },

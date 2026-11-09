@@ -4,7 +4,7 @@
  * status, Quick Spec and Sync Files.
  *
  * Rows: KR-67 (Requirements-First), KR-68 (Design-First), KR-69 (EARS), KR-70 (Analyze Requirements),
- * KR-71 (bugfix specs).
+ * KR-71 (bugfix specs), KR-74 (run tasks with live status), KR-75 (parallel waves).
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -454,6 +454,83 @@ test('Analyze Requirements reports inconsistencies, ambiguities and missing edge
   expect(text).toContain('Criteria 1.3 and 1.4 give different limits')
   expect(allMessagesText(turn.body)).toContain('<spec_context name="note-sharing"')
   expect(systemPromptText(turn.body)).toContain('<spec_agent>')
+
+  expect(pageErrors).toEqual([])
+})
+
+test('runs tasks.md on the Tasks Conductor: Run all Tasks in parallel waves with live status, and one task (KR-74, KR-75)', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  const roots = [profile.home, profile.configDir]
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  // Each task's session works for a moment, so the live statuses can be seen
+  respond = (body) => {
+    const user = lastUserText(body)
+    const task = /Implement task (\d+) /.exec(user)?.[1]
+    if (task) return { content: `Task ${task} is implemented and its tests pass.`, delayMs: 2_500 }
+    return undefined
+  }
+
+  const specDir = await createSpecFromPanel(window, roots, { name: 'Checkout', slug: 'checkout', description: 'Pay for the cart' })
+  await expect(transcriptMessage(window, REPLY)).toHaveText(REPLY, { timeout: 90_000 })
+  const tasksPath = join(specDir, 'tasks.md')
+  writeFileSync(tasksPath, [
+    '# Implementation Plan',
+    '',
+    '- [ ] 1. Add the order model',
+    '  - _Requirements: 1.1_',
+    '- [ ] 2. Build the payment API',
+    '  - _Depends: 1_',
+    '- [ ] 3. Build the checkout page',
+    '  - _Depends: 1_',
+    '- [ ] 4. End-to-end checkout test',
+    '  - _Depends: 2, 3_',
+    '',
+  ].join('\n'))
+
+  await openSpec(window, 'checkout')
+  await window.getByRole('tablist', { name: 'Spec documents' }).getByRole('tab', { name: /Tasks/ }).click()
+  const panel = window.getByTestId('spec-tasks')
+  // KR-75: the dependency graph gives three waves; 2 and 3 run side by side
+  await expect(panel.getByText('4 tasks to do, in 3 parallel waves')).toBeVisible()
+  const waveOf = (id: string) => panel.locator(`[data-task-id="${id}"] [data-wave]`)
+  await expect(waveOf('1')).toHaveText('Wave 1')
+  await expect(waveOf('2')).toHaveText('Wave 2')
+  await expect(waveOf('3')).toHaveText('Wave 2')
+  await expect(waveOf('4')).toHaveText('Wave 3')
+
+  // KR-74: Run all Tasks; tasks.md shows queued and in-progress tasks live
+  await panel.getByRole('button', { name: 'Run all Tasks' }).click()
+  await expect(panel).toHaveAttribute('data-running', 'true')
+  await expect.poll(() => readFileSync(tasksPath, 'utf-8')).toContain('- [-] 1. Add the order model')
+  expect(readFileSync(tasksPath, 'utf-8')).toContain('- [~] 4. End-to-end checkout test')
+  await expect(panel.locator('[data-task-id="1"]')).toHaveAttribute('data-status', 'in_progress')
+  await expect(panel.locator('[data-task-id="4"]')).toHaveAttribute('data-status', 'queued')
+
+  // Wave 2 runs both of its tasks at the same time
+  await expect.poll(() => {
+    const md = readFileSync(tasksPath, 'utf-8')
+    return md.includes('- [x] 1.') && md.includes('- [-] 2.') && md.includes('- [-] 3.')
+  }, { timeout: 60_000 }).toBe(true)
+  await expect(panel.locator('[data-task-id="2"]')).toHaveAttribute('data-status', 'in_progress')
+  await expect(panel.locator('[data-task-id="3"]')).toHaveAttribute('data-status', 'in_progress')
+
+  // Then the last wave, and every box is ticked
+  await expect.poll(() => readFileSync(tasksPath, 'utf-8'), { timeout: 90_000 }).toMatch(/- \[x\] 1\.[\s\S]*- \[x\] 2\.[\s\S]*- \[x\] 3\.[\s\S]*- \[x\] 4\./)
+  await expect(panel).toHaveAttribute('data-running', 'false', { timeout: 30_000 })
+  await expect(panel.getByText('Every task is done')).toBeVisible()
+  const implemented = () => chatRequests().map(r => /Implement task (\d+) /.exec(lastUserText(r.body))?.[1]).filter(Boolean)
+  expect(new Set(implemented())).toEqual(new Set(['1', '2', '3', '4']))
+
+  // Run one task: only that task runs
+  writeFileSync(tasksPath, `${readFileSync(tasksPath, 'utf-8')}- [ ] 5. Add a receipt email\n`)
+  const row = panel.locator('[data-task-id="5"]')
+  await expect(row).toHaveAttribute('data-status', 'not_started', { timeout: 15_000 })
+  const before = implemented().length
+  await row.getByRole('button', { name: 'Run task 5 Add a receipt email' }).click()
+  await expect(row).toHaveAttribute('data-status', 'in_progress')
+  await expect.poll(() => readFileSync(tasksPath, 'utf-8'), { timeout: 60_000 }).toContain('- [x] 5. Add a receipt email')
+  expect(implemented().slice(before).filter(id => id !== '5')).toEqual([])
 
   expect(pageErrors).toEqual([])
 })

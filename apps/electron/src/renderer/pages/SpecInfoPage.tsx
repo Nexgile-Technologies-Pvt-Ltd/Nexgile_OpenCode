@@ -22,6 +22,7 @@ import { EarsCheck } from '@/components/specs/EarsCheck'
 import { BugfixCheck } from '@/components/specs/BugfixCheck'
 import { SpecWorkflowBar } from '@/components/specs/SpecWorkflowBar'
 import { RequirementsAnalysis } from '@/components/specs/RequirementsAnalysis'
+import { SpecTasksPanel } from '@/components/specs/SpecTasksPanel'
 import { buildAnalyzeRequirementsPrompt, type RequirementsAnalysis as RequirementsAnalysisResult } from '@nexgile/shared/specs/analyze'
 import { useAtomValue } from 'jotai'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
@@ -134,6 +135,33 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
     })
   }, [spec, sessionMetaMap, onSendMessage, startSpecSession, workingDirectory])
 
+  // Run one task or every unfinished task of tasks.md on the Tasks Conductor (E5-7); the server
+  // mirrors the run's progress into tasks.md, which reloads this page
+  const handleRunTasks = useCallback(async (taskId?: string) => {
+    if (!spec) return
+    setGateBusy(true)
+    try {
+      const started = await window.electronAPI.runSpecTasks(workspaceId, spec.name, { ...(taskId ? { taskId } : {}), workingDirectory })
+      toast.success(t('specs.tasks.started', { count: started.taskIds.length, waves: started.waves.length }))
+    } catch (err) {
+      toast.error(t('specs.tasks.runFailed'), { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setGateBusy(false)
+    }
+  }, [spec, workspaceId, workingDirectory, t])
+
+  const handleStopTasks = useCallback(async () => {
+    if (!spec) return
+    setGateBusy(true)
+    try {
+      await window.electronAPI.stopSpecTasks(workspaceId, spec.name, workingDirectory)
+    } catch (err) {
+      toast.error(t('specs.tasks.stopFailed'), { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setGateBusy(false)
+    }
+  }, [spec, workspaceId, workingDirectory, t])
+
   // Analyze Requirements (E5-4): the agent reviews the report against the code
   const handleAnalyzeWithAgent = useCallback(async (analysis: RequirementsAnalysisResult) => {
     if (!spec) return
@@ -244,6 +272,15 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
                 ))}
               </TabsList>
             </Tabs>
+
+            {shownDoc?.kind === 'tasks' && shownContent !== undefined && (
+              <SpecTasksPanel
+                markdown={shownContent}
+                busy={gateBusy}
+                onRun={taskId => void handleRunTasks(taskId)}
+                onStop={() => void handleStopTasks()}
+              />
+            )}
 
             {shownDoc && (
               <Info_Section

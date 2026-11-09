@@ -108,6 +108,19 @@ export interface TaskRunnerDeps {
    * subtasks, the model picks the ones its reason implicates; `null` repairs the whole DAG as before.
    */
   pickRepairNodes?: RepairScopeFn;
+  /**
+   * Called after every run-log entry is appended (node scheduled / finished, run completed, …), so
+   * callers can mirror a run's live state elsewhere (spec tasks.md checkboxes). Must not throw
+   * (the runner also guards). TaskRunner.onRunEvent adds listeners on top of this one.
+   */
+  onRunEvent?: (event: RunEvent) => void;
+}
+
+/** A run-log entry as it is appended, with the run it belongs to. */
+export interface RunEvent {
+  slug: string;
+  runId: string;
+  entry: RunLogEntry;
 }
 
 /** Runs one decision request for a task run; `null` = unavailable. Must not throw (the runner also guards). */
@@ -1463,7 +1476,13 @@ class ActiveRun {
 
   private log(entry: RunLogEntryInput): void {
     const t = this.deps.now ? this.deps.now() : new Date().toISOString();
-    appendRunLog(this.deps.workspaceRoot, this.slug, this.runId, { ...entry, t } as RunLogEntry);
+    const full = { ...entry, t } as RunLogEntry;
+    appendRunLog(this.deps.workspaceRoot, this.slug, this.runId, full);
+    try {
+      this.deps.onRunEvent?.({ slug: this.slug, runId: this.runId, entry: full });
+    } catch {
+      // A listener failure must never break the run.
+    }
   }
 }
 
@@ -1533,8 +1552,30 @@ function resolveParams(spec: TaskSpec, provided?: Record<string, unknown>): Reco
 
 export class TaskRunner {
   private readonly runs = new Map<string, ActiveRun>();
+  private readonly runListeners = new Set<(event: RunEvent) => void>();
+  private readonly deps: TaskRunnerDeps;
 
-  constructor(private readonly deps: TaskRunnerDeps) {}
+  constructor(deps: TaskRunnerDeps) {
+    this.deps = {
+      ...deps,
+      onRunEvent: (event) => {
+        deps.onRunEvent?.(event);
+        for (const listener of this.runListeners) {
+          try {
+            listener(event);
+          } catch {
+            // isolate listeners from each other and from the run
+          }
+        }
+      },
+    };
+  }
+
+  /** Subscribe to every run-log entry of every run; returns an unsubscribe. */
+  onRunEvent(listener: (event: RunEvent) => void): () => void {
+    this.runListeners.add(listener);
+    return () => this.runListeners.delete(listener);
+  }
 
   private key(slug: string, runId: string): string {
     return `${slug}:${runId}`;

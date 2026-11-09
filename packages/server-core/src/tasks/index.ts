@@ -15,6 +15,7 @@ export type {
   TaskRunnerDeps,
   RunOptions,
   RunSnapshot,
+  RunEvent,
   RunStatus,
   NodeRunStatus,
 } from './TaskRunner';

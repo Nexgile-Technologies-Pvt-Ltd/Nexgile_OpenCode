@@ -51,12 +51,10 @@ import {
 import { createLogger } from '@nexgile/shared/utils'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { getTaskRunner } from './task-runners'
 import type { ISessionManager } from '../session-manager-interface'
-import { TaskRunner, createTaskFromSpec, finishTaskOrchestrator, startWorkflow, runWorkflowCommand, listWorkflows, workflowRunDetail, WorkflowsDisabledError } from '../../tasks'
+import { type TaskRunner, createTaskFromSpec, finishTaskOrchestrator, startWorkflow, runWorkflowCommand, listWorkflows, workflowRunDetail, WorkflowsDisabledError } from '../../tasks'
 import { areWorkflowsEnabled } from '@nexgile/shared/workspaces'
-import { buildTaskVerdictDecider } from '../../decisions/task-verdict'
-import { buildNodeOutcomeClassifier } from '../../decisions/turn-outcome'
-import { buildRepairScopePicker } from '../../decisions/task-repairs'
 
 const tasksLog = createLogger('tasks-generate')
 
@@ -164,8 +162,6 @@ function extractYaml(text: string): string {
 }
 
 export function registerTasksHandlers(server: RpcServer, deps: HandlerDeps): void {
-  // One Conductor per workspace, created on demand. Holds active runs in memory.
-  const runners = new Map<string, TaskRunner>()
 
   function workspaceOrThrow(workspaceId: string) {
     const ws = getWorkspaceByNameOrId(workspaceId)
@@ -173,26 +169,10 @@ export function registerTasksHandlers(server: RpcServer, deps: HandlerDeps): voi
     return ws
   }
 
+  // One Conductor per workspace, shared with spec task runs (E5-7). Holds active runs in memory.
   function runnerFor(workspaceId: string): TaskRunner {
-    let runner = runners.get(workspaceId)
-    if (!runner) {
-      const ws = workspaceOrThrow(workspaceId)
-      runner = new TaskRunner({
-        host: deps.sessionManager,
-        workspaceId: ws.id,
-        workspaceRoot: ws.rootPath,
-        // Decision model (Jev) reads verdicts out of replies without a VERDICT line; gated per call,
-        // `null` when the layer is off → the runner re-asks exactly as before.
-        decide: buildTaskVerdictDecider(),
-        // Decision model reads how a child's turn ended; a child that asked for input or gave up
-        // is failed (retry / needs-review) instead of marked done. `null` → marked done as before.
-        classifyNodeOutcome: buildNodeOutcomeClassifier(),
-        // Decision model narrows a FAIL without named subtasks to the ones its reason implicates.
-        pickRepairNodes: buildRepairScopePicker(),
-      })
-      runners.set(workspaceId, runner)
-    }
-    return runner
+    workspaceOrThrow(workspaceId)
+    return getTaskRunner(deps, workspaceId)
   }
 
   // tasks:validate — lint/dry-run; no side effects.

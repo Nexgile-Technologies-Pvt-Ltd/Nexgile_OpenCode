@@ -94,6 +94,27 @@ export interface SpecPhaseApprovalResult {
   sessionId?: string;
 }
 
+/** `specs:runTasks` input (E5-7): one task, or every unfinished task ("Run all Tasks"). */
+export interface SpecRunTasksInput {
+  /** Task id from tasks.md ("2" or "2.1"); a parent runs its unfinished sub-tasks */
+  taskId?: string;
+  /** Run optional (`- [ ]*`) tasks too */
+  includeOptional?: boolean;
+  /** Working directory whose project root has the spec (the active session's) */
+  workingDirectory?: string;
+}
+
+/** `specs:runTasks` result: the Conductor run and its parallel waves. */
+export interface SpecRunTasksResult {
+  runId: string;
+  /** The Conductor task (`spec-<name>`) and its orchestrator session */
+  slug: string;
+  orchestratorSessionId: string;
+  /** Task ids per wave: the tasks of a wave run in parallel */
+  waves: string[][];
+  taskIds: string[];
+}
+
 /** `specs:list` result: the project root the specs were read from, and its specs. */
 export interface SpecsListResult {
   /** The folder `.nexgile/` lives in (session working directory, workspace default or workspace folder) */
