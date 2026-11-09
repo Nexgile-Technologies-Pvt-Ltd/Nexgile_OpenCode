@@ -23,6 +23,8 @@
  *   delete-session/{id}       - Delete session
  *   flag-session/{id}         - Flag session
  *   unflag-session/{id}       - Unflag session
+ *   install-mcp               - Ask to install an MCP server (?name=&config=); also written as
+ *                               nexgilecode://mcp/install?name=...&config=... (#69)
  *
  * Examples:
  *   nexgilecode://allSessions                               (all sessions view)
@@ -39,6 +41,9 @@ import { mainLog } from './logger'
 import type { WindowManager } from './window-manager'
 import { RPC_CHANNELS } from '../shared/types'
 import type { EventSink } from '@nexgile/server-core/transport'
+
+/** Deep link action of nexgilecode://mcp/install links (the renderer opens the install dialog). */
+export const MCP_INSTALL_ACTION = 'install-mcp'
 
 export interface DeepLinkTarget {
   /** Workspace ID - undefined means use active window */
@@ -166,6 +171,17 @@ export function parseDeepLink(url: string): DeepLinkTarget | null {
       }
 
       return result
+    }
+
+    // nexgilecode://mcp/install?name=...&config=... (#69): install an MCP server after the user
+    // confirms it. The renderer shows the confirmation; nothing is written before that.
+    if (host === 'mcp' && pathParts[0] === 'install') {
+      const actionParams: Record<string, string> = {}
+      for (const key of ['name', 'config']) {
+        const value = parsed.searchParams.get(key)
+        if (value !== null) actionParams[key] = value
+      }
+      return { workspaceId: undefined, action: MCP_INSTALL_ACTION, actionParams, windowMode, rightSidebar }
     }
 
     // nexgilecode://action/... (no workspace - uses active window)

@@ -59,6 +59,8 @@
     "./pages/data-store": "./src/pages/data-store.ts",
     "./pages/claude-artifact": "./src/pages/claude-artifact.ts",
     "./sources": "./src/sources/index.ts",
+    "./mcp-config": "./src/mcp-config/index.ts",
+    "./mcp-config/types": "./src/mcp-config/types.ts",
     "./sources/types": "./src/sources/types.ts",
     "./skills": "./src/skills/index.ts",
     "./plugins": "./src/plugins/index.ts",

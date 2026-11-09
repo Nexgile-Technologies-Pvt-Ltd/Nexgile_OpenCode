@@ -27,6 +27,7 @@ import { registerPagesHandlers } from './pages'
 import { registerSkillsHandlers } from './skills'
 import { registerPluginsHandlers } from './plugins'
 import { registerCatalogHandlers } from './catalog'
+import { registerMcpConfigHandlers } from './mcp-config'
 import { registerSpecsHandlers } from './specs'
 import { registerSteeringHandlers } from './steering'
 import { registerClaudeCodeSyncHandlers } from './claude-code-sync'
@@ -72,6 +73,7 @@ export function registerCoreRpcHandlers(
   registerSkillsHandlers(server, deps)
   registerPluginsHandlers(server, deps)
   registerCatalogHandlers(server, deps)
+  registerMcpConfigHandlers(server, deps)
   registerSpecsHandlers(server, deps)
   registerSteeringHandlers(server, deps)
   registerClaudeCodeSyncHandlers(server, deps)

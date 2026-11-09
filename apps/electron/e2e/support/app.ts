@@ -53,6 +53,8 @@ export interface RunningApp {
 export interface LaunchOptions {
   /** Extra environment variables for the app process. */
   env?: Record<string, string>
+  /** Extra command-line arguments, e.g. a nexgilecode:// link the app is launched with. */
+  args?: string[]
 }
 
 /**
@@ -66,6 +68,7 @@ export async function launchApp(profile: AppProfile, options: LaunchOptions = {}
   const args = [...(INSTALLED_APP ? [] : [APP_DIR]), `--user-data-dir=${profile.userDataDir}`]
   // GitHub's Linux runners (and most containers) can't use Chromium's setuid sandbox.
   if (process.platform === 'linux') args.push('--no-sandbox')
+  if (options.args) args.push(...options.args)
 
   const app = await electron.launch({
     executablePath: INSTALLED_APP ?? electronBinary(),

@@ -16,6 +16,7 @@ import { ConfigWatcher, type ConfigWatcherCallbacks } from '@nexgile/shared/conf
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { loadAllSkills } from '@nexgile/shared/skills'
 import { loadInstalledPlugins, type LoadedPlugin } from '@nexgile/shared/plugins'
+import { syncMcpJsonSources } from '@nexgile/shared/mcp-config'
 import { AutomationSystem } from '@nexgile/shared/automations'
 import { sessionLog } from './runtime'
 import { buildServersFromSources } from './source-servers'
@@ -103,7 +104,23 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
 
   sessionLog.info(`Setting up ConfigWatcher for workspace: ${workspaceId} (${workspaceRootPath})`)
 
+  // User and workspace mcp.json (#69): their servers are workspace sources; sync now and on change.
+  const syncMcpJson = () => {
+    try {
+      const result = syncMcpJsonSources(workspaceRootPath)
+      for (const error of result.errors) sessionLog.warn(`mcp.json: ${error}`)
+      if (result.changed) {
+        sessionLog.info(`mcp.json sources synced in ${workspaceId}: +${result.created.length} ~${result.updated.length} -${result.removed.length}`)
+        this.broadcastSourcesChanged(workspaceId, loadWorkspaceSources(workspaceRootPath))
+        void this.reloadSourcesForWorkspace(workspaceRootPath)
+      }
+    } catch (error) {
+      sessionLog.error(`mcp.json sync failed in ${workspaceId}:`, error)
+    }
+  }
+
   const callbacks: ConfigWatcherCallbacks = {
+    onMcpConfigChange: () => syncMcpJson(),
     onSourcesListChange: async (sources: LoadedSource[]) => {
       sessionLog.info(`Sources list changed in ${workspaceRootPath} (${sources.length} sources)`)
       this.broadcastSourcesChanged(workspaceId, sources)
@@ -249,6 +266,7 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
   const watcher = new ConfigWatcher(workspaceRootPath, callbacks)
   watcher.start()
   this.configWatchers.set(workspaceRootPath, watcher)
+  syncMcpJson()
 
   // Initialize AutomationSystem for this workspace (includes scheduler, handlers, and event logging)
   if (!this.automationSystems.has(workspaceRootPath)) {

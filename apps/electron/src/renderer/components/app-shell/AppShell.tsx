@@ -85,7 +85,8 @@ import { MainContentPanel } from "./MainContentPanel"
 import { BoardListToggle } from "./kanban/BoardListToggle"
 import { PanelStackContainer } from "./PanelStackContainer"
 import { WorkbenchPane, getWorkbenchPaneWidth } from "@/components/workbench/WorkbenchPane"
-import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench } from "@/atoms/workbench"
+import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench, openFileInWorkbench } from "@/atoms/workbench"
+import { McpInstallHost } from "@/components/mcp/McpInstallHost"
 import { CompactSessionListFilter } from "./CompactSessionListFilter"
 import type { ChatDisplayHandle } from "./ChatDisplay"
 import type { SidebarItem as SidebarNavItem } from "./LeftSidebar"
@@ -1044,6 +1045,16 @@ function AppShellContent({
     setAnimateShellLayout(false)
     setIsSidebarAndNavigatorHidden(v => !v)
   })
+
+  // mcp.json files (#69): open the user or workspace file in the editor, created when missing
+  const openMcpConfig = React.useCallback((scope: 'user' | 'workspace') => {
+    if (!activeWorkspaceId) return
+    window.electronAPI.openMcpConfigFile(activeWorkspaceId, scope)
+      .then((path) => openFileInWorkbench(path))
+      .catch((error) => toast.error(t('mcpInstall.openFailed'), { description: error instanceof Error ? error.message : String(error) }))
+  }, [activeWorkspaceId, t])
+  useAction('mcp.openUserConfig', () => openMcpConfig('user'))
+  useAction('mcp.openWorkspaceConfig', () => openMcpConfig('workspace'))
 
   // Terminal toggle (Ctrl+`) - the focused session's terminal panel
   useAction('view.toggleTerminal', () => {
@@ -3117,6 +3128,9 @@ function AppShellContent({
 
       {/* Command palette, Quick Open and Go to line — ⌘⇧P, ⌘P, Ctrl+G */}
       <CommandPalette />
+
+      {/* nexgilecode://mcp/install confirmation (#69), loaded when a link arrives */}
+      <McpInstallHost workspaceId={activeWorkspaceId} />
 
       {/* Settings (desktop) — over the current view */}
       <SettingsModal

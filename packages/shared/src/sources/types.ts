@@ -495,6 +495,10 @@ export interface FolderSourceConfig {
   // Claude Code MCP server (~/.claude.json) this source is synced from (#65)
   claudeCode?: string;
 
+  // mcp.json server this source is built from (#69): the user file (~/.nexgile/mcp.json) or the
+  // workspace file ({workspace}/mcp.json). Edit the file to change it; removing the entry removes the source.
+  mcpJson?: { scope: 'user' | 'workspace'; name: string; disabled?: boolean };
+
   // Status tracking
   isAuthenticated?: boolean;
   connectionStatus?: SourceConnectionStatus;

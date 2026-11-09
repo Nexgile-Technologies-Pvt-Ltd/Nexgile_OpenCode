@@ -53,6 +53,21 @@ export const actions = {
     defaultHotkey: 'mod+p',
     category: 'General',
   },
+  // mcp.json files (#69): command palette only
+  'mcp.openUserConfig': {
+    id: 'mcp.openUserConfig',
+    label: 'Open User MCP Config',
+    description: 'Open ~/.nexgile/mcp.json (MCP servers for every workspace) in the editor',
+    defaultHotkey: null,
+    category: 'General',
+  },
+  'mcp.openWorkspaceConfig': {
+    id: 'mcp.openWorkspaceConfig',
+    label: 'Open Workspace MCP Config',
+    description: "Open this workspace's mcp.json in the editor",
+    defaultHotkey: null,
+    category: 'General',
+  },
   'app.keyboardShortcuts': {
     id: 'app.keyboardShortcuts',
     label: 'Keyboard Shortcuts',

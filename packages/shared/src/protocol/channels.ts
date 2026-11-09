@@ -377,6 +377,14 @@ export const RPC_CHANNELS = {
     CHANGED: 'claudeCodeSync:changed',
   },
   /** Catalog of plugins, MCP servers and APIs from registries (#63) */
+  mcpConfig: {
+    /** (workspaceId, scope: 'user' | 'workspace') → path of that mcp.json (created when missing) (#69) */
+    OPEN_FILE: 'mcpConfig:openFile',
+    /** (workspaceId, name?, config?) → McpInstallPreview: what an install link would add */
+    PREVIEW_INSTALL: 'mcpConfig:previewInstall',
+    /** (workspaceId, scope, name, config) → McpInstallResult: add the server to mcp.json and sync */
+    INSTALL: 'mcpConfig:install',
+  },
   catalog: {
     /** (workspaceId, { refresh? }) → CatalogListing */
     LIST: 'catalog:list',

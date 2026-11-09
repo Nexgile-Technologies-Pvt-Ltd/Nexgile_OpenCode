@@ -80,6 +80,7 @@ import {
 } from '../../shared/types'
 import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
 import { sourcesAtom } from '@/atoms/sources'
+import { MCP_INSTALL_ACTION, requestMcpInstall } from '@/lib/mcp-install-request'
 import { skillsAtom } from '@/atoms/skills'
 import {
   panelStackAtom,
@@ -1117,6 +1118,12 @@ export function NavigationProvider({
     if (!workspaceId) return
 
     const cleanup = window.electronAPI.onDeepLinkNavigate((nav: DeepLinkNavigation) => {
+      // nexgilecode://mcp/install (#69): ask before installing, never navigate
+      if (nav.action === MCP_INSTALL_ACTION) {
+        requestMcpInstall({ name: nav.actionParams?.name, config: nav.actionParams?.config })
+        return
+      }
+
       let route: string | null = null
 
       if (nav.view) {

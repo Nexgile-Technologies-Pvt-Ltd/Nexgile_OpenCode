@@ -15,6 +15,8 @@ import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
 import { SourceMenu } from '@/components/app-shell/SourceMenu'
 import { routes, navigate } from '@/lib/navigate'
 import { useNavigation } from '@/contexts/NavigationContext'
+import { useAtomValue } from 'jotai'
+import { sourcesAtom } from '@/atoms/sources'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { findMcpEnvReferences } from '@nexgile/shared/config/mcp-env-expansion'
@@ -249,6 +251,23 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
       isMounted = false
     }
   }, [workspaceId, sourceSlug])
+
+  // Follow changes made outside this page (an mcp.json edit, another window): show the new
+  // config, or "not found" once the source is removed. The first value is the one loaded above.
+  const workspaceSources = useAtomValue(sourcesAtom)
+  const seenSourcesRef = React.useRef(workspaceSources)
+  useEffect(() => {
+    if (seenSourcesRef.current === workspaceSources) return
+    seenSourcesRef.current = workspaceSources
+    const latest = workspaceSources.find((s) => s.config.slug === sourceSlug)
+    if (!latest) {
+      setSource(null)
+      setError(t('sourceInfo.notFound'))
+      return
+    }
+    setError(null)
+    setSource((current) => (current && JSON.stringify(current.config) === JSON.stringify(latest.config) ? current : latest))
+  }, [workspaceSources, sourceSlug, t])
 
   // Load MCP tools when source is loaded and is MCP type
   useEffect(() => {

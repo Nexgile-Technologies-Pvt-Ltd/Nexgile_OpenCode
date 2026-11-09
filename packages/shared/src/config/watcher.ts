@@ -137,6 +137,8 @@ export interface ConfigWatcherCallbacks {
   // Plugin callbacks
   /** Called when anything under plugins/ changes (plugin files or install state); caches are already invalidated */
   onPluginsChange?: () => void;
+  /** Called when the user (~/.nexgile/mcp.json) or workspace mcp.json changes (#69) */
+  onMcpConfigChange?: (scope: 'user' | 'workspace') => void;
 
   // Permissions callbacks
   /** Called when app-level default permissions change (~/.nexgile/permissions/default.json) */
@@ -394,6 +396,9 @@ export class ConfigWatcher {
           this.debounce('preferences.json', () => this.handlePreferencesChange());
         } else if (filename === 'theme.json') {
           this.debounce('app-theme', () => this.handleAppThemeChange());
+        } else if (filename === 'mcp.json') {
+          // User mcp.json (#69)
+          this.debounce('mcp-json:user', () => this.callbacks.onMcpConfigChange?.('user'));
         }
       });
 
@@ -430,6 +435,12 @@ export class ConfigWatcher {
    */
   private handleWorkspaceFileChange(relativePath: string, eventType: string): void {
     const parts = relativePath.split('/');
+
+    // Workspace mcp.json (#69)
+    if (relativePath === 'mcp.json') {
+      this.debounce('mcp-json:workspace', () => this.callbacks.onMcpConfigChange?.('workspace'));
+      return;
+    }
 
     // Workspace-level permissions.json
     if (relativePath === 'permissions.json') {

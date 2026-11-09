@@ -244,8 +244,11 @@ let oauthFlowStore: OAuthFlowStore | null = null
 let moduleSink: EventSink | null = null
 let moduleClientResolver: ((webContentsId: number) => string | undefined) | null = null
 
-// Store pending deep link if app not ready yet (cold start)
-let pendingDeepLink: string | null = null
+// Store pending deep link if app not ready yet (cold start). On Windows and Linux a link
+// that launches the app arrives in argv (macOS delivers it through open-url instead).
+let pendingDeepLink: string | null = process.platform === 'darwin'
+  ? null
+  : process.argv.find(arg => arg.startsWith(`${DEEPLINK_SCHEME}://`)) ?? null
 
 // Set app name early (before app.whenReady) to ensure correct macOS menu bar title
 // Supports multi-instance dev: NEXGILE_APP_NAME env var (e.g., "Craft Agents [1]")

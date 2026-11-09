@@ -615,6 +615,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.claudeCodeSync.REVIEW,
   RPC_CHANNELS.claudeCodeSync.CHANGED,
 
+  // mcpConfig — user/workspace mcp.json on the workspace's server (#69)
+  RPC_CHANNELS.mcpConfig.OPEN_FILE,
+  RPC_CHANNELS.mcpConfig.PREVIEW_INSTALL,
+  RPC_CHANNELS.mcpConfig.INSTALL,
+
   // catalog — listing and installing entries into the workspace
   RPC_CHANNELS.catalog.LIST,
   RPC_CHANNELS.catalog.INSTALL,

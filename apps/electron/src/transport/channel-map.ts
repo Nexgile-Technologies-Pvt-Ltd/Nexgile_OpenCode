@@ -331,6 +331,9 @@ export const CHANNEL_MAP = {
   onClaudeCodeSyncChanged: listener(RPC_CHANNELS.claudeCodeSync.CHANGED),
   approvePluginReview: invoke(RPC_CHANNELS.plugins.APPROVE_REVIEW),
   // Catalog (#63)
+  openMcpConfigFile: invoke(RPC_CHANNELS.mcpConfig.OPEN_FILE),
+  previewMcpInstall: invoke(RPC_CHANNELS.mcpConfig.PREVIEW_INSTALL),
+  installMcpServer: invoke(RPC_CHANNELS.mcpConfig.INSTALL),
   listCatalog: invoke(RPC_CHANNELS.catalog.LIST),
   installCatalogEntry: invoke(RPC_CHANNELS.catalog.INSTALL),
   getCatalogSettings: invoke(RPC_CHANNELS.catalog.GET_SETTINGS),

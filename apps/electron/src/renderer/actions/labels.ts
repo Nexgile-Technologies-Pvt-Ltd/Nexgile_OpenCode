@@ -41,6 +41,8 @@ export const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'editor.newChatWithSelection': 'shortcuts.action.newChatWithSelection',
   'editor.splitRight': 'shortcuts.action.splitRight',
   'editor.goToLine': 'shortcuts.action.goToLine',
+  'mcp.openUserConfig': 'shortcuts.action.openUserMcpConfig',
+  'mcp.openWorkspaceConfig': 'shortcuts.action.openWorkspaceMcpConfig',
   'view.toggleSourceControl': 'shortcuts.action.toggleSourceControl',
   'view.toggleTerminal': 'shortcuts.action.toggleTerminal',
   'view.toggleStatusBar': 'shortcuts.action.toggleStatusBar',
