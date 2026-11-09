@@ -432,6 +432,7 @@ const EXPECTED_CHANNELS: string[] = [
   'steering:get',
   'steering:list',
   'steering:save',
+  'steeringDocs:generate',
   'system:homeDir',
   'system:isDebugMode',
   'system:versions',

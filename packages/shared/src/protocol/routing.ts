@@ -593,6 +593,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // catalog — listing and installing entries into the workspace
   RPC_CHANNELS.catalog.LIST,
   RPC_CHANNELS.catalog.INSTALL,
+  // steeringDocs — writes .nexgile/steering on the workspace's server (E6-2)
+  RPC_CHANNELS.steeringDocs.GENERATE,
 
   // statuses — workspace metadata
   RPC_CHANNELS.statuses.LIST,

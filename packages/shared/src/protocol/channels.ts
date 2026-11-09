@@ -419,6 +419,9 @@ export const RPC_CHANNELS = {
     DELETE: 'steering:delete',
     CHANGED: 'steering:changed',
   },
+  steeringDocs: {
+    GENERATE: 'steeringDocs:generate',
+  },
   statuses: {
     LIST: 'statuses:list',
     REORDER: 'statuses:reorder',

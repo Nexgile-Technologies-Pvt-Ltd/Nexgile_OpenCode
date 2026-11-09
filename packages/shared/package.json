@@ -136,7 +136,8 @@
     "./agents/builtin": "./src/agents/builtin.ts",
     "./agents/prompt": "./src/agents/prompt.ts",
     "./steering": "./src/steering/index.ts",
-    "./steering/types": "./src/steering/types.ts"
+    "./steering/types": "./src/steering/types.ts",
+    "./steering/generate": "./src/steering/generate.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",

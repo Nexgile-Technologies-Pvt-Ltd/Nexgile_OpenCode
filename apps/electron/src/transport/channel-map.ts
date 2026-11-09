@@ -356,6 +356,8 @@ export const CHANNEL_MAP = {
   saveSteering: invoke(RPC_CHANNELS.steering.SAVE),
   deleteSteering: invoke(RPC_CHANNELS.steering.DELETE),
   onSteeringChanged: listener(RPC_CHANNELS.steering.CHANGED),
+  // Steering docs (E6-2)
+  generateSteeringDocs: invoke(RPC_CHANNELS.steeringDocs.GENERATE),
 
   // Statuses
   listStatuses: invoke(RPC_CHANNELS.statuses.LIST),

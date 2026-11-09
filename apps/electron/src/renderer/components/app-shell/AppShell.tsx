@@ -163,7 +163,7 @@ import { SpecsListPanel } from "./SpecsListPanel"
 import { NewSpecDialog } from "../specs/NewSpecDialog"
 import { useSpecActions } from "../specs/useSpecActions"
 import { useSpecs } from "@/hooks/useSpecs"
-import { SteeringListPanel, NewSteeringFileButton } from "./SteeringListPanel"
+import { SteeringListPanel, NewSteeringFileButton, GenerateSteeringDocsButton } from "./SteeringListPanel"
 import { AutomationsListPanel } from "../automations/AutomationsListPanel"
 import { ProjectsListPanel } from "./ProjectsListPanel"
 import { HooksListPanel } from "./HooksListPanel"
@@ -2587,7 +2587,10 @@ function AppShellContent({
                   )}
                   {/* New steering file (only for steering mode) */}
                   {isSteeringNavigation(navState) && activeWorkspaceId && (
-                    <NewSteeringFileButton workspaceId={activeWorkspaceId} workingDirectory={activeSessionWorkingDirectory} />
+                    <>
+                      <GenerateSteeringDocsButton workspaceId={activeWorkspaceId} workingDirectory={activeSessionWorkingDirectory} />
+                      <NewSteeringFileButton workspaceId={activeWorkspaceId} workingDirectory={activeSessionWorkingDirectory} />
+                    </>
                   )}
                   {/* Add Automation button (only for automations mode) */}
                   {isAutomationsNavigation(navState) && activeWorkspace && (

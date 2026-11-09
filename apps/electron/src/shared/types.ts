@@ -734,6 +734,8 @@ export interface ElectronAPI {
   /** Install anyway ('accept') or decline a Claude Code item held for a security review (#66) */
   reviewClaudeCodeSyncItem(workspaceId: string, key: string, decision: 'accept' | 'decline', contentHash: string): Promise<ClaudeCodeSyncStatus>
   onClaudeCodeSyncChanged(callback: (workspaceId: string, status: ClaudeCodeSyncStatus) => void): () => void
+  // Steering docs (E6-2): draft product.md / tech.md / structure.md, plus the prompt that refines them
+  generateSteeringDocs(workspaceId: string, workingDirectory: string | undefined, options?: { overwrite?: boolean }): Promise<{ steeringDir: string; written: string[]; skipped: string[]; refinePrompt: string }>
 
   // Statuses (workspace-scoped)
   listStatuses(workspaceId: string): Promise<import('@nexgile/shared/statuses').StatusConfig[]>

@@ -8,6 +8,8 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 - **Steering file references** — A steering file can point at live project files instead of copying them: `#[[file:api/openapi.yaml]]` adds that file's current text, and `#[[folder:src/components]]` adds the folder's file list followed by its files' text (within size limits). Paths are relative to the project root. The content is read each time the steering file is sent, so an edit to a referenced file reaches the agent on the next message. Files your agent ignore files exclude are never included, and a steering file's page lists its references and marks any that are missing.
 
+- **Generate steering docs** — The Steering panel has a **Generate steering docs** button (also on its empty screen) that writes the three foundation steering files to `.nexgile/steering/`: `product.md` (what the project is for, its users and features), `tech.md` (languages, frameworks, tools and the build, test and lint commands) and `structure.md` (folder layout and where new code goes). The first drafts come from the project's README, manifests and folders, then a chat starts in which the agent explores the project and completes them. All three are included in every chat in the project. Existing docs are kept unless you choose to replace them.
+
 ## Improvements
 
 ## Bug Fixes

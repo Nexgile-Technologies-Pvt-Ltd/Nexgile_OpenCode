@@ -5,6 +5,8 @@
  * as "Workspace") and the global ones (`~/.nexgile/steering/`, "Global"), with
  * each file's inclusion mode. `NewSteeringFileButton` is the "+" in the panel
  * header: it creates a file (scope, name, inclusion, pattern/description).
+ * `GenerateSteeringDocsButton` writes the foundation docs (product.md, tech.md,
+ * structure.md, E6-2) and can start a chat that completes them.
  *
  * The project root is resolved on the server from the workspace and the active
  * session's working directory, like a session does.
@@ -12,7 +14,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Compass, FileText, Globe, Plus } from 'lucide-react'
+import { Compass, FileText, Globe, Plus, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { EntityList, type EntityListGroup } from '@/components/ui/entity-list'
 import { EntityRow } from '@/components/ui/entity-row'
@@ -29,7 +31,9 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { useRegisterModal } from '@/context/ModalContext'
+import { useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
 import type { SteeringFile, SteeringInclusion, SteeringListResult, SteeringScope } from '../../../shared/types'
 
@@ -124,7 +128,10 @@ export function SteeringListPanel({ workspaceId, workingDirectory, selected, cla
           title={t('steering.emptyTitle')}
           description={t('steering.emptyDescription')}
         >
-          <NewSteeringFileButton workspaceId={workspaceId} workingDirectory={workingDirectory} variant="button" />
+          <div className="flex flex-wrap justify-center gap-2">
+            <GenerateSteeringDocsButton workspaceId={workspaceId} workingDirectory={workingDirectory} variant="button" />
+            <NewSteeringFileButton workspaceId={workspaceId} workingDirectory={workingDirectory} variant="button" />
+          </div>
         </EntityListEmptyScreen>
       ) : undefined}
       renderItem={(file) => {
@@ -316,6 +323,134 @@ function NewSteeringFileDialog({
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
           <Button variant="primary" onClick={handleCreate} disabled={!canCreate}>{t('steering.create')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ============================================================================
+// Generate steering docs (E6-2)
+// ============================================================================
+
+/** The foundation steering docs "Generate steering docs" writes. */
+export const FOUNDATION_STEERING_NAMES = ['product', 'tech', 'structure'] as const
+
+export function GenerateSteeringDocsButton({
+  workspaceId,
+  workingDirectory,
+  variant = 'icon',
+}: {
+  workspaceId: string
+  workingDirectory?: string | null
+  variant?: 'icon' | 'button'
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = React.useState(false)
+  return (
+    <>
+      {variant === 'icon' ? (
+        <HeaderIconButton
+          icon={<Sparkles className="h-4 w-4" />}
+          tooltip={t('steering.generate.title')}
+          onClick={() => setOpen(true)}
+        />
+      ) : (
+        <Button variant="primary" onClick={() => setOpen(true)}>{t('steering.generate.title')}</Button>
+      )}
+      <GenerateSteeringDocsDialog open={open} onOpenChange={setOpen} workspaceId={workspaceId} workingDirectory={workingDirectory} />
+    </>
+  )
+}
+
+function GenerateSteeringDocsDialog({
+  open,
+  onOpenChange,
+  workspaceId,
+  workingDirectory,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  workspaceId: string
+  workingDirectory?: string | null
+}) {
+  const { t } = useTranslation()
+  const { onCreateSession, onSendMessage } = useAppShellContext()
+  const { result } = useSteeringList(open ? workspaceId : null, workingDirectory)
+  const [overwrite, setOverwrite] = React.useState(false)
+  const [refine, setRefine] = React.useState(true)
+  const [busy, setBusy] = React.useState(false)
+
+  useRegisterModal(open, () => onOpenChange(false))
+
+  React.useEffect(() => {
+    if (!open) return
+    setOverwrite(false)
+    setRefine(true)
+  }, [open])
+
+  const existing = (result?.files ?? [])
+    .filter(f => f.scope === 'workspace' && (FOUNDATION_STEERING_NAMES as readonly string[]).includes(f.name.toLowerCase()))
+    .map(f => `${f.name}.md`)
+
+  const handleGenerate = async () => {
+    setBusy(true)
+    try {
+      const generated = await window.electronAPI.generateSteeringDocs(workspaceId, workingDirectory ?? undefined, { overwrite })
+      onOpenChange(false)
+      const files = generated.written.map(p => p.split(/[\\/]/).pop()).join(', ')
+      if (generated.written.length > 0) {
+        toast.success(t('steering.generate.written', { count: generated.written.length, files }))
+      } else {
+        toast.info(t('steering.generate.nothingWritten'))
+      }
+      if (refine) {
+        // A chat in the same project explores it and completes the drafts
+        const session = await onCreateSession(workspaceId, workingDirectory ? { workingDirectory } : undefined)
+        // Explore cannot write files: ask before each write instead
+        if (session.permissionMode === 'safe') {
+          await window.electronAPI.sessionCommand(session.id, { type: 'setPermissionMode', mode: 'ask' })
+        }
+        await window.electronAPI.sessionCommand(session.id, { type: 'rename', name: t('steering.generate.sessionName') })
+        navigate(routes.view.allSessions(session.id))
+        onSendMessage(session.id, generated.refinePrompt)
+      } else {
+        navigate(routes.view.steering({ scope: 'workspace', name: 'product' }))
+      }
+    } catch (err) {
+      toast.error(t('steering.generate.failed'), { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[480px]" aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>{t('steering.generate.title')}</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-3 text-label text-secondary">
+          <p>{t('steering.generate.description')}</p>
+          <ul className="flex flex-col gap-1 text-label-sm">
+            <li><span className="font-mono text-mono-ui text-foreground">product.md</span>: {t('steering.generate.product')}</li>
+            <li><span className="font-mono text-mono-ui text-foreground">tech.md</span>: {t('steering.generate.tech')}</li>
+            <li><span className="font-mono text-mono-ui text-foreground">structure.md</span>: {t('steering.generate.structure')}</li>
+          </ul>
+          <label className="flex items-center justify-between gap-3 text-label-sm">
+            <span>{t('steering.generate.refine')}</span>
+            <Switch checked={refine} onCheckedChange={setRefine} aria-label={t('steering.generate.refine')} />
+          </label>
+          {existing.length > 0 && (
+            <label className="flex items-center justify-between gap-3 text-label-sm">
+              <span>{t('steering.generate.overwrite', { files: existing.join(', ') })}</span>
+              <Switch checked={overwrite} onCheckedChange={setOverwrite} aria-label={t('steering.generate.overwriteLabel')} />
+            </label>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
+          <Button variant="primary" onClick={handleGenerate} disabled={busy}>{t('steering.generate.confirm')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

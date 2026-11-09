@@ -124,6 +124,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     workbenchSearch,
     chatContext,
     sourceControl,
+    steeringDocs,
   ] = await Promise.all([
     import('@nexgile/server-core/handlers/rpc/auth'),
     import('@nexgile/server-core/handlers/rpc/automations'),
@@ -161,6 +162,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     import('@nexgile/server-core/handlers/rpc/workbench-search'),
     import('@nexgile/server-core/handlers/rpc/chat-context'),
     import('@nexgile/server-core/handlers/rpc/source-control'),
+    import('@nexgile/server-core/handlers/rpc/steering-docs'),
   ])
 
   return new Set([
@@ -200,6 +202,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     ...workbenchSearch.HANDLED_CHANNELS,
     ...chatContext.HANDLED_CHANNELS,
     ...sourceControl.HANDLED_CHANNELS,
+    ...steeringDocs.HANDLED_CHANNELS,
   ])
 }
 
