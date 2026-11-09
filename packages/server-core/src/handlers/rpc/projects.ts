@@ -12,6 +12,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.projects.LIST_ASSETS,
   RPC_CHANNELS.projects.UPLOAD_ASSET,
   RPC_CHANNELS.projects.DELETE_ASSET,
+  RPC_CHANNELS.projects.ADD_URL,
+  RPC_CHANNELS.projects.REMOVE_URL,
 ] as const
 
 export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -132,5 +134,37 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     const { deleteProjectAsset } = await import('@nexgile/shared/projects')
     deleteProjectAsset(workspace.rootPath, projectSlug, filename)
     await broadcastChanged(workspaceId, workspace.rootPath)
+  })
+
+  // Save a web page URL as project context (issue #60). Sessions bound to the
+  // project see it in their system prompt next to the assets/ files.
+  server.handle(RPC_CHANNELS.projects.ADD_URL, async (
+    _ctx,
+    workspaceId: string,
+    projectSlug: string,
+    input: import('@nexgile/shared/projects').AddProjectContextUrlInput,
+  ) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    const { addProjectContextUrl } = await import('@nexgile/shared/projects')
+    const entry = addProjectContextUrl(workspace.rootPath, projectSlug, input)
+    await broadcastChanged(workspaceId, workspace.rootPath)
+    log.info(`Saved context URL ${entry.url} to project ${projectSlug}`)
+    return entry
+  })
+
+  // Remove a saved context URL by id (or URL)
+  server.handle(RPC_CHANNELS.projects.REMOVE_URL, async (
+    _ctx,
+    workspaceId: string,
+    projectSlug: string,
+    idOrUrl: string,
+  ) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    const { removeProjectContextUrl } = await import('@nexgile/shared/projects')
+    const removed = removeProjectContextUrl(workspace.rootPath, projectSlug, idOrUrl)
+    if (removed) await broadcastChanged(workspaceId, workspace.rootPath)
+    return removed
   })
 }

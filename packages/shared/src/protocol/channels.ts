@@ -451,6 +451,8 @@ export const RPC_CHANNELS = {
     LIST_ASSETS: 'projects:listAssets',
     UPLOAD_ASSET: 'projects:uploadAsset',
     DELETE_ASSET: 'projects:deleteAsset',
+    ADD_URL: 'projects:addUrl',
+    REMOVE_URL: 'projects:removeUrl',
     CHANGED: 'projects:changed',
   },
   pages: {

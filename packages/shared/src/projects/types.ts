@@ -6,9 +6,33 @@
  *
  * File structure:
  * {workspaceRootPath}/projects/{projectSlug}/
- *   ├── config.json   - Project settings
+ *   ├── config.json   - Project settings (including saved context URLs)
  *   └── assets/       - Uploaded files (PDFs, images, text)
  */
+
+/**
+ * A web page saved as project context, next to the files in `assets/`.
+ * Stored in config.json; listed in the system prompt of every session bound
+ * to the project so the agent can fetch it when relevant.
+ */
+export interface ProjectContextUrl {
+  /** Stable id (`url_xxxxxxxx`), used to remove the entry. */
+  id: string;
+  /** Normalized http(s) URL. */
+  url: string;
+  /** Optional user-given label. */
+  title?: string;
+  /** Optional note on why the page matters or what to look for. */
+  note?: string;
+  addedAt: number;
+}
+
+/** Input for adding a context URL to a project. */
+export interface AddProjectContextUrlInput {
+  url: string;
+  title?: string;
+  note?: string;
+}
 
 /**
  * One Kanban column in a project's custom board layout.
@@ -55,6 +79,8 @@ export interface ProjectConfig {
   pinnedAt?: number | null;
   /** Per-project Kanban columns. Absent → the board uses the default 3 columns. */
   kanbanColumns?: KanbanColumnDef[];
+  /** Web pages saved as project context (shown next to the assets/ files). */
+  contextUrls?: ProjectContextUrl[];
 }
 
 /**
@@ -107,6 +133,8 @@ export interface ProjectPromptContext {
   assetsPath: string;
   /** Lightweight manifest of reference files (newest-first); bodies are read on-demand. */
   assets: { filename: string; mimeType: string; sizeBytes: number }[];
+  /** Web pages the user saved as project context; the agent fetches them on demand. */
+  urls?: { url: string; title?: string; note?: string }[];
   /** Absolute path to MEMORY.md, so the agent knows where to persist learnings. */
   memoryPath: string;
   /** MEMORY.md content, already capped by loadProjectMemory. */

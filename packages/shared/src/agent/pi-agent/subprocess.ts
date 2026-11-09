@@ -9,13 +9,7 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { getProxyEnvVars } from '../../config/proxy-env.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
-import {
-  loadProjectById,
-  getProjectAssetsPath,
-  listProjectAssets,
-  getProjectMemoryPath,
-  loadProjectMemory,
-} from '../../projects/storage.ts'
+import { loadProjectById, buildProjectPromptContext } from '../../projects/storage.ts'
 import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
@@ -39,20 +33,7 @@ export function resolveProjectContext(this: PiAgent): ProjectPromptContext | nul
     const root = this.config.workspace.rootPath;
     const project = loadProjectById(root, projectId);
     if (!project) return null;
-    const slug = project.config.slug;
-    return {
-      name: project.config.name,
-      description: project.config.description,
-      details: project.config.details,
-      assetsPath: getProjectAssetsPath(root, slug),
-      assets: listProjectAssets(root, slug).map((a) => ({
-        filename: a.filename,
-        mimeType: a.mimeType,
-        sizeBytes: a.sizeBytes,
-      })),
-      memoryPath: getProjectMemoryPath(root, slug),
-      memoryContent: loadProjectMemory(root, slug) ?? undefined,
-    };
+    return buildProjectPromptContext(root, project);
   } catch (error) {
     this.debug(`[resolveProjectContext] Failed to load project ${projectId}: ${error instanceof Error ? error.message : error}`);
     return null;

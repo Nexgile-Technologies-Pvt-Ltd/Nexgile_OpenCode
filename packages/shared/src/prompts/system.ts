@@ -462,6 +462,7 @@ const PROJECT_BLOCK_TAGS = [
   'project_context',
   'project_assets_path',
   'project_assets',
+  'project_urls',
   'project_memory_path',
   'project_memory',
 ] as const;
@@ -497,6 +498,16 @@ export function formatProjectContextForPrompt(ctx: ProjectPromptContext): string
     }
     lines.push('</project_assets>');
   }
+  const urls = ctx.urls ?? [];
+  if (urls.length > 0) {
+    lines.push('<project_urls>');
+    for (const entry of urls) {
+      const label = entry.title?.trim() ? `${sanitizeProjectLine(entry.title.trim())}: ` : '';
+      const note = entry.note?.trim() ? ` (${sanitizeProjectLine(entry.note.trim())})` : '';
+      lines.push(`- ${label}${sanitizeProjectLine(entry.url)}${note}`);
+    }
+    lines.push('</project_urls>');
+  }
 
   lines.push(`<project_memory_path>${sanitizeProjectBodyText(ctx.memoryPath)}</project_memory_path>`);
   if (ctx.memoryContent?.trim()) {
@@ -511,6 +522,11 @@ export function formatProjectContextForPrompt(ctx: ProjectPromptContext): string
     lines.push(`<project_assets> lists reference files the user provided. Read a specific file on-demand by`);
     lines.push(`its absolute path (<project_assets_path> + filename) only when it's relevant — you do not need`);
     lines.push(`to read them all.`);
+  }
+  if (urls.length > 0) {
+    lines.push(`<project_urls> lists web pages the user saved as context for this project, next to the`);
+    lines.push(`asset files. Fetch a page (with your web fetch or browser tools) only when it's relevant to the`);
+    lines.push(`task, and prefer these pages over a general web search when they cover the topic.`);
   }
   lines.push(`<project_memory> is authoritative accumulated knowledge for this project; treat it as`);
   lines.push(`established context. When you learn something durable (a decision, gotcha, convention, or`);

@@ -9,13 +9,7 @@ import type { PostInitResult } from '../backend/types.ts'
 import { getLlmConnection } from '../../config/storage.ts'
 import { getValidClaudeOAuthToken } from '../../auth/state.ts'
 import { clearClaudeBedrockRoutingEnvVars, resolveAuthEnvVars } from '../../config/llm-connections.ts'
-import {
-  loadProjectById,
-  getProjectAssetsPath,
-  listProjectAssets,
-  getProjectMemoryPath,
-  loadProjectMemory,
-} from '../../projects/storage.ts'
+import { loadProjectById, buildProjectPromptContext } from '../../projects/storage.ts'
 import { getCredentialManager } from '../../credentials/index.ts'
 import { debug } from '../../utils/debug.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
@@ -32,20 +26,7 @@ export function resolveProjectContext(this: ClaudeAgent): import('../../projects
   try {
     const project = loadProjectById(this.workspaceRootPath, projectId);
     if (!project) return null;
-    const slug = project.config.slug;
-    return {
-      name: project.config.name,
-      description: project.config.description,
-      details: project.config.details,
-      assetsPath: getProjectAssetsPath(this.workspaceRootPath, slug),
-      assets: listProjectAssets(this.workspaceRootPath, slug).map((a) => ({
-        filename: a.filename,
-        mimeType: a.mimeType,
-        sizeBytes: a.sizeBytes,
-      })),
-      memoryPath: getProjectMemoryPath(this.workspaceRootPath, slug),
-      memoryContent: loadProjectMemory(this.workspaceRootPath, slug) ?? undefined,
-    };
+    return buildProjectPromptContext(this.workspaceRootPath, project);
   } catch (error) {
     debug(`[resolveProjectContext] Failed to load project ${projectId}:`, error);
     return null;

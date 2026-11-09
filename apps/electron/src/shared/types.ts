@@ -764,6 +764,8 @@ export interface ElectronAPI {
   listProjectAssets(workspaceId: string, projectSlug: string): Promise<unknown>
   uploadProjectAsset(workspaceId: string, projectSlug: string, input: { filename: string; base64?: string; text?: string; sourcePath?: string }): Promise<import('@nexgile/shared/projects/types').ProjectAsset>
   deleteProjectAsset(workspaceId: string, projectSlug: string, filename: string): Promise<void>
+  addProjectUrl(workspaceId: string, projectSlug: string, input: import('@nexgile/shared/projects/types').AddProjectContextUrlInput): Promise<import('@nexgile/shared/projects/types').ProjectContextUrl>
+  removeProjectUrl(workspaceId: string, projectSlug: string, idOrUrl: string): Promise<boolean>
   onProjectsChanged(callback: (workspaceId: string, projects: unknown) => void): () => void
 
   // Pages (workspace-scoped mini dashboards)

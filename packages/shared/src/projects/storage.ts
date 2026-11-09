@@ -31,6 +31,9 @@ import type {
   ProjectAsset,
   LoadedProject,
   CreateProjectInput,
+  ProjectContextUrl,
+  AddProjectContextUrlInput,
+  ProjectPromptContext,
 } from './types.ts';
 
 // ============================================================
@@ -508,4 +511,170 @@ function resolveUniqueAssetPath(assetsDir: string, filename: string): string {
   let counter = 2;
   while (existsSync(join(assetsDir, `${stem}-${counter}${ext}`))) counter++;
   return join(assetsDir, `${stem}-${counter}${ext}`);
+}
+
+// ============================================================
+// Context URL Operations
+// ============================================================
+
+/** Longest URL accepted as project context. */
+export const MAX_CONTEXT_URL_LENGTH = 2048;
+const MAX_CONTEXT_URL_TITLE_LENGTH = 200;
+const MAX_CONTEXT_URL_NOTE_LENGTH = 1000;
+
+/**
+ * Normalize a user-typed URL for storage as project context.
+ * Accepts http(s) URLs; a bare host such as `docs.example.com/guide` gets `https://`.
+ * Throws on anything else (other schemes, spaces, missing host, over-long input).
+ */
+export function normalizeProjectContextUrl(raw: string): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) throw new Error('URL is empty');
+  if (trimmed.length > MAX_CONTEXT_URL_LENGTH) {
+    throw new Error(`URL is longer than ${MAX_CONTEXT_URL_LENGTH} characters`);
+  }
+  if (/\s/.test(trimmed)) throw new Error(`Not a valid URL: ${trimmed}`);
+
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed);
+  // `localhost:3000` parses as scheme "localhost:", so only trust a scheme followed by `//` or a known one.
+  const looksLikeHostPort = /^[^/:]+:\d+(\/|$)/.test(trimmed);
+  const candidate = hasScheme && !looksLikeHostPort ? trimmed : `https://${trimmed}`;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    throw new Error(`Not a valid URL: ${trimmed}`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Only http and https URLs can be saved (got ${parsed.protocol.replace(/:$/, '')})`);
+  }
+  if (!parsed.hostname) throw new Error(`Not a valid URL: ${trimmed}`);
+  // Saved URLs go into config.json and the system prompt, so never keep credentials in them.
+  if (parsed.username || parsed.password) {
+    throw new Error('URLs with a username or password cannot be saved as project context');
+  }
+  return parsed.href;
+}
+
+/** Collapse a label to one trimmed line of at most `max` characters; empty → undefined. */
+function cleanContextUrlText(value: string | undefined, max: number): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const flat = String(value).replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return flat ? flat.slice(0, max) : undefined;
+}
+
+/**
+ * List a project's saved context URLs (oldest first, the order they were added).
+ * Returns [] when the project does not exist.
+ */
+export function listProjectContextUrls(
+  workspaceRootPath: string,
+  projectSlug: string,
+): ProjectContextUrl[] {
+  const config = loadProjectConfig(workspaceRootPath, projectSlug);
+  if (!config || !Array.isArray(config.contextUrls)) return [];
+  return config.contextUrls.filter(
+    (entry): entry is ProjectContextUrl => !!entry && typeof entry.url === 'string' && typeof entry.id === 'string',
+  );
+}
+
+/**
+ * Save a URL as project context. Adding a URL that is already saved updates its
+ * title/note (when given) instead of creating a duplicate.
+ */
+export function addProjectContextUrl(
+  workspaceRootPath: string,
+  projectSlug: string,
+  input: AddProjectContextUrlInput,
+): ProjectContextUrl {
+  const config = loadProjectConfig(workspaceRootPath, projectSlug);
+  if (!config) throw new Error(`Project not found: ${projectSlug}`);
+
+  const url = normalizeProjectContextUrl(input.url);
+  const title = cleanContextUrlText(input.title, MAX_CONTEXT_URL_TITLE_LENGTH);
+  const note = cleanContextUrlText(input.note, MAX_CONTEXT_URL_NOTE_LENGTH);
+  const existing = listProjectContextUrls(workspaceRootPath, projectSlug);
+
+  const match = existing.find((entry) => entry.url === url);
+  if (match) {
+    const updated: ProjectContextUrl = {
+      ...match,
+      ...(title !== undefined ? { title } : {}),
+      ...(note !== undefined ? { note } : {}),
+    };
+    saveProjectConfig(workspaceRootPath, {
+      ...config,
+      contextUrls: existing.map((entry) => (entry.id === match.id ? updated : entry)),
+    });
+    return updated;
+  }
+
+  const entry: ProjectContextUrl = {
+    id: `url_${randomUUID().slice(0, 8)}`,
+    url,
+    ...(title !== undefined ? { title } : {}),
+    ...(note !== undefined ? { note } : {}),
+    addedAt: Date.now(),
+  };
+  saveProjectConfig(workspaceRootPath, { ...config, contextUrls: [...existing, entry] });
+  return entry;
+}
+
+/**
+ * Remove a saved context URL by id (or by its URL). Returns whether anything was removed.
+ */
+export function removeProjectContextUrl(
+  workspaceRootPath: string,
+  projectSlug: string,
+  idOrUrl: string,
+): boolean {
+  const config = loadProjectConfig(workspaceRootPath, projectSlug);
+  if (!config) throw new Error(`Project not found: ${projectSlug}`);
+
+  const existing = listProjectContextUrls(workspaceRootPath, projectSlug);
+  let normalized: string | null = null;
+  try {
+    normalized = normalizeProjectContextUrl(idOrUrl);
+  } catch {
+    // Not a URL: match by id only.
+  }
+  const remaining = existing.filter((entry) => entry.id !== idOrUrl && entry.url !== normalized);
+  if (remaining.length === existing.length) return false;
+  saveProjectConfig(workspaceRootPath, { ...config, contextUrls: remaining });
+  return true;
+}
+
+// ============================================================
+// Prompt Context
+// ============================================================
+
+/**
+ * Snapshot a project for system-prompt injection: description, details, the
+ * assets manifest, saved context URLs and MEMORY.md. Shared by every agent backend.
+ */
+export function buildProjectPromptContext(
+  workspaceRootPath: string,
+  project: LoadedProject,
+): ProjectPromptContext {
+  const slug = project.config.slug;
+  const urls = listProjectContextUrls(workspaceRootPath, slug).map((entry) => ({
+    url: entry.url,
+    ...(entry.title ? { title: entry.title } : {}),
+    ...(entry.note ? { note: entry.note } : {}),
+  }));
+  return {
+    name: project.config.name,
+    description: project.config.description,
+    details: project.config.details,
+    assetsPath: getProjectAssetsPath(workspaceRootPath, slug),
+    assets: listProjectAssets(workspaceRootPath, slug).map((a) => ({
+      filename: a.filename,
+      mimeType: a.mimeType,
+      sizeBytes: a.sizeBytes,
+    })),
+    ...(urls.length > 0 ? { urls } : {}),
+    memoryPath: getProjectMemoryPath(workspaceRootPath, slug),
+    memoryContent: loadProjectMemory(workspaceRootPath, slug) ?? undefined,
+  };
 }

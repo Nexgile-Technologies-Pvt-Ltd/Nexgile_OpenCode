@@ -9,7 +9,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useAtomValue } from 'jotai'
-import { FolderKanban, FolderOpen, Plus, Trash2, Upload } from 'lucide-react'
+import { ExternalLink, FolderKanban, FolderOpen, Link2, Plus, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useActiveWorkspace, useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
@@ -25,7 +25,7 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { PROJECT_COLOR_PALETTE } from '@/utils/project-colors'
 import { InlineColorPickerRow } from '@/components/ui/inline-color-picker-row'
-import type { LoadedProject, ProjectAsset } from '@nexgile/shared/projects/types'
+import type { LoadedProject, ProjectAsset, ProjectContextUrl } from '@nexgile/shared/projects/types'
 
 interface ProjectInfoPageProps {
   projectSlug: string
@@ -51,6 +51,9 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const [editDetails, setEditDetails] = useState('')
   const [editColor, setEditColor] = useState<string>('')
   const [saving, setSaving] = useState(false)
+  const [newUrl, setNewUrl] = useState('')
+  const [newUrlTitle, setNewUrlTitle] = useState('')
+  const [addingUrl, setAddingUrl] = useState(false)
 
   // Load project (and re-load on broadcast)
   const loadProject = useCallback(async () => {
@@ -107,6 +110,41 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   useEffect(() => {
     if (tab === 'assets') refreshAssets()
   }, [tab, refreshAssets])
+
+  // Saved context URLs live in config.json, so they arrive with the project (and its change broadcasts).
+  const contextUrls: ProjectContextUrl[] = project?.config.contextUrls ?? []
+
+  const handleAddUrl = useCallback(async () => {
+    if (!workspaceId || !project || !newUrl.trim()) return
+    setAddingUrl(true)
+    try {
+      await window.electronAPI.addProjectUrl(workspaceId, project.config.slug, {
+        url: newUrl,
+        title: newUrlTitle.trim() || undefined,
+      })
+      setNewUrl('')
+      setNewUrlTitle('')
+      await loadProject()
+      toast.success(t('projectInfo.linkAdded'))
+    } catch (err) {
+      console.error('[ProjectInfoPage] Add URL failed:', err)
+      const message = err instanceof Error ? err.message : String(err)
+      toast.error(t('projectInfo.linkAddFailed', { error: message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }))
+    } finally {
+      setAddingUrl(false)
+    }
+  }, [workspaceId, project, newUrl, newUrlTitle, loadProject, t])
+
+  const handleRemoveUrl = useCallback(async (entry: ProjectContextUrl) => {
+    if (!workspaceId || !project) return
+    try {
+      await window.electronAPI.removeProjectUrl(workspaceId, project.config.slug, entry.id)
+      await loadProject()
+    } catch (err) {
+      console.error('[ProjectInfoPage] Remove URL failed:', err)
+      toast.error(t('projectInfo.linkRemoveFailed'))
+    }
+  }, [workspaceId, project, loadProject, t])
 
   const projectSessions = useMemo(() => {
     if (!project) return []
@@ -275,6 +313,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
 
           {/* Assets tab */}
           {tab === 'assets' && (
+            <>
             <Info_Section
               title={t('projectInfo.tabAssets')}
               actions={
@@ -322,6 +361,71 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                 </ul>
               )}
             </Info_Section>
+
+            {/* Saved web pages, next to the files (issue #60, CW-58) */}
+            <Info_Section title={t('projectInfo.linksTitle')} description={t('projectInfo.linksHint')}>
+              <form
+                className="flex flex-wrap gap-2 px-3.5 py-3"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void handleAddUrl()
+                }}
+              >
+                <Input
+                  value={newUrl}
+                  onChange={(e) => setNewUrl(e.target.value)}
+                  placeholder={t('projectInfo.linkUrlPlaceholder')}
+                  aria-label={t('projectInfo.linkUrlLabel')}
+                  className="min-w-48 flex-[2]"
+                  inputMode="url"
+                />
+                <Input
+                  value={newUrlTitle}
+                  onChange={(e) => setNewUrlTitle(e.target.value)}
+                  placeholder={t('projectInfo.linkTitlePlaceholder')}
+                  aria-label={t('projectInfo.linkTitleLabel')}
+                  className="min-w-32 flex-1"
+                />
+                <Button type="submit" size="lg" variant="secondary" disabled={addingUrl || !newUrl.trim()}>
+                  <Plus className="size-3.5" />
+                  {t('projectInfo.addLink')}
+                </Button>
+              </form>
+              {contextUrls.length === 0 ? (
+                <div className="px-3.5 pb-6 pt-1 text-label text-tertiary">
+                  {t('projectInfo.noLinks')}
+                </div>
+              ) : (
+                <ul className="divide-y divide-separator border-t border-separator" aria-label={t('projectInfo.linksTitle')}>
+                  {contextUrls.map((entry) => (
+                    <li key={entry.id} className="flex min-h-11 items-center gap-3 px-3.5 py-2">
+                      <Link2 className="size-3.5 shrink-0 text-tertiary" aria-hidden />
+                      <div className="flex-1 min-w-0">
+                        <div className="truncate text-label text-foreground">{entry.title ?? entry.url}</div>
+                        {entry.title && (
+                          <div className="truncate font-mono text-label-sm text-tertiary">{entry.url}</div>
+                        )}
+                      </div>
+                      <IconButton
+                        size="sm"
+                        aria-label={t('projectInfo.openLink')}
+                        tooltip
+                        icon={<ExternalLink className="size-3.5" />}
+                        onClick={() => window.electronAPI.openUrl(entry.url)}
+                      />
+                      <IconButton
+                        size="sm"
+                        aria-label={t('projectInfo.removeLink', { name: entry.title ?? entry.url })}
+                        icon={<Trash2 className="size-3.5" />}
+                        onClick={() => handleRemoveUrl(entry)}
+                        className="text-destructive hover:bg-destructive-tint hover:text-destructive"
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Info_Section>
+            </>
           )}
 
           {/* Settings tab */}

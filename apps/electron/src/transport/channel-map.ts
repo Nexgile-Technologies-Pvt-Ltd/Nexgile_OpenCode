@@ -433,6 +433,8 @@ export const CHANNEL_MAP = {
   listProjectAssets: invoke(RPC_CHANNELS.projects.LIST_ASSETS),
   uploadProjectAsset: invoke(RPC_CHANNELS.projects.UPLOAD_ASSET),
   deleteProjectAsset: invoke(RPC_CHANNELS.projects.DELETE_ASSET),
+  addProjectUrl: invoke(RPC_CHANNELS.projects.ADD_URL),
+  removeProjectUrl: invoke(RPC_CHANNELS.projects.REMOVE_URL),
   onProjectsChanged: listener(RPC_CHANNELS.projects.CHANGED),
 
   // Pages

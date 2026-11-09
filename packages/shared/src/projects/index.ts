@@ -10,6 +10,8 @@ export type {
   CreateProjectInput,
   LoadedProject,
   ProjectPromptContext,
+  ProjectContextUrl,
+  AddProjectContextUrlInput,
 } from './types.ts';
 
 export {
@@ -42,6 +44,14 @@ export {
   uploadProjectAsset,
   deleteProjectAsset,
   sanitizeAssetFilename,
+  // Context URL operations
+  MAX_CONTEXT_URL_LENGTH,
+  normalizeProjectContextUrl,
+  listProjectContextUrls,
+  addProjectContextUrl,
+  removeProjectContextUrl,
+  // Prompt context
+  buildProjectPromptContext,
 } from './storage.ts';
 
 export type { UploadProjectAssetInput } from './storage.ts';
