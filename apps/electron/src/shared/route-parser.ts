@@ -9,7 +9,9 @@
  * - Compound: {filter}[/session/{sessionId}] - View routes for full navigation state
  */
 
+import { HOOK_ROUTE_SCOPES } from './types'
 import type {
+  HookScope,
   NavigationState,
   SessionFilter,
   SourceFilter,
@@ -35,7 +37,7 @@ export interface ParsedRoute {
 // Compound Route Types (new format)
 // =============================================================================
 
-export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'automations' | 'projects' | 'pages' | 'settings'
+export type NavigatorType = 'sessions' | 'sources' | 'skills' | 'automations' | 'hooks' | 'projects' | 'pages' | 'settings'
 
 export interface ParsedCompoundRoute {
   /** The navigator type */
@@ -63,7 +65,7 @@ export interface ParsedCompoundRoute {
  * Known prefixes that indicate a compound route
  */
 const COMPOUND_ROUTE_PREFIXES = [
-  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'automations', 'projects', 'pages', 'settings'
+  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'automations', 'hooks', 'projects', 'pages', 'settings'
 ]
 
 /**
@@ -175,6 +177,20 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
       }
     }
 
+    return null
+  }
+
+  // Hooks navigator: hooks, hooks/hook/{scope}/{id} (details id is "{scope}/{id}")
+  if (first === 'hooks') {
+    if (segments.length === 1) {
+      return { navigator: 'hooks', details: null }
+    }
+    if (segments[1] === 'hook' && segments[2] && segments[3] && (HOOK_ROUTE_SCOPES as readonly string[]).includes(segments[2])) {
+      return {
+        navigator: 'hooks',
+        details: { type: 'hook', id: `${segments[2]}/${segments[3]}` },
+      }
+    }
     return null
   }
 
@@ -334,6 +350,11 @@ export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
     return `${base}/automation/${parsed.details.id}`
   }
 
+  if (parsed.navigator === 'hooks') {
+    if (!parsed.details) return 'hooks'
+    return `hooks/hook/${parsed.details.id}`
+  }
+
   if (parsed.navigator === 'projects') {
     if (!parsed.details) return 'projects'
     return `projects/project/${parsed.details.id}`
@@ -470,6 +491,14 @@ function convertCompoundToViewRoute(compound: ParsedCompoundRoute): ParsedRoute 
     return { type: 'view', name: 'automation-info', id: compound.details.id, params: {} }
   }
 
+  // Hooks
+  if (compound.navigator === 'hooks') {
+    if (!compound.details) {
+      return { type: 'view', name: 'hooks', params: {} }
+    }
+    return { type: 'view', name: 'hook-info', id: compound.details.id, params: {} }
+  }
+
   // Projects
   if (compound.navigator === 'projects') {
     if (!compound.details) {
@@ -566,6 +595,15 @@ export function parseRouteToNavigationState(
   return state
 }
 
+/** Hooks navigation state from a details id `{scope}/{hookId}` (no details when it is malformed). */
+function hooksNavigationState(detailsId: string | undefined): NavigationState {
+  const [scope, hookId] = (detailsId ?? '').split('/')
+  if (scope && hookId && (HOOK_ROUTE_SCOPES as readonly string[]).includes(scope)) {
+    return { navigator: 'hooks', details: { type: 'hook', scope: scope as HookScope, hookId } }
+  }
+  return { navigator: 'hooks', details: null }
+}
+
 /**
  * Convert a ParsedCompoundRoute to NavigationState
  */
@@ -619,6 +657,11 @@ function convertCompoundToNavigationState(compound: ParsedCompoundRoute): Naviga
       filter: compound.automationFilter,
       details: { type: 'automation', automationId: compound.details.id },
     }
+  }
+
+  // Hooks
+  if (compound.navigator === 'hooks') {
+    return hooksNavigationState(compound.details?.id)
   }
 
   // Projects
@@ -721,6 +764,10 @@ function convertParsedRouteToNavigationState(parsed: ParsedRoute): NavigationSta
         }
       }
       return { navigator: 'automations', details: null }
+    case 'hooks':
+      return { navigator: 'hooks', details: null }
+    case 'hook-info':
+      return hooksNavigationState(parsed.id)
     case 'projects':
       return { navigator: 'projects', details: null }
     case 'project-info':
@@ -846,6 +893,13 @@ function navigationStateToCompoundRoute(state: NavigationState): ParsedCompoundR
       navigator: 'automations',
       automationFilter: state.filter ?? undefined,
       details: state.details ? { type: 'automation', id: state.details.automationId } : null,
+    }
+  }
+
+  if (state.navigator === 'hooks') {
+    return {
+      navigator: 'hooks',
+      details: state.details ? { type: 'hook', id: `${state.details.scope}/${state.details.hookId}` } : null,
     }
   }
 

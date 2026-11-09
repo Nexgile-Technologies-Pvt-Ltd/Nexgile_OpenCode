@@ -178,6 +178,12 @@ export const routes = {
     automationsAgentic: (automationId?: string) =>
       automationId ? `automations/agentic/automation/${automationId}` as const : 'automations/agentic' as const,
 
+    /** Hooks view (hooks navigator). Pass a scope and id for a hook's detail view. */
+    hooks: (scope?: 'project' | 'global' | 'automation', hookId?: string) =>
+      scope && hookId
+        ? `hooks/hook/${scope}/${hookId}` as const
+        : 'hooks' as const,
+
     /** Settings view (settings navigator) - uses SettingsSubpage from registry */
     settings: (subpage?: SettingsSubpage) =>
       subpage

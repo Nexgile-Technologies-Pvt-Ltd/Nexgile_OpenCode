@@ -1008,6 +1008,57 @@ export interface TestAutomationResult {
 
 export type { AutomationLoadIssue } from '../automations/types'
 
+// ---------------------------------------------------------------------------
+// Hooks (hooks:* channels)
+// ---------------------------------------------------------------------------
+
+/** Everything the Hooks panel lists for a workspace (and working directory). */
+export interface HooksListResult {
+  /** Folder `.nexgile/` lives in for this workspace / working directory. */
+  projectRoot: string
+  projectHooksDir: string
+  globalHooksDir: string
+  hooks: import('../hooks/types').LoadedHook[]
+  /** Hook files that did not load, and why. */
+  issues: import('../hooks/types').HookLoadIssue[]
+  /** automations.json entries with agent events (read-only; convertible). */
+  automations: import('../hooks/types').AutomationHookEntry[]
+}
+
+/** One hook for its detail page. */
+export interface HookDetailResult {
+  scope: import('../hooks/types').HookScope
+  id: string
+  projectRoot: string
+  /** The loaded hook file (file scopes). */
+  hook?: import('../hooks/types').LoadedHook
+  /** Why the hook file did not load (file scopes). */
+  issue?: import('../hooks/types').HookLoadIssue
+  /** The file's text as written (file scopes). */
+  raw?: string
+  /** The automations.json entry (scope "automation"). */
+  automation?: import('../hooks/types').AutomationHookEntry
+  /** Recent runs, newest first. */
+  runs: import('../hooks/types').HookRunRecord[]
+}
+
+/** hooks:save — create (no id: one is made from the name) or replace a hook file. */
+export interface SaveHookPayload {
+  scope: import('../hooks/types').HookFileScope
+  id?: string
+  hook: import('../hooks/types').HookDefinitionInput
+  /** Fail instead of replacing an existing file. */
+  createOnly?: boolean
+}
+
+/**
+ * hooks:run — the finished run, or `pending` when it is still running after the
+ * RPC wait (its record lands in the history and hooks:changed fires).
+ */
+export type HookRunResponse =
+  | { status: 'done'; run: import('../hooks/types').HookRunRecord }
+  | { status: 'pending'; runId: string }
+
 /**
  * `automations:get` returns the raw automations.json with this key added: the
  * automations that will not run, and why — computed with the same lenient load

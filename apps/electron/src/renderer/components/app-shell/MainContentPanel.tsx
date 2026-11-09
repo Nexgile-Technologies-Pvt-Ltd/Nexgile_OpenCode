@@ -34,6 +34,7 @@ import {
   isAutomationsNavigation,
   isProjectsNavigation,
   isPagesNavigation,
+  isHooksNavigation,
 } from '@/contexts/NavigationContext'
 import { useSessionSelection, useIsMultiSelectActive, useSelectedIds, useSelectionCount } from '@/hooks/useSession'
 import { sourceSelection, skillSelection, automationSelection } from '@/hooks/useEntitySelection'
@@ -41,6 +42,7 @@ import { extractLabelId } from '@nexgile/shared/labels'
 import type { SessionStatusId } from '@/config/session-status-config'
 import { SourceInfoPage, ChatPage } from '@/pages'
 import SkillInfoPage from '@/pages/SkillInfoPage'
+import HookInfoPage from '@/pages/HookInfoPage'
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
 import { AutomationInfoPage } from '../automations/AutomationInfoPage'
 import ProjectInfoPage from '@/pages/ProjectInfoPage'
@@ -368,6 +370,28 @@ export function MainContentPanel({
         ) : (
           <PagesHome />
         )}
+      </Panel>
+    )
+  }
+
+  // Hooks navigator - show hook detail page or empty state
+  if (isHooksNavigation(navState)) {
+    if (navState.details?.type === 'hook') {
+      return wrapWithStoplight(
+        <Panel variant="grow" className={className}>
+          <HookInfoPage
+            key={`${navState.details.scope}/${navState.details.hookId}`}
+            scope={navState.details.scope}
+            hookId={navState.details.hookId}
+            workspaceId={activeWorkspaceId || ''}
+            workingDirectory={activeSessionWorkingDirectory}
+          />
+        </Panel>
+      )
+    }
+    return wrapWithStoplight(
+      <Panel variant="grow" className={className}>
+        <DetailEmptyState message={t("hooks.selectHook")} />
       </Panel>
     )
   }

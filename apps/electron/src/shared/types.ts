@@ -107,6 +107,10 @@ export type { CatalogEntry, CatalogInstallResult, CatalogListing, CatalogListing
 // Agent ignore settings (E6-4)
 import type { AgentIgnoreSettingsView } from '@nexgile/shared/ignore';
 export type { AgentIgnoreSettingsView };
+// Hook types (renderer-safe: types only)
+import type { HookScope, HookFileScope, LoadedHook } from '@nexgile/shared/hooks/types';
+import type { HooksListResult, HookDetailResult, SaveHookPayload, HookRunResponse } from '@nexgile/shared/protocol';
+export type { HookScope, HookFileScope, LoadedHook, HooksListResult, HookDetailResult, SaveHookPayload, HookRunResponse };
 
 // Resource bundle types (cross-workspace export/import)
 import type { ExportResourcesOptions, ExportResult, ResourceImportMode, ResourceBundle, ResourceImportResult } from '@nexgile/shared/resources';
@@ -1091,6 +1095,15 @@ export interface ElectronAPI {
   // Automations change listener
   onAutomationsChanged(callback: (workspaceId: string) => void): () => void
 
+  // Hooks (.nexgile/hooks/<id>.json, global hooks, automations.json agent events)
+  listHooks(workspaceId: string, workingDirectory?: string): Promise<HooksListResult>
+  getHook(workspaceId: string, scope: HookScope, id: string, workingDirectory?: string): Promise<HookDetailResult | null>
+  saveHook(workspaceId: string, payload: SaveHookPayload, workingDirectory?: string): Promise<LoadedHook>
+  deleteHook(workspaceId: string, scope: HookFileScope, id: string, workingDirectory?: string): Promise<void>
+  setHookEnabled(workspaceId: string, scope: HookFileScope, id: string, enabled: boolean, workingDirectory?: string): Promise<void>
+  runHook(workspaceId: string, scope: HookFileScope, id: string, workingDirectory?: string): Promise<HookRunResponse>
+  onHooksChanged(callback: (workspaceId: string) => void): () => void
+
   // Language
   changeLanguage(lang: string): Promise<void>
 
@@ -1303,6 +1316,18 @@ export interface AutomationsNavigationState {
 }
 
 /**
+ * Hooks navigation state (`hooks`, `hooks/hook/<scope>/<id>`)
+ */
+export interface HooksNavigationState {
+  navigator: 'hooks'
+  details: { type: 'hook'; scope: HookScope; hookId: string } | null
+  rightSidebar?: RightSidebarPanel
+}
+
+/** Hook scopes that appear in routes. */
+export const HOOK_ROUTE_SCOPES: readonly HookScope[] = ['project', 'global', 'automation']
+
+/**
  * Projects navigation state
  */
 export interface ProjectsNavigationState {
@@ -1333,6 +1358,7 @@ export type NavigationState =
   | SettingsNavigationState
   | SkillsNavigationState
   | AutomationsNavigationState
+  | HooksNavigationState
   | ProjectsNavigationState
   | PagesNavigationState
 
@@ -1355,6 +1381,10 @@ export const isSkillsNavigation = (
 export const isAutomationsNavigation = (
   state: NavigationState
 ): state is AutomationsNavigationState => state.navigator === 'automations'
+
+export const isHooksNavigation = (
+  state: NavigationState
+): state is HooksNavigationState => state.navigator === 'hooks'
 
 export const isProjectsNavigation = (
   state: NavigationState
@@ -1388,6 +1418,12 @@ export const getNavigationStateKey = (state: NavigationState): string => {
       return `automations/automation/${state.details.automationId}`
     }
     return 'automations'
+  }
+  if (state.navigator === 'hooks') {
+    if (state.details?.type === 'hook') {
+      return `hooks/hook/${state.details.scope}/${state.details.hookId}`
+    }
+    return 'hooks'
   }
   if (state.navigator === 'projects') {
     if (state.details?.type === 'project') {
@@ -1447,6 +1483,16 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
       return { navigator: 'automations', details: { type: 'automation', automationId } }
     }
     return { navigator: 'automations', details: null }
+  }
+
+  // Handle hooks
+  if (key === 'hooks') return { navigator: 'hooks', details: null }
+  if (key.startsWith('hooks/hook/')) {
+    const [scope, hookId] = key.slice(11).split('/')
+    if (scope && hookId && (HOOK_ROUTE_SCOPES as readonly string[]).includes(scope)) {
+      return { navigator: 'hooks', details: { type: 'hook', scope: scope as HookScope, hookId } }
+    }
+    return { navigator: 'hooks', details: null }
   }
 
   // Handle projects

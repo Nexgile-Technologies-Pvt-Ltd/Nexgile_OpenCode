@@ -145,6 +145,7 @@ import {
   isAutomationsNavigation,
   isProjectsNavigation,
   isPagesNavigation,
+  isHooksNavigation,
   type NavigationState,
 } from "@/contexts/NavigationContext"
 import type { SettingsSubpage } from "../../../shared/types"
@@ -152,6 +153,8 @@ import { SourcesListPanel } from "./SourcesListPanel"
 import { SkillsListPanel } from "./SkillsListPanel"
 import { AutomationsListPanel } from "../automations/AutomationsListPanel"
 import { ProjectsListPanel } from "./ProjectsListPanel"
+import { HooksListPanel } from "./HooksListPanel"
+import { NewHookButton } from "../hooks-panel/NewHookButton"
 import { APP_EVENTS, AGENT_EVENTS, type AutomationFilterKind, AUTOMATION_TYPE_TO_FILTER_KIND } from "../automations/types"
 import { useAutomations } from "@/hooks/useAutomations"
 import { useProjects } from "@/hooks/useProjects"
@@ -1673,6 +1676,11 @@ function AppShellContent({
     navigate(routes.view.automations())
   }, [])
 
+  // Handler for hooks view
+  const handleHooksClick = useCallback(() => {
+    navigate(routes.view.hooks())
+  }, [])
+
   // Handler for projects view
   const handleProjectsClick = useCallback(() => {
     navigate(routes.view.projects())
@@ -2128,6 +2136,11 @@ function AppShellContent({
       return t("sidebar.allProjects")
     }
 
+    // Hooks navigator
+    if (isHooksNavigation(navState)) {
+      return t("sidebar.hooks")
+    }
+
     // Pages navigator
     if (isPagesNavigation(navState)) {
       return t("sidebar.allPages")
@@ -2198,13 +2211,14 @@ function AppShellContent({
       id: 'nav:customize',
       title: t("sidebar.customize"),
       icon: <Briefcase />,
-      active: isSourcesNavigation(navState) || isSkillsNavigation(navState) || isAutomationsNavigation(navState),
+      active: isSourcesNavigation(navState) || isSkillsNavigation(navState) || isAutomationsNavigation(navState) || isHooksNavigation(navState),
       dataTutorial: "sources-nav",
       menu: (
         <SidebarCustomizeMenu
           onSources={handleSourcesClick}
           onSkills={handleSkillsClick}
           onAutomations={handleAutomationsClick}
+          onHooks={handleHooksClick}
         />
       ),
     },
@@ -2527,6 +2541,10 @@ function AppShellContent({
                       {...getEditConfig('automation-config', activeWorkspace.rootPath)}
                     />
                   )}
+                  {/* New Hook button (only for hooks mode) */}
+                  {isHooksNavigation(navState) && activeWorkspaceId && (
+                    <NewHookButton workspaceId={activeWorkspaceId} workingDirectory={activeSessionWorkingDirectory} />
+                  )}
                   {/* Add Project button (only for projects mode) */}
                   {isProjectsNavigation(navState) && activeWorkspace && (
                     <HeaderIconButton
@@ -2571,6 +2589,15 @@ function AppShellContent({
                 onAddProject={openAddProject}
                 onJumpToSessions={handleJumpToProjectSessions}
                 selectedProjectSlug={isProjectsNavigation(navState) ? navState.details?.projectSlug ?? null : null}
+              />
+            )}
+            {isHooksNavigation(navState) && activeWorkspaceId && (
+              /* Hooks List */
+              <HooksListPanel
+                workspaceId={activeWorkspaceId}
+                workingDirectory={activeSessionWorkingDirectory}
+                selected={navState.details ? { scope: navState.details.scope, hookId: navState.details.hookId } : null}
+                onHookClick={(scope, hookId) => navigate(routes.view.hooks(scope, hookId))}
               />
             )}
             {isAutomationsNavigation(navState) && (

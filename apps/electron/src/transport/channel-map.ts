@@ -625,6 +625,15 @@ export const CHANNEL_MAP = {
   createProjectSchedule: invoke(RPC_CHANNELS.automations.CREATE_SCHEDULE),
   onAutomationsChanged: listener(RPC_CHANNELS.automations.CHANGED),
 
+  // Hooks (.nexgile/hooks/<id>.json, global hooks, automations.json agent events)
+  listHooks: invoke(RPC_CHANNELS.hooks.LIST),
+  getHook: invoke(RPC_CHANNELS.hooks.GET),
+  saveHook: invoke(RPC_CHANNELS.hooks.SAVE),
+  deleteHook: invoke(RPC_CHANNELS.hooks.DELETE),
+  setHookEnabled: invoke(RPC_CHANNELS.hooks.SET_ENABLED),
+  runHook: invoke(RPC_CHANNELS.hooks.RUN),
+  onHooksChanged: listener(RPC_CHANNELS.hooks.CHANGED),
+
   // Resources (cross-workspace export/import)
   exportResources: invoke(RPC_CHANNELS.resources.EXPORT),
   importResources: invoke(RPC_CHANNELS.resources.IMPORT),

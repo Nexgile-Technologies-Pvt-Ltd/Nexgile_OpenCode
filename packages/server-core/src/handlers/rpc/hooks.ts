@@ -1,0 +1,225 @@
+import { existsSync, watch, type FSWatcher } from 'fs'
+import { randomUUID } from 'crypto'
+import { RPC_CHANNELS, type HookDetailResult, type HookRunResponse, type HooksListResult, type SaveHookPayload } from '@nexgile/shared/protocol'
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
+import {
+  appendHookRunRecord,
+  createAgentHookRunRecord,
+  createHookId,
+  createShellHookRunRecord,
+  deleteHookFile,
+  getHookFilePath,
+  getHooksDir,
+  isHookFileScope,
+  listAutomationHookEntries,
+  loadAllHooks,
+  loadHook,
+  readHookRunRecords,
+  runShellHookAction,
+  saveHookFile,
+  setHookFileEnabled,
+  type HookFileScope,
+  type HookRunRecord,
+  type LoadedHook,
+} from '@nexgile/shared/hooks'
+import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import type { HandlerDeps } from '../handler-deps'
+
+export const HANDLED_CHANNELS = [
+  RPC_CHANNELS.hooks.LIST,
+  RPC_CHANNELS.hooks.GET,
+  RPC_CHANNELS.hooks.SAVE,
+  RPC_CHANNELS.hooks.DELETE,
+  RPC_CHANNELS.hooks.SET_ENABLED,
+  RPC_CHANNELS.hooks.RUN,
+] as const
+
+/** How long hooks:run waits for the run before answering `pending` (the RPC times out at 30s). */
+const RUN_RPC_WAIT_MS = 20_000
+
+function resolveHooksContext(workspaceId: string, workingDirectory?: string) {
+  const workspace = getWorkspaceByNameOrId(workspaceId)
+  if (!workspace) throw new Error('Workspace not found')
+  // A thin client may pass a local path that does not exist on this server.
+  const effectiveWorkingDir = workingDirectory && existsSync(workingDirectory) ? workingDirectory : undefined
+  const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath: workspace.rootPath, workingDirectory: effectiveWorkingDir })
+  return { workspace, projectRoot }
+}
+
+function requireFileScope(scope: unknown): HookFileScope {
+  if (!isHookFileScope(scope)) throw new Error(`Hooks of scope "${String(scope)}" are not hook files`)
+  return scope
+}
+
+// ---------------------------------------------------------------------------
+// Live updates: watch the hook folders a client listed, push hooks:changed
+// ---------------------------------------------------------------------------
+
+const folderWatchers = new Map<string, { watcher: FSWatcher; workspaceIds: Set<string> }>()
+const pendingPushes = new Map<string, ReturnType<typeof setTimeout>>()
+
+function pushHooksChanged(server: RpcServer, workspaceId: string): void {
+  const pending = pendingPushes.get(workspaceId)
+  if (pending) clearTimeout(pending)
+  pendingPushes.set(workspaceId, setTimeout(() => {
+    pendingPushes.delete(workspaceId)
+    pushTyped(server, RPC_CHANNELS.hooks.CHANGED, { to: 'workspace', workspaceId }, workspaceId)
+  }, 150))
+}
+
+function watchHookFolders(server: RpcServer, workspaceId: string, dirs: string[]): void {
+  for (const dir of dirs) {
+    const existing = folderWatchers.get(dir)
+    if (existing) {
+      existing.workspaceIds.add(workspaceId)
+      continue
+    }
+    if (!existsSync(dir)) continue
+    try {
+      const workspaceIds = new Set([workspaceId])
+      const watcher = watch(dir, { persistent: false }, () => {
+        for (const id of workspaceIds) pushHooksChanged(server, id)
+      })
+      watcher.on('error', () => {
+        watcher.close()
+        folderWatchers.delete(dir)
+      })
+      folderWatchers.set(dir, { watcher, workspaceIds })
+    } catch {
+      // Watching is best-effort; mutations through RPC push hooks:changed anyway.
+    }
+  }
+}
+
+export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): void {
+  const log = deps.platform.logger
+
+  const changed = (workspaceId: string, projectRoot: string) => {
+    watchHookFolders(server, workspaceId, [getHooksDir('project', projectRoot), getHooksDir('global', projectRoot)])
+    pushHooksChanged(server, workspaceId)
+  }
+
+  // Project + global hook files, their load issues, and automations.json agent-event entries
+  server.handle(RPC_CHANNELS.hooks.LIST, async (_ctx, workspaceId: string, workingDirectory?: string): Promise<HooksListResult> => {
+    const { workspace, projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
+    const { hooks, issues } = loadAllHooks(projectRoot)
+    const automations = listAutomationHookEntries(workspace.rootPath, projectRoot)
+    const projectHooksDir = getHooksDir('project', projectRoot)
+    const globalHooksDir = getHooksDir('global', projectRoot)
+    watchHookFolders(server, workspaceId, [projectHooksDir, globalHooksDir])
+    log?.info(`HOOKS_LIST: ${hooks.length} hook(s), ${issues.length} invalid, ${automations.length} from automations.json (project root ${projectRoot})`)
+    return { projectRoot, projectHooksDir, globalHooksDir, hooks, issues, automations }
+  })
+
+  server.handle(RPC_CHANNELS.hooks.GET, async (_ctx, workspaceId: string, scope: string, id: string, workingDirectory?: string): Promise<HookDetailResult | null> => {
+    const { workspace, projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
+    if (scope === 'automation') {
+      const automation = listAutomationHookEntries(workspace.rootPath, projectRoot).find(entry => entry.id === id)
+      if (!automation) return null
+      return { scope, id, projectRoot, automation, runs: [] }
+    }
+    const fileScope = requireFileScope(scope)
+    const loaded = loadHook(projectRoot, fileScope, id)
+    if (!loaded) return null
+    return {
+      scope: fileScope,
+      id,
+      projectRoot,
+      ...(loaded.hook ? { hook: loaded.hook } : {}),
+      ...(loaded.issue ? { issue: loaded.issue } : {}),
+      raw: loaded.raw,
+      runs: readHookRunRecords(workspace.rootPath, { scope: fileScope, hookId: id }),
+    }
+  })
+
+  // Create (no id) or replace a hook file; validated, so nothing invalid is written
+  server.handle(RPC_CHANNELS.hooks.SAVE, async (_ctx, workspaceId: string, payload: SaveHookPayload, workingDirectory?: string): Promise<LoadedHook> => {
+    const { projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
+    const scope = requireFileScope(payload.scope)
+    const id = payload.id ?? createHookId(projectRoot, scope, payload.hook.name)
+    if (payload.createOnly && existsSync(getHookFilePath(scope, projectRoot, id))) {
+      throw new Error(`A hook named "${id}" already exists`)
+    }
+    const saved = saveHookFile(projectRoot, scope, id, payload.hook)
+    log?.info(`HOOKS_SAVE: ${saved.filePath}`)
+    changed(workspaceId, projectRoot)
+    return saved
+  })
+
+  server.handle(RPC_CHANNELS.hooks.DELETE, async (_ctx, workspaceId: string, scope: string, id: string, workingDirectory?: string) => {
+    const { projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
+    const deleted = deleteHookFile(projectRoot, requireFileScope(scope), id)
+    log?.info(`HOOKS_DELETE: ${scope}/${id}${deleted ? '' : ' (not found)'}`)
+    changed(workspaceId, projectRoot)
+  })
+
+  server.handle(RPC_CHANNELS.hooks.SET_ENABLED, async (_ctx, workspaceId: string, scope: string, id: string, enabled: boolean, workingDirectory?: string) => {
+    const { projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
+    setHookFileEnabled(projectRoot, requireFileScope(scope), id, enabled)
+    changed(workspaceId, projectRoot)
+  })
+
+  // Run a hook now (the panel's Run button): shell actions run and report their
+  // output; agent actions start a new session with the prompt.
+  server.handle(RPC_CHANNELS.hooks.RUN, async (_ctx, workspaceId: string, scope: string, id: string, workingDirectory?: string): Promise<HookRunResponse> => {
+    const { workspace, projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
+    const fileScope = requireFileScope(scope)
+    const loaded = loadHook(projectRoot, fileScope, id)
+    if (!loaded) throw new Error('Hook not found')
+    if (!loaded.hook) throw new Error(`The hook file is not valid: ${loaded.issue?.messages.join('; ') ?? 'unknown error'}`)
+    const hook = loaded.hook
+    const runId = randomUUID()
+    const startedAt = Date.now()
+
+    const run = (async (): Promise<HookRunRecord> => {
+      let record: HookRunRecord
+      if (hook.hook.action.type === 'shell') {
+        const result = await runShellHookAction(hook.hook, {
+          projectRoot,
+          hookId: hook.id,
+          trigger: 'manual',
+          workspaceId,
+          workspaceRootPath: workspace.rootPath,
+        })
+        record = { ...createShellHookRunRecord(hook, result, { source: 'manual', startedAt, trigger: 'manual' }), runId }
+      } else {
+        try {
+          const { parsePromptReferences } = await import('@nexgile/shared/automations')
+          const prompt = hook.hook.action.prompt
+          const { sessionId } = await deps.sessionManager.executePromptAutomation({
+            workspaceId,
+            workspaceRootPath: workspace.rootPath,
+            prompt,
+            mentions: parsePromptReferences(prompt).mentions,
+            automationName: hook.hook.name,
+            automationId: `hook:${hook.scope}:${hook.id}`,
+            triggerEvent: 'hook:manual',
+            ...(projectRoot !== workspace.rootPath ? { workingDirectory: projectRoot } : {}),
+            waitForCompletion: false,
+          })
+          record = { ...createAgentHookRunRecord(hook, { sessionId }, { source: 'manual', startedAt, trigger: 'manual' }), runId }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          record = { ...createAgentHookRunRecord(hook, { error: message }, { source: 'manual', startedAt, trigger: 'manual' }), runId }
+        }
+      }
+      try {
+        appendHookRunRecord(workspace.rootPath, record)
+      } catch (error) {
+        log?.warn('[Hooks] Failed to write run history:', error)
+      }
+      log?.info(`HOOKS_RUN: ${hook.scope}/${hook.id} ${record.ok ? 'ok' : 'failed'} in ${record.durationMs}ms`)
+      pushHooksChanged(server, workspaceId)
+      return record
+    })()
+
+    let waitTimer: ReturnType<typeof setTimeout> | undefined
+    const finished = await Promise.race([
+      run,
+      new Promise<null>(resolve => { waitTimer = setTimeout(() => resolve(null), RUN_RPC_WAIT_MS) }),
+    ])
+    if (waitTimer) clearTimeout(waitTimer)
+    return finished ? { status: 'done', run: finished } : { status: 'pending', runId }
+  })
+}

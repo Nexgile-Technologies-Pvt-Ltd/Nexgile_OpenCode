@@ -202,6 +202,7 @@ export async function executePromptAutomation(
     chainDepth,
     telegramTopic,
     waitForCompletion,
+    workingDirectory,
   } = input
 
   // Warn if llmConnection was specified but doesn't resolve
@@ -243,6 +244,7 @@ export async function executePromptAutomation(
     llmConnection,
     model,
     thinkingLevel,
+    ...(workingDirectory ? { workingDirectory } : {}),
   })
 
   // Populate triggeredBy metadata so title generation is explicitly skipped

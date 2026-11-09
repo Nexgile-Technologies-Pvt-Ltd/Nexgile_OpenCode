@@ -1,0 +1,292 @@
+/**
+ * Hook files (E7): Kiro-style `.nexgile/hooks/<id>.json`.
+ *
+ * A hook says WHEN (a trigger plus an optional matcher) to run WHAT (a shell
+ * command or an agent prompt). Hooks live in two places:
+ *
+ *   <projectRoot>/.nexgile/hooks/<id>.json   (scope "project", shown as "Workspace")
+ *   <config dir>/hooks/<id>.json             (scope "global")
+ *
+ * The id is the file's basename. Entries of the workspace's `automations.json`
+ * whose event is an agent event are listed alongside (scope "automation") and
+ * can be converted into hook files; automations.json itself keeps working
+ * unchanged.
+ */
+
+// ============================================================================
+// Triggers
+// ============================================================================
+
+/** Every hook trigger. Firing is implemented per trigger (E7-2 … E7-4); `manual` runs from the Hooks panel. */
+export const HOOK_TRIGGERS = [
+  'promptSubmit',
+  'agentStop',
+  'sessionStart',
+  'preCompact',
+  'postCompact',
+  'preToolUse',
+  'postToolUse',
+  'fileCreate',
+  'fileSave',
+  'fileDelete',
+  'preTaskExecution',
+  'postTaskExecution',
+  'manual',
+] as const;
+
+export type HookTrigger = typeof HOOK_TRIGGERS[number];
+
+/** English display labels (the renderer translates `hooks.trigger.<trigger>`). */
+export const HOOK_TRIGGER_LABELS: Record<HookTrigger, string> = {
+  promptSubmit: 'Prompt Submit',
+  agentStop: 'Agent Stop',
+  sessionStart: 'Session Start',
+  preCompact: 'Pre Compaction',
+  postCompact: 'Post Compaction',
+  preToolUse: 'Pre Tool Use',
+  postToolUse: 'Post Tool Use',
+  fileCreate: 'File Create',
+  fileSave: 'File Save',
+  fileDelete: 'File Delete',
+  preTaskExecution: 'Pre Task Execution',
+  postTaskExecution: 'Post Task Execution',
+  manual: 'Manual',
+};
+
+/** Triggers whose hooks can stop what is about to happen (a non-zero shell exit blocks it). */
+export const BLOCKING_HOOK_TRIGGERS: readonly HookTrigger[] = ['promptSubmit', 'preToolUse'];
+
+/** Triggers whose matcher is a list of file globs (relative to the project root). */
+export const FILE_HOOK_TRIGGERS: readonly HookTrigger[] = ['fileCreate', 'fileSave', 'fileDelete'];
+
+/** Triggers whose matcher is a list of tool matchers (categories, `@mcp…` or tool-name regexes). */
+export const TOOL_HOOK_TRIGGERS: readonly HookTrigger[] = ['preToolUse', 'postToolUse'];
+
+export function isHookTrigger(value: unknown): value is HookTrigger {
+  return typeof value === 'string' && (HOOK_TRIGGERS as readonly string[]).includes(value);
+}
+
+export function canHookTriggerBlock(trigger: HookTrigger): boolean {
+  return BLOCKING_HOOK_TRIGGERS.includes(trigger);
+}
+
+export function isFileHookTrigger(trigger: HookTrigger): boolean {
+  return FILE_HOOK_TRIGGERS.includes(trigger);
+}
+
+export function isToolHookTrigger(trigger: HookTrigger): boolean {
+  return TOOL_HOOK_TRIGGERS.includes(trigger);
+}
+
+// ============================================================================
+// Tool categories (matchers of preToolUse / postToolUse)
+// ============================================================================
+
+/** Built-in tool categories a tool matcher can name (plus `@mcp`, `@mcp.<server>` and regexes). */
+export const HOOK_TOOL_CATEGORIES = ['read', 'write', 'shell', 'web', 'spec', '*'] as const;
+export type HookToolCategory = typeof HOOK_TOOL_CATEGORIES[number];
+
+// ============================================================================
+// Actions
+// ============================================================================
+
+/** Run a command through the user's shell, in the project root (or `cwd`). */
+export interface HookShellAction {
+  type: 'shell';
+  command: string;
+  /** Working directory: absolute, or relative to the project root. */
+  cwd?: string;
+}
+
+/** Ask the agent: start a chat with this prompt (or add it to the conversation, per trigger). */
+export interface HookAgentAction {
+  type: 'agent';
+  prompt: string;
+}
+
+export type HookAction = HookShellAction | HookAgentAction;
+export type HookActionType = HookAction['type'];
+
+// ============================================================================
+// Confirm
+// ============================================================================
+
+export interface HookConfirmOption {
+  label: string;
+  value: string;
+}
+
+/** Ask before running. `true` uses a default question; the object customises it (#53 finalises Stop-hook use). */
+export interface HookConfirmConfig {
+  message?: string;
+  options?: HookConfirmOption[];
+}
+
+export type HookConfirm = boolean | HookConfirmConfig;
+
+// ============================================================================
+// Hook file
+// ============================================================================
+
+/** Current hook file format version. */
+export const HOOK_FILE_VERSION = 1;
+
+/** Timeout in seconds: default, and the window it is clamped into. */
+export const DEFAULT_HOOK_TIMEOUT_SECONDS = 60;
+export const MIN_HOOK_TIMEOUT_SECONDS = 1;
+export const MAX_HOOK_TIMEOUT_SECONDS = 900;
+
+/** A hook file after validation, with defaults applied. */
+export interface HookDefinition {
+  version: number;
+  name: string;
+  description?: string;
+  /** Defaults to true. */
+  enabled: boolean;
+  trigger: HookTrigger;
+  /** File globs (file triggers) or tool matchers (tool triggers). Absent = match everything. */
+  matcher?: string | string[];
+  action: HookAction;
+  /** Seconds, clamped into [MIN_HOOK_TIMEOUT_SECONDS, MAX_HOOK_TIMEOUT_SECONDS]. Defaults to 60. */
+  timeout: number;
+  confirm?: HookConfirm;
+}
+
+/** What a writer passes (defaults may be left out). */
+export type HookDefinitionInput = Omit<HookDefinition, 'version' | 'enabled' | 'timeout'> & {
+  version?: number;
+  enabled?: boolean;
+  timeout?: number;
+};
+
+/** Where a hook comes from. */
+export type HookScope = 'project' | 'global' | 'automation';
+/** Scopes backed by a hook file (the ones that can be created, edited and deleted). */
+export type HookFileScope = Exclude<HookScope, 'automation'>;
+
+export function isHookFileScope(value: unknown): value is HookFileScope {
+  return value === 'project' || value === 'global';
+}
+
+/** A hook file that loaded. */
+export interface LoadedHook {
+  id: string;
+  scope: HookFileScope;
+  /** Absolute path of the file. */
+  filePath: string;
+  hook: HookDefinition;
+}
+
+/** A hook file that did not load, and why. */
+export interface HookLoadIssue {
+  id: string;
+  scope: HookFileScope;
+  filePath: string;
+  /** Name from the file when it could be read, for display. */
+  name?: string;
+  messages: string[];
+}
+
+export interface HooksLoadResult {
+  hooks: LoadedHook[];
+  issues: HookLoadIssue[];
+}
+
+// ============================================================================
+// Matching
+// ============================================================================
+
+/** What happened, for matcher evaluation. */
+export interface HookMatchContext {
+  /** File path (absolute or project-relative) for file triggers. */
+  filePath?: string;
+  /** Project root, to make an absolute `filePath` relative for glob matching. */
+  projectRoot?: string;
+  /** Tool name for tool triggers (either backend's spelling). */
+  toolName?: string;
+}
+
+// ============================================================================
+// Runs
+// ============================================================================
+
+/** Event context passed to a run (becomes NEXGILE_* env for shell actions). */
+export interface HookRunContext extends HookMatchContext {
+  projectRoot: string;
+  hookId?: string;
+  trigger?: HookTrigger;
+  sessionId?: string;
+  workspaceId?: string;
+  workspaceRootPath?: string;
+  /** Prompt text (promptSubmit). */
+  prompt?: string;
+  /** Tool input (tool triggers), passed as JSON. */
+  toolInput?: unknown;
+  /** Extra NEXGILE_* variables. */
+  extraEnv?: Record<string, string>;
+  /** Cooperative cancellation (kills the process). */
+  signal?: AbortSignal;
+}
+
+/** Outcome of a shell action. A non-zero exit (or a timeout) blocks blocking triggers. */
+export interface HookShellResult {
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+  durationMs: number;
+  blocked: boolean;
+}
+
+/** One run, as recorded in the run history (`hooks-history.jsonl` in the workspace folder). */
+export interface HookRunRecord {
+  runId: string;
+  hookId: string;
+  scope: HookFileScope;
+  name: string;
+  trigger: HookTrigger;
+  actionType: HookActionType;
+  /** Start time (ms since epoch). */
+  ts: number;
+  durationMs: number;
+  ok: boolean;
+  /** How the run started: from the panel's Run button, or from its trigger firing. */
+  source: 'manual' | 'event';
+  exitCode?: number | null;
+  stdout?: string;
+  stderr?: string;
+  timedOut?: boolean;
+  blocked?: boolean;
+  /** Session the agent action started (or ran in). */
+  sessionId?: string;
+  error?: string;
+  /** Matched file or tool, when an event fired it. */
+  filePath?: string;
+  toolName?: string;
+}
+
+// ============================================================================
+// automations.json compatibility
+// ============================================================================
+
+/** An automations.json entry with an agent event, as the Hooks panel lists it. */
+export interface AutomationHookEntry {
+  /** Stable id: the matcher's id, or `<event>-<index>` when it has none. */
+  id: string;
+  event: string;
+  /** Index in the raw file's list for `event`. */
+  index: number;
+  name: string;
+  enabled: boolean;
+  /** Hook trigger this event maps to (null: no equivalent trigger). */
+  trigger: HookTrigger | null;
+  matcher?: string;
+  /** Action types of the automation (prompt, webhook, script). */
+  actionTypes: string[];
+  /** Equivalent hook files ("Convert to hook file"), one per convertible action. */
+  conversions: Array<{ id: string; hook: HookDefinition }>;
+  /** Why some or all of it cannot be converted. */
+  notes: string[];
+  /** True when every conversion's hook file already exists in the project. */
+  converted: boolean;
+}

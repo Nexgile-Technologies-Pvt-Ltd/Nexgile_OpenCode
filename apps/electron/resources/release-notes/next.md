@@ -4,6 +4,8 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 ## Features
 
+- **Hooks** — A new **Hooks** panel under Customize lists hook files: `.nexgile/hooks/<id>.json` in your project and `hooks/<id>.json` in the app's config folder for every workspace. A hook has a trigger (Prompt Submit, Agent Stop, Session Start, Pre/Post Compaction, Pre/Post Tool Use, File Create/Save/Delete, Pre/Post Task Execution or Manual), an optional matcher (file globs, or tool categories such as `write`, `shell` and `@mcp`), and an action that runs a shell command or asks the agent. Create and edit hooks from the **+** form, turn them on and off, and run manual hooks with **Run** to see the command's output and exit code (the other triggers are saved and listed now and run in a later update). Invalid hook files are listed with the reason. Agent-event entries of `automations.json` are listed too and can be converted to hook files; `automations.json` keeps working as before.
+
 ## Improvements
 
 ## Bug Fixes

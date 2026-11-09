@@ -632,6 +632,15 @@ export const RPC_CHANNELS = {
     CREATE_SCHEDULE: 'automations:createSchedule',
     CHANGED: 'automations:changed',
   },
+  hooks: {
+    LIST: 'hooks:list',
+    GET: 'hooks:get',
+    SAVE: 'hooks:save',
+    DELETE: 'hooks:delete',
+    SET_ENABLED: 'hooks:setEnabled',
+    RUN: 'hooks:run',
+    CHANGED: 'hooks:changed',
+  },
   resources: {
     EXPORT: 'resources:export',
     IMPORT: 'resources:import',

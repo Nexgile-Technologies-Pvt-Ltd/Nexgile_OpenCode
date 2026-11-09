@@ -1,0 +1,281 @@
+/**
+ * Hook file storage: load (leniently), save, delete and toggle hook files, and
+ * the run history.
+ *
+ *   project: <projectRoot>/.nexgile/hooks/<id>.json
+ *   global:  <config dir>/hooks/<id>.json
+ *   history: <workspace folder>/hooks-history.jsonl (append-only, capped)
+ *
+ * The history lives in the workspace folder (next to automations-history.jsonl)
+ * rather than in `.nexgile/hooks/`, so a project's committed hook folder never
+ * picks up run logs.
+ */
+
+import { appendOutputLog } from '../output-logs/store.ts';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { getGlobalHooksDir, getProjectHooksDir } from '../nexgile-project/paths.ts';
+import { hookIdFromName, isValidHookId, parseHookDefinition, serializeHookDefinition } from './schema.ts';
+import {
+  HOOK_FILE_VERSION,
+  type HookDefinitionInput,
+  type HookFileScope,
+  type HookLoadIssue,
+  type HookRunRecord,
+  type HooksLoadResult,
+  type LoadedHook,
+} from './types.ts';
+
+/** Run history file, in the workspace folder. */
+export const HOOKS_HISTORY_FILE = 'hooks-history.jsonl';
+/** History is trimmed back to this many entries once it grows past HOOKS_HISTORY_TRIM_AT. */
+export const HOOKS_HISTORY_MAX_ENTRIES = 1000;
+const HOOKS_HISTORY_TRIM_AT = 1200;
+/** Cap for stdout/stderr/error kept per history entry. */
+export const HOOKS_HISTORY_FIELD_MAX_LENGTH = 4000;
+
+/** The folder hook files of a scope live in. */
+export function getHooksDir(scope: HookFileScope, projectRoot: string): string {
+  return scope === 'global' ? getGlobalHooksDir() : getProjectHooksDir(projectRoot);
+}
+
+/** Path of a hook file. */
+export function getHookFilePath(scope: HookFileScope, projectRoot: string, id: string): string {
+  if (!isValidHookId(id)) throw new Error(`Invalid hook id: ${id}`);
+  return join(getHooksDir(scope, projectRoot), `${id}.json`);
+}
+
+function readHookFile(filePath: string, id: string, scope: HookFileScope): { hook?: LoadedHook; issue?: HookLoadIssue } {
+  let text: string;
+  try {
+    text = readFileSync(filePath, 'utf-8');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { issue: { id, scope, filePath, messages: [`Could not read the file: ${message}`] } };
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { issue: { id, scope, filePath, messages: [`Not valid JSON: ${message}`] } };
+  }
+  if (!isValidHookId(id)) {
+    return { issue: { id, scope, filePath, messages: [`"${id}.json" is not a valid hook file name (use letters, digits, ".", "_" and "-")`] } };
+  }
+  const parsed = parseHookDefinition(raw, id);
+  if (!parsed.ok) {
+    return { issue: { id, scope, filePath, ...(parsed.name ? { name: parsed.name } : {}), messages: parsed.messages } };
+  }
+  return { hook: { id, scope, filePath, hook: parsed.hook } };
+}
+
+/**
+ * Load every `*.json` file of a hooks folder. Files that do not validate are
+ * reported in `issues`; the others load. A missing folder loads nothing.
+ */
+export function loadHooksFromDir(dir: string, scope: HookFileScope): HooksLoadResult {
+  const result: HooksLoadResult = { hooks: [], issues: [] };
+  let names: string[];
+  try {
+    if (!existsSync(dir) || !statSync(dir).isDirectory()) return result;
+    names = readdirSync(dir);
+  } catch {
+    return result;
+  }
+  for (const name of names.sort((a, b) => a.localeCompare(b))) {
+    if (!name.endsWith('.json') || name.startsWith('.')) continue;
+    const filePath = join(dir, name);
+    try {
+      if (!statSync(filePath).isFile()) continue;
+    } catch {
+      continue;
+    }
+    const { hook, issue } = readHookFile(filePath, basename(name, '.json'), scope);
+    if (hook) result.hooks.push(hook);
+    if (issue) result.issues.push(issue);
+  }
+  return result;
+}
+
+/** Project hooks then global hooks, with load issues of both. */
+export function loadAllHooks(projectRoot: string): HooksLoadResult {
+  const project = loadHooksFromDir(getHooksDir('project', projectRoot), 'project');
+  const projectDir = getHooksDir('project', projectRoot);
+  const globalDir = getHooksDir('global', projectRoot);
+  // A project rooted at the config folder itself would list the same files twice.
+  const global = globalDir === projectDir ? { hooks: [], issues: [] } : loadHooksFromDir(globalDir, 'global');
+  return {
+    hooks: [...project.hooks, ...global.hooks],
+    issues: [...project.issues, ...global.issues],
+  };
+}
+
+/** One hook file: the loaded hook or why it did not load (null when the file does not exist). */
+export function loadHook(projectRoot: string, scope: HookFileScope, id: string): { hook?: LoadedHook; issue?: HookLoadIssue; raw: string } | null {
+  if (!isValidHookId(id)) return null;
+  const filePath = getHookFilePath(scope, projectRoot, id);
+  if (!existsSync(filePath)) return null;
+  let raw = '';
+  try {
+    raw = readFileSync(filePath, 'utf-8');
+  } catch {
+    // readHookFile reports it
+  }
+  return { ...readHookFile(filePath, id, scope), raw };
+}
+
+function writeFileAtomic(filePath: string, content: string): void {
+  mkdirSync(dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  writeFileSync(tmp, content, 'utf-8');
+  try {
+    renameSync(tmp, filePath);
+  } catch (error) {
+    rmSync(tmp, { force: true });
+    throw error;
+  }
+}
+
+/** A free id for a new hook named `name` (`lint-on-save`, `lint-on-save-2`, …). */
+export function createHookId(projectRoot: string, scope: HookFileScope, name: string): string {
+  const base = hookIdFromName(name);
+  const dir = getHooksDir(scope, projectRoot);
+  let id = base;
+  for (let n = 2; existsSync(join(dir, `${id}.json`)); n++) id = `${base}-${n}`;
+  return id;
+}
+
+/**
+ * Validate and write a hook file (create or replace). Throws with the
+ * validation messages when the hook is invalid, so nothing invalid is saved.
+ */
+export function saveHookFile(projectRoot: string, scope: HookFileScope, id: string, input: HookDefinitionInput): LoadedHook {
+  if (!isValidHookId(id)) throw new Error(`Invalid hook id "${id}" (use letters, digits, ".", "_" and "-")`);
+  const parsed = parseHookDefinition({ ...input, version: input.version ?? HOOK_FILE_VERSION }, id);
+  if (!parsed.ok) throw new Error(parsed.messages.join('\n'));
+  const filePath = getHookFilePath(scope, projectRoot, id);
+  writeFileAtomic(filePath, serializeHookDefinition(parsed.hook));
+  return { id, scope, filePath, hook: parsed.hook };
+}
+
+/** Delete a hook file. Returns false when it did not exist. */
+export function deleteHookFile(projectRoot: string, scope: HookFileScope, id: string): boolean {
+  const filePath = getHookFilePath(scope, projectRoot, id);
+  if (!existsSync(filePath)) return false;
+  rmSync(filePath, { force: true });
+  return true;
+}
+
+/**
+ * Turn a hook on or off. Only `enabled` changes: the rest of the file (including
+ * keys this app does not know) is kept as written.
+ */
+export function setHookFileEnabled(projectRoot: string, scope: HookFileScope, id: string, enabled: boolean): void {
+  const filePath = getHookFilePath(scope, projectRoot, id);
+  const raw = JSON.parse(readFileSync(filePath, 'utf-8')) as unknown;
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new Error(`${basename(filePath)} must contain a JSON object`);
+  }
+  const obj = raw as Record<string, unknown>;
+  obj.enabled = enabled;
+  writeFileAtomic(filePath, JSON.stringify(obj, null, 2) + '\n');
+}
+
+// ============================================================================
+// Run history
+// ============================================================================
+
+function truncate(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  return value.length > HOOKS_HISTORY_FIELD_MAX_LENGTH ? value.slice(0, HOOKS_HISTORY_FIELD_MAX_LENGTH) : value;
+}
+
+export function getHooksHistoryPath(workspaceRootPath: string): string {
+  return join(workspaceRootPath, HOOKS_HISTORY_FILE);
+}
+
+/** Append one run to the history (outputs capped). Trims the oldest entries past the cap. */
+export function appendHookRunRecord(workspaceRootPath: string, record: HookRunRecord): void {
+  const path = getHooksHistoryPath(workspaceRootPath);
+  const entry: HookRunRecord = {
+    ...record,
+    ...(record.stdout !== undefined ? { stdout: truncate(record.stdout) } : {}),
+    ...(record.stderr !== undefined ? { stderr: truncate(record.stderr) } : {}),
+    ...(record.error !== undefined ? { error: truncate(record.error) } : {}),
+  };
+  mkdirSync(dirname(path), { recursive: true });
+  appendFileSync(path, JSON.stringify(entry) + '\n', 'utf-8');
+  logHookRunToOutput(entry);
+
+  try {
+    const lines = readFileSync(path, 'utf-8').split('\n').filter(Boolean);
+    if (lines.length > HOOKS_HISTORY_TRIM_AT) {
+      writeFileAtomic(path, lines.slice(-HOOKS_HISTORY_MAX_ENTRIES).join('\n') + '\n');
+    }
+  } catch {
+    // Trimming is best-effort
+  }
+}
+
+/** Runs of one hook, newest first. */
+export function readHookRunRecords(
+  workspaceRootPath: string,
+  hook: { scope: HookFileScope; hookId: string },
+  limit = 20,
+): HookRunRecord[] {
+  let text: string;
+  try {
+    text = readFileSync(getHooksHistoryPath(workspaceRootPath), 'utf-8');
+  } catch {
+    return [];
+  }
+  const runs: HookRunRecord[] = [];
+  for (const line of text.split('\n')) {
+    if (!line) continue;
+    try {
+      const entry = JSON.parse(line) as HookRunRecord;
+      if (entry.hookId === hook.hookId && entry.scope === hook.scope) runs.push(entry);
+    } catch {
+      // skip malformed lines
+    }
+  }
+  return runs.slice(-Math.max(1, limit)).reverse();
+}
+
+/** One readable Output-panel line for a hook run, and its level. Exported for tests. */
+export function describeHookRunRecord(record: HookRunRecord): { level: 'info' | 'warn' | 'error'; message: string } {
+  const where = record.filePath ? ` on ${record.filePath}` : record.toolName ? ` for ${record.toolName}` : '';
+  const head = `${record.trigger} hook${where} (${record.source === 'manual' ? 'run manually' : 'event'})`;
+  if (record.actionType === 'agent') {
+    if (record.error) return { level: 'error', message: `${head}: agent action failed: ${record.error}` };
+    return { level: 'info', message: `${head}: started agent session${record.sessionId ? ` ${record.sessionId}` : ''}` };
+  }
+  const outcome = record.timedOut
+    ? 'timed out'
+    : record.error && record.exitCode == null
+      ? `failed: ${record.error}`
+      : `exited ${record.exitCode ?? 'without a code'}`;
+  const output = [record.stdout?.trim(), record.stderr?.trim()].filter(Boolean).join('\n');
+  const level = record.ok ? 'info' : record.timedOut || record.error ? 'error' : 'warn';
+  return {
+    level,
+    message: `${head}: ${outcome} in ${record.durationMs} ms${output ? `\n${output}` : ''}`,
+  };
+}
+
+/** Mirror a hook run into the Output panel's Hooks channel (never throws). */
+function logHookRunToOutput(record: HookRunRecord): void {
+  const { level, message } = describeHookRunRecord(record);
+  appendOutputLog({ channel: 'hooks', level, source: record.name, message });
+}

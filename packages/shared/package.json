@@ -109,7 +109,9 @@
     "./output-logs": "./src/output-logs/index.ts",
     "./keybindings": "./src/keybindings/index.ts",
     "./keybindings/storage": "./src/keybindings/storage.ts",
-    "./ignore": "./src/ignore/index.ts"
+    "./ignore": "./src/ignore/index.ts",
+    "./hooks": "./src/hooks/index.ts",
+    "./hooks/types": "./src/hooks/types.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",

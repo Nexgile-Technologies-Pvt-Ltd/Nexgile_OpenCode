@@ -377,6 +377,11 @@ export interface ExecutePromptAutomationInput {
    */
   telegramTopic?: string
   /**
+   * Working directory of the new session (hooks run their agent action in the
+   * hook's project root). Workspace default when omitted.
+   */
+  workingDirectory?: string
+  /**
    * When `false`, `executePromptAutomation` returns as soon as the session is
    * created and the prompt is dispatched, instead of awaiting the whole turn.
    * Used by the automation **Test** action so a long run (tools / >30s output)

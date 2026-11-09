@@ -71,6 +71,7 @@ import {
   isSkillsNavigation,
   isAutomationsNavigation,
   isProjectsNavigation,
+  isHooksNavigation,
   isPagesNavigation,
   DEFAULT_NAVIGATION_STATE,
 } from '../../shared/types'
@@ -94,7 +95,7 @@ export type { Route }
 
 // Re-export navigation state types for consumers
 export type { NavigationState, SessionFilter }
-export { isSessionsNavigation, isSourcesNavigation, isSettingsNavigation, isSkillsNavigation, isAutomationsNavigation, isProjectsNavigation, isPagesNavigation }
+export { isSessionsNavigation, isSourcesNavigation, isSettingsNavigation, isSkillsNavigation, isAutomationsNavigation, isHooksNavigation, isProjectsNavigation, isPagesNavigation }
 
 // =============================================================================
 // Context
