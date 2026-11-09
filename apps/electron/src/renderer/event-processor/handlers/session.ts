@@ -26,6 +26,7 @@ import type {
   PermissionRequestEvent,
   CredentialRequestEvent,
   PlanSubmittedEvent,
+  HookConfirmEvent,
   StatusEvent,
   RetryEvent,
   InfoEvent,
@@ -968,6 +969,24 @@ export function handleCredentialRequest(
       request: event.request,
     }]
   }
+}
+
+/**
+ * Handle hook_confirm - add an Agent Stop hook's confirm card, or replace it
+ * with its new state (answered, running, done)
+ */
+export function handleHookConfirm(
+  state: SessionState,
+  event: HookConfirmEvent
+): ProcessResult {
+  const { session, streaming } = state
+  const index = session.messages.findIndex(m => m.id === event.message.id)
+  if (index === -1) {
+    return { state: { session: appendMessage(session, event.message), streaming }, effects: [] }
+  }
+  const messages = session.messages.slice()
+  messages[index] = { ...messages[index]!, ...event.message }
+  return { state: { session: { ...session, messages }, streaming }, effects: [] }
 }
 
 /**

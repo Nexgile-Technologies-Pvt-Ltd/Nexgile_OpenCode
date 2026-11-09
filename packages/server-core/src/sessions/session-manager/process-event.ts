@@ -999,6 +999,21 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
       this.recoverUndeliveredSteer(managed, event)
       break
 
+    // An Agent Stop hook asks before it runs (E7-5): a card after the turn
+    case 'hook_confirm': {
+      const confirmMessage: Message = {
+        id: `hookconfirm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        role: 'info',
+        content: event.request.message,
+        timestamp: this.monotonic(),
+        hookConfirm: { ...event.request, status: 'pending' },
+      }
+      managed.messages.push(confirmMessage)
+      this.sendEvent({ type: 'hook_confirm', sessionId, message: confirmMessage }, workspaceId)
+      sessionLog.info(`Session ${sessionId}: Agent Stop hook "${event.request.hookName}" asks before running`)
+      break
+    }
+
     // Note: working_directory_changed is user-initiated only (via updateWorkingDirectory),
     // the agent no longer has a change_working_directory tool
   }

@@ -23,12 +23,16 @@
  * hook-file rules (../hooks/matcher.ts): tool categories, `@mcp`, `@mcp.<server>`
  * or a tool-name regex.
  *
+ * Agent Stop hooks with `confirm` (E7-5, KR-90) do not run when the turn ends:
+ * the outcome lists them in `confirms`, the chat asks the user, and the hook
+ * runs later with the chosen option (`event.confirmChoice`).
+ *
  * This module decides what runs and what the outcome is; running a shell
  * command is injected (`HookShellRunner`) so backends and tests share it.
  */
 
 import { matchesHookMatcher } from '../hooks/matcher.ts';
-import type { HookFileScope } from '../hooks/types.ts';
+import { canHookTriggerConfirm, resolveHookConfirm, type HookConfirm, type HookConfirmOption, type HookFileScope } from '../hooks/types.ts';
 
 export type AgentHookTrigger =
   | 'promptSubmit'
@@ -65,6 +69,8 @@ export interface RunnableAgentHook {
   origin?: string;
   /** The hook file it was loaded from (runs of hook files go to the run history). */
   file?: { scope: HookFileScope; id: string };
+  /** Ask the user first (Agent Stop hooks only). */
+  confirm?: HookConfirm;
 }
 
 export interface AgentHookEvent {
@@ -76,6 +82,8 @@ export interface AgentHookEvent {
   toolInput?: Record<string, unknown>;
   toolOutput?: string;
   toolIsError?: boolean;
+  /** The option the user picked for a hook that asks first (runs it instead of asking again). */
+  confirmChoice?: HookConfirmOption;
 }
 
 export interface HookShellResult {
@@ -111,6 +119,34 @@ export interface AgentHookOutcome {
   /** For agentStop / postToolUse: the agent should act on this (failed check, or an agent action). */
   followUp: string | null;
   runs: AgentHookRun[];
+  /** Agent Stop hooks that ask first: not run, waiting for the user's choice. */
+  confirms: AgentHookConfirmRequest[];
+}
+
+/** An Agent Stop hook waiting for the user to pick an option. */
+export interface AgentHookConfirmRequest {
+  hook: RunnableAgentHook;
+  message: string;
+  options: HookConfirmOption[];
+}
+
+/** The question an Agent Stop hook asks before it runs, or null when it runs straight away. */
+export function agentHookConfirmRequest(hook: RunnableAgentHook, trigger: AgentHookTrigger): AgentHookConfirmRequest | null {
+  if (!canHookTriggerConfirm(trigger)) return null;
+  const resolved = resolveHookConfirm(hook.confirm, hook.name);
+  return resolved ? { hook, ...resolved } : null;
+}
+
+/**
+ * An agent prompt with the user's choice filled in: `{{confirm.value}}` and
+ * `{{confirm.label}}` are replaced; a prompt with neither gets a line naming it.
+ */
+export function applyConfirmChoiceToPrompt(prompt: string, choice: HookConfirmOption | undefined): string {
+  if (!choice) return prompt;
+  if (/\{\{\s*confirm\.(value|label)\s*\}\}/.test(prompt)) {
+    return prompt.replace(/\{\{\s*confirm\.(value|label)\s*\}\}/g, (_match, key: string) => (key === 'label' ? choice.label : choice.value));
+  }
+  return `${prompt}\n\nThe user chose: ${choice.label} (${choice.value})`;
 }
 
 const MAX_OUTPUT = 10_000;
@@ -148,6 +184,10 @@ export function agentHookExtraEnv(event: AgentHookEvent): Record<string, string>
   const env: Record<string, string> = {};
   if (event.toolOutput !== undefined) env.NEXGILE_TOOL_OUTPUT = event.toolOutput.slice(0, 32_000);
   if (event.toolIsError !== undefined) env.NEXGILE_TOOL_IS_ERROR = event.toolIsError ? '1' : '0';
+  if (event.confirmChoice) {
+    env.NEXGILE_CONFIRM_VALUE = event.confirmChoice.value;
+    env.NEXGILE_CONFIRM_LABEL = event.confirmChoice.label;
+  }
   return env;
 }
 
@@ -175,14 +215,24 @@ export async function runAgentHooks(
   const runs: AgentHookRun[] = [];
   const contextParts: string[] = [];
   const followUps: string[] = [];
+  const confirms: AgentHookConfirmRequest[] = [];
   const canBlock = BLOCKING_TRIGGERS.has(event.trigger);
 
   for (const hook of matching) {
     if (signal?.aborted) break;
     const started = Date.now();
 
+    // Asks first: the user's choice runs it later (unless this is that run)
+    if (!event.confirmChoice) {
+      const request = agentHookConfirmRequest(hook, event.trigger);
+      if (request) {
+        confirms.push(request);
+        continue;
+      }
+    }
+
     if (hook.action.type === 'agent') {
-      const prompt = hook.action.prompt.trim();
+      const prompt = applyConfirmChoiceToPrompt(hook.action.prompt, event.confirmChoice).trim();
       const run: AgentHookRun = { hook, ok: true, output: prompt, durationMs: 0 };
       runs.push(run);
       if (!prompt) continue;
@@ -211,6 +261,7 @@ export async function runAgentHooks(
         context: contextParts.length ? contextParts.join('\n') : null,
         followUp: null,
         runs,
+        confirms,
       };
     }
     if (!ok && (event.trigger === 'agentStop' || event.trigger === 'postToolUse')) {
@@ -225,5 +276,6 @@ export async function runAgentHooks(
     context: contextParts.length ? contextParts.join('\n') : null,
     followUp: followUps.length ? followUps.join('\n\n') : null,
     runs,
+    confirms,
   };
 }

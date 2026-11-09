@@ -26,13 +26,15 @@ import {
   DEFAULT_HOOK_TIMEOUT_SECONDS,
   HOOK_TRIGGERS,
   canHookTriggerBlock,
+  canHookTriggerConfirm,
   type HookActionType,
+  type HookConfirm,
   type HookDefinitionInput,
   type HookFileScope,
   type HookTrigger,
 } from '@nexgile/shared/hooks/types'
 import type { LoadedHook } from '../../../shared/types'
-import { hookMatcherText, hookTriggerLabel, parseMatcherField, triggerTakesMatcher } from './hook-format'
+import { confirmOptionsText, hookMatcherText, hookTriggerLabel, parseConfirmOptionsField, parseMatcherField, triggerTakesMatcher } from './hook-format'
 
 export interface HookFormDialogProps {
   open: boolean
@@ -70,6 +72,9 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
   const [prompt, setPrompt] = useState('')
   const [timeout, setTimeoutText] = useState(String(DEFAULT_HOOK_TIMEOUT_SECONDS))
   const [enabled, setEnabled] = useState(true)
+  const [askFirst, setAskFirst] = useState(false)
+  const [confirmMessage, setConfirmMessage] = useState('')
+  const [confirmOptions, setConfirmOptions] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -88,6 +93,10 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
     setPrompt(def?.action.type === 'agent' ? def.action.prompt : '')
     setTimeoutText(String(def?.timeout ?? DEFAULT_HOOK_TIMEOUT_SECONDS))
     setEnabled(def?.enabled ?? true)
+    const confirm = def?.confirm
+    setAskFirst(confirm !== undefined && confirm !== false)
+    setConfirmMessage(typeof confirm === 'object' ? confirm.message ?? '' : '')
+    setConfirmOptions(typeof confirm === 'object' ? confirmOptionsText(confirm.options) : '')
     setError(null)
     setSaving(false)
   }, [open, hook])
@@ -95,6 +104,17 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
   const matcherKind = triggerTakesMatcher(trigger)
   const actionText = actionType === 'shell' ? command : prompt
   const canSave = name.trim().length > 0 && actionText.trim().length > 0 && !saving
+  const confirmEditable = canHookTriggerConfirm(trigger)
+
+  /** The confirm block to save: edited for Agent Stop hooks, kept as it was for other triggers. */
+  const confirmToSave = (): HookConfirm | undefined => {
+    if (!confirmEditable) return hook?.hook.confirm
+    if (!askFirst) return undefined
+    const options = parseConfirmOptionsField(confirmOptions)
+    const message = confirmMessage.trim()
+    if (!message && options.length === 0) return true
+    return { ...(message ? { message } : {}), ...(options.length > 0 ? { options } : {}) }
+  }
 
   const handleSave = async () => {
     if (!canSave) return
@@ -109,8 +129,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
         ? { type: 'shell', command: command.trim(), ...(cwd.trim() ? { cwd: cwd.trim() } : {}) }
         : { type: 'agent', prompt: prompt.trim() },
       ...(Number.isFinite(timeoutValue) && timeoutValue > 0 ? { timeout: timeoutValue } : {}),
-      // Fields the form does not edit are kept
-      ...(hook?.hook.confirm !== undefined ? { confirm: hook.hook.confirm } : {}),
+      ...(confirmToSave() !== undefined ? { confirm: confirmToSave() } : {}),
     }
     setSaving(true)
     setError(null)
@@ -215,6 +234,35 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
             <Field id="hook-prompt" label={t('hooks.form.prompt')}>
               <Textarea id="hook-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} />
             </Field>
+          )}
+          {confirmEditable && (
+            <div className="space-y-2.5 rounded-md border border-border p-2.5">
+              <label className="flex items-center gap-2 text-label text-foreground">
+                <Switch checked={askFirst} onCheckedChange={setAskFirst} aria-label={t('hooks.form.confirm')} />
+                <span aria-hidden>{t('hooks.form.confirm')}</span>
+              </label>
+              <p className="text-label-sm text-tertiary">{t('hooks.form.confirmHint', { placeholder: '{{confirm.value}}' })}</p>
+              {askFirst && (
+                <>
+                  <Field id="hook-confirm-message" label={t('hooks.form.confirmMessage')}>
+                    <Input
+                      id="hook-confirm-message"
+                      value={confirmMessage}
+                      onChange={(e) => setConfirmMessage(e.target.value)}
+                      placeholder={t('hooks.form.confirmMessagePlaceholder')}
+                    />
+                  </Field>
+                  <Field id="hook-confirm-options" label={t('hooks.form.confirmOptions')} hint={t('hooks.form.confirmOptionsHint')}>
+                    <Input
+                      id="hook-confirm-options"
+                      value={confirmOptions}
+                      onChange={(e) => setConfirmOptions(e.target.value)}
+                      placeholder="Unit tests=unit, All tests=all"
+                    />
+                  </Field>
+                </>
+              )}
+            </div>
           )}
           <div className="flex items-end gap-4">
             <div className="w-40">

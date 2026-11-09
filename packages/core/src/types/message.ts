@@ -271,6 +271,32 @@ export interface TurnModelRoute {
 /**
  * Runtime message type (includes transient fields like isStreaming)
  */
+/** An option of a hook's confirm question. */
+export interface HookConfirmChoice {
+  label: string;
+  value: string;
+}
+
+/**
+ * The card an Agent Stop hook with `confirm` shows after the turn (E7-5, KR-90):
+ * its question and options, then what happened once the user answered.
+ */
+export interface HookConfirmState {
+  /** The hook file it asks for. */
+  hookId: string;
+  scope: 'project' | 'global';
+  hookName: string;
+  actionType: 'shell' | 'agent';
+  message: string;
+  options: HookConfirmChoice[];
+  /** pending: waiting for the user; running: the hook runs; done / failed: it ran; skipped: the user said no. */
+  status: 'pending' | 'running' | 'done' | 'failed' | 'skipped';
+  choice?: HookConfirmChoice;
+  /** One line on the result (exit code, output, or why it could not run). */
+  result?: string;
+  answeredAt?: number;
+}
+
 export interface Message {
   id: string;
   role: MessageRole;
@@ -349,6 +375,8 @@ export interface Message {
   }>;
   // Plan-specific fields (for role='plan')
   planPath?: string;  // Path to the plan markdown file
+  /** An Agent Stop hook asking the user before it runs (role 'info'; E7-5). */
+  hookConfirm?: HookConfirmState;
   // Auth-request-specific fields (for role='auth-request')
   authRequestId?: string;         // Unique ID for the auth request
   authRequestType?: AuthRequestType;
@@ -432,6 +460,7 @@ export interface StoredMessage {
   }>;
   // Plan-specific fields (for role='plan')
   planPath?: string;
+  hookConfirm?: HookConfirmState;
   // Auth-request-specific fields (for role='auth-request')
   authRequestId?: string;
   authRequestType?: AuthRequestType;
@@ -682,7 +711,9 @@ export type AgentEvent =
   | { type: 'usage_update'; usage: Pick<AgentEventUsage, 'inputTokens' | 'contextWindow'> }
   | { type: 'context_usage'; contextUsage: ContextUsageSnapshot }
   | { type: 'compaction_failed' }
-  | { type: 'steer_undelivered'; message: string; messageId?: string };
+  | { type: 'steer_undelivered'; message: string; messageId?: string }
+  /** An Agent Stop hook asks the user before it runs (E7-5): shown as a card after the turn. */
+  | { type: 'hook_confirm'; request: Omit<HookConfirmState, 'status' | 'choice' | 'result' | 'answeredAt'> };
 
 /**
  * Generate a unique message ID

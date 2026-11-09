@@ -9,10 +9,12 @@ import { appendHookRunRecord, loadAllHooks } from '../hooks/storage.ts';
 import { createAgentHookRunRecord, createShellHookRunRecord, runShellHookAction } from '../hooks/runner.ts';
 import { clampHookTimeout } from '../hooks/schema.ts';
 import { appendOutputLog } from '../output-logs/store.ts';
-import type { HookDefinition, HookTrigger, LoadedHook } from '../hooks/types.ts';
+import type { HookConfirmOption, HookDefinition, HookFileScope, HookTrigger, LoadedHook } from '../hooks/types.ts';
 import {
   AGENT_HOOK_TRIGGERS,
   agentHookExtraEnv,
+  runAgentHooks,
+  type AgentHookOutcome,
   type AgentHookRun,
   type AgentHookTrigger,
   type HookShellRunner,
@@ -39,6 +41,7 @@ export function hookFromHookFile(loaded: LoadedHook): RunnableAgentHook | null {
     enabled: hook.enabled,
     origin: loaded.scope,
     file: { scope: loaded.scope, id: loaded.id },
+    ...(hook.confirm !== undefined ? { confirm: hook.confirm } : {}),
   };
 }
 
@@ -139,4 +142,42 @@ export function recordAgentHookRuns(
       // Recording is best-effort
     }
   }
+}
+
+/** Where a confirmed Agent Stop hook runs, and for which session. */
+export interface ConfirmedStopHookContext {
+  projectRoot: string;
+  sessionId: string;
+  workspaceId?: string;
+  workspaceRootPath: string;
+}
+
+/**
+ * Run an Agent Stop hook that asked first (E7-5, KR-90), now that the user
+ * picked `choice`: the hook file as it is now (null when it is gone or
+ * disabled), run once with the choice, recorded like any other run. The
+ * outcome's `followUp` is what the agent should act on (an agent action's
+ * prompt, or what a failing command reports).
+ */
+export async function runConfirmedAgentStopHook(
+  file: { scope: HookFileScope; id: string },
+  choice: HookConfirmOption,
+  context: ConfirmedStopHookContext,
+  signal?: AbortSignal,
+): Promise<AgentHookOutcome | null> {
+  const hook = loadSessionAgentHooks(context.projectRoot)
+    .find(h => h.file?.scope === file.scope && h.file.id === file.id && h.trigger === 'agentStop' && h.enabled !== false);
+  if (!hook) return null;
+  const runShell = createAgentHookShellRunner({
+    ...(context.workspaceId ? { workspaceId: context.workspaceId } : {}),
+    workspaceRootPath: context.workspaceRootPath,
+  });
+  const outcome = await runAgentHooks(
+    [hook],
+    { trigger: 'agentStop', sessionId: context.sessionId, projectRoot: context.projectRoot, confirmChoice: choice },
+    runShell,
+    signal,
+  );
+  recordAgentHookRuns(context.workspaceRootPath, 'agentStop', outcome.runs, { sessionId: context.sessionId });
+  return outcome;
 }

@@ -34,6 +34,7 @@ import {
   handlePermissionRequest,
   handleCredentialRequest,
   handlePlanSubmitted,
+  handleHookConfirm,
   handleStatus,
   handleRetry,
   handleInfo,
@@ -219,6 +220,9 @@ export function processEvent(
 
     case 'plan_submitted':
       return handlePlanSubmitted(state, event)
+
+    case 'hook_confirm':
+      return handleHookConfirm(state, event)
 
     case 'user_message':
       return handleUserMessage(state, event)

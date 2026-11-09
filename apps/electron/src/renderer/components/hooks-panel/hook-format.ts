@@ -5,6 +5,7 @@ import {
   FILE_HOOK_TRIGGERS,
   TOOL_HOOK_TRIGGERS,
   type HookAction,
+  type HookConfirmOption,
   type HookTrigger,
 } from '@nexgile/shared/hooks/types'
 
@@ -35,4 +36,30 @@ export function triggerTakesMatcher(trigger: HookTrigger): 'file' | 'tool' | nul
 /** Short action summary for list rows. */
 export function hookActionSummary(t: TFunction, action: HookAction): string {
   return action.type === 'shell' ? action.command : `${t('hooks.actionAgentShort')}: ${action.prompt}`
+}
+
+/** A confirm option's default value: its label, lower-cased, with runs of other characters as `-`. */
+export function confirmOptionValue(label: string): string {
+  return label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || label.trim()
+}
+
+/** The options field ("Unit tests=unit, All tests") as confirm options; `Label=value` sets the value. */
+export function parseConfirmOptionsField(text: string): HookConfirmOption[] {
+  const seen = new Set<string>()
+  const options: HookConfirmOption[] = []
+  for (const entry of text.split(',')) {
+    const [rawLabel = '', ...rest] = entry.split('=')
+    const label = rawLabel.trim()
+    if (!label) continue
+    const value = rest.join('=').trim() || confirmOptionValue(label)
+    if (seen.has(value)) continue
+    seen.add(value)
+    options.push({ label, value })
+  }
+  return options
+}
+
+/** Confirm options as the form's one-line field (the value is left out when it is the default). */
+export function confirmOptionsText(options: HookConfirmOption[] | undefined): string {
+  return (options ?? []).map(o => (o.value === confirmOptionValue(o.label) ? o.label : `${o.label}=${o.value}`)).join(', ')
 }

@@ -1330,6 +1330,22 @@ ${formattedMessages}
           ].join('\n\n');
           continue;
         }
+        // Agent Stop hooks that ask first (E7-5): a card after the turn; the user's choice runs them
+        for (const confirm of agentStop?.confirms ?? []) {
+          const file = confirm.hook.file;
+          if (!file) continue;
+          yield {
+            type: 'hook_confirm',
+            request: {
+              hookId: file.id,
+              scope: file.scope,
+              hookName: confirm.hook.name,
+              actionType: confirm.hook.action.type,
+              message: confirm.message,
+              options: confirm.options,
+            },
+          };
+        }
         yield completeEvent;
         return;
       }

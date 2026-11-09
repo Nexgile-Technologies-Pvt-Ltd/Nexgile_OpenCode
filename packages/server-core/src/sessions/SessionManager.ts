@@ -43,7 +43,7 @@ import type {
 } from '@nexgile/shared/protocol'
 import type { CheckpointFileEntry, TurnBaseline } from '@nexgile/shared/checkpoints'
 
-import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
+import type { HookConfirmState, Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { AutoLabelMatch } from '@nexgile/shared/labels/auto'
 import { candidatesUsedBy } from '../decisions/suggestions'
@@ -82,6 +82,7 @@ import * as backgroundTasks from './session-manager/background-tasks'
 import * as handoff from './session-manager/handoff'
 import * as pullRequests from './session-manager/pull-requests'
 import * as processEventModule from './session-manager/process-event'
+import * as hookConfirm from './session-manager/hook-confirm'
 import * as eventStream from './session-manager/event-stream'
 import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
@@ -1111,6 +1112,11 @@ export class SessionManager implements ISessionManager {
 
   wakeIdleSessionWithNotice(sessionId: string, text: string): boolean {
     return sendMessageModule.wakeIdleSessionWithNotice.call(this, sessionId, text)
+  }
+
+  /** Answer an Agent Stop hook's confirm card (E7-5): an option's value, or null to skip. */
+  respondHookConfirm(sessionId: string, messageId: string, value: string | null): Promise<HookConfirmState | null> {
+    return hookConfirm.respondHookConfirm.call(this, sessionId, messageId, value)
   }
 
   generateTitle(managed: ManagedSession, userMessage: string): Promise<void> {

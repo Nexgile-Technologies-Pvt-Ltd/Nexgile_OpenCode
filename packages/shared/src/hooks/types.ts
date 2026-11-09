@@ -116,13 +116,44 @@ export interface HookConfirmOption {
   value: string;
 }
 
-/** Ask before running. `true` uses a default question; the object customises it (#53 finalises Stop-hook use). */
+/**
+ * Ask before running (E7-5, KR-90). Agent Stop hooks only: when the agent
+ * finishes its turn, the chat shows `message` with one button per option (and
+ * Skip); the hook runs only once the user picks one. The chosen option reaches
+ * the action: `NEXGILE_CONFIRM_VALUE` / `NEXGILE_CONFIRM_LABEL` for a shell
+ * command, `{{confirm.value}}` / `{{confirm.label}}` in an agent prompt (or a
+ * line naming the choice, when the prompt has neither). `true` asks
+ * "Run <hook name>?" with a single Run option.
+ */
 export interface HookConfirmConfig {
   message?: string;
   options?: HookConfirmOption[];
 }
 
 export type HookConfirm = boolean | HookConfirmConfig;
+
+/** Triggers whose hooks honour `confirm` (others run without asking). */
+export const CONFIRM_HOOK_TRIGGERS: readonly HookTrigger[] = ['agentStop'];
+
+export function canHookTriggerConfirm(trigger: HookTrigger): boolean {
+  return CONFIRM_HOOK_TRIGGERS.includes(trigger);
+}
+
+/** The question and options a hook asks, or null when it does not ask first. */
+export function resolveHookConfirm(
+  confirm: HookConfirm | undefined,
+  hookName: string,
+): { message: string; options: HookConfirmOption[] } | null {
+  if (confirm === undefined || confirm === false) return null;
+  const config: HookConfirmConfig = confirm === true ? {} : confirm;
+  const options = (config.options ?? [])
+    .map(option => ({ label: option.label.trim(), value: option.value.trim() }))
+    .filter(option => option.label && option.value);
+  return {
+    message: config.message?.trim() || `Run "${hookName}"?`,
+    options: options.length > 0 ? options : [{ label: 'Run', value: 'run' }],
+  };
+}
 
 // ============================================================================
 // Hook file

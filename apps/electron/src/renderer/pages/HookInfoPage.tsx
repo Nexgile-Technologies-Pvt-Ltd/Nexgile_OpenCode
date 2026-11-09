@@ -23,7 +23,7 @@ import { hookMatcherText, hookTriggerLabel } from '@/components/hooks-panel/hook
 import { formatShortRelativeTime } from '@/components/automations/utils'
 import { navigate, routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { canHookTriggerBlock, type HookRunRecord } from '@nexgile/shared/hooks/types'
+import { canHookTriggerBlock, canHookTriggerConfirm, type HookRunRecord } from '@nexgile/shared/hooks/types'
 import type { HookDetailResult, HookScope } from '../../shared/types'
 
 interface HookInfoPageProps {
@@ -332,6 +332,9 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                     : def.confirm === true
                       ? t('hooks.detail.confirmYes')
                       : [def.confirm.message, def.confirm.options?.map(o => o.label).join(' / ')].filter(Boolean).join(' — ') || t('hooks.detail.confirmYes')}
+                  {def.confirm !== undefined && def.confirm !== false && !canHookTriggerConfirm(def.trigger) && (
+                    <span className="block text-label-sm text-tertiary">{t('hooks.detail.confirmAgentStopOnly')}</span>
+                  )}
                 </Info_Table.Row>
                 <Info_Table.Row label={t('hooks.enabled')}>
                   <Switch checked={def.enabled} aria-label={t('hooks.enabled')} onCheckedChange={(checked) => { void handleToggle(checked) }} />

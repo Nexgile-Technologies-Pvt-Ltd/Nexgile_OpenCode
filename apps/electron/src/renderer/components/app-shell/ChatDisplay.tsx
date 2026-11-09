@@ -72,6 +72,7 @@ import { OPEN_SUPERVISED_REVIEW_EVENT, type OpenSupervisedReviewDetail } from ".
 import { MarkdownReviewOverlay } from "@/components/markdown-review/MarkdownReviewOverlay"
 import { isMarkdownReviewPath } from "@/lib/markdown-review"
 import { resolveBranchNewPanelOption } from "./branching"
+import { HookConfirmCard } from "./chat-display/HookConfirmCard"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
 import { ProcessingIndicator } from "./chat-display/ProcessingIndicator"
 import { ScrollOnMount } from "./chat-display/ScrollOnMount"
@@ -1617,6 +1618,21 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                               </div>
                             )}
                           </div>
+                        </TurnFrame>
+                      )
+                    }
+
+                    // An Agent Stop hook asking before it runs (E7-5)
+                    if (turn.type === 'system' && turn.message.hookConfirm) {
+                      return (
+                        <TurnFrame
+                          key={turnKey}
+                          turnKey={turnKey}
+                          registerRef={registerTurnRef}
+                          isCurrentMatch={isCurrentMatch}
+                          isAnyMatch={isAnyMatch}
+                        >
+                          <HookConfirmCard message={turn.message} sessionId={session?.id} />
                         </TurnFrame>
                       )
                     }

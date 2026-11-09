@@ -352,6 +352,14 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
           throw new Error(`Invalid supervised value: ${String(command.enabled)}. Expected a boolean`)
         }
         return sessionManager.setSessionSupervised(sessionId, command.enabled)
+      case 'respondHookConfirm':
+        if (typeof command.messageId !== 'string' || !command.messageId) {
+          throw new Error('respondHookConfirm needs the card message id')
+        }
+        if (command.value !== null && typeof command.value !== 'string') {
+          throw new Error(`Invalid hook confirm answer: ${String(command.value)}. Expected an option value or null`)
+        }
+        return sessionManager.respondHookConfirm(sessionId, command.messageId, command.value)
       case 'continueInNewSession':
         return sessionManager.continueSessionInNewSession(sessionId, command.codingMode === true)
       case 'updateWorkingDirectory':

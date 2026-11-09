@@ -242,6 +242,12 @@ export interface NameChangedEvent {
 /**
  * Plan submitted event
  */
+export interface HookConfirmEvent {
+  type: 'hook_confirm'
+  sessionId: string
+  message: Message
+}
+
 export interface PlanSubmittedEvent {
   type: 'plan_submitted'
   sessionId: string
@@ -594,6 +600,7 @@ export type AgentEvent =
   | SessionUnarchivedEvent
   | NameChangedEvent
   | PlanSubmittedEvent
+  | HookConfirmEvent
   | StatusEvent
   | InfoEvent
   | InterruptedEvent

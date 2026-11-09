@@ -52,6 +52,8 @@ export type {
   PermissionRequest,
   PermissionRisk,
   AgentEvent,
+  HookConfirmChoice,
+  HookConfirmState,
   // Auth-related types
   CredentialInputMode,
   AuthRequestType,

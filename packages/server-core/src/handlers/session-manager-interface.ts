@@ -7,7 +7,7 @@
  */
 
 import type { Workspace, WorkspaceInfo, ActiveSessionInfo } from '@nexgile/core/types'
-import type { StoredAttachment, AnnotationV1 } from '@nexgile/core/types'
+import type { StoredAttachment, AnnotationV1, HookConfirmState } from '@nexgile/core/types'
 import type { PermissionMode } from '@nexgile/shared/agent/mode-types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { AuthResult } from '@nexgile/shared/agent'
@@ -117,6 +117,8 @@ export interface ISessionManager {
   getSessionSnapshot(sessionId: string): Session | null
   /** Start a hidden, app-labelled turn in an idle session; false (nothing sent) when missing or busy. */
   wakeIdleSessionWithNotice(sessionId: string, text: string): boolean
+  /** Answer an Agent Stop hook's confirm card (E7-5): an option's value, or null to skip. */
+  respondHookConfirm(sessionId: string, messageId: string, value: string | null): Promise<HookConfirmState | null>
   updateWorkingDirectory(sessionId: string, path: string): void
   setSessionSources(sessionId: string, sourceSlugs: string[]): Promise<void>
   setSessionLabels(sessionId: string, labels: string[]): void

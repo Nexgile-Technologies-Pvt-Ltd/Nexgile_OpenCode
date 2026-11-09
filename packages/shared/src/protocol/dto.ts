@@ -589,6 +589,8 @@ export type SessionEvent =
   | { type: 'credential_request'; sessionId: string; request: CredentialRequest }
   | { type: 'permission_mode_changed'; sessionId: string; permissionMode: PermissionMode; previousPermissionMode?: PermissionMode; transitionDisplay?: string; modeVersion?: number; changedAt?: string; changedBy?: PermissionModeState['changedBy'] }
   | { type: 'plan_submitted'; sessionId: string; message: Message }
+  /** An Agent Stop hook's confirm card (E7-5): added after the turn, and sent again each time its state changes. */
+  | { type: 'hook_confirm'; sessionId: string; message: Message }
   | { type: 'sources_changed'; sessionId: string; enabledSourceSlugs: string[] }
   | { type: 'coding_mode_changed'; sessionId: string; codingMode: boolean }
   | { type: 'agent_changed'; sessionId: string; agentId: string | null }
@@ -672,6 +674,8 @@ export type SessionCommand =
   /** Switch the session's agent ('default' or null = default agent). Applies from the next turn. */
   | { type: 'setAgent'; agentId: string | null }
   | { type: 'setSupervised'; enabled: boolean }
+  /** Answer an Agent Stop hook's confirm card (E7-5): the chosen option's value, or null to skip. */
+  | { type: 'respondHookConfirm'; messageId: string; value: string | null }
   /** Coding mode is fixed once a session has messages: continue in a new session with it switched. Returns `{ sessionId }`. */
   | { type: 'continueInNewSession'; codingMode: boolean }
   | { type: 'updateWorkingDirectory'; dir: string }
