@@ -185,6 +185,8 @@ export const CHANNEL_MAP = {
   setDefaultThinkingLevel: invoke(RPC_CHANNELS.settings.SET_DEFAULT_THINKING_LEVEL),
   getAutoCompactWindow: invoke(RPC_CHANNELS.settings.GET_AUTO_COMPACT_WINDOW),
   setAutoCompactWindow: invoke(RPC_CHANNELS.settings.SET_AUTO_COMPACT_WINDOW),
+  getTerminalCommandTimeout: invoke(RPC_CHANNELS.settings.GET_TERMINAL_COMMAND_TIMEOUT),
+  setTerminalCommandTimeout: invoke(RPC_CHANNELS.settings.SET_TERMINAL_COMMAND_TIMEOUT),
   getSubagentModel: invoke(RPC_CHANNELS.settings.GET_SUBAGENT_MODEL),
   setSubagentModel: invoke(RPC_CHANNELS.settings.SET_SUBAGENT_MODEL),
   getIntentDetection: invoke(RPC_CHANNELS.settings.GET_INTENT_DETECTION),

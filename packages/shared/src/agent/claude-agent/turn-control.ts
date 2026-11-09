@@ -14,6 +14,8 @@ import { getSessionPath } from '../../sessions/storage.ts'
 import { AbortReason } from '../core/index.ts'
 import { HANDOFF_RESULT_WAIT_MS, STOPPED_TURN_RESULT_WAIT_MS } from './constants.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
+import { getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
+import { commandTimeoutNote, isCommandTimeoutMessage } from '../core/command-timeout.ts'
 
 export function clearHistory(this: ClaudeAgent): void {
   this.pendingSteers.pause();
@@ -61,6 +63,52 @@ export async function pinCreatedPrHook(this: ClaudeAgent, input: SdkAutomationIn
         .filter((part): part is string => typeof part === 'string')
         .join('\n');
   const note = await this.pinCreatedPr(input.tool_input?.command, output);
+  return note ? { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: note } } : { continue: true };
+}
+
+/**
+ * PostToolUse, Bash: enforce the terminal command timeout (KR-44, `agent/core/command-timeout.ts`).
+ * The PreToolUse pipeline caps the call's `timeout`; when it runs out the CLI either kills the
+ * command or, for one it may auto-background, moves it to the background and says so
+ * (`timedOutAfterMs` + `backgroundTaskId`). The setting promises the command is stopped, so stop
+ * that background task here, and tell the model why either way. Commands the agent itself
+ * started with `run_in_background`, and ones the user moved to the background, are left alone.
+ */
+export async function enforceCommandTimeoutHook(this: ClaudeAgent, input: SdkAutomationInput): Promise<{
+  continue: boolean;
+  hookSpecificOutput?: { hookEventName: 'PostToolUse'; additionalContext: string };
+}> {
+  if (input.hook_event_name !== 'PostToolUse' || input.tool_name !== 'Bash') return { continue: true };
+  const limitSeconds = getTerminalCommandTimeoutSeconds();
+  if (limitSeconds === null || input.tool_input?.run_in_background === true) return { continue: true };
+  // Typed as a string for automations; for Bash the SDK passes its BashOutput object.
+  const raw: unknown = input.tool_response;
+  const response = (typeof raw === 'object' && raw !== null ? raw : {}) as {
+    stdout?: unknown; stderr?: unknown; backgroundTaskId?: unknown; backgroundedByUser?: unknown; timedOutAfterMs?: unknown;
+  };
+
+  let note: string | undefined;
+  if (typeof response.timedOutAfterMs === 'number' && typeof response.backgroundTaskId === 'string' && response.backgroundedByUser !== true) {
+    // Only when the setting's limit is what ran out. A shorter timeout the agent chose itself,
+    // then auto-backgrounded, is the CLI's "start it, keep it running" pattern, which is left
+    // alone like run_in_background.
+    if (response.timedOutAfterMs < limitSeconds * 1000) return { continue: true };
+    const taskId = response.backgroundTaskId;
+    // Not awaited: the CLI is waiting for this hook, and stopTask is answered on the same channel.
+    this.stopBackgroundTask(taskId).then(
+      stopped => this.onDebug?.(`Command timeout: ${stopped ? 'stopped' : 'could not stop'} auto-backgrounded Bash task ${taskId}`),
+      error => this.onDebug?.(`Command timeout: stopping Bash task ${taskId} failed: ${error}`),
+    );
+    note = commandTimeoutNote(limitSeconds, { stoppedBackgroundTaskId: taskId, canRunInBackground: true });
+  } else {
+    const output = typeof raw === 'string'
+      ? raw
+      : [response.stdout, response.stderr].filter((part): part is string => typeof part === 'string').join('\n');
+    // The CLI's own message already says it timed out; name the setting only when it was the cause.
+    const requested = input.tool_input?.timeout;
+    const hitLimit = typeof requested !== 'number' || requested >= limitSeconds * 1000;
+    if (hitLimit && isCommandTimeoutMessage(output)) note = commandTimeoutNote(limitSeconds, { canRunInBackground: true });
+  }
   return note ? { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: note } } : { continue: true };
 }
 

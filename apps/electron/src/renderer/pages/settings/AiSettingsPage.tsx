@@ -65,6 +65,7 @@ import { getModelsForProviderType, resolveMidStreamBehavior, type CustomEndpoint
 import { toast } from 'sonner'
 import { Skeleton } from '@/components/ui/skeleton'
 import { loadAiSettings } from './ai-settings-loader'
+import { TerminalCommandTimeoutSection } from './TerminalCommandTimeoutSection'
 
 /** Checks with an outcome after which a feature that changed nothing is pointed out. */
 const DECISION_NO_CHANGE_MIN_CHECKS = 30
@@ -1838,6 +1839,9 @@ export default function AiSettingsPage() {
           )}
         </SettingsCard>
       </SettingsSection>
+
+      {/* Terminal commands — timeout for agent shell commands (KR-44) */}
+      <TerminalCommandTimeoutSection />
 
       {/* Decision model (Jev) — opt-in decision layer, off by default */}
       {decisionStatus && (

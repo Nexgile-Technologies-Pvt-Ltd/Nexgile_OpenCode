@@ -27,8 +27,9 @@ import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
-import { getRtkEnabled, getRtkExcludeCommands, getSubagentModel } from '../../config/storage.ts'
+import { getRtkEnabled, getRtkExcludeCommands, getSubagentModel, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { chooseSubagentModel } from '../core/subagent-model.ts'
+import { commandTimeoutContext } from '../core/command-timeout.ts'
 import type { RtkContext } from '../core/rtk-rewrite.ts'
 import type { ChatOptions } from '../backend/types.ts'
 import { existsSync } from 'node:fs'
@@ -431,6 +432,8 @@ export async function* chatTurn(
               prerequisiteManager: this.prerequisiteManager,
               keepSourceToolIntent: true,
               rtkContext,
+              // Read per call, like rtk, so a Settings change reaches running sessions. Claude's Bash takes ms.
+              commandTimeout: commandTimeoutContext(getTerminalCommandTimeoutSeconds(), 'ms'),
               onDebug: (msg) => this.onDebug?.(msg),
             };
             const baseResult = runPreToolUseChecks(preToolUseInput);
@@ -583,12 +586,15 @@ export async function* chatTurn(
         // mid-turn. Craft never sees a detached call's late result (it reaches the model as a
         // queued task notification), so keep every tool attached. The event adapter still
         // renders a detached placeholder sensibly (`isDetachedToolCallResult`).
-        // Coding mode: a Bash `gh pr create` pins the PR it opened (pinCreatedPrHook). Hooks
-        // run in parallel on the original output; the two act on different tools.
+        // Coding mode: a Bash `gh pr create` pins the PR it opened (pinCreatedPrHook). A Bash
+        // command that ran past the terminal command timeout is stopped if the CLI moved it to the
+        // background, and the model is told (enforceCommandTimeoutHook). Hooks run in parallel on
+        // the original output; the Bash ones only add context.
         PostToolUse: [{
           hooks: [
             async (input) => this.guardLargeMcpToolOutput(input),
             async (input) => this.pinCreatedPrHook(input),
+            async (input) => this.enforceCommandTimeoutHook(input),
           ],
         }],
 

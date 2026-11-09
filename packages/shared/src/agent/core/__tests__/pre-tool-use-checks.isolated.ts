@@ -744,6 +744,39 @@ describe('runPreToolUseChecks', () => {
     });
   });
 
+  describe('step 5h: terminal command timeout (KR-44)', () => {
+    beforeEach(() => {
+      mockEffectivePermissionMode = 'allow-all';
+    });
+
+    it('returns modify with the limit when Bash asked for no timeout or a longer one', () => {
+      const pi = runPreToolUseChecks(createInput({
+        toolName: 'Bash',
+        input: { command: 'sleep 30' },
+        commandTimeout: { limitSeconds: 3, unit: 'seconds' },
+      }));
+      expect(pi).toEqual({ type: 'modify', input: { command: 'sleep 30', timeout: 3 } });
+
+      const claude = runPreToolUseChecks(createInput({
+        toolName: 'Bash',
+        input: { command: 'make', timeout: 600_000 },
+        commandTimeout: { limitSeconds: 120, unit: 'ms' },
+      }));
+      expect(claude).toEqual({ type: 'modify', input: { command: 'make', timeout: 120_000 } });
+    });
+
+    it('allows unchanged a shorter timeout, a background command, or no setting', () => {
+      for (const input of [{ command: 'make', timeout: 1_000 }, { command: 'npm run dev', run_in_background: true }]) {
+        expect(runPreToolUseChecks(createInput({
+          toolName: 'Bash',
+          input,
+          commandTimeout: { limitSeconds: 120, unit: 'ms' },
+        }))).toEqual({ type: 'allow' });
+      }
+      expect(runPreToolUseChecks(createInput({ toolName: 'Bash', input: { command: 'sleep 30' } }))).toEqual({ type: 'allow' });
+    });
+  });
+
   // ============================================================
   // Step 6: Ask-mode prompt decision
   // ============================================================
@@ -849,6 +882,21 @@ describe('runPreToolUseChecks', () => {
         expect(result.modifiedInput).toBeDefined();
         expect(result.modifiedInput!.file_path).toBe('/Users/test/test.ts');
         expect(result.modifiedInput!._intent).toBeUndefined();
+      }
+    });
+
+    it('carries the terminal command timeout into the prompt, checking the original command (KR-44)', () => {
+      const result = runPreToolUseChecks(createInput({
+        toolName: 'Bash',
+        input: { command: 'npm test' },
+        permissionMode: 'ask',
+        commandTimeout: { limitSeconds: 120, unit: 'ms' },
+      }));
+
+      expect(result.type).toBe('prompt');
+      if (result.type === 'prompt') {
+        expect(result.command).toBe('npm test');
+        expect(result.modifiedInput).toEqual({ command: 'npm test', timeout: 120_000 });
       }
     });
 

@@ -39,6 +39,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.SET_DEFAULT_THINKING_LEVEL,
   RPC_CHANNELS.settings.GET_AUTO_COMPACT_WINDOW,
   RPC_CHANNELS.settings.SET_AUTO_COMPACT_WINDOW,
+  RPC_CHANNELS.settings.GET_TERMINAL_COMMAND_TIMEOUT,
+  RPC_CHANNELS.settings.SET_TERMINAL_COMMAND_TIMEOUT,
   RPC_CHANNELS.settings.GET_SUBAGENT_MODEL,
   RPC_CHANNELS.settings.SET_SUBAGENT_MODEL,
   RPC_CHANNELS.settings.GET_INTENT_DETECTION,
@@ -85,6 +87,18 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     }
     const { setAutoCompactWindow } = await import('@nexgile/shared/config/storage')
     setAutoCompactWindow(tokens)
+  })
+
+  // Terminal command timeout (KR-44), seconds; null = no limit. Read on every tool call, so it
+  // applies to running sessions too.
+  server.handle(RPC_CHANNELS.settings.GET_TERMINAL_COMMAND_TIMEOUT, async () => {
+    const { getTerminalCommandTimeoutSeconds } = await import('@nexgile/shared/config/storage')
+    return getTerminalCommandTimeoutSeconds()
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_TERMINAL_COMMAND_TIMEOUT, async (_ctx, seconds: number | null) => {
+    const { setTerminalCommandTimeoutSeconds } = await import('@nexgile/shared/config/storage')
+    setTerminalCommandTimeoutSeconds(seconds)
   })
 
   // Default model for Claude subagents; null = the session's model.

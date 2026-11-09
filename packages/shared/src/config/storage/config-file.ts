@@ -65,6 +65,8 @@ export interface StoredConfig {
   // Token optimization
   rtkEnabled?: boolean;  // Route Bash commands through rtk to compress tool output (default: false). https://github.com/rtk-ai/rtk
   rtkExcludeCommands?: string[];  // Base commands never routed through rtk, e.g. ["grep", "cat"] (default: none)
+  // Tools
+  terminalCommandTimeoutSeconds?: number;  // Max run time of one agent shell command, 1–600 s; 0 = no limit (default when unset: 120). See agent/core/command-timeout.ts
   // Decision layer (Jev / TypeSafe System One) — opt-in, off by default. See src/decisions/.
   decisionLayer?: DecisionLayerStoredSettings;
   // Crash reporting: opt-in consent (issue #8). Nothing is sent to Sentry unless consent is 'granted'.

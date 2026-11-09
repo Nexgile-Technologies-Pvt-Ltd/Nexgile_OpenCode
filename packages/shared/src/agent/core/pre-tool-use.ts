@@ -13,7 +13,8 @@
  * 2. Source blocking: Block tools from inactive MCP sources
  * 3. Prerequisite check: Block source tools until guide.md is read
  * 4. call_llm detection: Intercept mcp__session__call_llm
- * 5. Input transforms: Path expansion, config validation, skill qualification, metadata stripping
+ * 5. Input transforms: Path expansion, config validation, skill qualification, metadata stripping,
+ *    rtk rewrite, terminal command timeout
  * 6. Ask-mode prompt decision: Determine if user approval is needed
  *
  * Permission rules (issue #13, `permission-rules.ts`) cut across these: a deny rule
@@ -65,6 +66,7 @@ import {
   type PermissionRuleDecision,
 } from './permission-rules.ts';
 import type { PermissionRule } from '../mode-types.ts';
+import { applyCommandTimeout, type CommandTimeoutContext } from './command-timeout.ts';
 
 // ============================================================
 // TYPES
@@ -662,6 +664,8 @@ export interface PreToolUseInput {
   keepSourceToolIntent?: boolean;
   /** RTK Bash-rewrite context (undefined when toggle is off or rtk binary missing) */
   rtkContext?: import('./rtk-rewrite.ts').RtkContext;
+  /** Terminal command timeout (Settings): caps Bash `timeout`. Undefined when the setting is off. */
+  commandTimeout?: CommandTimeoutContext;
   /** Debug callback */
   onDebug?: (message: string) => void;
 }
@@ -941,6 +945,15 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       currentInput = rtkResult.input;
       wasModified = true;
     }
+  }
+
+  // 5g2. Terminal command timeout (KR-44): cap the Bash call's own `timeout` at the setting, so
+  // the backend's shell tool stops it there. Like rtk, it only changes what runs, not what the
+  // permission checks see.
+  const timeoutResult = applyCommandTimeout(toolName, currentInput, ctx.commandTimeout, onDebug);
+  if (timeoutResult.modified) {
+    currentInput = timeoutResult.input;
+    wasModified = true;
   }
 
   // ============================================================

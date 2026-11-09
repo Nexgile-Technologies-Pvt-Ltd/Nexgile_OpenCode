@@ -108,6 +108,7 @@ import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS } from './compaction-wait.ts';
 import type { PiCompactResult, PiContextUsagePayload, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
 import { createLargeResultGateClient } from './large-result-gate.ts';
+import { addCommandTimeoutNote, appliedCommandTimeout } from '../../shared/src/agent/core/command-timeout.ts';
 import { adaptCredentialForPiSdk, type PiCredential } from './adapt-credential.ts';
 import { resolveCraftAgentDir } from './agent-dir.ts';
 import { toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
@@ -869,8 +870,16 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     // even if a future pre-tool-use path returns `allow` without modification.
     inputObj = stripCraftMetadata(inputObj);
 
-    // Execute original tool with (potentially modified) input
-    const result = await originalExecute(toolCallId, inputObj, signal, onUpdate, ctx);
+    // Execute original tool with (potentially modified) input. When the app's terminal command
+    // timeout set (or lowered) bash's `timeout` and the command ran past it, Pi has killed it and
+    // fails the call with "Command timed out after N seconds"; add which setting that was.
+    const appliedTimeout = appliedCommandTimeout(sdkToolName, params as Record<string, unknown>, inputObj);
+    let result: Awaited<ReturnType<typeof originalExecute>>;
+    try {
+      result = await originalExecute(toolCallId, inputObj, signal, onUpdate, ctx);
+    } catch (error) {
+      throw addCommandTimeoutNote(error, appliedTimeout);
+    }
 
     // --- Post-execute: large response summarization ---
 

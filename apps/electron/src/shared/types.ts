@@ -833,6 +833,9 @@ export interface ElectronAPI {
   /** Claude auto-compact window in tokens; null = the SDK default (the model's full window) */
   getAutoCompactWindow(): Promise<number | null>
   setAutoCompactWindow(tokens: number | null): Promise<void>
+  /** Terminal command timeout in seconds (1–600); null = no limit. */
+  getTerminalCommandTimeout(): Promise<number | null>
+  setTerminalCommandTimeout(seconds: number | null): Promise<void>
   /** Model for Claude subagents whose call names none; null = the session's model */
   getSubagentModel(): Promise<'haiku' | 'sonnet' | null>
   setSubagentModel(model: 'haiku' | 'sonnet' | null): Promise<void>

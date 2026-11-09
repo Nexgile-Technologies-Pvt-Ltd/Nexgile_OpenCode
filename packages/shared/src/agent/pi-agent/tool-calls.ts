@@ -17,7 +17,8 @@ import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mode.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
-import { getRtkEnabled, getRtkExcludeCommands } from '../../config/storage.ts'
+import { getRtkEnabled, getRtkExcludeCommands, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
+import { commandTimeoutContext } from '../core/command-timeout.ts'
 import type { RtkContext } from '../core/rtk-rewrite.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { executeBrowserToolCommand } from '../browser-tool-runtime.ts'
@@ -90,6 +91,10 @@ export async function handlePreToolUseRequest(
     ? { enabled: true, path: getRtkPath(), exclude: getRtkExcludeCommands() }
     : undefined;
 
+  // Terminal command timeout, read per call so a Settings change reaches running sessions.
+  // Pi's `bash` takes seconds.
+  const commandTimeout = commandTimeoutContext(getTerminalCommandTimeoutSeconds(), 'seconds');
+
   // Recomputed per run: activating a source changes the active slugs.
   const buildCheckInput = (): PreToolUseInput => ({
     toolName,
@@ -107,6 +112,7 @@ export async function handlePreToolUseRequest(
     permissionManager: this.permissionManager,
     prerequisiteManager: this.prerequisiteManager,
     rtkContext,
+    commandTimeout,
     onDebug: (msg: string) => this.debug(`PreToolUse(sessionId=${sessionId}): ${msg}`),
   });
 

@@ -17,6 +17,7 @@ import {
   type NotificationKind,
   type NotificationTypeSettings,
 } from '../notification-types.ts';
+import { isValidCommandTimeoutSeconds, resolveCommandTimeoutSeconds } from '../../agent/core/command-timeout.ts';
 
 // Legacy updateApiKey() removed - use setupLlmConnection IPC handler instead.
 
@@ -446,6 +447,31 @@ export function setRtkEnabled(enabled: boolean): void {
   const config = loadStoredConfig();
   if (!config) return;
   config.rtkEnabled = enabled;
+  saveConfig(config);
+}
+
+/**
+ * Get the terminal command timeout (KR-44) in seconds: how long one agent shell command may run
+ * before it is stopped, or `null` when the user switched the limit off. Unset means the default
+ * (2 minutes). Read on every tool call, so a change applies to running sessions.
+ * See `agent/core/command-timeout.ts` for how each backend enforces it.
+ */
+export function getTerminalCommandTimeoutSeconds(): number | null {
+  return resolveCommandTimeoutSeconds(loadStoredConfig()?.terminalCommandTimeoutSeconds);
+}
+
+/**
+ * Set the terminal command timeout: 1–600 seconds, or `null` to switch the limit off.
+ * Throws on anything else, so a bad value is never silently replaced by the default.
+ */
+export function setTerminalCommandTimeoutSeconds(seconds: number | null): void {
+  if (seconds !== null && !isValidCommandTimeoutSeconds(seconds)) {
+    throw new Error(`Invalid terminal command timeout: ${seconds}. Use a whole number of seconds from 1 to 600, or null for no limit.`);
+  }
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save the terminal command timeout: config.json is not initialized');
+  // 0 = off, so "unset" can keep meaning the default.
+  config.terminalCommandTimeoutSeconds = seconds ?? 0;
   saveConfig(config);
 }
 
