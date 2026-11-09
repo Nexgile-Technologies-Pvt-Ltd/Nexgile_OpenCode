@@ -20,6 +20,17 @@ export function setEditorChordPrefixes(hotkeys: string[]): void {
   prefixes = [...new Set([...DEFAULT_PREFIXES, ...hotkeys])]
 }
 
+let ownedKeys: string[] = []
+
+/**
+ * One-step keys the user bound to editor commands in keybindings.json (as app hotkeys). While the
+ * code editor has focus they reach the editor, even where an app shortcut uses the same key
+ * (Cmd/Ctrl+Shift+D bound to "copy line down" wins over Run and Debug's default).
+ */
+export function setEditorOwnedKeys(hotkeys: string[]): void {
+  ownedKeys = [...new Set(hotkeys)]
+}
+
 const MODIFIER_KEYS = new Set(['Control', 'Meta', 'Alt', 'Shift', 'CapsLock', 'OS'])
 
 function inCodeEditor(target: EventTarget | null): boolean {
@@ -41,5 +52,5 @@ export function isEditorChordKey(e: KeyboardEvent): boolean {
     chordPending = true
     return true
   }
-  return false
+  return ownedKeys.some(hotkey => matchesHotkey(e, hotkey))
 }

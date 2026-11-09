@@ -10,7 +10,7 @@
 
 import type { KeybindingEntry } from '@nexgile/shared/keybindings'
 import { vscodeKeyToAppHotkey } from '@nexgile/shared/vscode-import/keybindings'
-import { setEditorChordPrefixes } from '@/lib/editor-chords'
+import { setEditorChordPrefixes, setEditorOwnedKeys } from '@/lib/editor-chords'
 import { isMac } from '@/lib/platform'
 import { KeyCodeUtils } from 'monaco-editor/esm/vs/base/common/keyCodes.js'
 import { monaco } from './monaco'
@@ -121,14 +121,19 @@ export function applyEditorKeybindings(entries: KeybindingEntry[]): EditorKeybin
   applied?.dispose()
   applied = rules.length > 0 ? monaco.editor.addKeybindingRules(rules) : null
   appliedKey = key
-  // The first steps of chords, so app shortcuts leave them to the editor
+  // The first steps of chords, and the user's own one-step editor keys, so app shortcuts leave
+  // them to the editor (a keybindings.json entry overrides a default shortcut, as in VS Code)
   const chordStarts: string[] = []
+  const ownKeys: string[] = []
   for (const entry of entries) {
     const chords = entry.key.trim().split(/\s+/)
-    if (entry.command.startsWith('-') || chords.length < 2) continue
+    if (entry.command.startsWith('-') || chords.length === 0) continue
     const first = vscodeKeyToAppHotkey(chords[0]!, isMac ? 'darwin' : 'linux')
-    if (first.ok) chordStarts.push(first.hotkey)
+    if (!first.ok) continue
+    if (chords.length >= 2) chordStarts.push(first.hotkey)
+    else ownKeys.push(first.hotkey)
   }
   setEditorChordPrefixes(chordStarts)
+  setEditorOwnedKeys(ownKeys)
   return problems
 }
