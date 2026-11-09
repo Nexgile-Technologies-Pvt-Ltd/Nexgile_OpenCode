@@ -132,6 +132,7 @@
     "./agent-hooks": "./src/agent-hooks/index.ts",
     "./hooks": "./src/hooks/index.ts",
     "./file-events": "./src/file-events/index.ts",
+    "./hooks/gallery": "./src/hooks/gallery.ts",
     "./hooks/types": "./src/hooks/types.ts",
     "./specs": "./src/specs/index.ts",
     "./specs/types": "./src/specs/types.ts",

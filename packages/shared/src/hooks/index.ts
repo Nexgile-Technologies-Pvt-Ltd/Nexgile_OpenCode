@@ -9,3 +9,4 @@ export * from './matcher.ts';
 export * from './storage.ts';
 export * from './runner.ts';
 export * from './automations-compat.ts';
+export * from './gallery.ts';

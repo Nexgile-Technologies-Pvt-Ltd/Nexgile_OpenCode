@@ -24,6 +24,8 @@ import { cn } from '@/lib/utils'
 import type { HookScope, LoadedHook } from '../../../shared/types'
 import type { AutomationHookEntry, HookLoadIssue } from '@nexgile/shared/hooks/types'
 import { useHooksList } from '../hooks-panel/useHooksList'
+import { StarterHooksDialog } from '../hooks-panel/StarterHooksDialog'
+import { Button } from '@/components/ui/button'
 import { hookMatcherText, hookTriggerLabel } from '../hooks-panel/hook-format'
 
 export interface HooksListPanelProps {
@@ -90,6 +92,7 @@ function Group({ label, note, children }: { label: string; note?: string; childr
 export function HooksListPanel({ workspaceId, workingDirectory, selected, onHookClick, className }: HooksListPanelProps) {
   const { t } = useTranslation()
   const { data, error, reload } = useHooksList(workspaceId, workingDirectory)
+  const [galleryOpen, setGalleryOpen] = useState(false)
   // Optimistic switch state while the file is rewritten
   const [pendingEnabled, setPendingEnabled] = useState<Record<string, boolean>>({})
 
@@ -190,7 +193,12 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
         icon={<Workflow />}
         title={t('hooks.emptyTitle')}
         description={t('hooks.emptyDescription')}
-      />
+      >
+        <Button variant="secondary" size="sm" onClick={() => setGalleryOpen(true)}>
+          {t('hooks.gallery.browse')}
+        </Button>
+        <StarterHooksDialog open={galleryOpen} onOpenChange={setGalleryOpen} workspaceId={workspaceId} workingDirectory={workingDirectory} />
+      </EntityListEmptyScreen>
     )
   }
 
