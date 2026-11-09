@@ -1,27 +1,69 @@
 /**
- * Resolve the composer's `#folder`, `#git diff`, `#url`, `#repository` and `#docs` tokens for a
- * session. Paths, git and the repository are read from the session's working directory.
+ * Resolve the composer's `#folder`, `#git diff`, `#url`, `#repository`, `#docs` and `#codebase`
+ * tokens for a session, report provider status for the `#` menu and suggest token arguments.
+ * Paths, git, the repository and the codebase index are read from the session's working directory.
  */
 
-import { RPC_CHANNELS, CHAT_CONTEXT_PROVIDER_IDS, type ChatContextResolveRequest, type ChatContextResolveResult } from '@nexgile/shared/protocol'
+import {
+  RPC_CHANNELS,
+  CHAT_CONTEXT_PROVIDER_IDS,
+  type ChatContextArgumentSuggestion,
+  type ChatContextResolveRequest,
+  type ChatContextResolveResult,
+  type ChatContextStatus,
+  type ChatContextStatusRequest,
+  type ChatContextSuggestRequest,
+} from '@nexgile/shared/protocol'
+import { configureCodebaseIndexes } from '@nexgile/shared/codebase-index'
 import type { RpcServer } from '@nexgile/server-core/transport'
-import { resolveChatContext } from '../../services/chat-context'
+import { chatContextStatus, resolveChatContext, suggestChatContextArguments } from '../../services/chat-context'
 import type { HandlerDeps } from '../handler-deps'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.chatContext.RESOLVE,
+  RPC_CHANNELS.chatContext.STATUS,
+  RPC_CHANNELS.chatContext.SUGGEST,
 ] as const
 
+function isKnownProvider(provider: unknown): boolean {
+  return (CHAT_CONTEXT_PROVIDER_IDS as readonly unknown[]).includes(provider)
+}
+
 export function registerChatContextHandlers(server: RpcServer, deps: HandlerDeps): void {
+  configureCodebaseIndexes({ logger: deps.platform.logger })
+
+  const sessionDirectory = (sessionId: string | undefined): string | undefined => {
+    if (!sessionId) return undefined
+    return deps.sessionManager.getSessionWorkingDirectory(sessionId) ?? deps.sessionManager.getSessionSnapshot(sessionId)?.workingDirectory ?? undefined
+  }
+
   server.handle(RPC_CHANNELS.chatContext.RESOLVE, async (_ctx, request: ChatContextResolveRequest): Promise<ChatContextResolveResult> => {
-    if (!request || !(CHAT_CONTEXT_PROVIDER_IDS as readonly string[]).includes(request.provider)) {
+    if (!request || !isKnownProvider(request.provider)) {
       return { ok: false, error: `Unknown context provider: #${String(request?.provider)}` }
     }
-    const workingDirectory = request.sessionId
-      ? deps.sessionManager.getSessionWorkingDirectory(request.sessionId) ?? deps.sessionManager.getSessionSnapshot(request.sessionId)?.workingDirectory
-      : undefined
-    const result = await resolveChatContext(request, { workingDirectory: workingDirectory ?? undefined })
+    const result = await resolveChatContext(request, { workingDirectory: sessionDirectory(request.sessionId), sessionId: request.sessionId })
     if (!result.ok) deps.platform.logger.info?.(`[chat-context] #${request.provider} not added: ${result.error}`)
     return result
+  })
+
+  // The composer may know the project folder before the session does (a new session), so it can pass it.
+  server.handle(RPC_CHANNELS.chatContext.STATUS, async (_ctx, request: ChatContextStatusRequest): Promise<ChatContextStatus | null> => {
+    if (!request || !isKnownProvider(request.provider)) return null
+    const workingDirectory = request.workingDirectory || sessionDirectory(request.sessionId)
+    try {
+      return await chatContextStatus(request, { workingDirectory, sessionId: request.sessionId })
+    } catch (error) {
+      return { state: 'error', error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+
+  server.handle(RPC_CHANNELS.chatContext.SUGGEST, async (_ctx, request: ChatContextSuggestRequest): Promise<ChatContextArgumentSuggestion[]> => {
+    if (!request || !isKnownProvider(request.provider) || typeof request.query !== 'string') return []
+    const workingDirectory = request.workingDirectory || sessionDirectory(request.sessionId)
+    try {
+      return await suggestChatContextArguments(request, { workingDirectory, sessionId: request.sessionId })
+    } catch {
+      return []
+    }
   })
 }

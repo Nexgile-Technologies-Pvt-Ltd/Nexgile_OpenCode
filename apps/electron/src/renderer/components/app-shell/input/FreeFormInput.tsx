@@ -25,6 +25,12 @@ import {
   InlineLabelMenu,
   useInlineLabelMenu,
 } from '@/components/ui/label-menu'
+import {
+  InlineContextArgumentMenu,
+  contextMenuItems,
+  useContextArgumentMenu,
+  useContextProviderStatuses,
+} from '@/components/ui/context-provider-menu'
 import type { LabelConfig } from '@nexgile/shared/labels'
 import { parseMentions } from '@/lib/mentions'
 import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-text-input'
@@ -994,6 +1000,15 @@ export function FreeFormInput({
     activeStateId: currentSessionStatus,
   })
 
+  // `#` context providers read the session's project folder, if it has one: live status in the
+  // # menu (`#codebase` index), and argument suggestions while typing after a token.
+  const contextComposerState = React.useMemo(
+    () => ({ sessionId, workingDirectory: hasWorkingFolder ? workingDirectory : undefined }),
+    [sessionId, hasWorkingFolder, workingDirectory],
+  )
+  const contextProviderStatuses = useContextProviderStatuses(contextComposerState, inlineLabel.isOpen)
+  const contextArgument = useContextArgumentMenu({ inputRef: richInputRef, ...contextComposerState })
+
   // "Add New Label" handler: cleans up the #trigger text and opens a controlled
   // EditPopover so the user can describe the label before the agent creates it.
   const [addLabelPopoverOpen, setAddLabelPopoverOpen] = React.useState(false)
@@ -1352,6 +1367,18 @@ export function FreeFormInput({
       }
     }
 
+    // Don't submit when the context argument picker (`#codebase parseMen`) is showing suggestions
+    if (contextArgument.isOpen) {
+      if (e.key === 'Enter' || e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        contextArgument.close()
+        return
+      }
+    }
+
     // Don't submit when label menu is open - let it handle navigation keys
     if (inlineLabel.isOpen) {
       if (e.key === 'Enter' || e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -1380,7 +1407,7 @@ export function FreeFormInput({
       attachmentCount: attachments.length,
       loadingAttachmentCount: loadingCount,
       followUpItemCount: followUpItems.length,
-      inlineMenuOpen: inlineMention.isOpen || inlineSlash.isOpen || inlineLabel.isOpen,
+      inlineMenuOpen: inlineMention.isOpen || inlineSlash.isOpen || inlineLabel.isOpen || contextArgument.isOpen,
       disabled,
       disableSend,
     })) {
@@ -1463,6 +1490,9 @@ export function FreeFormInput({
     // Update inline label state (for #labels)
     inlineLabel.handleInputChange(nextValue, cursorPosition)
 
+    // Update the context argument picker (`#codebase parseMen`)
+    contextArgument.handleInputChange(nextValue, cursorPosition)
+
     // Auto-capitalize first letter (but not for slash commands, @mentions, or #labels)
     // Only if autoCapitalisation setting is enabled
     let newValue = nextValue
@@ -1487,7 +1517,7 @@ export function FreeFormInput({
       setInput(newValue)
       syncToParent(newValue)
     }
-  }, [inlineSlash, inlineMention, inlineLabel, syncToParent, autoCapitalisation])
+  }, [inlineSlash, inlineMention, inlineLabel, contextArgument, syncToParent, autoCapitalisation])
 
   // Handle inline slash command selection (removes the /command text)
   const handleInlineSlashCommandSelect = React.useCallback((commandId: SlashCommandId) => {
@@ -1536,14 +1566,10 @@ export function FreeFormInput({
     richInputRef.current?.focus()
   }, [inlineLabel, syncToParent, sessionId, onSessionStatusChange])
 
-  // `#code`, `#current`… context providers offered at the top of the # menu
+  // `#code`, `#current`, `#codebase`… context providers offered at the top of the # menu
   const contextProviderItems = React.useMemo(
-    () => listContextProviders().map(provider => ({
-      id: provider.id,
-      ...(provider.insertText ? { label: provider.insertText } : {}),
-      description: t(provider.descriptionKey),
-    })),
-    [t],
+    () => contextMenuItems(listContextProviders(), contextProviderStatuses, (key, values) => t(key, values)),
+    [t, contextProviderStatuses],
   )
   const handleInlineContextSelect = React.useCallback(async (providerId: string) => {
     const provider = listContextProviders().find(p => p.id === providerId)
@@ -1566,6 +1592,17 @@ export function FreeFormInput({
     richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
     richInputRef.current?.focus()
   }, [inlineLabel, syncToParent, richInputRef])
+
+  // A suggestion picked in the argument picker replaces what was typed after the token
+  const handleContextArgumentSelect = React.useCallback((argument: string) => {
+    const { value, cursorPosition } = contextArgument.handleSelect(argument)
+    setInput(value)
+    syncToParent(value)
+    setTimeout(() => {
+      richInputRef.current?.focus()
+      richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
+    }, 0)
+  }, [contextArgument, syncToParent, richInputRef])
 
   const followUpLayoutKey = React.useMemo(
     () => followUpItems.map(item => [
@@ -1711,6 +1748,16 @@ export function FreeFormInput({
           onSelectState={handleInlineStateSelect}
           contextProviders={contextProviderItems}
           onSelectContext={handleInlineContextSelect}
+        />
+
+        {/* Suggestions while typing after a token, e.g. symbols for `#codebase parseMen` */}
+        <InlineContextArgumentMenu
+          open={contextArgument.isOpen}
+          providerId={contextArgument.providerId}
+          items={contextArgument.items}
+          position={contextArgument.position}
+          onSelect={handleContextArgumentSelect}
+          onClose={contextArgument.close}
         />
 
         {/* Controlled EditPopover for "Add New Label" — opens when user selects

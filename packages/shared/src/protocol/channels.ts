@@ -475,9 +475,13 @@ export const RPC_CHANNELS = {
     /** Creates a worktree (cloning first for a GitHub-only repo) for a new Coding session */
     CREATE_WORKTREE: 'git:createWorktree',
   },
-  /** `#folder`, `#git diff`, `#url`, `#repository` context for a prompt: see protocol/chat-context.ts */
+  /** `#folder`, `#git diff`, `#url`, `#repository`, `#docs`, `#codebase` context for a prompt: see protocol/chat-context.ts */
   chatContext: {
     RESOLVE: 'chatContext:resolve',
+    /** A provider's live status for the `#` menu (`#codebase`: index state and file count) */
+    STATUS: 'chatContext:status',
+    /** Argument suggestions while typing after a token (`#codebase` symbols) */
+    SUGGEST: 'chatContext:suggest',
   },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {

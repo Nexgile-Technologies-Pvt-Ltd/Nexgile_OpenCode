@@ -5,8 +5,9 @@
  * - Pending items: "Add selection to chat" (Cmd/Ctrl+L in the editor) queues an item for a
  *   session; it shows as a chip above the composer and goes out with the next message.
  * - `#provider` tokens typed in the prompt (`#code`, `#current`, `#git diff`, `#repository`,
- *   `#folder <path>`, `#url <link>`…): each registered provider resolves to an item when the
- *   message is sent. A provider can take an argument, the word (or "quoted text") after it.
+ *   `#folder <path>`, `#url <link>`, `#codebase`…): each registered provider resolves to an item
+ *   when the message is sent. A provider can take an argument, the word (or "quoted text") after
+ *   it, show a live status in the `#` menu and suggest arguments while the user types.
  *
  * Items are appended to the message as `<context>` blocks, each covered by a collapsed
  * `context` badge so the transcript shows a compact label while the model gets the text.
@@ -32,6 +33,34 @@ export interface ChatContextRequest {
   sessionId: string
   /** The argument typed after the token (`#url https://…` → the URL), if the provider takes one */
   argument?: string
+  /** The whole message the token is in (`#codebase` searches with it) */
+  message?: string
+}
+
+/** Where the composer is: the session and its project folder, if any. */
+export interface ChatContextComposerState {
+  sessionId?: string
+  /** The project folder chosen in the composer (known before a new session has it) */
+  workingDirectory?: string
+}
+
+/** A provider's row text in the `#` menu while it is open, instead of its static description. */
+export interface ChatContextProviderStatus {
+  /** i18n key of the text, e.g. "{{count}} files indexed" */
+  descriptionKey: string
+  values?: Record<string, unknown>
+  /** It can't be used right now (no project folder…); the text says why */
+  unavailable?: boolean
+  /** Still getting ready (an index being built): the menu asks again shortly */
+  pending?: boolean
+}
+
+/** A value offered while the user types after a token (`#codebase parseMen` → `parseMentions`). */
+export interface ChatContextArgumentSuggestion {
+  value: string
+  label: string
+  /** Kind and location, shown after the label */
+  detail?: string
 }
 
 export interface ChatContextProviderArgument {
@@ -52,6 +81,12 @@ export interface ChatContextProvider {
   argument?: ChatContextProviderArgument
   /** Ask the user for the argument when picked from the menu (e.g. a folder picker); null = cancelled */
   pickArgument?: () => Promise<string | null>
+  /** Live status for the `#` menu row, asked while the menu is open (asking may warm the provider up) */
+  status?: (state: ChatContextComposerState) => Promise<ChatContextProviderStatus | null>
+  /** Suggestions for the word typed after the token; the composer offers them in a picker */
+  suggestArguments?: (state: ChatContextComposerState & { query: string }) => Promise<ChatContextArgumentSuggestion[]>
+  /** i18n key of the hint under the argument picker */
+  argumentHintKey?: string
   /**
    * Resolve to the context, or null when there is nothing to add (e.g. no selection).
    * Throw an Error to report why it failed (shown to the user).
@@ -242,7 +277,7 @@ export async function expandChatContext(sessionId: string, message: string): Pro
     if (!provider) return { use, item: null }
     if (provider.argument?.required && !use.argument) return { use, item: null }
     try {
-      return { use, item: await provider.resolve({ sessionId, argument: use.argument }) }
+      return { use, item: await provider.resolve({ sessionId, argument: use.argument, message }) }
     } catch (error) {
       return { use, item: null, error: error instanceof Error ? error.message : String(error) }
     }

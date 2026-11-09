@@ -86,6 +86,8 @@ const EXPECTED_CHANNELS: string[] = [
   'caching:setEnable1MContext',
   'caching:setExtendedPromptCache',
   'chatContext:resolve',
+  'chatContext:status',
+  'chatContext:suggest',
   'chatgpt:cancelOAuth',
   'chatgpt:completeOAuth',
   'chatgpt:getAuthStatus',

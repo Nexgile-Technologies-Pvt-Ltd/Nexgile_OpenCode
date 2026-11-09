@@ -455,6 +455,8 @@ export const CHANNEL_MAP = {
 
   // Workbench (code editor beside the chat)
   resolveChatContext: invoke(RPC_CHANNELS.chatContext.RESOLVE),
+  chatContextStatus: invoke(RPC_CHANNELS.chatContext.STATUS),
+  suggestChatContextArguments: invoke(RPC_CHANNELS.chatContext.SUGGEST),
   workbenchReadTextFile: invoke(RPC_CHANNELS.workbench.READ_TEXT_FILE),
   workbenchWriteTextFile: invoke(RPC_CHANNELS.workbench.WRITE_TEXT_FILE),
   workbenchWatchFiles: invoke(RPC_CHANNELS.workbench.WATCH_FILES),

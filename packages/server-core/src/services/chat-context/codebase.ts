@@ -1,0 +1,131 @@
+/**
+ * `#codebase`: the code most relevant to the message, found with the local codebase index of
+ * the session's project folder (symbol + keyword search, offline, kept current by a file
+ * watcher; see @nexgile/shared/codebase-index).
+ *
+ * `#codebase` searches with the rest of the message; `#codebase <symbol>` (or a quoted query)
+ * searches for that only. The `#` menu shows the index status and the argument picker suggests
+ * symbols from the index.
+ */
+
+import { basename, dirname, resolve } from 'node:path'
+import { getCodebaseIndex, type CodebaseSearchHit } from '@nexgile/shared/codebase-index'
+import type { ChatContextArgumentSuggestion, ChatContextStatus, ResolvedChatContext } from '@nexgile/shared/protocol'
+
+export interface CodebaseContextOptions {
+  /** Most snippets added */
+  maxHits?: number
+  /** Most characters of code in total */
+  maxChars?: number
+}
+
+const FENCE_LANGUAGE: Record<string, string> = {
+  ts: 'ts', tsx: 'tsx', mts: 'ts', cts: 'ts', js: 'js', jsx: 'jsx', mjs: 'js', cjs: 'js',
+  py: 'python', pyi: 'python', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', kts: 'kotlin',
+  cs: 'csharp', swift: 'swift', scala: 'scala', dart: 'dart', rb: 'ruby', php: 'php',
+  c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hpp: 'cpp', m: 'objectivec', mm: 'objectivec',
+  sh: 'bash', bash: 'bash', zsh: 'bash', fish: 'fish', ps1: 'powershell', sql: 'sql',
+  graphql: 'graphql', gql: 'graphql', proto: 'protobuf', html: 'html', css: 'css', scss: 'scss',
+  less: 'less', json: 'json', jsonc: 'jsonc', yaml: 'yaml', yml: 'yaml', toml: 'toml', xml: 'xml',
+  md: 'markdown', mdx: 'mdx', vue: 'vue', svelte: 'svelte', lua: 'lua', r: 'r', ex: 'elixir', exs: 'elixir',
+}
+
+function fenceLanguage(path: string): string {
+  const dot = path.lastIndexOf('.')
+  return dot >= 0 ? FENCE_LANGUAGE[path.slice(dot + 1).toLowerCase()] ?? '' : ''
+}
+
+/** A fence longer than any backtick run inside the code. */
+function fenceFor(text: string): string {
+  let longest = 2
+  for (const match of text.matchAll(/`{3,}/g)) longest = Math.max(longest, match[0].length)
+  return '`'.repeat(longest + 1)
+}
+
+function formatHit(hit: CodebaseSearchHit): string {
+  const symbols = hit.symbols.length > 0 ? ` (${hit.symbols.slice(0, 4).join(', ')})` : ''
+  const fence = fenceFor(hit.text)
+  return `### ${hit.path}:${hit.startLine}-${hit.endLine}${symbols}\n${fence}${fenceLanguage(hit.path)}\n${hit.text}\n${fence}`
+}
+
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? '' : 's'}`
+}
+
+/**
+ * The folder #codebase may index: the session's working directory, unless that is the
+ * session's own data folder (`…/sessions/<id>`, used when no project folder was chosen).
+ */
+export function codebaseFolder(workingDirectory: string | undefined, sessionId: string | undefined): string | undefined {
+  if (!workingDirectory) return undefined
+  const dir = resolve(workingDirectory)
+  if (sessionId && basename(dir) === sessionId && basename(dirname(dir)) === 'sessions') return undefined
+  return dir
+}
+
+/** The message without its `#tokens`: what `#codebase` searches with when it has no argument. */
+export function codebaseQueryFromMessage(message: string | undefined): string {
+  return (message ?? '').replace(/(^|[\s(])#[a-z][\w-]*/gi, '$1').replace(/\s+/g, ' ').trim()
+}
+
+export async function resolveCodebaseContext(
+  argument: string | undefined,
+  message: string | undefined,
+  folder: string | undefined,
+  options: CodebaseContextOptions = {},
+): Promise<ResolvedChatContext> {
+  if (!folder) throw new Error('This session has no project folder. Choose one to search its code with #codebase')
+  const query = argument?.trim() || codebaseQueryFromMessage(message)
+  if (!query) throw new Error('Write what to look for after #codebase, for example #codebase parseConfig')
+
+  const index = getCodebaseIndex(folder)
+  const result = await index.search(query, {
+    maxHits: options.maxHits ?? 8,
+    maxChars: options.maxChars ?? 24_000,
+    maxHitsPerFile: 2,
+  })
+  const status = index.status()
+  const coverage = `${status.fileCount.toLocaleString('en-US')} indexed files${status.truncated ? ', the folder is larger than the index limit so some files are not indexed' : ''}`
+  if (result.hits.length === 0) {
+    throw new Error(`No code in ${basename(folder) || folder} matches ${argument ? `"${argument}"` : 'this message'} (${coverage})`)
+  }
+
+  const files = new Set(result.hits.map(hit => hit.path))
+  const parts = [
+    `Code from ${folder} that matches ${argument ? `"${argument}"` : 'the message'}, found by the local codebase index (symbol and keyword search over ${coverage}). Paths are relative to that folder. The matches can be incomplete: read the files with your tools before relying on or changing code that is not shown.`,
+    ...result.hits.map(formatHit),
+  ]
+  if (result.otherFiles.length > 0) {
+    parts.push(`Other files that may be relevant:\n${result.otherFiles.map(file => `- ${file}`).join('\n')}`)
+  }
+  return {
+    label: `codebase${argument ? `: ${argument}` : ''} (${plural(result.hits.length, 'snippet')}, ${plural(files.size, 'file')})`,
+    body: parts.join('\n\n'),
+    attrs: { path: folder, ...(argument ? { query: argument } : {}), language: 'markdown' },
+  }
+}
+
+/** Index state for the `#` menu. Asking builds the index in the background, so the first send does not wait. */
+export function codebaseStatus(folder: string | undefined): ChatContextStatus {
+  if (!folder) return { state: 'unavailable', reason: 'no-working-directory' }
+  const index = getCodebaseIndex(folder)
+  void index.ensureReady().catch(() => {})
+  const status = index.status()
+  return {
+    state: status.state === 'ready' ? 'ready' : status.state === 'error' ? 'error' : 'preparing',
+    itemCount: status.fileCount,
+    truncated: status.truncated,
+    ...(status.error ? { error: status.error } : {}),
+  }
+}
+
+/** Symbols from the index matching what was typed after `#codebase`. */
+export async function suggestCodebaseArguments(folder: string | undefined, query: string, limit = 20): Promise<ChatContextArgumentSuggestion[]> {
+  if (!folder || !query.trim()) return []
+  const symbols = await getCodebaseIndex(folder).searchSymbols(query, limit)
+  return symbols.map(symbol => ({
+    value: symbol.name,
+    label: symbol.name,
+    detail: `${symbol.kind} · ${symbol.path}:${symbol.line}`,
+  }))
+}

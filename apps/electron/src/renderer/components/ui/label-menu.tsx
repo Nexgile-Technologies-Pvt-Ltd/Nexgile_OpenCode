@@ -50,7 +50,10 @@ export interface InlineContextProviderItem {
   id: string
   /** Shown after `#` when it differs from the id (`git diff`) */
   label?: string
+  /** Description, or live status such as "1,204 files indexed" */
   description: string
+  /** It can't be used right now (no project folder…); the description says why */
+  unavailable?: boolean
 }
 
 // ============================================================================
@@ -275,7 +278,7 @@ export function InlineLabelMenu({
                       <span className="shrink-0 font-mono text-secondary">#</span>
                       <div className="flex-1 min-w-0 truncate">
                         <span>{provider.label ?? provider.id}</span>
-                        <span className="text-tertiary"> · {provider.description}</span>
+                        <span className={provider.unavailable ? 'text-warning' : 'text-tertiary'}> · {provider.description}</span>
                       </div>
                     </div>
                   )
