@@ -120,6 +120,8 @@ export interface ISessionManager {
   /** Answer an Agent Stop hook's confirm card (E7-5): an option's value, or null to skip. */
   respondHookConfirm(sessionId: string, messageId: string, value: string | null): Promise<HookConfirmState | null>
   updateWorkingDirectory(sessionId: string, path: string): void
+  /** Multi-root (E2-10): the session's extra folders besides its working directory. Returns those kept. */
+  setSessionAdditionalDirectories(sessionId: string, dirs: string[]): string[]
   setSessionSources(sessionId: string, sourceSlugs: string[]): Promise<void>
   setSessionLabels(sessionId: string, labels: string[]): void
   /** Apply the reserved Task labeling (mint / inherit the per-task item label under the Task

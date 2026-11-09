@@ -19,6 +19,10 @@ export interface ExplorerRow {
   error?: string
   /** The folder lists only its first entries */
   truncated?: boolean
+  /** Multi-root (E2-10): the row is one of the session's folders, shown at the top level */
+  isRoot?: boolean
+  /** The session folder the row is in (multi-root trees) */
+  root?: string
 }
 
 /** Folder path without trailing separators (`/repo/` → `/repo`; a drive or `/` stays as is). */
@@ -58,6 +62,28 @@ export function visibleRows(root: string, folders: ReadonlyMap<string, FolderSta
     }
   }
   walk(root, 1)
+  return rows
+}
+
+/**
+ * Rows of a multi-root tree (E2-10): each session folder is a top-level folder row, as in a VS
+ * Code multi-root workspace, and its entries nest under it while it is open.
+ */
+export function multiRootRows(roots: readonly string[], folders: ReadonlyMap<string, FolderState>, expanded: ReadonlySet<string>): ExplorerRow[] {
+  const rows: ExplorerRow[] = []
+  for (const root of roots) {
+    const name = root.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || root
+    const state = folders.get(root)
+    const open = expanded.has(root)
+    const row: ExplorerRow = { entry: { name, path: root, kind: 'directory' }, level: 1, expanded: open, isRoot: true, root }
+    if (open && (!state || state === 'loading')) row.loading = true
+    if (open && state && state !== 'loading' && 'error' in state) row.error = state.error
+    if (open && state && state !== 'loading' && !('error' in state) && state.truncated) row.truncated = true
+    rows.push(row)
+    if (open) {
+      for (const child of visibleRows(root, folders, expanded)) rows.push({ ...child, level: child.level + 1, root })
+    }
+  }
   return rows
 }
 

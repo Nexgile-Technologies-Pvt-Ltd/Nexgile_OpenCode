@@ -224,6 +224,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     sessionId,
     sessionPath,
     workingDirectory,
+    // Multi-root (E2-10): folders the bash sandbox keeps writable besides the working directory
+    additionalDirectories: this.config.session?.additionalDirectories ?? [],
     plansFolderPath,
     miniModel: this.config.miniModel,
     providerType: this.config.providerType,

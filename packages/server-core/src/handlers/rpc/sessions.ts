@@ -364,6 +364,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         return sessionManager.continueSessionInNewSession(sessionId, command.codingMode === true)
       case 'updateWorkingDirectory':
         return sessionManager.updateWorkingDirectory(sessionId, command.dir)
+      case 'setAdditionalDirectories':
+        return { dirs: sessionManager.setSessionAdditionalDirectories(sessionId, command.dirs) }
       case 'setSources':
         return sessionManager.setSessionSources(sessionId, command.sourceSlugs)
       case 'setLabels':

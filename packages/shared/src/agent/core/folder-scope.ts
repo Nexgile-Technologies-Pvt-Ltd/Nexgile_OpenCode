@@ -3,7 +3,8 @@
  * connected, in every permission mode, including Execute.
  *
  * Connected folders for a session:
- * - its working directory (the folder the user picked for it),
+ * - its working directory (the folder the user picked for it) and the extra folders the user
+ *   added to it (multi-root, E2-10),
  * - the trusted folders (Settings → Permissions → Trusted folders),
  * - the app's own folders: the workspace (session files, plans, data) and the
  *   config folder, plus the system temp folder, and for reads ~/.agents/skills
@@ -34,6 +35,8 @@ export type ScopeAccess = 'read' | 'write';
 
 export interface FolderScopeContext {
   workingDirectory?: string;
+  /** Multi-root (E2-10): the session's extra folders */
+  additionalDirectories?: string[];
   workspaceRootPath: string;
   plansFolderPath?: string;
   dataFolderPath?: string;
@@ -82,6 +85,7 @@ function toAbsolute(word: string, base: string): string | null {
 export function connectedFolders(ctx: FolderScopeContext): string[] {
   const folders = [
     ctx.workingDirectory,
+    ...(ctx.additionalDirectories ?? []),
     ctx.workspaceRootPath,
     ctx.plansFolderPath,
     ctx.dataFolderPath,

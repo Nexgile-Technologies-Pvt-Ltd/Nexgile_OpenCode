@@ -13,6 +13,11 @@ import { Bug, Files, Search, type LucideIcon } from 'lucide-react'
 export interface SideViewProps {
   /** Folder the view works in: the focused chat's working directory; null before a chat is focused */
   root: string | null
+  /**
+   * Every folder of the focused chat's session, `root` first (multi-root, E2-10). Views that
+   * work across a session's folders (Explorer, Search) use these; others keep using `root`.
+   */
+  roots: string[]
   /** Session that folder belongs to */
   sessionId: string | null
 }

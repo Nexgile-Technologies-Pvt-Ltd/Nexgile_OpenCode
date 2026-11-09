@@ -349,6 +349,11 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     () => workspaces.find((w) => w.id === activeWorkspaceId) || null,
     [workspaces, activeWorkspaceId]
   )
+  const additionalDirectories = session?.additionalDirectories
+  const sourceControlFolders = React.useMemo(() => {
+    const primary = workingDirectory && workingDirectory !== session?.sessionFolderPath ? [workingDirectory] : []
+    return [...primary, ...(additionalDirectories ?? [])]
+  }, [workingDirectory, session?.sessionFolderPath, additionalDirectories])
   const handleWorkingDirectoryChange = React.useCallback(async (path: string) => {
     if (!session) return
     await window.electronAPI.sessionCommand(session.id, { type: 'updateWorkingDirectory', dir: path })
@@ -619,6 +624,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
           sessionId={sessionId}
           // A session without a chosen folder works in its own data folder: nothing to show there
           workingDirectory={workingDirectory && workingDirectory !== session?.sessionFolderPath ? workingDirectory : undefined}
+          // Multi-root (E2-10): the session's other folders can be picked in the pane
+          folders={sourceControlFolders}
           onClose={closeSourceControl}
           onOpenFile={handleOpenFile}
         />

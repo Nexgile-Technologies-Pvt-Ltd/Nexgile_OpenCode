@@ -663,6 +663,8 @@ export interface PreToolUseInput {
   dataFolderPath?: string;
   /** Working directory override (for skill resolution) */
   workingDirectory?: string;
+  /** Multi-root (E2-10): the session's extra folders. Connected like the working directory. */
+  additionalDirectories?: string[];
   /** Currently active source slugs */
   activeSourceSlugs: string[];
   /** All available sources (for source-exists check) */
@@ -1128,6 +1130,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // Reads and writes outside the connected folders ask, in every mode (Explore blocks).
   const scope = getFolderScopeViolation(toolName, expandToolPaths(toolName, input).input, {
     workingDirectory,
+    additionalDirectories: ctx.additionalDirectories,
     workspaceRootPath,
     plansFolderPath,
     dataFolderPath,

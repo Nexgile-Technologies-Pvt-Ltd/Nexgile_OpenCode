@@ -4,6 +4,9 @@
  * contain changes). Folders load as they open; the open folders and the repository's git folder
  * are watched, so the tree and its marks follow the agent's edits, a terminal and git as they
  * happen. A click opens a file in the editor.
+ *
+ * Multi-root sessions (E2-10): with more than one folder, each folder is a top-level node of the
+ * tree (as in a VS Code multi-root workspace) with its own git marks and branch.
  */
 
 import * as React from 'react'
@@ -21,6 +24,7 @@ import {
   DECORATION_COLOR,
   DECORATION_LETTER,
   folderDecorations,
+  multiRootRows,
   normalizeRoot,
   opensInPreview,
   relativeToRoot,
@@ -35,7 +39,7 @@ import { EXPLORER_FOCUS_EVENT, takeExplorerFocusRequest } from './focus-request'
 /** How often git status refreshes while the window has focus (changes in closed folders) */
 export const EXPLORER_STATUS_POLL_MS = 4_000
 
-/** Open folders per explorer folder, kept while the view is hidden or switched */
+/** Open folders per explorer folder (or set of folders), kept while the view is hidden or switched */
 const expandedByRoot = new Map<string, Set<string>>()
 
 function errorMessage(error: unknown): string {
@@ -47,18 +51,38 @@ function rowId(path: string): string {
   return `explorer-row-${encodeURIComponent(path).replace(/%/g, '_')}`
 }
 
-export default function ExplorerView({ root: rawRoot }: SideViewProps) {
+/** Folders open when a tree is first shown: a multi-root tree shows each folder open */
+function initialExpanded(roots: string[], key: string): Set<string> {
+  const saved = expandedByRoot.get(key)
+  if (saved) return new Set(saved)
+  return new Set(roots.length > 1 ? roots : [])
+}
+
+/** The session folder that holds `path` */
+function rootOf(roots: string[], path: string): string | null {
+  let best: string | null = null
+  for (const root of roots) {
+    if (relativeToRoot(root, path) !== null && (!best || root.length > best.length)) best = root
+  }
+  return best
+}
+
+export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideViewProps) {
   const { t } = useTranslation()
   const update = useSetAtom(updateWorkbenchAtom)
   const { onOpenFile } = useAppShellContext()
-  const root = rawRoot ? normalizeRoot(rawRoot) : null
+  const rootsKey = (rawRoots?.length ? rawRoots : rawRoot ? [rawRoot] : []).map(normalizeRoot).join('\n')
+  const roots = React.useMemo(() => (rootsKey ? rootsKey.split('\n') : []), [rootsKey])
+  const root = roots[0] ?? null
+  const multi = roots.length > 1
 
   const [folders, setFolders] = React.useState<Map<string, FolderState>>(new Map())
-  const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set(root ? expandedByRoot.get(root) : []))
-  const [status, setStatus] = React.useState<WorkbenchExplorerStatus | null>(null)
+  const [expanded, setExpanded] = React.useState<Set<string>>(() => initialExpanded(roots, rootsKey))
+  const [statuses, setStatuses] = React.useState<ReadonlyMap<string, WorkbenchExplorerStatus>>(new Map())
+  const status = root ? statuses.get(root) ?? null : null
   const [focusedPath, setFocusedPath] = React.useState<string | null>(null)
-  const rootRef = React.useRef(root)
-  rootRef.current = root
+  const rootRef = React.useRef(rootsKey)
+  rootRef.current = rootsKey
 
   // ── Loading ──────────────────────────────────────────────────────────────
   const loadFolder = React.useCallback(async (dir: string, quiet = false) => {
@@ -76,43 +100,49 @@ export default function ExplorerView({ root: rawRoot }: SideViewProps) {
 
   const statusInFlight = React.useRef(false)
   const refreshStatus = React.useCallback(async () => {
-    const forRoot = rootRef.current
-    if (!forRoot || statusInFlight.current) return
+    const forRoots = rootRef.current
+    if (!forRoots || statusInFlight.current) return
     statusInFlight.current = true
     try {
-      const next = await window.electronAPI.workbenchExplorerStatus(forRoot)
-      if (rootRef.current === forRoot) setStatus(next)
-    } catch (error) {
-      if (rootRef.current === forRoot) setStatus({ repo: false, reason: errorMessage(error) })
+      // One status per session folder (each may be its own repository)
+      const entries = await Promise.all(forRoots.split('\n').map(async (dir): Promise<[string, WorkbenchExplorerStatus]> => {
+        try {
+          return [dir, await window.electronAPI.workbenchExplorerStatus(dir)]
+        } catch (error) {
+          return [dir, { repo: false, reason: errorMessage(error) }]
+        }
+      }))
+      if (rootRef.current === forRoots) setStatuses(new Map(entries))
     } finally {
       statusInFlight.current = false
     }
   }, [])
 
-  // New folder: start over with what was open there before
+  // New folder(s): start over with what was open there before
   React.useEffect(() => {
     setFolders(new Map())
-    setStatus(null)
+    setStatuses(new Map())
     setFocusedPath(null)
-    const open = new Set(root ? expandedByRoot.get(root) : [])
+    const open = initialExpanded(roots, rootsKey)
     setExpanded(open)
-    if (!root) return
-    void loadFolder(root)
-    for (const dir of open) void loadFolder(dir)
+    if (roots.length === 0) return
+    for (const dir of roots) void loadFolder(dir)
+    for (const dir of open) if (!roots.includes(dir)) void loadFolder(dir)
     void refreshStatus()
-  }, [root, loadFolder, refreshStatus])
+  }, [roots, rootsKey, loadFolder, refreshStatus])
 
   React.useEffect(() => {
-    if (root) expandedByRoot.set(root, expanded)
-  }, [root, expanded])
+    if (rootsKey) expandedByRoot.set(rootsKey, expanded)
+  }, [rootsKey, expanded])
 
   // ── Live updates ─────────────────────────────────────────────────────────
-  // Watch the folder, its open subfolders and the git folder (stage, commit, checkout).
-  const gitDir = status?.repo ? status.gitDir : null
+  // Watch the folder(s), their open subfolders and the git folders (stage, commit, checkout).
+  const gitDirs = [...new Set([...statuses.values()].flatMap(s => (s.repo ? [s.gitDir] : [])))].sort().join('\n')
   const watched = React.useMemo(() => {
-    if (!root) return []
-    return [root, ...[...expanded].filter(dir => relativeToRoot(root, dir) !== null).sort(), ...(gitDir ? [gitDir] : [])]
-  }, [root, expanded, gitDir])
+    if (roots.length === 0) return []
+    const open = [...expanded].filter(dir => !roots.includes(dir) && rootOf(roots, dir) !== null).sort()
+    return [...roots, ...open, ...(gitDirs ? gitDirs.split('\n') : [])]
+  }, [roots, expanded, gitDirs])
   const watchedKey = watched.join('\n')
   React.useEffect(() => {
     void window.electronAPI.workbenchWatchFolders(watched).catch(() => {})
@@ -125,8 +155,9 @@ export default function ExplorerView({ root: rawRoot }: SideViewProps) {
     const unsubscribe = window.electronAPI.onWorkbenchFoldersChanged((changed) => {
       const current = rootRef.current
       if (!current) return
+      const currentRoots = current.split('\n')
       for (const dir of changed) {
-        if (dir === current || relativeToRoot(current, dir) !== null) void loadFolder(dir, true)
+        if (rootOf(currentRoots, dir) !== null) void loadFolder(dir, true)
       }
       // Any change can change git status; batch a burst of them into one refresh
       if (statusTimer.current) clearTimeout(statusTimer.current)
@@ -153,15 +184,25 @@ export default function ExplorerView({ root: rawRoot }: SideViewProps) {
   }, [root, refreshStatus])
 
   // ── Tree ─────────────────────────────────────────────────────────────────
-  const rows = React.useMemo(() => (root ? visibleRows(root, folders, expanded) : []), [root, folders, expanded])
-  const files = status?.repo ? status.files : null
-  const folderMarks = React.useMemo(() => folderDecorations(files ?? {}), [files])
+  const rows = React.useMemo(
+    () => (multi ? multiRootRows(roots, folders, expanded) : root ? visibleRows(root, folders, expanded) : []),
+    [multi, roots, root, folders, expanded],
+  )
+  // Git marks per session folder (each is relative to its own folder)
+  const folderMarks = React.useMemo(() => {
+    const marks = new Map<string, Map<string, WorkbenchGitDecoration>>()
+    for (const [dir, s] of statuses) if (s.repo) marks.set(dir, folderDecorations(s.files))
+    return marks
+  }, [statuses])
   const decorationOf = React.useCallback((row: ExplorerRow): WorkbenchGitDecoration | null => {
-    if (!root || !files) return null
-    const rel = relativeToRoot(root, row.entry.path)
+    const rowRoot = row.root ?? root
+    if (!rowRoot || row.isRoot) return null
+    const rowStatus = statuses.get(rowRoot)
+    if (!rowStatus?.repo) return null
+    const rel = relativeToRoot(rowRoot, row.entry.path)
     if (!rel) return null
-    return (row.entry.kind === 'directory' ? folderMarks.get(rel) : files[rel]) ?? null
-  }, [root, files, folderMarks])
+    return (row.entry.kind === 'directory' ? folderMarks.get(rowRoot)?.get(rel) : rowStatus.files[rel]) ?? null
+  }, [root, statuses, folderMarks])
 
   const toggleFolder = React.useCallback((path: string, open?: boolean) => {
     const willOpen = open ?? !expanded.has(path)
@@ -228,13 +269,13 @@ export default function ExplorerView({ root: rawRoot }: SideViewProps) {
   const statusLabel = (decoration: WorkbenchGitDecoration) => t(`sourceControl.status.${decoration}`)
 
   // ── Render ───────────────────────────────────────────────────────────────
-  const rootState = root ? folders.get(root) : undefined
-  const rootName = root ? getPathBasename(root) || root : ''
+  const rootState = root && !multi ? folders.get(root) : undefined
+  const rootName = multi ? t('workbench.explorer.sessionFolders') : root ? getPathBasename(root) || root : ''
 
   return (
     <div className="h-full flex flex-col min-h-0" data-testid="explorer-view">
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-separator pl-3 pr-1">
-        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-wide text-muted-foreground" title={root ?? undefined}>
+        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-wide text-muted-foreground" title={multi ? roots.join('\n') : root ?? undefined}>
           {root ? rootName : t('workbench.explorer.title')}
         </span>
         {root && (
@@ -245,8 +286,8 @@ export default function ExplorerView({ root: rawRoot }: SideViewProps) {
               title={t('workbench.explorer.refresh')}
               className="p-1 rounded hover:bg-fill-hover text-muted-foreground"
               onClick={() => {
-                void loadFolder(root, true)
-                for (const dir of expanded) void loadFolder(dir, true)
+                for (const dir of roots) void loadFolder(dir, true)
+                for (const dir of expanded) if (!roots.includes(dir)) void loadFolder(dir, true)
                 void refreshStatus()
               }}
             >
@@ -289,7 +330,11 @@ export default function ExplorerView({ root: rawRoot }: SideViewProps) {
             const isDir = entry.kind === 'directory'
             const Icon = isDir ? (row.expanded ? FolderOpen : Folder) : File
             const Chevron = row.expanded ? ChevronDown : ChevronRight
-            const label = decoration ? `${entry.name}, ${statusLabel(decoration)}` : entry.name
+            const rootStatus = row.isRoot ? statuses.get(entry.path) : undefined
+            const rootBranch = rootStatus?.repo ? rootStatus.branch ?? t('workbench.explorer.detached') : null
+            const label = row.isRoot
+              ? t('workbench.explorer.rootLabel', { name: entry.name })
+              : decoration ? `${entry.name}, ${statusLabel(decoration)}` : entry.name
             return (
               <React.Fragment key={entry.path}>
                 <div
@@ -303,6 +348,7 @@ export default function ExplorerView({ root: rawRoot }: SideViewProps) {
                   tabIndex={entry.path === tabStopPath ? 0 : -1}
                   title={entry.path}
                   data-path={entry.path}
+                  data-root={row.isRoot ? '' : undefined}
                   data-git-status={decoration ?? undefined}
                   data-ignored={entry.ignored ? '' : undefined}
                   className={cn(
@@ -318,9 +364,15 @@ export default function ExplorerView({ root: rawRoot }: SideViewProps) {
                     ? <Chevron className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
                     : <span className="w-3.5 shrink-0" aria-hidden />}
                   <Icon className={cn('h-3.5 w-3.5 shrink-0', isDir ? 'text-accent/80' : 'text-muted-foreground')} aria-hidden />
-                  <span className={cn('min-w-0 flex-1 truncate', decoration && DECORATION_COLOR[decoration], entry.isSymlink && 'italic')}>
+                  <span className={cn('min-w-0 flex-1 truncate', decoration && DECORATION_COLOR[decoration], entry.isSymlink && 'italic', row.isRoot && 'text-[11px] font-semibold uppercase tracking-wide')}>
                     {entry.name}
                   </span>
+                  {rootBranch && (
+                    <span aria-hidden className="flex min-w-0 shrink items-center gap-0.5 truncate text-[11px] text-muted-foreground">
+                      <GitBranch className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{rootBranch}</span>
+                    </span>
+                  )}
                   {decoration && (
                     isDir
                       ? <span aria-hidden className={cn('mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-current', DECORATION_COLOR[decoration])} />
@@ -346,7 +398,7 @@ export default function ExplorerView({ root: rawRoot }: SideViewProps) {
       {rootState && rootState !== 'loading' && !('error' in rootState) && rootState.truncated && (
         <p className="shrink-0 border-t border-separator px-3 py-1 text-[11px] text-muted-foreground">{t('workbench.explorer.truncated')}</p>
       )}
-      {status?.repo && (
+      {!multi && status?.repo && (
         <div className="flex h-7 shrink-0 items-center gap-1.5 border-t border-separator px-3 text-[11px] text-muted-foreground" data-testid="explorer-branch">
           <GitBranch className="h-3 w-3 shrink-0" aria-hidden />
           <span className="truncate">{status.branch ?? t('workbench.explorer.detached')}</span>

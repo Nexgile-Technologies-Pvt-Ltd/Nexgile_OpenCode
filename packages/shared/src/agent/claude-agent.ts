@@ -241,6 +241,8 @@ export class ClaudeAgent extends BaseAgent {
    * is unknown (an update failed or timed out and may still land), so the next turn sets them all.
    */
   persistentMcpServers: LiveMcpServers | null = null;
+  /** The folders the live query was started with (persistentFoldersKey); null before one starts. */
+  persistentFoldersKey: string | null = null;
 
   /** True while the single always-on consumer loop is running. */
   /** The iterator the running consumer drains; a consumer only ever serves its own query. */

@@ -10,6 +10,11 @@
 export interface WorkbenchSearchQuery {
   /** Folder to search: the session's working directory, or its session folder */
   root: string
+  /**
+   * Multi-root sessions (E2-10): every folder to search, `root` first. Omitted: `root` only.
+   * Results are grouped by folder (each file says which in `root`).
+   */
+  roots?: string[]
   query: string
   /** Treat `query` as a regular expression (ripgrep's Rust syntax) */
   isRegex?: boolean
@@ -52,6 +57,8 @@ export interface WorkbenchSearchFileResult {
   path: string
   /** Path relative to the search root, with `/` separators */
   relativePath: string
+  /** The searched folder the file is in (multi-root searches) */
+  root?: string
   matches: WorkbenchSearchMatch[]
 }
 
@@ -95,6 +102,8 @@ export interface WorkbenchReplaceLinePreview {
 export interface WorkbenchReplaceFileResult {
   path: string
   relativePath: string
+  /** The folder the file is in (multi-root replaces) */
+  root?: string
   replacements: number
   /** Changed lines (the first few per file), for the preview */
   lines: WorkbenchReplaceLinePreview[]

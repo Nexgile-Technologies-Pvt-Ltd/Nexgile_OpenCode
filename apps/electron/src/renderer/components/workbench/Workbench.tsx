@@ -323,7 +323,7 @@ function SidePanel({ viewId, width }: { viewId: string; width: number }) {
   const { t } = useTranslation()
   const update = useSetAtom(updateWorkbenchAtom)
   const view = getSideView(viewId)
-  const { root, sessionId } = useWorkbenchRoot()
+  const { root, roots, sessionId } = useWorkbenchRoot()
   const startResize = React.useCallback((e: React.PointerEvent) => {
     e.preventDefault()
     const startX = e.clientX
@@ -347,7 +347,7 @@ function SidePanel({ viewId, width }: { viewId: string; width: number }) {
       style={{ width }}
     >
       <React.Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner /></div>}>
-        <View root={root} sessionId={sessionId} />
+        <View root={root} roots={roots} sessionId={sessionId} />
       </React.Suspense>
       <div
         role="separator"

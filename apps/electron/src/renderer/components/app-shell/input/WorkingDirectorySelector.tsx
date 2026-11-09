@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Command as CommandPrimitive } from 'cmdk'
+import { useAtomValue, useSetAtom } from 'jotai'
 import { Check, X } from 'lucide-react'
 import { Icon_Folder } from '@nexgile/ui'
 
@@ -9,6 +10,8 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { cn } from '@/lib/utils'
 import { PATH_SEP, getPathBasename } from '@/lib/platform'
 import { useWorkingDirectoryState } from './use-working-directory-state'
+import { sessionAtomFamily } from '@/atoms/sessions'
+import { sessionFoldersDialogAtom } from '@/atoms/session-folders'
 
 /**
  * Format a path for display with the home directory shortened, e.g.
@@ -41,6 +44,8 @@ export interface WorkingDirectoryTriggerState {
   homeDir: string
   /** Current git branch of the selected folder, or null. */
   gitBranch: string | null
+  /** Multi-root (E2-10): how many more folders the session works in. */
+  extraFolderCount: number
 }
 
 export interface WorkingDirectorySelectorProps {
@@ -49,6 +54,11 @@ export interface WorkingDirectorySelectorProps {
   /** Session root, offered as the "Reset" target. Undefined disables reset. */
   sessionFolderPath?: string
   workspaceId?: string
+  /**
+   * Multi-root (E2-10): the session whose extra folders the menu offers to add and manage
+   * ("Add Folder to Session…"). Omitted: the menu picks the working directory only.
+   */
+  sessionId?: string
   /**
    * Renders the popover trigger. The returned element is wrapped in
    * `<PopoverTrigger asChild>`, so it must forward a ref (a DOM element or a
@@ -74,6 +84,7 @@ export function WorkingDirectorySelector({
   onWorkingDirectoryChange,
   sessionFolderPath,
   workspaceId,
+  sessionId,
   renderTrigger,
   side = 'top',
   align = 'start',
@@ -83,6 +94,8 @@ export function WorkingDirectorySelector({
   const [popoverOpen, setPopoverOpen] = React.useState(false)
   const inputRef = React.useRef<HTMLInputElement>(null)
   const closePopover = React.useCallback(() => setPopoverOpen(false), [])
+  const openSessionFolders = useSetAtom(sessionFoldersDialogAtom)
+  const extraFolderCount = useAtomValue(sessionAtomFamily(sessionId ?? ''))?.additionalDirectories?.length ?? 0
 
   const {
     homeDir,
@@ -133,7 +146,7 @@ export function WorkingDirectorySelector({
     <>
       <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
         <PopoverTrigger asChild>
-          {renderTrigger({ open: popoverOpen, hasFolder, folderName, workingDirectory, homeDir, gitBranch })}
+          {renderTrigger({ open: popoverOpen, hasFolder, folderName, workingDirectory, homeDir, gitBranch, extraFolderCount })}
         </PopoverTrigger>
         <PopoverContent side={side} align={align} sideOffset={sideOffset} className={MENU_CONTAINER_STYLE}>
           <CommandPrimitive shouldFilter={showFilter}>
@@ -224,6 +237,28 @@ export function WorkingDirectorySelector({
                   className={cn(MENU_ITEM_STYLE, 'w-full hover:bg-fill-hover')}
                 >
                   {t('common.reset')}
+                </button>
+              )}
+              {/* Multi-root sessions (E2-10) */}
+              {sessionId && (
+                <button
+                  type="button"
+                  data-testid="add-folder-to-session"
+                  onClick={() => { closePopover(); openSessionFolders({ sessionId, pickFolder: true }) }}
+                  className={cn(MENU_ITEM_STYLE, 'w-full hover:bg-fill-hover')}
+                >
+                  {t('shortcuts.action.addFolderToSession')}
+                </button>
+              )}
+              {sessionId && extraFolderCount > 0 && (
+                <button
+                  type="button"
+                  data-testid="manage-session-folders"
+                  onClick={() => { closePopover(); openSessionFolders({ sessionId }) }}
+                  className={cn(MENU_ITEM_STYLE, 'w-full hover:bg-fill-hover')}
+                >
+                  <span className="flex-1 text-left">{t('shortcuts.action.sessionFolders')}</span>
+                  <span className="text-tertiary tabular-nums">{extraFolderCount + (hasFolder ? 1 : 0)}</span>
                 </button>
               )}
             </div>

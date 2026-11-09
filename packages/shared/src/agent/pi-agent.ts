@@ -522,6 +522,12 @@ export class PiAgent extends BaseAgent {
     }
   }
 
+  /** Multi-root (E2-10): the subprocess's bash sandbox lets commands write in the extra folders too. */
+  override updateAdditionalDirectories(dirs: string[]): void {
+    super.updateAdditionalDirectories(dirs);
+    if (this.subprocess) this.send({ type: 'set_additional_directories', dirs });
+  }
+
   override setThinkingLevel(level: ThinkingLevel): void {
     const previousLevel = this.getThinkingLevel();
     super.setThinkingLevel(level);

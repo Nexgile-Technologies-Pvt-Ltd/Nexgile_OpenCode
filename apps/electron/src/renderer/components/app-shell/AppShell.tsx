@@ -96,6 +96,8 @@ import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { SearchPalette } from "./SearchPalette"
 import { CommandPalette } from "./CommandPalette"
+import { SessionFoldersDialogHost } from "@/components/session-folders/SessionFoldersDialogHost"
+import { sessionFoldersDialogAtom } from "@/atoms/session-folders"
 import { RenameDialog } from "@/components/ui/rename-dialog"
 import { SettingsModal } from "@/components/settings/SettingsModal"
 import { browserDockSessionsAtom, toggleBrowserDockAtom } from "@/atoms/browser-dock"
@@ -422,6 +424,7 @@ function AppShellContent({
   const workbenchOpen = useAtomValue(workbenchOpenAtom)
   const sourceControlDockSessions = useAtomValue(sourceControlDockSessionsAtom)
   const toggleSourceControlDock = useSetAtom(toggleSourceControlDockAtom)
+  const openSessionFolders = useSetAtom(sessionFoldersDialogAtom)
   const terminalDockSessions = useAtomValue(terminalDockSessionsAtom)
   const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
   // Dev servers the agent starts open the session's terminal panel on their tab (issue #30)
@@ -1128,6 +1131,14 @@ function AppShellContent({
   }, {
     enabled: () => !isAutoCompact && showTitleBarActions && !!effectiveSessionId
   })
+
+  // Multi-root sessions (E2-10): add a folder to the focused session, or see its folders
+  useAction('chat.addFolderToSession', () => {
+    if (effectiveSessionId) openSessionFolders({ sessionId: effectiveSessionId, pickFolder: true })
+  }, { enabled: () => !!effectiveSessionId })
+  useAction('chat.sessionFolders', () => {
+    if (effectiveSessionId) openSessionFolders({ sessionId: effectiveSessionId })
+  }, { enabled: () => !!effectiveSessionId })
 
   // ESC to stop processing - requires double-press within 1 second
   // First press shows warning overlay, second press interrupts
@@ -3131,6 +3142,9 @@ function AppShellContent({
 
       {/* nexgilecode://mcp/install confirmation (#69), loaded when a link arrives */}
       <McpInstallHost workspaceId={activeWorkspaceId} />
+
+      {/* Session Folders (multi-root sessions): loads on demand */}
+      <SessionFoldersDialogHost />
 
       {/* Settings (desktop) — over the current view */}
       <SettingsModal

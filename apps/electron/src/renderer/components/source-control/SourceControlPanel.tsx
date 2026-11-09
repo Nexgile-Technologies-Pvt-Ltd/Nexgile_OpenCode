@@ -9,6 +9,8 @@
  * Commits message from the staged changes), and Commit (⌘/Ctrl+Enter).
  * Lists: merge conflicts, staged changes and changes; a row opens the file's diff, its buttons
  * stage, unstage or discard it; "Open" shows the file in the code editor beside the chat.
+ * Multi-root sessions (E2-10): a folder picker under the header chooses which of the session's
+ * folders' repository the pane shows.
  */
 
 import * as React from 'react'
@@ -18,6 +20,7 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
+  Folder,
   ChevronRight,
   CloudUpload,
   FileText,
@@ -60,7 +63,7 @@ import {
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
 import { useTheme } from '@/hooks/useTheme'
-import { isMac } from '@/lib/platform'
+import { getPathBasename, isMac } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { isEditorTextFile } from '@/components/workbench/editor-files'
@@ -70,6 +73,11 @@ export interface SourceControlPanelProps {
   sessionId: string
   /** The session's folder; the pane shows the repository that contains it */
   workingDirectory: string | undefined
+  /**
+   * Multi-root (E2-10): every folder of the session whose repository the pane can show,
+   * `workingDirectory` first. With more than one, the user picks which.
+   */
+  folders?: string[]
   onClose: () => void
   /** Opens a file (absolute path) the way the transcript's file links do */
   onOpenFile: (path: string) => void
@@ -127,14 +135,17 @@ interface OpenDiff {
   modified: string
 }
 
-export function SourceControlPanel({ sessionId, workingDirectory, onClose, onOpenFile }: SourceControlPanelProps) {
+export function SourceControlPanel({ sessionId, workingDirectory, folders, onClose, onOpenFile }: SourceControlPanelProps) {
   const { t } = useTranslation()
   const { isDark } = useTheme()
-  const { result, busy, refresh, run } = useSourceControl(workingDirectory)
+  // Multi-root: the folder whose repository is shown (the working directory until another is picked)
+  const choices = folders && folders.length > 0 ? folders : workingDirectory ? [workingDirectory] : []
+  const [picked, setPicked] = React.useState<string | null>(null)
+  const dir = picked && choices.includes(picked) ? picked : workingDirectory ?? choices[0]
+  const { result, busy, refresh, run } = useSourceControl(dir)
   const [message, setMessage] = React.useState('')
   const [discardTarget, setDiscardTarget] = React.useState<DiscardTarget | null>(null)
   const [diff, setDiff] = React.useState<OpenDiff | null>(null)
-  const dir = workingDirectory
 
   const status = result?.kind === 'repo' ? result.status : null
 
@@ -246,6 +257,36 @@ export function SourceControlPanel({ sessionId, workingDirectory, onClose, onOpe
           <X className="size-[18px]" strokeWidth={1.75} />
         </PaneButton>
       </div>
+
+      {/* Multi-root: which folder's repository */}
+      {choices.length > 1 && dir && (
+        <div className="flex h-9 shrink-0 items-center border-b border-border-subtle px-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                data-testid="source-control-folder"
+                aria-label={t('sourceControl.folderPicker', { name: getPathBasename(dir) || dir })}
+                title={dir}
+                className="flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 text-label text-foreground hover:bg-fill-hover data-[state=open]:bg-fill-hover"
+              >
+                <Folder className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
+                <span className="truncate">{getPathBasename(dir) || dir}</span>
+                <ChevronDown className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <StyledDropdownMenuContent align="start" minWidth="min-w-52">
+              {choices.map(folder => (
+                <StyledDropdownMenuItem key={folder} onClick={() => { setPicked(folder); setMessage('') }} title={folder}>
+                  <Folder />
+                  <span className="flex-1 truncate">{getPathBasename(folder) || folder}</span>
+                  {folder === dir && <Check />}
+                </StyledDropdownMenuItem>
+              ))}
+            </StyledDropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
 
       {/* Body */}
       {!dir ? (

@@ -50,6 +50,8 @@ export interface GuardedModeCall {
   /** Tool arguments for MCP/API calls. */
   arguments?: Record<string, unknown>;
   workingDirectory?: string;
+  /** Multi-root (E2-10): the session's extra folders, inside the project like the working directory */
+  additionalDirectories?: string[];
   /** Escalate without asking the model (a write outside the project is always worth a prompt). */
   alwaysAsk?: GuardedModeRisk;
 }
@@ -114,7 +116,7 @@ function writeTarget(input: Record<string, unknown>, workingDirectory: string): 
 export function getGuardedModeCall(
   toolName: string,
   input: Record<string, unknown>,
-  ctx: Pick<PreToolUseInput, 'workspaceRootPath' | 'activeSourceSlugs' | 'plansFolderPath' | 'dataFolderPath' | 'workingDirectory'>,
+  ctx: Pick<PreToolUseInput, 'workspaceRootPath' | 'activeSourceSlugs' | 'plansFolderPath' | 'dataFolderPath' | 'workingDirectory' | 'additionalDirectories'>,
 ): GuardedModeCall | null {
   const permissionsContext: PermissionsContext = { workspaceRootPath: ctx.workspaceRootPath, activeSourceSlugs: ctx.activeSourceSlugs };
   // Without a session working directory the agent runs in the workspace root.
@@ -124,6 +126,7 @@ export function getGuardedModeCall(
     const target = writeTarget(input, workingDirectory);
     if (!target) return null;
     if (isInside(workingDirectory, target) || isInside(ctx.plansFolderPath, target) || isInside(ctx.dataFolderPath, target)) return null;
+    if (ctx.additionalDirectories?.some(dir => isInside(dir, target))) return null;
     return { toolName, promptType: 'file_write', description: `${toolName}: ${target}`, command: target, workingDirectory, alwaysAsk: 'outside_workspace' };
   }
 
@@ -132,7 +135,7 @@ export function getGuardedModeCall(
     const command = typeof input.command === 'string' ? input.command : '';
     if (!command.trim()) return null;
     if (isReadOnlyBashCommandWithConfig(command, permissionsConfigCache.getMergedConfig(permissionsContext))) return null;
-    return { toolName, promptType: 'bash', description: `Execute: ${command}`, command, workingDirectory };
+    return { toolName, promptType: 'bash', description: `Execute: ${command}`, command, workingDirectory, additionalDirectories: ctx.additionalDirectories };
   }
 
   // Computer use has its own per-app prompt (allow / always / deny), as in Ask mode.

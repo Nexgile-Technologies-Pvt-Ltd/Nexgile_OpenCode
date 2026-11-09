@@ -235,9 +235,11 @@ export async function* chatTurn(
 
     // Run Bash in the SDK sandbox under Settings > Sandbox (issue #11). While the sandbox is on,
     // Bash never runs outside it: where the SDK cannot sandbox here, the session gets no Bash tool.
+    // Multi-root (E2-10): the session's extra folders are writable in the sandbox like its working directory.
+    const additionalDirectories = this.getAdditionalDirectories();
     const sandboxPlan = await planClaudeSdkSandbox(
       this.getSessionSandbox(sessionId),
-      [resolvedCwd, this.config.session?.workingDirectory ?? ''],
+      [resolvedCwd, this.config.session?.workingDirectory ?? '', ...additionalDirectories],
     ).catch((error) => {
       const reason = error instanceof Error ? error.message : String(error);
       debug(`[ClaudeAgent] Sandbox setup failed, Bash is off for this turn: ${reason}`);
@@ -359,6 +361,9 @@ export async function* chatTurn(
       // session file (stored under ~/.claude/projects/{cwd-hash}/). Without this, cross-CWD
       // branches (e.g., worktree ↔ main repo) fail with "No conversation found".
       cwd: resolvedCwd,
+      // Multi-root (E2-10): the session's other folders (as `--add-dir`). Our PreToolUse hook is
+      // what allows or asks for file access; this tells the CLI the folders belong to the session.
+      ...(additionalDirectories.length > 0 ? { additionalDirectories } : {}),
       includePartialMessages: true,
       // Tools configuration:
       // - Mini agents: minimal set for quick config edits (reduces token count ~70%)
@@ -503,6 +508,7 @@ export async function* chatTurn(
               plansFolderPath: sessionId ? getSessionPlansPath(this.workspaceRootPath, sessionId) : undefined,
               dataFolderPath: sessionId ? getSessionDataPath(this.workspaceRootPath, sessionId) : undefined,
               workingDirectory: this.config.session?.workingDirectory,
+              additionalDirectories: this.config.session?.additionalDirectories,
               activeSourceSlugs: Array.from(this.sourceManager.getActiveSlugs()),
               allSourceSlugs: this.sourceManager.getAllSources().map(s => s.config.slug),
               hasSourceActivation: !!this.onSourceActivationRequest,

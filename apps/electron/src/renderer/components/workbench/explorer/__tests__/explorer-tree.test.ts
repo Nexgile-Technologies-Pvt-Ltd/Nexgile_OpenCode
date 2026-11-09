@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import type { WorkbenchDirEntry, WorkbenchDirListing } from '@nexgile/shared/protocol'
 import {
   folderDecorations,
+  multiRootRows,
   normalizeRoot,
   opensInPreview,
   relativeToRoot,
@@ -99,5 +100,36 @@ describe('treeKeyMove', () => {
     expect(treeKeyMove(rows, 2, 'ArrowLeft')).toEqual({ focus: '/repo/src' })
     expect(treeKeyMove(rows, 4, 'ArrowLeft')).toBeNull()
     expect(treeKeyMove(rows, 4, 'ArrowRight')).toBeNull()
+  })
+})
+
+describe('multiRootRows (multi-root sessions, E2-10)', () => {
+  const both = new Map(folders).set('/api', listing('/api', [dir('/api/lib'), file('/api/main.go')]))
+
+  it('shows each session folder as a top-level folder, its entries nested under it', () => {
+    const rows = multiRootRows(['/repo', '/api'], both, new Set(['/repo', '/api', '/repo/src']))
+    expect(rows.map(r => `${r.level}:${r.entry.name}`)).toEqual([
+      '1:repo', '2:src', '3:widgets', '3:index.ts', '2:docs', '2:README.md', '1:api', '2:lib', '2:main.go',
+    ])
+    expect(rows[0]).toMatchObject({ isRoot: true, expanded: true, root: '/repo', entry: { path: '/repo', kind: 'directory' } })
+    expect(rows[2]!.root).toBe('/repo')
+    expect(rows[7]!.root).toBe('/api')
+  })
+
+  it('collapses a folder like any other, and marks one still loading or failed', () => {
+    const rows = multiRootRows(['/repo', '/api'], both, new Set(['/api']))
+    expect(rows.map(r => `${r.level}:${r.entry.name}`)).toEqual(['1:repo', '1:api', '2:lib', '2:main.go'])
+    expect(rows[0]).toMatchObject({ isRoot: true, expanded: false })
+    const pending = multiRootRows(['/repo', '/web'], new Map(folders).set('/web', { error: 'EACCES' }), new Set(['/web']))
+    expect(pending[1]).toMatchObject({ isRoot: true, expanded: true, error: 'EACCES' })
+    expect(multiRootRows(['/repo', '/new'], folders, new Set(['/new']))[1]).toMatchObject({ loading: true })
+  })
+
+  it('moves between the folders with the keyboard', () => {
+    const rows = multiRootRows(['/repo', '/api'], both, new Set(['/api']))
+    expect(treeKeyMove(rows, 0, 'ArrowDown')).toEqual({ focus: '/api' })
+    expect(treeKeyMove(rows, 0, 'ArrowRight')).toEqual({ expand: '/repo' })
+    expect(treeKeyMove(rows, 2, 'ArrowLeft')).toEqual({ focus: '/api' })
+    expect(treeKeyMove(rows, 1, 'ArrowLeft')).toEqual({ collapse: '/api' })
   })
 })

@@ -404,7 +404,9 @@ export interface ElectronAPI {
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'listCheckpoints' }>): Promise<import('@nexgile/shared/protocol').SessionCheckpoint[]>
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'previewCheckpointRestore' }>): Promise<import('@nexgile/shared/protocol').CheckpointRestorePreview>
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'restoreCheckpoint' | 'revertLatestTurn' }>): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
-  sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'markPendingPlanExecutionDispatched' | 'continueInNewSession' | 'listCheckpoints' | 'previewCheckpointRestore' | 'restoreCheckpoint' | 'revertLatestTurn' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
+  /** Multi-root (E2-10): returns the folders the session kept */
+  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'setAdditionalDirectories' }>): Promise<{ dirs: string[] }>
+  sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'markPendingPlanExecutionDispatched' | 'continueInNewSession' | 'listCheckpoints' | 'previewCheckpointRestore' | 'restoreCheckpoint' | 'revertLatestTurn' | 'setAdditionalDirectories' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
 
   // Server info (the embedded local server's home directory)
   getServerHomeDir(): Promise<string>

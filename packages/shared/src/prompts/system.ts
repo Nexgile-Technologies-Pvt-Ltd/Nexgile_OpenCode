@@ -59,6 +59,7 @@ const EXCLUDED_DIRECTORIES = [
 const CONTEXT_FILE_PATTERNS = ['agents.md', 'claude.md'];
 const PROJECT_CONTEXT_FILES_TAGS = ['project_context_files'] as const;
 const WORKING_DIRECTORY_TAGS = ['working_directory', 'working_directory_context'] as const;
+const ADDITIONAL_DIRECTORY_TAGS = ['additional_working_directories', 'working_directory', 'working_directory_context'] as const;
 
 /**
  * Find a file in directory matching the pattern case-insensitively.
@@ -209,11 +210,13 @@ export function readProjectContextFile(directory: string): { filename: string; c
  * @param workingDirectory - The effective working directory path (where user wants to work)
  * @param isSessionRoot - If true, this is the session folder (not a user-specified project)
  * @param bashCwd - The actual bash shell cwd (may differ if working directory changed mid-session)
+ * @param additionalDirectories - Multi-root (E2-10): more folders the user added to the session
  */
 export function getWorkingDirectoryContext(
   workingDirectory?: string,
   isSessionRoot?: boolean,
-  bashCwd?: string
+  bashCwd?: string,
+  additionalDirectories?: readonly string[],
 ): string {
   if (!workingDirectory) {
     return '';
@@ -243,6 +246,14 @@ Note: The bash shell runs from a different directory (${sanitizePromptLine(bashC
       // Normal case - working directory matches bash cwd
       parts.push(`<working_directory_context>The user explicitly selected this as the working directory for this session.</working_directory_context>`);
     }
+  }
+
+  if (additionalDirectories && additionalDirectories.length > 0) {
+    const folders = additionalDirectories.map(dir => `- ${sanitizePromptLine(dir, ADDITIONAL_DIRECTORY_TAGS)}`).join('\n');
+    parts.push(`<additional_working_directories>
+The user also added these folders to this session. They are part of the work like the working directory: read, search and edit files in them by absolute path.
+${folders}
+</additional_working_directories>`);
   }
 
   return parts.join('\n\n');

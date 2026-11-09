@@ -218,3 +218,44 @@ describe('folder confinement (CW-41)', () => {
     expect((await decide('Read', { file_path: join(homeOutside, 'notes.txt') }, 'allow-all')).type).toBe('allow');
   });
 });
+
+describe('multi-root sessions (E2-10)', () => {
+  /** A second folder of the session, in home (where reads are confined too) */
+  let extra: string;
+  beforeEach(() => {
+    addTrustedFolder(project);
+    extra = mkdtempSync(join(homedir(), 'second-'));
+  });
+
+  async function decideWith(toolName: string, toolInput: Record<string, unknown>, mode: PermissionMode, additionalDirectories?: string[]) {
+    const ctx = { ...input(toolName, toolInput, mode), additionalDirectories };
+    return applyGuardedModeCheck(runPreToolUseChecks(ctx), ctx, null);
+  }
+
+  it('connects the extra folders like the working directory', () => {
+    const ctx = { workingDirectory: project, additionalDirectories: [extra], workspaceRootPath };
+    expect(getFolderScopeViolation('Read', { file_path: join(extra, 'a.ts') }, ctx)).toBeNull();
+    expect(getFolderScopeViolation('Write', { file_path: join(extra, 'src', 'a.ts') }, ctx)).toBeNull();
+    expect(getFolderScopeViolation('Grep', { pattern: 'x', path: extra }, ctx)).toBeNull();
+    expect(getFolderScopeViolation('Bash', { command: `echo hi > ${extra}/out.txt` }, ctx)).toBeNull();
+    // Without it, the same folder is outside
+    const single = { workingDirectory: project, workspaceRootPath };
+    expect(getFolderScopeViolation('Read', { file_path: join(extra, 'a.ts') }, single)).toMatchObject({ access: 'read' });
+    // A sibling whose name starts the same is not inside it
+    expect(getFolderScopeViolation('Read', { file_path: `${extra}-other/a.ts` }, ctx)).toMatchObject({ access: 'read' });
+  });
+
+  it('lets the agent read and edit files in the extra folders without asking, in every mode', async () => {
+    for (const mode of ['ask', 'guarded', 'allow-all'] as const) {
+      expect({ mode, type: (await decideWith('Read', { file_path: join(extra, 'notes.txt') }, mode, [extra])).type }).toEqual({ mode, type: 'allow' });
+    }
+    expect((await decideWith('Read', { file_path: join(extra, 'notes.txt') }, 'safe', [extra])).type).toBe('allow');
+    expect((await decideWith('Edit', { file_path: join(extra, 'a.ts'), old_string: 'a', new_string: 'b' }, 'allow-all', [extra])).type).toBe('allow');
+    // Guarded mode: a write in an extra folder is inside the project, one elsewhere is not
+    expect((await decideWith('Write', { file_path: join(extra, 'a.ts'), content: 'x' }, 'guarded', [extra])).type).toBe('allow');
+    expect((await decideWith('Write', { file_path: join(systemOutside, 'a.ts'), content: 'x' }, 'guarded', [extra])).type).toBe('prompt');
+    // Not a session folder: confined as before
+    expect((await decideWith('Read', { file_path: join(extra, 'notes.txt') }, 'allow-all')).type).toBe('prompt');
+    expect((await decideWith('Read', { file_path: join(extra, 'notes.txt') }, 'safe')).type).toBe('block');
+  });
+});

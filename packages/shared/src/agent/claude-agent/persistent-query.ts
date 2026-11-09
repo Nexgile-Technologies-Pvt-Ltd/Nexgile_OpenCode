@@ -43,12 +43,18 @@ export function teardownPersistentQuery(this: ClaudeAgent, reason: string = 'tea
   this.persistentThinkingKey = null;
   this.persistentModel = null;
   this.persistentMcpServers = null;
+  this.persistentFoldersKey = null;
   this.activeTurnChannel = null;
   this.activeTurnState = null;
   if (this.stoppedTurn) clearTimeout(this.stoppedTurn.fallback);
   this.stoppedTurn = null;
   // A dead query can't stop tasks: stopBackgroundTask must report "not running", not reject
   this.currentQuery = null;
+}
+
+/** What the live query knows of the session's folders: its extra folders and sandbox write list. */
+export function persistentFoldersKey(options: Pick<Options, 'additionalDirectories' | 'sandbox'>): string {
+  return JSON.stringify([options.additionalDirectories ?? [], options.sandbox?.filesystem?.allowWrite ?? []]);
 }
 
 /**
@@ -65,6 +71,12 @@ export function teardownPersistentQuery(this: ClaudeAgent, reason: string = 'tea
  * to the live query before its message is pushed.
  */
 export async function beginPersistentTurn(this: ClaudeAgent, prompt: SDKUserMessage, options: Options, thinking: Partial<Options>): Promise<AsyncIterable<SDKMessage>> {
+  // The session's folders (multi-root, E2-10) and the sandbox built from them are fixed when the
+  // query starts: after a change, start a new one (the turn's options resume the same conversation).
+  const foldersKey = persistentFoldersKey(options);
+  if (this.persistentInput && this.currentQuery && typeof this.persistentFoldersKey === 'string' && this.persistentFoldersKey !== foldersKey) {
+    this.teardownPersistentQuery('session-folders-changed');
+  }
   if (!this.persistentInput || !this.currentQuery) {
     // First turn: create the persistent query + consumer.
     this.persistentInput = createPushableInputStream<SDKUserMessage>();
@@ -73,6 +85,7 @@ export async function beginPersistentTurn(this: ClaudeAgent, prompt: SDKUserMess
     this.persistentThinkingKey = claudeThinkingKey(thinking);
     this.persistentModel = options.model ?? '';
     this.persistentMcpServers = liveMcpServers(options.mcpServers ?? {});
+    this.persistentFoldersKey = foldersKey;
     this.persistentIterator = this.currentQuery[Symbol.asyncIterator]();
     this.startPersistentConsumer();
   } else {

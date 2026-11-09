@@ -41,7 +41,8 @@ export function registerChatContextHandlers(server: RpcServer, deps: HandlerDeps
     if (!request || !isKnownProvider(request.provider)) {
       return { ok: false, error: `Unknown context provider: #${String(request?.provider)}` }
     }
-    const result = await resolveChatContext(request, { workingDirectory: sessionDirectory(request.sessionId), sessionId: request.sessionId })
+    const additionalDirectories = request.sessionId ? deps.sessionManager.getSessionSnapshot(request.sessionId)?.additionalDirectories : undefined
+    const result = await resolveChatContext(request, { workingDirectory: sessionDirectory(request.sessionId), additionalDirectories, sessionId: request.sessionId })
     if (!result.ok) deps.platform.logger.info?.(`[chat-context] #${request.provider} not added: ${result.error}`)
     return result
   })

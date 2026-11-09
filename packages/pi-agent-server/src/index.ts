@@ -134,6 +134,8 @@ interface InitMessage {
   sessionId: string;
   sessionPath: string;
   workingDirectory: string;
+  /** Multi-root (E2-10): the session's other folders, writable in the bash sandbox too */
+  additionalDirectories?: string[];
   plansFolderPath: string;
   miniModel?: string;
   agentDir?: string;
@@ -185,6 +187,8 @@ type InboundMessage =
   | { type: 'ensure_session_ready'; id: string }
   | { type: 'set_model'; model: string }
   | { type: 'set_thinking_level'; level: string }
+  /** Multi-root (E2-10): the session's extra folders changed */
+  | { type: 'set_additional_directories'; dirs: string[] }
   | { type: 'compact'; id: string; customInstructions?: string }
   | { type: 'set_auto_compaction'; id: string; enabled: boolean }
   | RuntimeConfigUpdateMessage
@@ -645,6 +649,9 @@ function getSessionSandbox(): SessionSandbox {
     sessionId: initConfig.sessionId,
     sessionPath: initConfig.sessionPath || getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId),
     workspaceRootPath: initConfig.workspaceRootPath,
+    // Multi-root (E2-10): file tools take absolute paths anywhere (the main process's
+    // pre-tool-use checks confine them); bash in the sandbox may write in these folders too.
+    additionalDirectories: () => initConfig?.additionalDirectories ?? [],
     log: debugLog,
   });
   return sessionSandbox;
@@ -2050,6 +2057,10 @@ async function processMessage(msg: InboundMessage): Promise<void> {
 
     case 'set_thinking_level':
       await handleSetThinkingLevel(msg);
+      break;
+
+    case 'set_additional_directories':
+      if (initConfig) initConfig.additionalDirectories = Array.isArray(msg.dirs) ? msg.dirs.filter(d => typeof d === 'string') : [];
       break;
 
     case 'compact':

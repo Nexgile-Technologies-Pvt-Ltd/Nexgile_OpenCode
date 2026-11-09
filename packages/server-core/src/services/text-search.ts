@@ -588,3 +588,90 @@ export async function replaceText(rgPath: string, request: WorkbenchReplaceReque
   }
   return result
 }
+
+// ---------------------------------------------------------------------------
+// Multi-root sessions (E2-10)
+// ---------------------------------------------------------------------------
+
+/**
+ * Search several folders (already resolved with resolveSearchRoot), one after the other, with
+ * the caps shared between them. Each file says which folder it was found in (`root`).
+ */
+export async function searchTextInRoots(rgPath: string, query: WorkbenchSearchQuery, roots: string[], control: TextSearchControl = {}): Promise<WorkbenchSearchResult> {
+  if (roots.length <= 1) {
+    const root = roots[0] ?? query.root
+    const result = await searchText(rgPath, { ...query, root }, control)
+    return { ...result, files: result.files.map(file => ({ ...file, root })) }
+  }
+  let maxResults = clamp(query.maxResults, WORKBENCH_SEARCH_MAX_RESULTS, HARD_MAX_RESULTS)
+  let maxFiles = clamp(query.maxFiles, WORKBENCH_SEARCH_MAX_FILES, HARD_MAX_FILES)
+  const merged: WorkbenchSearchResult = { files: [], totalMatches: 0 }
+  for (const root of roots) {
+    if (maxResults < 1 || maxFiles < 1) {
+      merged.limitHit ??= maxResults < 1 ? 'results' : 'files'
+      break
+    }
+    const result = await searchText(rgPath, { ...query, root, maxResults, maxFiles }, control)
+    if (result.cancelled || result.error) return { files: [], totalMatches: 0, cancelled: result.cancelled, error: result.error }
+    merged.files.push(...result.files.map(file => ({ ...file, root })))
+    merged.totalMatches += result.totalMatches
+    if (result.limitHit) merged.limitHit ??= result.limitHit
+    maxResults -= result.totalMatches
+    maxFiles -= result.files.length
+  }
+  return merged
+}
+
+/** Which of `roots` holds `path` (by its real path); null when none does. */
+async function rootHolding(roots: string[], path: string): Promise<string | null> {
+  for (const root of roots) {
+    if (await resolveInsideRoot(root, path)) return root
+  }
+  return null
+}
+
+/**
+ * Replace in several folders (already resolved with resolveSearchRoot): the picked matches and
+ * files go to the folder that holds them; with neither, every match in every folder.
+ */
+export async function replaceTextInRoots(rgPath: string, request: WorkbenchReplaceRequest, roots: string[], control: TextSearchControl = {}): Promise<WorkbenchReplaceResult> {
+  if (roots.length <= 1) {
+    const root = roots[0] ?? request.root
+    const result = await replaceText(rgPath, { ...request, root }, control)
+    return { ...result, files: result.files.map(file => ({ ...file, root })) }
+  }
+  const merged: WorkbenchReplaceResult = { files: [], totalReplacements: 0, skipped: [], staleMatches: 0, ...(request.dryRun ? { dryRun: true } : {}) }
+  const picksMatches = Array.isArray(request.matches)
+  const picksPaths = !picksMatches && Array.isArray(request.paths)
+  const byRoot = new Map<string, { matches?: WorkbenchReplaceTarget[]; paths?: string[] }>()
+  if (picksMatches || picksPaths) {
+    const requested = picksMatches ? request.matches!.map(m => m.path) : request.paths!
+    for (const path of new Set(requested)) {
+      const root = typeof path === 'string' ? await rootHolding(roots, path) : null
+      if (!root) {
+        merged.skipped.push({ path, reason: 'outsideRoot' })
+        continue
+      }
+      const entry = byRoot.get(root) ?? {}
+      if (picksMatches) entry.matches = [...(entry.matches ?? []), ...request.matches!.filter(m => m.path === path)]
+      else entry.paths = [...(entry.paths ?? []), path]
+      byRoot.set(root, entry)
+    }
+  } else {
+    for (const root of roots) byRoot.set(root, {})
+  }
+  const { matches: _matches, paths: _paths, ...rest } = request
+  for (const [root, picked] of byRoot) {
+    const result = await replaceText(rgPath, { ...rest, ...picked, root }, control)
+    merged.files.push(...result.files.map(file => ({ ...file, root })))
+    merged.totalReplacements += result.totalReplacements
+    merged.skipped.push(...result.skipped)
+    merged.staleMatches += result.staleMatches
+    if (result.limitHit) merged.limitHit ??= result.limitHit
+    if (result.error) {
+      merged.error = result.error
+      break
+    }
+  }
+  return merged
+}

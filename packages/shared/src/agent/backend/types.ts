@@ -642,6 +642,9 @@ export interface AgentBackend {
   /** Update the working directory */
   updateWorkingDirectory(path: string): void;
 
+  /** Multi-root (E2-10): the session's extra folders besides its working directory */
+  updateAdditionalDirectories(dirs: string[]): void;
+
   /** Update the SDK cwd (transcript storage location) */
   updateSdkCwd(path: string): void;
 

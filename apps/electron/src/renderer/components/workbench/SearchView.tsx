@@ -5,6 +5,9 @@
  * cancels the running one there. Selecting a result opens the file at that line. Replace runs
  * on the server too (workbench:replaceText), per match, per file or for every result; per file
  * and all show a preview to confirm first. Files with unsaved edits in the editor are left alone.
+ *
+ * Multi-root sessions (E2-10): every folder of the session is searched, and the results are
+ * grouped under each folder.
  */
 
 import * as React from 'react'
@@ -41,7 +44,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { isMac } from '@/lib/platform'
+import { getPathBasename, isMac } from '@/lib/platform'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { SEARCH_VIEW_FOCUS_EVENT, takeSearchViewFocusRequest } from './search-view-events'
 import type { SideViewProps } from './side-views'
@@ -129,7 +132,7 @@ function MatchText({ match, showReplacement }: { match: WorkbenchSearchMatch; sh
 }
 
 /** Root: the focused chat's working directory, else its session folder (use-workbench-root.ts). */
-export default function SearchView({ root, sessionId }: SideViewProps) {
+export default function SearchView({ root, roots: rawRoots, sessionId }: SideViewProps) {
   const { t } = useTranslation()
   const [query, setQuery] = React.useState('')
   const [replacement, setReplacement] = React.useState('')
@@ -153,9 +156,12 @@ export default function SearchView({ root, sessionId }: SideViewProps) {
   const searchSeq = React.useRef(0)
 
   const showReplacement = replaceOpen && replacement.length > 0
+  // Multi-root (E2-10): the other folders of the session are searched too
+  const rootsKey = (rawRoots ?? []).join('\n')
+  const multiRoot = (rawRoots?.length ?? 0) > 1
   const baseQuery = React.useMemo((): WorkbenchSearchQuery | null => (root && query
-    ? { root, query, isRegex, matchCase, wholeWord, include, exclude, ...(replaceOpen ? { replacement } : {}) }
-    : null), [root, query, isRegex, matchCase, wholeWord, include, exclude, replaceOpen, replacement])
+    ? { root, ...(multiRoot ? { roots: rootsKey.split('\n') } : {}), query, isRegex, matchCase, wholeWord, include, exclude, ...(replaceOpen ? { replacement } : {}) }
+    : null), [root, multiRoot, rootsKey, query, isRegex, matchCase, wholeWord, include, exclude, replaceOpen, replacement])
 
   // Search as you type (debounced); a newer search cancels the older one on the server.
   const runSearch = React.useCallback(async (q: WorkbenchSearchQuery | null) => {
@@ -481,12 +487,22 @@ export default function SearchView({ root, sessionId }: SideViewProps) {
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-2">
         {rows.length > 0 && (
           <ul ref={listRef} aria-label={t('search.results')} data-testid="search-results">
-            {(result?.files ?? []).map(file => {
+            {(result?.files ?? []).map((file, i, files) => {
               const fileIndex = ++rowIndex
               const open = !collapsed.has(file.path)
               const { name, folder } = splitPath(file.relativePath)
+              // Multi-root: a heading for each folder, before its first file
+              const folderHeading = multiRoot && file.root && file.root !== files[i - 1]?.root ? file.root : null
               return (
-                <li key={file.path}>
+                <React.Fragment key={file.path}>
+                {folderHeading && (
+                  <li data-testid="search-folder" data-root={folderHeading}>
+                    <h3 title={folderHeading} className="truncate px-2 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-secondary">
+                      {getPathBasename(folderHeading) || folderHeading}
+                    </h3>
+                  </li>
+                )}
+                <li>
                   <div className="group/row flex items-center pr-1 hover:bg-fill-hover">
                     <button
                       type="button"
@@ -564,6 +580,7 @@ export default function SearchView({ root, sessionId }: SideViewProps) {
                     </ul>
                   )}
                 </li>
+                </React.Fragment>
               )
             })}
           </ul>
@@ -587,7 +604,7 @@ export default function SearchView({ root, sessionId }: SideViewProps) {
               {pending.preview.files.map(file => (
                 <div key={file.path} className="border-b border-separator last:border-b-0">
                   <div className="sticky top-0 flex items-center gap-2 bg-background px-2 py-1 font-medium">
-                    <span className="min-w-0 flex-1 truncate">{file.relativePath}</span>
+                    <span className="min-w-0 flex-1 truncate">{multiRoot && file.root ? `${getPathBasename(file.root)}/${file.relativePath}` : file.relativePath}</span>
                     <span className="shrink-0 tabular-nums text-secondary">{file.replacements}</span>
                   </div>
                   {file.lines.map(line => (

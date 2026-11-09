@@ -18,7 +18,7 @@ import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import type { RequestContext as HandlerContext } from '../../transport/types'
 import { getWorkbenchAllowedDirs } from './workbench'
-import { replaceText, resolveSearchRoot, searchText } from '../../services/text-search'
+import { replaceTextInRoots, resolveSearchRoot, searchTextInRoots } from '../../services/text-search'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.workbench.SEARCH_TEXT,
@@ -34,6 +34,20 @@ export function cleanupWorkbenchSearchForClient(clientId: string): void {
 
 function callerWorkspaceId(ctx: HandlerContext, deps: HandlerDeps): string | null | undefined {
   return ctx.workspaceId ?? (ctx.webContentsId != null ? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId) : undefined)
+}
+
+/**
+ * The folders to search: `root`, and in a multi-root session (E2-10) the other folders in
+ * `roots`. Each must be one the editor may open files from; repeats are dropped.
+ */
+async function resolveSearchRoots(query: { root: string; roots?: unknown }, allowedDirs: string[]): Promise<string[]> {
+  const wanted = [query.root, ...(Array.isArray(query.roots) ? query.roots.filter((r): r is string => typeof r === 'string') : [])]
+  const resolved: string[] = []
+  for (const root of wanted) {
+    const safe = await resolveSearchRoot(root, allowedDirs)
+    if (!resolved.includes(safe)) resolved.push(safe)
+  }
+  return resolved
 }
 
 function ripgrepPath(deps: HandlerDeps): string {
@@ -56,11 +70,11 @@ export function registerWorkbenchSearchHandlers(server: RpcServer, deps: Handler
     runningSearches.get(ctx.clientId)?.abort()
     runningSearches.delete(ctx.clientId)
     if (!query || typeof query.query !== 'string' || !query.query) return { files: [], totalMatches: 0 }
-    const root = await resolveSearchRoot(query.root, getWorkbenchAllowedDirs(deps, callerWorkspaceId(ctx, deps)))
+    const roots = await resolveSearchRoots(query, getWorkbenchAllowedDirs(deps, callerWorkspaceId(ctx, deps)))
     const controller = new AbortController()
     runningSearches.set(ctx.clientId, controller)
     try {
-      return await searchText(ripgrepPath(deps), { ...query, root }, { signal: controller.signal })
+      return await searchTextInRoots(ripgrepPath(deps), { ...query, root: roots[0]! }, roots, { signal: controller.signal })
     } finally {
       if (runningSearches.get(ctx.clientId) === controller) runningSearches.delete(ctx.clientId)
     }
@@ -70,10 +84,10 @@ export function registerWorkbenchSearchHandlers(server: RpcServer, deps: Handler
     if (!request || typeof request.query !== 'string' || typeof request.replacement !== 'string') {
       throw new Error('Nothing to replace')
     }
-    const root = await resolveSearchRoot(request.root, getWorkbenchAllowedDirs(deps, callerWorkspaceId(ctx, deps)))
-    const result = await replaceText(ripgrepPath(deps), { ...request, root })
+    const roots = await resolveSearchRoots(request, getWorkbenchAllowedDirs(deps, callerWorkspaceId(ctx, deps)))
+    const result = await replaceTextInRoots(ripgrepPath(deps), { ...request, root: roots[0]! }, roots)
     if (!request.dryRun && result.totalReplacements > 0) {
-      log.info('[workbench] replaced', result.totalReplacements, 'matches in', result.files.length, 'files under', root)
+      log.info('[workbench] replaced', result.totalReplacements, 'matches in', result.files.length, 'files under', roots.join(', '))
     }
     return result
   })

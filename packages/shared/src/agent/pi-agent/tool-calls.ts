@@ -126,6 +126,7 @@ export async function handlePreToolUseRequest(
     plansFolderPath,
     dataFolderPath,
     workingDirectory: this.config.session?.workingDirectory,
+    additionalDirectories: this.config.session?.additionalDirectories,
     activeSourceSlugs: Array.from(this.sourceManager.getActiveSlugs()),
     allSourceSlugs: this.sourceManager.getAllSources().map(s => s.config.slug),
     hasSourceActivation: !!this.onSourceActivationRequest,

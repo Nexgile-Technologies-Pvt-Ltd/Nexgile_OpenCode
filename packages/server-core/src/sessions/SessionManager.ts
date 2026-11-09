@@ -817,6 +817,10 @@ export class SessionManager implements ISessionManager {
     return sessionState.updateWorkingDirectory.call(this, sessionId, path)
   }
 
+  setSessionAdditionalDirectories(sessionId: string, dirs: string[]): string[] {
+    return sessionState.setSessionAdditionalDirectories.call(this, sessionId, dirs)
+  }
+
   updateSessionModel(sessionId: string, workspaceId: string, model: string | null, connection?: string): Promise<void> {
     return sessionState.updateSessionModel.call(this, sessionId, workspaceId, model, connection)
   }

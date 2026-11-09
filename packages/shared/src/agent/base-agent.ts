@@ -787,6 +787,23 @@ export abstract class BaseAgent implements AgentBackend {
   }
 
   /**
+   * Multi-root (E2-10): set the session's extra folders. File tools, the folder checks and the
+   * sandbox read them from the session config on every call; backends that start a process with
+   * them (the Claude SDK's query, the Pi subprocess) override this to pass the change on.
+   */
+  updateAdditionalDirectories(dirs: string[]): void {
+    if (this.config.session) {
+      this.config.session.additionalDirectories = dirs.length > 0 ? [...dirs] : undefined;
+    }
+    this.debug(`Extra folders updated: ${dirs.length === 0 ? '(none)' : dirs.join(', ')}`);
+  }
+
+  /** The session's extra folders (multi-root, E2-10). */
+  getAdditionalDirectories(): string[] {
+    return this.config.session?.additionalDirectories ?? [];
+  }
+
+  /**
    * Update the SDK cwd (used for transcript storage location).
    *
    * This should only be called when it's safe to update - i.e., before any

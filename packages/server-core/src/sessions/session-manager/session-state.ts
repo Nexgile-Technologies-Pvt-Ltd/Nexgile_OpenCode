@@ -29,6 +29,7 @@ import { buildServersFromSources } from './source-servers'
 import { hasConversationStarted, resolveSupportsBranching } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 import { withoutAutoModel } from '@nexgile/shared/agent/model-router'
+import { normalizeAdditionalDirectories } from '@nexgile/shared/protocol'
 
 export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
   const managed = this.sessions.get(sessionId)
@@ -284,10 +285,56 @@ export function updateWorkingDirectory(this: SessionManager, sessionId: string, 
       }
     }
 
+    // An extra folder the new working directory contains is no longer an extra folder (E2-10)
+    const extras = managed.additionalDirectories ?? []
+    const keptExtras = normalizeAdditionalDirectories(path, extras)
+    const extrasChanged = keptExtras.length !== extras.length
+    if (extrasChanged) {
+      managed.additionalDirectories = keptExtras.length > 0 ? keptExtras : undefined
+      managed.agent?.updateAdditionalDirectories(keptExtras)
+    }
+
     this.persistSession(managed)
     // Notify renderer of the working directory change
     this.sendEvent({ type: 'working_directory_changed', sessionId, workingDirectory: path }, managed.workspace.id)
+    if (extrasChanged) {
+      this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { additionalDirectories: keptExtras } }, managed.workspace.id)
+    }
   }
+}
+
+/**
+ * Set a session's extra folders (multi-root, E2-10): the folders it works in besides its working
+ * directory. Replaces the list. A folder that does not exist is refused (the whole change is, so
+ * the user sees why); repeats and folders inside another session folder are left out. The agent
+ * reads the list on every tool call, so it can use the folders from its next step; the Claude
+ * backend restarts its long-lived query before its next turn so the SDK and its sandbox see them.
+ * Returns the folders kept.
+ */
+export function setSessionAdditionalDirectories(this: SessionManager, sessionId: string, dirs: string[]): string[] {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) throw new Error(`Session not found: ${sessionId}`)
+  if (!Array.isArray(dirs) || dirs.some(d => typeof d !== 'string')) {
+    throw new Error('Expected a list of folder paths')
+  }
+  for (const dir of dirs) {
+    const validation = isValidWorkingDirectory(dir)
+    if (!validation.valid) {
+      this.sendEvent({ type: 'working_directory_error', sessionId, error: validation.reason! }, managed.workspace.id)
+      throw new Error(validation.reason)
+    }
+  }
+  const next = normalizeAdditionalDirectories(managed.workingDirectory, dirs)
+  const previous = managed.additionalDirectories ?? []
+  if (next.length === previous.length && next.every((d, i) => d === previous[i])) return next
+  managed.additionalDirectories = next.length > 0 ? next : undefined
+  managed.agent?.updateAdditionalDirectories(next)
+  for (const dir of next) invalidateContextFileCache(dir)
+
+  sessionLog.info(`Session ${sessionId}: ${next.length} extra folder(s)`)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { additionalDirectories: next } }, managed.workspace.id)
+  return next
 }
 
 /**

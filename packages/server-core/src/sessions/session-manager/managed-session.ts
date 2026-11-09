@@ -168,6 +168,8 @@ export interface ManagedSession {
   taskContextFingerprint?: string
   // Working directory for this session (used by agent for bash commands)
   workingDirectory?: string
+  /** More folders the session works in besides workingDirectory (multi-root, E2-10) */
+  additionalDirectories?: string[]
   // SDK cwd for session storage - set once at creation, never changes.
   // Ensures SDK can find session transcripts regardless of workingDirectory changes.
   sdkCwd?: string

@@ -392,6 +392,22 @@ export const actions = {
     category: 'Chat',
   },
 
+  // Multi-root sessions (E2-10)
+  'chat.addFolderToSession': {
+    id: 'chat.addFolderToSession',
+    label: 'Add Folder to Session…',
+    description: 'Let the session work in another folder too (agent, Explorer, Search, Source Control)',
+    defaultHotkey: null,
+    category: 'Chat',
+  },
+  'chat.sessionFolders': {
+    id: 'chat.sessionFolders',
+    label: 'Session Folders…',
+    description: 'See and remove the folders the session works in',
+    defaultHotkey: null,
+    category: 'Chat',
+  },
+
   // Shares ⌘⇧G / Ctrl+Shift+G with chat.prevSearchMatch (VS Code's Source Control key), so it must
   // stay after it: the search match wins while a chat search has matches, this action otherwise.
   'view.toggleSourceControl': {

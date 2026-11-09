@@ -2089,6 +2089,7 @@ export function FreeFormInput({
               sessionFolderPath={sessionFolderPath}
               isEmptySession={isEmptySession}
               workspaceId={workspaceId}
+              sessionId={sessionId}
             />
           ))}
 
@@ -2256,12 +2257,15 @@ function WorkingDirectoryBadge({
   sessionFolderPath,
   isEmptySession = false,
   workspaceId,
+  sessionId,
 }: {
   workingDirectory?: string
   onWorkingDirectoryChange: (path: string) => void
   sessionFolderPath?: string
   isEmptySession?: boolean
   workspaceId?: string
+  /** Multi-root (E2-10): offers "Add Folder to Session…" for this session */
+  sessionId?: string
 }) {
   const { t } = useTranslation()
   return (
@@ -2270,11 +2274,12 @@ function WorkingDirectoryBadge({
       onWorkingDirectoryChange={onWorkingDirectoryChange}
       sessionFolderPath={sessionFolderPath}
       workspaceId={workspaceId}
-      renderTrigger={({ open, hasFolder, folderName, workingDirectory: wd, homeDir, gitBranch }) => (
+      sessionId={sessionId}
+      renderTrigger={({ open, hasFolder, folderName, workingDirectory: wd, homeDir, gitBranch, extraFolderCount }) => (
         <FreeFormInputContextBadge
           className="min-w-0 overflow-hidden"
           icon={<Icon_Home className="h-4 w-4" />}
-          label={folderName ?? t('chat.workInFolder')}
+          label={`${folderName ?? t('chat.workInFolder')}${extraFolderCount > 0 ? ` +${extraFolderCount}` : ''}`}
           isExpanded={isEmptySession}
           hasSelection={hasFolder}
           showChevron={true}

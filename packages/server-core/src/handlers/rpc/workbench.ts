@@ -50,6 +50,8 @@ export function getWorkbenchAllowedDirs(deps: HandlerDeps, workspaceId: string |
   if (workspaceId) {
     for (const session of deps.sessionManager.getSessions(workspaceId)) {
       if (session.workingDirectory) dirs.add(session.workingDirectory)
+      // Multi-root (E2-10): every folder of the session
+      for (const dir of session.additionalDirectories ?? []) dirs.add(dir)
       if (session.sessionFolderPath) dirs.add(session.sessionFolderPath)
     }
   }

@@ -28,6 +28,8 @@ export interface SessionMeta {
   isFlagged?: boolean
   lastReadMessageId?: string
   workingDirectory?: string
+  /** More folders the session works in (multi-root, E2-10) */
+  additionalDirectories?: string[]
   enabledSourceSlugs?: string[]
   /** Coding mode: lean coding prompt and session tools (shown as a glyph in the session list) */
   codingMode?: boolean

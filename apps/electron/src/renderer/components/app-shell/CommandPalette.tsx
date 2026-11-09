@@ -8,6 +8,8 @@
  *   ":"  go to line: `:<line>[:<col>]` in the active editor.
  *   else files: fuzzy search on the paths in the focused session's folder (its working
  *        directory, else the session folder); `name:<line>[:<col>]` opens at that line.
+ *        A multi-root session (E2-10) lists the files of all its folders, each under its
+ *        folder's name.
  *
  * Opened with ⌘⇧P / Ctrl+Shift+P (">"), ⌘P / Ctrl+P (files) and Ctrl+G (":").
  *
@@ -28,6 +30,7 @@ import { useWorkbenchRoot } from "@/components/workbench/use-workbench-root"
 import { comparePathMatches, fuzzyMatch, fuzzyMatchPath, highlightRuns, type PathMatch } from "@/lib/fuzzy-match"
 import { requestReveal } from "@/lib/editor-status"
 import { focusEditorWhenReady, getActiveEditor } from "@/lib/workbench-bridge"
+import { joinPath, mergeFileLists } from "./quick-open-files"
 
 export type CommandPaletteMode = "files" | "commands" | "line"
 
@@ -60,12 +63,6 @@ export function splitFileQuery(text: string): { name: string; line?: number; col
   return { name: match[1], line: Number(match[2]), column: match[3] ? Number(match[3]) : undefined }
 }
 
-function joinPath(root: string, relative: string): string {
-  const windows = root.includes("\\") && !root.includes("/")
-  const base = root.replace(/[\\/]+$/, "")
-  return windows ? `${base}\\${relative.replace(/\//g, "\\")}` : `${base}/${relative}`
-}
-
 /** Recently run commands, most recent first (this window, this run). */
 const recentCommands: ActionId[] = []
 
@@ -84,8 +81,8 @@ export function CommandPalette() {
   const openRef = React.useRef(false)
   openRef.current = open
   const afterCloseRef = React.useRef<(() => void) | null>(null)
-  // The same folder as the editor's Explorer: the focused session's working directory, else its folder
-  const { root } = useWorkbenchRoot()
+  // The same folder(s) as the editor's Explorer: the focused session's working directory, else its folder
+  const { root, roots } = useWorkbenchRoot()
 
   const show = (query: string) => {
     // Which actions can run is decided where you were, before the palette took focus.
@@ -131,6 +128,7 @@ export function CommandPalette() {
             initialQuery={initialQuery}
             enabled={enabled}
             root={root}
+            roots={roots}
             onClose={() => setOpen(false)}
             runAfterClose={runAfterClose}
           />
@@ -149,41 +147,58 @@ interface BodyProps {
   initialQuery: string
   enabled: ReadonlySet<ActionId>
   root: string | null
+  /** Every folder of the session, `root` first (multi-root, E2-10) */
+  roots: string[]
   onClose: () => void
   runAfterClose: (fn: () => void) => void
 }
 
 type FilesState =
   | { status: "loading" }
-  | { status: "ready"; list: WorkbenchFileList }
+  | { status: "ready"; list: WorkbenchFileList; toPath: (file: string) => string }
   | { status: "error"; message: string }
 
-function useFileList(root: string | null): FilesState | null {
+/** The listed files ready to pick: one folder's, or (multi-root) every folder's under its name. */
+function readyFiles(roots: string[], lists: WorkbenchFileList[]): FilesState {
+  if (roots.length <= 1) {
+    const list = lists[0]!
+    return { status: "ready", list, toPath: (file) => joinPath(roots[0] ?? list.root, file) }
+  }
+  const { list, paths } = mergeFileLists(roots, lists)
+  return { status: "ready", list, toPath: (file) => paths.get(file) ?? file }
+}
+
+function useFileList(root: string | null, roots: string[]): FilesState | null {
+  const key = (roots.length > 0 ? roots : root ? [root] : []).join("\n")
   const [state, setState] = React.useState<FilesState | null>(() => {
-    if (!root) return null
-    const cached = fileListCache.get(root)
-    return cached ? { status: "ready", list: cached } : { status: "loading" }
+    if (!key) return null
+    const all = key.split("\n")
+    const cached = all.map(dir => fileListCache.get(dir))
+    return cached.every(Boolean) ? readyFiles(all, cached as WorkbenchFileList[]) : { status: "loading" }
   })
   React.useEffect(() => {
-    if (!root) return
+    if (!key) return
+    const all = key.split("\n")
     let cancelled = false
-    window.electronAPI.workbenchListFiles(root).then(
-      (list) => {
-        fileListCache.set(root, list)
-        if (!cancelled) setState({ status: "ready", list })
+    Promise.all(all.map(dir => window.electronAPI.workbenchListFiles(dir).then((list) => {
+      fileListCache.set(dir, list)
+      return list
+    }))).then(
+      (lists) => {
+        if (!cancelled) setState(readyFiles(all, lists))
       },
       (error: unknown) => {
-        if (!cancelled && !fileListCache.has(root)) {
+        if (!cancelled && !all.every(dir => fileListCache.has(dir))) {
           setState({ status: "error", message: error instanceof Error ? error.message : String(error) })
         }
       },
     )
     return () => { cancelled = true }
-  }, [root])
+  }, [key])
   return state
 }
 
-function CommandPaletteBody({ initialQuery, enabled, root, onClose, runAfterClose }: BodyProps) {
+function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAfterClose }: BodyProps) {
   const { t } = useTranslation()
   const { execute, getHotkeyKeys } = useActionRegistry()
   const [query, setQuery] = React.useState(initialQuery)
@@ -193,7 +208,7 @@ function CommandPaletteBody({ initialQuery, enabled, root, onClose, runAfterClos
   const listRef = React.useRef<HTMLDivElement>(null)
   const listId = React.useId()
   const { mode, text } = parsePaletteQuery(deferredQuery)
-  const files = useFileList(root)
+  const files = useFileList(root, roots)
   // The editor is read when the palette opens and as you type (it can't change meanwhile).
   const editor = getActiveEditor()
 
@@ -275,8 +290,8 @@ function CommandPaletteBody({ initialQuery, enabled, root, onClose, runAfterClos
         break
       }
       case "file": {
-        if (!root) return
-        const path = joinPath(root, row.path)
+        if (!root || files?.status !== "ready") return
+        const path = files.toPath(row.path)
         const { line, column } = fileQuery
         runAfterClose(() => {
           openFileInWorkbench(path)

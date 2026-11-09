@@ -9,7 +9,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { htmlToMarkdown, resolveChatContext, resolveFolderContext, resolveGitDiffContext, resolveRepositoryContext, resolveUrlContext } from './index'
+import { folderBase, htmlToMarkdown, resolveChatContext, resolveFolderContext, resolveGitDiffContext, resolveRepositoryContext, resolveUrlContext } from './index'
 
 let base: string
 let repo: string
@@ -204,5 +204,48 @@ describe('resolveChatContext', () => {
     expect(failed).toEqual({ ok: false, error: 'Add a link after #url, for example #url https://example.com/docs' })
     const unknown = await resolveChatContext({ provider: 'nope' as never }, {})
     expect(unknown.ok).toBe(false)
+  })
+})
+
+describe('multi-root sessions (E2-10)', () => {
+  let second: string
+  beforeAll(() => {
+    second = join(base, 'second-repo')
+    mkdirSync(join(second, 'lib'), { recursive: true })
+    writeFileSync(join(second, 'lib', 'b.ts'), 'export const b = 1\n')
+    gitIn(second, 'init', '-q', '-b', 'main')
+    gitIn(second, 'add', '.')
+    gitIn(second, 'commit', '-q', '-m', 'Second')
+    writeFileSync(join(second, 'lib', 'b.ts'), 'export const b = 2\n')
+  })
+
+  it('#folder finds a folder in any session folder, or by the folder\'s name', async () => {
+    const env = { workingDirectory: plain, additionalDirectories: [repo, second] }
+    const lib = await resolveChatContext({ provider: 'folder', argument: 'src/lib' }, env)
+    expect(lib.ok && lib.item.attrs?.path).toBe(join(repo, 'src', 'lib'))
+    const named = await resolveChatContext({ provider: 'folder', argument: 'second-repo/lib' }, env)
+    expect(named.ok && named.item.attrs?.path).toBe(join(second, 'lib'))
+    // The working directory still comes first
+    expect(await folderBase('.', env)).toBe(plain)
+  })
+
+  it('#git diff and #repository cover every repository of the session', async () => {
+    const env = { workingDirectory: repo, additionalDirectories: [plain, second] }
+    const diff = await resolveChatContext({ provider: 'git', argument: 'diff' }, env)
+    if (!diff.ok) throw new Error(diff.error)
+    expect(diff.item.label).toBe('git diff (2 repositories)')
+    expect(diff.item.body).toContain('answer = 42')
+    expect(diff.item.body).toContain('b = 2')
+    expect(diff.item.attrs?.repositories).toContain(second)
+
+    const overview = await resolveChatContext({ provider: 'repository' }, env)
+    if (!overview.ok) throw new Error(overview.error)
+    // The plain folder has no repository, but it is still a folder the session works in
+    expect(overview.item.label).toBe('3 folders')
+    expect(overview.item.body).toContain(`Repository: ${second}`)
+
+    // One folder: unchanged
+    const single = await resolveChatContext({ provider: 'git', argument: 'diff' }, { workingDirectory: second })
+    expect(single.ok && single.item.label).toBe('git diff (1 file)')
   })
 })

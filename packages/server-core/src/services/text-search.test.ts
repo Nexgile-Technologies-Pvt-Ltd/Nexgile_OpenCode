@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resolveBackendHostTooling } from '@nexgile/shared/agent/backend'
 import type { WorkbenchSearchQuery } from '@nexgile/shared/protocol'
-import { replaceText, resolveInsideRoot, resolveSearchRoot, searchText, splitGlobs } from './text-search'
+import { replaceText, replaceTextInRoots, resolveInsideRoot, resolveSearchRoot, searchText, searchTextInRoots, splitGlobs } from './text-search'
 
 const rgPath = resolveBackendHostTooling({ hostRuntime: { appRootPath: import.meta.dir, isPackaged: false } }).ripgrepPath!
 let base: string
@@ -248,5 +248,41 @@ describe('paths', () => {
     expect(await resolveInsideRoot(root, join(root, 'sub', '..', '..'))).toBeNull()
     expect(await resolveInsideRoot(root, root)).toBeNull()
     expect(await resolveInsideRoot(root, join(root, 'missing.txt'))).toBeNull()
+  })
+})
+
+describe('multi-root sessions (E2-10)', () => {
+  it('searches every folder, says which folder each file is in, and shares the caps', async () => {
+    const app = folder({ 'src/a.ts': 'const needle = 1\n' })
+    const api = folder({ 'lib/b.ts': 'needle()\nneedle()\n', 'c.ts': 'nothing\n' })
+    const result = await searchTextInRoots(rgPath, { root: app, query: 'needle' }, [app, api])
+    expect(result.totalMatches).toBe(3)
+    expect(result.files.map(f => `${f.root === app ? 'app' : 'api'}:${f.relativePath}:${f.matches.length}`)).toEqual(['app:src/a.ts:1', 'api:lib/b.ts:2'])
+    expect(result.files[1]!.path).toBe(join(api, 'lib', 'b.ts'))
+
+    const capped = await searchTextInRoots(rgPath, { root: app, query: 'needle', maxResults: 1 }, [app, api])
+    expect(capped.totalMatches).toBe(1)
+    expect(capped.limitHit).toBe('results')
+
+    // One folder: as before, with the folder on each file
+    const single = await searchTextInRoots(rgPath, { root: api, query: 'needle' }, [api])
+    expect(single.files.map(f => f.root)).toEqual([api])
+  })
+
+  it('replaces in the folder that holds each picked file, and everywhere when nothing is picked', async () => {
+    const app = folder({ 'a.txt': 'old\n' })
+    const api = folder({ 'b.txt': 'old old\n' })
+    const outside = folder({ 'c.txt': 'old\n' })
+    const picked = await replaceTextInRoots(rgPath, { root: app, query: 'old', replacement: 'new', paths: [join(api, 'b.txt'), join(outside, 'c.txt')] }, [app, api])
+    expect(picked.totalReplacements).toBe(2)
+    expect(picked.files.map(f => f.root)).toEqual([api])
+    expect(picked.skipped).toEqual([{ path: join(outside, 'c.txt'), reason: 'outsideRoot' }])
+    expect(readFileSync(join(api, 'b.txt'), 'utf8')).toBe('new new\n')
+    expect(readFileSync(join(app, 'a.txt'), 'utf8')).toBe('old\n')
+
+    const all = await replaceTextInRoots(rgPath, { root: app, query: 'new', replacement: 'done' }, [app, api])
+    expect(all.totalReplacements).toBe(2)
+    expect(readFileSync(join(api, 'b.txt'), 'utf8')).toBe('done done\n')
+    expect(readFileSync(join(outside, 'c.txt'), 'utf8')).toBe('old\n')
   })
 })

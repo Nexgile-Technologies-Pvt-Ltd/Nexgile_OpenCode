@@ -64,6 +64,11 @@ export interface SessionSandboxOptions {
   configDir?: string;
   /** JavaScript runtime that runs the network bridge inside the Linux sandbox. Default: this process. */
   runtimePath?: string;
+  /**
+   * Multi-root (E2-10): the session's other folders besides the command's working directory,
+   * writable inside the sandbox too. Read on every command, so a change applies to the next one.
+   */
+  additionalDirectories?: () => readonly string[];
   onEgress?(decision: EgressDecision): void;
   log?(message: string): void;
 }
@@ -153,6 +158,12 @@ export class SessionSandbox {
     return this.baseDir;
   }
 
+  /** The session's extra folders that exist (multi-root, E2-10). */
+  private additionalWritable(): string[] {
+    const dirs = this.options.additionalDirectories?.() ?? [];
+    return [...new Set(dirs.filter(dir => dir && existsSync(dir)).map(dir => resolve(dir)))];
+  }
+
   /** The network policy in force right now (read on every connection). */
   private egressAllowed(host: string): boolean {
     const settings = this.settings();
@@ -199,7 +210,7 @@ export class SessionSandbox {
     const base = this.ensureBaseDir();
     const network = settings.network === 'limited' && !backend.supportsLimitedNetwork ? 'blocked' : settings.network;
     const workingDir = resolve(cwd);
-    const writable = [workingDir, ...(extra.writable ?? [])];
+    const writable = [workingDir, ...this.additionalWritable(), ...(extra.writable ?? [])];
     if (this.options.sessionPath) {
       mkdirSync(this.options.sessionPath, { recursive: true });
       writable.push(resolve(this.options.sessionPath));
@@ -265,7 +276,7 @@ export class SessionSandbox {
 
   /** Paths for SDK sandboxes: what to keep writable and what to hide. */
   pathPolicy(cwd: string): { writable: string[]; hidden: string[] } {
-    const writable = [resolve(cwd)];
+    const writable = [resolve(cwd), ...this.additionalWritable()];
     if (this.options.sessionPath) writable.push(resolve(this.options.sessionPath));
     for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
     const hidden = sensitivePaths(this.home, this.platform, this.options.configDir).filter(p => existsSync(p) && !writable.includes(p));

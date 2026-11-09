@@ -125,9 +125,10 @@ const PATH_WRITERS = new Set([
   'new-item', 'add-content', 'clear-content',
 ]);
 
-function writesOutside(cmd: ShellCommand, argv: string[], workingDirectory: string | undefined): boolean {
+function writesOutside(cmd: ShellCommand, argv: string[], workingDirectory: string | undefined, additionalDirectories: readonly string[] = []): boolean {
   if (!workingDirectory) return false;
-  const outside = (target: string | null) => !!target && !isScratchPath(target) && !isInside(workingDirectory, target);
+  const outside = (target: string | null) => !!target && !isScratchPath(target) && !isInside(workingDirectory, target)
+    && !additionalDirectories.some(dir => isInside(dir, target));
   for (const redirect of cmd.redirects) {
     if (redirect.op.includes('>') && !/^\d+$/.test(redirect.target) && outside(pathArgument(redirect.target, workingDirectory))) return true;
   }
@@ -226,7 +227,7 @@ function screenCurl(cmd: ShellCommand, argv: string[], add: (risk: Risk) => void
   if (cmd.pipesTo && PIPE_RUNNERS.has(commandBaseName(cmd.pipesTo.argv[0] ?? ''))) add('external');
 }
 
-function screenCommand(cmd: ShellCommand, workingDirectory: string | undefined, add: (risk: Risk) => void): void {
+function screenCommand(cmd: ShellCommand, workingDirectory: string | undefined, add: (risk: Risk) => void, additionalDirectories: readonly string[] = []): void {
   const { wrappers, argv } = unwrapCommand(cmd.argv);
   if (wrappers.some(wrapper => PRIVILEGE_WRAPPERS.has(wrapper))) add('outside_workspace');
   if (argv.length === 0) return;
@@ -276,14 +277,14 @@ function screenCommand(cmd: ShellCommand, workingDirectory: string | undefined, 
   if (SERVICE_MANAGERS.has(name) && !READ_ONLY_SERVICE_SUBCOMMANDS.test(sub || argv[1] || '')) add('outside_workspace');
   if (name === 'osascript' && argv.some(word => /administrator privileges|do shell script/i.test(word))) add('outside_workspace');
 
-  if (writesOutside(cmd, argv, workingDirectory)) add('outside_workspace');
+  if (writesOutside(cmd, argv, workingDirectory, additionalDirectories)) add('outside_workspace');
 }
 
 /** Rule-based risks of one shell command line. */
-export function screenShellCommand(command: string, workingDirectory?: string): Risk[] {
+export function screenShellCommand(command: string, workingDirectory?: string, additionalDirectories?: readonly string[]): Risk[] {
   const risks = new Set<Risk>();
   for (const cmd of collectShellCommands(command)) {
-    screenCommand(cmd, workingDirectory, risk => risks.add(risk));
+    screenCommand(cmd, workingDirectory, risk => risks.add(risk), additionalDirectories);
   }
   return ordered(risks);
 }
@@ -312,7 +313,7 @@ export function screenToolCall(toolName: string, args: Record<string, unknown> |
 
 /** Rule-based risks of a call Guarded mode describes (`getGuardedModeCall`). */
 export function screenGuardedCall(call: GuardedModeCall): Risk[] {
-  if (call.promptType === 'bash') return screenShellCommand(call.command, call.workingDirectory);
+  if (call.promptType === 'bash') return screenShellCommand(call.command, call.workingDirectory, call.additionalDirectories);
   if (call.promptType === 'mcp_mutation' || call.promptType === 'api_mutation') return screenToolCall(call.toolName, call.arguments);
   return [];
 }

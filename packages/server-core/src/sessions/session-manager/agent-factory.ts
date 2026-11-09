@@ -189,6 +189,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       createdAt: managed.lastMessageAt,
       lastUsedAt: managed.lastMessageAt,
       workingDirectory: managed.workingDirectory,
+      additionalDirectories: managed.additionalDirectories,
       sdkCwd: managed.sdkCwd,
       model: managed.model,
       llmConnection: managed.llmConnection,

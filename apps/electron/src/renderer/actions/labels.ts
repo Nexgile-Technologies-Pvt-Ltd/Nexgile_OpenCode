@@ -65,4 +65,6 @@ export const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'chat.cyclePermissionMode': 'shortcuts.action.cyclePermissionMode',
   'chat.nextSearchMatch': 'shortcuts.action.nextSearchMatch',
   'chat.prevSearchMatch': 'shortcuts.action.prevSearchMatch',
+  'chat.addFolderToSession': 'shortcuts.action.addFolderToSession',
+  'chat.sessionFolders': 'shortcuts.action.sessionFolders',
 }

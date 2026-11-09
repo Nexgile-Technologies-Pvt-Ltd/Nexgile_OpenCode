@@ -11,6 +11,9 @@ import type {
   ChatContextSuggestRequest,
   ResolvedChatContext,
 } from '@nexgile/shared/protocol'
+import { sessionFolders } from '@nexgile/shared/protocol'
+import { basename } from 'node:path'
+import { isDirectory, resolveUserPath } from './files'
 import { resolveFolderContext } from './folder'
 import { resolveGitDiffContext } from './git-diff'
 import { resolveRepositoryContext } from './repository'
@@ -28,6 +31,8 @@ export { resolveCodebaseContext, codebaseStatus, suggestCodebaseArguments, codeb
 export interface ChatContextEnvironment {
   /** The session's working directory, if it has one */
   workingDirectory?: string
+  /** Multi-root (E2-10): the session's other folders */
+  additionalDirectories?: string[]
   /** The session, so providers can tell its own data folder from a project folder */
   sessionId?: string
 }
@@ -40,13 +45,16 @@ export async function resolveChatContext(
     let item: ResolvedChatContext
     switch (request.provider) {
       case 'folder':
-        item = await resolveFolderContext(request.argument, env.workingDirectory)
+        item = await resolveFolderContext(request.argument, await folderBase(request.argument, env))
         break
       case 'git':
-        item = await resolveGitDiffContext(request.argument, env.workingDirectory)
+        item = await acrossSessionFolders(env, dir => resolveGitDiffContext(request.argument, dir), (items) => {
+          const mode = (request.argument ?? 'diff').toLowerCase() === 'staged' ? 'git staged' : 'git diff'
+          return `${mode} (${items.length} repositories)`
+        })
         break
       case 'repository':
-        item = await resolveRepositoryContext(env.workingDirectory)
+        item = await acrossSessionFolders(env, dir => resolveRepositoryContext(dir), (items) => `${items.length} folders`)
         break
       case 'url':
         item = await resolveUrlContext(request.argument)
@@ -63,6 +71,59 @@ export async function resolveChatContext(
     return { ok: true, item }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/**
+ * The folder a `#folder` argument is relative to. In a multi-root session (E2-10) that is the
+ * first session folder where it names a folder; an argument may also start with the name of one
+ * of the session's folders (`#folder api/src`).
+ */
+export async function folderBase(argument: string | undefined, env: ChatContextEnvironment): Promise<string | undefined> {
+  const folders = sessionFolders(env.workingDirectory, env.additionalDirectories)
+  const typed = argument?.trim()
+  if (folders.length <= 1 || !typed) return env.workingDirectory
+  for (const folder of folders) {
+    if (await isDirectory(resolveUserPath(typed, folder))) return folder
+  }
+  const first = typed.split(/[\\/]/)[0]
+  const named = folders.find(folder => basename(folder) === first)
+  // Relative to the named folder's parent, so `api/src` is `<api folder>/src`
+  if (named) return resolveUserPath('..', named)
+  return env.workingDirectory
+}
+
+/**
+ * Run a provider on every folder of the session (multi-root, E2-10) and put the results together,
+ * one per repository. With one folder (or one repository) it is the provider's own result; when
+ * no folder gives a result, the first folder's error stands.
+ */
+async function acrossSessionFolders(
+  env: ChatContextEnvironment,
+  resolve: (dir: string | undefined) => Promise<ResolvedChatContext>,
+  label: (items: ResolvedChatContext[]) => string,
+): Promise<ResolvedChatContext> {
+  const folders = sessionFolders(env.workingDirectory, env.additionalDirectories)
+  if (folders.length <= 1) return resolve(env.workingDirectory)
+  const items: ResolvedChatContext[] = []
+  let firstError: unknown = null
+  for (const folder of folders) {
+    try {
+      const item = await resolve(folder)
+      if (items.some(seen => seen.attrs?.repository && seen.attrs.repository === item.attrs?.repository)) continue
+      items.push(item)
+    } catch (error) {
+      firstError ??= error
+    }
+  }
+  if (items.length === 0) throw firstError ?? new Error('Nothing to add')
+  if (items.length === 1) return items[0]!
+  const repositories = items.map(item => item.attrs?.repository).filter((r): r is string => !!r)
+  const { repository: _repository, ...attrs } = items[0]!.attrs ?? {}
+  return {
+    label: label(items),
+    body: items.map(item => item.body).join('\n\n'),
+    attrs: { ...attrs, repositories: repositories.join(', ') },
   }
 }
 

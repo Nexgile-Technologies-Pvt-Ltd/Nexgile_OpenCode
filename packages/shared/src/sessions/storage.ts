@@ -490,6 +490,7 @@ function headerToMetadata(header: SessionHeader, workspaceRootPath: string): Ses
       sessionStatus: validatedStatus,
       planCount: planCount > 0 ? planCount : undefined,
       workingDirectory: workingDir,
+      additionalDirectories: header.additionalDirectories?.length ? header.additionalDirectories.map(dir => expandPath(dir)) : undefined,
       sdkCwd,
     } as SessionMetadata;
   } catch (error) {
