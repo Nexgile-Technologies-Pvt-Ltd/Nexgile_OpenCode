@@ -213,7 +213,5 @@ test('KR-20: a session works in two folders: agent tools, Explorer, Search, Quic
   await expect(visible(window.getByText(/Reads outside the connected folders/))).toBeVisible({ timeout: 90_000 })
   await visible(window.getByRole('button', { name: 'Deny', exact: true })).click()
 
-  // Monaco's word highlighter rejects its pending request with "Canceled" when the editor
-  // switches files (it happens with one folder too); anything else fails the test.
-  expect(pageErrors.filter(error => error.message !== 'Canceled')).toEqual([])
+  expect(pageErrors).toEqual([])
 })

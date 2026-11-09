@@ -33,6 +33,20 @@ self.MonacoEnvironment = {
   },
 }
 
+/**
+ * Monaco cancels a feature's pending request (word highlights, hovers…) when the editor switches
+ * to another file, rejecting the promise with a "Canceled" error that nothing awaits any more.
+ * That is Monaco's normal flow, not a failure: keep it out of the page's uncaught errors.
+ * Exported for tests.
+ */
+export function isMonacoCancellation(reason: unknown): boolean {
+  return reason instanceof Error && reason.name === 'Canceled' && reason.message === 'Canceled'
+}
+
+window.addEventListener('unhandledrejection', (event) => {
+  if (isMonacoCancellation(event.reason)) event.preventDefault()
+})
+
 // Files open one at a time, not as a project, so the TS/JS services must not report
 // "cannot find module" for every import of a sibling file.
 for (const defaults of [monaco.languages.typescript.typescriptDefaults, monaco.languages.typescript.javascriptDefaults]) {
