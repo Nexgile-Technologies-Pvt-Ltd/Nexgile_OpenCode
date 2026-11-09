@@ -16,3 +16,4 @@ export {
   type ConfigWatcherCallbacks,
 } from './watcher.ts';
 export * from './notification-types.ts';
+export * from './trusted-folders.ts';

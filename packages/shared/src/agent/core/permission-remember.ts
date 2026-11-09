@@ -32,7 +32,7 @@ import { parseSimpleCommand } from '../bash-validator.ts';
 
 /** What an "Always Allow" answer remembers. */
 export type PermissionRemember =
-  | { kind: 'command'; key: string }
+  | { kind: 'command'; key: string; /** Further keys the same answer covers (one prompt for two checks). */ alsoKeys?: string[] }
   | { kind: 'domains'; domains: string[] };
 
 /**

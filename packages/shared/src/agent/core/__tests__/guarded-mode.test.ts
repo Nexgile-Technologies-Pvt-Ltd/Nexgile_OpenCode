@@ -7,6 +7,7 @@ import { runPreToolUseChecks } from '../pre-tool-use.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
 import { applyGuardedModeCheck, getGuardedModeCall, needsGuardedModeCheck, type GuardedModeCheck, type GuardedModeCall } from '../guarded-mode.ts';
 import type { PreToolUseCheckResult, PreToolUseInput } from '../pre-tool-use.ts';
+import { addTrustedFolder } from '../../../config/trusted-folders.ts';
 
 const SESSION = 'guarded-mode-test';
 const originalConfigDir = process.env.NEXGILE_CONFIG_DIR;
@@ -25,6 +26,7 @@ beforeEach(() => {
     allowedWritePaths: [],
   }));
   process.env.NEXGILE_CONFIG_DIR = configDir;
+  addTrustedFolder('/repo'); // untrusted folders ask before every command (#15)
   permissionsConfigCache.clear();
   cleanupModeState(SESSION);
   initializeModeState(SESSION, 'guarded');

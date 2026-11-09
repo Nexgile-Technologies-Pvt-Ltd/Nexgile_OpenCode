@@ -18,6 +18,10 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sources.GET_MCP_TOOLS,
   RPC_CHANNELS.sources.SET_TOOL_PERMISSION,
   RPC_CHANNELS.permissions.SET_PRESET,
+  RPC_CHANNELS.trust.LIST,
+  RPC_CHANNELS.trust.ADD,
+  RPC_CHANNELS.trust.REMOVE,
+  RPC_CHANNELS.trust.CHECK,
 ] as const
 
 export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -279,6 +283,36 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       log.error('Failed to set tool permission:', error)
       return { success: false, error: error instanceof Error ? error.message : String(error) }
     }
+  })
+
+  // Trusted folders (issue #15, KR-130 / CW-41)
+  server.handle(RPC_CHANNELS.trust.LIST, async () => {
+    const { listTrustedFolders } = await import('@nexgile/shared/config')
+    return listTrustedFolders()
+  })
+  server.handle(RPC_CHANNELS.trust.ADD, async (_ctx, path: string) => {
+    try {
+      const { addTrustedFolder } = await import('@nexgile/shared/config')
+      const folders = addTrustedFolder(path)
+      log.info(`Trusted folder added: ${path}`)
+      return { success: true, folders }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+  server.handle(RPC_CHANNELS.trust.REMOVE, async (_ctx, path: string) => {
+    try {
+      const { removeTrustedFolder } = await import('@nexgile/shared/config')
+      const folders = removeTrustedFolder(path)
+      log.info(`Trusted folder removed: ${path}`)
+      return { success: true, folders }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+  server.handle(RPC_CHANNELS.trust.CHECK, async (_ctx, path: string) => {
+    const { isFolderTrusted } = await import('@nexgile/shared/config')
+    return isFolderTrusted(path)
   })
 
   // Workspace permission preset (issue #13, KR-129)

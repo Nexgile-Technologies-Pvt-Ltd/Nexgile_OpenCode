@@ -21,6 +21,7 @@ import {
   suggestDenyRule,
   type CompiledPermissionRule,
 } from '../permission-rules.ts';
+import { addTrustedFolder } from '../../../config/trusted-folders.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
 
 // Issue #13 (CW-35, KR-42, KR-129): capability + match + effect rules, per tool and per connector.
@@ -43,6 +44,7 @@ beforeEach(() => {
     allowedWritePaths: [],
   }));
   process.env.NEXGILE_CONFIG_DIR = configDir;
+  addTrustedFolder(project); // untrusted folders ask before every command (#15)
   permissionsConfigCache.clear();
   cleanupModeState(SESSION);
 });

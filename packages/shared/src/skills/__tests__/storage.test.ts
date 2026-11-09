@@ -17,6 +17,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { join } from 'path';
+import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
 import {
   loadAllSkills,
   loadWorkspaceSkills,
@@ -106,6 +107,7 @@ beforeEach(() => {
   tempDir = mkdtempSync(join(tmpdir(), 'skills-test-'));
   workspaceRoot = join(tempDir, 'workspace');
   projectRoot = join(tempDir, 'project');
+  addTrustedFolder(projectRoot); // project skills load only from trusted folders (#15)
 
   // Create base directories
   mkdirSync(join(workspaceRoot, 'skills'), { recursive: true });
@@ -113,6 +115,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  if (projectRoot) removeTrustedFolder(projectRoot);
   if (tempDir && existsSync(tempDir)) {
     rmSync(tempDir, { recursive: true, force: true });
   }

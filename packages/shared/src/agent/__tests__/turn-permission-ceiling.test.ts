@@ -14,6 +14,7 @@ import {
 import { PermissionManager } from '../core/permission-manager.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts';
 import { needsGuardedModeCheck } from '../core/guarded-mode.ts';
+import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
 
 const SESSION = 'turn-permission-ceiling-test';
 
@@ -22,11 +23,13 @@ describe('turn permission ceiling (smart intent detection)', () => {
 
   beforeEach(() => {
     workspace = mkdtempSync(join(tmpdir(), 'turn-ceiling-'));
+    addTrustedFolder(workspace); // Execute runs commands without asking only in trusted folders (#15)
     initializeModeState(SESSION, 'allow-all');
   });
 
   afterEach(() => {
     cleanupModeState(SESSION);
+    removeTrustedFolder(workspace);
     rmSync(workspace, { recursive: true, force: true });
   });
 

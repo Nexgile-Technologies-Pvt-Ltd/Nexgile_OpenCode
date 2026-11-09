@@ -641,6 +641,11 @@ export interface ElectronAPI {
   getMcpTools(workspaceId: string, sourceSlug: string): Promise<McpToolsResult>
   /** Per-tool connector permission (issue #13): allow / ask / deny, or null for the mode's default */
   setSourceToolPermission(workspaceId: string, sourceSlug: string, toolName: string, effect: 'allow' | 'ask' | 'deny' | null): Promise<{ success: boolean; error?: string }>
+  /** Trusted folders (issue #15): project config loads from them and commands run there without extra asking */
+  listTrustedFolders(): Promise<Array<{ path: string; addedAt: string }>>
+  addTrustedFolder(path: string): Promise<{ success: boolean; error?: string; folders?: Array<{ path: string; addedAt: string }> }>
+  removeTrustedFolder(path: string): Promise<{ success: boolean; error?: string; folders?: Array<{ path: string; addedAt: string }> }>
+  isFolderTrusted(path: string): Promise<boolean>
   /** Workspace permission preset (issue #13), or null for none */
   setPermissionPreset(workspaceId: string, preset: 'strict' | 'balanced' | 'trusted' | null): Promise<{ success: boolean; error?: string }>
 

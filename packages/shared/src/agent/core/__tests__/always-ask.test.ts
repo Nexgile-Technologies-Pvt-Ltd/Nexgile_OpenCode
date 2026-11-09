@@ -7,6 +7,7 @@ import { permissionsConfigCache } from '../../permissions-config.ts';
 import type { PermissionMode } from '../../mode-types.ts';
 import { getAlwaysAskMatch, protectedPathReason } from '../always-ask.ts';
 import { applyGuardedModeCheck } from '../guarded-mode.ts';
+import { addTrustedFolder } from '../../../config/trusted-folders.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
 
 // Issue #12: permanent deletion (CW-40) and writes to protected paths (KR-131) ask in every mode.
@@ -29,6 +30,7 @@ beforeEach(() => {
     allowedWritePaths: [],
   }));
   process.env.NEXGILE_CONFIG_DIR = configDir;
+  addTrustedFolder(project); // untrusted folders ask before every command (#15)
   permissionsConfigCache.clear();
   cleanupModeState(SESSION);
 });

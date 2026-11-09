@@ -319,6 +319,13 @@ export const RPC_CHANNELS = {
     DEFAULTS_CHANGED: 'permissions:defaultsChanged',
     SET_PRESET: 'permissions:setPreset',
   },
+  /** Workspace trust and the trusted-folders list (issue #15) */
+  trust: {
+    LIST: 'trust:list',
+    ADD: 'trust:add',
+    REMOVE: 'trust:remove',
+    CHECK: 'trust:check',
+  },
   skills: {
     GET: 'skills:get',
     GET_FILES: 'skills:getFiles',

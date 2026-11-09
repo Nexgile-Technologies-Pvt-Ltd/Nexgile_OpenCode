@@ -9,11 +9,13 @@ import {
   formatVolatileGitDeveloperContext,
 } from '../developer-context.ts';
 import { getProjectContextFilesPrompt } from '../system.ts';
+import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
 
 const tempDirs: string[] = [];
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
+    removeTrustedFolder(dir);
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -56,6 +58,7 @@ describe('git developer context', () => {
 
   it('lists root and selected-path context files relative to git context_root', () => {
     const { root, packageDir } = createGitFixture();
+    addTrustedFolder(root); // context files load only from trusted folders (#15)
 
     const block = getProjectContextFilesPrompt(packageDir);
 

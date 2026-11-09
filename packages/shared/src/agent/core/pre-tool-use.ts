@@ -69,6 +69,13 @@ import type { PermissionRule } from '../mode-types.ts';
 import { applyCommandTimeout, type CommandTimeoutContext } from './command-timeout.ts';
 import { checkToolAgainstAgentIgnore } from './ignore-guard.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
+import { isFolderTrusted } from '../../config/trusted-folders.ts';
+import {
+  folderScopeBlockReason,
+  folderScopePromptDescription,
+  folderScopeRememberKey,
+  getFolderScopeViolation,
+} from './folder-scope.ts';
 
 // ============================================================
 // TYPES
@@ -1021,6 +1028,77 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     const byRule = `${ruleDecision.rule.rule.effect} ${ruleDecision.rule.rule.capability} "${ruleDecision.rule.rule.match}"`;
     onDebug?.(`Permission rule allows ${toolName} (${byRule})`);
     return wasModified ? { type: 'modify', input: currentInput, byRule } : { type: 'allow', byRule };
+  }
+
+  // ============================================================
+  // 5j. WORKSPACE TRUST (issue #15, KR-130)
+  // ============================================================
+  // Until the session's folder is trusted, shell commands that are not read-only ask,
+  // also in Guarded and Execute (Ask asks anyway; Explore blocks them at step 1).
+  const isShellTool = toolName === 'Bash' || (toolName === 'Monitor' && typeof input.command === 'string');
+  if (isShellTool && (effectivePermissionMode === 'guarded' || effectivePermissionMode === 'allow-all')
+    && workingDirectory && !isFolderTrusted(workingDirectory)) {
+    const command = String(input.command ?? '');
+    const readOnly = isReadOnlyBashCommandWithConfig(command, permissionsConfigCache.getMergedConfig(permissionsContext));
+    const rememberKey = getBashRememberKey(command);
+    if (!readOnly && !(rememberKey && permissionManager.isCommandWhitelisted(rememberKey))) {
+      onDebug?.(`Untrusted folder ${workingDirectory}: asking before ${command}`);
+      return {
+        type: 'prompt',
+        promptType: 'bash',
+        description: `Untrusted folder (trust it to run commands without asking) · ${command}`,
+        command,
+        modifiedInput: wasModified ? currentInput : undefined,
+        remember: rememberKey ? { kind: 'command', key: rememberKey } : undefined,
+      };
+    }
+  }
+
+  // ============================================================
+  // 5k. FOLDER CONFINEMENT (issue #15, CW-41)
+  // ============================================================
+  // Reads and writes outside the connected folders ask, in every mode (Explore blocks).
+  const scope = getFolderScopeViolation(toolName, expandToolPaths(toolName, input).input, {
+    workingDirectory,
+    workspaceRootPath,
+    plansFolderPath,
+    dataFolderPath,
+    allowedWritePaths: permissionsConfigCache.getMergedConfig(permissionsContext).allowedWritePaths ?? [],
+  });
+  if (scope && !permissionManager.isCommandWhitelisted(folderScopeRememberKey(scope))) {
+    if (effectivePermissionMode === 'safe') {
+      const reason = folderScopeBlockReason(scope, PERMISSION_MODE_CONFIG.safe.displayName);
+      return { type: 'block', reason: withPermissionModeContext(reason, sessionId, effectivePermissionMode) };
+    }
+    const detail = ruleCallDetail(toolName, input);
+    // Ask mode may prompt for this call anyway: one prompt, saying both.
+    const askPrompt = effectivePermissionMode === 'ask'
+      ? shouldPromptInAskMode(toolName, input, permissionManager, permissionsContext, plansFolderPath, onDebug)
+      : null;
+    onDebug?.(`Outside the connected folders (${scope.access}): ${scope.paths.join(', ')}`);
+    if (askPrompt && askPrompt.promptType !== 'admin_approval') {
+      return {
+        type: 'prompt',
+        promptType: askPrompt.promptType,
+        description: folderScopePromptDescription(scope, askPrompt.description),
+        command: askPrompt.command,
+        modifiedInput: wasModified ? currentInput : undefined,
+        // "Always Allow" covers both checks, or neither when Ask mode would not remember this call.
+        remember: askPrompt.remember?.kind === 'command'
+          ? { kind: 'command', key: folderScopeRememberKey(scope), alsoKeys: [askPrompt.remember.key] }
+          : undefined,
+      };
+    }
+    if (!askPrompt) {
+      return {
+        type: 'prompt',
+        promptType: isShellTool ? 'bash' : 'file_write',
+        description: folderScopePromptDescription(scope, detail),
+        command: isShellTool ? String(input.command ?? '') : scope.paths[0] ?? detail,
+        modifiedInput: wasModified ? currentInput : undefined,
+        remember: { kind: 'command', key: folderScopeRememberKey(scope) },
+      };
+    }
   }
 
   // ============================================================

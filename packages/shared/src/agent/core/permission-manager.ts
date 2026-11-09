@@ -318,6 +318,7 @@ export class PermissionManager {
       for (const domain of entry.domains) this.whitelistDomain(domain);
     } else {
       this.whitelistCommand(entry.key);
+      for (const key of entry.alsoKeys ?? []) this.whitelistCommand(key);
     }
   }
 

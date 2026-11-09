@@ -24,6 +24,12 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.workspaces.CHECK_SLUG,
   RPC_CHANNELS.workspaces.UPDATE_REMOTE,
 
+  // trust — trusted folders on this machine (issue #15)
+  RPC_CHANNELS.trust.LIST,
+  RPC_CHANNELS.trust.ADD,
+  RPC_CHANNELS.trust.REMOVE,
+  RPC_CHANNELS.trust.CHECK,
+
   // background — tray icon, launch at login, background schedules (local OS)
   RPC_CHANNELS.background.GET_SETTINGS,
   RPC_CHANNELS.background.SET_SETTINGS,

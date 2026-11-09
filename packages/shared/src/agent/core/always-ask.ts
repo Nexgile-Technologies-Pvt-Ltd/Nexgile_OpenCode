@@ -58,7 +58,7 @@ const INTERPRETERS = new Set(['python', 'python3', 'node', 'bun', 'deno', 'ruby'
 const MCP_FILE_DELETE = /(?:^|[_.-])(?:delete|remove|rm|unlink|trash|erase|destroy)[_.-]?(?:files?|dirs?|directory|directories|folders?|paths?|items?|documents?|attachments?)(?:$|[_.-])|^(?:rm|rmdir|unlink|delete|remove)$/i;
 
 /** Read-only commands: naming a protected path is fine (`cat .git/config`, `ls .claude/agents`). */
-const READ_ONLY_COMMANDS = new Set([
+export const READ_ONLY_COMMANDS = new Set([
   'cat', 'less', 'more', 'head', 'tail', 'ls', 'dir', 'tree', 'stat', 'file', 'wc', 'grep', 'egrep', 'fgrep', 'rg', 'ag',
   'diff', 'cmp', 'md5sum', 'sha1sum', 'sha256sum', 'shasum', 'du', 'find', 'fd', 'jq', 'yq', 'bat', 'realpath', 'readlink',
   'basename', 'dirname', 'echo', 'printf', 'test', '[', 'get-content', 'gc', 'type', 'get-childitem', 'gci', 'code', 'open',
@@ -111,6 +111,7 @@ export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext 
   if (isInside(configDir, absolutePath)) {
     const rel = segments(relative(configDir, absolutePath));
     if (rel.length === 1 && (rel[0] === 'config.json' || rel[0] === 'credentials.enc' || rel[0] === 'nexgileignore')) return 'app configuration';
+    if (rel.length === 1 && rel[0] === 'trusted-folders.json') return 'trusted folders (trusted-folders.json)';
     if (rel[0] === 'agents') return 'agent configuration';
     if (rel[0] === 'hooks') return 'hook configuration';
     if (rel[0] === 'permissions') return 'permission rules';

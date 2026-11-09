@@ -95,6 +95,25 @@ Remove the rule from `permissions.json` (or the Permissions settings) to undo it
 
 `blockedTools` entries are deny rules: a tool name blocks that tool in every mode. In a source's `permissions.json`, a bare name (`create_issue`) is that connector's tool.
 
+## Trusted folders
+
+A folder you open is **untrusted** until you trust it. In an untrusted folder:
+
+- shell commands that change something ask first in every mode, including Guarded and Execute (read-only commands such as `ls` or `git status` still run);
+- project skills (`.agents/skills`), project context files (`AGENTS.md`, `CLAUDE.md`) and the project's `.nexgile/` steering, hooks and agents are not loaded;
+- the chat shows a banner with **Trust folder**.
+
+Trust a folder from the banner, or under **Settings → Permissions → Trusted folders** (add or remove). The list is saved in `trusted-folders.json` in the config folder (`~/.nexgile`). The agent can never edit that file; changing it always asks.
+
+## Folder confinement
+
+The agent works in the folders connected to the session: its working directory, the trusted folders, the workspace and config folders, and the system temp folder. In every mode:
+
+- **Writes** outside them (file tools, shell redirects, and path arguments of commands that change something) ask first. `allowedWritePaths` widens this.
+- **Reads** outside them ask first when the path is inside your home folder (for example `~/Documents`). System folders such as `/usr` and `/etc` stay readable, and so does `~/.agents/skills`.
+
+Explore never asks, so it blocks these calls instead. **Always Allow** on the prompt covers that folder for the rest of the session; an allow rule in `permissions.json` covers it for good.
+
 ## Overview
 
 Explore mode is a read-only mode that blocks potentially destructive operations.

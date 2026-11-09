@@ -1,0 +1,220 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  addTrustedFolder,
+  getTrustedFoldersPath,
+  isFolderTrusted,
+  listTrustedFolders,
+  removeTrustedFolder,
+} from '../../../config/trusted-folders.ts';
+import { loadAllSkills } from '../../../skills/storage.ts';
+import { getProjectContextFilesPrompt } from '../../../prompts/system.ts';
+import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
+import type { PermissionMode } from '../../mode-types.ts';
+import { permissionsConfigCache } from '../../permissions-config.ts';
+import { PermissionManager } from '../permission-manager.ts';
+import { getFolderScopeViolation } from '../folder-scope.ts';
+import { applyGuardedModeCheck } from '../guarded-mode.ts';
+import { protectedPathReason } from '../always-ask.ts';
+import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
+
+// Issue #15: workspace trust (KR-130) and confining the agent to connected folders (CW-41).
+const SESSION = 'folder-trust-scope-test';
+const originalConfigDir = process.env.NEXGILE_CONFIG_DIR;
+let configDir: string;
+let workspaceRootPath: string;
+let project: string;
+const originalHome = process.env.HOME;
+const originalTmp = process.env.TMPDIR;
+let base: string;
+/** A folder in the user's home that is not connected (reads there are confined). */
+let homeOutside: string;
+/** A folder outside home and temp (writes there are confined, reads are not). */
+const systemOutside = '/opt/nexgile-scope-test';
+
+beforeEach(() => {
+  // A fake home and temp folder, so the test never touches the real ones
+  base = mkdtempSync(join(tmpdir(), 'trust-scope-'));
+  mkdirSync(join(base, 'home'));
+  mkdirSync(join(base, 'tmp'));
+  configDir = mkdtempSync(join(tmpdir(), 'trust-config-'));
+  process.env.HOME = join(base, 'home');
+  process.env.TMPDIR = join(base, 'tmp');
+  homeOutside = join(homedir(), 'other');
+  workspaceRootPath = join(configDir, 'workspaces', 'ws');
+  // The project lives in home (not temp, which is always connected)
+  project = mkdtempSync(join(homedir(), 'project-'));
+  mkdirSync(join(configDir, 'permissions'), { recursive: true });
+  mkdirSync(workspaceRootPath, { recursive: true });
+  writeFileSync(join(configDir, 'permissions', 'default.json'), JSON.stringify({
+    allowedBashPatterns: [{ pattern: '^ls\\b' }, { pattern: '^cat\\b' }, { pattern: '^git (status|log)\\b' }],
+    allowedMcpPatterns: ['get', 'list'],
+    allowedApiEndpoints: [],
+    allowedWritePaths: [],
+  }));
+  process.env.NEXGILE_CONFIG_DIR = configDir;
+  permissionsConfigCache.clear();
+  cleanupModeState(SESSION);
+});
+
+afterEach(() => {
+  if (originalConfigDir === undefined) delete process.env.NEXGILE_CONFIG_DIR;
+  else process.env.NEXGILE_CONFIG_DIR = originalConfigDir;
+  permissionsConfigCache.clear();
+  cleanupModeState(SESSION);
+  process.env.HOME = originalHome;
+  if (originalTmp === undefined) delete process.env.TMPDIR;
+  else process.env.TMPDIR = originalTmp;
+  rmSync(configDir, { recursive: true, force: true });
+  rmSync(base, { recursive: true, force: true });
+});
+
+function input(toolName: string, toolInput: Record<string, unknown>, mode: PermissionMode, manager?: PermissionManager): PreToolUseInput {
+  initializeModeState(SESSION, mode);
+  return {
+    toolName,
+    input: toolInput,
+    sessionId: SESSION,
+    permissionMode: mode,
+    workspaceRootPath,
+    workspaceId: 'ws',
+    workingDirectory: project,
+    activeSourceSlugs: [],
+    allSourceSlugs: [],
+    hasSourceActivation: false,
+    permissionManager: manager ?? new PermissionManager({ workspaceId: 'ws', sessionId: SESSION, workingDirectory: project }),
+  };
+}
+
+async function decide(toolName: string, toolInput: Record<string, unknown>, mode: PermissionMode, manager?: PermissionManager) {
+  const ctx = input(toolName, toolInput, mode, manager);
+  return applyGuardedModeCheck(runPreToolUseChecks(ctx), ctx, null);
+}
+
+describe('trusted folders list', () => {
+  it('adds, lists and removes folders, and trusts what is inside them', () => {
+    expect(listTrustedFolders()).toEqual([]);
+    expect(isFolderTrusted(project)).toBe(false);
+    addTrustedFolder(project);
+    addTrustedFolder(project); // no duplicate
+    expect(listTrustedFolders().map(f => f.path)).toHaveLength(1);
+    expect(isFolderTrusted(project)).toBe(true);
+    expect(isFolderTrusted(join(project, 'packages', 'app'))).toBe(true);
+    expect(isFolderTrusted(`${project}-sibling`)).toBe(false);
+    expect(JSON.parse(readFileSync(getTrustedFoldersPath(), 'utf-8')).folders[0].path).toBe(listTrustedFolders()[0]!.path);
+    removeTrustedFolder(project);
+    expect(isFolderTrusted(project)).toBe(false);
+    expect(() => addTrustedFolder('relative/path')).toThrow();
+  });
+
+  it('always trusts the app folders and sessions without a folder', () => {
+    expect(isFolderTrusted(undefined)).toBe(true);
+    expect(isFolderTrusted(workspaceRootPath)).toBe(true);
+  });
+
+  it('the list is a protected path the agent must ask to change', () => {
+    expect(protectedPathReason(getTrustedFoldersPath())).toBe('trusted folders (trusted-folders.json)');
+  });
+});
+
+describe('until the folder is trusted (KR-130)', () => {
+  it('commands that change something ask in Guarded and Execute; read-only ones run', async () => {
+    for (const mode of ['guarded', 'allow-all'] as const) {
+      const result = await decide('Bash', { command: 'npm test' }, mode);
+      expect({ mode, type: result.type }).toEqual({ mode, type: 'prompt' });
+      if (result.type === 'prompt') expect(result.description).toStartWith('Untrusted folder');
+      expect((await decide('Bash', { command: 'ls -la' }, mode)).type).toBe('allow');
+    }
+    addTrustedFolder(project);
+    expect((await decide('Bash', { command: 'npm test' }, 'allow-all')).type).toBe('allow');
+  });
+
+  it('"Always Allow" on the prompt remembers the command for the session', async () => {
+    const manager = new PermissionManager({ workspaceId: 'ws', sessionId: SESSION, workingDirectory: project });
+    const first = await decide('Bash', { command: 'npm test' }, 'allow-all', manager);
+    if (first.type !== 'prompt' || !first.remember) throw new Error('expected a rememberable prompt');
+    manager.remember(first.remember);
+    expect((await decide('Bash', { command: 'npm test' }, 'allow-all', manager)).type).toBe('allow');
+  });
+
+  it('project skills and context files are not loaded', () => {
+    mkdirSync(join(project, '.agents', 'skills', 'deploy'), { recursive: true });
+    writeFileSync(join(project, '.agents', 'skills', 'deploy', 'SKILL.md'), '---\nname: Deploy\ndescription: Deploys\n---\nRun the deploy.');
+    writeFileSync(join(project, 'AGENTS.md'), '# Project rules');
+    expect(loadAllSkills(workspaceRootPath, project).some(s => s.slug === 'deploy')).toBe(false);
+    expect(getProjectContextFilesPrompt(project)).toContain('<untrusted_project');
+    expect(getProjectContextFilesPrompt(project)).not.toContain('AGENTS.md (root)');
+
+    addTrustedFolder(project);
+    expect(loadAllSkills(workspaceRootPath, project).some(s => s.slug === 'deploy')).toBe(true);
+    expect(getProjectContextFilesPrompt(project)).toContain('AGENTS.md');
+    expect(getProjectContextFilesPrompt(project)).not.toContain('<untrusted_project');
+  });
+});
+
+describe('folder confinement (CW-41)', () => {
+  beforeEach(() => {
+    addTrustedFolder(project);
+  });
+
+  it('finds writes and home-folder reads outside the connected folders', () => {
+    const ctx = { workingDirectory: project, workspaceRootPath };
+    expect(getFolderScopeViolation('Write', { file_path: join(project, 'a.ts') }, ctx)).toBeNull();
+    expect(getFolderScopeViolation('Write', { file_path: join(systemOutside, 'a.ts') }, ctx)).toMatchObject({ access: 'write', folder: systemOutside });
+    expect(getFolderScopeViolation('Write', { file_path: join(tmpdir(), 'scratch.txt') }, ctx)).toBeNull();
+    expect(getFolderScopeViolation('Read', { file_path: join(homeOutside, 'notes.txt') }, ctx)).toMatchObject({ access: 'read', folder: homeOutside });
+    expect(getFolderScopeViolation('Read', { file_path: '/etc/hosts' }, ctx)).toBeNull();
+    expect(getFolderScopeViolation('Grep', { pattern: 'x', path: homeOutside }, ctx)).toMatchObject({ access: 'read', folder: homeOutside });
+    expect(getFolderScopeViolation('Bash', { command: `echo hi > ${systemOutside}/x.txt` }, ctx)).toMatchObject({ access: 'write' });
+    expect(getFolderScopeViolation('Bash', { command: `cp ${homeOutside}/secret.txt ./` }, ctx)).toMatchObject({ access: 'write' });
+    expect(getFolderScopeViolation('Bash', { command: `cat ${homeOutside}/notes.txt` }, ctx)).toMatchObject({ access: 'read' });
+    expect(getFolderScopeViolation('Bash', { command: 'npm test && cat src/a.ts > out.txt 2>/dev/null' }, ctx)).toBeNull();
+    expect(getFolderScopeViolation('Bash', { command: 'git commit -m "fix src/a.ts"' }, ctx)).toBeNull();
+    // The app docs the system prompt points to stay readable, even with another config folder
+    expect(getFolderScopeViolation('Bash', { command: 'cat ~/.nexgile/docs/permissions.md' }, ctx)).toBeNull();
+    expect(getFolderScopeViolation('Read', { file_path: join(homedir(), '.nexgile', 'credentials.enc') }, ctx)).not.toBeNull();
+  });
+
+  it('asks in every mode that can ask, including Execute; Explore blocks', async () => {
+    for (const mode of ['ask', 'guarded', 'allow-all'] as const) {
+      const write = await decide('Write', { file_path: join(systemOutside, 'a.txt'), content: 'x' }, mode);
+      expect({ mode, type: write.type }).toEqual({ mode, type: 'prompt' });
+      if (write.type === 'prompt') expect(write.description).toStartWith('Writes outside the connected folders');
+      const read = await decide('Read', { file_path: join(homeOutside, 'notes.txt') }, mode);
+      expect({ mode, type: read.type }).toEqual({ mode, type: 'prompt' });
+    }
+    expect((await decide('Read', { file_path: join(homeOutside, 'notes.txt') }, 'safe')).type).toBe('block');
+    // Inside the project nothing changes in Execute
+    expect((await decide('Write', { file_path: join(project, 'a.ts'), content: 'x' }, 'allow-all')).type).toBe('allow');
+    expect((await decide('Read', { file_path: join(project, 'a.ts') }, 'allow-all')).type).toBe('allow');
+  });
+
+  it('the user widens the scope: Always Allow for the folder, trusting it, allowedWritePaths or an allow rule', async () => {
+    const manager = new PermissionManager({ workspaceId: 'ws', sessionId: SESSION, workingDirectory: project });
+    const first = await decide('Write', { file_path: join(systemOutside, 'a.txt'), content: 'x' }, 'allow-all', manager);
+    if (first.type !== 'prompt' || !first.remember) throw new Error('expected a rememberable prompt');
+    manager.remember(first.remember);
+    expect((await decide('Write', { file_path: join(systemOutside, 'b.txt'), content: 'x' }, 'allow-all', manager)).type).toBe('allow');
+
+    // Ask mode: one prompt for both checks, and "Always Allow" covers both
+    const askManager = new PermissionManager({ workspaceId: 'ws', sessionId: SESSION, workingDirectory: project });
+    const ask = await decide('Write', { file_path: join(systemOutside, 'c.txt'), content: 'x' }, 'ask', askManager);
+    if (ask.type !== 'prompt' || !ask.remember) throw new Error('expected a rememberable prompt');
+    askManager.remember(ask.remember);
+    expect((await decide('Write', { file_path: join(systemOutside, 'd.txt'), content: 'x' }, 'ask', askManager)).type).toBe('allow');
+
+    addTrustedFolder(homeOutside);
+    expect((await decide('Read', { file_path: join(homeOutside, 'notes.txt') }, 'allow-all')).type).toBe('allow');
+    removeTrustedFolder(homeOutside);
+
+    writeFileSync(join(workspaceRootPath, 'permissions.json'), JSON.stringify({ allowedWritePaths: [`${systemOutside}/**`] }));
+    permissionsConfigCache.clear();
+    expect((await decide('Write', { file_path: join(systemOutside, 'e.txt'), content: 'x' }, 'allow-all')).type).toBe('allow');
+
+    writeFileSync(join(workspaceRootPath, 'permissions.json'), JSON.stringify({ rules: [{ capability: 'tool', match: 'Read', effect: 'allow' }] }));
+    permissionsConfigCache.clear();
+    expect((await decide('Read', { file_path: join(homeOutside, 'notes.txt') }, 'allow-all')).type).toBe('allow');
+  });
+});

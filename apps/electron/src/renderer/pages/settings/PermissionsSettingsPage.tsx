@@ -19,6 +19,7 @@ import { type PermissionsConfigFile, type PermissionPreset } from '@nexgile/shar
 import { toast } from 'sonner'
 import { ConnectorToolPermissions } from './ConnectorToolPermissions'
 import { McpEnvVariablesSettings } from './McpEnvVariablesSettings'
+import { TrustedFoldersSettings } from './TrustedFoldersSettings'
 import {
   PermissionsDataTable,
   type PermissionRow,
@@ -287,6 +288,9 @@ export default function PermissionsSettingsPage() {
               </SettingsCard>
             </SettingsSection>
           )}
+
+          {/* Trusted folders (issue #15) */}
+          <TrustedFoldersSettings />
 
           {/* Per-tool connector permissions (issue #13) */}
           {activeWorkspaceId && <ConnectorToolPermissions workspaceId={activeWorkspaceId} />}

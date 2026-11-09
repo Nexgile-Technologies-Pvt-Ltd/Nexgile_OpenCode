@@ -1,0 +1,193 @@
+/**
+ * Folder confinement (issue #15, CW-41): the agent works in the folders the user
+ * connected, in every permission mode, including Execute.
+ *
+ * Connected folders for a session:
+ * - its working directory (the folder the user picked for it),
+ * - the trusted folders (Settings → Permissions → Trusted folders),
+ * - the app's own folders: the workspace (session files, plans, data) and the
+ *   config folder, plus the system temp folder, and for reads ~/.agents/skills
+ *   and the app docs (~/.nexgile/docs).
+ *
+ * Outside them:
+ * - a write (file tools, shell redirects and path arguments of commands that are
+ *   not read-only) asks first;
+ * - a read (Read / Glob / Grep, or a path argument of a read-only command) asks
+ *   when the path is in the user's home folder. System folders (/usr, /etc, …)
+ *   stay readable.
+ * Explore never asks, so it blocks instead.
+ *
+ * The user widens the scope by trusting the folder, by `allowedWritePaths`
+ * (writes), by an allow permission rule, or by "Always Allow" on the prompt,
+ * which covers that folder for the rest of the session.
+ */
+
+import { homedir, tmpdir } from 'node:os';
+import { dirname, isAbsolute, resolve } from 'node:path';
+import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from '../../config/paths.ts';
+import { isPathInside, listTrustedFolders, normalizeFolderPath } from '../../config/trusted-folders.ts';
+import { matchesAllowedWritePath } from '../mode-manager.ts';
+import { READ_ONLY_COMMANDS } from './always-ask.ts';
+import { collectShellCommands, commandBaseName, unwrapCommand } from './shell-commands.ts';
+
+export type ScopeAccess = 'read' | 'write';
+
+export interface FolderScopeContext {
+  workingDirectory?: string;
+  workspaceRootPath: string;
+  plansFolderPath?: string;
+  dataFolderPath?: string;
+  /** `allowedWritePaths` from permissions.json (globs): writes there are in scope. */
+  allowedWritePaths?: string[];
+}
+
+export interface FolderScopeViolation {
+  access: ScopeAccess;
+  /** Absolute paths outside the connected folders (at most a few). */
+  paths: string[];
+  /** The folder "Always Allow" covers: the first path's folder (or the path, for a folder). */
+  folder: string;
+}
+
+const FILE_WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+/** File tools that read, and the input field holding their path. */
+const FILE_READ_TOOLS: Record<string, { field: string; isFolder: boolean }> = {
+  Read: { field: 'file_path', isFolder: false },
+  NotebookRead: { field: 'notebook_path', isFolder: false },
+  Glob: { field: 'path', isFolder: true },
+  Grep: { field: 'path', isFolder: true },
+  LS: { field: 'path', isFolder: true },
+  // Pi's names
+  Ls: { field: 'path', isFolder: true },
+  Find: { field: 'path', isFolder: true },
+};
+
+/** Device files and the like that commands write to as a matter of course. */
+const HARMLESS_TARGETS = new Set(['/dev/null', '/dev/stdout', '/dev/stderr', '/dev/tty', 'nul', 'NUL']);
+
+function expandHome(path: string): string {
+  if (path === '~') return homedir();
+  if (path.startsWith('~/') || path.startsWith('~\\')) return resolve(homedir(), path.slice(2));
+  if (path.startsWith('$HOME/')) return resolve(homedir(), path.slice(6));
+  return path;
+}
+
+function toAbsolute(word: string, base: string): string | null {
+  if (!word || word.startsWith('-') || /^[a-z][a-z0-9+.-]*:\/\//i.test(word) || word.includes('$(') || word.includes('`')) return null;
+  const expanded = expandHome(word);
+  return isAbsolute(expanded) ? resolve(expanded) : resolve(base, expanded);
+}
+
+/** The connected folders of a session, normalized. */
+export function connectedFolders(ctx: FolderScopeContext): string[] {
+  const folders = [
+    ctx.workingDirectory,
+    ctx.workspaceRootPath,
+    ctx.plansFolderPath,
+    ctx.dataFolderPath,
+    resolveConfigDir(),
+    tmpdir(),
+    ...listTrustedFolders().map(f => f.path),
+  ].filter((p): p is string => !!p);
+  return [...new Set(folders.map(normalizeFolderPath))];
+}
+
+/** Whether `absPath` is within the session's scope for this kind of access. */
+export function isInFolderScope(absPath: string, access: ScopeAccess, ctx: FolderScopeContext, folders = connectedFolders(ctx)): boolean {
+  if (HARMLESS_TARGETS.has(absPath)) return true;
+  const target = normalizeFolderPath(absPath);
+  if (folders.some(folder => isPathInside(folder, target))) return true;
+  if (access === 'write') {
+    return !!ctx.allowedWritePaths?.length && matchesAllowedWritePath(absPath, ctx.allowedWritePaths);
+  }
+  // Reads: only the user's own files are confined; system folders stay readable.
+  const home = normalizeFolderPath(homedir());
+  if (!isPathInside(home, target)) return true;
+  // Shared skills, and the app docs the system prompt points to (~/.nexgile/docs)
+  const readable = [resolve(homedir(), '.agents', 'skills'), resolve(homedir(), DEFAULT_CONFIG_DIR_NAME, 'docs')];
+  return readable.some(folder => isPathInside(normalizeFolderPath(folder), target));
+}
+
+/** Paths a shell line touches: redirect targets (writes) and path-like arguments. */
+function shellPaths(command: string, base: string): Array<{ path: string; access: ScopeAccess }> {
+  const found: Array<{ path: string; access: ScopeAccess }> = [];
+  for (const cmd of collectShellCommands(command)) {
+    for (const redirect of cmd.redirects) {
+      if (/^\d+$/.test(redirect.target) || redirect.target.startsWith('&')) continue;
+      const abs = toAbsolute(redirect.target, base);
+      if (abs) found.push({ path: abs, access: redirect.op.includes('>') ? 'write' : 'read' });
+    }
+    const { argv } = unwrapCommand(cmd.argv);
+    if (argv.length === 0) continue;
+    const name = commandBaseName(argv[0]!);
+    // An interpreter's inline code or a shell script string is not a path
+    if (/^(sh|bash|zsh|dash|eval|python3?|node|bun|deno|ruby|perl|php)$/.test(name) && argv.some(a => a === '-c' || a === '-e')) continue;
+    const readOnly = READ_ONLY_COMMANDS.has(name) && !(name === 'find' && argv.some(a => a === '-delete' || a === '-exec'));
+    for (const word of argv.slice(1)) {
+      // Only words that look like paths: `src/a.ts`, `~/x`, `/etc/hosts`, `../y`
+      const candidate = word.startsWith('of=') || word.startsWith('if=') ? word.slice(3) : word;
+      if (!/^(?:~|\/|\.{1,2}\/|[A-Za-z]:[\\/])|[\\/]/.test(candidate) || /\s/.test(candidate)) continue;
+      const abs = toAbsolute(candidate, base);
+      if (abs) found.push({ path: abs, access: readOnly ? 'read' : 'write' });
+    }
+  }
+  return found;
+}
+
+/**
+ * The part of a tool call that leaves the connected folders, or null. Writes are
+ * reported before reads. Never throws.
+ */
+export function getFolderScopeViolation(toolName: string, input: Record<string, unknown>, ctx: FolderScopeContext): FolderScopeViolation | null {
+  try {
+    const base = ctx.workingDirectory ?? ctx.workspaceRootPath;
+    const touched: Array<{ path: string; access: ScopeAccess; isFolder?: boolean }> = [];
+
+    if (FILE_WRITE_TOOLS.has(toolName)) {
+      const raw = input.file_path ?? input.notebook_path ?? input.path;
+      const abs = typeof raw === 'string' ? toAbsolute(raw, base) : null;
+      if (abs) touched.push({ path: abs, access: 'write' });
+    } else if (FILE_READ_TOOLS[toolName]) {
+      const { field, isFolder } = FILE_READ_TOOLS[toolName]!;
+      // Pi's tools name the field `path`
+      const raw = input[field] ?? input.path ?? input.file_path;
+      const abs = typeof raw === 'string' && raw.trim() ? toAbsolute(raw.trim(), base) : null;
+      if (abs) touched.push({ path: abs, access: 'read', isFolder });
+    } else if ((toolName === 'Bash' || toolName === 'Monitor') && typeof input.command === 'string') {
+      touched.push(...shellPaths(input.command, base));
+    } else {
+      return null;
+    }
+
+    const folders = connectedFolders(ctx);
+    const outside = touched.filter(t => !isInFolderScope(t.path, t.access, ctx, folders));
+    if (outside.length === 0) return null;
+    const access: ScopeAccess = outside.some(t => t.access === 'write') ? 'write' : 'read';
+    const relevant = outside.filter(t => t.access === access);
+    const first = relevant[0]!;
+    return {
+      access,
+      paths: [...new Set(relevant.map(t => t.path))].slice(0, 3),
+      folder: first.isFolder ? first.path : dirname(first.path),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** The "Always Allow" key for a scope prompt: the folder, for this kind of access. */
+export function folderScopeRememberKey(violation: FolderScopeViolation): string {
+  return `scope-${violation.access}:${violation.folder}`;
+}
+
+export function folderScopePromptDescription(violation: FolderScopeViolation, detail: string): string {
+  const what = violation.access === 'write' ? 'Writes outside the connected folders' : 'Reads outside the connected folders';
+  return `${what} (${violation.paths.join(', ')}) · ${detail}`;
+}
+
+export function folderScopeBlockReason(violation: FolderScopeViolation, modeName: string): string {
+  return [
+    `${violation.access === 'write' ? 'Writing' : 'Reading'} ${violation.paths.join(', ')} is outside the folders connected to this session, and ${modeName} mode never asks.`,
+    'Work inside the session\'s folder, or ask the user to add the folder under Settings → Permissions → Trusted folders.',
+  ].join('\n');
+}

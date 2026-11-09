@@ -13,6 +13,7 @@ import {
   statSync,
 } from 'fs';
 import { homedir } from 'os';
+import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { join } from 'path';
 import matter from 'gray-matter';
 import type { LoadedSkill, SkillMetadata, SkillSource } from './types.ts';
@@ -237,6 +238,8 @@ export function invalidateSkillsCache(): void {
  * @param projectRoot - Optional project root (working directory) for project-level skills
  */
 export function loadAllSkills(workspaceRoot: string, projectRoot?: string): LoadedSkill[] {
+  // Project skills load only from a trusted folder (issue #15, KR-130).
+  if (projectRoot && !isFolderTrusted(projectRoot)) projectRoot = undefined;
   const cacheKey = `${workspaceRoot}::${projectRoot ?? ''}`;
   const now = Date.now();
   const cached = skillsCache.get(cacheKey);
@@ -283,8 +286,8 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
  * @param projectRoot - Optional project root for project-level skills
  */
 export function loadSkillBySlug(workspaceRoot: string, slug: string, projectRoot?: string): LoadedSkill | null {
-  // Highest priority: project-level
-  if (projectRoot) {
+  // Highest priority: project-level (only from a trusted folder, issue #15)
+  if (projectRoot && isFolderTrusted(projectRoot)) {
     const projectSkillsDir = join(projectRoot, PROJECT_AGENT_SKILLS_DIR);
     const skill = loadSkillFromDir(projectSkillsDir, slug, 'project');
     if (skill) return skill;

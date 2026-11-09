@@ -52,6 +52,7 @@ import { coerceInputText } from '@/lib/input-text'
 import { applySmartTypography } from '@/lib/smart-typography'
 import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
+import { FolderTrustBanner } from './FolderTrustBanner'
 import { ANTHROPIC_MODELS, getModelDisplayName, getModelContextWindow } from '@config/models'
 import {
   resolveEffectiveConnectionSlug,
@@ -960,6 +961,25 @@ export function FreeFormInput({
   }, [onWorkingDirectoryChange]))
   const { pickDirectory: pickCodingFolder } = codingFolderPicker
   const hasWorkingFolder = !!workingDirectory && workingDirectory !== sessionFolderPath
+
+  // Workspace trust (issue #15): until the session's folder is trusted, a banner offers to trust it.
+  const [folderTrusted, setFolderTrusted] = React.useState(true)
+  React.useEffect(() => {
+    if (!hasWorkingFolder || !workingDirectory || !window.electronAPI?.isFolderTrusted) {
+      setFolderTrusted(true)
+      return
+    }
+    let cancelled = false
+    window.electronAPI.isFolderTrusted(workingDirectory)
+      .then((trusted) => { if (!cancelled) setFolderTrusted(trusted) })
+      .catch(() => { if (!cancelled) setFolderTrusted(true) })
+    return () => { cancelled = true }
+  }, [hasWorkingFolder, workingDirectory])
+  const handleTrustFolder = React.useCallback(async () => {
+    if (!workingDirectory) return
+    const result = await window.electronAPI.addTrustedFolder(workingDirectory)
+    if (result.success) setFolderTrusted(true)
+  }, [workingDirectory])
   const handleCodingModeToggle = React.useCallback((enabled: boolean) => {
     onCodingModeChange?.(enabled)
   }, [onCodingModeChange])
@@ -1877,6 +1897,10 @@ export function FreeFormInput({
         {/* Pre-flight image-support warning — only for pi_compat connections
             where the renderer can both detect text-only models and offer to
             flip the per-model supportsImages override on the spot. */}
+        {hasWorkingFolder && workingDirectory && !folderTrusted && (
+          <FolderTrustBanner folder={workingDirectory} onTrust={() => void handleTrustFolder()} />
+        )}
+
         {showVisionWarning && effectiveConnectionDetails && (
           <ImageSupportWarningBanner
             modelName={isAuto ? stripPiPrefixForDisplay(capabilityModel) : currentModelDisplayName}
