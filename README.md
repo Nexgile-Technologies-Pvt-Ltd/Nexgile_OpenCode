@@ -143,11 +143,10 @@ Go to **APIs & Services → Library** and enable the APIs you need:
 
 1. Go to **APIs & Services → Credentials**
 2. Click **Create Credentials → OAuth Client ID**
-3. Application type: **Web application** (not "Desktop app" — Nexgile Code routes every OAuth flow through a hosted callback, which a Desktop-app client rejects with `redirect_uri_mismatch`)
+3. Application type: **Desktop app** (Nexgile Code signs in through a callback server on your own computer, `http://localhost:<port>/callback`, which Google allows for Desktop-app clients on any port; no redirect URI needs registering)
 4. Name: e.g., "Nexgile Code"
-5. Under **Authorized redirect URIs**, add: `https://thecraftagents.com/auth/callback`
-6. Click **Create**
-7. Note the **Client ID** and **Client Secret**
+5. Click **Create**
+6. Note the **Client ID** and **Client Secret**
 
 #### 5. Configure in Nexgile Code
 

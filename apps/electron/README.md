@@ -154,7 +154,7 @@ bun run sync-secrets
 
 **Creating your own OAuth credentials:**
 1. Go to [Google Cloud Console](https://console.cloud.google.com/) → APIs & Services → Credentials
-2. Create OAuth Client ID (Web application type) — add `https://thecraftagents.com/auth/callback` as an authorized redirect URI
+2. Create OAuth Client ID (**Desktop app** type). Sign-in redirects to the app's own loopback callback (`http://localhost:<port>/callback`), so no redirect URI needs registering
 3. Enable required scopes in OAuth consent screen:
    - `https://www.googleapis.com/auth/gmail.readonly`
    - `https://www.googleapis.com/auth/userinfo.email`

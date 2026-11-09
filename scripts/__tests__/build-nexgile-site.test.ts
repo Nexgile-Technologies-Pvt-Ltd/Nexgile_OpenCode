@@ -6,10 +6,10 @@ import { buildNexgileSite } from '../build-nexgile-site'
 import { DOCS, getDocTarget, type DocFeature } from '../../packages/shared/src/docs/doc-links'
 
 describe('buildNexgileSite', () => {
-  it('publishes a docs page (and heading anchor) for every in-app doc link', () => {
+  it('publishes a docs page (and heading anchor) for every in-app doc link', async () => {
     const outDir = mkdtempSync(join(tmpdir(), 'nexgile-site-'))
     try {
-      const result = buildNexgileSite({ outDir })
+      const result = await buildNexgileSite({ outDir })
       expect(result.pages).toContain('index')
       expect(existsSync(join(outDir, 'docs', 'index.html'))).toBe(true)
 
@@ -27,6 +27,34 @@ describe('buildNexgileSite', () => {
       const sources = readFileSync(join(outDir, 'docs', 'sources', 'index.html'), 'utf-8')
       expect(sources).toContain('href="../source-guides/"')
       expect(sources).not.toContain('thecraftagents.com/docs')
+    } finally {
+      rmSync(outDir, { recursive: true, force: true })
+    }
+  })
+  it('publishes an OAuth relay page whose script forwards to the desktop callback', async () => {
+    const outDir = mkdtempSync(join(tmpdir(), 'nexgile-site-'))
+    try {
+      const { relayPage } = await buildNexgileSite({ outDir })
+      expect(relayPage).toBe(join(outDir, 'auth', 'callback', 'index.html'))
+      const html = readFileSync(relayPage, 'utf-8')
+      const script = /<script>([\s\S]*)<\/script>/.exec(html)?.[1]
+      expect(script).toBeTruthy()
+      expect(html).not.toContain('thecraftagents.com')
+
+      // Run the page script against a stand-in window/document.
+      const run = (search: string) => {
+        const status = { textContent: '' }
+        let replacedWith: string | null = null
+        const window = { location: { search, replace: (url: string) => { replacedWith = url } } }
+        const document = { getElementById: () => status }
+        new Function('window', 'document', script!)(window, document)
+        return { replacedWith: replacedWith as string | null, status: status.textContent }
+      }
+
+      expect(run('?port=6477&code=abc&state=s1').replacedWith).toBe('http://localhost:6477/callback?code=abc&state=s1')
+      const rejected = run('?port=80&code=abc')
+      expect(rejected.replacedWith).toBeNull()
+      expect(rejected.status).toContain('not valid')
     } finally {
       rmSync(outDir, { recursive: true, force: true })
     }

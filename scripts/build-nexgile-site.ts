@@ -6,6 +6,7 @@
  *
  * Output:
  *   docs/index.html, docs/<page>/index.html   Product docs rendered from apps/electron/resources/docs/*.md
+ *   auth/callback/index.html                  OAuth relay page (Slack and self-hosted callbacks)
  *
  * Upload the output folder to the static host behind https://code.nexgile.com.
  * The release pipeline adds the update feed under releases/.
@@ -92,9 +93,41 @@ export interface BuildSiteResult {
   outDir: string
   /** Page names written under docs/ (file name without .md) */
   pages: string[]
+  /** The OAuth relay page */
+  relayPage: string
 }
 
-export function buildNexgileSite(options: { docsDir?: string; outDir?: string } = {}): BuildSiteResult {
+const RELAY_PAGE_ENTRY = join(import.meta.dir, 'nexgile-site', 'oauth-relay-page.ts')
+
+/** Bundle the relay page script (shared redirect rules from auth/oauth-relay.ts) into one inline script. */
+async function bundleRelayScript(): Promise<string> {
+  const result = await Bun.build({ entrypoints: [RELAY_PAGE_ENTRY], target: 'browser', format: 'iife', minify: true })
+  if (!result.success) throw new Error(`Relay page build failed: ${result.logs.map(l => String(l)).join('\n')}`)
+  return (await result.outputs[0]!.text()).replace(/<\/script/gi, '<\\/script')
+}
+
+function relayPageHtml(script: string): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Signing in · Nexgile Code</title>
+<style>
+:root { color-scheme: light dark; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: Canvas; color: CanvasText; padding: 16px; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<p id="status">Returning to Nexgile Code…</p>
+<script>${script}</script>
+</body>
+</html>
+`
+}
+
+export async function buildNexgileSite(options: { docsDir?: string; outDir?: string } = {}): Promise<BuildSiteResult> {
   const docsDir = options.docsDir ?? DEFAULT_DOCS_DIR
   const outDir = options.outDir ?? DEFAULT_OUT_DIR
   if (!existsSync(docsDir)) throw new Error(`Docs folder not found: ${docsDir}`)
@@ -114,11 +147,17 @@ export function buildNexgileSite(options: { docsDir?: string; outDir?: string } 
     pages.push(page)
   }
 
-  return { outDir, pages }
+  const relayDir = join(outDir, 'auth', 'callback')
+  mkdirSync(relayDir, { recursive: true })
+  const relayPage = join(relayDir, 'index.html')
+  writeFileSync(relayPage, relayPageHtml(await bundleRelayScript()))
+
+  return { outDir, pages, relayPage }
 }
 
 if (import.meta.main) {
   const outDir = process.argv[2] ? resolve(process.argv[2]) : DEFAULT_OUT_DIR
-  const result = buildNexgileSite({ outDir })
+  const result = await buildNexgileSite({ outDir })
   console.log(`✓ Built ${result.pages.length} docs pages into ${join(result.outDir, 'docs')}`)
+  console.log(`✓ Built the OAuth relay page at ${result.relayPage}`)
 }

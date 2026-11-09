@@ -271,8 +271,9 @@ export interface McpSourceConfig {
   clientId?: string;
 
   /**
-   * Route the OAuth redirect through Craft's hosted relay. Defaults to true.
-   * Set false for servers that only accept loopback redirect URIs.
+   * For a non-loopback OAuth callback (a self-hosted server), route the redirect
+   * through the Nexgile relay page. Defaults to true. Desktop sign-in always uses
+   * the loopback callback directly, so this has no effect there.
    */
   oauthRelay?: boolean;
 

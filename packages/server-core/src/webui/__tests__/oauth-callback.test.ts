@@ -28,7 +28,7 @@ function createFlow(state: string) {
     flowId: `flow-${state}`,
     state,
     codeVerifier: 'verifier',
-    redirectUri: 'https://thecraftagents.com/auth/callback',
+    redirectUri: 'https://code.nexgile.com/auth/callback',
     source: {} as any,
     clientId: 'test-client-id',
     clientSecret: 'test-client-secret',

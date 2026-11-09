@@ -12,7 +12,7 @@
  *   /releases/latest/            electron-updater feed (latest*.yml + installers) and manifest.json
  *   /releases/<version>/         The same files for one published version (downgrade)
  *   /releases/versions.json      Index of published versions
- *   /auth/slack/callback         Static Slack OAuth relay page (redirects to the loopback callback)
+ *   /auth/callback               Static OAuth relay page (Slack and self-hosted callbacks; see auth/oauth-relay.ts)
  *
  * Override the site for testing or self-hosting with NEXGILE_SITE_URL
  * (e.g. NEXGILE_SITE_URL=http://127.0.0.1:8787). Individual services can be
@@ -70,5 +70,5 @@ export function getNexgileDocsUrl(): string {
  * (Slack). Every other provider redirects straight to the loopback server.
  */
 export function getNexgileOAuthRelayUrl(): string {
-  return stripTrailingSlash(readEnv('NEXGILE_OAUTH_RELAY_URL') ?? `${getNexgileSiteUrl()}/auth/slack/callback`);
+  return stripTrailingSlash(readEnv('NEXGILE_OAUTH_RELAY_URL') ?? `${getNexgileSiteUrl()}/auth/callback`);
 }
