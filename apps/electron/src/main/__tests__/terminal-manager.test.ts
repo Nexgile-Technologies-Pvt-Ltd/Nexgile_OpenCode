@@ -3,7 +3,7 @@ import { TerminalManager, type PtyProcess, type PtySpawnOptions } from '../termi
 import { TerminalScreen, tailOf, MAX_CONTEXT_CHARS } from '../terminal/terminal-screen'
 import { buildShellEnv, resolveShell, resolveTerminalShell } from '../terminal/shell'
 import { resolveSessionCwd, withTerminalCleanup } from '../terminal'
-import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type TerminalSummary } from '@nexgile/shared/protocol'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir, homedir } from 'node:os'
 import { join } from 'node:path'
@@ -27,7 +27,14 @@ class FakePty implements PtyProcess {
   }
   write(data: string) { this.written.push(data) }
   resize(cols: number, rows: number) { this.sizes.push([cols, rows]) }
-  kill() { this.killed = true }
+  killSignals: Array<string | undefined> = []
+  /** Exit when killed (a real process does; tests of a stuck process turn it off) */
+  exitOnKill: boolean | 'sigkill' = true
+  kill(signal?: string) {
+    this.killed = true
+    this.killSignals.push(signal)
+    if (this.exitOnKill === true || (this.exitOnKill === 'sigkill' && signal === 'SIGKILL')) queueMicrotask(() => this.exit(signal === 'SIGKILL' ? 137 : 143))
+  }
   emit(data: string) { for (const l of this.dataListeners) l(data) }
   exit(code: number) { for (const l of this.exitListeners) l({ exitCode: code }) }
 }
@@ -36,6 +43,7 @@ function setup() {
   const spawned: FakePty[] = []
   const data: Array<[string, string]> = []
   const exits: Array<[string, number]> = []
+  const lists: Array<[string, TerminalSummary[]]> = []
   const manager = new TerminalManager({
     spawn: (file, args, options) => {
       const pty = new FakePty(file, args, options)
@@ -50,8 +58,9 @@ function setup() {
   manager.setEvents({
     onData: (sessionId, chunk) => data.push([sessionId, chunk]),
     onExit: (sessionId, code) => exits.push([sessionId, code]),
+    onListChanged: (sessionId, list) => lists.push([sessionId, list]),
   })
-  return { manager, spawned, data, exits }
+  return { manager, spawned, data, exits, lists }
 }
 
 const tick = (ms = 10) => new Promise(resolve => setTimeout(resolve, ms))
@@ -73,7 +82,7 @@ describe('TerminalManager', () => {
     await manager.open('s2', { cols: 80, rows: 24 })
     expect(spawned).toHaveLength(2)
     expect(spawned[1]!.options.cwd).toBe('/work/s2')
-    expect(manager.list().sort()).toEqual(['s1', 's2'])
+    expect(manager.ids().sort()).toEqual(['s1', 's2'])
   })
 
   it('streams output to views in batches and replays the screen to a view that opens later', async () => {
@@ -136,7 +145,7 @@ describe('TerminalManager', () => {
     expect(data).toEqual([])
     manager.closeAll()
     expect(spawned[1]!.killed).toBe(true)
-    expect(manager.list()).toEqual([])
+    expect(manager.ids()).toEqual([])
   })
 
   it('returns the recent output as plain text for #terminal', async () => {
@@ -153,6 +162,110 @@ describe('TerminalManager', () => {
     const last = await manager.getOutput('s1', { maxLines: 2 })
     expect(last!.text).toBe('progress 100%\n$')
     expect(last!.truncated).toBe(true)
+  })
+
+  it('lists a session\'s terminals, shell first, and reports list changes', async () => {
+    const { manager, lists } = setup()
+    const spawn = { file: '/bin/bash', args: ['-c', 'npm run dev'], env: { A: '1' }, sandboxed: false }
+    const task = manager.startTask('s1', 'npm run dev', '/work/s1', spawn)
+    await manager.open('s1')
+    expect(manager.list('s1').map(t => [t.kind, t.name])).toEqual([['shell', 'Terminal'], ['task', 'Nexgile: npm run dev']])
+    expect(task).toMatchObject({ sessionId: 's1', kind: 'task', command: 'npm run dev', cwd: '/work/s1', running: true, exitCode: null, sandboxed: false })
+    expect(task.terminalId).toMatch(/^s1:task:\d+$/)
+    expect(manager.list('s2')).toEqual([])
+    expect(lists.map(([id, list]) => [id, list.length])).toEqual([['s1', 1], ['s1', 2]])
+  })
+
+  it('runs a task with its own spawn and finds it while it runs', async () => {
+    const { manager, spawned } = setup()
+    const spawn = { file: 'bwrap', args: ['--', 'bash', '-c', 'npm  run dev'], env: { NEXGILE_SANDBOX: 'bwrap' }, sandboxed: true }
+    const task = manager.startTask('s1', 'npm  run dev', '/work/app', spawn, { cols: 100, rows: 20 })
+    expect(spawned[0]!.file).toBe('bwrap')
+    expect(spawned[0]!.args).toEqual(spawn.args)
+    expect(spawned[0]!.options).toMatchObject({ cwd: '/work/app', cols: 100, rows: 20, env: spawn.env })
+    expect(task.sandboxed).toBe(true)
+    // Same command (whitespace aside) in the same folder: found; another folder or session: not
+    expect(manager.findRunningTask('s1', 'npm run dev', '/work/app/')?.terminalId).toBe(task.terminalId)
+    expect(manager.findRunningTask('s1', 'npm run dev', '/work/other')).toBeNull()
+    expect(manager.findRunningTask('s2', 'npm run dev', '/work/app')).toBeNull()
+    spawned[0]!.exit(1)
+    expect(manager.findRunningTask('s1', 'npm run dev', '/work/app')).toBeNull()
+    // Starting it again replaces the exited terminal instead of piling up tabs
+    const again = manager.startTask('s1', 'npm run dev', '/work/app', spawn)
+    expect(again.terminalId).not.toBe(task.terminalId)
+    expect(manager.list('s1').filter(t => t.kind === 'task').map(t => t.terminalId)).toEqual([again.terminalId])
+  })
+
+  it('opens a task view without starting a shell, and restart re-runs the command', async () => {
+    const { manager, spawned } = setup()
+    const spawn = { file: '/bin/bash', args: ['-c', 'npm start'], env: {}, sandboxed: false }
+    const task = manager.startTask('s1', 'npm start', '/work/s1', spawn)
+    spawned[0]!.emit('listening on 3000\r\n')
+    const info = await manager.open(task.terminalId)
+    expect(spawned).toHaveLength(1)
+    expect(info).toMatchObject({ terminalId: task.terminalId, kind: 'task', name: 'Nexgile: npm start', command: 'npm start', running: true })
+    expect(info.buffer).toContain('listening on 3000')
+    const restarted = await manager.restart(task.terminalId)
+    expect(spawned).toHaveLength(2)
+    expect(spawned[0]!.killed).toBe(true)
+    expect(spawned[1]!.args).toEqual(['-c', 'npm start'])
+    expect(restarted).toMatchObject({ terminalId: task.terminalId, kind: 'task', running: true })
+    // A closed task can't be reopened as a shell
+    manager.close(task.terminalId)
+    await expect(manager.open(task.terminalId)).rejects.toThrow()
+    await expect(manager.restart(task.terminalId)).rejects.toThrow()
+  })
+
+  it('stops a task but keeps its tab and output, forcing a stuck process', async () => {
+    const { manager, spawned, exits } = setup()
+    const spawn = { file: '/bin/bash', args: ['-c', 'serve'], env: {}, sandboxed: false }
+    const task = manager.startTask('s1', 'serve', '/work/s1', spawn)
+    spawned[0]!.emit('ready\r\n')
+    const stopped = await manager.stop(task.terminalId)
+    expect(stopped).toMatchObject({ terminalId: task.terminalId, running: false, exitCode: 143 })
+    expect(exits).toEqual([[task.terminalId, 143]])
+    expect((await manager.getOutput(task.terminalId))!.text).toBe('ready')
+    expect(await manager.stop('nope')).toBeNull()
+
+    const stuck = manager.startTask('s1', 'stuck', '/work/s1', { ...spawn, args: ['-c', 'stuck'] })
+    spawned[1]!.exitOnKill = 'sigkill'
+    const forced = await manager.stop(stuck.terminalId, 20)
+    expect(spawned[1]!.killSignals).toEqual([undefined, 'SIGKILL'])
+    expect(forced).toMatchObject({ running: false, exitCode: 137 })
+  })
+
+  it('waits for a started process to settle', async () => {
+    const { manager, spawned } = setup()
+    const task = manager.startTask('s1', 'dev', '/work/s1', { file: 'sh', args: [], env: {}, sandboxed: false })
+    const started = Date.now()
+    setTimeout(() => spawned[0]!.emit('compiling\r\n'), 10)
+    setTimeout(() => spawned[0]!.emit('ready\r\n'), 30)
+    await manager.waitForOutputToSettle(task.terminalId, { maxMs: 2000, quietMs: 60, pollMs: 5 })
+    const waited = Date.now() - started
+    expect(waited).toBeGreaterThanOrEqual(80)
+    expect(waited).toBeLessThan(1000)
+    // No output at all: gives up after maxMs; an exited process returns at once
+    const silent = manager.startTask('s1', 'silent', '/work/s1', { file: 'sh', args: [], env: {}, sandboxed: false })
+    const t0 = Date.now()
+    await manager.waitForOutputToSettle(silent.terminalId, { maxMs: 50, quietMs: 10, pollMs: 5 })
+    expect(Date.now() - t0).toBeLessThan(500)
+    spawned[1]!.exit(0)
+    const t1 = Date.now()
+    await manager.waitForOutputToSettle(silent.terminalId, { maxMs: 5000 })
+    expect(Date.now() - t1).toBeLessThan(100)
+  })
+
+  it('closes all of a deleted session\'s terminals', async () => {
+    const { manager, spawned, lists } = setup()
+    await manager.open('s1')
+    manager.startTask('s1', 'a', '/work/s1', { file: 'sh', args: [], env: {}, sandboxed: false })
+    await manager.open('s2')
+    lists.length = 0
+    manager.closeSession('s1')
+    expect(spawned[0]!.killed && spawned[1]!.killed).toBe(true)
+    expect(spawned[2]!.killed).toBe(false)
+    expect(manager.ids()).toEqual(['s2'])
+    expect(lists).toEqual([['s1', []]])
   })
 
   it('requires a session id', async () => {

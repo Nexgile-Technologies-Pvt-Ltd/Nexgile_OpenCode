@@ -1,13 +1,19 @@
 /**
- * Session terminals: one PTY per session, running the user's shell in the session's folder.
+ * Session terminals in the main process:
+ * - each session's shell (terminal id = the session id), running the user's shell in the session's
+ *   folder (issue #29);
+ * - the long-running commands the agent starts, such as dev servers, each in its own terminal
+ *   named "Nexgile: <command>" (`kind: 'task'`, issue #30). Starting a command that already runs
+ *   in the same folder reuses its terminal.
  *
  * The manager outlives the views: closing the terminal panel, switching sessions or opening the
- * session in another window leaves the shell running; a view that opens later gets the screen so
- * far (`TerminalInfo.buffer`) and then the live output. The PTY ends when the user restarts or
- * closes the terminal, when the session is deleted, or when the app quits.
+ * session in another window leaves the processes running; a view that opens later gets the screen
+ * so far (`TerminalInfo.buffer`) and then the live output. A process ends when the user restarts,
+ * stops or closes its terminal, when the session is deleted, or when the app quits.
  */
 
-import type { TerminalInfo, TerminalOutput, TerminalSize } from '@nexgile/shared/protocol'
+import type { TerminalInfo, TerminalKind, TerminalOutput, TerminalSize, TerminalSummary } from '@nexgile/shared/protocol'
+import { devServerName, sameDevServerCommand } from '@nexgile/shared/dev-servers'
 import { TerminalScreen, DEFAULT_CONTEXT_LINES } from './terminal-screen'
 import { buildShellEnv, resolveShell, type ShellCommand } from './shell'
 
@@ -32,8 +38,10 @@ export interface PtySpawnOptions {
 export type SpawnPty = (file: string, args: string[], options: PtySpawnOptions) => PtyProcess
 
 export interface TerminalManagerEvents {
-  onData(sessionId: string, data: string): void
-  onExit(sessionId: string, exitCode: number): void
+  onData(terminalId: string, data: string): void
+  onExit(terminalId: string, exitCode: number): void
+  /** A session's terminals were added, removed, or started / stopped running */
+  onListChanged?(sessionId: string, terminals: TerminalSummary[]): void
 }
 
 export interface TerminalManagerOptions {
@@ -47,8 +55,22 @@ export interface TerminalManagerOptions {
   flushIntervalMs?: number
 }
 
-interface SessionTerminal {
+/** How a task's process is started (kept so Restart runs it the same way) */
+export interface TaskSpawn {
+  file: string
+  args: string[]
+  env: Record<string, string>
+  sandboxed: boolean
+}
+
+interface ManagedTerminal {
+  id: string
   sessionId: string
+  kind: TerminalKind
+  name: string
+  command: string | null
+  spawn: TaskSpawn | null
+  startedAt: number
   pty: PtyProcess
   shell: string
   cwd: string
@@ -58,14 +80,24 @@ interface SessionTerminal {
   exitCode: number | null
   pending: string
   flushTimer: ReturnType<typeof setTimeout> | null
+  /** Last time the process printed something (ms since epoch) */
+  lastOutputAt: number
   disposables: Array<{ dispose(): void }>
+  exitWaiters: Array<() => void>
 }
 
-const DEFAULT_SIZE: TerminalSize = { cols: 80, rows: 24 }
+const DEFAULT_SIZE: TerminalSize = { cols: 120, rows: 30 }
+const TASK_ID_MARK = ':task:'
+
+/** A task's terminal id: `<sessionId>:task:<n>`. The shell's id is the session id. */
+export function isTaskTerminalId(terminalId: string): boolean {
+  return terminalId.includes(TASK_ID_MARK)
+}
 
 export class TerminalManager {
-  private readonly terminals = new Map<string, SessionTerminal>()
+  private readonly terminals = new Map<string, ManagedTerminal>()
   private events: TerminalManagerEvents | null = null
+  private taskCounter = 0
 
   constructor(private readonly options: TerminalManagerOptions) {}
 
@@ -73,67 +105,94 @@ export class TerminalManager {
     this.events = events
   }
 
-  has(sessionId: string): boolean {
-    return this.terminals.has(sessionId)
+  has(terminalId: string): boolean {
+    return this.terminals.has(terminalId)
   }
 
-  /** Session ids with a terminal (running or exited) */
-  list(): string[] {
+  /** A session's terminals: its shell first, then its tasks in the order they started. */
+  list(sessionId: string): TerminalSummary[] {
+    return [...this.terminals.values()]
+      .filter(t => t.sessionId === sessionId)
+      .sort((a, b) => (a.kind === b.kind ? a.startedAt - b.startedAt : a.kind === 'shell' ? -1 : 1))
+      .map(t => this.summary(t))
+  }
+
+  /** Every terminal's id (running or exited) */
+  ids(): string[] {
     return [...this.terminals.keys()]
   }
 
-  /** The session's terminal, started if it has none; resized to the view's size. */
-  async open(sessionId: string, size?: Partial<TerminalSize>): Promise<TerminalInfo> {
-    assertSessionId(sessionId)
+  /**
+   * A terminal for a view, resized to the view's size. The session's shell starts if it isn't
+   * running yet (`terminalId` = the session id); a task's terminal must exist.
+   */
+  async open(terminalId: string, size?: Partial<TerminalSize>): Promise<TerminalInfo> {
+    assertId(terminalId)
     const wanted = normalizeSize(size)
-    let terminal = this.terminals.get(sessionId)
+    let terminal = this.terminals.get(terminalId)
     if (!terminal) {
-      terminal = this.start(sessionId, wanted)
+      if (isTaskTerminalId(terminalId)) throw new Error('This terminal was closed')
+      terminal = this.startShell(terminalId, wanted)
     } else if (wanted.cols !== terminal.size.cols || wanted.rows !== terminal.size.rows) {
       this.applyResize(terminal, wanted)
     }
     return this.info(terminal)
   }
 
-  /** Ends the session's shell (if any) and starts a fresh one in the same folder. */
-  async restart(sessionId: string, size?: Partial<TerminalSize>): Promise<TerminalInfo> {
-    assertSessionId(sessionId)
-    const previous = this.terminals.get(sessionId)
+  /** Ends the terminal's process (if any) and starts it again: a fresh shell, or the same command. */
+  async restart(terminalId: string, size?: Partial<TerminalSize>): Promise<TerminalInfo> {
+    assertId(terminalId)
+    const previous = this.terminals.get(terminalId)
     const wanted = normalizeSize(size ?? previous?.size)
-    if (previous) this.dispose(previous)
-    return this.info(this.start(sessionId, wanted))
+    if (previous?.kind === 'task' && previous.command && previous.spawn) {
+      const { sessionId, command, cwd, spawn } = previous
+      this.dispose(previous, { notify: false })
+      return this.info(this.spawnTask(sessionId, command, cwd, spawn, wanted, terminalId))
+    }
+    if (isTaskTerminalId(terminalId)) throw new Error('This terminal was closed')
+    if (previous) this.dispose(previous, { notify: false })
+    return this.info(this.startShell(terminalId, wanted))
   }
 
-  write(sessionId: string, data: string): void {
-    const terminal = this.terminals.get(sessionId)
+  write(terminalId: string, data: string): void {
+    const terminal = this.terminals.get(terminalId)
     if (!terminal || !terminal.running || typeof data !== 'string' || !data) return
     terminal.pty.write(data)
   }
 
-  resize(sessionId: string, cols: number, rows: number): void {
-    const terminal = this.terminals.get(sessionId)
+  resize(terminalId: string, cols: number, rows: number): void {
+    const terminal = this.terminals.get(terminalId)
     if (!terminal) return
     this.applyResize(terminal, normalizeSize({ cols, rows }))
   }
 
-  /** Ends the session's shell and forgets its output. */
-  close(sessionId: string): void {
-    const terminal = this.terminals.get(sessionId)
+  /** Ends the terminal's process and forgets its output. */
+  close(terminalId: string): void {
+    const terminal = this.terminals.get(terminalId)
     if (terminal) this.dispose(terminal)
   }
 
-  closeAll(): void {
-    for (const terminal of [...this.terminals.values()]) this.dispose(terminal)
+  /** Ends all of a session's terminals (the session was deleted). */
+  closeSession(sessionId: string): void {
+    const own = [...this.terminals.values()].filter(t => t.sessionId === sessionId)
+    for (const terminal of own) this.dispose(terminal, { notify: false })
+    if (own.length > 0) this.notifyList(sessionId)
   }
 
-  /** Recent output as plain text, or null when the session has no terminal. */
-  async getOutput(sessionId: string, options: { maxLines?: number } = {}): Promise<TerminalOutput | null> {
-    const terminal = this.terminals.get(sessionId)
+  closeAll(): void {
+    for (const terminal of [...this.terminals.values()]) this.dispose(terminal, { notify: false })
+  }
+
+  /** Recent output as plain text, or null when there is no such terminal. */
+  async getOutput(terminalId: string, options: { maxLines?: number } = {}): Promise<TerminalOutput | null> {
+    const terminal = this.terminals.get(terminalId)
     if (!terminal) return null
     this.flush(terminal)
     const tail = await terminal.screen.tail(options.maxLines ?? DEFAULT_CONTEXT_LINES)
     return {
-      sessionId,
+      terminalId: terminal.id,
+      name: terminal.name,
+      sessionId: terminal.sessionId,
       cwd: terminal.cwd,
       shell: terminal.shell,
       running: terminal.running,
@@ -144,53 +203,198 @@ export class TerminalManager {
     }
   }
 
-  private start(sessionId: string, size: TerminalSize): SessionTerminal {
+  // ---------------------------------------------------------------------------
+  // Tasks: dev servers and other long-running commands (issue #30)
+  // ---------------------------------------------------------------------------
+
+  /** The session's running task for this command in this folder, if any (reuse instead of a second copy). */
+  findRunningTask(sessionId: string, command: string, cwd: string): TerminalSummary | null {
+    for (const terminal of this.terminals.values()) {
+      if (terminal.sessionId === sessionId && terminal.kind === 'task' && terminal.running
+        && terminal.command && sameDevServerCommand(terminal.command, command) && samePath(terminal.cwd, cwd)) {
+        return this.summary(terminal)
+      }
+    }
+    return null
+  }
+
+  /**
+   * Starts `command` in a new terminal named "Nexgile: <command>". An exited terminal of the same
+   * command in the same folder is replaced, so finished runs don't pile up.
+   */
+  startTask(sessionId: string, command: string, cwd: string, spawn: TaskSpawn, size?: Partial<TerminalSize>): TerminalSummary {
+    assertId(sessionId)
+    if (!command.trim()) throw new Error('A command is required')
+    for (const terminal of [...this.terminals.values()]) {
+      if (terminal.sessionId === sessionId && terminal.kind === 'task' && !terminal.running
+        && terminal.command && sameDevServerCommand(terminal.command, command) && samePath(terminal.cwd, cwd)) {
+        this.dispose(terminal, { notify: false })
+      }
+    }
+    this.taskCounter += 1
+    const id = `${sessionId}${TASK_ID_MARK}${this.taskCounter}`
+    return this.summary(this.spawnTask(sessionId, command, cwd, spawn, normalizeSize(size), id))
+  }
+
+  /** Stops a terminal's process but keeps its tab and output. Resolves once it has exited (or after `timeoutMs`). */
+  async stop(terminalId: string, timeoutMs = 3000): Promise<TerminalSummary | null> {
+    const terminal = this.terminals.get(terminalId)
+    if (!terminal) return null
+    if (terminal.running) {
+      const exited = new Promise<void>(resolve => terminal.exitWaiters.push(resolve))
+      try {
+        terminal.pty.kill()
+      } catch {
+        // Already gone
+      }
+      const timedOut = await Promise.race([exited.then(() => false), delay(timeoutMs).then(() => true)])
+      if (timedOut && terminal.running) {
+        // Didn't stop on SIGHUP / SIGTERM: force it (on Windows kill() already terminates)
+        try {
+          terminal.pty.kill('SIGKILL')
+        } catch {
+          // Already gone
+        }
+        await Promise.race([exited, delay(1000)])
+        if (terminal.running) this.markExited(terminal, -1)
+      }
+    }
+    return this.terminals.has(terminalId) ? this.summary(terminal) : null
+  }
+
+  /**
+   * Waits until a just-started process has had its say: it exited, it printed nothing for
+   * `quietMs` after printing something, or `maxMs` passed.
+   */
+  async waitForOutputToSettle(terminalId: string, options: { maxMs?: number; quietMs?: number; pollMs?: number } = {}): Promise<void> {
+    const maxMs = options.maxMs ?? 5000
+    const quietMs = options.quietMs ?? 1000
+    const pollMs = options.pollMs ?? 100
+    const start = Date.now()
+    for (;;) {
+      const terminal = this.terminals.get(terminalId)
+      if (!terminal || !terminal.running) return
+      const now = Date.now()
+      if (now - start >= maxMs) return
+      if (terminal.lastOutputAt > 0 && now - terminal.lastOutputAt >= quietMs) return
+      await delay(pollMs)
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+
+  private startShell(sessionId: string, size: TerminalSize): ManagedTerminal {
     const shell = (this.options.resolveShell ?? resolveShell)()
     const cwd = this.options.resolveCwd(sessionId)
     const env = this.options.env?.() ?? buildShellEnv(process.env, { appVersion: this.options.appVersion, sessionId })
-    const pty = this.options.spawn(shell.file, shell.args, {
-      name: 'xterm-256color',
-      cols: size.cols,
-      rows: size.rows,
-      cwd,
+    return this.launch({
+      id: sessionId,
+      sessionId,
+      kind: 'shell',
+      name: 'Terminal',
+      command: null,
+      spawn: null,
+      file: shell.file,
+      args: shell.args,
       env,
+      cwd,
+      size,
+    })
+  }
+
+  private spawnTask(sessionId: string, command: string, cwd: string, spawn: TaskSpawn, size: TerminalSize, id: string): ManagedTerminal {
+    return this.launch({
+      id,
+      sessionId,
+      kind: 'task',
+      name: devServerName(command),
+      command,
+      spawn,
+      file: spawn.file,
+      args: spawn.args,
+      env: spawn.env,
+      cwd,
+      size,
+    })
+  }
+
+  private launch(spec: {
+    id: string
+    sessionId: string
+    kind: TerminalKind
+    name: string
+    command: string | null
+    spawn: TaskSpawn | null
+    file: string
+    args: string[]
+    env: Record<string, string>
+    cwd: string
+    size: TerminalSize
+  }): ManagedTerminal {
+    const pty = this.options.spawn(spec.file, spec.args, {
+      name: 'xterm-256color',
+      cols: spec.size.cols,
+      rows: spec.size.rows,
+      cwd: spec.cwd,
+      env: spec.env,
     })
 
-    const terminal: SessionTerminal = {
-      sessionId,
+    const terminal: ManagedTerminal = {
+      id: spec.id,
+      sessionId: spec.sessionId,
+      kind: spec.kind,
+      name: spec.name,
+      command: spec.command,
+      spawn: spec.spawn,
+      startedAt: Date.now(),
       pty,
-      shell: shell.file,
-      cwd,
-      screen: new TerminalScreen(size),
-      size,
+      shell: spec.file,
+      cwd: spec.cwd,
+      screen: new TerminalScreen(spec.size),
+      size: spec.size,
       running: true,
       exitCode: null,
       pending: '',
       flushTimer: null,
+      lastOutputAt: 0,
       disposables: [],
+      exitWaiters: [],
     }
 
     terminal.disposables.push(pty.onData((data) => {
-      if (this.terminals.get(sessionId) !== terminal) return
+      if (this.terminals.get(terminal.id) !== terminal) return
       terminal.screen.write(data)
       terminal.pending += data
+      terminal.lastOutputAt = Date.now()
       if (!terminal.flushTimer) {
         terminal.flushTimer = setTimeout(() => this.flush(terminal), this.options.flushIntervalMs ?? 8)
       }
     }))
     terminal.disposables.push(pty.onExit(({ exitCode }) => {
-      if (this.terminals.get(sessionId) !== terminal) return
-      this.flush(terminal)
-      terminal.running = false
-      terminal.exitCode = exitCode
-      this.events?.onExit(sessionId, exitCode)
+      if (this.terminals.get(terminal.id) !== terminal) return
+      this.markExited(terminal, exitCode)
     }))
 
-    this.terminals.set(sessionId, terminal)
+    this.terminals.set(terminal.id, terminal)
+    this.notifyList(terminal.sessionId)
     return terminal
   }
 
-  private flush(terminal: SessionTerminal): void {
+  private markExited(terminal: ManagedTerminal, exitCode: number): void {
+    if (!terminal.running) return
+    this.flush(terminal)
+    terminal.running = false
+    terminal.exitCode = exitCode
+    for (const resolve of terminal.exitWaiters.splice(0)) resolve()
+    this.events?.onExit(terminal.id, exitCode)
+    this.notifyList(terminal.sessionId)
+  }
+
+  private notifyList(sessionId: string): void {
+    this.events?.onListChanged?.(sessionId, this.list(sessionId))
+  }
+
+  private flush(terminal: ManagedTerminal): void {
     if (terminal.flushTimer) {
       clearTimeout(terminal.flushTimer)
       terminal.flushTimer = null
@@ -198,23 +402,43 @@ export class TerminalManager {
     if (!terminal.pending) return
     const data = terminal.pending
     terminal.pending = ''
-    this.events?.onData(terminal.sessionId, data)
+    this.events?.onData(terminal.id, data)
   }
 
-  private applyResize(terminal: SessionTerminal, size: TerminalSize): void {
+  private applyResize(terminal: ManagedTerminal, size: TerminalSize): void {
     terminal.size = size
     terminal.screen.resize(size)
     if (!terminal.running) return
     try {
       terminal.pty.resize(size.cols, size.rows)
     } catch {
-      // The shell exited between the check and the resize
+      // The process exited between the check and the resize
     }
   }
 
-  private async info(terminal: SessionTerminal): Promise<TerminalInfo> {
+  private summary(terminal: ManagedTerminal): TerminalSummary {
+    return {
+      terminalId: terminal.id,
+      sessionId: terminal.sessionId,
+      kind: terminal.kind,
+      name: terminal.name,
+      command: terminal.command,
+      cwd: terminal.cwd,
+      running: terminal.running,
+      exitCode: terminal.exitCode,
+      pid: terminal.pty.pid ?? null,
+      startedAt: terminal.startedAt,
+      sandboxed: terminal.spawn?.sandboxed ?? false,
+    }
+  }
+
+  private async info(terminal: ManagedTerminal): Promise<TerminalInfo> {
     this.flush(terminal)
     return {
+      terminalId: terminal.id,
+      kind: terminal.kind,
+      name: terminal.name,
+      command: terminal.command,
       sessionId: terminal.sessionId,
       cwd: terminal.cwd,
       shell: terminal.shell,
@@ -225,8 +449,8 @@ export class TerminalManager {
     }
   }
 
-  private dispose(terminal: SessionTerminal): void {
-    if (this.terminals.get(terminal.sessionId) === terminal) this.terminals.delete(terminal.sessionId)
+  private dispose(terminal: ManagedTerminal, options: { notify?: boolean } = {}): void {
+    if (this.terminals.get(terminal.id) === terminal) this.terminals.delete(terminal.id)
     if (terminal.flushTimer) clearTimeout(terminal.flushTimer)
     terminal.flushTimer = null
     terminal.pending = ''
@@ -239,7 +463,9 @@ export class TerminalManager {
         // Already gone
       }
     }
+    for (const resolve of terminal.exitWaiters.splice(0)) resolve()
     terminal.screen.dispose()
+    if (options.notify !== false) this.notifyList(terminal.sessionId)
   }
 }
 
@@ -252,6 +478,17 @@ function normalizeSize(size?: Partial<TerminalSize>): TerminalSize {
   }
 }
 
-function assertSessionId(sessionId: string): void {
-  if (typeof sessionId !== 'string' || !sessionId.trim()) throw new Error('A session id is required to open a terminal')
+function assertId(id: string): void {
+  if (typeof id !== 'string' || !id.trim()) throw new Error('A session id is required to open a terminal')
+}
+
+function samePath(a: string, b: string): boolean {
+  const norm = (p: string) => p.replace(/[\\/]+$/, '')
+  return process.platform === 'win32' || process.platform === 'darwin'
+    ? norm(a).toLowerCase() === norm(b).toLowerCase()
+    : norm(a) === norm(b)
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms))
 }

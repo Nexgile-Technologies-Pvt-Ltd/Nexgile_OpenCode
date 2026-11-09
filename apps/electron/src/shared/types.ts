@@ -311,6 +311,7 @@ import type {
   BrowserInstanceInfo,
   TerminalInfo,
   TerminalOutput,
+  TerminalSummary,
   TerminalSize,
   DeepLinkNavigation,
   TestAutomationPayload,
@@ -1049,20 +1050,26 @@ export interface ElectronAPI {
     save(request: SaveWorkflowRequest): Promise<SaveWorkflowResult>
   }
 
-  // Integrated terminal (one PTY per session, desktop only)
+  // Integrated terminal (desktop only): each session's shell (terminal id = the session id) and
+  // the dev servers the agent starts, each in a terminal named "Nexgile: <command>" (issue #30)
   terminal: {
-    /** Open the session's terminal, or reattach to the running one (its output so far is in `buffer`) */
-    open(sessionId: string, size: TerminalSize): Promise<TerminalInfo>
-    write(sessionId: string, data: string): Promise<void>
-    resize(sessionId: string, cols: number, rows: number): Promise<void>
-    /** Stop the shell and start a fresh one in the same folder */
-    restart(sessionId: string, size: TerminalSize): Promise<TerminalInfo>
-    /** Stop the shell and forget the terminal */
-    close(sessionId: string): Promise<void>
-    /** Recent output as plain text (for #terminal); null when the session has no terminal */
-    getOutput(sessionId: string, options?: { maxLines?: number }): Promise<TerminalOutput | null>
-    onData(callback: (sessionId: string, data: string) => void): () => void
-    onExit(callback: (sessionId: string, exitCode: number) => void): () => void
+    /** Open a terminal, or reattach to the running one (its output so far is in `buffer`). The session's shell starts on first open. */
+    open(terminalId: string, size: TerminalSize): Promise<TerminalInfo>
+    write(terminalId: string, data: string): Promise<void>
+    resize(terminalId: string, cols: number, rows: number): Promise<void>
+    /** Stop the process and start it again: a fresh shell in the same folder, or the same dev server command */
+    restart(terminalId: string, size: TerminalSize): Promise<TerminalInfo>
+    /** Stop the process and forget the terminal (closes its tab) */
+    close(terminalId: string): Promise<void>
+    /** Recent output as plain text (for #terminal); null when there is no such terminal */
+    getOutput(terminalId: string, options?: { maxLines?: number }): Promise<TerminalOutput | null>
+    /** A session's terminals: its shell first, then its dev servers */
+    list(sessionId: string): Promise<TerminalSummary[]>
+    /** Stop a dev server, keeping its tab and output */
+    stop(terminalId: string): Promise<TerminalSummary | null>
+    onData(callback: (terminalId: string, data: string) => void): () => void
+    onExit(callback: (terminalId: string, exitCode: number) => void): () => void
+    onListChanged(callback: (sessionId: string, terminals: TerminalSummary[]) => void): () => void
   }
 
   // LLM Connections (provider configurations)

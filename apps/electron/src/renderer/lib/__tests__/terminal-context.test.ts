@@ -4,6 +4,8 @@ import { expandChatContext, findContextTokens, listContextProviders } from '../c
 import { terminalContextItem } from '../terminal-context'
 
 const output: TerminalOutput = {
+  terminalId: 's1',
+  name: 'Terminal',
   sessionId: 's1',
   cwd: '/work/app',
   shell: '/bin/zsh',

@@ -70,6 +70,8 @@ import { applyCommandTimeout, type CommandTimeoutContext } from './command-timeo
 import { wrapCommandForBashHost, type TerminalProfile } from '../../terminal/profiles.ts';
 import { checkToolAgainstAgentIgnore } from './ignore-guard.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
+import { isDevServerToolName } from '../../dev-servers/types.ts';
+import { devServerStartCommand } from '../../dev-servers/tool.ts';
 import { isFolderTrusted } from '../../config/trusted-folders.ts';
 import {
   folderScopeBlockReason,
@@ -742,6 +744,7 @@ function withPermissionModeContext(reason: string, sessionId: string, effectiveM
 }
 
 export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
+  if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
   const result = runChecks(ctx);
   if (result.type !== 'prompt' || result.promptType === 'admin_approval') return result;
   const denyRule = suggestDenyRule(ctx.toolName, expandToolPaths(ctx.toolName, ctx.input).input, {
@@ -765,6 +768,30 @@ function ruleCallDetail(toolName: string, input: Record<string, unknown>): strin
   if (typeof path === 'string') return `${toolName}: ${path}`;
   if (toolName.startsWith('api_')) return `${String(input.method ?? 'GET').toUpperCase()} ${String(input.path ?? '/')}`;
   return toolName;
+}
+
+/**
+ * `dev_server` (issue #30): starting one runs its command in a shell, so it is judged exactly as
+ * that Bash command would be (permission rules, mode, Ask prompts, remembered approvals); the
+ * tool's own input is kept. Listing, reading output and stopping only touch servers the session
+ * started, so they are allowed.
+ */
+function checkDevServerCall(ctx: PreToolUseInput): PreToolUseCheckResult {
+  const command = devServerStartCommand(ctx.input);
+  if (command === null || !command.trim()) return { type: 'allow' };
+  const shell = runPreToolUseChecks({ ...ctx, toolName: 'Bash', input: { command, description: `Start a dev server: ${command}` } });
+  switch (shell.type) {
+    case 'allow':
+    case 'block':
+      return shell;
+    case 'modify':
+      // A rewrite of the Bash input (timeouts, rtk) does not apply to the tool's input
+      return shell.byRule ? { type: 'allow', byRule: shell.byRule } : { type: 'allow' };
+    case 'prompt':
+      return { ...shell, description: `Start a dev server: ${command}`, modifiedInput: undefined };
+    default:
+      return { type: 'allow' };
+  }
 }
 
 function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {

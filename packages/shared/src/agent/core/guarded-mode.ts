@@ -33,6 +33,8 @@ import { screenGuardedCall } from './guarded-rules.ts';
 import { suggestDenyRule } from './permission-rules.ts';
 import type { PermissionRule } from '../mode-types.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
+import { isDevServerToolName } from '../../dev-servers/types.ts';
+import { devServerStartCommand } from '../../dev-servers/tool.ts';
 
 /** `unchecked`: the check gave no usable answer, so the call asks rather than runs unjudged. */
 export type GuardedModeRisk = 'irreversible' | 'outside_workspace' | 'external' | 'unchecked';
@@ -136,6 +138,14 @@ export function getGuardedModeCall(
   // Computer use has its own per-app prompt (allow / always / deny), as in Ask mode.
   if (isComputerUseToolName(toolName)) return null;
 
+  // A dev server start runs its command in a shell as Bash does; list / output / stop only look or stop it
+  if (isDevServerToolName(toolName)) {
+    const command = devServerStartCommand(input);
+    if (!command?.trim()) return null;
+    const call = getGuardedModeCall('Bash', { command }, ctx);
+    return call ? { ...call, toolName, description: `Start a dev server: ${command}` } : null;
+  }
+
   if (toolName.startsWith('mcp__') && !BOOKKEEPING_SESSION_TOOLS.has(toolName)) {
     // Read-only by the same rules as Explore mode, including the workspace and source patterns
     // (built-in session tools too: pages, agent messages and the like are what Explore blocks).
@@ -159,6 +169,7 @@ export function getGuardedModeCall(
 function isGuardableTool(toolName: string): boolean {
   return toolName === 'Bash'
     || toolName === 'Monitor'
+    || isDevServerToolName(toolName)
     || FILE_WRITE_TOOLS.has(toolName)
     || toolName.startsWith('mcp__')
     || toolName.startsWith('api_');

@@ -275,6 +275,9 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.terminal.RESTART,
   RPC_CHANNELS.terminal.CLOSE,
   RPC_CHANNELS.terminal.GET_OUTPUT,
+  RPC_CHANNELS.terminal.LIST,
+  RPC_CHANNELS.terminal.STOP,
+  RPC_CHANNELS.terminal.LIST_CHANGED,
   RPC_CHANNELS.terminal.DATA,
   RPC_CHANNELS.terminal.EXIT,
 

@@ -341,6 +341,7 @@ export {
   // Browser tool schema
   BrowserToolSchema,
   ComputerUseSchema,
+  DevServerSchema,
   // Developer feedback schema
   SendDeveloperFeedbackSchema,
   // Pages schemas

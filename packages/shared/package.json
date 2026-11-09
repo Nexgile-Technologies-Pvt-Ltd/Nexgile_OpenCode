@@ -39,6 +39,7 @@
     "./config/browser-site-policy": "./src/config/browser-site-policy.ts",
     "./config/mcp-env-expansion": "./src/config/mcp-env-expansion.ts",
     "./computer-use": "./src/computer-use/index.ts",
+    "./dev-servers": "./src/dev-servers/index.ts",
     "./computer-use/types": "./src/computer-use/types.ts",
     "./credentials": "./src/credentials/index.ts",
     "./decisions": "./src/decisions/index.ts",

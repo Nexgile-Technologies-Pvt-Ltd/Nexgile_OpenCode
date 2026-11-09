@@ -14,6 +14,7 @@ export const PI_BACKEND_SESSION_TOOL_NAMES = new Set<string>([
   'spawn_session',
   'browser_tool',
   'computer_use',
+  'dev_server',
 ]);
 
 /**

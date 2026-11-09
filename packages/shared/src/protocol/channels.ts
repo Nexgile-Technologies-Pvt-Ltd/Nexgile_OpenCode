@@ -677,8 +677,14 @@ export const RPC_CHANNELS = {
     RESTART: 'terminal:restart',
     /** Stop the shell and forget the terminal: (sessionId) */
     CLOSE: 'terminal:close',
-    /** Recent output as plain text, for #terminal context: (sessionId, { maxLines? }) → TerminalOutput | null */
+    /** Recent output as plain text, for #terminal context: (terminalId, { maxLines? }) → TerminalOutput | null */
     GET_OUTPUT: 'terminal:getOutput',
+    /** A session's terminals, shell first, then dev servers: (sessionId) → TerminalSummary[] */
+    LIST: 'terminal:list',
+    /** Stop a dev server, keeping its tab and output: (terminalId) → TerminalSummary | null */
+    STOP: 'terminal:stop',
+    /** Server → client push when a session's terminals change: (sessionId, TerminalSummary[]) */
+    LIST_CHANGED: 'terminal:listChanged',
     /** Server → client push: (sessionId, data) */
     DATA: 'terminal:data',
     /** Server → client push: (sessionId, exitCode) */

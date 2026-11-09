@@ -86,6 +86,8 @@ import * as eventStream from './session-manager/event-stream'
 import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
 import type { ComputerUseController, ComputerUseHost, ComputerUsePermissionAnswer, ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
+import { bindDevServerHost, type DevServerHost } from '@nexgile/shared/dev-servers'
+import { mergeSessionScopedToolCallbacks } from '@nexgile/shared/agent'
 import * as specRequest from './session-manager/spec-request'
 import { FileHookWatchers } from './session-manager/file-hooks'
 
@@ -202,6 +204,7 @@ export class SessionManager implements ISessionManager {
   browserPaneFnsOverride: ((sessionId: string) => BrowserPaneFns | null) | null = null
   /** Desktop screen capture + input (Electron main only); null where computer use is unavailable. */
   computerUseHost: ComputerUseHost | null = null
+  devServerHost: DevServerHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
   computerUseControllers = new Map<string, ComputerUseController>()
   /** Open computer-use prompts, keyed by permission request id. */
@@ -347,6 +350,18 @@ export class SessionManager implements ISessionManager {
   /** Provide the desktop computer use host (Electron main). Sessions get `computer_use` while it is on in Settings. */
   setComputerUseHost(host: ComputerUseHost): void {
     this.computerUseHost = host
+  }
+
+  /** Dev servers in named terminals (issue #30): the desktop app hosts the processes. */
+  setDevServerHost(host: DevServerHost | null): void {
+    this.devServerHost = host
+  }
+
+  /** Binds the dev server host to a session for the `dev_server` tool. */
+  registerDevServerFns(managed: ManagedSession): void {
+    const host = this.devServerHost
+    if (!host) return
+    mergeSessionScopedToolCallbacks(managed.id, { devServerFns: bindDevServerHost(host, managed.id) })
   }
 
   registerComputerUseFns(managed: ManagedSession): void {

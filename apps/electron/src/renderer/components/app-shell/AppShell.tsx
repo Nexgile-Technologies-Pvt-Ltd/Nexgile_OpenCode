@@ -104,6 +104,7 @@ import { StatusBar, STATUS_BAR_HEIGHT } from "./StatusBar"
 import { SessionFilterMenu } from "./SessionFilterMenu"
 import { ShellResizeHandle } from "./ShellResizeHandle"
 import { useSession } from "@/hooks/useSession"
+import { useTerminalListSync } from "@/hooks/useTerminalListSync"
 import { ensureSessionMessagesLoadedAtom } from "@/atoms/sessions"
 import { AppShellProvider, WORKSPACE_SETTINGS_CHANGED_EVENT, type AppShellContextType } from "@/context/AppShellContext"
 import { EscapeInterruptProvider, useEscapeInterrupt } from "@/context/EscapeInterruptContext"
@@ -421,6 +422,8 @@ function AppShellContent({
   const toggleSourceControlDock = useSetAtom(toggleSourceControlDockAtom)
   const terminalDockSessions = useAtomValue(terminalDockSessionsAtom)
   const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
+  // Dev servers the agent starts open the session's terminal panel on their tab (issue #30)
+  useTerminalListSync()
   const [statusBarVisible, setStatusBarVisible] = useAtom(statusBarVisibleAtom)
   const showTitleBarActions = isSessionsNavigation(navState) && navState.viewMode !== "board" && !!navState.details
 

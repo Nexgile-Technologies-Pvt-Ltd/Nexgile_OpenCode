@@ -254,6 +254,63 @@ describe('runPreToolUseChecks', () => {
   });
 
   // ============================================================
+  // dev_server (issue #30): start is judged as the Bash command it runs
+  // ============================================================
+
+  describe('dev_server', () => {
+    it('judges start as the Bash command it runs and blocks it where Bash is blocked', () => {
+      mockShouldAllowToolInMode.mockImplementation((toolName: string, input: Record<string, unknown>) =>
+        toolName === 'Bash' && input.command === 'npm run dev'
+          ? { allowed: false, reason: 'Bash is not allowed in Explore mode' }
+          : { allowed: true, reason: '' });
+      const result = runPreToolUseChecks(createInput({
+        toolName: 'mcp__session__dev_server',
+        input: { action: 'start', command: 'npm run dev' },
+        permissionMode: 'safe',
+      }));
+      expect(result.type).toBe('block');
+      expect(mockShouldAllowToolInMode).toHaveBeenCalledWith('Bash', expect.objectContaining({ command: 'npm run dev' }), 'safe', expect.any(Object));
+    });
+
+    it('allows start where the Bash command is allowed, keeping the tool input', () => {
+      mockEffectivePermissionMode = 'allow-all';
+      const result = runPreToolUseChecks(createInput({
+        toolName: 'dev_server',
+        input: { action: 'start', command: 'npm run dev' },
+        permissionMode: 'allow-all',
+      }));
+      expect(result.type).toBe('allow');
+    });
+
+    it('prompts for start in Ask mode, describing the dev server', () => {
+      mockEffectivePermissionMode = 'ask';
+      const result = runPreToolUseChecks(createInput({
+        toolName: 'dev_server',
+        input: { action: 'start', command: 'npm run dev' },
+        permissionMode: 'ask',
+      }));
+      expect(result.type).toBe('prompt');
+      if (result.type === 'prompt') {
+        expect(result.description).toBe('Start a dev server: npm run dev');
+        expect(result.modifiedInput).toBeUndefined();
+      }
+    });
+
+    it('allows list, output and stop without a Bash check', () => {
+      mockShouldAllowToolInMode.mockImplementation(() => ({ allowed: false, reason: 'blocked' }));
+      for (const action of ['list', 'output', 'stop']) {
+        const result = runPreToolUseChecks(createInput({
+          toolName: 'mcp__session__dev_server',
+          input: { action, id: 's1:task:1' },
+          permissionMode: 'safe',
+        }));
+        expect(result.type).toBe('allow');
+      }
+      expect(mockShouldAllowToolInMode).not.toHaveBeenCalled();
+    });
+  });
+
+  // ============================================================
   // Step 2: Source blocking
   // ============================================================
 

@@ -1,17 +1,20 @@
 /**
- * TerminalPanel — a session's integrated terminal (desktop): xterm.js showing the session's PTY,
- * which runs the user's shell in the session's folder in the main process.
+ * TerminalPanel — one of a session's integrated terminals (desktop): xterm.js showing a PTY in
+ * the main process. Either the session's shell (the user's shell in the session's folder), or a
+ * dev server the agent started in a terminal named "Nexgile: <command>" (issue #30).
  *
- * Self-contained: give it a session id and it opens (or reattaches to) that session's shell,
- * replays the screen so far, and streams input / output / resizes. Unmounting only detaches the
- * view: the shell keeps running until the user restarts or ends it, or the session is deleted.
+ * Self-contained: give it a session id (and a terminal id for a dev server) and it opens (or
+ * reattaches to) that terminal, replays the screen so far, and streams input / output / resizes.
+ * Unmounting only detaches the view: the process keeps running until the user restarts, stops or
+ * ends it, or the session is deleted.
  *
- * Header: the shell's folder, then clear, restart, end the shell, and hide the panel.
+ * Header: the shell's folder (or the dev server's name), then clear, stop (dev servers), restart,
+ * end / close, and hide the panel.
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Eraser, RotateCcw, SquareTerminal, Trash2, X } from 'lucide-react'
+import { Eraser, RotateCcw, Square, SquareTerminal, Trash2, X } from 'lucide-react'
 import { Terminal, type ITerminalOptions } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
@@ -20,7 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { isMac } from '@/lib/platform'
 import { useTheme } from '@/context/ThemeContext'
-import type { TerminalInfo } from '../../../shared/types'
+import type { TerminalInfo, TerminalKind } from '../../../shared/types'
 import { readTerminalFont, readTerminalTheme } from './terminal-theme'
 import { getEditorSettingsSnapshot, useEditorSettings } from '@/lib/editor-settings'
 import { terminalSettingsFor, type TerminalSettings } from '@nexgile/shared/editor-settings'
@@ -40,6 +43,14 @@ function terminalOptions(host: HTMLElement, settings: TerminalSettings): ITermin
 
 export interface TerminalPanelProps {
   sessionId: string
+  /** The terminal to show: the session's shell by default (its id is the session id) */
+  terminalId?: string
+  /** 'task' for a dev server (default 'shell') */
+  kind?: TerminalKind
+  /** A dev server's tab title ("Nexgile: <command>") */
+  name?: string
+  /** The terminal was ended or closed from its header (a dev server's tab goes away) */
+  onEnded?: () => void
   /** Hide the panel (the shell keeps running) */
   onClose?: () => void
   /** Focus the terminal once it is ready (default true) */
@@ -66,7 +77,9 @@ function shellName(path: string): string {
   return folderName(path).replace(/\.exe$/i, '')
 }
 
-export function TerminalPanel({ sessionId, onClose, autoFocus = true, className }: TerminalPanelProps) {
+export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 'shell', name, onClose, onEnded, autoFocus = true, className }: TerminalPanelProps) {
+  const terminalId = terminalIdProp ?? sessionId
+  const isTask = kind === 'task'
   const { t } = useTranslation()
   const { isDark } = useTheme()
   const hostRef = React.useRef<HTMLDivElement>(null)
@@ -118,7 +131,7 @@ export function TerminalPanel({ sessionId, onClose, autoFocus = true, className 
     safeFit()
 
     const exitedLine = (code: number | null) =>
-      `\r\n${DIM}[${t('terminal.exited', { code: code ?? '?' })} · ${t('terminal.pressEnterToRestart')}]${RESET}\r\n`
+      `\r\n${DIM}[${t('terminal.exited', { code: code ?? '?' })} · ${(isTask ? t('terminal.pressEnterToRerun') : t('terminal.pressEnterToRestart'))}]${RESET}\r\n`
 
     const attach = (info: TerminalInfo) => {
       if (disposed) return
@@ -141,11 +154,11 @@ export function TerminalPanel({ sessionId, onClose, autoFocus = true, className 
     }
 
     const offData = api.onData((id, data) => {
-      if (id !== sessionId || !attached) return
+      if (id !== terminalId || !attached) return
       term.write(data)
     })
     const offExit = api.onExit((id, exitCode) => {
-      if (id !== sessionId || !attached) return
+      if (id !== terminalId || !attached) return
       const current = statusRef.current
       if (current.state === 'running') setStatus({ state: 'exited', cwd: current.cwd, shell: current.shell, exitCode })
       term.write(exitedLine(exitCode))
@@ -154,7 +167,7 @@ export function TerminalPanel({ sessionId, onClose, autoFocus = true, className 
     const restart = () => {
       attached = false
       setStatus({ state: 'starting' })
-      api.restart(sessionId, { cols: term.cols, rows: term.rows }).then(attach, fail)
+      api.restart(terminalId, { cols: term.cols, rows: term.rows }).then(attach, fail)
     }
     restartRef.current = restart
 
@@ -165,10 +178,10 @@ export function TerminalPanel({ sessionId, onClose, autoFocus = true, className 
         return
       }
       if (current.state !== 'running') return
-      void api.write(sessionId, data)
+      void api.write(terminalId, data)
     })
     const resizeSub = term.onResize(({ cols, rows }) => {
-      if (attached) void api.resize(sessionId, cols, rows)
+      if (attached) void api.resize(terminalId, cols, rows)
     })
 
     // Copy / paste keys that would otherwise reach the shell (Ctrl+C stays SIGINT unless text is
@@ -204,7 +217,7 @@ export function TerminalPanel({ sessionId, onClose, autoFocus = true, className 
     observer.observe(host)
 
     setStatus({ state: 'starting' })
-    api.open(sessionId, { cols: term.cols, rows: term.rows }).then(attach, fail)
+    api.open(terminalId, { cols: term.cols, rows: term.rows }).then(attach, fail)
 
     return () => {
       disposed = true
@@ -221,7 +234,7 @@ export function TerminalPanel({ sessionId, onClose, autoFocus = true, className 
     }
     // The theme is applied by the effect below without recreating the view
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, api])
+  }, [terminalId, api])
 
   // Follow the terminal.integrated.* settings (Settings > Editor, editor-settings.json)
   const editorSettings = useEditorSettings()
@@ -239,7 +252,7 @@ export function TerminalPanel({ sessionId, onClose, autoFocus = true, className 
     } catch {
       // Not laid out yet: the resize observer fits it later
     }
-  }, [settingsKey, sessionId])
+  }, [settingsKey, terminalId])
 
   // Follow light / dark mode and color themes
   React.useEffect(() => {
@@ -260,13 +273,17 @@ export function TerminalPanel({ sessionId, onClose, autoFocus = true, className 
     <div
       data-terminal=""
       data-terminal-session={sessionId}
+      data-terminal-id={terminalId}
+      data-terminal-kind={kind}
       data-terminal-state={status.state}
       className={cn('flex h-full min-h-0 min-w-0 flex-col bg-background', className)}
     >
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border-subtle pl-3 pr-1.5">
         <SquareTerminal className="size-4 shrink-0 text-secondary" strokeWidth={1.75} aria-hidden="true" />
-        <span className="text-[13px] font-medium text-foreground">{t('terminal.title')}</span>
-        {shell && <span className="text-[12px] text-tertiary">{shellName(shell)}</span>}
+        <span className={cn('text-[13px] font-medium text-foreground', isTask && 'min-w-0 shrink truncate')} title={isTask ? name : undefined}>
+          {isTask ? (name ?? t('terminal.title')) : t('terminal.title')}
+        </span>
+        {shell && !isTask && <span className="text-[12px] text-tertiary">{shellName(shell)}</span>}
         {cwd && (
           <span className="min-w-0 truncate text-[12px] text-tertiary" title={cwd}>
             · {folderName(cwd)}
@@ -279,16 +296,25 @@ export function TerminalPanel({ sessionId, onClose, autoFocus = true, className 
         <PanelButton label={t('terminal.clear')} onClick={() => termRef.current?.clear()} disabled={status.state === 'starting' || status.state === 'error'}>
           <Eraser className="size-4" strokeWidth={1.75} />
         </PanelButton>
-        <PanelButton label={t('terminal.restart')} onClick={() => restartRef.current()} disabled={status.state === 'starting'}>
+        {isTask && (
+          <PanelButton
+            label={t('terminal.stop')}
+            onClick={() => { if (api) void api.stop(terminalId) }}
+            disabled={status.state !== 'running'}
+          >
+            <Square className="size-3.5" strokeWidth={2} />
+          </PanelButton>
+        )}
+        <PanelButton label={(isTask ? t('terminal.rerun') : t('terminal.restart'))} onClick={() => restartRef.current()} disabled={status.state === 'starting'}>
           <RotateCcw className="size-4" strokeWidth={1.75} />
         </PanelButton>
         <PanelButton
-          label={t('terminal.kill')}
+          label={(isTask ? t('terminal.closeTask') : t('terminal.kill'))}
           onClick={() => {
             if (!api) return
-            void api.close(sessionId).then(() => onClose?.())
+            void api.close(terminalId).then(() => (isTask ? onEnded?.() : onClose?.()))
           }}
-          disabled={status.state === 'starting' || status.state === 'error'}
+          disabled={status.state === 'starting' || (status.state === 'error' && !isTask)}
         >
           <Trash2 className="size-4" strokeWidth={1.75} />
         </PanelButton>

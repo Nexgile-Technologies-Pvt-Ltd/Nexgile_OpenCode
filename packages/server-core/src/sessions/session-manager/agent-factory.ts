@@ -426,6 +426,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     // Computer use (desktop apps by screen): the tool is offered only while the setting is on,
     // but the callbacks are registered whenever the desktop host exists so turning it on mid-session works.
     this.registerComputerUseFns(managed)
+    // Dev servers in named terminals (issue #30)
+    this.registerDevServerFns(managed)
 
     // Wire up browser pane tools — merge BrowserPaneFns into session callbacks
     // so browser_* tools can delegate to BrowserPaneManager.

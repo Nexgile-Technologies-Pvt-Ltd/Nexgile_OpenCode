@@ -40,6 +40,7 @@ import { FEATURE_FLAGS } from '../feature-flags.ts';
 import { getBrowserToolEnabled, getOfficeAddinsEnabled } from '../config/storage.ts';
 import { getComputerUseEnabled } from '../computer-use/settings.ts';
 import { runComputerUseTool } from '../computer-use/tool.ts';
+import { runDevServerTool } from '../dev-servers/tool.ts';
 import { isDecisionFeatureActive } from '../decisions/resolve.ts';
 
 // Re-export types for backward compatibility
@@ -86,6 +87,7 @@ export const CLAUDE_BACKEND_SESSION_TOOL_NAMES = new Set<string>([
   'spawn_session',
   'browser_tool',
   'computer_use',
+  'dev_server',
 ]);
 
 /**
@@ -359,6 +361,20 @@ export function getSessionScopedTools(
             { type: 'text', text: output.text },
           ];
           if (output.image) content.push({ type: 'image', data: output.image.data, mimeType: output.image.mimeType });
+          return output.isError ? { content, isError: true } : { content };
+        }),
+      );
+    }
+
+    // Add dev_server — backend-specific (the desktop app runs the command in a named terminal)
+    if (visible.has('dev_server')) {
+      const def = SESSION_TOOL_REGISTRY.get('dev_server')!;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const schema = def.inputSchema.shape as any;
+      tools.push(
+        tool('dev_server', def.description, schema, async (args: Record<string, unknown>) => {
+          const output = await runDevServerTool({ input: args, fns: getSessionScopedToolCallbacks(sessionId)?.devServerFns });
+          const content = [{ type: 'text' as const, text: output.text }];
           return output.isError ? { content, isError: true } : { content };
         }),
       );

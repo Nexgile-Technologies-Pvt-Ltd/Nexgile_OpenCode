@@ -1243,8 +1243,39 @@ export interface TerminalSize {
   rows: number
 }
 
+/**
+ * A session's terminals: its shell (`kind: 'shell'`, terminal id = the session id), and the dev
+ * servers and other long-running commands the agent started (`kind: 'task'`, issue #30), each in
+ * a terminal named "Nexgile: <command>".
+ */
+export type TerminalKind = 'shell' | 'task'
+
+/** One terminal of a session, for the terminal panel's tabs and the agent's `dev_server` list */
+export interface TerminalSummary {
+  terminalId: string
+  sessionId: string
+  kind: TerminalKind
+  /** "Terminal" for the shell; "Nexgile: <command>" for a task */
+  name: string
+  /** The command a task runs (null for the shell) */
+  command: string | null
+  cwd: string
+  running: boolean
+  exitCode: number | null
+  pid: number | null
+  /** ms since epoch */
+  startedAt: number
+  /** Runs in the session sandbox (tasks, when Settings > App > Sandbox is on) */
+  sandboxed: boolean
+}
+
 /** A session's terminal as the renderer sees it when it opens or reattaches */
 export interface TerminalInfo {
+  /** The session id for the shell; a task's own id otherwise */
+  terminalId: string
+  kind: TerminalKind
+  name: string
+  command: string | null
   sessionId: string
   /** Folder the shell started in (the session's working directory, else the session folder) */
   cwd: string
@@ -1260,6 +1291,8 @@ export interface TerminalInfo {
 
 /** Recent terminal output as plain text, for the #terminal prompt context */
 export interface TerminalOutput {
+  terminalId: string
+  name: string
   sessionId: string
   cwd: string
   shell: string

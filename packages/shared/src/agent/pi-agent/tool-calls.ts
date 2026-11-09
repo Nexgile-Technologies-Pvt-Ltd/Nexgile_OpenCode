@@ -26,6 +26,7 @@ import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { executeBrowserToolCommand } from '../browser-tool-runtime.ts'
 import { saveBinaryResponse } from '../../utils/binary-detection.ts'
 import { runComputerUseTool } from '../../computer-use/tool.ts'
+import { runDevServerTool } from '../../dev-servers/tool.ts'
 import { mapBrowserToolErrorCode } from './helpers.ts'
 import type { PiAgent } from '../pi-agent.ts'
 
@@ -517,6 +518,12 @@ export async function executeSessionTool(
         isError: output.isError,
         ...(output.image ? { images: [{ data: output.image.data, mimeType: output.image.mimeType }] } : {}),
       };
+    }
+
+    // dev_server — long-running commands in named terminals (the desktop app hosts them)
+    if (toolName === 'dev_server') {
+      const output = await runDevServerTool({ input: args, fns: getSessionScopedToolCallbacks(this._sessionId)?.devServerFns });
+      return { content: output.text, isError: output.isError };
     }
 
     // browser_tool — single CLI-like tool for all browser actions

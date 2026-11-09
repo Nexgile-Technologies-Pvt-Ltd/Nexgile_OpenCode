@@ -22,6 +22,7 @@ import type {
   BrowserInstanceInfo,
   DeepLinkNavigation,
   TaskGenerateResult,
+  TerminalSummary,
 } from './dto'
 
 export interface BroadcastEventMap {
@@ -85,9 +86,10 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.browserPane.REMOVED]: [id: string]
   [RPC_CHANNELS.browserPane.INTERACTED]: [id: string]
 
-  // Integrated terminal output (global; renderers filter by session)
-  [RPC_CHANNELS.terminal.DATA]: [sessionId: string, data: string]
-  [RPC_CHANNELS.terminal.EXIT]: [sessionId: string, exitCode: number]
+  // Integrated terminal output (global; renderers filter by terminal id: the session id for its shell)
+  [RPC_CHANNELS.terminal.DATA]: [terminalId: string, data: string]
+  [RPC_CHANNELS.terminal.EXIT]: [terminalId: string, exitCode: number]
+  [RPC_CHANNELS.terminal.LIST_CHANGED]: [sessionId: string, terminals: TerminalSummary[]]
 
   // Navigation events (per-window)
   [RPC_CHANNELS.notification.NAVIGATE]: [data: { workspaceId: string; sessionId: string }]

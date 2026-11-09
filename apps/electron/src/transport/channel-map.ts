@@ -568,6 +568,9 @@ export const CHANNEL_MAP = {
   'terminal.restart': invoke(RPC_CHANNELS.terminal.RESTART),
   'terminal.close': invoke(RPC_CHANNELS.terminal.CLOSE),
   'terminal.getOutput': invoke(RPC_CHANNELS.terminal.GET_OUTPUT),
+  'terminal.list': invoke(RPC_CHANNELS.terminal.LIST),
+  'terminal.stop': invoke(RPC_CHANNELS.terminal.STOP),
+  'terminal.onListChanged': listener(RPC_CHANNELS.terminal.LIST_CHANGED),
   'terminal.onData': listener(RPC_CHANNELS.terminal.DATA),
   'terminal.onExit': listener(RPC_CHANNELS.terminal.EXIT),
 

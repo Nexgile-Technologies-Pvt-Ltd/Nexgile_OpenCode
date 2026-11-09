@@ -14,6 +14,7 @@ import type { LLMQueryRequest, LLMQueryResult } from './llm-tool.ts';
 import type { SpawnSessionFn } from './spawn-session-tool.ts';
 import type { BrowserPaneFns } from './browser-tools.ts';
 import type { ComputerUseFns } from '../computer-use/types.ts';
+import type { DevServerFns } from '../dev-servers/types.ts';
 import type { AuthRequest } from '@nexgile/session-tools-core';
 import { debug } from '../utils/debug.ts';
 
@@ -57,6 +58,12 @@ export interface SessionScopedToolCallbacks {
    * desktop app provides a computer use host (screen capture + input control).
    */
   computerUseFns?: ComputerUseFns;
+
+  /**
+   * Dev servers in named terminals for the `dev_server` tool. Set by the session manager when
+   * the desktop app hosts them (issue #30).
+   */
+  devServerFns?: DevServerFns;
 
   /** Set labels on a session (defaults to current). */
   setSessionLabelsFn?: (sessionId: string | undefined, labels: string[]) => void | Promise<void>;

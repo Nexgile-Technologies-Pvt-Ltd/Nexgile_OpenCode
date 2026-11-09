@@ -244,6 +244,18 @@ export const BrowserToolSchema = z.object({
 });
 
 /**
+ * Dev servers in named terminals (issue #30). Keep the action list in sync with
+ * DEV_SERVER_ACTIONS in @nexgile/shared/dev-servers.
+ */
+export const DevServerSchema = z.object({
+  action: z.enum(['start', 'list', 'output', 'stop']).describe('"start" a long-running command, "list" the session\'s dev servers, read one\'s "output", or "stop" one.'),
+  command: z.string().optional().describe('The command to run (action "start"), e.g. "npm run dev". With "output" or "stop" it picks the server running this command.'),
+  cwd: z.string().optional().describe('Folder to run in (action "start"); default: the session\'s working directory.'),
+  id: z.string().optional().describe('Dev server id from "start" or "list" (actions "output" and "stop").'),
+  lines: z.number().optional().describe('How many recent output lines to return (action "output", default 60, at most 1000).'),
+});
+
+/**
  * Computer use (desktop apps by screen). Offered only while the user turned it on in Settings.
  * Keep the action list in sync with COMPUTER_USE_ACTIONS in @nexgile/shared/computer-use.
  */
@@ -656,6 +668,16 @@ Use this when a source provides HTML templates for rich rendering of its data (e
 
 Templates use Mustache syntax — the tool handles rendering and writes the output HTML to the session data folder.`,
 
+  dev_server: `Run long-running commands (dev servers, watchers, \`npm run dev\`, \`vite\`, \`next dev\`, \`python -m http.server\`, \`cargo watch\`) in a named terminal "Nexgile: <command>" in the session's terminal panel, where the user sees and can stop them.
+
+**Use this instead of Bash for anything that keeps running** (a server, a watcher, a REPL-less long job). Bash waits for a command to finish; a dev server never does.
+
+- \`start\` with \`command\` (and optionally \`cwd\`) starts it and returns the first few seconds of output (URLs, errors). If the same command already runs in that folder, its terminal is reused and nothing new starts, so calling \`start\` again is safe.
+- \`list\` shows the session's dev servers with their id, status and folder.
+- \`output\` with \`id\` (or \`command\`) returns recent output: check it after a change to see rebuild errors.
+- \`stop\` with \`id\` (or \`command\`) ends it. Stop servers you no longer need.
+- Starting runs the command like Bash does: the same permission rules and sandbox apply.`,
+
   computer_use: `Operate desktop apps on the user's computer by screen: take screenshots, move and click the mouse, scroll, drag, type and press keys.
 
 **Order of preference. This tool is the last resort:**
@@ -959,6 +981,9 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'browser_tool', description: TOOL_DESCRIPTIONS.browser_tool, inputSchema: BrowserToolSchema, executionMode: 'backend', safeMode: 'allow', handler: null },
   // Desktop computer use (backend: the desktop app captures the screen and sends input). Explore mode allows only its
   // read-only actions (see mode-manager), so it is classified 'block' here.
+  // Dev servers in named terminals (backend: the desktop app hosts the processes). "start" is checked like
+  // a Bash command (see pre-tool-use), so Explore mode still blocks starting anything that is not read-only.
+  { name: 'dev_server', description: TOOL_DESCRIPTIONS.dev_server, inputSchema: DevServerSchema, executionMode: 'backend', safeMode: 'allow', handler: null },
   { name: 'computer_use', description: TOOL_DESCRIPTIONS.computer_use, inputSchema: ComputerUseSchema, executionMode: 'backend', safeMode: 'block', handler: null },
   // Session self-management tools (registry — use context callbacks to reach SessionManager)
   { name: 'set_session_labels', description: TOOL_DESCRIPTIONS.set_session_labels, inputSchema: SetSessionLabelsSchema, executionMode: 'registry', safeMode: 'block', handler: handleSetSessionLabels },
@@ -1011,6 +1036,8 @@ export type AgentProfile = 'default' | 'coding';
 export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' | 'project'>> = {
   SubmitPlan: 'always',
   list_background_tasks: 'always',
+  // Dev servers in named terminals: core to building and checking web apps
+  dev_server: 'always',
   send_developer_feedback: 'always',
   // Diagrams, large data tables, focused LLM calls, and delegating to or reading other sessions
   mermaid_validate: 'always',

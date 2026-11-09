@@ -7,8 +7,10 @@ import { homedir } from 'node:os'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { EventSink } from '@nexgile/server-core/transport'
 import { getDefaultTerminalProfile } from '@nexgile/shared/terminal/default-profile'
+import type { DevServerHost } from '@nexgile/shared/dev-servers'
 import { TerminalManager, type SpawnPty } from './terminal-manager'
 import { resolveTerminalShell } from './shell'
+import { createDevServerHost } from './dev-servers'
 
 export { TerminalManager } from './terminal-manager'
 
@@ -16,10 +18,13 @@ export { TerminalManager } from './terminal-manager'
 export interface TerminalSessionLookup {
   getSessionWorkingDirectory(sessionId: string): string | undefined
   getSessionPath(sessionId: string): string | null
+  /** The session's workspace folder (readable in a dev server's sandbox) */
+  getSessionWorkspaceRootPath?(sessionId: string): string | null
 }
 
 let manager: TerminalManager | null = null
 let sessions: TerminalSessionLookup | null = null
+let devServers: ReturnType<typeof createDevServerHost> | null = null
 
 /** node-pty, loaded on the first terminal (a native module: kept out of the main bundle) */
 const spawnPty: SpawnPty = (file, args, options) => {
@@ -74,19 +79,42 @@ export function getTerminalManager(): TerminalManager {
   return manager
 }
 
+/**
+ * The host for the agent's `dev_server` tool (issue #30): dev servers run in the session's
+ * terminals, named "Nexgile: <command>", in the session sandbox when it is on.
+ */
+export function getDevServerHost(log?: (message: string) => void): DevServerHost {
+  devServers ??= createDevServerHost({
+    manager: getTerminalManager,
+    resolveCwd: (sessionId) => resolveSessionCwd(sessionId),
+    sessionPath: (sessionId) => sessions?.getSessionPath(sessionId) ?? null,
+    workspaceRootPath: (sessionId) => sessions?.getSessionWorkspaceRootPath?.(sessionId) ?? null,
+    // Read on every start, so a Settings change applies to the next dev server (#32)
+    profile: safeDefaultProfile,
+    appVersion: process.env.NEXGILE_AGENT_VERSION,
+    log,
+  })
+  return devServers
+}
+
 /** Ends every session terminal (app quit). */
 export function closeAllTerminals(): void {
   manager?.closeAll()
+  devServers?.closeAll()
 }
 
 /**
- * Wraps the session event sink so a deleted session's terminal is closed with it.
+ * Wraps the session event sink so a deleted session's terminals (its shell and dev servers) are
+ * closed with it.
  */
 export function withTerminalCleanup(sink: EventSink): EventSink {
   return (channel, target, ...args) => {
     if (channel === RPC_CHANNELS.sessions.EVENT) {
       const event = args[0] as { type?: string; sessionId?: string } | undefined
-      if (event?.type === 'session_deleted' && event.sessionId) manager?.close(event.sessionId)
+      if (event?.type === 'session_deleted' && event.sessionId) {
+        manager?.closeSession(event.sessionId)
+        devServers?.closeSession(event.sessionId)
+      }
     }
     sink(channel, target, ...args)
   }
