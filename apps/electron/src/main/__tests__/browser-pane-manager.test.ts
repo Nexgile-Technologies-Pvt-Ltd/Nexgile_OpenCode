@@ -5,7 +5,7 @@
  * session binding, and navigation behavior.
  */
 
-import { describe, it, expect, beforeEach, mock } from 'bun:test'
+import { describe, it, expect, beforeEach, afterAll, mock, spyOn } from 'bun:test'
 
 const createdWindows: any[] = []
 let toolbarLoadFailuresRemaining = 0
@@ -36,8 +36,10 @@ function createMockWebContents() {
         throw new Error('mock toolbar load failure')
       }
     }),
-    loadFile: mock(async (_path: string, _opts?: unknown) => {
-      if (toolbarLoadFailuresRemaining > 0) {
+    loadFile: mock(async (path: string, _opts?: unknown) => {
+      // Only the toolbar document fails; the page view also loads files (the empty-state page).
+      const isToolbarFile = typeof path === 'string' && path.includes('browser-toolbar.html')
+      if (isToolbarFile && toolbarLoadFailuresRemaining > 0) {
         toolbarLoadFailuresRemaining--
         throw new Error('mock toolbar load failure')
       }
@@ -229,46 +231,58 @@ mock.module('../logger', () => {
   }
 })
 
-mock.module('../browser-cdp', () => ({
-  BrowserCDP: class MockBrowserCDP {
-    detach = mock(() => {})
-    getAccessibilitySnapshot = mock(async () => ({
-      url: 'https://example.com',
-      title: 'Example',
-      nodes: [],
-    }))
-    clickElement = mock(async () => ({
-      ref: '@e1',
-      box: { x: 0, y: 0, width: 10, height: 10 },
-      clickPoint: { x: 5, y: 5 },
-    }))
-    fillElement = mock(async () => ({
-      ref: '@e1',
-      box: { x: 0, y: 0, width: 10, height: 10 },
-      clickPoint: { x: 5, y: 5 },
-    }))
-    selectOption = mock(async () => ({
-      ref: '@e1',
-      box: { x: 0, y: 0, width: 10, height: 10 },
-      clickPoint: { x: 5, y: 5 },
-    }))
-    renderTemporaryOverlay = mock(async () => {})
-    clearTemporaryOverlay = mock(async () => {})
-    getViewportMetrics = mock(async () => ({ width: 1200, height: 900, dpr: 2, scrollX: 0, scrollY: 0 }))
-    getElementGeometry = mock(async () => ({
-      ref: '@e1',
-      box: { x: 0, y: 0, width: 10, height: 10 },
-      clickPoint: { x: 5, y: 5 },
-    }))
-    getElementGeometryBySelector = mock(async () => ({
-      ref: 'selector:div.card',
-      box: { x: 5, y: 5, width: 20, height: 20 },
-      clickPoint: { x: 15, y: 15 },
-    }))
-  },
-}))
+// Stub BrowserCDP through prototype spies, not mock.module(): Bun module mocks
+// leak across files in the same test process, and a module mock here replaced
+// the real class for browser-cdp.test.ts whenever both ran in one `bun test`.
+// Tests that need different behavior assign their own mock on `instance.cdp`.
+const { BrowserCDP } = await import('../browser-cdp')
+const geometry = (ref: string, x = 0, size = 10) => ({
+  ref,
+  box: { x, y: x, width: size, height: size },
+  clickPoint: { x: x + size / 2, y: x + size / 2 },
+})
+const browserCdpSpies = [
+  spyOn(BrowserCDP.prototype, 'detach').mockImplementation(() => {}),
+  spyOn(BrowserCDP.prototype, 'getAccessibilitySnapshot').mockImplementation(async () => ({
+    url: 'https://example.com',
+    title: 'Example',
+    nodes: [],
+  })),
+  spyOn(BrowserCDP.prototype, 'clickElement').mockImplementation(async () => geometry('@e1') as any),
+  spyOn(BrowserCDP.prototype, 'fillElement').mockImplementation(async () => geometry('@e1') as any),
+  spyOn(BrowserCDP.prototype, 'selectOption').mockImplementation(async () => geometry('@e1')),
+  spyOn(BrowserCDP.prototype, 'renderTemporaryOverlay').mockImplementation(async () => {}),
+  spyOn(BrowserCDP.prototype, 'clearTemporaryOverlay').mockImplementation(async () => {}),
+  spyOn(BrowserCDP.prototype, 'getViewportMetrics').mockImplementation(async () => ({ width: 1200, height: 900, dpr: 2, scrollX: 0, scrollY: 0 })),
+  spyOn(BrowserCDP.prototype, 'getElementGeometry').mockImplementation(async () => geometry('@e1')),
+  spyOn(BrowserCDP.prototype, 'getElementGeometryBySelector').mockImplementation(async () => geometry('selector:div.card', 5, 20)),
+]
+afterAll(() => {
+  for (const spy of browserCdpSpies) spy.mockRestore()
+})
 
 const { BrowserPaneManager, isSignInPopupUrl } = await import('../browser-pane-manager')
+
+/**
+ * The toolbar is a BrowserView inside a chromeless window. The manager treats the
+ * window as ready once the toolbar document finishes loading (not on the window's
+ * `ready-to-show`), so tests simulate that event on the toolbar's webContents.
+ */
+function emitToolbarDocumentLoaded(instance: any): void {
+  instance.toolbarView.webContents.getURL = mock(() => `file:///app/renderer/browser-toolbar.html?instanceId=${instance.id}`)
+  instance.toolbarView.webContents._emit('did-finish-load')
+}
+
+/** Runs `fn` with `process.platform` reporting `platform`, then restores it. */
+async function withPlatform<T>(platform: NodeJS.Platform, fn: () => Promise<T>): Promise<T> {
+  const original = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { ...original, value: platform })
+  try {
+    return await fn()
+  } finally {
+    Object.defineProperty(process, 'platform', original)
+  }
+}
 
 describe('BrowserPaneManager', () => {
   let manager: InstanceType<typeof BrowserPaneManager>
@@ -610,13 +624,14 @@ describe('BrowserPaneManager', () => {
     manager.focus('f1')
 
     const instance = (manager as any).instances.get('f1')
-    instance.window._emit('ready-to-show')
+    expect(instance.window.show).not.toHaveBeenCalled()
+    emitToolbarDocumentLoaded(instance)
 
     expect(instance.window.show).toHaveBeenCalled()
     expect(instance.window.focus).toHaveBeenCalled()
   })
 
-  it('dedupes repeated focus calls before ready-to-show', () => {
+  it('dedupes repeated focus calls before the toolbar is ready', () => {
     manager.createInstance('f2')
 
     manager.focus('f2')
@@ -624,7 +639,7 @@ describe('BrowserPaneManager', () => {
     manager.focus('f2')
 
     const instance = (manager as any).instances.get('f2')
-    instance.window._emit('ready-to-show')
+    emitToolbarDocumentLoaded(instance)
 
     expect(instance.window.show.mock.calls.length).toBe(1)
     expect(instance.window.focus.mock.calls.length).toBe(1)
@@ -640,8 +655,9 @@ describe('BrowserPaneManager', () => {
     const showCallsBeforeReady = instance.window.show.mock.calls.length
     const focusCallsBeforeReady = instance.window.focus.mock.calls.length
 
-    instance.window._emit('ready-to-show')
+    emitToolbarDocumentLoaded(instance)
 
+    expect(instance.toolbarReady).toBe(true)
     expect(instance.window.show.mock.calls.length).toBe(showCallsBeforeReady)
     expect(instance.window.focus.mock.calls.length).toBe(focusCallsBeforeReady)
   })
@@ -703,8 +719,9 @@ describe('BrowserPaneManager', () => {
 
     await Bun.sleep(1400)
 
-    const toolbarWindow = createdWindows[0]
-    const fileAttempts = toolbarWindow.webContents.loadFile.mock.calls.length
+    const toolbarWindow = (manager as any).instances.get('retry-toolbar').toolbarView
+    const fileAttempts = toolbarWindow.webContents.loadFile.mock.calls
+      .filter((args: [string]) => args[0]?.includes('browser-toolbar.html')).length
     const toolbarUrlAttempts = toolbarWindow.webContents.loadURL.mock.calls
       .filter((args: [string]) => args[0]?.includes('browser-toolbar.html')).length
     const totalAttempts = fileAttempts + toolbarUrlAttempts
@@ -719,8 +736,9 @@ describe('BrowserPaneManager', () => {
 
     await Bun.sleep(3200)
 
-    const toolbarWindow = createdWindows[0]
-    const fileAttempts = toolbarWindow.webContents.loadFile.mock.calls.length
+    const toolbarWindow = (manager as any).instances.get('fallback-toolbar').toolbarView
+    const fileAttempts = toolbarWindow.webContents.loadFile.mock.calls
+      .filter((args: [string]) => args[0]?.includes('browser-toolbar.html')).length
     const toolbarUrlAttempts = toolbarWindow.webContents.loadURL.mock.calls
       .filter((args: [string]) => args[0]?.includes('browser-toolbar.html')).length
     const totalAttempts = fileAttempts + toolbarUrlAttempts
@@ -762,11 +780,13 @@ describe('BrowserPaneManager', () => {
     const instance = (manager as any).instances.get('theme-dedupe')
     instance.themeObserverToken = 'tok-2'
 
+    const sendCallsBefore = instance.toolbarView.webContents.send.mock.calls.length
     instance.pageView.webContents._emit('console-message', 1, '__craft_theme_color__:tok-2:#445566')
-    const sendCallsAfterFirst = instance.window.webContents.send.mock.calls.length
+    const sendCallsAfterFirst = instance.toolbarView.webContents.send.mock.calls.length
+    expect(sendCallsAfterFirst).toBeGreaterThan(sendCallsBefore)
 
     instance.pageView.webContents._emit('console-message', 1, '__craft_theme_color__:tok-2:#445566')
-    const sendCallsAfterSecond = instance.window.webContents.send.mock.calls.length
+    const sendCallsAfterSecond = instance.toolbarView.webContents.send.mock.calls.length
 
     expect(sendCallsAfterSecond).toBe(sendCallsAfterFirst)
   })
@@ -804,10 +824,10 @@ describe('BrowserPaneManager', () => {
     instance.canGoForward = false
     instance.themeColor = '#123456'
 
-    const sendsBeforeShow = instance.window.webContents.send.mock.calls.length
+    const sendsBeforeShow = instance.toolbarView.webContents.send.mock.calls.length
     instance.window._emit('show')
 
-    const sendCallsAfterShow = instance.window.webContents.send.mock.calls.slice(sendsBeforeShow)
+    const sendCallsAfterShow = instance.toolbarView.webContents.send.mock.calls.slice(sendsBeforeShow)
     expect(sendCallsAfterShow).toContainEqual([
       'browser-toolbar:state-update',
       {
@@ -835,10 +855,10 @@ describe('BrowserPaneManager', () => {
 
     instance.toolbarView.webContents.getURL = mock(() => 'http://localhost:5173/browser-toolbar.html?instanceId=toolbar-finish-load-replay')
 
-    const sendsBeforeFinishLoad = instance.window.webContents.send.mock.calls.length
+    const sendsBeforeFinishLoad = instance.toolbarView.webContents.send.mock.calls.length
     instance.toolbarView.webContents._emit('did-finish-load')
 
-    const sendCallsAfterFinishLoad = instance.window.webContents.send.mock.calls.slice(sendsBeforeFinishLoad)
+    const sendCallsAfterFinishLoad = instance.toolbarView.webContents.send.mock.calls.slice(sendsBeforeFinishLoad)
     expect(sendCallsAfterFinishLoad).toContainEqual([
       'browser-toolbar:state-update',
       {
@@ -947,9 +967,10 @@ describe('BrowserPaneManager', () => {
     await expect(manager.screenshot('screenshot-empty-png')).rejects.toThrow('Failed to capture screenshot: empty image buffer')
   })
 
-  it('recovers screenshot via non-disruptive inactive reveal and restores hidden state', async () => {
-    manager.createInstance('screenshot-rescue-success')
-    const instance = (manager as any).instances.get('screenshot-rescue-success')
+  /** A page whose first three captures come back empty, then succeed (needs the invisible reveal). */
+  function setupRescuableScreenshot(id: string): any {
+    manager.createInstance(id)
+    const instance = (manager as any).instances.get(id)
 
     let captureCalls = 0
     instance.pageView.webContents.capturePage = mock(async () => {
@@ -973,18 +994,49 @@ describe('BrowserPaneManager', () => {
       }
       return img
     })
+    return instance
+  }
 
-    const result = await manager.screenshot('screenshot-rescue-success', { includeMetadata: true })
+  for (const platform of ['darwin', 'win32'] as const) {
+    it(`recovers screenshot via transparent inactive reveal and restores hidden state (${platform})`, async () => {
+      await withPlatform(platform, async () => {
+        const instance = setupRescuableScreenshot(`screenshot-rescue-${platform}`)
 
-    expect(result.imageBuffer.toString()).toBe('rescued-png')
-    expect(instance.window.showInactive).toHaveBeenCalledTimes(1)
-    expect(instance.window.focus).not.toHaveBeenCalled()
-    expect(instance.window.hide).toHaveBeenCalled()
-    expect(result.metadata?.warnings?.some((w: string) => w.includes('shown invisibly'))).toBe(true)
-    // Invisible and click-through while shown, then restored
-    expect(instance.window.setOpacity.mock.calls).toEqual([[0], [1]])
-    expect(instance.window.setIgnoreMouseEvents.mock.calls).toEqual([[true], [false]])
-    expect(instance.window.setAlwaysOnTop.mock.calls).toEqual([[true, 'floating'], [false]])
+        const result = await manager.screenshot(`screenshot-rescue-${platform}`, { includeMetadata: true })
+
+        expect(result.imageBuffer.toString()).toBe('rescued-png')
+        expect(instance.window.showInactive).toHaveBeenCalledTimes(1)
+        expect(instance.window.focus).not.toHaveBeenCalled()
+        expect(instance.window.hide).toHaveBeenCalled()
+        expect(result.metadata?.warnings?.some((w: string) => w.includes('shown invisibly'))).toBe(true)
+        // Invisible and click-through while shown, then restored
+        expect(instance.window.setOpacity.mock.calls).toEqual([[0], [1]])
+        expect(instance.window.setIgnoreMouseEvents.mock.calls).toEqual([[true], [false]])
+        expect(instance.window.setAlwaysOnTop.mock.calls).toEqual([[true, 'floating'], [false]])
+        expect(instance.window.setPosition).not.toHaveBeenCalled()
+      })
+    })
+  }
+
+  it('recovers screenshot by parking the window beyond every display and restores it (linux)', async () => {
+    await withPlatform('linux', async () => {
+      const instance = setupRescuableScreenshot('screenshot-rescue-linux')
+
+      const result = await manager.screenshot('screenshot-rescue-linux', { includeMetadata: true })
+
+      expect(result.imageBuffer.toString()).toBe('rescued-png')
+      expect(instance.window.showInactive).toHaveBeenCalledTimes(1)
+      expect(instance.window.focus).not.toHaveBeenCalled()
+      expect(instance.window.hide).toHaveBeenCalled()
+      expect(result.metadata?.warnings?.some((w: string) => w.includes('shown invisibly'))).toBe(true)
+      // Linux has no window opacity: the window is moved past the right edge of the widest
+      // display layout (1920 + 2560 + 100 margin), kept off the taskbar, then put back.
+      expect(instance.window.setOpacity).not.toHaveBeenCalled()
+      expect(instance.window.setPosition.mock.calls).toEqual([[4580, 60]])
+      expect(instance.window.setSkipTaskbar.mock.calls).toEqual([[true], [false]])
+      expect(instance.window.setBounds.mock.calls).toEqual([[{ x: 40, y: 60, width: 1200, height: 900 }]])
+      expect(instance.window.setIgnoreMouseEvents.mock.calls).toEqual([[true], [false]])
+    })
   })
 
   it('throws when region screenshot capture returns empty NativeImage', async () => {

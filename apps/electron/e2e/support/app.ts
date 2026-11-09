@@ -1,0 +1,83 @@
+/**
+ * Launches the real desktop app for an end-to-end test, with every place it
+ * keeps state pointed at a throwaway folder, so tests never touch (or depend
+ * on) the developer's own Nexgile Code setup and never collide with a copy of
+ * the app that is already running.
+ */
+import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
+const APP_DIR = join(REPO_ROOT, 'apps', 'electron')
+
+/** Path of the Electron binary installed by the `electron` package. */
+function electronBinary(): string {
+  const require = createRequire(import.meta.url)
+  return require('electron') as unknown as string
+}
+
+/** A fresh, isolated place for one simulated user's data. Reuse it across launches to test restarts. */
+export interface AppProfile {
+  /** Stands in for the user's home folder (HOME / USERPROFILE). */
+  home: string
+  /** NEXGILE_CONFIG_DIR: config, workspaces, sessions, credentials. */
+  configDir: string
+  /** Electron's userData folder (window state, local storage, single-instance lock). */
+  userDataDir: string
+  dispose(): void
+}
+
+export function createProfile(): AppProfile {
+  const base = mkdtempSync(join(tmpdir(), 'nexgile-e2e-'))
+  return {
+    home: join(base, 'home'),
+    configDir: join(base, 'config'),
+    userDataDir: join(base, 'user-data'),
+    dispose: () => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
+  }
+}
+
+export interface RunningApp {
+  app: ElectronApplication
+  window: Page
+  /** Uncaught exceptions thrown in the main window's renderer. */
+  pageErrors: Error[]
+  /** Main-process stdout/stderr, attached to the report when a test fails. */
+  mainLog: string[]
+}
+
+export async function launchApp(profile: AppProfile): Promise<RunningApp> {
+  const args = [APP_DIR, `--user-data-dir=${profile.userDataDir}`]
+  // GitHub's Linux runners (and most containers) can't use Chromium's setuid sandbox.
+  if (process.platform === 'linux') args.push('--no-sandbox')
+
+  const app = await electron.launch({
+    executablePath: electronBinary(),
+    args,
+    // An unpackaged app resolves its helper processes (Pi agent server,
+    // interceptor) from the working directory, as `bun run electron:start` does.
+    cwd: REPO_ROOT,
+    env: {
+      ...process.env,
+      HOME: profile.home,
+      ...(process.platform === 'win32' ? { USERPROFILE: profile.home } : {}),
+      NEXGILE_CONFIG_DIR: profile.configDir,
+    },
+    timeout: 90_000,
+  })
+
+  const mainLog: string[] = []
+  app.process().stdout?.on('data', chunk => mainLog.push(String(chunk)))
+  app.process().stderr?.on('data', chunk => mainLog.push(String(chunk)))
+
+  const window = await app.firstWindow()
+  const pageErrors: Error[] = []
+  window.on('pageerror', error => pageErrors.push(error))
+  await window.waitForLoadState('domcontentloaded')
+
+  return { app, window, pageErrors, mainLog }
+}

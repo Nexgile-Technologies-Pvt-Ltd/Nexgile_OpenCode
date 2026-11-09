@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 
 import { OAUTH_RELAY_CALLBACK_URL, decodeOAuthRelayState, isOAuthRelayState } from '../../auth/oauth-relay.ts';
 import { SourceCredentialManager } from '../credential-manager.ts';
@@ -52,6 +52,13 @@ function createMcpSource(overrides: Partial<FolderSourceConfig> = {}): LoadedSou
 
 describe('SourceCredentialManager.prepareOAuth relay wrapping', () => {
   const credManager = new SourceCredentialManager();
+  const originalFetch = globalThis.fetch;
+
+  // Every test file shares one process: put the real fetch back so later files
+  // (for example the web server tests, which make real HTTP calls) are unaffected.
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
 
   beforeEach(() => {
     globalThis.fetch = mock((input: string | URL | Request) => {

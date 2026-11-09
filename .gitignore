@@ -73,3 +73,7 @@ credentials.enc
 # act (local GitHub Actions runner)
 .secrets
 .actrc
+
+# Playwright end-to-end test output (apps/electron/e2e)
+apps/electron/e2e/test-results/
+apps/electron/e2e/playwright-report/
