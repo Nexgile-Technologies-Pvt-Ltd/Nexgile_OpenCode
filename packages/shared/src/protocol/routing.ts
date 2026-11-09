@@ -227,6 +227,10 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.telemetry.SET_OTEL_SETTINGS,
   RPC_CHANNELS.telemetry.GET_OTEL_STATUS,
   RPC_CHANNELS.telemetry.SEND_OTEL_TEST,
+
+  // audit — exports this machine's sessions through native save dialogs (#81)
+  RPC_CHANNELS.audit.EXPORT,
+  RPC_CHANNELS.audit.VERIFY,
 ])
 
 // ---------------------------------------------------------------------------

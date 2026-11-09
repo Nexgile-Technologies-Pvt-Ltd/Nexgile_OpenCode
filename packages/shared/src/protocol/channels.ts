@@ -559,6 +559,11 @@ export const RPC_CHANNELS = {
     GET_OTEL_STATUS: 'telemetry:getOtelStatus',
     SEND_OTEL_TEST: 'telemetry:sendOtelTest',
   },
+  // Audit export of sessions and tool calls (#81)
+  audit: {
+    EXPORT: 'audit:export',
+    VERIFY: 'audit:verify',
+  },
 } as const
 
 // IPC_CHANNELS compat alias removed — all consumers now use RPC_CHANNELS

@@ -671,6 +671,10 @@ export interface ElectronAPI {
   getOpenTelemetryStatus(): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryStatus>
   sendOpenTelemetryTest(): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryTestResult>
 
+  // Audit export of sessions and tool calls (#81)
+  exportAuditRecord(options: import('@nexgile/shared/audit/types').AuditExportOptions): Promise<import('@nexgile/shared/audit/types').AuditExportResult>
+  verifyAuditRecord(): Promise<import('@nexgile/shared/audit/types').AuditVerifyResult>
+
   refreshBadge(): Promise<void>
   setDockIconWithBadge(dataUrl: string): Promise<void>
   onBadgeDraw(callback: (data: { count: number; iconDataUrl: string }) => void): () => void

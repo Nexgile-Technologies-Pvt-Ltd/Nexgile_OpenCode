@@ -1,10 +1,15 @@
 /**
- * Enterprise controls: OpenTelemetry export of agent activity (CW-72, issue #80).
+ * Enterprise controls: OpenTelemetry export of agent activity (CW-72, issue #80) and
+ * audit export of sessions and tool calls (CW-73, issue #81).
  */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { otlpAttr, startFakeOtlpCollector, type FakeOtlpCollector } from './support/fake-otlp-collector'
+import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
+import { startToolCallLlmServer, type ToolCallLlmServer } from './support/tool-call-llm-server'
 
 const API_KEY = 'sk-e2e-test-key'
 const MODEL = 'fake-model'
@@ -136,4 +141,83 @@ test('exports prompt content over OTLP/JSON only when content capture is turned 
   const request = collector.logRecords().find(r => r.eventName === 'nexgile.api_request')!
   expect(String(otlpAttr(request, 'response'))).toContain(REPLY)
   expect(pageErrors).toEqual([])
+})
+
+test.describe('audit export', () => {
+  let toolLlm: ToolCallLlmServer
+
+  test.beforeEach(async () => {
+    toolLlm = await startToolCallLlmServer({
+      rules: [{ match: 'say hello', tool: 'bash', arguments: { command: 'echo hello-from-audit' } }],
+    })
+  })
+
+  test.afterEach(async () => {
+    await toolLlm.close()
+  })
+
+  test('exports sessions and tool calls as a verifiable audit record, and detects tampering (CW-73)', async ({ launch, profile }) => {
+    const { app, window, pageErrors } = await launch()
+    await setUpCustomEndpoint(window, toolLlm.baseUrl)
+    await sendMessage(window, 'please say hello')
+    await expect(window.getByText(/TOOL RESULT: hello-from-audit/).first()).toBeVisible({ timeout: 60_000 })
+
+    mkdirSync(profile.home, { recursive: true })
+    const jsonl = join(profile.home, 'audit.jsonl')
+    const csv = join(profile.home, 'audit.csv')
+    const stubDialogs = (savePath: string) => app.evaluate(({ dialog }, path) => {
+      dialog.showSaveDialog = (async () => ({ canceled: false, filePath: path })) as typeof dialog.showSaveDialog
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog
+    }, savePath)
+
+    // JSON Lines, content off (the default)
+    await stubDialogs(jsonl)
+    await openSettingsPage(window, 'Enterprise')
+    await expect(window.getByText('Audit export', { exact: true })).toBeVisible()
+    await expect(window.getByRole('switch', { name: 'Include message and tool content' })).toHaveAttribute('aria-checked', 'false')
+    await window.getByRole('button', { name: 'Export…' }).click()
+    await expect(window.getByTestId('audit-result')).toContainText('1 sessions')
+    await expect(window.getByTestId('audit-result')).toContainText(jsonl)
+
+    const text = readFileSync(jsonl, 'utf8')
+    const records = text.trim().split('\n').map(line => JSON.parse(line))
+    expect(records[0]).toMatchObject({ seq: 1, type: 'audit_export', filters: { includeContent: false } })
+    expect(records.at(-1)).toMatchObject({ type: 'audit_export_end', counts: { sessions: 1 } })
+    const session = records.find(r => r.type === 'session')
+    expect(session).toMatchObject({ model: 'fake-model', toolCallCount: 1 })
+    const toolCall = records.find(r => r.type === 'tool_call')
+    expect(toolCall).toMatchObject({ sessionId: session.sessionId, isError: false, inputKeys: expect.arrayContaining(['command']) })
+    expect(toolCall.toolName.toLowerCase()).toBe('bash')
+    expect(records.some(r => r.type === 'message' && r.role === 'user' && r.contentLength === 'please say hello'.length)).toBe(true)
+    // No content without the toggle
+    expect(text).not.toContain('hello-from-audit')
+    expect(text).not.toMatch(/please say hello/i)
+    expect(existsSync(`${jsonl}.sha256`)).toBe(true)
+
+    // The untouched file verifies
+    await window.getByRole('button', { name: 'Verify a file…' }).click()
+    await expect(window.getByTestId('audit-verify-result')).toHaveText(`Intact: all ${records.length} records match their hash chain.`)
+
+    // An edited record is detected
+    const lines = text.trim().split('\n')
+    const toolLine = lines.findIndex(line => line.includes('"type":"tool_call"'))
+    lines[toolLine] = lines[toolLine]!.replace('"isError":false', '"isError":true')
+    writeFileSync(jsonl, `${lines.join('\n')}\n`)
+    await window.getByRole('button', { name: 'Verify a file…' }).click()
+    await expect(window.getByTestId('audit-verify-result')).toHaveText(`Not intact at line ${toolLine + 1}: record was changed`)
+
+    // CSV with content
+    await stubDialogs(csv)
+    await window.getByRole('radio', { name: 'CSV' }).click()
+    await window.getByRole('switch', { name: 'Include message and tool content' }).click()
+    await window.getByRole('button', { name: 'Export…' }).click()
+    await expect(window.getByTestId('audit-result')).toContainText(csv)
+    const csvText = readFileSync(csv, 'utf8')
+    expect(csvText.split('\n')[0]).toContain('seq,type,timestamp,workspace_id,session_id')
+    // (the composer capitalizes the first letter)
+    expect(csvText).toMatch(/please say hello/i)
+    expect(csvText).toContain('hello-from-audit')
+
+    expect(pageErrors).toEqual([])
+  })
 })

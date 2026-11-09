@@ -187,6 +187,10 @@ export const CHANNEL_MAP = {
   getOpenTelemetryStatus: invoke(RPC_CHANNELS.telemetry.GET_OTEL_STATUS),
   sendOpenTelemetryTest: invoke(RPC_CHANNELS.telemetry.SEND_OTEL_TEST),
 
+  // Audit export (#81)
+  exportAuditRecord: invoke(RPC_CHANNELS.audit.EXPORT),
+  verifyAuditRecord: invoke(RPC_CHANNELS.audit.VERIFY),
+
   // Pi provider discovery
   getPiApiKeyProviders: invoke(RPC_CHANNELS.pi.GET_API_KEY_PROVIDERS),
   getPiProviderBaseUrl: invoke(RPC_CHANNELS.pi.GET_PROVIDER_BASE_URL),

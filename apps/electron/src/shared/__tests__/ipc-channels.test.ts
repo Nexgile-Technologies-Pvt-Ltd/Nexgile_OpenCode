@@ -24,6 +24,8 @@ const EXPECTED_CHANNELS: string[] = [
   'LLM_Connection:test',
   'appearance:getRichToolDescriptions',
   'appearance:setRichToolDescriptions',
+  'audit:export',
+  'audit:verify',
   'auth:logout',
   'auth:showDeleteSessionConfirmation',
   'auth:showLogoutConfirmation',

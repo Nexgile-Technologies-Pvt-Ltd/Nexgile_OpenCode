@@ -3,6 +3,7 @@
  *
  * Organization controls for the desktop app:
  * - OpenTelemetry export of agent activity (#80)
+ * - Audit export of sessions and tool calls (#81)
  */
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
@@ -10,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
+import { useAppShellContext } from '@/context/AppShellContext'
 import { Spinner } from '@nexgile/ui'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type {
@@ -18,6 +20,7 @@ import type {
   OpenTelemetryStatus,
   OtlpProtocol,
 } from '@nexgile/shared/telemetry/otlp'
+import type { AuditExportFormat, AuditExportResult, AuditVerifyResult } from '@nexgile/shared/audit/types'
 
 import {
   SettingsPage,
@@ -107,6 +110,15 @@ function validateEndpoint(endpoint: string): 'missing' | 'format' | undefined {
 }
 
 // ============================================
+// Audit export helpers
+// ============================================
+
+type AuditScope = 'all' | 'current'
+type AuditRange = 'all' | '7' | '30' | '90'
+
+const DAY_MS = 86_400_000
+
+// ============================================
 // Main Component
 // ============================================
 
@@ -121,6 +133,48 @@ export default function EnterpriseSettingsPage() {
   const [otelStatus, setOtelStatus] = useState<OpenTelemetryStatus | null>(null)
   const [isTesting, setIsTesting] = useState(false)
   const [testMessage, setTestMessage] = useState<{ ok: boolean; text: string } | null>(null)
+
+  // Audit export
+  const { activeWorkspaceId } = useAppShellContext()
+  const [auditScope, setAuditScope] = useState<AuditScope>('all')
+  const [auditRange, setAuditRange] = useState<AuditRange>('all')
+  const [auditFormat, setAuditFormat] = useState<AuditExportFormat>('jsonl')
+  const [auditContent, setAuditContent] = useState(false)
+  const [auditArchived, setAuditArchived] = useState(true)
+  const [isExporting, setIsExporting] = useState(false)
+  const [auditResult, setAuditResult] = useState<AuditExportResult | null>(null)
+  const [auditError, setAuditError] = useState<string | undefined>()
+  const [verifyResult, setVerifyResult] = useState<AuditVerifyResult | null>(null)
+
+  const handleAuditExport = useCallback(async () => {
+    setIsExporting(true)
+    setAuditError(undefined)
+    setAuditResult(null)
+    try {
+      const result = await window.electronAPI.exportAuditRecord({
+        format: auditFormat,
+        includeContent: auditContent,
+        includeArchived: auditArchived,
+        workspaceIds: auditScope === 'current' && activeWorkspaceId ? [activeWorkspaceId] : undefined,
+        from: auditRange === 'all' ? undefined : Date.now() - Number(auditRange) * DAY_MS,
+      })
+      if (!result.canceled) setAuditResult(result)
+    } catch (error) {
+      setAuditError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setIsExporting(false)
+    }
+  }, [auditFormat, auditContent, auditArchived, auditScope, auditRange, activeWorkspaceId])
+
+  const handleAuditVerify = useCallback(async () => {
+    setVerifyResult(null)
+    try {
+      const result = await window.electronAPI.verifyAuditRecord()
+      if (!result.canceled) setVerifyResult(result)
+    } catch (error) {
+      setVerifyResult({ ok: false, records: 0, error: error instanceof Error ? error.message : String(error) })
+    }
+  }, [])
 
   const applyState = useCallback((state: OpenTelemetryState) => {
     setOtelState(state)
@@ -307,6 +361,95 @@ export default function EnterpriseSettingsPage() {
               </Button>
             </SettingsCardFooter>
           )}
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.enterprise.audit.title')} description={t('settings.enterprise.audit.description')}>
+        <SettingsCard>
+          <SettingsRow label={t('settings.enterprise.audit.workspaces')}>
+            <SettingsSegmentedControl<AuditScope>
+              value={auditScope}
+              onValueChange={setAuditScope}
+              options={[
+                { value: 'all', label: t('settings.enterprise.audit.allWorkspaces') },
+                { value: 'current', label: t('settings.enterprise.audit.thisWorkspace') },
+              ]}
+              aria-label={t('settings.enterprise.audit.workspaces')}
+            />
+          </SettingsRow>
+          <SettingsRow label={t('settings.enterprise.audit.period')}>
+            <SettingsSegmentedControl<AuditRange>
+              value={auditRange}
+              onValueChange={setAuditRange}
+              options={[
+                { value: 'all', label: t('settings.enterprise.audit.allTime') },
+                { value: '7', label: t('settings.enterprise.audit.lastDays', { days: 7 }) },
+                { value: '30', label: t('settings.enterprise.audit.lastDays', { days: 30 }) },
+                { value: '90', label: t('settings.enterprise.audit.lastDays', { days: 90 }) },
+              ]}
+              aria-label={t('settings.enterprise.audit.period')}
+            />
+          </SettingsRow>
+          <SettingsRow label={t('settings.enterprise.audit.format')} description={t('settings.enterprise.audit.formatDesc')}>
+            <SettingsSegmentedControl<AuditExportFormat>
+              value={auditFormat}
+              onValueChange={setAuditFormat}
+              options={[
+                { value: 'jsonl', label: 'JSON Lines' },
+                { value: 'csv', label: 'CSV' },
+              ]}
+              aria-label={t('settings.enterprise.audit.format')}
+            />
+          </SettingsRow>
+          <SettingsToggle
+            label={t('settings.enterprise.audit.includeContent')}
+            description={t('settings.enterprise.audit.includeContentDesc')}
+            checked={auditContent}
+            onCheckedChange={setAuditContent}
+          />
+          <SettingsToggle
+            label={t('settings.enterprise.audit.includeArchived')}
+            checked={auditArchived}
+            onCheckedChange={setAuditArchived}
+          />
+          {auditResult?.filePath && (
+            <SettingsRow label={t('settings.enterprise.audit.exported')}>
+              <div className="flex flex-col items-end gap-1 text-right" data-testid="audit-result">
+                <span className="text-label-sm text-secondary">
+                  {t('settings.enterprise.audit.exportedCounts', {
+                    sessions: auditResult.counts?.sessions ?? 0,
+                    toolCalls: auditResult.counts?.toolCalls ?? 0,
+                    messages: auditResult.counts?.messages ?? 0,
+                  })}
+                </span>
+                <span className="text-label-sm text-tertiary break-all">{auditResult.filePath}</span>
+                <span className="text-label-sm text-tertiary font-mono break-all">SHA-256 {auditResult.sha256}</span>
+              </div>
+            </SettingsRow>
+          )}
+          {verifyResult && (
+            <SettingsRow label={t('settings.enterprise.audit.verification')}>
+              <span className={verifyResult.ok ? 'text-label-sm text-success' : 'text-label-sm text-destructive'} data-testid="audit-verify-result">
+                {verifyResult.ok
+                  ? t('settings.enterprise.audit.verifyOk', { records: verifyResult.records })
+                  : t('settings.enterprise.audit.verifyFailed', { line: verifyResult.brokenAtLine ?? '-', error: verifyResult.error ?? (verifyResult.fileHashMatches === false ? 'SHA-256' : '') })}
+              </span>
+            </SettingsRow>
+          )}
+          <SettingsCardFooter>
+            {auditError && <span className="mr-auto text-label-sm text-destructive">{auditError}</span>}
+            {auditResult?.filePath && (
+              <Button variant="ghost" size="md" onClick={() => { void window.electronAPI.showInFolder(auditResult.filePath!) }}>
+                {t('settings.enterprise.audit.showInFolder')}
+              </Button>
+            )}
+            <Button variant="secondary" size="md" onClick={handleAuditVerify}>
+              {t('settings.enterprise.audit.verify')}
+            </Button>
+            <Button variant="primary" size="md" onClick={handleAuditExport} disabled={isExporting}>
+              {isExporting ? <><Spinner />{t('settings.enterprise.audit.exporting')}</> : t('settings.enterprise.audit.export')}
+            </Button>
+          </SettingsCardFooter>
         </SettingsCard>
       </SettingsSection>
     </SettingsPage>
