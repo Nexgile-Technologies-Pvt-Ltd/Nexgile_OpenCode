@@ -255,6 +255,13 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // audit — exports this machine's sessions through native save dialogs (#81)
   RPC_CHANNELS.audit.EXPORT,
   RPC_CHANNELS.audit.VERIFY,
+
+  // account — the optional Nexgile account of this device, signed in through its browser (#82)
+  RPC_CHANNELS.account.GET_STATUS,
+  RPC_CHANNELS.account.START_SIGN_IN,
+  RPC_CHANNELS.account.CANCEL_SIGN_IN,
+  RPC_CHANNELS.account.SIGN_OUT,
+  RPC_CHANNELS.account.CHECK_LICENSE,
 ])
 
 // ---------------------------------------------------------------------------

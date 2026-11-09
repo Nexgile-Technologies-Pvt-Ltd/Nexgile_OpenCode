@@ -391,6 +391,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   messaging: 'MessageSquare',
   server: 'Server',
   enterprise: 'Activity',
+  account: 'BadgeCheck',
   shortcuts: 'Keyboard',
   output: 'ScrollText',
   preferences: 'UserCircle',

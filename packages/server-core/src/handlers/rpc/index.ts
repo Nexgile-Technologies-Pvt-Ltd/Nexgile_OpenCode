@@ -31,6 +31,7 @@ import { registerTransferHandlers } from './transfer'
 import { registerWorkspaceCoreHandlers } from './workspace'
 import { registerMessagingHandlers } from './messaging'
 import { registerTelemetryHandlers } from './telemetry'
+import { registerAccountHandlers } from './account'
 import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './workbench'
 
 export function registerCoreRpcHandlers(
@@ -64,6 +65,7 @@ export function registerCoreRpcHandlers(
   registerWorkspaceCoreHandlers(server, deps)
   registerMessagingHandlers(server, deps)
   registerTelemetryHandlers(server, deps)
+  registerAccountHandlers(server, deps)
   registerWorkbenchHandlers(server, deps)
 }
 

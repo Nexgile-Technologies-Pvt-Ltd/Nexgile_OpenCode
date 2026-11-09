@@ -21,7 +21,8 @@
     "./sessions": "./src/sessions/index.ts",
     "./tasks": "./src/tasks/index.ts",
     "./webui": "./src/webui/index.ts",
-    "./telemetry": "./src/telemetry/index.ts"
+    "./telemetry": "./src/telemetry/index.ts",
+    "./account": "./src/account/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

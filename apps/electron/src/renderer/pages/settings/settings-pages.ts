@@ -28,6 +28,7 @@ import ShortcutsPage from './ShortcutsPage'
 import PreferencesPage from './PreferencesPage'
 import EnterpriseSettingsPage from './EnterpriseSettingsPage'
 import OutputSettingsPage from './OutputSettingsPage'
+import AccountSettingsPage from './AccountSettingsPage'
 
 /**
  * Map of settings subpage IDs to their page components.
@@ -48,6 +49,7 @@ export const SETTINGS_PAGE_COMPONENTS: Record<SettingsSubpage, ComponentType> = 
   output: OutputSettingsPage,
   preferences: PreferencesPage,
   enterprise: EnterpriseSettingsPage,
+  account: AccountSettingsPage,
 }
 
 /**

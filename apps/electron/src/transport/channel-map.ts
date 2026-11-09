@@ -190,6 +190,13 @@ export const CHANNEL_MAP = {
   getNetworkProxySettings: invoke(RPC_CHANNELS.settings.GET_NETWORK_PROXY),
   setNetworkProxySettings: invoke(RPC_CHANNELS.settings.SET_NETWORK_PROXY),
 
+  // Nexgile account sign-in, for licensing only (#82)
+  getNexgileAccountStatus: invoke(RPC_CHANNELS.account.GET_STATUS),
+  startNexgileSignIn: invoke(RPC_CHANNELS.account.START_SIGN_IN),
+  cancelNexgileSignIn: invoke(RPC_CHANNELS.account.CANCEL_SIGN_IN),
+  signOutNexgileAccount: invoke(RPC_CHANNELS.account.SIGN_OUT),
+  checkNexgileLicense: invoke(RPC_CHANNELS.account.CHECK_LICENSE),
+
   // OpenTelemetry export (#80)
   getOpenTelemetrySettings: invoke(RPC_CHANNELS.telemetry.GET_OTEL_SETTINGS),
   setOpenTelemetrySettings: invoke(RPC_CHANNELS.telemetry.SET_OTEL_SETTINGS),

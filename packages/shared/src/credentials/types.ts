@@ -38,7 +38,9 @@ export type CredentialType =
   // Page publication admin token (keyed by workspaceId + pageId)
   | 'page_publish_token' // Secret capability that authorizes publication update/unpublish
   // Decision layer (Jev / System One) API key, keyed by decision provider id via `name`
-  | 'decision_api_key';
+  | 'decision_api_key'
+  // Optional Nexgile account sign-in, used for licensing only (#82)
+  | 'nexgile_account';
 
 /** Valid credential types for validation */
 const VALID_CREDENTIAL_TYPES: readonly CredentialType[] = [
@@ -56,6 +58,7 @@ const VALID_CREDENTIAL_TYPES: readonly CredentialType[] = [
   'messaging_bearer',
   'page_publish_token',
   'decision_api_key',
+  'nexgile_account',
 ] as const;
 
 /** Check if a string is a valid CredentialType */

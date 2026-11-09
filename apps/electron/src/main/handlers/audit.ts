@@ -81,7 +81,9 @@ export function registerAuditGuiHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 }
 
-/** The signed-in Nexgile account, once account sign-in (#82) provides one. */
+/** The signed-in Nexgile account (#82), recorded in the export header. */
 async function currentAccount(): Promise<{ id: string; email?: string } | undefined> {
-  return undefined
+  const { nexgileAccount } = await import('@nexgile/server-core/account')
+  await nexgileAccount().getStatus()
+  return nexgileAccount().signedInAccount()
 }

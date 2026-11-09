@@ -701,6 +701,13 @@ export interface ElectronAPI {
   getNetworkProxySettings(): Promise<NetworkProxySettings | undefined>
   setNetworkProxySettings(settings: NetworkProxySettings): Promise<void>
 
+  // Optional Nexgile account sign-in, used for licensing only (#82)
+  getNexgileAccountStatus(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
+  startNexgileSignIn(): Promise<import('@nexgile/shared/account/types').NexgileSignInResult>
+  cancelNexgileSignIn(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
+  signOutNexgileAccount(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
+  checkNexgileLicense(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
+
   // OpenTelemetry export of agent activity (#80)
   getOpenTelemetrySettings(): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryState>
   setOpenTelemetrySettings(settings: import('@nexgile/shared/telemetry/otlp').OpenTelemetrySettings): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryState>

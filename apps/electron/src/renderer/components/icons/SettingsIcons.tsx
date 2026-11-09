@@ -8,6 +8,7 @@
 
 import {
   Activity,
+  BadgeCheck,
   Building2,
   Globe,
   Keyboard,
@@ -39,6 +40,7 @@ export const ShortcutsIcon = ({ className }: IconProps) => <Keyboard className={
 export const PreferencesIcon = ({ className }: IconProps) => <UserCircle className={className} />
 export const EnterpriseSettingsIcon = ({ className }: IconProps) => <Activity className={className} />
 export const OutputIcon = ({ className }: IconProps) => <ScrollText className={className} />
+export const AccountSettingsIcon = ({ className }: IconProps) => <BadgeCheck className={className} />
 
 /**
  * Map of settings subpage IDs to their icon components.
@@ -59,4 +61,5 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   output: OutputIcon,
   preferences: PreferencesIcon,
   enterprise: EnterpriseSettingsIcon,
+  account: AccountSettingsIcon,
 }

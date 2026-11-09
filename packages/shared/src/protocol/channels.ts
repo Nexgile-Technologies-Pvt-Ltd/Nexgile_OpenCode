@@ -593,6 +593,14 @@ export const RPC_CHANNELS = {
     SUBMIT: 'feedback:submit',
     GET_STATUS: 'feedback:getStatus',
   },
+  // Optional Nexgile account sign-in, used for licensing only (#82)
+  account: {
+    GET_STATUS: 'account:getStatus',
+    START_SIGN_IN: 'account:startSignIn',
+    CANCEL_SIGN_IN: 'account:cancelSignIn',
+    SIGN_OUT: 'account:signOut',
+    CHECK_LICENSE: 'account:checkLicense',
+  },
 } as const
 
 // IPC_CHANNELS compat alias removed — all consumers now use RPC_CHANNELS
