@@ -66,8 +66,8 @@ panel as **Invalid** with the reason; the other hooks keep working.
 | `fileCreate` | File Create | file globs | |
 | `fileSave` | File Save | file globs | |
 | `fileDelete` | File Delete | file globs | |
-| `preTaskExecution` | Pre Task Execution | — | |
-| `postTaskExecution` | Post Task Execution | — | |
+| `preTaskExecution` | Pre Task Execution | spec names | yes |
+| `postTaskExecution` | Post Task Execution | spec names | |
 | `manual` | Manual | — | |
 
 `manual` hooks run when the user presses **Run** on the hook's page.
@@ -112,13 +112,34 @@ changed hook files within a few seconds.
   while the chat its agent action started for that file is still working, so a
   formatter or an agent editing the file does not loop.
 
-Task triggers (`preTaskExecution`, `postTaskExecution`) are saved, validated and
-listed, and run in a later update.
+### Spec task events
+
+`preTaskExecution` and `postTaskExecution` hooks run around each task of a spec
+run (**Run Task** or **Run all Tasks** on a spec's Tasks tab). The matcher is a
+list of spec names or globs (`checkout`, `billing-*`); a hook without one runs
+for every spec. Commands get `NEXGILE_SPEC_NAME`, `NEXGILE_TASK_ID`,
+`NEXGILE_TASK_TITLE` and `NEXGILE_TASK_ATTEMPT`.
+
+- **Pre Task Execution** runs before the task's chat starts, hook by hook. A
+  command that fails (a non-zero exit or a timeout) stops the task: it fails
+  without a retry, goes back to to-do in `tasks.md`, and the spec page says
+  which hook stopped it and why. A command's output, and an agent action's
+  `prompt`, are added to the task's prompt as
+  `<hook_output hook="…" trigger="preTaskExecution" spec="…" task="…">`.
+- **Post Task Execution** runs after the task is done or failed (not when the
+  run was stopped, the task was skipped, or a Pre Task hook stopped it), with
+  `NEXGILE_TASK_STATUS` (`done` or `failed`) and, for a failed task,
+  `NEXGILE_TASK_REASON`. An agent action's `prompt` goes to the task's chat as a
+  follow-up turn; a command that fails sends its output to that chat so the
+  agent fixes it. Post Task hooks do not hold back the next task.
+
+Each run is in the hook's run history with the spec task it ran for.
 
 ### Matchers
 
 - **File triggers**: glob patterns relative to the project root (`src/**/*.ts`,
   `*.md`, `docs/{a,b}/*.txt`). A pattern without `/` matches the file name at any depth.
+- **Spec task triggers**: spec names or globs (`checkout`, `billing-*`).
 - **Tool triggers**: tool categories `read`, `write`, `shell`, `web`, `spec`, or `*`
   (any tool); `@mcp` (any MCP tool) or `@mcp.<server>` (one MCP server); anything
   else is a regular expression tested against the tool name (`^Bash$`, `Edit|Write`).
