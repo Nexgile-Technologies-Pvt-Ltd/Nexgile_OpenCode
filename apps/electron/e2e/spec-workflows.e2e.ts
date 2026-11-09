@@ -3,7 +3,8 @@
  * Design-First flows with approval gates, Analyze Requirements, running tasks.md with live
  * status, Quick Spec and Sync Files.
  *
- * Rows: KR-67 (Requirements-First), KR-68 (Design-First), KR-69 (EARS), KR-71 (bugfix specs).
+ * Rows: KR-67 (Requirements-First), KR-68 (Design-First), KR-69 (EARS), KR-70 (Analyze Requirements),
+ * KR-71 (bugfix specs).
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -385,6 +386,74 @@ test('Design-First: a Low-Level Design comes first, and Approve on the spec page
   await bar.getByRole('button', { name: 'Reopen design.md for changes' }).click()
   await expect(bar).toHaveAttribute('data-current-phase', 'design')
   expect(readWorkflow(specDir).approvals).toEqual({})
+
+  expect(pageErrors).toEqual([])
+})
+
+test('Analyze Requirements reports inconsistencies, ambiguities and missing edge cases (KR-70)', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  const roots = [profile.home, profile.configDir]
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  const specDir = await createSpecFromPanel(window, roots, { name: 'Note sharing', slug: 'note-sharing', description: 'Share a note by link' })
+  await expect(transcriptMessage(window, REPLY)).toHaveText(REPLY, { timeout: 90_000 })
+  writeFileSync(join(specDir, 'requirements.md'), [
+    '# Requirements Document: Note sharing',
+    '',
+    '## Introduction',
+    '',
+    'Share a note by link.',
+    '',
+    '## Requirements',
+    '',
+    '### Requirement 1: Share link',
+    '',
+    '**User Story:** As a writer, I want a share link, so that others can read my note',
+    '',
+    '#### Acceptance Criteria',
+    '',
+    '1. WHEN the writer clicks Share THEN THE system SHALL copy a read-only link to the clipboard',
+    '2. WHEN the writer clicks Share THEN THE system SHALL NOT copy a read-only link to the clipboard',
+    '3. WHEN a reader opens the link THEN THE system SHALL show the note quickly',
+    '4. THE system SHALL keep links for 30 days',
+    '5. THE system SHALL keep links for 7 days',
+    '',
+  ].join('\n'))
+
+  await openSpec(window, 'note-sharing')
+  const panel = window.getByTestId('requirements-analysis')
+  await expect(panel).toHaveAttribute('data-analyzed', 'false')
+  await panel.getByRole('button', { name: 'Analyze Requirements' }).click()
+  await expect(panel).toHaveAttribute('data-analyzed', 'true')
+  await expect(panel.getByText('1 requirements, 5 acceptance criteria, 4 findings')).toBeVisible()
+
+  // Inconsistencies: a contradiction and clashing limits
+  const inconsistencies = panel.locator('[data-analysis-category="inconsistency"]')
+  await expect(inconsistencies).toContainText('Inconsistencies (2)')
+  await expect(inconsistencies.locator('[data-criterion="1.2"]')).toContainText('Criteria 1.1 and 1.2 contradict each other')
+  await expect(inconsistencies.locator('[data-criterion="1.5"]')).toContainText('different limits')
+  // Ambiguities: vague wording
+  await expect(panel.locator('[data-analysis-category="ambiguity"] [data-criterion="1.3"]')).toContainText('vague term "quickly"')
+  // Missing edge cases: only the happy path is specified
+  await expect(panel.locator('[data-analysis-category="missing-edge-case"]')).toContainText('unwanted-behaviour criterion')
+
+  // The report follows the file: fixing the contradiction removes it
+  writeFileSync(join(specDir, 'requirements.md'), readFileSync(join(specDir, 'requirements.md'), 'utf-8')
+    .replace('2. WHEN the writer clicks Share THEN THE system SHALL NOT copy a read-only link to the clipboard\n', '')
+    .replace('3. WHEN a reader', '2. WHEN a reader').replace('4. THE system', '3. THE system').replace('5. THE system', '4. THE system'))
+  await expect(panel.getByText('1 requirements, 4 acceptance criteria, 3 findings')).toBeVisible({ timeout: 15_000 })
+  await expect(inconsistencies).toContainText('Inconsistencies (1)')
+
+  // "Analyze with agent" hands the report to the spec's chat for a review against the code
+  const before = chatRequests().length
+  await panel.getByRole('button', { name: 'Analyze with agent' }).click()
+  await expect.poll(() => chatRequests().slice(before).some(r => lastUserText(r.body).includes('Analyze the requirements of the spec "note-sharing"')), { timeout: 90_000 }).toBe(true)
+  const turn = chatRequests().slice(before).find(r => lastUserText(r.body).includes('Analyze the requirements of the spec "note-sharing"'))!
+  const text = lastUserText(turn.body)
+  expect(text).toContain('**Missing edge cases**')
+  expect(text).toContain('Criteria 1.3 and 1.4 give different limits')
+  expect(allMessagesText(turn.body)).toContain('<spec_context name="note-sharing"')
+  expect(systemPromptText(turn.body)).toContain('<spec_agent>')
 
   expect(pageErrors).toEqual([])
 })

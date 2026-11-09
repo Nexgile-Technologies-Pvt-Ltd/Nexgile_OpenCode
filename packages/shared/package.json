@@ -126,6 +126,7 @@
     "./specs/ears": "./src/specs/ears.ts",
     "./specs/bugfix": "./src/specs/bugfix.ts",
     "./specs/flows": "./src/specs/flows.ts",
+    "./specs/analyze": "./src/specs/analyze.ts",
     "./agents": "./src/agents/index.ts",
     "./agents/builtin": "./src/agents/builtin.ts",
     "./agents/prompt": "./src/agents/prompt.ts",

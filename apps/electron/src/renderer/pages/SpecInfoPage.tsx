@@ -21,6 +21,8 @@ import { SpecTypeIcon } from '@/components/specs/NewSpecDialog'
 import { EarsCheck } from '@/components/specs/EarsCheck'
 import { BugfixCheck } from '@/components/specs/BugfixCheck'
 import { SpecWorkflowBar } from '@/components/specs/SpecWorkflowBar'
+import { RequirementsAnalysis } from '@/components/specs/RequirementsAnalysis'
+import { buildAnalyzeRequirementsPrompt, type RequirementsAnalysis as RequirementsAnalysisResult } from '@nexgile/shared/specs/analyze'
 import { useAtomValue } from 'jotai'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { useAppShellContext } from '@/context/AppShellContext'
@@ -117,6 +119,39 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
     }
   }, [spec, shownDoc, startSpecSession, workingDirectory, t])
 
+  // Send a prompt to the chat that writes the spec (workflow.json names it), or start one
+  const sendToSpecChat = useCallback(async (prompt: string, sessionId?: string) => {
+    if (!spec) return
+    if (sessionId && sessionMetaMap.has(sessionId)) {
+      navigate(routes.view.allSessions(sessionId))
+      onSendMessage(sessionId, prompt)
+      return
+    }
+    await startSpecSession({
+      prompt,
+      workingDirectory,
+      ...(spec.type === 'bugfix' ? { agentId: BUGFIX_AGENT_ID } : {}),
+    })
+  }, [spec, sessionMetaMap, onSendMessage, startSpecSession, workingDirectory])
+
+  // Analyze Requirements (E5-4): the agent reviews the report against the code
+  const handleAnalyzeWithAgent = useCallback(async (analysis: RequirementsAnalysisResult) => {
+    if (!spec) return
+    setGateBusy(true)
+    try {
+      const prompt = buildAnalyzeRequirementsPrompt({
+        specName: spec.name,
+        requirementsPath: `.nexgile/specs/${spec.name}/${SPEC_DOC_FILE_NAMES.requirements}`,
+        analysis,
+      })
+      await sendToSpecChat(`${prompt}\n\n[spec:${spec.name}]`, spec.workflow?.sessionId)
+    } catch (err) {
+      toast.error(t('specs.analyze.failed'), { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setGateBusy(false)
+    }
+  }, [spec, sendToSpecChat, t])
+
   // Approve the current document: unlocks the next one, and the spec's chat (or a new one) is
   // told to write it
   const handleApprove = useCallback(async (phase: SpecDocKind) => {
@@ -126,22 +161,13 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
       const result = await window.electronAPI.approveSpecPhase(workspaceId, spec.name, phase, workingDirectory)
       if (result.spec) setSpec(result.spec)
       toast.success(t('specs.workflow.approvedToast', { file: SPEC_DOC_FILE_NAMES[phase] }))
-      if (result.sessionId && sessionMetaMap.has(result.sessionId)) {
-        navigate(routes.view.allSessions(result.sessionId))
-        onSendMessage(result.sessionId, result.message)
-      } else {
-        await startSpecSession({
-          prompt: result.message,
-          workingDirectory,
-          ...(spec.type === 'bugfix' ? { agentId: BUGFIX_AGENT_ID } : {}),
-        })
-      }
+      await sendToSpecChat(result.message, result.sessionId)
     } catch (err) {
       toast.error(t('specs.workflow.approveFailed'), { description: err instanceof Error ? err.message : undefined })
     } finally {
       setGateBusy(false)
     }
-  }, [spec, workspaceId, workingDirectory, sessionMetaMap, onSendMessage, startSpecSession, t])
+  }, [spec, workspaceId, workingDirectory, sendToSpecChat, t])
 
   const handleReopen = useCallback(async (phase: SpecDocKind) => {
     if (!spec) return
@@ -235,7 +261,15 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
             )}
 
             {shownDoc?.kind === 'requirements' && shownContent !== undefined && (
-              <EarsCheck markdown={shownContent} />
+              <>
+                <RequirementsAnalysis
+                  key={spec.name}
+                  markdown={shownContent}
+                  busy={gateBusy}
+                  onAnalyzeWithAgent={analysis => void handleAnalyzeWithAgent(analysis)}
+                />
+                <EarsCheck markdown={shownContent} />
+              </>
             )}
             {shownDoc?.kind === 'bugfix' && shownContent !== undefined && (
               <BugfixCheck markdown={shownContent} />

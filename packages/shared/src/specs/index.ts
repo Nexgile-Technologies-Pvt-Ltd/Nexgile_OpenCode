@@ -108,3 +108,12 @@ export {
   checkSpecWriteGate,
   type SpecGateResult,
 } from './workflow-store.ts';
+export {
+  analyzeRequirements,
+  formatRequirementsAnalysis,
+  buildAnalyzeRequirementsPrompt,
+  type FindingCategory,
+  type FindingSeverity,
+  type RequirementsFinding,
+  type RequirementsAnalysis,
+} from './analyze.ts';
