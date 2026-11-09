@@ -79,7 +79,7 @@ import { buildAgentIgnoreReminder, getAgentIgnoreChecker } from '../ignore/loade
 import type { AgentIgnoreChecker } from '../ignore/checker.ts';
 import { resolveSpecMentions } from '../specs/mentions.ts';
 import { resolveNexgileProjectRoot } from '../nexgile-project/paths.ts';
-import { normalizeAgentId } from '../agents/builtin.ts';
+import { normalizeAgentId, RESERVED_AGENT_IDS } from '../agents/builtin.ts';
 
 // Steering files (E6-1): per-turn context shared by every backend
 import {
@@ -88,6 +88,10 @@ import {
   extractToolInputFilePaths,
   resolveSteeringMentions,
 } from '../steering/inclusion.ts';
+import { getCustomAgent } from '../custom-agents/storage.ts';
+import { formatCustomAgentContext } from '../custom-agents/context.ts';
+import { setSessionAgentToolPolicy, toolPolicyFromAgent } from '../custom-agents/tool-policy.ts';
+import type { CustomAgentDefinition } from '../custom-agents/types.ts';
 import { hookMatchesEvent, runAgentHooks, type AgentHookEvent, type AgentHookOutcome, type AgentHookTrigger } from '../agent-hooks/runtime.ts';
 import { createAgentHookShellRunner, loadSessionAgentHooks, recordAgentHookRuns } from '../agent-hooks/sources.ts';
 
@@ -360,6 +364,8 @@ export abstract class BaseAgent implements AgentBackend {
       isHeadless: config.isHeadless,
       agentProfile: config.agentProfile,
     });
+    this.promptBuilder.setCustomAgentContextProvider(() => this.getCustomAgentContext());
+    this.resolveCustomAgent();
 
     // PathProcessor: expands ~ and normalizes paths
     this.pathProcessor = new PathProcessor();
@@ -501,7 +507,18 @@ export abstract class BaseAgent implements AgentBackend {
 
   setAgentId(agentId: string | undefined): void {
     this._agentId = normalizeAgentId(agentId);
+    this.resolveCustomAgent();
     this.debug(`Agent set to: ${this._agentId ?? 'default'}`);
+  }
+
+  // ============================================================
+  // Custom agents (E9-7)
+  // ============================================================
+
+  /** The custom agent the session runs as (E9-7): its `agentId` when that is not a built-in id. */
+  getCustomAgentId(): string | null {
+    const id = this._agentId;
+    return id && !RESERVED_AGENT_IDS.includes(id) ? id : null;
   }
 
   /** The folder `.nexgile/` is read from for this session. */
@@ -510,6 +527,22 @@ export abstract class BaseAgent implements AgentBackend {
       workspaceRootPath: this.config.workspace.rootPath,
       workingDirectory: this.config.session?.workingDirectory,
     });
+  }
+
+  /**
+   * The selected agent's definition, read from disk (so edits apply on the next
+   * turn), with its tool policy refreshed for the PreToolUse pipeline.
+   */
+  protected resolveCustomAgent(): CustomAgentDefinition | null {
+    const customAgentId = this.getCustomAgentId();
+    const agent = customAgentId
+      ? getCustomAgent({ projectRoot: this.getNexgileProjectRoot() }, customAgentId)
+      : null;
+    if (customAgentId && !agent) {
+      this.debug(`Custom agent "${customAgentId}" not found; running as the default agent`);
+    }
+    setSessionAgentToolPolicy(this._sessionId, toolPolicyFromAgent(agent));
+    return agent;
   }
 
   // ============================================================
@@ -522,8 +555,8 @@ export abstract class BaseAgent implements AgentBackend {
   }
 
   /**
-   * Run the hooks for one agent event: the project's and user's hook files.
-   * Returns null when no hook matches.
+   * Run the hooks for one agent event: the project's and user's hook files plus
+   * the selected custom agent's hooks. Returns null when no hook matches.
    */
   async runAgentHookEvent(
     trigger: AgentHookTrigger,
@@ -531,7 +564,8 @@ export abstract class BaseAgent implements AgentBackend {
     signal?: AbortSignal,
   ): Promise<AgentHookOutcome | null> {
     const projectRoot = this.getNexgileProjectRoot();
-    const hooks = loadSessionAgentHooks(projectRoot).filter(hook => hook.trigger === trigger && hook.enabled !== false);
+    const agent = this.getCustomAgentId() ? this.resolveCustomAgent() : null;
+    const hooks = loadSessionAgentHooks(projectRoot, agent).filter(hook => hook.trigger === trigger && hook.enabled !== false);
     if (hooks.length === 0) return null;
     const workspaceRootPath = this.config.workspace.rootPath;
     const runShell = createAgentHookShellRunner({ workspaceId: this.config.workspace.id, workspaceRootPath });
@@ -546,7 +580,8 @@ export abstract class BaseAgent implements AgentBackend {
   /** True when an enabled hook of `trigger` matches the tool (cheap: no command runs). */
   hasAgentHooksFor(trigger: 'preToolUse' | 'postToolUse', toolName: string): boolean {
     try {
-      return loadSessionAgentHooks(this.getNexgileProjectRoot())
+      const agent = this.getCustomAgentId() ? this.resolveCustomAgent() : null;
+      return loadSessionAgentHooks(this.getNexgileProjectRoot(), agent)
         .some(hook => hookMatchesEvent(hook, { trigger, toolName, sessionId: this._sessionId, projectRoot: '' }));
     } catch {
       return false;
@@ -621,6 +656,12 @@ export abstract class BaseAgent implements AgentBackend {
   /** Queue hook output for the next message the agent receives. */
   protected queueHookContext(context: string | null | undefined): void {
     if (context) this.pendingHookContext.push(context);
+  }
+
+  /** The `<custom_agent>` context block for this turn, or null. */
+  protected getCustomAgentContext(): string | null {
+    if (!this.getCustomAgentId()) return null;
+    return formatCustomAgentContext(this.resolveCustomAgent(), this.getNexgileProjectRoot());
   }
 
   /**
@@ -705,7 +746,9 @@ export abstract class BaseAgent implements AgentBackend {
   }
 
   setSessionId(sessionId: string | null): void {
+    setSessionAgentToolPolicy(this._sessionId, null);
     this._sessionId = sessionId || `agent-${Date.now()}`;
+    this.resolveCustomAgent();
   }
 
   /**
@@ -1058,6 +1101,7 @@ ${formattedMessages}
    * Subclasses MUST call super.destroy() and add provider-specific cleanup.
    */
   destroy(): void {
+    setSessionAgentToolPolicy(this._sessionId, null);
     this.stopConfigWatcher();
     this.permissionManager.clearWhitelists();
     this.sourceManager.resetSeenSources();

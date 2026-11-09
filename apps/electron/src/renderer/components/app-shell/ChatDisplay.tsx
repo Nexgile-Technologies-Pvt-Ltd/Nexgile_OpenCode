@@ -2,6 +2,7 @@ import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { useEffect, useRef, useState, useMemo, useCallback } from "react"
 import { Bot, Info } from "lucide-react"
+import { useCustomAgents } from '@/hooks/useCustomAgents'
 import { toast } from "sonner"
 import { useAtom } from "jotai"
 import { specTypeBySessionAtom } from "@/atoms/specs"
@@ -975,6 +976,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   }, [session, navigate, t])
 
   // Agent picker: switch the session's agent (applies from the next turn)
+  const customAgentsForSession = useCustomAgents(session?.agentId ? session.workspaceId : null, session?.workingDirectory)
   const handleAgentChange = useCallback(async (agentId: string | null) => {
     if (!session) return
     try {
@@ -1501,9 +1503,16 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // minimum display time): holding them back left the turns unmounted while the search
   // highlight / scroll-to-match effects ran, so a slow switch lost the match.
   const showTranscriptSkeleton = useDelayedLoading(messagesLoading)
+  // A custom agent's welcome message (E9-7) greets an empty chat that runs as that agent
+  const sessionAgent = customAgentsForSession.listing.agents.find(agent => agent.id === session?.agentId && agent.scope !== 'builtin')
   const newChatEmptyState = (
     <NewChatEmptyState compact={compactMode} sessionId={session?.id}>
-      {canRunSuggestion && <NewChatSuggestions suggestions={newChatSuggestions} onSelect={handleRunSuggestion} />}
+      {sessionAgent?.welcomeMessage ? (
+        <div data-agent-welcome={sessionAgent.id} className="flex max-w-md flex-col items-center gap-1 text-center">
+          <div className="text-label font-medium text-foreground">{sessionAgent.icon ? `${sessionAgent.icon} ` : ''}{sessionAgent.name}</div>
+          <p className="whitespace-pre-wrap text-label text-secondary">{sessionAgent.welcomeMessage}</p>
+        </div>
+      ) : canRunSuggestion && <NewChatSuggestions suggestions={newChatSuggestions} onSelect={handleRunSuggestion} />}
     </NewChatEmptyState>
   )
   // A task's orchestrator has no messages until a run, so it shows the task instead (subtask

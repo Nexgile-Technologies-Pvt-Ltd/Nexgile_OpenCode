@@ -10,6 +10,8 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 - **Generate steering docs** — The Steering panel has a **Generate steering docs** button (also on its empty screen) that writes the three foundation steering files to `.nexgile/steering/`: `product.md` (what the project is for, its users and features), `tech.md` (languages, frameworks, tools and the build, test and lint commands) and `structure.md` (folder layout and where new code goes). The first drafts come from the project's README, manifests and folders, then a chat starts in which the agent explores the project and completes them. All three are included in every chat in the project. Existing docs are kept unless you choose to replace them.
 
+- **Custom agents** — Define agents in `.nexgile/agents/<id>.md` or `.json` (for one project) or `~/.nexgile/agents/` (for every workspace): instructions, plus optional model, tools, permission mode, tools that run without asking or are always blocked, files added to the context, MCP sources to turn on, hooks that run only while the agent is selected, and a welcome message. The **Agent** chip in the composer now groups Built-in, User and Workspace agents, a star makes an agent the default for new chats, and **New agent…** creates an agent file from a template. Type `/` to pick an agent from the **Agents** section, or send `/agent-id your message` to switch and send in one go. Workspace agents load once the project folder is trusted.
+
 ## Improvements
 
 ## Bug Fixes

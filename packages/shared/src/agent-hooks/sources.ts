@@ -1,10 +1,12 @@
 /**
  * Which hooks apply to a session's agent events (E7-2): the hook files of the
- * project and the user (`.nexgile/hooks`, `<config dir>/hooks`; E7-1). Also the shell runner the
+ * project and the user (`.nexgile/hooks`, `<config dir>/hooks`; E7-1) plus the
+ * hooks of the selected custom agent (E9-7). Also the shell runner the
  * runtime uses: the hook files' own (`runShellHookAction`), so a hook command
  * behaves the same whether it runs from the panel or from an event.
  */
 
+import type { CustomAgentDefinition } from '../custom-agents/types.ts';
 import { appendHookRunRecord, loadAllHooks } from '../hooks/storage.ts';
 import { createAgentHookRunRecord, createShellHookRunRecord, runShellHookAction } from '../hooks/runner.ts';
 import { clampHookTimeout } from '../hooks/schema.ts';
@@ -14,6 +16,7 @@ import {
   AGENT_HOOK_TRIGGERS,
   agentHookExtraEnv,
   runAgentHooks,
+  type AgentHookAction,
   type AgentHookOutcome,
   type AgentHookRun,
   type AgentHookTrigger,
@@ -23,6 +26,21 @@ import {
 
 function isAgentHookTrigger(trigger: string): trigger is AgentHookTrigger {
   return (AGENT_HOOK_TRIGGERS as readonly string[]).includes(trigger);
+}
+
+function toAction(value: unknown): AgentHookAction | null {
+  if (!value || typeof value !== 'object') return null;
+  const action = value as Record<string, unknown>;
+  if (action.type === 'shell' || action.type === 'runCommand' || action.type === 'command') {
+    const command = action.command;
+    if (typeof command !== 'string' || !command.trim()) return null;
+    return { type: 'shell', command, ...(typeof action.cwd === 'string' ? { cwd: action.cwd } : {}) };
+  }
+  if (action.type === 'agent' || action.type === 'askAgent' || action.type === 'prompt') {
+    const prompt = action.prompt;
+    return typeof prompt === 'string' && prompt.trim() ? { type: 'agent', prompt } : null;
+  }
+  return null;
 }
 
 /** A loaded hook file as a runnable agent-event hook (null for other triggers). */
@@ -56,9 +74,32 @@ export function loadAgentEventHookFiles(projectRoot: string): RunnableAgentHook[
   }
 }
 
-/** Every hook for a session: the hook files (project, then global). */
-export function loadSessionAgentHooks(projectRoot: string): RunnableAgentHook[] {
-  return loadAgentEventHookFiles(projectRoot);
+/** A custom agent's `hooks` entries, as runnable agent-event hooks (invalid entries are skipped). */
+export function hooksFromCustomAgent(agent: CustomAgentDefinition | null | undefined): RunnableAgentHook[] {
+  if (!agent?.hooks?.length) return [];
+  const hooks: RunnableAgentHook[] = [];
+  agent.hooks.forEach((raw, index) => {
+    const trigger = typeof raw.trigger === 'string' ? raw.trigger : null;
+    const action = toAction(raw.action ?? (typeof raw.command === 'string' ? { type: 'shell', command: raw.command } : undefined));
+    if (!trigger || !action || !isAgentHookTrigger(trigger)) return;
+    const matcher = typeof raw.matcher === 'string' || Array.isArray(raw.matcher) ? raw.matcher as string | string[] : undefined;
+    hooks.push({
+      id: typeof raw.id === 'string' ? raw.id : `${agent.id}-${index + 1}`,
+      name: typeof raw.name === 'string' ? raw.name : `${agent.name} ${trigger} hook`,
+      trigger,
+      action,
+      ...(matcher ? { matcher } : {}),
+      ...(typeof raw.timeout === 'number' ? { timeout: raw.timeout } : {}),
+      ...(raw.enabled === false ? { enabled: false } : {}),
+      origin: `agent:${agent.id}`,
+    });
+  });
+  return hooks;
+}
+
+/** Every hook for a session: hook files first (project, then global), then the selected agent's. */
+export function loadSessionAgentHooks(projectRoot: string, agent?: CustomAgentDefinition | null): RunnableAgentHook[] {
+  return [...loadAgentEventHookFiles(projectRoot), ...hooksFromCustomAgent(agent)];
 }
 
 /** The hook as a hook-file definition, for the shared shell runner. */

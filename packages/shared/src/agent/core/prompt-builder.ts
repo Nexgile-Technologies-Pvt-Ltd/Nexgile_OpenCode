@@ -50,6 +50,8 @@ export class PromptBuilder {
   private workspaceRootPath: string;
   private pinnedPreferencesPrompt: string | null = null;
   private stableDeveloperContextCache: { workingDirectory: string | undefined; value: string | null } | null = null;
+  /** The selected custom agent's context block (E9-7), provided by the agent. */
+  private customAgentContextProvider: (() => string | null) | null = null;
 
   constructor(config: PromptBuilderConfig) {
     this.config = config;
@@ -152,6 +154,7 @@ export class PromptBuilder {
    *  1. workspace capabilities (not in coding mode: local MCP support is irrelevant to coding)
    *  2. working directory, when available
    *  3. stable git developer context, when the selected working directory is in a repo
+   *  4. the selected custom agent's instructions and resources (E9-7)
    *
    * Pure and idempotent: holds no one-shot state, so it is safe to call any
    * number of times per turn.
@@ -175,7 +178,18 @@ export class PromptBuilder {
       parts.push(stableDeveloperContext);
     }
 
+    // Selected custom agent: instructions and resources (changes only when the user switches agents)
+    const customAgentContext = this.customAgentContextProvider?.();
+    if (customAgentContext) {
+      parts.push(customAgentContext);
+    }
+
     return parts;
+  }
+
+  /** Set the provider of the selected custom agent's context block. */
+  setCustomAgentContextProvider(provider: (() => string | null) | null): void {
+    this.customAgentContextProvider = provider;
   }
 
   /**

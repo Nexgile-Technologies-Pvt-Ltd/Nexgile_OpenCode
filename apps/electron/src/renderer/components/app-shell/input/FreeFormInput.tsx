@@ -16,8 +16,13 @@ import { IconButton } from '@/components/ui/button'
 import {
   InlineSlashCommand,
   useInlineSlashCommand,
+  agentIdFromSlashCommand,
+  type SlashAgentItem,
   type SlashCommandId,
 } from '@/components/ui/slash-command-menu'
+import { useCustomAgents } from '@/hooks/useCustomAgents'
+import { NewCustomAgentDialog } from './NewCustomAgentDialog'
+import { RESERVED_AGENT_IDS, type AgentDefinition } from '@nexgile/shared/agents'
 import {
   InlineMentionMenu,
   useInlineMention,
@@ -927,10 +932,48 @@ export function FreeFormInput({
   }, [permissionMode])
 
   // Handle slash command selection (mode/feature commands)
+  // Custom agents (E9-7): the agent picker's User / Workspace groups and the `/agent-id` commands
+  const customAgents = useCustomAgents(onAgentChange ? workspaceId : null, workingDirectory)
+  const [newAgentOpen, setNewAgentOpen] = React.useState(false)
+  const customAgentList = React.useMemo(
+    () => customAgents.commandAgents.filter(agent => agent.scope !== 'builtin'),
+    [customAgents.commandAgents],
+  )
+  const pickerAgents = React.useMemo((): AgentDefinition[] => customAgentList.map(agent => ({
+    id: agent.id,
+    name: agent.name,
+    description: agent.description,
+    icon: 'user-cog',
+    builtin: false,
+    group: agent.scope === 'user' ? 'user' : 'workspace',
+    ...(agent.icon ? { emoji: agent.icon } : {}),
+  })), [customAgentList])
+  const slashAgents = React.useMemo((): SlashAgentItem[] => (onAgentChange ? customAgentList : []).map(agent => ({
+    id: agent.id,
+    name: agent.name,
+    description: agent.description,
+    ...(agent.icon ? { icon: agent.icon } : {}),
+  })), [customAgentList, onAgentChange])
+  // Agent files that did not load (a parse error, or an untrusted project folder)
+  const agentIssues = React.useMemo(() => customAgents.listing.issues.map(issue =>
+    `${issue.filePath.split(/[\\/]/).pop()}: ${issue.messages.join('; ')}`), [customAgents.listing.issues])
+  const handleSetDefaultAgent = React.useCallback(async (id: string) => {
+    if (!workspaceId) return
+    try {
+      await window.electronAPI.setDefaultCustomAgent(workspaceId, id)
+      await customAgents.refresh()
+      toast.success(t('agents.picker.defaultSet', { name: customAgentList.find(a => a.id === id)?.name ?? t(`agents.${id}.name`, { defaultValue: id }) }))
+    } catch (error) {
+      toast.error(t('agents.picker.defaultFailed'), { description: error instanceof Error ? error.message : undefined })
+    }
+  }, [workspaceId, customAgents, customAgentList, t])
+
   const handleSlashCommand = React.useCallback((commandId: SlashCommandId) => {
-    if (isPermissionMode(commandId)) onPermissionModeChange?.(commandId)
+    const slashAgentId = agentIdFromSlashCommand(commandId)
+    if (slashAgentId) onAgentChange?.(slashAgentId)
+    else if (isPermissionMode(commandId)) onPermissionModeChange?.(commandId)
     else if (commandId === 'compact' && !isProcessing) onSubmit('/compact', undefined)
-  }, [onPermissionModeChange, isProcessing, onSubmit])
+  }, [onPermissionModeChange, isProcessing, onSubmit, onAgentChange])
 
   // Handle folder selection from slash command menu
   const handleSlashFolderSelect = React.useCallback((path: string) => {
@@ -1000,6 +1043,7 @@ export function FreeFormInput({
     recentFolders,
     homeDir,
     workflowsEnabled,
+    agents: slashAgents,
   })
 
   // Handle mention selection (sources, skills, files)
@@ -1358,6 +1402,18 @@ export function FreeFormInput({
       return false
     }
 
+    // `/agent-id` on its own selects that agent (KR-49); with a message after it the server
+    // selects the agent and sends the rest
+    const agentCommand = /^\/([a-z0-9][a-z0-9_-]*)$/.exec(input.trim())
+    if (agentCommand && attachments.length === 0 && onAgentChange && customAgentList.some(a => a.id === agentCommand[1])) {
+      onAgentChange(agentCommand[1]!)
+      setInput('')
+      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+      onInputChange?.('')
+      prevInputValueRef.current = ''
+      return true
+    }
+
     // Parse all @mentions (skills, sources, folders)
     const skillSlugs = skills.map(s => s.slug)
     const sourceSlugs = sources.map(s => s.config.slug)
@@ -1393,7 +1449,7 @@ export function FreeFormInput({
     })
 
     return true
-  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, homeDir, showAttachmentSizeProblem])
+  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, homeDir, showAttachmentSizeProblem, onAgentChange, customAgentList])
 
   // Listen for craft:submit-input events (simulate pressing the Send button)
   React.useEffect(() => {
@@ -2049,16 +2105,33 @@ export function FreeFormInput({
             />
           )}
 
-          {/* Agent picker — Default or Spec (custom agents later) */}
+          {/* Agent picker — built-in agents, then User and Workspace custom agents (E9-7) */}
           {onAgentChange && (
             <ComposerAgentChip
               agentId={agentId}
               onAgentChange={onAgentChange}
+              extraAgents={pickerAgents}
+              defaultAgentId={customAgents.listing.defaultAgentId}
+              issues={agentIssues}
+              onOpen={() => { void customAgents.refresh() }}
+              {...(workspaceId ? { onSetDefault: (id: string) => { void handleSetDefaultAgent(id) }, onNewAgent: () => setNewAgentOpen(true) } : {})}
               specType={specType}
               onSpecTypeChange={(type) => onSpecTypeChange?.(type)}
               canChooseSpecType={isEmptySession && !!onSpecTypeChange}
               compact={compactMode}
               disabled={disabled}
+            />
+          )}
+          {onAgentChange && workspaceId && (
+            <NewCustomAgentDialog
+              open={newAgentOpen}
+              onOpenChange={setNewAgentOpen}
+              workspaceId={workspaceId}
+              workingDirectory={workingDirectory}
+              reservedIds={[...RESERVED_AGENT_IDS, ...customAgents.listing.agents.map(a => a.id)]}
+              onCreated={(id) => {
+                void customAgents.refresh().then(() => onAgentChange(id))
+              }}
             />
           )}
           </div>

@@ -35,8 +35,13 @@ export interface AgentDefinition {
   icon: string;
   /** True for agents that ship with the app */
   builtin: boolean;
-  /** Picker group (the composer's agent picker lists entries by group: built-in first, then custom) */
-  group?: 'builtin' | 'custom';
+  /**
+   * Picker group (the composer's agent picker lists entries by group: built-in first, then user
+   * agents from ~/.nexgile/agents, then workspace agents from .nexgile/agents)
+   */
+  group?: 'builtin' | 'custom' | 'user' | 'workspace';
+  /** Emoji shown instead of the icon (custom agents' `icon`) */
+  emoji?: string;
 }
 
 export const BUILTIN_AGENTS: readonly AgentDefinition[] = [

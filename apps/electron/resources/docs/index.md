@@ -15,6 +15,7 @@ Nexgile Code is a desktop app for working with an AI agent across your files, to
 | [Sources](./sources.md) | Connect MCP servers, REST APIs and local folders |
 | [Source setup guides](./source-guides.md) | Service-specific steps for GitHub, Linear, Slack, Google, Microsoft and more |
 | [Skills](./skills.md) | Reusable instruction sets the agent can use |
+| [Custom agents](./custom-agents.md) | Agent profiles with their own instructions, tools, permissions and hooks, and `/agent-name` commands |
 | [Permissions](./permissions.md) | Explore, Ask to Edit and Execute modes, and permission rules |
 | [Statuses](./statuses.md) | Workflow states for sessions |
 | [Labels](./labels.md) | Tag and filter sessions, auto-apply rules |

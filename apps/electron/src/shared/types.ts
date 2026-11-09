@@ -91,6 +91,7 @@ export type { LoadedSource, FolderSourceConfig, SourceConnectionStatus };
 
 // Skill types
 import type { LoadedSkill, SkillMetadata } from '@nexgile/shared/skills/types';
+import type { CustomAgentsListing, NewCustomAgentInput } from '@nexgile/shared/custom-agents/types';
 export type { LoadedSkill, SkillMetadata };
 import type {
   LoadedPlugin,
@@ -753,6 +754,11 @@ export interface ElectronAPI {
   /** Install anyway ('accept') or decline a Claude Code item held for a security review (#66) */
   reviewClaudeCodeSyncItem(workspaceId: string, key: string, decision: 'accept' | 'decline', contentHash: string): Promise<ClaudeCodeSyncStatus>
   onClaudeCodeSyncChanged(callback: (workspaceId: string, status: ClaudeCodeSyncStatus) => void): () => void
+  // Custom agents (E9-7): built-in, user (~/.nexgile/agents) and workspace (.nexgile/agents)
+  listCustomAgents(workspaceId: string, workingDirectory?: string): Promise<CustomAgentsListing>
+  createCustomAgent(workspaceId: string, workingDirectory: string | undefined, input: NewCustomAgentInput): Promise<string>
+  setDefaultCustomAgent(workspaceId: string, agentId: string): Promise<void>
+
   // Steering docs (E6-2): draft product.md / tech.md / structure.md, plus the prompt that refines them
   generateSteeringDocs(workspaceId: string, workingDirectory: string | undefined, options?: { overwrite?: boolean }): Promise<{ steeringDir: string; written: string[]; skipped: string[]; refinePrompt: string }>
 

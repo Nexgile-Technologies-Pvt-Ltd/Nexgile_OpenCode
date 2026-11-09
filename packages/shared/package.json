@@ -145,6 +145,9 @@
     "./agents/prompt": "./src/agents/prompt.ts",
     "./steering": "./src/steering/index.ts",
     "./steering/types": "./src/steering/types.ts",
+    "./agent/tool-categories": "./src/agent/tool-categories.ts",
+    "./custom-agents": "./src/custom-agents/index.ts",
+    "./custom-agents/types": "./src/custom-agents/types.ts",
     "./steering/generate": "./src/steering/generate.ts"
   },
   "dependencies": {

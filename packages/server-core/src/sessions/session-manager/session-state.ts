@@ -24,6 +24,7 @@ import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { clearActiveCheckpointTurn } from '@nexgile/shared/checkpoints'
 import { normalizeAgentId } from '@nexgile/shared/agents'
 import { sessionLog } from './runtime'
+import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
 import { buildServersFromSources } from './source-servers'
 import { hasConversationStarted, resolveSupportsBranching } from './managed-session'
 import type { SessionManager } from '../SessionManager'
@@ -531,4 +532,21 @@ export function setSessionAgent(this: SessionManager, sessionId: string, agentId
   sessionLog.info(`Session ${sessionId}: agent set to ${next ?? 'default'}`)
   this.persistSession(managed)
   this.sendEvent({ type: 'agent_changed', sessionId, agentId: next ?? null }, managed.workspace.id)
+
+  // A custom agent (E9-7) brings its permission mode, model and sources
+  const customAgent = resolveSessionCustomAgent(managed.workspace.rootPath, managed.workingDirectory, next)
+  if (customAgent) {
+    if (customAgent.permissions?.mode && customAgent.permissions.mode !== managed.permissionMode) {
+      this.setSessionPermissionMode(sessionId, customAgent.permissions.mode)
+    }
+    if (customAgent.model && customAgent.model !== managed.model) {
+      void this.updateSessionModel(sessionId, managed.workspace.id, customAgent.model).catch(error =>
+        sessionLog.warn(`Session ${sessionId}: could not switch to the agent's model ${customAgent.model}:`, error))
+    }
+    const sources = withAgentSources(managed.enabledSourceSlugs, customAgent)
+    if (sources && sources.length !== (managed.enabledSourceSlugs?.length ?? 0)) {
+      void this.setSessionSources(sessionId, sources).catch(error =>
+        sessionLog.warn(`Session ${sessionId}: could not turn on the agent's sources:`, error))
+    }
+  }
 }

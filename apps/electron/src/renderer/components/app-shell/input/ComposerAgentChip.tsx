@@ -1,7 +1,8 @@
 /**
- * Agent picker chip in the composer toolbar (KR-27, KR-66): which agent the session runs as —
- * Default or Spec (built-in), plus any extra entries callers pass (custom agents). Choosing an
- * agent updates the session's `agentId`; it applies from the next turn.
+ * Agent picker chip in the composer toolbar (KR-27, KR-66, KR-28): which agent the session runs
+ * as. Built-in agents first, then User (~/.nexgile/agents) and Workspace (.nexgile/agents) custom
+ * agents. Choosing an agent updates the session's `agentId`; it applies from the next turn. Each
+ * agent can be made the workspace's default for new sessions, and "New agent" creates a file.
  *
  * With the Spec agent on an empty session, the popover also asks Feature or Bug: the first
  * message is then the spec request (the server creates the spec folder of that type).
@@ -9,7 +10,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Bug, Check, ClipboardList, UserCog, Zap } from 'lucide-react'
+import { Bot, Bug, Check, ClipboardList, Plus, Star, UserCog, Zap } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { BUGFIX_AGENT_ID, BUILTIN_AGENTS, DEFAULT_AGENT_ID, QUICK_SPEC_AGENT_ID, SPEC_AGENT_ID, type AgentDefinition } from '@nexgile/shared/agents'
@@ -30,9 +31,22 @@ export interface ComposerAgentChipProps {
   canChooseSpecType: boolean
   compact?: boolean
   disabled?: boolean
+  /** The workspace's default agent for new sessions (KR-28) */
+  defaultAgentId?: string
+  /** Make an agent the workspace's default (shown as a star on each row) */
+  onSetDefault?: (agentId: string) => void
+  /** Start creating a custom agent */
+  onNewAgent?: () => void
+  /** Agent files that could not be loaded, and why (shown under the list) */
+  issues?: string[]
+  /** Called when the picker opens (re-read the agent folders) */
+  onOpen?: () => void
 }
 
 function AgentIcon({ agent, className }: { agent: AgentDefinition | undefined; className?: string }) {
+  if (agent?.emoji) {
+    return <span className={cn('inline-flex size-4 shrink-0 items-center justify-center text-[13px] leading-none', className)} aria-hidden>{agent.emoji}</span>
+  }
   const Icon = agent?.id === SPEC_AGENT_ID ? ClipboardList : agent?.id === BUGFIX_AGENT_ID ? Bug : agent?.id === QUICK_SPEC_AGENT_ID ? Zap : agent?.id === DEFAULT_AGENT_ID || !agent ? Bot : UserCog
   return <Icon className={cn('size-4 shrink-0', className)} aria-hidden />
 }
@@ -46,6 +60,11 @@ export function ComposerAgentChip({
   canChooseSpecType,
   compact = false,
   disabled,
+  defaultAgentId = DEFAULT_AGENT_ID,
+  onSetDefault,
+  onNewAgent,
+  issues = [],
+  onOpen,
 }: ComposerAgentChipProps) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
@@ -57,11 +76,12 @@ export function ComposerAgentChip({
 
   const agents = React.useMemo(() => [...BUILTIN_AGENTS, ...extraAgents], [extraAgents])
   const groups = React.useMemo(() => {
-    const builtin = agents.filter(a => (a.group ?? (a.builtin ? 'builtin' : 'custom')) === 'builtin')
-    const custom = agents.filter(a => (a.group ?? (a.builtin ? 'builtin' : 'custom')) === 'custom')
+    const groupOf = (a: AgentDefinition) => a.group ?? (a.builtin ? 'builtin' : 'custom')
     return [
-      { id: 'builtin', label: t('agents.picker.builtin'), agents: builtin },
-      { id: 'custom', label: t('agents.picker.custom'), agents: custom },
+      { id: 'builtin', label: t('agents.picker.builtin'), agents: agents.filter(a => groupOf(a) === 'builtin') },
+      { id: 'user', label: t('agents.picker.user'), agents: agents.filter(a => groupOf(a) === 'user') },
+      { id: 'workspace', label: t('agents.picker.workspace'), agents: agents.filter(a => groupOf(a) === 'workspace') },
+      { id: 'custom', label: t('agents.picker.custom'), agents: agents.filter(a => groupOf(a) === 'custom') },
     ].filter(group => group.agents.length > 0)
   }, [agents, t])
 
@@ -95,7 +115,7 @@ export function ComposerAgentChip({
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(next) => { setOpen(next); if (next) onOpen?.() }}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -129,31 +149,68 @@ export function ComposerAgentChip({
               )}
               {group.agents.map(agent => {
                 const selected = agent.id === optimistic
+                const isDefaultForNew = agent.id === defaultAgentId
                 return (
-                  <button
-                    key={agent.id}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    data-agent-option={agent.id}
-                    onClick={() => select(agent.id)}
-                    className={cn(
-                      'motion-press flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-fill-hover',
-                      selected && 'bg-fill-selected',
+                  <div key={agent.id} className="group/agent relative">
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      data-agent-option={agent.id}
+                      onClick={() => select(agent.id)}
+                      className={cn(
+                        'motion-press flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-fill-hover',
+                        selected && 'bg-fill-selected',
+                        onSetDefault && 'pr-8',
+                      )}
+                    >
+                      <AgentIcon agent={agent} className="mt-0.5 text-secondary" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-label font-medium text-foreground">{nameOf(agent, agent.id)}</span>
+                        <span className="block text-label-sm text-tertiary">{descriptionOf(agent)}</span>
+                      </span>
+                      {selected && <Check className="mt-0.5 size-4 shrink-0 text-secondary" aria-hidden />}
+                    </button>
+                    {onSetDefault && (
+                      <button
+                        type="button"
+                        aria-label={isDefaultForNew
+                          ? t('agents.picker.isDefault', { name: nameOf(agent, agent.id) })
+                          : t('agents.picker.setDefault', { name: nameOf(agent, agent.id) })}
+                        aria-pressed={isDefaultForNew}
+                        title={isDefaultForNew ? t('agents.picker.defaultHint') : t('agents.picker.setDefaultHint')}
+                        onClick={() => { if (!isDefaultForNew) onSetDefault(agent.id) }}
+                        className={cn(
+                          'absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-sm text-tertiary hover:bg-fill-hover hover:text-secondary',
+                          isDefaultForNew ? 'text-accent' : 'opacity-0 focus-visible:opacity-100 group-hover/agent:opacity-100',
+                        )}
+                      >
+                        <Star className={cn('size-3.5', isDefaultForNew && 'fill-current')} aria-hidden />
+                      </button>
                     )}
-                  >
-                    <AgentIcon agent={agent} className="mt-0.5 text-secondary" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-label font-medium text-foreground">{nameOf(agent, agent.id)}</span>
-                      <span className="block text-label-sm text-tertiary">{descriptionOf(agent)}</span>
-                    </span>
-                    {selected && <Check className="mt-0.5 size-4 shrink-0 text-secondary" aria-hidden />}
-                  </button>
+                  </div>
                 )
               })}
             </div>
           ))}
         </div>
+        {issues.length > 0 && (
+          <div className="mt-1 space-y-0.5 border-t border-subtle px-2 pb-1 pt-1.5 text-label-sm text-tertiary" data-agent-issues>
+            {issues.slice(0, 3).map(issue => <p key={issue} className="[overflow-wrap:anywhere]">{issue}</p>)}
+          </div>
+        )}
+        {onNewAgent && (
+          <div className="mt-1 border-t border-subtle pt-1">
+            <button
+              type="button"
+              onClick={() => { setOpen(false); onNewAgent() }}
+              className="motion-press flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-label text-secondary hover:bg-fill-hover hover:text-foreground"
+            >
+              <Plus className="size-4 shrink-0" aria-hidden />
+              {t('agents.picker.newAgent')}
+            </button>
+          </div>
+        )}
         {isSpec && canChooseSpecType && (
           <div className="mt-1.5 space-y-1.5 border-t border-subtle px-1 pb-1 pt-2">
             <div className="px-1 text-label-sm text-secondary">{t('agents.spec.requestHint')}</div>

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { createAgentHookShellRunner, loadAgentEventHookFiles, recordAgentHookRuns } from '../sources.ts';
+import { createAgentHookShellRunner, hooksFromCustomAgent, loadAgentEventHookFiles, recordAgentHookRuns } from '../sources.ts';
 import { runAgentHooks } from '../runtime.ts';
 import { getHooksHistoryPath } from '../../hooks/storage.ts';
 
@@ -31,6 +31,19 @@ describe('agent-event hook sources (E7-2)', () => {
     const hooks = loadAgentEventHookFiles(root);
     expect(hooks.map(h => h.id)).toEqual(['guard']);
     expect(hooks[0]).toMatchObject({ trigger: 'preToolUse', matcher: ['shell'], origin: 'project', file: { scope: 'project', id: 'guard' } });
+  });
+
+  it('reads a custom agent\'s hooks, with Kiro-style aliases', () => {
+    const hooks = hooksFromCustomAgent({
+      id: 'reviewer', name: 'Reviewer', description: '', prompt: '', scope: 'workspace',
+      hooks: [
+        { trigger: 'agentStop', command: 'bun test' },
+        { trigger: 'promptSubmit', action: { type: 'askAgent', prompt: 'Be brief.' } },
+        { trigger: 'fileSave', command: 'x' },
+      ],
+    });
+    expect(hooks.map(h => [h.trigger, h.action.type])).toEqual([['agentStop', 'shell'], ['promptSubmit', 'agent']]);
+    expect(hooks[0]?.origin).toBe('agent:reviewer');
   });
 
   it('runs shell hooks through the hook-file runner with the event as NEXGILE_* variables (KR-88)', async () => {

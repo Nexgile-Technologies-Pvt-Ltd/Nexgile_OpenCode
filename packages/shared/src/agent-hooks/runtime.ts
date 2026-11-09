@@ -19,7 +19,7 @@
  * starts a follow-up turn with it, for agentStop).
  *
  * Hooks come from the hook files (`.nexgile/hooks`, `<config>/hooks`; see
- * ../hooks and sources.ts). Matchers follow the
+ * ../hooks) and from the selected custom agent (sources.ts). Matchers follow the
  * hook-file rules (../hooks/matcher.ts): tool categories, `@mcp`, `@mcp.<server>`
  * or a tool-name regex.
  *

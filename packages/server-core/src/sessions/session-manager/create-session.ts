@@ -27,6 +27,7 @@ import { normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { normalizeAgentId } from '@nexgile/shared/agents'
 import { rollbackFailedBranchCreation } from '@nexgile/server-core/domain'
 import { sessionLog } from './runtime'
+import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
 import { getPiTurnAnchor, copyPiTurnAnchorsForBranch, isClaudeMessageUuid, getClaudeTurnAnchor } from './turn-anchors'
 import { createManagedSession, managedToSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
@@ -442,6 +443,13 @@ export async function createSession(
 
   const isBranch = !!validatedBranch
 
+  // Agent: branch source → caller → the workspace's default agent (E9-7; not for mini or sub-sessions)
+  const agentId = normalizeAgentId(validatedBranch
+    ? branchSourceAgentId
+    : options?.agentId ?? (options?.systemPromptPreset === 'mini' || options?.parentSessionId ? undefined : wsConfig?.defaults?.agentId))
+  // A custom agent brings its model, permission mode and sources (unless the caller set them)
+  const customAgent = validatedBranch ? null : resolveSessionCustomAgent(workspaceRootPath, resolvedWorkingDir, agentId)
+
   const managed = createManagedSession(storedSession, workspace, {
     permissionMode: defaultPermissionMode,
     workingDirectory: resolvedWorkingDir,
@@ -450,8 +458,8 @@ export async function createSession(
     thinkingLevel: defaultThinkingLevel,
     // Coding mode: branch source → caller → workspace default. Stored only when on, so default sessions stay unchanged.
     codingMode: (validatedBranch ? branchSourceCodingMode : options?.codingMode ?? wsConfig?.defaults?.codingMode) || undefined,
-    // Agent (e.g. the Spec agent): branch source → caller. Stored only when not the default agent.
-    agentId: normalizeAgentId(validatedBranch ? branchSourceAgentId : options?.agentId),
+    // Agent (e.g. the Spec agent or a custom agent). Stored only when not the default agent.
+    agentId,
     systemPromptPreset: options?.systemPromptPreset,
     enabledSourceSlugs: defaultEnabledSourceSlugs,
     branchFromMessageId: validatedBranch?.sourceMessageId,
@@ -464,6 +472,12 @@ export async function createSession(
     messagesLoaded: !isBranch,  // Branched sessions: lazy-load messages from JSONL
   })
   if (options?.unattended) managed.unattended = true
+  if (customAgent) {
+    if (customAgent.permissions?.mode && !options?.permissionMode) managed.permissionMode = customAgent.permissions.mode
+    if (customAgent.model && !options?.model) managed.model = customAgent.model
+    if (!options?.enabledSourceSlugs) managed.enabledSourceSlugs = withAgentSources(managed.enabledSourceSlugs, customAgent)
+    sessionLog.info(`Session ${storedSession.id}: custom agent "${customAgent.id}" (${customAgent.scope})`)
+  }
 
   // Eagerly load messages for branched sessions so the renderer gets the full
   // conversation immediately (needed for scroll-to-bottom on panel open)

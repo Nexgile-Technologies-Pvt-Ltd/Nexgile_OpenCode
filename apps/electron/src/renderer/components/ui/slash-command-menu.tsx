@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from 'cmdk'
-import { Check, Minimize2, Workflow } from 'lucide-react'
+import { Bot, Check, Minimize2, Workflow } from 'lucide-react'
 import { Icon_Folder } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import {
@@ -20,7 +20,23 @@ import { DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER
 // Types
 // ============================================================================
 
-export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run'
+/** `agent:<id>` selects a custom agent (E9-7: `/agent-name` commands). */
+export type AgentSlashCommandId = `agent:${string}`
+
+export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run' | AgentSlashCommandId
+
+/** The agent id of an `agent:<id>` command, or null for other commands. */
+export function agentIdFromSlashCommand(commandId: SlashCommandId): string | null {
+  return commandId.startsWith('agent:') ? commandId.slice('agent:'.length) : null
+}
+
+/** An agent offered in the `/` menu. */
+export interface SlashAgentItem {
+  id: string
+  name: string
+  description?: string
+  icon?: string
+}
 
 /** Union type for all item types in the slash menu */
 export type SlashItemType = 'command' | 'folder'
@@ -35,6 +51,8 @@ export interface SlashCommand {
   color?: string
   /** Text that replaces the typed `/…` in the input (the command is then completed and sent by the user). */
   insertText?: string
+  /** Secondary text shown after the label (e.g. an agent's `/id`) */
+  hint?: string
 }
 
 /** Folder item for the slash menu */
@@ -202,6 +220,7 @@ function CommandItemContent({ command, isActive, showDescription = false }: { co
       <div className="flex-1 min-w-0 truncate">
         {label}
         {description && <span className="text-tertiary"> — {description}</span>}
+        {!description && command.hint && <span className="text-tertiary ml-1.5">{command.hint}</span>}
       </div>
       {isActive && (
         <Check className="size-4 shrink-0 text-secondary" aria-hidden="true" />
@@ -584,6 +603,8 @@ export interface UseInlineSlashCommandOptions {
   homeDir?: string
   /** The workspace's "Use workflows" setting: offers "Run workflow" (/workflow-run). */
   workflowsEnabled?: boolean
+  /** Custom agents offered as `/agent-id` commands (E9-7) */
+  agents?: SlashAgentItem[]
 }
 
 export interface UseInlineSlashCommandReturn {
@@ -607,6 +628,7 @@ export function useInlineSlashCommand({
   recentFolders = [],
   homeDir,
   workflowsEnabled = false,
+  agents = [],
 }: UseInlineSlashCommandOptions): UseInlineSlashCommandReturn {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = React.useState(false)
@@ -626,6 +648,23 @@ export function useInlineSlashCommand({
       label: 'Modes',
       items: permissionModeCommandsFor(modes),
     })
+
+    // Agents section: each custom agent is a `/agent-id` command
+    if (agents.length > 0) {
+      result.push({
+        id: 'agents',
+        label: t('agents.slashSection'),
+        items: agents.map((agent): SlashCommand => ({
+          id: `agent:${agent.id}`,
+          label: agent.name,
+          description: agent.description ?? '',
+          hint: `/${agent.id}`,
+          icon: agent.icon
+            ? <span className={cn(MENU_ICON_SIZE, 'inline-flex items-center justify-center text-[13px] leading-none')}>{agent.icon}</span>
+            : <Bot className={MENU_ICON_SIZE} />,
+        })),
+      })
+    }
 
     // Commands section. "Run workflow" types `/workflow-run ` for the user to name the workflow
     // and its key="value" params; the server starts the run when the message is sent.
@@ -665,14 +704,14 @@ export function useInlineSlashCommand({
     }
 
     return result
-  }, [modes, recentFolders, homeDir, workflowsEnabled, t])
+  }, [modes, recentFolders, homeDir, workflowsEnabled, agents, t])
 
   const handleInputChange = React.useCallback((value: string, cursorPosition: number) => {
     // Store current state for handleSelect
     currentInputRef.current = { value, cursorPosition }
 
     const textBeforeCursor = value.slice(0, cursorPosition)
-    const slashMatch = textBeforeCursor.match(/(?:^|\s)\/(\w*)$/)
+    const slashMatch = textBeforeCursor.match(/(?:^|\s)\/([\w-]*)$/)
 
     // Only show menu if we have sections with items
     const hasItems = sections.some(s => s.items.length > 0)

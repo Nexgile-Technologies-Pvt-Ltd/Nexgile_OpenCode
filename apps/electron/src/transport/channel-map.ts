@@ -363,6 +363,11 @@ export const CHANNEL_MAP = {
   saveSteering: invoke(RPC_CHANNELS.steering.SAVE),
   deleteSteering: invoke(RPC_CHANNELS.steering.DELETE),
   onSteeringChanged: listener(RPC_CHANNELS.steering.CHANGED),
+  // Custom agents (E9-7)
+  listCustomAgents: invoke(RPC_CHANNELS.customAgents.LIST),
+  createCustomAgent: invoke(RPC_CHANNELS.customAgents.CREATE),
+  setDefaultCustomAgent: invoke(RPC_CHANNELS.customAgents.SET_DEFAULT),
+
   // Steering docs (E6-2)
   generateSteeringDocs: invoke(RPC_CHANNELS.steeringDocs.GENERATE),
 

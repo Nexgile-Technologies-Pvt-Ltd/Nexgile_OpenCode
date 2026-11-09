@@ -436,6 +436,11 @@ export const RPC_CHANNELS = {
   steeringDocs: {
     GENERATE: 'steeringDocs:generate',
   },
+  customAgents: {
+    LIST: 'customAgents:list',
+    CREATE: 'customAgents:create',
+    SET_DEFAULT: 'customAgents:setDefault',
+  },
   statuses: {
     LIST: 'statuses:list',
     REORDER: 'statuses:reorder',

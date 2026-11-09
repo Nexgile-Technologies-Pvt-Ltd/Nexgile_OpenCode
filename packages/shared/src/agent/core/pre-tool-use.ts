@@ -10,6 +10,7 @@
  *
  * Pipeline steps:
  * 1. Permission mode check: Block tools disallowed by current mode
+ * 1b. Custom agent tools: Block tools outside the selected agent's tools or in its deny list
  * 2. Source blocking: Block tools from inactive MCP sources
  * 3. Prerequisite check: Block source tools until guide.md is read
  * 4. call_llm detection: Intercept mcp__session__call_llm
@@ -80,6 +81,7 @@ import {
   getFolderScopeViolation,
 } from './folder-scope.ts';
 import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
+import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
 
 // ============================================================
 // TYPES
@@ -870,6 +872,15 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   }
 
   // ============================================================
+  // 1b. CUSTOM AGENT TOOLS (E9-7: the selected agent's tools / deny list)
+  // ============================================================
+  const agentToolDecision = evaluateAgentToolPolicy(getSessionAgentToolPolicy(sessionId), toolName);
+  if (agentToolDecision.type === 'block') {
+    onDebug?.(`Custom agent: blocking ${toolName} — ${agentToolDecision.reason}`);
+    return { type: 'block', reason: agentToolDecision.reason };
+  }
+
+  // ============================================================
   // 2. SOURCE BLOCKING (inactive MCP sources)
   // ============================================================
   if (toolName.startsWith('mcp__')) {
@@ -1161,6 +1172,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // ============================================================
   // 6. ASK MODE PROMPT DECISION
   // ============================================================
+  // The selected custom agent's `permissions.allow` skips the Ask-mode prompt (never an admin prompt).
   if (effectivePermissionMode === 'ask') {
     const promptInfo = shouldPromptInAskMode(
       toolName,
@@ -1170,7 +1182,9 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       plansFolderPath,
       onDebug,
     );
-    if (promptInfo) {
+    if (promptInfo && agentToolDecision.type === 'auto_allow' && promptInfo.promptType !== 'admin_approval') {
+      onDebug?.(`Custom agent: ${toolName} runs without a prompt (allowed by the agent's permissions)`);
+    } else if (promptInfo) {
       const adminWrappedInput =
         promptInfo.promptType === 'admin_approval' &&
         promptInfo.command &&

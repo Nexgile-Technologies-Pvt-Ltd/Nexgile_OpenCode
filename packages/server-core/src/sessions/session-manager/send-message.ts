@@ -41,6 +41,18 @@ import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isWorkflowRunCommand } from '@nexgile/shared/tasks'
 import { handleWorkflowRunMessage } from './workflow-command'
+import { listCustomAgentCommandIds, parseCustomAgentCommand } from '@nexgile/shared/custom-agents'
+import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
+
+/** `/agent-id …` naming a user or workspace agent of the session's project, or null. */
+function parseSessionAgentCommand(managed: { workspace: { rootPath: string }; workingDirectory?: string }, message: string): { agentId: string; rest: string } | null {
+  try {
+    const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
+    return parseCustomAgentCommand(message, listCustomAgentCommandIds({ projectRoot }))
+  } catch {
+    return null
+  }
+}
 
 export async function sendMessage(
   this: SessionManager,
@@ -66,6 +78,19 @@ export async function sendMessage(
   if (this.workflowCommandHandler && !options?.hidden && !existingMessageId && !_isAuthRetry && isWorkflowRunCommand(message)) {
     await handleWorkflowRunMessage.call(this, managed, message.trim(), options, onAck)
     return
+  }
+
+  // `/agent-id [message]` (E9-7, KR-49): switch to that custom agent; the rest is the message for it
+  if (!options?.hidden && !existingMessageId && !_isAuthRetry && /^\/[a-z0-9]/.test(message.trim())) {
+    const agentCommand = parseSessionAgentCommand(managed, message)
+    if (agentCommand) {
+      this.setSessionAgent(sessionId, agentCommand.agentId)
+      if (!agentCommand.rest && !attachments?.length) {
+        sessionLog.info(`sendMessage: /${agentCommand.agentId} selected the agent; nothing to send`)
+        return
+      }
+      message = agentCommand.rest || message
+    }
   }
 
   // Source-activation auto-retry dedup (craft-agents-oss#804). When the server

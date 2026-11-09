@@ -74,7 +74,7 @@ test('starts a feature spec from the Specs panel "+", lists it, shows its docume
 
   // KR-27: a new session runs as the Spec agent; its first prompt asks it to write the spec
   await expect(transcriptMessage(window, REPLY)).toHaveText(REPLY, { timeout: 90_000 })
-  await expect(window.getByRole('button', { name: 'Agent' })).toHaveAttribute('data-agent', 'spec')
+  await expect(window.getByRole('button', { name: 'Agent', exact: true })).toHaveAttribute('data-agent', 'spec')
   const writeTurn = chatRequests().find(r => lastUserText(r.body).includes('Write the feature spec'))
   expect(writeTurn).toBeDefined()
   expect(systemPromptText(writeTurn!.body)).toContain('<spec_agent>')
@@ -100,7 +100,7 @@ test('starts a feature spec from the Specs panel "+", lists it, shows its docume
   const reviewTurn = chatRequests().slice(before).find(r => lastUserText(r.body).includes('Review and refine the Design document'))!
   expect(systemPromptText(reviewTurn.body)).toContain('<spec_agent>')
   expect(allMessagesText(reviewTurn.body)).toContain('design.md')
-  await expect(window.getByRole('button', { name: 'Agent' })).toHaveAttribute('data-agent', 'spec')
+  await expect(window.getByRole('button', { name: 'Agent', exact: true })).toHaveAttribute('data-agent', 'spec')
 
   expect(pageErrors).toEqual([])
 })
@@ -111,7 +111,7 @@ test('starts a bug spec from the chat with the Spec agent, then adds it to anoth
   await completeOnboardingWithFakeLlm(window, llm)
 
   // KR-27 / KR-66: the composer's agent picker lists the built-in agents; Spec asks Feature or Bug
-  const agentButton = window.getByRole('button', { name: 'Agent' })
+  const agentButton = window.getByRole('button', { name: 'Agent', exact: true })
   await expect(agentButton).toHaveAttribute('data-agent', 'default')
   await agentButton.click()
   const picker = window.getByRole('listbox', { name: 'Agent' })
@@ -145,7 +145,7 @@ test('starts a bug spec from the chat with the Spec agent, then adds it to anoth
 
   // KR-63: in a new (default agent) chat, `#spec` offers the specs; the chosen one's documents go with the message
   await newChat(window)
-  await expect(window.getByRole('button', { name: 'Agent' })).toHaveAttribute('data-agent', 'default')
+  await expect(window.getByRole('button', { name: 'Agent', exact: true })).toHaveAttribute('data-agent', 'default')
   await composer(window).click()
   await window.keyboard.type('#spec')
   await window.getByRole('option', { name: new RegExp(specName) }).click()

@@ -15,6 +15,9 @@ are listed in the app under **Customize → Hooks**.
 The **project root** is the session's working directory; without one, the
 workspace's default working directory; without that, the workspace folder.
 
+A custom agent can carry hooks too, in its `hooks` field: they run only in
+chats that run as that agent (see [Custom agents](./custom-agents.md)).
+
 The hook's **id** is the file name without `.json`. Use letters, digits, `.`,
 `_` and `-` (for example `lint-on-save.json`).
 

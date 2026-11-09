@@ -57,6 +57,7 @@ export interface WorkspaceConfig {
     workingDirectory?: string;
     thinkingLevel?: ThinkingLevel; // Default thinking level for new sessions (default: 'medium')
     codingMode?: boolean; // Start new sessions in coding mode (default: off)
+    agentId?: string; // Default custom agent for new sessions (E9-7). Undefined = the built-in default agent.
     colorTheme?: string; // Color theme override for this workspace (preset ID). Undefined = inherit from app default.
   };
 
