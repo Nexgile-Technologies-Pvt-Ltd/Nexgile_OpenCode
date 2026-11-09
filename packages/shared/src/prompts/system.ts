@@ -700,6 +700,15 @@ Guidelines:
 
 Reference: \`${DOC_REFS.mermaid}\``;
 
+/** `## Slides and Designs` (default prompt): the `slides` / `design` canvas fences. */
+const SLIDES_AND_DESIGNS_SECTION = `## Slides and Designs
+
+For slide decks and presentations, write a \`slides\` fenced block; for posters, social images, banners and mockups, write a \`design\` block. Both hold JSON the app draws in the chat, with a presenter and PowerPoint/PNG/SVG download.
+
+- Slides: \`{ "title", "theme", "slides": [{ "layout", "title", "bullets", "chart", "notes", "elements" }] }\`. Layouts: title, section, bullets, two-column, image, chart, quote, stats, blank.
+- Designs: \`{ "title", "frames": [{ "name", "preset" or "width"/"height", "elements": [...] }] }\`. Elements: text, shape, image, chart, table, positioned in px.
+- Read \`${DOC_REFS.slidesAndDesigns}\` before the first one in a session.`;
+
 /** `## LLM Tool` (both base prompts): when `call_llm` fits and when it doesn't. */
 const LLM_TOOL_SECTION = `## LLM Tool (\`call_llm\`)
 
@@ -1028,6 +1037,8 @@ Reference: \`${DOC_REFS.hooks}\`
 ${PAGES_SECTION}
 
 ${DIAGRAMS_SECTION}
+
+${SLIDES_AND_DESIGNS_SECTION}
 
 ${PREVIEW_BLOCKS_SECTION}
 

@@ -17,6 +17,7 @@ import { MarkdownImageBlock } from './MarkdownImageBlock'
 import { MarkdownLatexBlock } from './MarkdownLatexBlock'
 import { MarkdownPdfBlock } from './MarkdownPdfBlock'
 import { MarkdownDocBlock } from './MarkdownDocBlock'
+import { MarkdownDesignBlock, MarkdownSlidesBlock } from './MarkdownCanvasBlock'
 import { preprocessLinks } from './linkify'
 import { resolveMarkdownLinkTarget } from './link-target'
 import remarkCollapsibleSections from './remarkCollapsibleSections'
@@ -290,6 +291,13 @@ function createComponents(
           if (match?.[1] === 'spreadsheet') {
             return wrapBlock('spreadsheet', code, <MarkdownSpreadsheetBlock code={code} className="my-2" />, props.node?.position)
           }
+          // Slide decks and design canvases → rendered frames with presenter and export
+          if (match?.[1] === 'slides') {
+            return wrapBlock('slides', code, <MarkdownSlidesBlock code={code} className="my-2" />, props.node?.position)
+          }
+          if (match?.[1] === 'design') {
+            return wrapBlock('design', code, <MarkdownDesignBlock code={code} className="my-2" />, props.node?.position)
+          }
           // HTML preview blocks → sandboxed iframe
           if (match?.[1] === 'html-preview' && isPreviewEnabled('html-preview')) {
             return wrapBlock('html-preview', code, <MarkdownHtmlBlock code={code} className="my-2" />, props.node?.position)
@@ -427,6 +435,13 @@ function createComponents(
         // Spreadsheet code blocks → Excel-style grid
         if (match?.[1] === 'spreadsheet') {
           return wrapBlock('spreadsheet', code, <MarkdownSpreadsheetBlock code={code} className="my-2" />, props.node?.position)
+        }
+        // Slide decks and design canvases → rendered frames with presenter and export
+        if (match?.[1] === 'slides') {
+          return wrapBlock('slides', code, <MarkdownSlidesBlock code={code} className="my-2" />, props.node?.position)
+        }
+        if (match?.[1] === 'design') {
+          return wrapBlock('design', code, <MarkdownDesignBlock code={code} className="my-2" />, props.node?.position)
         }
         // HTML preview blocks → sandboxed iframe
         if (match?.[1] === 'html-preview' && isPreviewEnabled('html-preview')) {

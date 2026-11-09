@@ -1,0 +1,146 @@
+# Slides and Designs Guide
+
+This guide covers the `slides` and `design` blocks: slide decks and design canvases the agent writes as JSON and the app draws in the chat.
+
+## Overview
+
+| Block | Best for | What the user can do |
+|-------|----------|----------------------|
+| **`slides`** | Presentations, briefings, pitch decks, lesson decks | Page through slides, view fullscreen with speaker notes, **Present** full-window, download as PowerPoint (.pptx), PNG or SVG |
+| **`design`** | Posters, social images, landing-page mockups, banners, one-pagers, wireframes | See every frame side by side, open a pan/zoom canvas, download frames as PNG or SVG, or all frames as a .pptx |
+
+Use these instead of HTML when the user asks for slides, a deck, a presentation, a poster, a mockup, a banner or a "design". The PowerPoint download has native, editable text boxes, shapes and tables; charts and images become pictures.
+
+For a .pptx file on disk (no preview), `pptx-tool create` still works. For a deck the user wants to see and present, use a `slides` block.
+
+## Slides
+
+````
+```slides
+{
+  "title": "Q3 Business Review",
+  "theme": "light",
+  "aspectRatio": "16:9",
+  "footer": "Acme Corp · Confidential",
+  "slides": [
+    { "layout": "title", "title": "Q3 Business Review", "subtitle": "Revenue, growth and next steps", "notes": "Welcome everyone." },
+    { "title": "Highlights", "bullets": ["Revenue up 24% year over year", "Two new enterprise customers", { "text": "Globex and Initech", "level": 2 }] },
+    { "layout": "section", "title": "Financials" },
+    { "title": "Revenue by quarter", "chart": { "chart": "bar", "labels": ["Q1", "Q2", "Q3"], "series": [{ "name": "2026", "values": [140, 160, 186] }], "showValues": true } },
+    { "layout": "stats", "title": "By the numbers", "stats": [{ "value": "$186K", "label": "Q3 revenue" }, { "value": "24%", "label": "Growth" }] },
+    { "layout": "quote", "quote": "Our best quarter yet.", "author": "CEO" }
+  ]
+}
+```
+````
+
+### Deck fields
+
+| Field | Meaning |
+|-------|---------|
+| `title` | Deck title (header, file names) |
+| `theme` | `light` (default), `dark`, `ocean`, `sunset`, `forest`, `mono`, or a custom theme object (below) |
+| `aspectRatio` | `16:9` (1280×720, default) or `4:3` (1024×768) |
+| `footer` | Small text at the bottom left of content slides |
+| `slideNumbers` | `false` to hide slide numbers (default `true`) |
+| `slides` | The slides, in order (at most 200) |
+
+### Slide layouts
+
+Set `layout`, or leave it out and the app picks one from the fields you give.
+
+| Layout | Fields |
+|--------|--------|
+| `title` | `title`, `subtitle` |
+| `section` | `title`, `subtitle` (accent-colored divider slide) |
+| `bullets` | `title`, `bullets` (strings, or `{ "text", "level" }` for nested points) or `body` (a paragraph) |
+| `two-column` | `title`, `leftTitle`, `left`, `rightTitle`, `right` (each side: bullets array or a paragraph) |
+| `image` | `title`, `image` (absolute path or data:image URL), `caption`, optional `bullets` (image moves right), `fit` (`contain`/`cover`) |
+| `chart` | `title`, `chart` (see Charts), optional `bullets` beside it |
+| `quote` | `quote`, `author` |
+| `stats` | `title`, `stats`: up to 4 `{ "value", "label", "color"? }` cards |
+| `blank` | Only `elements` (and an optional `title`) |
+
+Every slide can also have `notes` (speaker notes, shown in the fullscreen view and exported to PowerPoint), `background` (hex color) and `elements` (positioned elements drawn on top of the layout, see below).
+
+Keep slides light: one idea per slide, at most 6 bullets of about 10 words each. Put the detail in `notes`.
+
+## Designs
+
+A design is one or more frames (artboards). Coordinates are pixels from the frame's top-left corner.
+
+````
+```design
+{
+  "title": "Launch campaign",
+  "theme": "dark",
+  "frames": [
+    {
+      "name": "Instagram post",
+      "preset": "social-square",
+      "background": "#0F172A",
+      "elements": [
+        { "type": "shape", "shape": "roundRect", "x": 60, "y": 60, "w": 960, "h": 960, "fill": "#1E293B", "radius": 48 },
+        { "type": "text", "x": 120, "y": 160, "w": 840, "h": 260, "text": "Nexgile Code 1.0", "fontSize": 110, "bold": true, "color": "#F8FAFC" },
+        { "type": "text", "x": 120, "y": 440, "w": 840, "h": 120, "text": "Your AI coworker, now on every desktop.", "fontSize": 44, "color": "#94A3B8" },
+        { "type": "shape", "shape": "roundRect", "x": 120, "y": 820, "w": 360, "h": 100, "fill": "#818CF8", "radius": 50, "text": "Download now", "textColor": "#0F172A", "fontSize": 36, "bold": true }
+      ]
+    },
+    { "name": "Story", "preset": "social-story", "elements": [] }
+  ]
+}
+```
+````
+
+A single frame can also be written flat: `{ "title", "width", "height", "background", "elements": [...] }`.
+
+Frame `preset` sizes: `desktop` 1440×900, `laptop` 1280×800, `tablet` 834×1194, `mobile` 390×844, `social-square` 1080×1080, `social-story` 1080×1920, `social-landscape` 1200×630, `a4-portrait` 794×1123, `a4-landscape` 1123×794, `letter` 816×1056, `slide` 1280×720. Or give `width` and `height`.
+
+## Elements
+
+All elements take `x`, `y`, `w`, `h` (pixels), and optionally `rotate` (degrees) and `opacity` (0–1). Colors are hex (`#RRGGBB`, `#RGB`, `#RRGGBBAA`) or `transparent`; anything else falls back to the theme.
+
+| Type | Fields |
+|------|--------|
+| `text` | `text` (use `\n` for line breaks) or `bullets`; `fontSize` (px), `color`, `bold`, `italic`, `align` (`left`/`center`/`right`), `valign` (`top`/`middle`/`bottom`), `lineHeight`, `fill`, `radius`, `padding` |
+| `shape` | `shape`: `rect`, `roundRect`, `ellipse`, `line`, `arrow`; `fill`, `stroke`, `strokeWidth`, `radius`, and `text`, `textColor`, `fontSize`, `bold` for a label. Lines and arrows run from (`x`, `y`) to (`x + w`, `y + h`). |
+| `image` | `src` (absolute local path or `data:image/...;base64,` URL), `fit` (`cover`/`contain`), `radius`, `alt`. Remote URLs are not loaded: download the image first. |
+| `chart` | See Charts |
+| `table` | `columns` (header strings), `rows` (arrays of cells), `fontSize`, `headerFill`, `headerColor`, `color`, `borderColor` |
+
+## Charts
+
+```json
+{ "chart": "line", "title": "Weekly active users", "labels": ["W1", "W2", "W3"], "series": [{ "name": "2026", "values": [12, 15, 21] }], "showValues": false }
+```
+
+- `chart`: `bar`, `line`, `pie`, `donut`
+- `series`: `[{ "name", "values", "color"? }]`, or `values` for a single series
+- Pie and donut charts use the first series; `labels` name the slices
+- `showLegend` (default on for several series and for pies), `showValues`, `fontSize`
+
+In a slide use `"chart": { ... }`; on a canvas use `{ "type": "chart", "x", "y", "w", "h", ... }`.
+
+## Themes
+
+A custom theme starts from a built-in one and overrides colors:
+
+```json
+"theme": { "base": "light", "accent": "#E11D48", "background": "#FFF1F2", "foreground": "#1F2937", "muted": "#6B7280", "surface": "#FFE4E6", "onAccent": "#FFFFFF", "fontFamily": "Georgia, serif", "palette": ["#E11D48", "#0EA5E9", "#22C55E"] }
+```
+
+Use widely installed fonts (Arial, Helvetica, Georgia, Verdana, Times New Roman, Courier New) so the PowerPoint download looks the same on other computers.
+
+## Large decks
+
+For long decks, write the spec to a JSON file and reference it:
+
+````
+```slides
+{ "src": "/absolute/path/to/deck.json", "title": "Training deck" }
+```
+````
+
+## Errors
+
+If the spec has a problem, the block shows the reason with its JSON path (for example `slides[3].elements[0]: unknown element type "circle"`). Fix the spec and send the block again.

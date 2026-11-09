@@ -13,6 +13,7 @@ export { MarkdownDatatableBlock, type MarkdownDatatableBlockProps } from './Mark
 export { MarkdownSpreadsheetBlock, type MarkdownSpreadsheetBlockProps } from './MarkdownSpreadsheetBlock'
 export { MarkdownImageBlock, type MarkdownImageBlockProps } from './MarkdownImageBlock'
 export { MarkdownDocBlock, type MarkdownDocBlockProps } from './MarkdownDocBlock'
+export { MarkdownSlidesBlock, MarkdownDesignBlock, type MarkdownCanvasBlockProps } from './MarkdownCanvasBlock'
 export {
   parseMarkdownPreviewSpec,
   normalizePreviewItems,

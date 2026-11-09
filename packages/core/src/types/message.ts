@@ -148,7 +148,9 @@ export type AnnotationBlockType =
   | 'spreadsheet'
   | 'image-preview'
   | 'pdf-preview'
-  | 'html-preview';
+  | 'html-preview'
+  | 'slides'
+  | 'design';
 
 /**
  * Selector union used to anchor an annotation target.
