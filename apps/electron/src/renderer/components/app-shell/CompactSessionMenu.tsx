@@ -77,6 +77,7 @@ import { getFileManagerName } from '@/lib/platform'
 import { statusDisplayLabel } from '@/components/ui/session-status-menu'
 import { useMessagingConnect, type MessagingPlatform } from '@/components/messaging/MessagingSessionMenuItem'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
+import { useShareCapabilities } from '@/hooks/useShareCapabilities'
 
 type View = 'root' | 'status' | 'labels' | 'share' | 'messaging'
 
@@ -184,6 +185,8 @@ export function CompactSessionMenu({
   const _hasUnread = hasUnreadMeta(item)
 
   const actions = useSessionMenuActions({ item, onLabelsChange })
+  // New shares upload the session to the viewer; off until it is one Nexgile hosts
+  const { sessionSharingEnabled } = useShareCapabilities()
 
   const flatLabelItems = React.useMemo(
     (): LabelMenuItem[] => createLabelMenuItems(labels),
@@ -259,7 +262,7 @@ export function CompactSessionMenu({
               hasUnread={_hasUnread}
               hasTransferTargets={hasTransferTargets}
               onShowInfo={closeAfter(onShowInfo)}
-              onShare={closeAfter(actions.share)}
+              onShare={sessionSharingEnabled ? closeAfter(actions.share) : undefined}
               onOpenShareSub={() => setView('share')}
               onSendToWorkspace={closeAfter(onSendToWorkspace)}
               onOpenMessagingSub={() => setView('messaging')}
@@ -303,7 +306,7 @@ export function CompactSessionMenu({
             <SharePane
               onOpenInBrowser={closeAfter(actions.openSharedInBrowser)!}
               onCopyLink={closeAfter(actions.copySharedLink)!}
-              onUpdateShare={closeAfter(actions.updateShare)!}
+              onUpdateShare={sessionSharingEnabled ? closeAfter(actions.updateShare)! : undefined}
               onRevokeShare={closeAfter(actions.revokeShare)!}
             />
           )}
@@ -400,7 +403,7 @@ function RootPane({
 
       {/* Share / Shared */}
       {!sharedUrl ? (
-        <Row icon={<CloudUpload className="h-4 w-4" />} label={t('sessionMenu.share')} onTap={onShare} />
+        onShare && <Row icon={<CloudUpload className="h-4 w-4" />} label={t('sessionMenu.share')} onTap={onShare} />
       ) : (
         <Row
           icon={<CloudUpload className="h-4 w-4" />}
@@ -558,7 +561,7 @@ function SharePane({
 }: {
   onOpenInBrowser: () => void
   onCopyLink: () => void
-  onUpdateShare: () => void
+  onUpdateShare?: () => void
   onRevokeShare: () => void
 }) {
   const { t } = useTranslation()
@@ -566,7 +569,7 @@ function SharePane({
     <div className="flex flex-col">
       <Row icon={<Globe className="h-4 w-4" />} label={t('sessionMenu.openInBrowser')} onTap={onOpenInBrowser} />
       <Row icon={<Copy className="h-4 w-4" />} label={t('sessionMenu.copyLink')} onTap={onCopyLink} />
-      <Row icon={<RefreshCw className="h-4 w-4" />} label={t('sessionMenu.updateShare')} onTap={onUpdateShare} />
+      {onUpdateShare && <Row icon={<RefreshCw className="h-4 w-4" />} label={t('sessionMenu.updateShare')} onTap={onUpdateShare} />}
       <Separator />
       <Row icon={<Link2Off className="h-4 w-4" />} label={t('sessionMenu.stopSharing')} destructive onTap={onRevokeShare} />
     </div>

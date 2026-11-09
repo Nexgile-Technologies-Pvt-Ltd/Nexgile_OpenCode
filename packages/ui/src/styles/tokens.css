@@ -89,10 +89,10 @@
   --selection: color-mix(in srgb, var(--accent-raw) 24%, transparent);
 
   /* 4a ── type: Label roles for UI, Copy roles for reading; whole pixels on a 16px root */
-  --fs-caption: 11px;  --lh-caption: 14px;   /* keycaps, badge counts */
-  --fs-label-sm: 12px; --lh-label-sm: 16px;  /* timestamps, chips, section headers */
-  --fs-label: 13px;    --lh-label: 18px;     /* rows, menus, buttons, tool lines */
-  --fs-label-lg: 14px; --lh-label-lg: 20px;  /* panel and dialog titles, palette input */
+  --fs-caption: 12px;  --lh-caption: 16px;   /* keycaps, badge counts */
+  --fs-label-sm: 13px; --lh-label-sm: 18px;  /* timestamps, chips, section headers */
+  --fs-label: 14px;    --lh-label: 20px;     /* rows, menus, buttons, tool lines */
+  --fs-label-lg: 15px; --lh-label-lg: 22px;  /* panel and dialog titles, palette input */
   --fs-copy: 15px;     --lh-copy: 24px;      /* answers, user bubbles, descriptions */
   --fs-copy-lg: 16px;  --lh-copy-lg: 26px;   /* Pages, compact copy, touch inputs (≥16px: no iOS zoom) */
   --fs-title: 20px;    --lh-title: 28px;     /* settings and source titles */
@@ -105,7 +105,7 @@
 
   /* 4b ── sizes (radii live in @theme below) */
   --h-control-sm: 24px; --h-control: 28px; --h-control-lg: 32px; --h-control-xl: 40px;
-  --row-sidebar: 28px; --row-menu: 30px; --row-list: 36px; --row-list-2: 54px; --row-touch: 44px;
+  --row-sidebar: 28px; --row-menu: 32px; --row-list: 36px; --row-list-2: 54px; --row-touch: 44px;
   /* Layout grid: every panel has ONE content edge. Titles, row glyphs, group chevrons and sidebar
      sections sit on the gutter. Hover/selection fills and icon-button boxes bleed past it, so the
      content lines up. A list has exactly two edges: glyphs at the gutter, text at gutter + 16 + 10. */

@@ -35,8 +35,8 @@ export const actions = {
   'app.search': {
     id: 'app.search',
     label: 'Search',
-    description: 'Open search panel',
-    defaultHotkey: 'mod+f',
+    description: 'Search sessions, projects, pages and scheduled automations',
+    defaultHotkey: 'mod+k',
     category: 'General',
   },
   'app.keyboardShortcuts': {

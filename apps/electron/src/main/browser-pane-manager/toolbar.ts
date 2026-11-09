@@ -117,6 +117,7 @@ export function pushToolbarState(this: BrowserPaneManager, instance: BrowserInst
     canGoBack: instance.canGoBack,
     canGoForward: instance.canGoForward,
     themeColor: instance.themeColor,
+    docked: !!instance.dock,
   }
   instance.toolbarView.webContents.send(TOOLBAR_CHANNELS.STATE_UPDATE, state)
 }

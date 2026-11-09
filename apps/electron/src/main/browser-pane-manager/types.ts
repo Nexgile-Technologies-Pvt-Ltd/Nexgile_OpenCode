@@ -84,6 +84,19 @@ export interface BrowserInstance {
   logScopeStartedAt: number
   /** Popups the page opened, or was refused because another window's sign-in was open (newest last). */
   popupEvents: PopupEvent[]
+  /**
+   * Docked into another window (the app window's browser pane): the views live there, inside
+   * `rect` (DIP, relative to its content area), and the instance's own window stays hidden.
+   */
+  dock: { host: BrowserWindow; rect: DockRect } | null
+}
+
+/** A docked instance's area in its host window (DIP, content coordinates) */
+export interface DockRect {
+  x: number
+  y: number
+  width: number
+  height: number
 }
 
 export interface PopupEvent {

@@ -43,6 +43,7 @@ import type { SessionMeta } from '@/atoms/sessions'
 import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/session'
 import { MessagingSessionMenuItem } from '@/components/messaging/MessagingSessionMenuItem'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
+import { useShareCapabilities } from '@/hooks/useShareCapabilities'
 
 export interface SessionMenuProjectOption {
   id: string
@@ -112,6 +113,8 @@ export function SessionMenu({
   const _hasUnread = hasUnreadMeta(item)
 
   const actions = useSessionMenuActions({ item, onLabelsChange })
+  // New shares upload the session to the viewer; off until it is one Nexgile hosts
+  const { sessionSharingEnabled } = useShareCapabilities()
 
   // Get menu components from context (works with both DropdownMenu and ContextMenu)
   const { MenuItem, Separator, Sub, SubTrigger, SubContent } = useMenuComponents()
@@ -120,10 +123,12 @@ export function SessionMenu({
     <>
       {/* Share/Shared based on shared state */}
       {!sharedUrl ? (
-        <MenuItem onClick={actions.share}>
-          <CloudUpload className="h-3.5 w-3.5" />
-          <span className="flex-1">{t("sessionMenu.share")}</span>
-        </MenuItem>
+        sessionSharingEnabled && (
+          <MenuItem onClick={actions.share}>
+            <CloudUpload className="h-3.5 w-3.5" />
+            <span className="flex-1">{t("sessionMenu.share")}</span>
+          </MenuItem>
+        )
       ) : (
         <Sub>
           <SubTrigger className="pr-2">
@@ -134,7 +139,7 @@ export function SessionMenu({
             <ShareMenuItems
               onOpenInBrowser={actions.openSharedInBrowser}
               onCopyLink={actions.copySharedLink}
-              onUpdateShare={actions.updateShare}
+              onUpdateShare={sessionSharingEnabled ? actions.updateShare : undefined}
               onRevokeShare={actions.revokeShare}
               menu={{ MenuItem, Separator }}
             />

@@ -10,6 +10,9 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { AlertCircle } from 'lucide-react'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
+import { BrowserDock } from '@/components/browser/BrowserDock'
+import { cn } from '@/lib/utils'
+import { browserDockSessionsAtom, browserDockTabsAtom, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ChatHeader } from '@/components/app-shell/chat-header/ChatHeader'
 import { toast } from 'sonner'
@@ -66,6 +69,16 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     onChatMatchInfoChange,
     isFocusedPanel,
   } = useAppShellContext()
+
+  // The session's browser, docked beside the transcript (desktop only)
+  const browserDockOpen = useAtomValue(browserDockSessionsAtom).has(sessionId) && !isCompactMode
+  // Expanded pane: the browser takes the whole panel
+  const browserDockExpanded = useAtomValue(browserDockTabsAtom)[sessionId]?.expanded ?? false
+  const toggleBrowserDock = useSetAtom(toggleBrowserDockAtom)
+  const closeBrowserDock = React.useCallback(
+    () => toggleBrowserDock({ sessionId, open: false }),
+    [toggleBrowserDock, sessionId],
+  )
 
   // Use the unified session options hook for clean access
   const {
@@ -513,7 +526,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
         onSetPrAutoFix={prWatch.setAutoFix}
         onPrCardOpenChange={prWatch.onCardOpenChange}
       />
-      <div className="flex-1 flex flex-col min-h-0">
+      <div className="flex-1 flex min-h-0">
+      <div className={cn("flex-1 flex flex-col min-h-0 min-w-0", browserDockOpen && browserDockExpanded && "hidden")}>
         <ChatDisplay
           ref={chatDisplayRef}
           session={session}
@@ -564,6 +578,11 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
           compactMode={!!isCompactMode}
           enableCompactModelPicker={!!isCompactMode}
         />
+      </div>
+      {/* The session's browser, docked beside the transcript (title bar globe) */}
+      {browserDockOpen && (
+        <BrowserDock sessionId={sessionId} onClose={closeBrowserDock} />
+      )}
       </div>
     </div>
   )

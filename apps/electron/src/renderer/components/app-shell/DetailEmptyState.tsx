@@ -3,9 +3,29 @@
  * The sessions variant carries the display heading and the New session shortcut (spec §7.8).
  */
 
+import * as React from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { useNavigation } from '@/contexts/NavigationContext'
+import { routes } from '@/lib/navigate'
 import { useActionLabel } from '@/actions'
 import { HotkeyKeycaps } from '@/components/ui/hotkey-keycaps'
+
+/** Grace period before starting a session, so route restoration (which may select one) goes first */
+const NEW_SESSION_START_DELAY_MS = 300
+
+/**
+ * Desktop history view with nothing selected: the content area is always a session, so start a new
+ * one (as on launch, or after the open session is deleted or archived). Renders an empty pane.
+ */
+export function StartNewSession() {
+  const { navigate, isReady } = useNavigation()
+  React.useEffect(() => {
+    if (!isReady) return
+    const timer = setTimeout(() => { void navigate(routes.action.newSession()) }, NEW_SESSION_START_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [isReady, navigate])
+  return null
+}
 
 /** One quiet line, centred in the pane. */
 export function DetailEmptyState({ message }: { message: string }) {

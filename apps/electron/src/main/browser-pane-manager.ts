@@ -70,6 +70,8 @@ export { isSignInPopupUrl } from './browser-pane-manager/sign-in-popups'
 export type { BrowserScreenshotOptions, BrowserConsoleEntry, BrowserConsoleOptions, BrowserScreenshotRegionTarget, BrowserNetworkEntry, BrowserNetworkOptions, BrowserWaitArgs, BrowserWaitResult, BrowserKeyArgs, BrowserDownloadEntry, BrowserDownloadOptions, BrowserScreenshotResult } from './browser-pane-manager/types'
 
 export type { BrowserInstanceInfo }
+export type { DockRect } from './browser-pane-manager/types'
+import type { DockRect } from './browser-pane-manager/types'
 
 let instanceCounter = 0
 
@@ -272,6 +274,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       logOrigin: null,
       logScopeStartedAt: 0,
       popupEvents: [],
+      dock: null,
     }
 
     const defaultUa = pageView.webContents.userAgent || ''
@@ -689,16 +692,25 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   getToolbarEffectiveHeight(instance: BrowserInstance): number {
     if (!instance.toolbarMenuOpen) return TOOLBAR_HEIGHT
 
-    const [, contentHeight] = instance.window.getContentSize()
-    return Math.max(TOOLBAR_HEIGHT, contentHeight)
+    return Math.max(TOOLBAR_HEIGHT, this.getViewHost(instance).height)
+  }
+
+  /** Where the views live: the dock rect in the host window, else the instance window's content area */
+  getViewHost(instance: BrowserInstance): { win: BrowserWindow; docked: boolean; x: number; y: number; width: number; height: number } {
+    if (instance.dock && !instance.dock.host.isDestroyed()) {
+      return { win: instance.dock.host, docked: true, ...instance.dock.rect }
+    }
+    const [width, height] = instance.window.getContentSize()
+    return { win: instance.window, docked: false, x: 0, y: 0, width, height }
   }
 
   layoutToolbarView(instance: BrowserInstance): void {
-    const [width] = instance.window.getContentSize()
+    const host = this.getViewHost(instance)
     const toolbarHeight = this.getToolbarEffectiveHeight(instance)
 
-    instance.toolbarView.setBounds({ x: 0, y: 0, width, height: toolbarHeight })
-    instance.toolbarView.setAutoResize({ width: true, height: false })
+    instance.toolbarView.setBounds({ x: host.x, y: host.y, width: host.width, height: toolbarHeight })
+    // Docked bounds follow the renderer's pane, not the host window
+    instance.toolbarView.setAutoResize({ width: !host.docked, height: false })
   }
 
   updateNativeOverlayState(instance: BrowserInstance): void {
@@ -739,18 +751,100 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   }
 
   layoutPageView(instance: BrowserInstance): void {
-    const [width, height] = instance.window.getContentSize()
-    instance.pageView.setBounds({ x: 0, y: TOOLBAR_HEIGHT, width, height: Math.max(100, height - TOOLBAR_HEIGHT) })
-    instance.pageView.setAutoResize({ width: true, height: true })
+    const host = this.getViewHost(instance)
+    instance.pageView.setBounds({ x: host.x, y: host.y + TOOLBAR_HEIGHT, width: host.width, height: Math.max(100, host.height - TOOLBAR_HEIGHT) })
+    instance.pageView.setAutoResize({ width: !host.docked, height: !host.docked })
     this.updateNativeOverlayState(instance)
   }
 
   layoutAllViews(instance: BrowserInstance): void {
     this.layoutToolbarView(instance)
     this.layoutPageView(instance)
-    if (!instance.window.isDestroyed()) {
-      instance.window.setTopBrowserView(instance.toolbarView)
+    const host = this.getViewHost(instance)
+    if (!host.win.isDestroyed()) {
+      host.win.setTopBrowserView(instance.toolbarView)
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Docking — the app window's browser pane hosts an instance's views
+  // ---------------------------------------------------------------------------
+
+  /** Views in stacking order (toolbar on top), as created */
+  getInstanceViews(instance: BrowserInstance): BrowserView[] {
+    return [instance.pageView, instance.nativeOverlayView, instance.toolbarView]
+  }
+
+  /**
+   * Show the instance inside `host` at `rect` (DIP, host content coordinates). Moves its views out
+   * of their own window (which is hidden) on first dock; later calls only move / resize.
+   */
+  dock(id: string, host: BrowserWindow, rect: DockRect): void {
+    const instance = this.instances.get(id)
+    if (!instance || host.isDestroyed()) return
+
+    if (instance.dock?.host !== host) {
+      if (instance.dock) this.undock(id)
+      for (const view of this.getInstanceViews(instance)) {
+        if (!instance.window.isDestroyed()) instance.window.removeBrowserView(view)
+        host.addBrowserView(view)
+      }
+      instance.dock = { host, rect }
+      if (!instance.window.isDestroyed() && instance.window.isVisible()) instance.window.hide()
+      this.watchDockHost(host)
+      this.pushToolbarState(instance)
+      mainLog.info(`[browser-pane] docked id=${id}`)
+    } else {
+      instance.dock.rect = rect
+    }
+
+    this.layoutAllViews(instance)
+    this.updateNativeOverlayState(instance)
+    if (!instance.isVisible) {
+      instance.isVisible = true
+      this.emitStateChange(instance)
+    }
+  }
+
+  /** Move the views back into the instance's own (hidden) window. */
+  undock(id: string): void {
+    const instance = this.instances.get(id)
+    if (!instance?.dock) return
+
+    const { host } = instance.dock
+    this.forceCloseToolbarMenu(instance, 'undock')
+    for (const view of this.getInstanceViews(instance)) {
+      if (!host.isDestroyed()) host.removeBrowserView(view)
+      if (!instance.window.isDestroyed()) instance.window.addBrowserView(view)
+    }
+    instance.dock = null
+    if (!instance.window.isDestroyed()) this.layoutAllViews(instance)
+    this.pushToolbarState(instance)
+    mainLog.info(`[browser-pane] undocked id=${id}`)
+
+    if (instance.isVisible && !(!instance.window.isDestroyed() && instance.window.isVisible())) {
+      instance.isVisible = false
+      this.emitStateChange(instance)
+    }
+  }
+
+  private readonly watchedDockHosts = new WeakSet<BrowserWindow>()
+
+  /**
+   * A host window closing, reloading or losing its renderer hands its docked instances back to
+   * their own windows: the pane that placed them is gone, so they would cover the new page.
+   */
+  private watchDockHost(host: BrowserWindow): void {
+    if (this.watchedDockHosts.has(host)) return
+    this.watchedDockHosts.add(host)
+    const release = () => {
+      for (const instance of this.instances.values()) {
+        if (instance.dock?.host === host) this.undock(instance.id)
+      }
+    }
+    host.on('close', release)
+    host.webContents.on('did-navigate', release)
+    host.webContents.on('render-process-gone', release)
   }
 
   forceCloseToolbarMenu(instance: BrowserInstance, reason: string): void {

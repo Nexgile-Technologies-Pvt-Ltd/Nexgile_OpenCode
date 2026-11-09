@@ -5,6 +5,7 @@ import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes,
 import {
   Paperclip,
   ChevronUp,
+  Plus,
 } from 'lucide-react'
 import { Icon_Home, consoleSnippetCommand } from '@nexgile/ui'
 
@@ -35,7 +36,6 @@ import { createPendingPlanDispatcher } from './pending-plan-dispatch'
 import { scrollFocusedCaretIntoView } from '@/lib/scroll-focused-caret'
 import { cn } from '@/lib/utils'
 import { coerceInputText } from '@/lib/input-text'
-import { isMac } from '@/lib/platform'
 import { applySmartTypography } from '@/lib/smart-typography'
 import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
@@ -82,9 +82,6 @@ import { ContextUsageChip } from './ContextUsageChip'
 import { FollowUpChips } from './FollowUpChips'
 import { SendButton } from './SendButton'
 
-
-/** Platform-specific modifier key for keyboard shortcuts */
-const cmdKey = isMac ? '⌘' : 'Ctrl'
 
 /** Default rotating placeholders are now generated inside FreeFormInput via useMemo + t() */
 
@@ -308,19 +305,15 @@ export function FreeFormInput({
 }: FreeFormInputProps) {
   const { t } = useTranslation()
 
-  // Default rotating placeholders for onboarding/empty state (i18n-aware). The keyboard tips are
-  // left out in compact (touch) layouts, where they are noise.
-  const defaultPlaceholders = React.useMemo(() => [
-    t("chatInput.placeholder.workOn"),
-    ...(compactMode ? [] : [t("chatInput.placeholder.shiftTab")]),
-    t("chatInput.placeholder.mention"),
-    t("chatInput.placeholder.labels"),
-    ...(compactMode ? [] : [
-      t("chatInput.placeholder.newLine"),
-      t("chatInput.placeholder.sidebar", { key: cmdKey }),
-      t("chatInput.placeholder.focusMode", { key: cmdKey }),
-    ]),
-  ], [t, compactMode])
+  // Default placeholders (i18n-aware). Desktop shows one plain prompt; compact (touch) layouts
+  // rotate through tips that make sense there.
+  const defaultPlaceholders = React.useMemo(() => compactMode
+    ? [
+      t("chatInput.placeholder.workOn"),
+      t("chatInput.placeholder.mention"),
+      t("chatInput.placeholder.labels"),
+    ]
+    : [t("chatInput.placeholder.describeTask")], [t, compactMode])
 
   // Read connection default model, connections, and workspace info from context.
   // Uses optional variant so playground (no provider) doesn't crash.
@@ -1583,6 +1576,33 @@ export function FreeFormInput({
     onSourcesChange?.(newSlugs)
   }
 
+  // Desktop composer: the card holds "+", the draft and Send; the controls (sources, folder,
+  // coding, model, mode, context) sit on a row below it, outside the card. Compact keeps the
+  // controls inside the card.
+  const detachedToolbar = unstyled && !compactMode
+
+  const attachButton = (
+    <IconButton
+      aria-label={attachments.length > 0
+        ? t("chat.filesCount", { count: attachments.length })
+        : t("chat.attachFiles")
+      }
+      tooltip={t("chat.attachFilesTooltip")}
+      icon={detachedToolbar ? <Plus /> : <Paperclip />}
+      onClick={handleAttachClick}
+      disabled={disabled}
+      className="input-toolbar-btn"
+    />
+  )
+
+  const sendButton = (
+    <SendButton
+      isProcessing={isProcessing}
+      disabled={!hasContent || disabled || disableSend}
+      onStop={() => handleStop(false)}
+    />
+  )
+
   return (
     <form onSubmit={handleSubmit}>
       <div
@@ -1591,6 +1611,7 @@ export function FreeFormInput({
           // Own the panel query boundary: standalone/playground composers must collapse chips
           // at the input's width too, not depend on an AppShell ancestor being present.
           '@container/panel flex flex-col min-h-0 overflow-hidden transition-colors',
+          detachedToolbar && 'px-0.5 pt-0.5',
           // Container styling - only when not wrapped by InputContainer
           !unstyled && 'rounded-xl bg-raised shadow-elev-2',
           // Drop target: inset focus ring + accent tint (never clipped by the card)
@@ -1665,9 +1686,20 @@ export function FreeFormInput({
           />
         )}
 
+        {/* Desktop: one raised card — "+" · draft · Send (attach and Send keep to the last line) */}
+        <div
+          className={detachedToolbar
+            ? cn(
+              'flex min-h-0 items-stretch gap-1 rounded-2xl border border-border-subtle bg-raised px-1.5',
+              isFocusedPanel ? 'shadow-elev-1' : 'shadow-elev-0',
+              'focus-within:ring-1 focus-within:ring-focus/55',
+            )
+            : 'contents'}
+        >
+        {detachedToolbar && <div className="flex shrink-0 items-end pb-[11px]">{attachButton}</div>}
         {/* Text and ancillary content share one scroll region. Keeping actions
             outside it reserves their measured flex height, even with many chips. */}
-        <div ref={contentScrollRef} className="min-h-0 overflow-y-auto overscroll-contain" data-composer-content>
+        <div ref={contentScrollRef} className={cn("min-h-0 overflow-y-auto overscroll-contain", detachedToolbar && "min-w-0 flex-1")} data-composer-content>
         {/* Pre-flight image-support warning — only for pi_compat connections
             where the renderer can both detect text-only models and offer to
             flip the per-model supportsImages override on the spot. */}
@@ -1722,7 +1754,7 @@ export function FreeFormInput({
           // Copy type (15/24; 16/26 in compact so iOS never zooms), placeholder in tertiary.
           // Narrow panels reserve two lines so a wrapped rotating tip is never clipped.
           className={cn(
-            'px-3.5 pt-3.5 pb-3.5',
+            detachedToolbar ? 'px-1.5 pt-3.5 pb-3.5' : 'px-3.5 pt-3.5 pb-3.5',
             compactMode ? 'text-copy-lg min-h-[80px]' : 'text-copy @max-panel-medium/panel:min-h-[76px]',
           )}
           style={{ lineHeight: compactMode ? 'var(--lh-copy-lg)' : 'var(--lh-copy)' }}
@@ -1732,9 +1764,11 @@ export function FreeFormInput({
         )}
 
         </div>
+        {detachedToolbar && <div className="flex shrink-0 items-end pb-[11px]">{sendButton}</div>}
+        </div>
 
         {/* Bottom Row: Controls - never shrinks into the scrolling draft region. */}
-        <div className="relative shrink-0" data-composer-actions>
+        <div className="relative shrink-0" data-composer-actions data-composer-detached={detachedToolbar ? "" : undefined}>
           {/* Status slot overlay - escape interrupt (highest priority), browser status, etc. */}
           <ToolbarStatusSlot
             showEscapeOverlay={isProcessing && showEscapeOverlay}
@@ -1744,7 +1778,7 @@ export function FreeFormInput({
           {/* Toolbar (mockup `.cx-bar`): attach · sources · folder · spacer · mode · model · context · send */}
           {/* The first icon's glyph lines up with the draft text (card-pad, 14px): 28px desktop
               buttons pad 6px, 36px compact ones 10px, so the row insets 8px / 4px. */}
-          <div className={cn("flex items-center gap-1 pb-1.5", compactMode ? "px-1" : "px-2", isCollapsedInCompact && "pt-1.5")}>
+          <div className={cn("flex items-center gap-1", detachedToolbar ? "px-0.5 pt-1.5" : "pb-1.5", !detachedToolbar && (compactMode ? "px-1" : "px-2"), isCollapsedInCompact && "pt-1.5")}>
           {/* Hidden file input for attach button (shared by compact and desktop) */}
           <input
             ref={fileInputRef}
@@ -1765,17 +1799,7 @@ export function FreeFormInput({
               ? "shrink-0 [&_[data-badge-label]]:hidden"
               : "min-w-[clamp(0px,calc(100%-11rem),6rem)] shrink overflow-hidden @max-[32rem]/panel:[&_[data-badge-label]]:hidden"
           )}>
-          <IconButton
-            aria-label={attachments.length > 0
-              ? t("chat.filesCount", { count: attachments.length })
-              : t("chat.attachFiles")
-            }
-            tooltip={t("chat.attachFilesTooltip")}
-            icon={<Paperclip />}
-            onClick={handleAttachClick}
-            disabled={disabled}
-            className="input-toolbar-btn"
-          />
+          {!detachedToolbar && attachButton}
 
           {/* Source selector chip - only show if onSourcesChange is provided */}
           {onSourcesChange && (
@@ -1846,7 +1870,7 @@ export function FreeFormInput({
               panels the mode chip folds to its icon. Context and Send sit outside this group and
               never shrink, so Send stays inside the card (craft-agents-oss#798). The 4px inset
               keeps focus rings visible inside the clipping group. */}
-          <div className="-m-1 flex min-w-0 shrink items-center gap-1 overflow-hidden p-1">
+          <div className={cn("-m-1 flex min-w-0 shrink items-center gap-1 overflow-hidden p-1", detachedToolbar && "flex-row-reverse")}>
           {compactMode
             ? onPermissionModeChange && (
               <CompactPermissionModeSelector
@@ -1916,12 +1940,8 @@ export function FreeFormInput({
             onCompact={() => onSubmit('/compact', [])}
           />
 
-          {/* Send/Stop Button - Always show stop when processing */}
-          <SendButton
-            isProcessing={isProcessing}
-            disabled={!hasContent || disabled || disableSend}
-            onStop={() => handleStop(false)}
-          />
+          {/* Send/Stop Button - Always show stop when processing (desktop: in the card) */}
+          {!detachedToolbar && sendButton}
           </div>
         </div>
       </div>

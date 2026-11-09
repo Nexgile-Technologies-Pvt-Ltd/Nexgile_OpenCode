@@ -11,6 +11,8 @@
  */
 
 import * as React from 'react'
+import { useAtomValue } from 'jotai'
+import { browserDockSessionsAtom } from '@/atoms/browser-dock'
 import { useTranslation } from 'react-i18next'
 import { Info, MoreHorizontal, Pencil } from 'lucide-react'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
@@ -132,6 +134,7 @@ export const ChatHeader = React.memo(function ChatHeader({
     onDeleteSession,
   } = useAppShellContext()
   const compact = !!isCompactMode
+  const browserDockOpen = useAtomValue(browserDockSessionsAtom).has(sessionId)
 
   const item = React.useMemo(() => {
     if (!metaItem || !sharedUrl || metaItem.sharedUrl === sharedUrl) return metaItem
@@ -238,7 +241,7 @@ export const ChatHeader = React.memo(function ChatHeader({
       )}
       {/* After the status glyph the title starts 10px from it, as row text does after a row glyph
           (-ml-2 absorbs the flex gap and the glyph button's inner padding) */}
-      <h1 className={cn('min-w-0 shrink font-sans text-label-lg font-semibold', item && sessionStatuses.length > 0 && '-ml-2')}>
+      <h1 className={cn('min-w-0 shrink font-sans text-label-lg font-normal text-secondary hover:text-foreground', item && sessionStatuses.length > 0 && '-ml-2')}>
         <button
           type="button"
           onClick={openRename}
@@ -349,6 +352,8 @@ export const ChatHeader = React.memo(function ChatHeader({
         actions={actions}
         leadingAction={leadingAction}
         rightSidebarButton={compact && leadingAction ? undefined : rightSidebarButton}
+        // Desktop, browser pane open: a hairline closes the title row (the pane starts under it)
+        className={!compact && browserDockOpen ? 'border-b border-border-subtle' : undefined}
       />
       {item && compact && (
         <>

@@ -13,7 +13,6 @@ import type { BackgroundTask } from '../ActiveTasksBar'
 import { ActiveOptionBadges } from '../ActiveOptionBadges'
 import { InputContainer } from './InputContainer'
 import { InputErrorBoundary } from './InputErrorBoundary'
-import { ComposerHintLine } from './ComposerHintLine'
 import { COMPOSER_META_CHIP } from './composer-styles'
 
 /**
@@ -140,8 +139,8 @@ export function ChatInputZone({
       CHAT_LAYOUT.maxWidth,
       'mx-auto w-full mt-1',
       // The card lines up with the transcript's text edge: the 16px gutter in compact, the column's
-      // 24px gutters on desktop (the hint line below the card reserves its own 24px)
-      compactMode ? 'px-gutter pb-gutter' : 'px-3 @xs/panel:px-6 pb-3.5',
+      // 24px gutters on desktop, where the controls row under the card sits close to the window edge
+      compactMode ? 'px-gutter pb-gutter' : 'px-3 @xs/panel:px-6 pb-2.5',
       className,
     )}>
       {shouldShowOptionBadges && (
@@ -184,8 +183,6 @@ export function ChatInputZone({
         />
       </InputErrorBoundary>
 
-      {/* Desktop shortcut hints: reserved height, shown while the composer has focus */}
-      {!compactMode && <ComposerHintLine empty={!!inputProps.structuredInput} />}
     </div>
   )
 }

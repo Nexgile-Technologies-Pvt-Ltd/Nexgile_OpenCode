@@ -208,10 +208,14 @@ export function PanelHeader({
     className
   )
 
+  // The shell publishes the leading title-bar inset (traffic lights / floating sidebar toggle) as
+  // --titlebar-left-inset; the trailing one (window actions, caption buttons) is applied by CSS to
+  // the header of the panel at the window's right edge (index.css, [data-panel-header]).
   return (
     <div
+      data-panel-header=""
       className={baseClassName}
-      style={shouldCompensate ? { paddingLeft: STOPLIGHT_PADDING } : undefined}
+      style={shouldCompensate ? { paddingLeft: `var(--titlebar-left-inset, ${STOPLIGHT_PADDING}px)` } : undefined}
     >
       {content}
     </div>

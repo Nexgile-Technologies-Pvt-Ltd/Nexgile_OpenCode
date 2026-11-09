@@ -4,6 +4,12 @@ import { cn } from "@/lib/utils"
 import { AlertTriangle, CircleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useAtomValue } from "jotai"
+import { sessionMetaMapAtom } from "@/atoms/sessions"
+import { useOptionalAppShellContext } from "@/context/AppShellContext"
+import { navigate, routes } from "@/lib/navigate"
+import { getSessionTitle } from "@/utils/session"
+import { CraftAgentsSymbol } from "@/components/icons/CraftAgentsSymbol"
 
 /**
  * Transcript placeholder while messages lazy-load: the shape of a short exchange (bubble,
@@ -100,14 +106,63 @@ export function CompactEmptyState() {
  * serif only at display size). The composer stays where it is; `children` (the suggestion chips)
  * sit under the copy and take clicks, the rest of the overlay lets them through.
  */
-export function NewChatEmptyState({ compact = false, children }: { compact?: boolean; children?: React.ReactNode }) {
+export function NewChatEmptyState({ compact = false, sessionId, children }: { compact?: boolean; sessionId?: string; children?: React.ReactNode }) {
   const { t } = useTranslation()
+  // Desktop: a quiet centre — the app mark, the sessions waiting on the user, then the starters
+  if (!compact) {
+    return (
+      <div className="pointer-events-none absolute inset-0 flex select-none flex-col items-center justify-center gap-3 px-6">
+        <CraftAgentsSymbol className="mb-1 h-7 text-accent" />
+        <WaitingSessionCards excludeSessionId={sessionId} />
+        {children && <div className="pointer-events-auto mt-2 flex justify-center">{children}</div>}
+      </div>
+    )
+  }
   return (
     <div className="pointer-events-none absolute inset-0 flex select-none flex-col items-center justify-center gap-2 px-6 text-center">
       <h2 className={cn('font-serif text-foreground', compact ? 'text-title' : 'text-display')}>{t('chat.newChatTitle')}</h2>
       <p className="max-w-md text-label text-secondary">{t('chat.newChatSubtitle')}</p>
       {children && <div className="pointer-events-auto mt-4 flex justify-center">{children}</div>}
     </div>
+  )
+}
+
+/** Most sessions to list as waiting in the new-session centre */
+const WAITING_CARDS_MAX = 3
+
+/**
+ * One card per session of this workspace that waits on the user (a permission or plan prompt is
+ * pending) — "Waiting <title>"; a click opens it.
+ */
+function WaitingSessionCards({ excludeSessionId }: { excludeSessionId?: string }) {
+  const { t } = useTranslation()
+  const shell = useOptionalAppShellContext()
+  const metas = useAtomValue(sessionMetaMapAtom)
+  const waiting = React.useMemo(() => {
+    if (!shell) return []
+    return [...shell.pendingPermissions.entries()]
+      .filter(([id, requests]) => requests.length > 0 && id !== excludeSessionId)
+      .map(([id]) => metas.get(id))
+      .filter((m): m is NonNullable<typeof m> =>
+        !!m && !m.hidden && !m.isArchived && (!shell.activeWorkspaceId || m.workspaceId === shell.activeWorkspaceId))
+      .sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0))
+      .slice(0, WAITING_CARDS_MAX)
+  }, [shell, metas, excludeSessionId])
+
+  return (
+    <>
+      {waiting.map(meta => (
+        <button
+          key={meta.id}
+          type="button"
+          onClick={() => navigate(routes.view.allSessions(meta.id))}
+          className="pointer-events-auto flex h-[52px] w-[min(400px,100%)] items-center gap-1.5 rounded-xl border border-border bg-background px-4 text-left text-[15px] text-foreground transition-[background-color] duration-micro hover:bg-fill-hover"
+        >
+          <span className="shrink-0 text-info-text">{t('chat.waiting')}</span>
+          <span className="min-w-0 truncate">{getSessionTitle(meta)}</span>
+        </button>
+      ))}
+    </>
   )
 }
 

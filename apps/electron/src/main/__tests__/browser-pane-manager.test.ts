@@ -837,6 +837,7 @@ describe('BrowserPaneManager', () => {
         canGoBack: true,
         canGoForward: false,
         themeColor: '#123456',
+        docked: false,
       },
     ])
   })
@@ -868,6 +869,7 @@ describe('BrowserPaneManager', () => {
         canGoBack: true,
         canGoForward: true,
         themeColor: '#654321',
+        docked: false,
       },
     ])
   })

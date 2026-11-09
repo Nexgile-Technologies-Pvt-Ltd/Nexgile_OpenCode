@@ -18,6 +18,7 @@ import { Info_Alert } from '@/components/info'
 import type { LoadedPage, PageActionGrant } from '@nexgile/shared/pages/types'
 import { isPageGrantUsable } from '@nexgile/shared/pages/types'
 import { describeGrantAction, useGrantRemoval } from './grant-visuals'
+import { useShareCapabilities } from '@/hooks/useShareCapabilities'
 
 /**
  * Share dialog: publish / republish / password management / unpublish.
@@ -46,28 +47,10 @@ function displayShareError(err: unknown): string {
   return raw.replace(/^PAGE_[A-Z0-9_]+:\s*/, '')
 }
 
-// Module-level cache: the flag is server-evaluated and process-stable.
-let capabilitiesPromise: Promise<{ sharingEnabled: boolean }> | null = null
-
+/** Pages publish / update allowed (server-evaluated; see useShareCapabilities) */
 export function usePageShareCapabilities(): { sharingEnabled: boolean; loaded: boolean } {
-  const [state, setState] = React.useState<{ sharingEnabled: boolean; loaded: boolean }>({
-    sharingEnabled: false,
-    loaded: false,
-  })
-  React.useEffect(() => {
-    let stale = false
-    if (!capabilitiesPromise) {
-      capabilitiesPromise = window.electronAPI.getPageShareCapabilities().catch(() => {
-        capabilitiesPromise = null
-        return { sharingEnabled: false }
-      })
-    }
-    void capabilitiesPromise.then(caps => {
-      if (!stale) setState({ sharingEnabled: caps.sharingEnabled, loaded: true })
-    })
-    return () => { stale = true }
-  }, [])
-  return state
+  const { sharingEnabled, loaded } = useShareCapabilities()
+  return { sharingEnabled, loaded }
 }
 
 interface SharePageDialogProps {

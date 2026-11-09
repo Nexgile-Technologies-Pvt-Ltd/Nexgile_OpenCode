@@ -119,13 +119,15 @@ export function PanelSlot({
 
   // Override AppShellContext so ChatPage/PanelHeader gets our per-panel close button,
   // back button (compact mode), isFocusedPanel for input field appearance, and the panel's id
+  // A lone desktop panel gets no close button: closing the last panel closes the window, and the
+  // window's own close button sits in the same title row.
   const contextOverride = useMemo(() => ({
     ...parentContext,
-    rightSidebarButton: closeButton,
+    rightSidebarButton: isOnly && !isCompact ? undefined : closeButton,
     leadingAction: backButton,
     isFocusedPanel,
     panelId: entry.id,
-  }), [parentContext, closeButton, backButton, isFocusedPanel, entry.id])
+  }), [parentContext, closeButton, backButton, isFocusedPanel, entry.id, isOnly, isCompact])
 
   const handlePointerDown = useCallback(() => {
     if (!isFocusedPanel) {
@@ -135,7 +137,8 @@ export function PanelSlot({
 
   // Corner radii: edge corners (touching window boundary) vs interior corners; the corners that
   // meet the list are square. Compact mode panels run flush to the viewport floor — no rounded bottom.
-  const radii: React.CSSProperties = {
+  // Desktop panels run flush to the window edges (the title row is their header): square corners.
+  const radii: React.CSSProperties = !isCompact ? { borderRadius: 0 } : {
     borderTopLeftRadius: isJoinedToNavigator ? 0 : RADIUS_INNER,
     borderBottomLeftRadius: isCompact || isJoinedToNavigator ? 0 : (isAtLeftEdge ? RADIUS_EDGE : RADIUS_INNER),
     borderTopRightRadius: RADIUS_INNER,
@@ -151,6 +154,7 @@ export function PanelSlot({
         ref={panelRef}
         onPointerDown={handlePointerDown}
         data-panel-role="content"
+        data-panel-edge-right={isAtRightEdge && !isCompact ? "" : undefined}
         data-compact={isCompact || undefined}
         className={cn('h-full relative isolate @container/panel', isLifted ? 'z-[1]' : 'z-0')}
         style={{
@@ -186,7 +190,8 @@ export function PanelSlot({
           <AppShellProvider value={contextOverride}>
             <MainContentPanel
               navStateOverride={navState}
-              isSidebarAndNavigatorHidden={isSidebarAndNavigatorHidden}
+              // Leftmost panel (no sidebar or list before it): its header insets past the title-bar controls
+              isSidebarAndNavigatorHidden={isSidebarAndNavigatorHidden || isAtLeftEdge}
             />
           </AppShellProvider>
         </div>

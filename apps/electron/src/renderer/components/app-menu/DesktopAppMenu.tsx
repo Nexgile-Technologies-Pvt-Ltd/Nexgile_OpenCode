@@ -145,6 +145,7 @@ export function DesktopAppMenu({
   onOpenKeyboardShortcuts,
   onToggleSidebar,
   onToggleFocusMode,
+  triggerIcon,
 }: AppMenuProps) {
   const { t } = useTranslation()
   const [isDebugMode, setIsDebugMode] = useState(false)
@@ -168,7 +169,7 @@ export function DesktopAppMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <TopBarButton aria-label={t("menu.craftMenu")}>
-          <CraftAgentsSymbol className="h-4 text-accent" />
+          {triggerIcon ?? <CraftAgentsSymbol className="h-4 text-accent" />}
         </TopBarButton>
       </DropdownMenuTrigger>
       <StyledDropdownMenuContent align="start" minWidth="min-w-48">

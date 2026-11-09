@@ -46,6 +46,13 @@ export function focus(this: BrowserPaneManager, id: string): void {
   const instance = this.instances.get(id)
   if (!instance) return
 
+  // Docked: it shows in the app window's pane; focus the page there instead of popping its window
+  if (instance.dock && !instance.dock.host.isDestroyed()) {
+    instance.dock.host.focus()
+    if (!instance.pageView.webContents.isDestroyed()) instance.pageView.webContents.focus()
+    return
+  }
+
   const win = instance.window
   if (win.isDestroyed()) return
 
@@ -75,6 +82,12 @@ export function hide(this: BrowserPaneManager, id: string): void {
   // 'close' listener from re-entering hide() during teardown, which can crash
   // Chromium's compositor when the BrowserView is mid-load.
   if (instance.isHiding) return
+
+  // Docked: hand the views back to the (hidden) window; the pane closes on the state change
+  if (instance.dock) {
+    this.undock(id)
+    return
+  }
 
   const win = instance.window
   if (win.isDestroyed()) return

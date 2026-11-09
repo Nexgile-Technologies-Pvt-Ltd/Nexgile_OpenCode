@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/styled-dropdown'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
+import { useShareCapabilities } from '@/hooks/useShareCapabilities'
 import type { SessionMeta } from '@/atoms/sessions'
 
 const SHARING_DOCS_URL = 'https://thecraftagents.com/docs/go-further/sharing'
@@ -26,6 +27,10 @@ export function ChatShareMenu({ item }: { item: SessionMeta }) {
   const actions = useSessionMenuActions({ item })
   const isShared = !!item.sharedUrl
   const openDocs = () => window.electronAPI.openUrl(SHARING_DOCS_URL)
+  // New shares upload the session to the viewer; off until it is one Nexgile hosts. An existing
+  // share keeps its open / copy / stop-sharing actions.
+  const { sessionSharingEnabled } = useShareCapabilities()
+  if (!isShared && !sessionSharingEnabled) return null
 
   return (
     <DropdownMenu>
@@ -49,10 +54,12 @@ export function ChatShareMenu({ item }: { item: SessionMeta }) {
               <Copy className="h-3.5 w-3.5" />
               <span className="flex-1">{t('sessionMenu.copyLink')}</span>
             </StyledDropdownMenuItem>
-            <StyledDropdownMenuItem onClick={actions.updateShare}>
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span className="flex-1">{t('sessionMenu.updateShare')}</span>
-            </StyledDropdownMenuItem>
+            {sessionSharingEnabled && (
+              <StyledDropdownMenuItem onClick={actions.updateShare}>
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span className="flex-1">{t('sessionMenu.updateShare')}</span>
+              </StyledDropdownMenuItem>
+            )}
             <StyledDropdownMenuSeparator />
             <StyledDropdownMenuItem onClick={actions.revokeShare} variant="destructive">
               <Link2Off className="h-3.5 w-3.5" />
@@ -65,11 +72,15 @@ export function ChatShareMenu({ item }: { item: SessionMeta }) {
             <span className="flex-1">{t('chat.shareOnline')}</span>
           </StyledDropdownMenuItem>
         )}
-        <StyledDropdownMenuSeparator />
-        <StyledDropdownMenuItem onClick={openDocs}>
-          <Info className="h-3.5 w-3.5" />
-          <span className="flex-1">{t('chat.learnMore')}</span>
-        </StyledDropdownMenuItem>
+        {sessionSharingEnabled && (
+          <>
+            <StyledDropdownMenuSeparator />
+            <StyledDropdownMenuItem onClick={openDocs}>
+              <Info className="h-3.5 w-3.5" />
+              <span className="flex-1">{t('chat.learnMore')}</span>
+            </StyledDropdownMenuItem>
+          </>
+        )}
       </StyledDropdownMenuContent>
     </DropdownMenu>
   )

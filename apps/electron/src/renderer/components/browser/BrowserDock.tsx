@@ -1,0 +1,312 @@
+/**
+ * BrowserDock — the session's browser pane, docked beside the transcript (desktop).
+ *
+ * Tab row: the pane's tabs (the first is the session's own browser — the one its agent drives —
+ * "+" opens another), then ··· (reload, copy link, open in the default browser), open in a
+ * separate window, expand over the panel, close the pane. Under it, the active tab's native views
+ * (address bar, page) are placed by the main process over this pane's browser area. The area
+ * reports its position as it moves or resizes and steps aside (zero size) while a modal or one of
+ * the tab row's menus is open — native views always draw above the page's own content.
+ */
+
+import * as React from 'react'
+import { useAtom } from 'jotai'
+import { useTranslation } from 'react-i18next'
+import { Globe, Link, Maximize2, Minimize2, MoreHorizontal, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
+import { cn } from '@/lib/utils'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  StyledDropdownMenuContent,
+  StyledDropdownMenuItem,
+} from '@/components/ui/styled-dropdown'
+import { browserDockTabsAtom, EMPTY_DOCK_TABS, type BrowserDockTabs } from '@/atoms/browser-dock'
+import type { BrowserInstanceInfo } from '../../../shared/types'
+
+/** A modal backdrop (dialogs, sheets) that is open or opening */
+const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
+
+interface BrowserDockProps {
+  sessionId: string
+  onClose: () => void
+}
+
+/** Drop a tab; the active one moves to its right-hand neighbour, else the left */
+function withoutTab(dock: BrowserDockTabs, id: string): BrowserDockTabs {
+  const index = dock.tabs.indexOf(id)
+  if (index < 0) return dock
+  const tabs = dock.tabs.filter(t => t !== id)
+  const active = dock.active === id ? (tabs[index] ?? tabs[index - 1] ?? null) : dock.active
+  return { ...dock, tabs, active }
+}
+
+/** A page the browser shows itself (empty state, blank) reads as a new tab */
+function isBlankPage(url: string | undefined): boolean {
+  return !url || url === 'about:blank' || url.startsWith('file:') || url.startsWith('data:')
+}
+
+export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
+  const { t } = useTranslation()
+  const [allDocks, setAllDocks] = useAtom(browserDockTabsAtom)
+  const dock = allDocks[sessionId] ?? EMPTY_DOCK_TABS
+  const [boundId, setBoundId] = React.useState<string | null>(null)
+  const [infos, setInfos] = React.useState<Record<string, BrowserInstanceInfo>>({})
+  const [menuOpen, setMenuOpen] = React.useState(false)
+  const areaRef = React.useRef<HTMLDivElement>(null)
+  const onCloseRef = React.useRef(onClose)
+  onCloseRef.current = onClose
+  const suspendedRef = React.useRef(false)
+  const resyncRef = React.useRef<(() => void) | null>(null)
+
+  const updateDock = React.useCallback((fn: (dock: BrowserDockTabs) => BrowserDockTabs) => {
+    setAllDocks(prev => ({ ...prev, [sessionId]: fn(prev[sessionId] ?? EMPTY_DOCK_TABS) }))
+  }, [setAllDocks, sessionId])
+
+  // The session's own browser is the first tab (created on first open, reused afterwards)
+  React.useEffect(() => {
+    let cancelled = false
+    void window.electronAPI.browserPane.create({ bindToSessionId: sessionId, show: false })
+      .then((id) => {
+        if (cancelled) return
+        setBoundId(id)
+        updateDock(d => {
+          const tabs = d.tabs.includes(id) ? d.tabs : [id, ...d.tabs]
+          return { ...d, tabs, active: d.active && tabs.includes(d.active) ? d.active : id }
+        })
+      })
+      .catch((error: unknown) => {
+        console.error('[BrowserDock] Failed to open the session browser:', error)
+        if (!cancelled) onCloseRef.current()
+      })
+    return () => { cancelled = true }
+  }, [sessionId, updateDock])
+
+  // Tab titles and icons; tabs whose browser is gone leave the row
+  React.useEffect(() => {
+    let cancelled = false
+    void window.electronAPI.browserPane.list().then((list) => {
+      if (!cancelled) setInfos(Object.fromEntries(list.map(info => [info.id, info])))
+    })
+    const offState = window.electronAPI.browserPane.onStateChanged((info) => {
+      setInfos(prev => ({ ...prev, [info.id]: info }))
+    })
+    const offRemoved = window.electronAPI.browserPane.onRemoved((id) => {
+      setInfos(prev => {
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+      updateDock(d => withoutTab(d, id))
+    })
+    return () => { cancelled = true; offState(); offRemoved() }
+  }, [updateDock])
+
+  // No tabs left: the pane closes
+  React.useEffect(() => {
+    if (boundId && dock.tabs.length === 0) onCloseRef.current()
+  }, [boundId, dock.tabs.length])
+
+  // Keep the active tab's native views on the browser area; hand them back when it changes
+  React.useLayoutEffect(() => {
+    const area = areaRef.current
+    const instanceId = dock.active
+    if (!instanceId || !area) return
+
+    let frame = 0
+    const sync = () => {
+      frame = 0
+      const covered = suspendedRef.current || !!document.querySelector(OPEN_SCRIM_SELECTOR)
+      const r = area.getBoundingClientRect()
+      const rect = covered
+        ? { x: Math.round(r.x), y: Math.round(r.y), width: 0, height: 0 }
+        : { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }
+      void window.electronAPI.browserPane.dock(instanceId, rect)
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(sync) }
+    resyncRef.current = schedule
+
+    const resize = new ResizeObserver(schedule)
+    resize.observe(area)
+    window.addEventListener('resize', schedule)
+    // Modals mount in body portals and flip data-state as they close
+    const modals = new MutationObserver(schedule)
+    modals.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state'] })
+    sync()
+
+    return () => {
+      resize.disconnect()
+      modals.disconnect()
+      window.removeEventListener('resize', schedule)
+      if (frame) cancelAnimationFrame(frame)
+      resyncRef.current = null
+      void window.electronAPI.browserPane.undock(instanceId)
+    }
+  }, [dock.active])
+
+  // The tab row's menu opens over the browser area: the native views step aside meanwhile
+  const handleMenuOpenChange = React.useCallback((open: boolean) => {
+    setMenuOpen(open)
+    suspendedRef.current = open
+    resyncRef.current?.()
+  }, [])
+
+  const activeInfo = dock.active ? infos[dock.active] : undefined
+  const activeUrl = activeInfo && !isBlankPage(activeInfo.url) ? activeInfo.url : null
+
+  const tabLabel = (id: string) => {
+    const info = infos[id]
+    if (!info || isBlankPage(info.url)) return t('browser.newTab')
+    if (info.title) return info.title
+    try { return new URL(info.url).hostname } catch { return info.url }
+  }
+
+  const newTab = async () => {
+    try {
+      const id = await window.electronAPI.browserPane.create({ show: false })
+      updateDock(d => ({ ...d, tabs: [...d.tabs, id], active: id }))
+    } catch (error) {
+      console.error('[BrowserDock] Failed to open a new tab:', error)
+    }
+  }
+
+  const closeTab = async (id: string) => {
+    updateDock(d => withoutTab(d, id))
+    // The session's own browser stays alive for its agent; other tabs are closed for good
+    if (id !== boundId) {
+      await window.electronAPI.browserPane.undock(id)
+      await window.electronAPI.browserPane.destroy(id)
+    }
+  }
+
+  const popOut = async () => {
+    const id = dock.active
+    if (!id) return
+    updateDock(d => withoutTab(d, id))
+    await window.electronAPI.browserPane.undock(id)
+    await window.electronAPI.browserPane.focus(id)
+  }
+
+  const multipleTabs = dock.tabs.length > 1
+
+  return (
+    <div
+      className={cn(
+        'flex h-full min-w-0 flex-col border-l border-border-subtle bg-background',
+        dock.expanded ? 'flex-1' : 'w-1/2 min-w-[360px] shrink-0',
+      )}
+    >
+      {/* Tab row */}
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border-subtle px-2">
+        <div role="tablist" aria-label={t('browser.togglePane')} className="flex min-w-0 items-center gap-0.5 overflow-hidden">
+          {dock.tabs.map(id => {
+            const active = id === dock.active
+            const favicon = infos[id]?.favicon
+            const label = tabLabel(id)
+            return (
+              <div
+                key={id}
+                role="tab"
+                aria-selected={active}
+                tabIndex={0}
+                title={label}
+                onClick={() => updateDock(d => ({ ...d, active: id }))}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); updateDock(d => ({ ...d, active: id })) } }}
+                className={cn(
+                  'group flex h-8 min-w-0 max-w-[200px] cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[14px] select-none',
+                  'transition-[background-color,color] duration-micro',
+                  active ? 'text-foreground' : 'text-secondary hover:bg-fill-hover hover:text-foreground',
+                  active && multipleTabs && 'bg-fill-selected',
+                )}
+              >
+                {favicon
+                  ? <img src={favicon} alt="" className="size-3.5 shrink-0 rounded-sm" />
+                  : multipleTabs && <Globe className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />}
+                <span className="min-w-0 truncate">{label}</span>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); void closeTab(id) }}
+                  aria-label={t('browser.closeTab')}
+                  className={cn(
+                    'flex size-5 shrink-0 items-center justify-center rounded text-tertiary hover:bg-fill-pressed hover:text-foreground',
+                    active && multipleTabs ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
+                  )}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            )
+          })}
+        </div>
+        <PaneButton label={t('browser.newTab')} onClick={() => { void newTab() }}>
+          <Plus className="size-[18px]" strokeWidth={1.75} />
+        </PaneButton>
+
+        <span className="flex-1" />
+
+        <DropdownMenu open={menuOpen} onOpenChange={handleMenuOpenChange}>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={t('browser.moreActions')}
+              className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground data-[state=open]:bg-fill-hover"
+            >
+              <MoreHorizontal className="size-[18px]" />
+            </button>
+          </DropdownMenuTrigger>
+          <StyledDropdownMenuContent align="end" minWidth="min-w-52">
+            <StyledDropdownMenuItem disabled={!dock.active} onClick={() => { if (dock.active) void window.electronAPI.browserPane.reload(dock.active) }}>
+              <RotateCw />
+              <span className="flex-1">{t('browser.reload')}</span>
+            </StyledDropdownMenuItem>
+            <StyledDropdownMenuItem disabled={!activeUrl} onClick={() => { if (activeUrl) void navigator.clipboard.writeText(activeUrl) }}>
+              <Link />
+              <span className="flex-1">{t('browser.copyLink')}</span>
+            </StyledDropdownMenuItem>
+            <StyledDropdownMenuItem disabled={!activeUrl} onClick={() => { if (activeUrl) void window.electronAPI.openUrl(activeUrl) }}>
+              <ExternalLink />
+              <span className="flex-1">{t('browser.openExternal')}</span>
+            </StyledDropdownMenuItem>
+          </StyledDropdownMenuContent>
+        </DropdownMenu>
+        <PaneButton label={t('browser.popOut')} onClick={() => { void popOut() }} disabled={!dock.active}>
+          <PictureInPicture2 className="size-[18px]" strokeWidth={1.75} />
+        </PaneButton>
+        <PaneButton
+          label={dock.expanded ? t('browser.collapse') : t('browser.expand')}
+          onClick={() => updateDock(d => ({ ...d, expanded: !d.expanded }))}
+        >
+          {dock.expanded
+            ? <Minimize2 className="size-[18px]" strokeWidth={1.75} />
+            : <Maximize2 className="size-[18px]" strokeWidth={1.75} />}
+        </PaneButton>
+        <PaneButton label={t('browser.closePane')} onClick={onClose}>
+          <X className="size-[18px]" strokeWidth={1.75} />
+        </PaneButton>
+      </div>
+
+      {/* The active tab's address bar and page (native views placed here) */}
+      <div ref={areaRef} data-browser-dock="" className="min-h-0 flex-1" aria-hidden="true" />
+    </div>
+  )
+}
+
+function PaneButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onClick}
+          disabled={disabled}
+          aria-label={label}
+          className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:text-disabled"
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      {/* Above: below the row, the native browser views would cover it */}
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
+  )
+}

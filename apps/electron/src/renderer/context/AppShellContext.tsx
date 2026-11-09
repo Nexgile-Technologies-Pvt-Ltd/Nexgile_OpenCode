@@ -71,6 +71,8 @@ export interface AppShellContextType {
    * filters — and selects the session. Used by kanban tile/subtask clicks + post-create.
    */
   onJumpToTaskSessions?: (sessionId: string, scope: { labelId: string; projectId?: string }) => void
+  /** Open the Create Project dialog (Projects page "New project") */
+  onAddProject?: () => void
   /** Enabled permission modes for Shift+Tab cycling */
   enabledModes?: PermissionMode[]
   /** Dynamic todo states from workspace config (provided by AppShell, defaults to empty) */

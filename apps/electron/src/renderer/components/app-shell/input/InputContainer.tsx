@@ -264,11 +264,17 @@ export function InputContainer({
           focus shown instantly as a tint ring; decision prompts swap in their status ring. */}
       <motion.div
         className={cn(
-          "input-container relative overflow-hidden rounded-xl bg-raised",
-          isFocusedPanel ? "shadow-elev-1" : "shadow-elev-0",
-          decisionTone
-            ? decisionRingClass(decisionTone)
-            : "focus-within:ring-1 focus-within:ring-focus/55",
+          "input-container relative overflow-hidden",
+          // Desktop freeform: FreeFormInput draws its own card (draft row) above the controls row
+          mode === 'freeform' && !compactMode
+            ? "rounded-2xl"
+            : cn(
+              "rounded-xl bg-raised",
+              isFocusedPanel ? "shadow-elev-1" : "shadow-elev-0",
+              decisionTone
+                ? decisionRingClass(decisionTone)
+                : "focus-within:ring-1 focus-within:ring-focus/55",
+            ),
         )}
         style={{
           height: heightMotionValue,

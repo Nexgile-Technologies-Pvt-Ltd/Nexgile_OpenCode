@@ -104,19 +104,19 @@ export function updateNativeOverlayState(this: BrowserPaneManager, instance: Bro
   const menuActive = !!instance.toolbarMenuOverlayActive
   const shouldShow = agentActive || menuActive
 
-  if (!shouldShow || !instance.nativeOverlayReady || instance.window.isDestroyed()) {
+  const host = this.getViewHost(instance)
+  if (!shouldShow || !instance.nativeOverlayReady || host.win.isDestroyed()) {
     instance.nativeOverlayView.setBounds({ x: 0, y: 0, width: 0, height: 0 })
-    if (!instance.window.isDestroyed()) {
-      instance.window.setTopBrowserView(instance.toolbarView)
+    if (!host.win.isDestroyed()) {
+      host.win.setTopBrowserView(instance.toolbarView)
     }
     return
   }
 
-  const [width, height] = instance.window.getContentSize()
-  const overlayHeight = Math.max(100, height - TOOLBAR_HEIGHT)
-  instance.nativeOverlayView.setBounds({ x: 0, y: TOOLBAR_HEIGHT, width, height: overlayHeight })
-  instance.nativeOverlayView.setAutoResize({ width: true, height: true })
-  instance.window.setTopBrowserView(instance.toolbarView)
+  const overlayHeight = Math.max(100, host.height - TOOLBAR_HEIGHT)
+  instance.nativeOverlayView.setBounds({ x: host.x, y: host.y + TOOLBAR_HEIGHT, width: host.width, height: overlayHeight })
+  instance.nativeOverlayView.setAutoResize({ width: !host.docked, height: !host.docked })
+  host.win.setTopBrowserView(instance.toolbarView)
 
   if (agentActive) {
     const label = this.getAgentControlLabel(control)

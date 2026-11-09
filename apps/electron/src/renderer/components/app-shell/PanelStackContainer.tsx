@@ -45,7 +45,6 @@ import {
   PANEL_GAP,
   PANEL_EDGE_INSET,
   PANEL_STACK_VERTICAL_OVERFLOW,
-  RADIUS_EDGE,
   RADIUS_INNER,
 } from './panel-constants'
 
@@ -288,10 +287,9 @@ export function PanelStackContainer({
       style={{
         overflowX: 'auto',
         overflowY: 'hidden',
-        paddingBlock: PANEL_STACK_VERTICAL_OVERFLOW,
-        marginBlock: -PANEL_STACK_VERTICAL_OVERFLOW,
-        marginBottom: -6,
-        paddingBottom: 6,
+        // No vertical overflow: the flush panels cast no shadow above or below, and any slack
+        // here could be scrolled into (focusing the composer did), shifting the panel headers
+        // off the title-bar row the window controls sit in.
         paddingRight: 8,
         marginRight: -8,
       }}
@@ -331,10 +329,8 @@ export function PanelStackContainer({
               width: hasNavigator ? navigatorWidth : 0,
               marginRight: hasNavigator ? 0 : -PANEL_GAP,
               opacity: hasNavigator ? 1 : 0,
-              borderTopLeftRadius: RADIUS_INNER,
-              borderBottomLeftRadius: !hasSidebar ? RADIUS_EDGE : RADIUS_INNER,
-              borderTopRightRadius: isJoined ? 0 : RADIUS_INNER,
-              borderBottomRightRadius: isJoined ? 0 : RADIUS_INNER,
+              // Flush to the window edges like the content panels (desktop)
+              borderRadius: 0,
             }}
           >
             <div className="h-full" style={{ width: navigatorWidth }}>

@@ -14,6 +14,7 @@ import { setupI18n } from '@nexgile/shared/i18n'
 import { EyeOff, X, XCircle } from 'lucide-react'
 import { BrowserControls } from '@nexgile/ui'
 import { HeaderIconButton } from '@/components/ui/HeaderIconButton'
+import { cn } from '@/lib/utils'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -37,6 +38,8 @@ interface ToolbarState {
   canGoBack: boolean
   canGoForward: boolean
   themeColor?: string | null
+  /** Docked in the app window's browser pane: its tab row closes the browser */
+  docked?: boolean
 }
 
 declare global {
@@ -190,7 +193,7 @@ function BrowserToolbarApp() {
         onReload={handleReload}
         onStop={handleStop}
         trailingContent={(
-          <div className="ml-2 flex items-center gap-1.5 titlebar-no-drag">
+          <div className={cn("ml-2 flex items-center gap-1.5 titlebar-no-drag", state.docked && "hidden")}>
             <DropdownMenu open={windowMenuOpen} onOpenChange={setWindowMenuOpen}>
               <DropdownMenuTrigger asChild>
                 <HeaderIconButton

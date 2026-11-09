@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useWindowsTitleBarOverlaySync } from '@/components/app-shell/TitleBar'
 import { useTheme } from '@/hooks/useTheme'
 import { useSetAtom, useStore, useAtomValue, useAtom } from 'jotai'
 import type { Session, Workspace, SessionEvent, Message, FileAttachment, StoredAttachment, PermissionRequest, CredentialRequest, CredentialResponse, SetupNeeds, SessionStatus, NewChatActionParams, ContentBadge, LlmConnectionWithStatus, PermissionModeState } from '../shared/types'
@@ -303,6 +304,8 @@ function SessionLoadErrorScreen({
 }
 
 export default function App() {
+  // Windows caption buttons follow whatever is drawn under them, on every screen
+  useWindowsTitleBarOverlaySync()
   const { t } = useTranslation()
 
   // Initialize renderer perf tracking early (debug mode = running from source)
@@ -2123,7 +2126,7 @@ export default function App() {
           {/* Main UI - always rendered, splash fades away to reveal it */}
           <div
             className="h-full flex flex-col text-foreground"
-            style={{ paddingTop: 'var(--topbar-height)' }}
+            style={{ paddingTop: 'var(--shell-top-inset)' }}
           >
             {showTransportConnectionBanner && connectionState && (
               <TransportConnectionBanner

@@ -681,6 +681,8 @@ export interface ElectronAPI {
   menuNewWindow(): Promise<void>
   menuMinimize(): Promise<void>
   menuMaximize(): Promise<void>
+  /** Windows: recolor the native caption buttons drawn over the hidden title bar */
+  menuSetTitleBarOverlay(overlay: { color: string; symbolColor: string }): Promise<void>
   menuZoomIn(): Promise<void>
   menuZoomOut(): Promise<void>
   menuZoomReset(): Promise<void>
@@ -703,6 +705,10 @@ export interface ElectronAPI {
     reload(id: string): Promise<void>
     stop(id: string): Promise<void>
     focus(id: string): Promise<void>
+    /** Show the instance in this window's browser pane at `rect` (CSS px, viewport coordinates) */
+    dock(id: string, rect: { x: number; y: number; width: number; height: number }): Promise<void>
+    /** Take the instance out of this window's browser pane (it goes back to its hidden window) */
+    undock(id: string): Promise<void>
     emptyStateLaunch(payload: BrowserEmptyStateLaunchPayload): Promise<BrowserEmptyStateLaunchResult>
     onStateChanged(callback: (info: BrowserInstanceInfo) => void): () => void
     onRemoved(callback: (id: string) => void): () => void
@@ -756,7 +762,8 @@ export interface ElectronAPI {
   releasePageLease(workspaceId: string, leaseId: string): Promise<void>
   executePageAction(workspaceId: string, request: import('@nexgile/shared/pages/types').PageActionRequest): Promise<import('@nexgile/shared/pages/types').PageActionResult>
   cancelPageAction(workspaceId: string, requestId: string): Promise<boolean>
-  getPageShareCapabilities(): Promise<{ sharingEnabled: boolean }>
+  /** Pages publish/update (`sharingEnabled`) and session share/update (`sessionSharingEnabled`) */
+  getPageShareCapabilities(): Promise<{ sharingEnabled: boolean; sessionSharingEnabled: boolean }>
   /** What `includeData` would publish + key paths that look credential-bearing (warn-only). */
   getPageShareDataScan(workspaceId: string, pageSlug: string): Promise<{ snapshotBytes: number | null; secretCandidates: string[] }>
   publishPage(workspaceId: string, pageSlug: string, options: { includeData: boolean; password?: string; viewOnlyAcknowledged?: boolean }): Promise<import('@nexgile/shared/pages/types').PageConfig>

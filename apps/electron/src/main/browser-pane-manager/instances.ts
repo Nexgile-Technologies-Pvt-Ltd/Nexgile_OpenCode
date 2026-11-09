@@ -22,6 +22,9 @@ export function destroyInstance(this: BrowserPaneManager, id: string): void {
     return
   }
 
+  // A docked instance goes back to its own window first: its views must leave the host window
+  if (instance.dock) this.undock(id)
+
   const destroyedBefore = instance.window.isDestroyed()
   mainLog.info(`[browser-pane] destroy requested id=${id} destroyedBefore=${destroyedBefore} keepAlive=${instance.keepAliveOnWindowClose}`)
 

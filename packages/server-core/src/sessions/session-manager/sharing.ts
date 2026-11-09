@@ -6,6 +6,7 @@
  */
 
 import { loadSession as loadStoredSession, updateSessionMetadata } from '@nexgile/shared/sessions'
+import { isSessionSharingEnabled } from '@nexgile/shared/feature-flags'
 import { sessionLog } from './runtime'
 import type { SessionManager } from '../SessionManager'
 
@@ -18,6 +19,10 @@ import type { SessionManager } from '../SessionManager'
  * Uploads session data and returns shareable URL
  */
 export async function shareToViewer(this: SessionManager, sessionId: string): Promise<import('@nexgile/shared/protocol').ShareResult> {
+  // Uploads the session to VIEWER_URL (the upstream Craft viewer) — off unless explicitly enabled
+  if (!isSessionSharingEnabled()) {
+    return { success: false, error: 'Session sharing is turned off' }
+  }
   const managed = this.sessions.get(sessionId)
   if (!managed) {
     return { success: false, error: 'Session not found' }
@@ -79,6 +84,9 @@ export async function shareToViewer(this: SessionManager, sessionId: string): Pr
  * Re-uploads session data to the same URL
  */
 export async function updateShare(this: SessionManager, sessionId: string): Promise<import('@nexgile/shared/protocol').ShareResult> {
+  if (!isSessionSharingEnabled()) {
+    return { success: false, error: 'Session sharing is turned off' }
+  }
   const managed = this.sessions.get(sessionId)
   if (!managed) {
     return { success: false, error: 'Session not found' }

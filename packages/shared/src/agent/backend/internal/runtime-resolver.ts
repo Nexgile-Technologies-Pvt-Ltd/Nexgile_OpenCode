@@ -72,11 +72,29 @@ function resolveBundledRuntimePath(hostRuntime: BackendHostRuntimeContext): stri
   if (!hostRuntime.isPackaged) {
     try {
       const whichCmd = process.platform === 'win32' ? 'where' : 'which';
-      const systemBun = execFileSync(whichCmd, ['bun'], { encoding: 'utf-8' }).trim();
-      if (systemBun && existsSync(systemBun)) return systemBun;
+      // `where` lists every match on its own line (e.g. bun.exe plus npm's bun / bun.cmd shims)
+      const hits = execFileSync(whichCmd, ['bun'], { encoding: 'utf-8' }).split(/\r?\n/);
+      for (const hit of hits) {
+        const systemBun = spawnableSystemBun(hit.trim());
+        if (systemBun) return systemBun;
+      }
     } catch { /* system bun not found */ }
   }
   return undefined;
+}
+
+/**
+ * A PATH hit for bun that can be spawned directly. On Windows that is an .exe: npm installs bun
+ * behind `bun` / `bun.cmd` / `bun.ps1` shims, whose real binary sits in the package next to them.
+ * Without this the runtime fell back to the Electron binary, which can't run the Bun-only
+ * pi-agent-server bundle (`__require is not a function` in a new "main process").
+ */
+function spawnableSystemBun(hit: string): string | undefined {
+  if (!hit || !existsSync(hit)) return undefined;
+  if (process.platform !== 'win32') return hit;
+  if (hit.toLowerCase().endsWith('.exe')) return hit;
+  const npmBun = join(dirname(hit), 'node_modules', 'bun', 'bin', 'bun.exe');
+  return existsSync(npmBun) ? npmBun : undefined;
 }
 
 /**

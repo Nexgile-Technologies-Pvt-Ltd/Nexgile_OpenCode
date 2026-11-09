@@ -1,0 +1,455 @@
+/**
+ * SearchPalette — the sidebar's "Search" (⌘K / Ctrl+K): one place to find and open anything.
+ *
+ * Types (tabs, ← / → to switch): All · Pages · Sessions · Code · Projects · Scheduled.
+ * "Sessions" are regular sessions, "Code" the ones in Coding mode; "Scheduled" are scheduled
+ * automations. Archived sessions are found too (tagged).
+ *
+ * Empty query: Needs attention (sessions waiting on the user) · Recents · Actions (New session).
+ * With a query: Results (title match, newest first) · Actions (start a session with the query).
+ *
+ * Keys: ↑ / ↓ move · ↵ open · Alt+↵ the row's actions · Tab compose (new session with the query
+ * as its draft) · Esc close.
+ */
+
+import * as React from "react"
+import { useTranslation } from "react-i18next"
+import { Clock, CodeXml, CornerDownLeft, FolderKanban, MessageCircle, MessageCirclePlus, MoreHorizontal, PanelsTopLeft, Search, X } from "lucide-react"
+import { cn } from "@/lib/utils"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { Kbd } from "@/components/ui/kbd"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  StyledDropdownMenuContent,
+} from "@/components/ui/styled-dropdown"
+import { DropdownMenuProvider } from "@/components/ui/menu-context"
+import { getSessionTitle, hasUnreadMeta } from "@/utils/session"
+import type { SessionMeta } from "@/atoms/sessions"
+import type { LoadedProject } from "@nexgile/shared/projects/types"
+import type { LoadedPage } from "@nexgile/shared/pages/types"
+import type { AutomationListItem } from "@/components/automations/types"
+import { HistorySessionMenu } from "./HistorySessionMenu"
+import type { HistorySessionActions } from "./SidebarHistory"
+
+type PaletteTab = "all" | "pages" | "sessions" | "code" | "projects" | "scheduled"
+const TABS: PaletteTab[] = ["all", "pages", "sessions", "code", "projects", "scheduled"]
+
+type PaletteItem =
+  | { kind: "session"; key: string; title: string; ts: number; meta: SessionMeta; needsYou: boolean }
+  | { kind: "project"; key: string; title: string; ts: number; project: LoadedProject }
+  | { kind: "page"; key: string; title: string; ts: number; page: LoadedPage }
+  | { kind: "scheduled"; key: string; title: string; ts: number; automation: AutomationListItem }
+  | { kind: "action"; key: string; title: string; ts: number }
+
+interface PaletteSection {
+  id: string
+  title: string
+  items: PaletteItem[]
+}
+
+interface SearchPaletteProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** All workspace sessions (archived included), hidden ones excluded */
+  sessions: SessionMeta[]
+  projects: LoadedProject[]
+  pages: LoadedPage[]
+  automations: AutomationListItem[]
+  hasPendingPrompt: (sessionId: string) => boolean
+  onOpenSession: (sessionId: string) => void
+  onOpenProject: (projectSlug: string) => void
+  onOpenPage: (pageSlug: string) => void
+  onOpenAutomation: (automationId: string) => void
+  /** New session, optionally with a draft */
+  onNewSession: (draft?: string) => void
+  sessionActions: HistorySessionActions
+}
+
+const RECENTS_LIMIT_ALL = 8
+const LIST_LIMIT = 50
+
+export function SearchPalette(props: SearchPaletteProps) {
+  const { open, onOpenChange } = props
+  const { t } = useTranslation()
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        className="top-[14vh] translate-y-0 gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[680px]"
+      >
+        <DialogTitle className="sr-only">{t("sidebar.search")}</DialogTitle>
+        <DialogDescription className="sr-only">{t("searchPalette.description")}</DialogDescription>
+        {open && <SearchPaletteBody {...props} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function SearchPaletteBody({
+  onOpenChange,
+  sessions,
+  projects,
+  pages,
+  automations,
+  hasPendingPrompt,
+  onOpenSession,
+  onOpenProject,
+  onOpenPage,
+  onOpenAutomation,
+  onNewSession,
+  sessionActions,
+}: SearchPaletteProps) {
+  const { t } = useTranslation()
+  const [query, setQuery] = React.useState("")
+  const [tab, setTab] = React.useState<PaletteTab>("all")
+  const [activeIndex, setActiveIndex] = React.useState(0)
+  const [menuFor, setMenuFor] = React.useState<string | null>(null)
+  const inputRef = React.useRef<HTMLInputElement>(null)
+  const listRef = React.useRef<HTMLDivElement>(null)
+
+  const tabLabel: Record<PaletteTab, string> = {
+    all: t("searchPalette.tabAll"),
+    pages: t("sidebar.pages"),
+    sessions: t("searchPalette.tabSessions"),
+    code: t("searchPalette.tabCode"),
+    projects: t("sidebar.projects"),
+    scheduled: t("sidebar.scheduled"),
+  }
+
+  // Everything searchable, newest first
+  const items = React.useMemo((): PaletteItem[] => {
+    const result: PaletteItem[] = []
+    for (const s of sessions) {
+      result.push({
+        kind: "session",
+        key: `session:${s.id}`,
+        title: getSessionTitle(s),
+        ts: s.lastMessageAt ?? s.createdAt ?? 0,
+        meta: s,
+        needsYou: !s.isArchived && hasPendingPrompt(s.id),
+      })
+    }
+    for (const p of projects) {
+      if (p.config.archivedAt) continue
+      result.push({ kind: "project", key: `project:${p.config.id}`, title: p.config.name, ts: p.config.updatedAt ?? p.config.createdAt, project: p })
+    }
+    for (const p of pages) {
+      result.push({ kind: "page", key: `page:${p.config.id}`, title: p.config.name, ts: p.config.updatedAt ?? p.config.createdAt, page: p })
+    }
+    for (const a of automations) {
+      if (a.event !== "SchedulerTick") continue
+      result.push({ kind: "scheduled", key: `scheduled:${a.id}`, title: a.name, ts: 0, automation: a })
+    }
+    return result.sort((a, b) => b.ts - a.ts)
+  }, [sessions, projects, pages, automations, hasPendingPrompt])
+
+  const inTab = React.useCallback((item: PaletteItem): boolean => {
+    switch (tab) {
+      case "all": return true
+      case "pages": return item.kind === "page"
+      case "sessions": return item.kind === "session" && !item.meta.codingMode
+      case "code": return item.kind === "session" && !!item.meta.codingMode
+      case "projects": return item.kind === "project"
+      case "scheduled": return item.kind === "scheduled"
+    }
+  }, [tab])
+
+  const trimmed = query.trim()
+  const sessionTab = tab === "all" || tab === "sessions" || tab === "code"
+
+  const sections = React.useMemo((): PaletteSection[] => {
+    const out: PaletteSection[] = []
+    const scoped = items.filter(inTab)
+    if (!trimmed) {
+      const attention = scoped.filter(i => i.kind === "session" && i.needsYou)
+      if (attention.length > 0) out.push({ id: "attention", title: t("searchPalette.needsAttention"), items: attention })
+      const recents = scoped.filter(i => !(i.kind === "session" && (i.needsYou || i.meta.isArchived)))
+      const limited = recents.slice(0, tab === "all" ? RECENTS_LIMIT_ALL : LIST_LIMIT)
+      if (limited.length > 0) out.push({ id: "recents", title: t("sidebar.recents"), items: limited })
+      if (sessionTab) {
+        out.push({ id: "actions", title: t("searchPalette.actions"), items: [{ kind: "action", key: "action:new", title: t("searchPalette.newSession"), ts: 0 }] })
+      }
+      return out
+    }
+    const q = trimmed.toLowerCase()
+    const matches = scoped
+      .filter(i => i.title.toLowerCase().includes(q))
+      // Title prefix matches first; otherwise newest first (items are already sorted by time)
+      .sort((a, b) => Number(b.title.toLowerCase().startsWith(q)) - Number(a.title.toLowerCase().startsWith(q)))
+      .slice(0, LIST_LIMIT)
+    if (matches.length > 0) out.push({ id: "results", title: t("searchPalette.results"), items: matches })
+    if (sessionTab) {
+      out.push({ id: "actions", title: t("searchPalette.actions"), items: [{ kind: "action", key: "action:compose", title: t("searchPalette.composeWith", { query: trimmed }), ts: 0 }] })
+    }
+    return out
+  }, [items, inTab, trimmed, tab, sessionTab, t])
+
+  const flat = React.useMemo(() => sections.flatMap(s => s.items), [sections])
+
+  // Keep the active row valid as results change
+  React.useEffect(() => { setActiveIndex(0) }, [trimmed, tab])
+  React.useEffect(() => {
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-palette-index="${activeIndex}"]`)
+    el?.scrollIntoView({ block: "nearest" })
+  }, [activeIndex])
+
+  const close = () => onOpenChange(false)
+
+  const activate = (item: PaletteItem | undefined) => {
+    if (!item) return
+    close()
+    switch (item.kind) {
+      case "session": onOpenSession(item.meta.id); break
+      case "project": onOpenProject(item.project.config.slug); break
+      case "page": onOpenPage(item.page.config.slug); break
+      case "scheduled": onOpenAutomation(item.automation.id); break
+      case "action": onNewSession(trimmed || undefined); break
+    }
+  }
+
+  const switchTab = (delta: number) => {
+    const next = (TABS.indexOf(tab) + delta + TABS.length) % TABS.length
+    setTab(TABS[next])
+  }
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const input = e.currentTarget
+    switch (e.key) {
+      case "ArrowDown":
+        e.preventDefault()
+        setActiveIndex(i => (flat.length === 0 ? 0 : (i + 1) % flat.length))
+        break
+      case "ArrowUp":
+        e.preventDefault()
+        setActiveIndex(i => (flat.length === 0 ? 0 : (i - 1 + flat.length) % flat.length))
+        break
+      case "ArrowLeft":
+        // Moves the caret while there is text to move through; at the start it changes the type
+        if (input.selectionStart === 0 && input.selectionEnd === 0) { e.preventDefault(); switchTab(-1) }
+        break
+      case "ArrowRight":
+        if (input.selectionStart === input.value.length) { e.preventDefault(); switchTab(1) }
+        break
+      case "Enter": {
+        e.preventDefault()
+        const item = flat[activeIndex]
+        if (e.altKey) {
+          if (item?.kind === "session") setMenuFor(item.key)
+        } else {
+          activate(item)
+        }
+        break
+      }
+      case "Tab":
+        e.preventDefault()
+        close()
+        onNewSession(trimmed || undefined)
+        break
+    }
+  }
+
+  let index = -1
+  return (
+    <div className="flex max-h-[min(640px,72vh)] flex-col">
+      {/* Query */}
+      <div className="flex items-center gap-2 px-5 pt-4 pb-2">
+        <Search className="size-4 shrink-0 text-tertiary" aria-hidden="true" />
+        <input
+          ref={inputRef}
+          autoFocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder={t("searchPalette.placeholder")}
+          aria-label={t("searchPalette.placeholder")}
+          className="min-w-0 flex-1 bg-transparent text-[16px] text-foreground outline-none placeholder:text-tertiary"
+        />
+        <button
+          type="button"
+          onClick={close}
+          aria-label={t("common.close")}
+          className="flex size-7 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+
+      {/* Types */}
+      <div role="tablist" className="flex items-center gap-1 border-b border-border-subtle px-4 pb-3">
+        {TABS.map(id => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => { setTab(id); inputRef.current?.focus() }}
+            className={cn(
+              "h-7 rounded-md px-2.5 text-label-lg text-secondary transition-[background-color,color] duration-micro hover:text-foreground",
+              tab === id && "bg-fill-selected text-foreground",
+            )}
+          >
+            {tabLabel[id]}
+          </button>
+        ))}
+      </div>
+
+      {/* Results */}
+      <div ref={listRef} role="listbox" aria-label={t("searchPalette.results")} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        {sections.length === 0 || flat.length === 0 ? (
+          <p className="px-3 py-6 text-center text-label text-tertiary">{t("searchPalette.noResults")}</p>
+        ) : sections.map(section => (
+          <div key={section.id} className="pb-1">
+            <div className="px-3 pt-2 pb-1 text-label text-tertiary">{section.title}</div>
+            {section.items.map(item => {
+              index += 1
+              const rowIndex = index
+              return (
+                <PaletteRow
+                  key={`${section.id}:${item.key}`}
+                  item={item}
+                  index={rowIndex}
+                  active={rowIndex === activeIndex}
+                  menuOpen={menuFor === item.key}
+                  onMenuOpenChange={(o) => setMenuFor(o ? item.key : null)}
+                  onHover={() => setActiveIndex(rowIndex)}
+                  onActivate={() => activate(item)}
+                  sessionActions={sessionActions}
+                />
+              )
+            })}
+          </div>
+        ))}
+      </div>
+
+      {/* Key hints */}
+      <div className="flex items-center gap-5 border-t border-border-subtle px-5 py-2.5 text-label text-tertiary">
+        <Hint label={t("searchPalette.hintClose")} keys={["Esc"]} />
+        <Hint label={t("searchPalette.hintChangeType")} keys={["←", "→"]} />
+        <Hint label={t("searchPalette.hintActions")} keys={["Alt", "↵"]} />
+        <span className="flex-1" />
+        <Hint label={t("searchPalette.hintCompose")} keys={["Tab"]} />
+      </div>
+    </div>
+  )
+}
+
+function Hint({ label, keys }: { label: string; keys: string[] }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      {label}
+      <span className="flex items-center gap-0.5">
+        {keys.map(k => <Kbd key={k}>{k}</Kbd>)}
+      </span>
+    </span>
+  )
+}
+
+function PaletteRow({
+  item,
+  index,
+  active,
+  menuOpen,
+  onMenuOpenChange,
+  onHover,
+  onActivate,
+  sessionActions,
+}: {
+  item: PaletteItem
+  index: number
+  active: boolean
+  menuOpen: boolean
+  onMenuOpenChange: (open: boolean) => void
+  onHover: () => void
+  onActivate: () => void
+  sessionActions: HistorySessionActions
+}) {
+  const { t } = useTranslation()
+  const unread = item.kind === "session" && hasUnreadMeta(item.meta)
+
+  return (
+    <div
+      role="option"
+      aria-selected={active}
+      data-palette-index={index}
+      onMouseMove={onHover}
+      onClick={onActivate}
+      className={cn(
+        "group flex h-10 cursor-default items-center gap-3 rounded-lg px-3 text-[15px] text-foreground",
+        active && "bg-fill-selected",
+      )}
+    >
+      <span className="relative flex size-5 shrink-0 items-center justify-center text-secondary">
+        <ItemIcon item={item} />
+        {item.kind === "session" && (item.needsYou || unread) && (
+          <span
+            aria-hidden="true"
+            className={cn("absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-floating", item.needsYou ? "bg-info-solid" : "bg-accent-solid")}
+          />
+        )}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{item.title}</span>
+      {item.kind === "session" && item.meta.isArchived && (
+        <span className="shrink-0 text-label-sm text-tertiary">{t("sidebar.archived")}</span>
+      )}
+      {item.kind === "scheduled" && !item.automation.enabled && (
+        <span className="shrink-0 text-label-sm text-tertiary">{t("searchPalette.paused")}</span>
+      )}
+      <span className={cn("flex shrink-0 items-center gap-1 text-secondary", !(active || menuOpen) && "invisible")}>
+        {item.kind === "session" && (
+          <DropdownMenu modal={true} open={menuOpen} onOpenChange={onMenuOpenChange}>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={(e) => e.stopPropagation()}
+                aria-label={t("session.actionsFor", { title: item.title })}
+                className="flex size-7 items-center justify-center rounded-md hover:bg-fill-pressed hover:text-foreground"
+              >
+                <MoreHorizontal className="size-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <StyledDropdownMenuContent align="end" minWidth="min-w-52" onClick={(e) => e.stopPropagation()}>
+              <DropdownMenuProvider>
+                <HistorySessionMenu
+                  item={item.meta}
+                  sessionStatuses={sessionActions.sessionStatuses}
+                  labels={sessionActions.labels}
+                  onLabelsChange={sessionActions.onLabelsChange ? (ls) => sessionActions.onLabelsChange!(item.meta.id, ls) : undefined}
+                  projects={sessionActions.projects}
+                  onSetProjectId={sessionActions.onSetProjectId ? (pid) => sessionActions.onSetProjectId!(item.meta.id, pid) : undefined}
+                  onRename={() => sessionActions.onRename(item.meta.id, item.title)}
+                  onFlag={() => sessionActions.onFlag(item.meta.id)}
+                  onUnflag={() => sessionActions.onUnflag(item.meta.id)}
+                  onArchive={() => sessionActions.onArchive(item.meta.id)}
+                  onUnarchive={() => sessionActions.onUnarchive(item.meta.id)}
+                  onMarkRead={() => sessionActions.onMarkRead(item.meta.id)}
+                  onMarkUnread={() => sessionActions.onMarkUnread(item.meta.id)}
+                  onSessionStatusChange={(s) => sessionActions.onSessionStatusChange(item.meta.id, s)}
+                  onOpenInNewWindow={() => sessionActions.onOpenInNewWindow(item.meta.id)}
+                  onDelete={() => sessionActions.onDelete(item.meta.id)}
+                />
+              </DropdownMenuProvider>
+            </StyledDropdownMenuContent>
+          </DropdownMenu>
+        )}
+        <CornerDownLeft className="size-4" aria-hidden="true" />
+      </span>
+    </div>
+  )
+}
+
+function ItemIcon({ item }: { item: PaletteItem }) {
+  switch (item.kind) {
+    case "session":
+      return item.meta.codingMode ? <CodeXml className="size-[18px]" /> : <MessageCircle className="size-[18px]" />
+    case "project":
+      return <FolderKanban className="size-[18px]" style={{ color: item.project.config.color }} />
+    case "page":
+      return <PanelsTopLeft className="size-[18px]" />
+    case "scheduled":
+      return <Clock className="size-[18px]" />
+    case "action":
+      return <MessageCirclePlus className="size-[18px]" />
+  }
+}

@@ -1,0 +1,683 @@
+/**
+ * SidebarHistory — the sidebar's session history (below the primary navigation).
+ *
+ * - Pinned: pinned projects, then pinned (flagged) sessions.
+ * - Collapsible groups, by project (default: "Recents" holds sessions bound to none), working
+ *   folder or status. Groups follow their latest activity (statuses keep their configured order);
+ *   rows are sorted by last update, creation or name; the list can show unread sessions only.
+ *   A group heading reveals, on hover, the group-and-sort menu and "+" (a new session in the group).
+ * - A row is the title alone; its trailing slot shows what needs the user: working (spinner),
+ *   needs you (amber dot), unread (accent dot), and the number of sub-sessions (toggles them).
+ *   Hover or focus swaps the trailing slot for the row's "···" menu; right-click opens the same menu.
+ *
+ * Archived and hidden sessions never appear (the caller passes active sessions only).
+ */
+
+import * as React from "react"
+import { useTranslation } from "react-i18next"
+import type { TFunction } from "i18next"
+import { Check, ChevronDown, CodeXml, FolderKanban, GitBranch, ListFilter, MessageCircle, MoreHorizontal, Plus } from "lucide-react"
+import { Spinner } from "@nexgile/ui"
+import { cn } from "@/lib/utils"
+import { navigate, routes } from "@/lib/navigate"
+import { getSessionStatus, getSessionTitle, hasUnreadMeta } from "@/utils/session"
+import {
+  ContextMenu,
+  ContextMenuTrigger,
+  StyledContextMenuContent,
+} from "@/components/ui/styled-context-menu"
+import {
+  DropdownMenu,
+  DropdownMenuSub,
+  DropdownMenuTrigger,
+  StyledDropdownMenuContent,
+  StyledDropdownMenuItem,
+  StyledDropdownMenuSeparator,
+  StyledDropdownMenuSubContent,
+  StyledDropdownMenuSubTrigger,
+} from "@/components/ui/styled-dropdown"
+import { ContextMenuProvider, DropdownMenuProvider, useMenuComponents } from "@/components/ui/menu-context"
+import type { SessionMeta } from "@/atoms/sessions"
+import type { SessionStatus, SessionStatusId } from "@/config/session-status-config"
+import type { LabelConfig } from "@nexgile/shared/labels"
+import type { LoadedProject } from "@nexgile/shared/projects/types"
+import { HistorySessionMenu } from "./HistorySessionMenu"
+import type { SessionMenuProjectOption } from "./SessionMenu"
+
+/** Menu wiring shared by every session row (handlers take the row's session id) */
+export interface HistorySessionActions {
+  sessionStatuses: SessionStatus[]
+  labels?: LabelConfig[]
+  projects?: SessionMenuProjectOption[]
+  onRename: (sessionId: string, currentTitle: string) => void
+  onFlag: (sessionId: string) => void
+  onUnflag: (sessionId: string) => void
+  onArchive: (sessionId: string) => void
+  onUnarchive: (sessionId: string) => void
+  onMarkRead: (sessionId: string) => void
+  onMarkUnread: (sessionId: string) => void
+  onSessionStatusChange: (sessionId: string, status: SessionStatusId) => void
+  onOpenInNewWindow: (sessionId: string) => void
+  onDelete: (sessionId: string) => void
+  onLabelsChange?: (sessionId: string, labels: string[]) => void
+  onSetProjectId?: (sessionId: string, projectId: string | null) => void
+}
+
+/** How the history is grouped, sorted and filtered (persisted per workspace by the shell) */
+export interface HistoryViewOptions {
+  groupBy: "project" | "folder" | "status"
+  sortBy: "updated" | "created" | "name"
+  show: "all" | "unread"
+}
+export const DEFAULT_HISTORY_VIEW: HistoryViewOptions = { groupBy: "project", sortBy: "updated", show: "all" }
+
+/** What a group's "+" starts: a session in its project / with its status; {} = no binding */
+export type HistoryGroupNewSession = { project?: string; status?: string }
+
+interface SidebarHistoryProps {
+  /** Active (non-archived, non-hidden) sessions of the workspace */
+  sessions: SessionMeta[]
+  projects: LoadedProject[]
+  selectedSessionId: string | null
+  selectedProjectSlug: string | null
+  hasPendingPrompt: (sessionId: string) => boolean
+  /** Group collapse state, persisted per workspace by the shell (expanded by default) */
+  isExpanded: (id: string) => boolean
+  toggleExpanded: (id: string) => void
+  onSelectSession: (sessionId: string) => void
+  onSelectProject: (projectSlug: string) => void
+  onSetProjectPinned: (projectSlug: string, pinned: boolean) => void
+  actions: HistorySessionActions
+  view: HistoryViewOptions
+  onViewChange: (view: HistoryViewOptions) => void
+  /** A group's "+" */
+  onNewSessionIn: (params: HistoryGroupNewSession) => void
+  onNewProject: () => void
+  /** "View all": the full session list (filters, search) */
+  onViewAll: () => void
+  /** Roving tab stop for keyboard navigation through the sidebar */
+  getItemProps?: (id: string) => Record<string, unknown>
+}
+
+/** Collapse-state keys (shared with the shell's keyboard item list) */
+export const HISTORY_PINNED_GROUP = "history:pinned"
+export const historyProjectGroupId = (projectId: string) => `history:project:${projectId}`
+export const HISTORY_RECENTS_GROUP = "history:recents"
+export const historySessionItemId = (sessionId: string) => `history:session:${sessionId}`
+export const historyProjectItemId = (projectSlug: string) => `history:projectItem:${projectSlug}`
+
+export function isProjectPinned(project: LoadedProject): boolean {
+  return typeof project.config.pinnedAt === "number" && project.config.pinnedAt > 0
+}
+
+interface HistoryGroup {
+  id: string
+  title: string
+  rows: SessionMeta[]
+  lastActivity: number
+  /** Order among groups when fixed (statuses); otherwise by activity */
+  rank?: number
+  /** What "+" starts in this group; undefined = no "+" (a folder can't be preset on a new session) */
+  newSession?: HistoryGroupNewSession
+}
+
+export interface HistoryBuildOptions {
+  view: HistoryViewOptions
+  recentsTitle: string
+  noFolderTitle: string
+  statuses: SessionStatus[]
+  statusTitle: (status: SessionStatus) => string
+}
+
+const folderName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path
+
+/**
+ * Split sessions into pinned and grouped rows (by project, folder or status); sub-sessions hang off
+ * their parent. Sorting and the unread filter apply to the grouped rows; Pinned always lists all.
+ */
+export function buildHistory(sessions: SessionMeta[], projects: LoadedProject[], opts: HistoryBuildOptions) {
+  const { view } = opts
+  const byId = new Map(sessions.map(s => [s.id, s]))
+  const children = new Map<string, SessionMeta[]>()
+  const topLevel: SessionMeta[] = []
+  for (const s of sessions) {
+    if (s.parentSessionId && byId.has(s.parentSessionId)) {
+      const list = children.get(s.parentSessionId) ?? []
+      list.push(s)
+      children.set(s.parentSessionId, list)
+    } else {
+      topLevel.push(s)
+    }
+  }
+  const activity = (s: SessionMeta) => s.lastMessageAt ?? s.createdAt ?? 0
+  const byRecent = (a: SessionMeta, b: SessionMeta) => activity(b) - activity(a)
+  const compareRows: Record<HistoryViewOptions["sortBy"], (a: SessionMeta, b: SessionMeta) => number> = {
+    updated: byRecent,
+    created: (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0),
+    name: (a, b) => getSessionTitle(a).localeCompare(getSessionTitle(b), undefined, { sensitivity: "base" }),
+  }
+  for (const list of children.values()) list.sort(byRecent)
+
+  const pinnedSessions = topLevel.filter(s => s.isFlagged).sort(byRecent)
+  const projectById = new Map(projects.map(p => [p.config.id, p]))
+  const statusIndex = new Map(opts.statuses.map((st, i) => [st.id, i]))
+  const groups = new Map<string, HistoryGroup>()
+  // Sessions with no project (project grouping) or no folder (folder grouping) go last
+  const rest: HistoryGroup = view.groupBy === "folder"
+    ? { id: "history:folder:none", title: opts.noFolderTitle, rows: [], lastActivity: 0 }
+    : { id: HISTORY_RECENTS_GROUP, title: opts.recentsTitle, rows: [], lastActivity: 0, newSession: {} }
+
+  const groupFor = (s: SessionMeta): HistoryGroup => {
+    if (view.groupBy === "status") {
+      const statusId = getSessionStatus(s)
+      const status = opts.statuses.find(st => st.id === statusId)
+      const id = `history:status:${statusId}`
+      return groups.get(id) ?? {
+        id,
+        title: status ? opts.statusTitle(status) : statusId,
+        rows: [],
+        lastActivity: 0,
+        rank: statusIndex.get(statusId) ?? opts.statuses.length,
+        newSession: { status: statusId },
+      }
+    }
+    if (view.groupBy === "folder") {
+      if (!s.workingDirectory) return rest
+      const id = `history:folder:${s.workingDirectory}`
+      return groups.get(id) ?? { id, title: folderName(s.workingDirectory), rows: [], lastActivity: 0 }
+    }
+    const project = s.projectId ? projectById.get(s.projectId) : undefined
+    if (!project) return rest
+    const id = historyProjectGroupId(project.config.id)
+    return groups.get(id) ?? { id, title: project.config.name, rows: [], lastActivity: 0, newSession: { project: project.config.slug } }
+  }
+
+  for (const s of topLevel) {
+    if (s.isFlagged) continue
+    if (view.show === "unread" && !hasUnreadMeta(s)) continue
+    const group = groupFor(s)
+    group.rows.push(s)
+    group.lastActivity = Math.max(group.lastActivity, activity(s))
+    if (group !== rest) groups.set(group.id, group)
+  }
+  for (const g of groups.values()) g.rows.sort(compareRows[view.sortBy])
+  rest.rows.sort(compareRows[view.sortBy])
+
+  const orderedGroups = [...groups.values()].sort((a, b) =>
+    a.rank !== undefined && b.rank !== undefined ? a.rank - b.rank : b.lastActivity - a.lastActivity)
+  if (rest.rows.length > 0) orderedGroups.push(rest)
+
+  const pinnedProjects = projects
+    .filter(p => isProjectPinned(p) && !p.config.archivedAt)
+    .sort((a, b) => (a.config.pinnedAt ?? 0) - (b.config.pinnedAt ?? 0))
+
+  return { pinnedProjects, pinnedSessions, groups: orderedGroups, children }
+}
+
+export function SidebarHistory({
+  sessions,
+  projects,
+  selectedSessionId,
+  selectedProjectSlug,
+  hasPendingPrompt,
+  isExpanded,
+  toggleExpanded,
+  onSelectSession,
+  onSelectProject,
+  onSetProjectPinned,
+  actions,
+  view,
+  onViewChange,
+  onNewSessionIn,
+  onNewProject,
+  onViewAll,
+  getItemProps,
+}: SidebarHistoryProps) {
+  const { t } = useTranslation()
+  const { pinnedProjects, pinnedSessions, groups, children } = React.useMemo(
+    () => buildHistory(sessions, projects, historyBuildOptions(t, view, actions.sessionStatuses)),
+    [sessions, projects, t, view, actions.sessionStatuses],
+  )
+  const groupActions: GroupActions = { view, onViewChange, onNewSessionIn, onNewProject, onViewAll }
+  // Sub-session lists start folded (not persisted: a parent's family is opened for a look)
+  const [openFamilies, setOpenFamilies] = React.useState<Set<string>>(() => new Set())
+  const toggleFamily = React.useCallback((sessionId: string) => {
+    setOpenFamilies(prev => {
+      const next = new Set(prev)
+      if (next.has(sessionId)) next.delete(sessionId)
+      else next.add(sessionId)
+      return next
+    })
+  }, [])
+
+  const renderSession = (s: SessionMeta, opts: { depth?: number; leadingIcon?: boolean } = {}) => {
+    const family = children.get(s.id)
+    const familyOpen = openFamilies.has(s.id)
+    return (
+      <React.Fragment key={s.id}>
+        <HistorySessionRow
+          item={s}
+          depth={opts.depth ?? 0}
+          leadingIcon={opts.leadingIcon}
+          isSelected={selectedSessionId === s.id}
+          needsYou={hasPendingPrompt(s.id)}
+          subSessionCount={family?.length ?? 0}
+          subSessionsOpen={familyOpen}
+          onToggleSubSessions={() => toggleFamily(s.id)}
+          onSelect={() => onSelectSession(s.id)}
+          actions={actions}
+          itemProps={getItemProps?.(historySessionItemId(s.id))}
+        />
+        {family && familyOpen && family.map(child => renderSession(child, { depth: (opts.depth ?? 0) + 1 }))}
+      </React.Fragment>
+    )
+  }
+
+  const hasPinned = pinnedProjects.length > 0 || pinnedSessions.length > 0
+
+  return (
+    <div className="flex flex-col gap-3 px-2 pb-2">
+      {hasPinned && (
+        <HistorySection id={HISTORY_PINNED_GROUP} title={t("sidebar.pinned")} isExpanded={isExpanded} toggleExpanded={toggleExpanded}>
+          {pinnedProjects.map(p => (
+            <PinnedProjectRow
+              key={p.config.id}
+              project={p}
+              isSelected={selectedProjectSlug === p.config.slug}
+              onSelect={() => onSelectProject(p.config.slug)}
+              onUnpin={() => onSetProjectPinned(p.config.slug, false)}
+              itemProps={getItemProps?.(historyProjectItemId(p.config.slug))}
+            />
+          ))}
+          {pinnedSessions.map(s => renderSession(s, { leadingIcon: true }))}
+        </HistorySection>
+      )}
+
+      {groups.map(group => (
+        <HistorySection
+          key={group.id}
+          id={group.id}
+          title={group.title}
+          isExpanded={isExpanded}
+          toggleExpanded={toggleExpanded}
+          groupActions={groupActions}
+          newSession={group.newSession}
+        >
+          {group.rows.map(s => renderSession(s))}
+        </HistorySection>
+      ))}
+      {groups.length === 0 && view.show === "unread" && (
+        <p className="px-2 py-1 text-label text-tertiary">{t("historyView.noUnread")}</p>
+      )}
+    </div>
+  )
+}
+
+/** Build options for buildHistory (shared with the shell's keyboard order) */
+export function historyBuildOptions(
+  t: TFunction,
+  view: HistoryViewOptions,
+  statuses: SessionStatus[],
+): HistoryBuildOptions {
+  return {
+    view,
+    recentsTitle: t("sidebar.recents"),
+    noFolderTitle: t("historyView.noFolder"),
+    statuses,
+    statusTitle: (status) => t(`status.${status.id}`, status.label),
+  }
+}
+
+interface GroupActions {
+  view: HistoryViewOptions
+  onViewChange: (view: HistoryViewOptions) => void
+  onNewSessionIn: (params: HistoryGroupNewSession) => void
+  onNewProject: () => void
+  onViewAll: () => void
+}
+
+function HistorySection({
+  id,
+  title,
+  isExpanded,
+  toggleExpanded,
+  groupActions,
+  newSession,
+  children,
+}: {
+  id: string
+  title: string
+  isExpanded: (id: string) => boolean
+  toggleExpanded: (id: string) => void
+  /** Group-and-sort menu + "+" on the heading (history groups; not Pinned) */
+  groupActions?: GroupActions
+  newSession?: HistoryGroupNewSession
+  children: React.ReactNode
+}) {
+  const { t } = useTranslation()
+  const expanded = isExpanded(id)
+  const [menuOpen, setMenuOpen] = React.useState(false)
+  return (
+    <section className="flex flex-col">
+      <div className="group/heading flex h-7 items-center gap-0.5 pr-1">
+        <button
+          type="button"
+          onClick={() => toggleExpanded(id)}
+          aria-expanded={expanded}
+          className="flex h-7 min-w-0 items-center gap-1 rounded-md px-2 text-label font-medium text-tertiary select-none hover:text-secondary"
+        >
+          <span className="truncate">{title}</span>
+          <ChevronDown
+            aria-hidden="true"
+            className={cn(
+              "size-3.5 shrink-0 transition-transform duration-(--spring-snap-dur) ease-(--spring-snap)",
+              !expanded && "-rotate-90",
+            )}
+          />
+        </button>
+        {groupActions && (
+          <div
+            className={cn(
+              "ml-auto flex shrink-0 items-center gap-0.5",
+              menuOpen ? "opacity-100" : "opacity-0 group-hover/heading:opacity-100 group-focus-within/heading:opacity-100",
+            )}
+          >
+            <DropdownMenu modal={true} open={menuOpen} onOpenChange={setMenuOpen}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t("historyView.groupAndSort")}
+                  title={t("historyView.groupAndSort")}
+                  className="flex size-6 items-center justify-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground data-[state=open]:bg-fill-hover data-[state=open]:text-foreground"
+                >
+                  <ListFilter className="size-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <StyledDropdownMenuContent align="start" minWidth="min-w-60">
+                <GroupAndSortMenu {...groupActions} />
+              </StyledDropdownMenuContent>
+            </DropdownMenu>
+            {newSession && (
+              <button
+                type="button"
+                onClick={() => groupActions.onNewSessionIn(newSession)}
+                aria-label={t("historyView.newSessionIn", { name: title })}
+                title={t("historyView.newSessionIn", { name: title })}
+                className="flex size-6 items-center justify-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground"
+              >
+                <Plus className="size-4" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {expanded && <div className="flex flex-col">{children}</div>}
+    </section>
+  )
+}
+
+/** Group by › · Sort by › · Show › │ New project │ Reset to defaults · View all */
+function GroupAndSortMenu({ view, onViewChange, onNewProject, onViewAll }: GroupActions) {
+  const { t } = useTranslation()
+  const groupLabels: Record<HistoryViewOptions["groupBy"], string> = {
+    project: t("historyView.groupProject"),
+    folder: t("historyView.groupFolder"),
+    status: t("historyView.groupStatus"),
+  }
+  const sortLabels: Record<HistoryViewOptions["sortBy"], string> = {
+    updated: t("historyView.sortUpdated"),
+    created: t("historyView.sortCreated"),
+    name: t("historyView.sortName"),
+  }
+  const showLabels: Record<HistoryViewOptions["show"], string> = {
+    all: t("historyView.showAll"),
+    unread: t("historyView.showUnread"),
+  }
+  const isDefault = view.groupBy === DEFAULT_HISTORY_VIEW.groupBy
+    && view.sortBy === DEFAULT_HISTORY_VIEW.sortBy
+    && view.show === DEFAULT_HISTORY_VIEW.show
+
+  const choice = <K extends keyof HistoryViewOptions>(key: K, labels: Record<HistoryViewOptions[K], string>, title: string) => (
+    <DropdownMenuSub>
+      <StyledDropdownMenuSubTrigger>
+        <span className="flex-1">{title}</span>
+        <span className="text-label-sm text-tertiary">{labels[view[key]]}</span>
+      </StyledDropdownMenuSubTrigger>
+      <StyledDropdownMenuSubContent>
+        {(Object.keys(labels) as HistoryViewOptions[K][]).map(value => (
+          <StyledDropdownMenuItem key={String(value)} onClick={() => onViewChange({ ...view, [key]: value })}>
+            <span className="flex-1">{labels[value]}</span>
+            {view[key] === value && <Check className="size-3.5" />}
+          </StyledDropdownMenuItem>
+        ))}
+      </StyledDropdownMenuSubContent>
+    </DropdownMenuSub>
+  )
+
+  return (
+    <>
+      {choice("groupBy", groupLabels, t("historyView.groupBy"))}
+      {choice("sortBy", sortLabels, t("historyView.sortBy"))}
+      {choice("show", showLabels, t("historyView.show"))}
+      <StyledDropdownMenuSeparator />
+      <StyledDropdownMenuItem onClick={onNewProject}>
+        <span className="flex-1">{t("projectsPage.newProject")}</span>
+      </StyledDropdownMenuItem>
+      <StyledDropdownMenuSeparator />
+      <StyledDropdownMenuItem disabled={isDefault} onClick={() => onViewChange(DEFAULT_HISTORY_VIEW)}>
+        <span className="flex-1">{t("historyView.reset")}</span>
+      </StyledDropdownMenuItem>
+      <StyledDropdownMenuItem onClick={onViewAll}>
+        <span className="flex-1">{t("historyView.viewAll")}</span>
+      </StyledDropdownMenuItem>
+    </>
+  )
+}
+
+/** Shared row chrome: 34px, 14px text, fill on hover / selection, a fading cut for long titles */
+const ROW_CLASS =
+  "group/row relative flex h-[34px] w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left text-[14px] text-foreground select-none outline-none " +
+  "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover " +
+  "data-[selected=true]:bg-fill-selected data-[focused=true]:ring-2 data-[focused=true]:ring-focus-ring/40"
+
+function HistorySessionRow({
+  item,
+  depth,
+  leadingIcon,
+  isSelected,
+  needsYou,
+  subSessionCount,
+  subSessionsOpen,
+  onToggleSubSessions,
+  onSelect,
+  actions,
+  itemProps,
+}: {
+  item: SessionMeta
+  depth: number
+  leadingIcon?: boolean
+  isSelected: boolean
+  needsYou: boolean
+  subSessionCount: number
+  subSessionsOpen: boolean
+  onToggleSubSessions: () => void
+  onSelect: () => void
+  actions: HistorySessionActions
+  itemProps?: Record<string, unknown>
+}) {
+  const { t } = useTranslation()
+  const [menuOpen, setMenuOpen] = React.useState(false)
+  const title = getSessionTitle(item)
+  const isUnread = hasUnreadMeta(item)
+  const failed = item.lastMessageRole === "error"
+
+  const menu = (
+    <HistorySessionMenu
+      item={item}
+      sessionStatuses={actions.sessionStatuses}
+      labels={actions.labels}
+      onLabelsChange={actions.onLabelsChange ? (ls) => actions.onLabelsChange!(item.id, ls) : undefined}
+      projects={actions.projects}
+      onSetProjectId={actions.onSetProjectId ? (pid) => actions.onSetProjectId!(item.id, pid) : undefined}
+      onRename={() => actions.onRename(item.id, title)}
+      onFlag={() => actions.onFlag(item.id)}
+      onUnflag={() => actions.onUnflag(item.id)}
+      onArchive={() => actions.onArchive(item.id)}
+      onUnarchive={() => actions.onUnarchive(item.id)}
+      onMarkRead={() => actions.onMarkRead(item.id)}
+      onMarkUnread={() => actions.onMarkUnread(item.id)}
+      onSessionStatusChange={(s) => actions.onSessionStatusChange(item.id, s)}
+      onOpenInNewWindow={() => actions.onOpenInNewWindow(item.id)}
+      onDelete={() => actions.onDelete(item.id)}
+    />
+  )
+
+  const handleClick = (e: React.MouseEvent) => {
+    if (e.metaKey || e.ctrlKey) {
+      // Cmd/Ctrl-click: open beside the current panel
+      e.preventDefault()
+      navigate(routes.view.allSessions(item.id), { newPanel: true })
+      return
+    }
+    onSelect()
+  }
+
+  return (
+    <ContextMenu modal={true}>
+      <ContextMenuTrigger asChild>
+        <div className="relative" data-session-id={item.id}>
+          <button
+            type="button"
+            {...itemProps}
+            onClick={handleClick}
+            data-selected={isSelected}
+            aria-current={isSelected ? "page" : undefined}
+            className={cn(ROW_CLASS, "pr-9")}
+            style={depth > 0 ? { paddingLeft: 8 + depth * 16 } : undefined}
+          >
+            {leadingIcon && (item.codingMode
+              ? <CodeXml className="size-4 shrink-0 text-secondary" aria-hidden="true" />
+              : <MessageCircle className="size-4 shrink-0 text-secondary" aria-hidden="true" />)}
+            <span
+              className={cn(
+                "min-w-0 flex-1 overflow-hidden whitespace-nowrap",
+                "[mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)]",
+                item.isAsyncOperationOngoing && "animate-shimmer-text",
+              )}
+            >
+              {title}
+            </span>
+            {subSessionCount > 0 && (
+              <span
+                role="button"
+                tabIndex={-1}
+                aria-expanded={subSessionsOpen}
+                aria-label={subSessionsOpen
+                  ? t("session.hideSubSessions", { count: subSessionCount })
+                  : t("session.showSubSessions", { count: subSessionCount })}
+                title={t("session.subSessionCount", { count: subSessionCount })}
+                onClick={(e) => { e.stopPropagation(); onToggleSubSessions() }}
+                className="flex shrink-0 items-center gap-0.5 rounded px-1 text-label-sm tabular-nums text-accent-text hover:bg-fill-pressed"
+              >
+                <GitBranch className="size-3.5" aria-hidden="true" />
+                {subSessionCount}
+              </span>
+            )}
+          </button>
+
+          {/* Trailing slot: state marks, swapped for the "···" menu on hover / focus / open */}
+          <div className="pointer-events-none absolute inset-y-0 right-2 flex items-center">
+            <span className={cn("flex items-center", (menuOpen) ? "hidden" : "group-hover/row:hidden group-focus-within/row:hidden")}>
+              {item.isProcessing ? (
+                <Spinner className="text-label text-secondary" aria-label={t("session.runState.working")} />
+              ) : needsYou ? (
+                <span className="size-2 rounded-full bg-info-solid" aria-label={t("session.runState.needsYou")} />
+              ) : failed ? (
+                <span className="size-2 rounded-full bg-destructive-solid" aria-label={t("session.runState.failed")} />
+              ) : isUnread ? (
+                <span className="size-2 rounded-full bg-accent-solid" aria-label={t("session.unreadIndicator")} />
+              ) : null}
+            </span>
+          </div>
+          <div
+            className={cn(
+              "absolute inset-y-0 right-1 flex items-center",
+              menuOpen ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
+            )}
+          >
+            <DropdownMenu modal={true} open={menuOpen} onOpenChange={setMenuOpen}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={t("session.actionsFor", { title })}
+                  className="flex size-6 items-center justify-center rounded-md text-secondary hover:bg-fill-pressed hover:text-foreground data-[state=open]:bg-fill-pressed"
+                >
+                  <MoreHorizontal className="size-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <StyledDropdownMenuContent align="start" side="right" minWidth="min-w-52">
+                <DropdownMenuProvider>{menu}</DropdownMenuProvider>
+              </StyledDropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </ContextMenuTrigger>
+      <StyledContextMenuContent>
+        <ContextMenuProvider>{menu}</ContextMenuProvider>
+      </StyledContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+function PinnedProjectRow({
+  project,
+  isSelected,
+  onSelect,
+  onUnpin,
+  itemProps,
+}: {
+  project: LoadedProject
+  isSelected: boolean
+  onSelect: () => void
+  onUnpin: () => void
+  itemProps?: Record<string, unknown>
+}) {
+  const { t } = useTranslation()
+  return (
+    <ContextMenu modal={true}>
+      <ContextMenuTrigger asChild>
+        <button
+          type="button"
+          {...itemProps}
+          onClick={onSelect}
+          data-selected={isSelected}
+          className={ROW_CLASS}
+        >
+          <FolderKanban
+            className="size-4 shrink-0"
+            style={{ color: project.config.color ?? "var(--text-secondary)" }}
+            aria-hidden="true"
+          />
+          <span className="min-w-0 flex-1 overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)]">
+            {project.config.name}
+          </span>
+        </button>
+      </ContextMenuTrigger>
+      <StyledContextMenuContent>
+        <ContextMenuProvider>
+          <UnpinMenuItem onUnpin={onUnpin} label={t("historyMenu.unpin")} />
+        </ContextMenuProvider>
+      </StyledContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+function UnpinMenuItem({ onUnpin, label }: { onUnpin: () => void; label: string }) {
+  const { MenuItem } = useMenuComponents()
+  return (
+    <MenuItem onClick={onUnpin}>
+      <span className="flex-1">{label}</span>
+    </MenuItem>
+  )
+}

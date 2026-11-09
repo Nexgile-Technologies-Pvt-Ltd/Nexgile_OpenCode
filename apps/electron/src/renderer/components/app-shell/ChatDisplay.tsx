@@ -1407,7 +1407,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // highlight / scroll-to-match effects ran, so a slow switch lost the match.
   const showTranscriptSkeleton = useDelayedLoading(messagesLoading)
   const newChatEmptyState = (
-    <NewChatEmptyState compact={compactMode}>
+    <NewChatEmptyState compact={compactMode} sessionId={session?.id}>
       {canRunSuggestion && <NewChatSuggestions suggestions={newChatSuggestions} onSelect={handleRunSuggestion} />}
     </NewChatEmptyState>
   )

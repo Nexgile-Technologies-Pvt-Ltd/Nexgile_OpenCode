@@ -8,6 +8,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from './handler-deps'
 import { applyDefaultZoom } from '../zoom'
+import { TITLE_BAR_OVERLAY_HEIGHT } from '../../shared/window-chrome'
 
 export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.update.CHECK,
@@ -25,6 +26,7 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.menu.NEW_WINDOW,
   RPC_CHANNELS.menu.MINIMIZE,
   RPC_CHANNELS.menu.MAXIMIZE,
+  RPC_CHANNELS.menu.SET_TITLE_BAR_OVERLAY,
   RPC_CHANNELS.menu.ZOOM_IN,
   RPC_CHANNELS.menu.ZOOM_OUT,
   RPC_CHANNELS.menu.ZOOM_RESET,
@@ -96,6 +98,14 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
         win.maximize()
       }
     }
+  })
+
+  // Windows draws its caption buttons over the hidden title bar; the renderer owns the theme,
+  // so it reports the colors whenever they change.
+  server.handle(RPC_CHANNELS.menu.SET_TITLE_BAR_OVERLAY, async (ctx, overlay: { color: string; symbolColor: string }) => {
+    if (!windowManager || process.platform !== 'win32') return
+    const win = windowManager.getWindowByWebContentsId(ctx.webContentsId!)
+    win?.setTitleBarOverlay({ color: overlay.color, symbolColor: overlay.symbolColor, height: TITLE_BAR_OVERLAY_HEIGHT })
   })
 
   server.handle(RPC_CHANNELS.menu.ZOOM_IN, async (ctx) => {

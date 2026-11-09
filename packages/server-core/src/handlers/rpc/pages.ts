@@ -375,10 +375,11 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
     })
   }
 
-  // Whether the renderer may offer publish/update UI (unpublish is always allowed)
+  // Whether the renderer may offer publish/update UI for pages (unpublish is always allowed) and
+  // share/update UI for sessions (open, copy and revoke are always allowed)
   server.handle(RPC_CHANNELS.pages.GET_SHARE_CAPABILITIES, async () => {
-    const { isPagesSharingEnabled } = await import('@nexgile/shared/feature-flags')
-    return { sharingEnabled: isPagesSharingEnabled() }
+    const { isPagesSharingEnabled, isSessionSharingEnabled } = await import('@nexgile/shared/feature-flags')
+    return { sharingEnabled: isPagesSharingEnabled(), sessionSharingEnabled: isSessionSharingEnabled() }
   })
 
   // What would `includeData` publish, and does any of it look like a secret?

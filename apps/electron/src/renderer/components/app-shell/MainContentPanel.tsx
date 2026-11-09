@@ -21,7 +21,7 @@ import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { Panel } from './Panel'
 import { MultiSelectPanel } from './MultiSelectPanel'
-import { DetailEmptyState, SessionsEmptyState } from './DetailEmptyState'
+import { DetailEmptyState, SessionsEmptyState, StartNewSession } from './DetailEmptyState'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { sessionMetaMapAtom, type SessionMeta } from '@/atoms/sessions'
 import { StoplightProvider } from '@/context/StoplightContext'
@@ -44,6 +44,7 @@ import SkillInfoPage from '@/pages/SkillInfoPage'
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
 import { AutomationInfoPage } from '../automations/AutomationInfoPage'
 import ProjectInfoPage from '@/pages/ProjectInfoPage'
+import { ProjectsHome } from '@/components/projects/ProjectsHome'
 import { KanbanBoardContainer } from './kanban/KanbanBoardContainer'
 import { PagesHome } from '../pages/PagesHome'
 import { PageView } from '../pages/PageView'
@@ -88,6 +89,7 @@ export function MainContentPanel({
     automationTestResults,
     getAutomationHistory,
     activeSessionWorkingDirectory,
+    isCompactMode,
   } = useAppShellContext()
 
   // Session multi-select state
@@ -382,7 +384,7 @@ export function MainContentPanel({
     }
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
-        <DetailEmptyState message={t("projectsList.noProjectSelected")} />
+        <ProjectsHome />
       </Panel>
     )
   }
@@ -424,10 +426,13 @@ export function MainContentPanel({
         </Panel>
       )
     }
-    // No session selected - empty state
+    // No session selected. Desktop history view (sessions live in the sidebar): start a new
+    // session. Filtered list views and compact show the empty state.
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
-        <SessionsEmptyState hasSessions={sessionMetaMap.size > 0} />
+        {!isCompactMode && navState.filter.kind === 'allSessions'
+          ? <StartNewSession />
+          : <SessionsEmptyState hasSessions={sessionMetaMap.size > 0} />}
       </Panel>
     )
   }

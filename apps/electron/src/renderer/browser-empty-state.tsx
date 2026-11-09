@@ -1,10 +1,15 @@
 import React, { useCallback } from 'react'
-import { useTranslation } from 'react-i18next'
+import { useTranslation, initReactI18next } from 'react-i18next'
+import LanguageDetector from 'i18next-browser-languagedetector'
+import { setupI18n } from '@nexgile/shared/i18n'
 import ReactDOM from 'react-dom/client'
 import { BrowserEmptyStateCard } from '@nexgile/ui'
 import { routes } from '../shared/routes'
 import { EMPTY_STATE_PROMPT_SAMPLES } from './components/browser/empty-state-prompts'
 import './index.css'
+
+// This page is its own entry point: initialize i18n before rendering (as main.tsx does)
+setupI18n([LanguageDetector, initReactI18next])
 
 function BrowserEmptyStateApp() {
   const { t } = useTranslation()

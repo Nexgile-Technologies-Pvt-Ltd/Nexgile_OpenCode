@@ -50,6 +50,9 @@ export interface ProjectConfig {
   updatedAt: number;
   /** Set when project is archived (hidden from sidebar but kept on disk) */
   archivedAt?: number;
+  /** When the project was pinned (sidebar "Pinned" section, Projects page); null/absent = not pinned.
+   *  null (not undefined) unpins: it survives the JSON round-trip of an update patch. */
+  pinnedAt?: number | null;
   /** Per-project Kanban columns. Absent → the board uses the default 3 columns. */
   kanbanColumns?: KanbanColumnDef[];
 }

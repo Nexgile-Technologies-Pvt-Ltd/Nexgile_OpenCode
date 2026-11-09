@@ -185,6 +185,7 @@ export function createWebApi(options: WebApiOptions): {
     menuNewWindow: () => { window.open(window.location.href, '_blank'); return Promise.resolve() },
     menuMinimize: () => Promise.resolve(),
     menuMaximize: () => Promise.resolve(),
+    menuSetTitleBarOverlay: () => Promise.resolve(),
     menuZoomIn: () => Promise.resolve(),
     menuZoomOut: () => Promise.resolve(),
     menuZoomReset: () => Promise.resolve(),

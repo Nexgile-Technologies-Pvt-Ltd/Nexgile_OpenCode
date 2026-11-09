@@ -1,0 +1,253 @@
+/**
+ * Title bar chrome for the desktop layout.
+ *
+ * Desktop has no TopBar band: the sidebar's first row and the panel headers run to the window
+ * top and act as the title bar. These pieces float in that 48px row:
+ * - TitleBarNav — app menu, sidebar toggle, back / forward (the sidebar's first row; with the
+ *   sidebar hidden only the toggle floats, and the first panel header insets past it).
+ * - TitleBarActions — browser windows, top-right, just left of the Windows caption buttons.
+ *
+ * The compact (mobile) layout keeps TopBar.
+ */
+
+import * as React from "react"
+import { useTranslation } from "react-i18next"
+import { ChevronLeft, ChevronRight, Globe, TextAlignStart } from "lucide-react"
+import { Tooltip, TooltipTrigger, TooltipContent } from "@nexgile/ui"
+import { isMac, isWebUI, isWindows } from "@/lib/platform"
+import { useActionLabel } from "@/actions"
+import { TopBarButton } from "../ui/TopBarButton"
+import { PanelLeftRounded } from "../icons/PanelLeftRounded"
+import { AppMenu, type AppMenuProps } from "../AppMenu"
+import { TITLE_BAR_HEIGHT, TITLE_BAR_OVERLAY_WIDTH } from "../../../shared/window-chrome"
+
+/** Space the macOS traffic lights take at the row's left edge (Electron window only) */
+export const TITLE_BAR_STOPLIGHT_INSET = isMac && !isWebUI ? 86 : 0
+/** Space Windows reserves for its caption buttons at the row's right edge (Electron window only) */
+export const TITLE_BAR_CAPTION_INSET = isWindows && !isWebUI ? TITLE_BAR_OVERLAY_WIDTH : 0
+/** Floating title-bar controls sit over the panels' header row: above --z-panel (50), below popovers/modals */
+const TITLE_BAR_CONTROLS_Z = 'calc(var(--z-panel) + 1)'
+/** First glyph of the row lands on the 16px gutter (28px buttons pad 6px) */
+const ROW_EDGE_PADDING = 10
+
+interface TitleBarNavProps {
+  appMenu: AppMenuProps
+  onToggleSidebar: () => void
+  onBack: () => void
+  onForward: () => void
+  canGoBack: boolean
+  canGoForward: boolean
+}
+
+/** The sidebar's first row: ☰ app menu · sidebar toggle · back · forward. Draggable. */
+export function TitleBarNav({
+  appMenu,
+  onToggleSidebar,
+  onBack,
+  onForward,
+  canGoBack,
+  canGoForward,
+}: TitleBarNavProps) {
+  const { t } = useTranslation()
+  const goBackHotkey = useActionLabel('nav.goBackAlt').hotkey
+  const goForwardHotkey = useActionLabel('nav.goForwardAlt').hotkey
+
+  return (
+    <div
+      className="titlebar-drag-region flex shrink-0 items-center gap-0.5"
+      style={{ height: TITLE_BAR_HEIGHT, paddingLeft: TITLE_BAR_STOPLIGHT_INSET || ROW_EDGE_PADDING, paddingRight: ROW_EDGE_PADDING }}
+    >
+      <AppMenu {...appMenu} triggerIcon={<TextAlignStart className="size-4" strokeWidth={1.75} />} />
+      <SidebarToggleButton onToggleSidebar={onToggleSidebar} />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <TopBarButton onClick={onBack} disabled={!canGoBack} aria-label={t("common.back")}>
+            <ChevronLeft className="size-4" strokeWidth={1.75} />
+          </TopBarButton>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{t("common.back")} {goBackHotkey}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <TopBarButton onClick={onForward} disabled={!canGoForward} aria-label={t("common.forward")}>
+            <ChevronRight className="size-4" strokeWidth={1.75} />
+          </TopBarButton>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{t("common.forward")} {goForwardHotkey}</TooltipContent>
+      </Tooltip>
+    </div>
+  )
+}
+
+function SidebarToggleButton({ onToggleSidebar }: { onToggleSidebar: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <TopBarButton onClick={onToggleSidebar} aria-label={t("menu.toggleSidebar")}>
+          <PanelLeftRounded className="size-4" />
+        </TopBarButton>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{t("menu.toggleSidebar")}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** Width the floating toggle takes, so the first panel header can inset its title past it */
+export const TITLE_BAR_FLOATING_TOGGLE_INSET = (TITLE_BAR_STOPLIGHT_INSET || ROW_EDGE_PADDING) + 28 + 8
+
+/** With the sidebar hidden, its toggle floats in the first panel header's leading inset. */
+export function TitleBarFloatingToggle({ onToggleSidebar }: { onToggleSidebar: () => void }) {
+  return (
+    <div
+      className="fixed top-0 left-0 flex items-center"
+      style={{ height: TITLE_BAR_HEIGHT, paddingLeft: TITLE_BAR_STOPLIGHT_INSET || ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
+    >
+      <SidebarToggleButton onToggleSidebar={onToggleSidebar} />
+    </div>
+  )
+}
+
+/**
+ * Resolve CSS colors (oklch, color-mix, …) to #rrggbb via a 1×1 canvas — Electron parses hex
+ * reliably. Later colors are painted over the first (alpha-composited), e.g. a scrim over a surface.
+ */
+function cssColorToHex(ctx: CanvasRenderingContext2D, ...layers: string[]): string | null {
+  ctx.clearRect(0, 0, 1, 1)
+  for (const color of layers) {
+    ctx.fillStyle = "#000"
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, 1, 1)
+  }
+  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+  if (a === 0) return null
+  return `#${[r, g, b].map(v => v.toString(16).padStart(2, "0")).join("")}`
+}
+
+const isTransparent = (color: string) => color === "transparent" || /rgba\([^)]*,\s*0\)$/.test(color)
+const isOpaque = (color: string) => color.startsWith("rgb(") || /rgba\([^)]*,\s*1\)$/.test(color)
+
+/** A modal backdrop (dialogs, sheets) that is open or opening */
+const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
+
+/**
+ * The background layers drawn under the caption buttons (top-right of the window), bottom first —
+ * whatever screen is showing (shell panel, onboarding canvas). Hit-testing: only valid while no
+ * modal is open (a modal turns pointer events off on the page behind it).
+ */
+function captionBackgroundLayers(paper: string): string[] {
+  const layers: string[] = []
+  for (const el of document.elementsFromPoint(window.innerWidth - 24, 8)) {
+    // The panel at the window's right edge paints its surface on a non-hit-testable layer
+    if (el.closest("[data-panel-edge-right]")) {
+      layers.push(paper)
+      break
+    }
+    const bg = getComputedStyle(el).backgroundColor
+    if (!bg || isTransparent(bg)) continue
+    layers.push(bg)
+    if (isOpaque(bg)) break
+  }
+  return layers.reverse()
+}
+
+/**
+ * Windows: keep the native caption buttons (drawn over the hidden title bar) on the colors of
+ * whatever is drawn beneath them — the content panel, the onboarding canvas, a modal's dimmed
+ * backdrop — as themes and screens change. Themes restyle :root (class, data-* and injected CSS),
+ * screens and modals mount in body portals; any change there re-reads the colors, and the main
+ * process is only told when they differ. Mounted once at the app root, so every screen syncs.
+ */
+export function useWindowsTitleBarOverlaySync() {
+  React.useEffect(() => {
+    if (!isWindows || isWebUI) return
+    const probe = document.createElement("div")
+    probe.setAttribute("aria-hidden", "true")
+    probe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;background-color:var(--surface-paper);color:var(--text-secondary);border-top:0 solid var(--scrim)"
+    document.body.appendChild(probe)
+    const canvas = document.createElement("canvas")
+    canvas.width = 1
+    canvas.height = 1
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })
+    let last = ""
+    let frame = 0
+    // The screen's own background under the buttons, read while no modal is open
+    let screenLayers: string[] | null = null
+    const sync = () => {
+      frame = 0
+      if (!ctx) return
+      const cs = getComputedStyle(probe)
+      const modalOpen = !!document.querySelector(OPEN_SCRIM_SELECTOR)
+      // Modal layers (dialogs, modal menus) turn pointer events off on the page: hit-testing would miss it
+      const pageHitTestable = getComputedStyle(document.body).pointerEvents !== "none"
+      if ((!modalOpen && pageHitTestable) || !screenLayers) {
+        const layers = captionBackgroundLayers(cs.backgroundColor)
+        screenLayers = layers.length > 0 ? layers : [cs.backgroundColor]
+      }
+      const base = modalOpen ? [...screenLayers, cs.borderTopColor] : screenLayers
+      // Translucent layers above the opaque base (a modal's backdrop) dim the glyphs too
+      const above = base.slice(1)
+      const color = cssColorToHex(ctx, ...base)
+      const symbolColor = cssColorToHex(ctx, base[0], cs.color, ...above)
+      if (!color || !symbolColor) return
+      const key = `${color}|${symbolColor}`
+      if (key === last) return
+      last = key
+      void window.electronAPI.menuSetTitleBarOverlay({ color, symbolColor })
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(sync) }
+    const observer = new MutationObserver(schedule)
+    observer.observe(document.documentElement, { attributes: true })
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true })
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-state"] })
+    window.addEventListener("resize", schedule)
+    sync()
+    return () => {
+      observer.disconnect()
+      window.removeEventListener("resize", schedule)
+      if (frame) cancelAnimationFrame(frame)
+      probe.remove()
+    }
+  }, [])
+}
+
+interface TitleBarActionsProps {
+  /** The focused session's browser pane is open */
+  browserOpen: boolean
+  onToggleBrowser: () => void
+  /** Reports the cluster's width (plus the caption-button strip) so the last panel header insets past it */
+  onInsetChange: (inset: number) => void
+}
+
+/** Top-right of the window: the session's browser pane toggle, left of the caption buttons. */
+export function TitleBarActions({ browserOpen, onToggleBrowser, onInsetChange }: TitleBarActionsProps) {
+  const { t } = useTranslation()
+  const ref = React.useRef<HTMLDivElement>(null)
+
+  React.useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const report = () => onInsetChange(Math.ceil(el.getBoundingClientRect().width) + TITLE_BAR_CAPTION_INSET)
+    const observer = new ResizeObserver(report)
+    observer.observe(el)
+    report()
+    return () => observer.disconnect()
+  }, [onInsetChange])
+
+  return (
+    <div
+      ref={ref}
+      className="fixed top-0 flex items-center gap-1 pl-2"
+      style={{ height: TITLE_BAR_HEIGHT, right: TITLE_BAR_CAPTION_INSET, paddingRight: TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <TopBarButton onClick={onToggleBrowser} isActive={browserOpen} aria-pressed={browserOpen} aria-label={t("browser.togglePane")}>
+            <Globe className="size-4" strokeWidth={1.75} />
+          </TopBarButton>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{t("browser.togglePane")}</TooltipContent>
+      </Tooltip>
+    </div>
+  )
+}

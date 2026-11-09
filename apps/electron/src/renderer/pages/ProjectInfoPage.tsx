@@ -213,7 +213,10 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
       {/* The name lives in the hero */}
       <Info_Page.Header />
       {project && (
-        <Info_Page.Content>
+        <Info_Page.Content
+          // Same width as the Projects page it opens from
+          wide
+        >
           <Info_Page.Hero
             avatar={
               <div className="grid size-full place-items-center bg-fill-hover">

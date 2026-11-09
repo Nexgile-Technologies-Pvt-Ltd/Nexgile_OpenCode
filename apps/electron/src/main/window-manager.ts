@@ -11,6 +11,7 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { classifyExternalUrl, formatBlockedUrlError } from '@nexgile/shared/utils/url-safety'
 import { RPC_CHANNELS, type WindowCloseRequestSource } from '../shared/types'
 import type { SavedWindow } from './window-state'
+import { TITLE_BAR_OVERLAY_HEIGHT } from '../shared/window-chrome'
 
 // Vite dev server URL for hot reload
 const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL
@@ -242,9 +243,16 @@ export class WindowManager {
         vibrancy: 'under-window',
         visualEffectState: 'active',
       }),
-      // Windows: native frame, Mica on Windows 11 22H2+
+      // Windows: hidden title bar — the panel headers act as the title bar and Windows draws its
+      // caption buttons over them (the renderer recolors them to follow the app theme).
+      // Mica on Windows 11 22H2+
       ...(isWindows && {
-        frame: true, // Keep native frame for better UX
+        titleBarStyle: 'hidden',
+        titleBarOverlay: {
+          color: nativeTheme.shouldUseDarkColors ? '#29292b' : '#fcfdfe',
+          symbolColor: nativeTheme.shouldUseDarkColors ? '#f0f0f2' : '#1a1c1e',
+          height: TITLE_BAR_OVERLAY_HEIGHT,
+        },
         autoHideMenuBar: true, // Menu is null on Windows, this is just for safety
         // Note: Don't use transparent:true with backgroundMaterial - it hides the window frame
         ...(windowsBackgroundMaterial && {

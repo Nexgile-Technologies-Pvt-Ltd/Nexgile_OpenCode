@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { SettingsMenuItem } from '../../../shared/menu-schema'
 
 /**
@@ -16,4 +17,6 @@ export interface AppMenuProps {
   onOpenStoredUserPreferences: () => void
   onToggleSidebar?: () => void
   onToggleFocusMode?: () => void
+  /** Desktop trigger glyph (defaults to the app symbol) */
+  triggerIcon?: ReactNode
 }

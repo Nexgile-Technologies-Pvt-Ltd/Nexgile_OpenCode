@@ -11,8 +11,8 @@ export interface ShareMenuItemsProps {
   onOpenInBrowser: () => void
   /** Copy the published share URL to the clipboard. */
   onCopyLink: () => void | Promise<void>
-  /** Re-publish the share (bumps the snapshot). */
-  onUpdateShare: () => void | Promise<void>
+  /** Re-publish the share (bumps the snapshot). Omitted while session sharing is turned off. */
+  onUpdateShare?: () => void | Promise<void>
   /** Revoke the share. */
   onRevokeShare: () => void | Promise<void>
   menu: Pick<MenuComponents, 'MenuItem' | 'Separator'>
@@ -44,10 +44,12 @@ export function ShareMenuItems({
         <Copy className="h-3.5 w-3.5" />
         <span className="flex-1">{t("sessionMenu.copyLink")}</span>
       </MenuItem>
-      <MenuItem onClick={onUpdateShare}>
-        <RefreshCw className="h-3.5 w-3.5" />
-        <span className="flex-1">{t("sessionMenu.updateShare")}</span>
-      </MenuItem>
+      {onUpdateShare && (
+        <MenuItem onClick={onUpdateShare}>
+          <RefreshCw className="h-3.5 w-3.5" />
+          <span className="flex-1">{t("sessionMenu.updateShare")}</span>
+        </MenuItem>
+      )}
       <Separator />
       <MenuItem onClick={onRevokeShare} variant="destructive">
         <Link2Off className="h-3.5 w-3.5" />

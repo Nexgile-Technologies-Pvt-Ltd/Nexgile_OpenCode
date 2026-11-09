@@ -109,6 +109,42 @@ html[data-scenic] .field-surface {
   app-region: no-drag;
 }
 
+/* Desktop title bar: the panel at the window's right edge carries the window actions and (Windows)
+   the caption buttons in its header row, so its header insets past them. AppShell publishes the
+   width as --titlebar-right-inset. Headers are draggable title bar; their controls opt out. */
+[data-panel-edge-right] [data-panel-header] {
+  padding-right: calc(var(--titlebar-right-inset, 0px) + 10px);
+}
+/* Desktop composer: the controls row under the card reads as plain text — regular weight, and the
+   permission mode as its colored label without a tinted pill (the fill returns on hover / open). */
+[data-composer-detached] button {
+  font-weight: 400;
+}
+[data-composer-detached] [data-mode]:not(:hover):not([data-state="open"]) {
+  background-color: transparent;
+}
+
+/* Settings modal: a page uses the pane's full width (the full-page route keeps its centred 680px
+   column), and its header row — only the ⋯ open-in-window / help menu — gives way to the title. */
+[data-settings-modal] .settings-detail-column {
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: 28px;
+  padding-top: 12px;
+}
+[data-settings-modal] [data-panel-header] {
+  display: none;
+}
+
+[data-shell-desktop] [data-panel-header] {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+[data-shell-desktop] [data-panel-header] :is(button, a, input, [role="button"], [data-radix-collection-item]) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
 /* =============================================================================
    SCENIC MODE - GLASS PANEL EFFECTS
 
@@ -639,10 +675,14 @@ html.dark[data-scenic] .fullscreen-overlay-background {
    ========================================================================== */
 :root {
   --topbar-height: 44px;
+  /* Desktop has no top bar band: the sidebar and the panel headers run to the window top and
+     act as the title bar (AppShell). Compact keeps the fixed TopBar above the panels. */
+  --shell-top-inset: 0px;
 }
 @media (max-width: 768px) {
   :root {
     --topbar-height: 56px;
+    --shell-top-inset: var(--topbar-height);
   }
 
   /* Bump TopBar icons from 18px → 20px in compact mode. Kept tight inside the

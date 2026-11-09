@@ -147,6 +147,10 @@ export function ComposerModelMenu({
                 <>
                   {effectiveConnectionDetails && llmConnections.length > 1 && storage.get(storage.KEYS.showConnectionIcons, true) && <ConnectionIcon connection={effectiveConnectionDetails} size={14} showTooltip />}
                   <span className="min-w-0 truncate">{currentModelDisplayName}</span>
+                  {/* The thinking level next to the model ('Opus 5.5 · High'), when the model thinks */}
+                  {!thinkingDisabled && thinkingLevel && (
+                    <span className="shrink-0 text-tertiary">{t(getThinkingLevelNameKey(thinkingLevel))}</span>
+                  )}
                   {pickerMode !== 'locked-single' && <ChevronDown className="size-3.5 shrink-0" />}
                 </>
               )}

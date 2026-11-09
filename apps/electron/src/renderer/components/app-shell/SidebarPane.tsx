@@ -1,20 +1,46 @@
 /**
- * SidebarPane — the left sidebar's frame (design spec §7.1): New session on top, the scrolling
- * navigation, and a pinned footer (Settings, What's New) that stays visible at any window height.
- * Flush on the navigator canvas — no card. Presentational: AppShell owns the links and handlers.
+ * SidebarPane — the left sidebar's frame, full window height:
+ * - the title row (TitleBarNav: app menu, sidebar toggle, back / forward) — the window's title bar here
+ * - primary navigation: New, Search, Projects, Pages, Customize ▸, More ▸
+ * - the scrolling session history (SidebarHistory: Pinned, project groups, Recents)
+ * - a pinned footer: the workspace switcher and Settings
+ * Flush on the navigator canvas — no card. Presentational: AppShell owns the items and handlers.
  */
 
 import * as React from "react"
-import { SquarePenRounded } from "../icons/SquarePenRounded"
+import { useTranslation } from "react-i18next"
+import { Settings } from "lucide-react"
+import { Tooltip, TooltipTrigger, TooltipContent } from "@nexgile/ui"
+import { cn } from "@/lib/utils"
 import {
   ContextMenu,
   ContextMenuTrigger,
   StyledContextMenuContent,
 } from "@/components/ui/styled-context-menu"
-import { ContextMenuProvider } from "@/components/ui/menu-context"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  StyledDropdownMenuContent,
+} from "@/components/ui/styled-dropdown"
+import { ContextMenuProvider, DropdownMenuProvider } from "@/components/ui/menu-context"
 import { HotkeyKeycaps } from "@/components/ui/hotkey-keycaps"
 import { SidebarMenu } from "./SidebarMenu"
-import { LeftSidebar, type SidebarItem } from "./LeftSidebar"
+
+/** One row of the primary navigation */
+export interface SidebarNavRow {
+  id: string
+  title: string
+  icon: React.ReactNode
+  /** Highlighted: the row's view is the one showing */
+  active?: boolean
+  /** Small trailing tag (e.g. "Beta") */
+  tag?: string
+  hotkey?: string | null
+  onClick?: (e: React.MouseEvent) => void
+  /** Renders a dropdown (items only — wrapped in DropdownMenuProvider) instead of navigating */
+  menu?: React.ReactNode
+  dataTutorial?: string
+}
 
 interface SidebarPaneProps {
   paneRef: React.Ref<HTMLDivElement>
@@ -22,31 +48,49 @@ interface SidebarPaneProps {
   /** Sidebar is the active keyboard zone (roving tab stop) */
   focused: boolean
   onKeyDown: React.KeyboardEventHandler<HTMLDivElement>
-  /** Scrolling navigation */
-  links: SidebarItem[]
-  /** Pinned below the scrolling navigation */
-  footerLinks: SidebarItem[]
-  getItemProps?: React.ComponentProps<typeof LeftSidebar>["getItemProps"]
-  focusedItemId?: string | null
-  /** `openInNewWindow` is true for ⌘/Ctrl-click (same as before: Gmail-style compose) */
+  /** The window's title row over the sidebar */
+  titleBar: React.ReactNode
+  /** "New" — `openInNewWindow` is true for ⌘/Ctrl-click (Gmail-style compose) */
   onNewSession: (openInNewWindow: boolean) => void
   newSessionLabel: string
   newSessionHotkey: string | null
+  /** The "New" row is highlighted while a fresh session is showing */
+  newSessionActive: boolean
+  navRows: SidebarNavRow[]
+  /** Scrolling session history */
+  history: React.ReactNode
+  /** Footer: the workspace switcher */
+  workspaceSwitcher: React.ReactNode
+  onOpenSettings: () => void
+  settingsActive: boolean
+  getItemProps?: (id: string) => Record<string, unknown>
 }
+
+/** Primary-navigation row chrome: 34px, 14px text, 16px glyph */
+const NAV_ROW_CLASS =
+  "group flex h-[34px] w-full items-center gap-2.5 rounded-lg px-2 text-[14px] text-foreground select-none outline-none " +
+  "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover " +
+  "data-[state=open]:bg-fill-hover data-[active=true]:bg-fill-selected [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-secondary"
 
 export function SidebarPane({
   paneRef,
   width,
   focused,
   onKeyDown,
-  links,
-  footerLinks,
-  getItemProps,
-  focusedItemId,
+  titleBar,
   onNewSession,
   newSessionLabel,
   newSessionHotkey,
+  newSessionActive,
+  navRows,
+  history,
+  workspaceSwitcher,
+  onOpenSettings,
+  settingsActive,
+  getItemProps,
 }: SidebarPaneProps) {
+  const { t } = useTranslation()
+
   return (
     <div
       ref={paneRef}
@@ -57,18 +101,22 @@ export function SidebarPane({
       onKeyDown={onKeyDown}
     >
       <div className="flex h-full flex-col select-none">
-        {/* New session — a sidebar row with its shortcut shown on hover; right-click for "Open in New Window" */}
-        {/* pt-2.5 centres the first row on the panel headers (48px tall, starting at the same y) */}
-        <div className="px-2 pt-2.5 pb-1.5 shrink-0">
+        {titleBar}
+
+        {/* Primary navigation */}
+        <nav className="flex shrink-0 flex-col gap-px px-2 pt-1 pb-2" aria-label={t("sidebar.navigation")}>
+          {/* New — right-click for "Open in New Window" */}
           <ContextMenu modal={true}>
             <ContextMenuTrigger asChild>
               <button
                 type="button"
+                {...getItemProps?.("nav:new")}
                 onClick={(e) => onNewSession(e.metaKey || e.ctrlKey)}
                 data-tutorial="new-chat-button"
-                className="group flex h-row-sidebar w-full items-center gap-2 rounded-sm px-2 text-label text-foreground select-none transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant data-[state=open]:bg-fill-hover"
+                data-active={newSessionActive}
+                className={NAV_ROW_CLASS}
               >
-                <SquarePenRounded className="size-4 shrink-0 text-secondary" />
+                <PlusGlyph />
                 <span className="flex-1 min-w-0 truncate text-left">{newSessionLabel}</span>
                 <HotkeyKeycaps
                   hotkey={newSessionHotkey}
@@ -82,31 +130,85 @@ export function SidebarPane({
               </ContextMenuProvider>
             </StyledContextMenuContent>
           </ContextMenu>
+
+          {navRows.map((row) => row.menu ? (
+            <DropdownMenu key={row.id} modal={true}>
+              <DropdownMenuTrigger asChild>
+                <button type="button" {...getItemProps?.(row.id)} data-active={row.active} className={NAV_ROW_CLASS} data-tutorial={row.dataTutorial}>
+                  {row.icon}
+                  <span className="flex-1 min-w-0 truncate text-left">{row.title}</span>
+                </button>
+              </DropdownMenuTrigger>
+              <StyledDropdownMenuContent align="start" side="right" sideOffset={6} minWidth="min-w-52">
+                <DropdownMenuProvider>{row.menu}</DropdownMenuProvider>
+              </StyledDropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <button
+              key={row.id}
+              type="button"
+              {...getItemProps?.(row.id)}
+              onClick={row.onClick}
+              data-active={row.active}
+              aria-current={row.active ? "page" : undefined}
+              className={NAV_ROW_CLASS}
+              data-tutorial={row.dataTutorial}
+            >
+              {row.icon}
+              <span className="min-w-0 truncate text-left">{row.title}</span>
+              {row.tag && (
+                <span className="rounded-full border border-border px-1.5 text-caption leading-[16px] text-tertiary">{row.tag}</span>
+              )}
+              <span className="flex-1" />
+              {row.hotkey && (
+                <HotkeyKeycaps
+                  hotkey={row.hotkey}
+                  className="opacity-0 transition-opacity duration-micro group-hover:opacity-100 group-hover:duration-instant group-focus-visible:opacity-100"
+                />
+              )}
+            </button>
+          ))}
+        </nav>
+
+        {/* History. pb-4 keeps the last row clear of the mask-fade-bottom gradient. */}
+        <div className="flex-1 overflow-y-auto min-h-0 mask-fade-bottom pt-2 pb-4">
+          {history}
         </div>
 
-        {/* Navigation. pb-4 keeps the last row clear of the mask-fade-bottom gradient. */}
-        <div className="flex-1 overflow-y-auto min-h-0 mask-fade-bottom pb-4 scrollbar-hide">
-          <LeftSidebar
-            isCollapsed={false}
-            getItemProps={getItemProps}
-            focusedItemId={focusedItemId}
-            links={links}
-          />
-        </div>
-
-        {footerLinks.length > 0 && (
-          <div className="shrink-0 pb-1.5">
-            <div className="mx-4 h-px bg-separator" aria-hidden="true" />
-            <LeftSidebar
-              isCollapsed={false}
-              getItemProps={getItemProps}
-              focusedItemId={focusedItemId}
-              links={footerLinks}
-              className="pt-1.5 pb-0"
-            />
+        {/* Footer: workspace (avatar · name ⌄) and Settings */}
+        <div className="shrink-0 border-t border-border-subtle px-2 py-2">
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">{workspaceSwitcher}</div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  {...getItemProps?.("nav:settings")}
+                  onClick={onOpenSettings}
+                  data-active={settingsActive}
+                  aria-label={t("sidebar.settings")}
+                  className={cn(
+                    "flex size-8 shrink-0 items-center justify-center rounded-lg text-secondary",
+                    "transition-[background-color,color] duration-micro ease-out-subtle hover:bg-fill-hover hover:text-foreground hover:duration-instant",
+                    "data-[active=true]:bg-fill-selected data-[active=true]:text-foreground",
+                  )}
+                >
+                  <Settings className="size-[18px]" strokeWidth={1.75} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top">{t("sidebar.settings")}</TooltipContent>
+            </Tooltip>
           </div>
-        )}
+        </div>
       </div>
     </div>
+  )
+}
+
+function PlusGlyph() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" aria-hidden="true">
+      <path d="M8 2.75v10.5M2.75 8h10.5" />
+    </svg>
   )
 }

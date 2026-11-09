@@ -1,5 +1,5 @@
 import { RPC_CHANNELS, type BrowserPaneCreateOptions, type BrowserEmptyStateLaunchPayload } from '../../shared/types'
-import type { BrowserScreenshotOptions } from '../browser-pane-manager'
+import type { BrowserScreenshotOptions, DockRect } from '../browser-pane-manager'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from './handler-deps'
 
@@ -13,6 +13,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.browserPane.RELOAD,
   RPC_CHANNELS.browserPane.STOP,
   RPC_CHANNELS.browserPane.FOCUS,
+  RPC_CHANNELS.browserPane.DOCK,
+  RPC_CHANNELS.browserPane.UNDOCK,
   RPC_CHANNELS.browserPane.LAUNCH,
   RPC_CHANNELS.browserPane.SNAPSHOT,
   RPC_CHANNELS.browserPane.CLICK,
@@ -98,6 +100,24 @@ export function registerBrowserHandlers(server: RpcServer, deps: HandlerDeps): v
 
   server.handle(RPC_CHANNELS.browserPane.FOCUS, (_ctx, id: string) => {
     browserPaneManager.focus(id)
+  })
+
+  // Dock into the requesting app window's browser pane. The renderer reports CSS px; views are
+  // placed in DIP, so scale by the window's zoom factor.
+  server.handle(RPC_CHANNELS.browserPane.DOCK, (ctx, id: string, rect: DockRect) => {
+    const host = deps.windowManager?.getWindowByWebContentsId(ctx.webContentsId!)
+    if (!host || host.isDestroyed()) return
+    const zoom = host.webContents.getZoomFactor() || 1
+    browserPaneManager.dock(id, host, {
+      x: Math.round(rect.x * zoom),
+      y: Math.round(rect.y * zoom),
+      width: Math.max(0, Math.round(rect.width * zoom)),
+      height: Math.max(0, Math.round(rect.height * zoom)),
+    })
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.UNDOCK, (_ctx, id: string) => {
+    browserPaneManager.undock(id)
   })
 
   server.handle(RPC_CHANNELS.browserPane.LAUNCH, async (ctx, payload: BrowserEmptyStateLaunchPayload) => {
