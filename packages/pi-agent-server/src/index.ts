@@ -170,7 +170,9 @@ type InboundMessage =
   /** The whole proxy tool set: it replaces the previous one. */
   | { type: 'register_tools'; tools: ProxyToolDef[] }
   | { type: 'tool_execute_response'; requestId: string; result: ProxyToolExecResult }
-  | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter }
+  | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; hookContext?: string; postToolHooks?: boolean }
+  /** Post Tool Use hooks' output for a call (E7-2), appended to its result. */
+  | { type: 'post_tool_use_response'; requestId: string; context?: string }
   | PiLargeResultGateResponse
   | { type: 'abort' }
   | { type: 'mini_completion'; id: string; prompt: string }
@@ -216,6 +218,16 @@ interface OutboundPreToolUseReq {
   toolCallId?: string;
   input: Record<string, unknown>;
 }
+/** After a call whose pre_tool_use_response asked for it (`postToolHooks`): run the Post Tool Use hooks (E7-2). */
+interface OutboundPostToolUseReq {
+  type: 'post_tool_use_request';
+  requestId: string;
+  toolName: string;
+  toolCallId?: string;
+  input: Record<string, unknown>;
+  output: string;
+  isError: boolean;
+}
 interface OutboundToolExecReq { type: 'tool_execute_request'; requestId: string; toolName: string; toolCallId?: string; args: Record<string, unknown> }
 interface OutboundSessionToolCompleted { type: 'session_tool_completed'; toolName: string; args: Record<string, unknown>; isError: boolean }
 interface OutboundMiniResult { type: 'mini_completion_result'; id: string; text: string | null }
@@ -259,6 +271,7 @@ type OutboundMessage =
   | OutboundReady
   | OutboundEvent
   | OutboundPreToolUseReq
+  | OutboundPostToolUseReq
   | OutboundToolExecReq
   | OutboundSessionToolCompleted
   | OutboundMiniResult
@@ -307,8 +320,9 @@ let initConfig: Extract<InboundMessage, { type: 'init' }> | null = null;
 let currentUserMessage = '';
 
 // Pending promises for async handshakes
-type PreToolUseResponse = { action: string; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter };
+type PreToolUseResponse = { action: string; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; hookContext?: string; postToolHooks?: boolean };
 const pendingPreToolUse = new Map<string, { resolve: (response: PreToolUseResponse) => void }>();
+const pendingPostToolUse = new Map<string, { resolve: (context: string | undefined) => void }>();
 const pendingToolExecutions = new Map<string, { resolve: (result: ProxyToolExecResult) => void }>();
 
 // Pending session MCP tool calls for completion detection
@@ -834,6 +848,7 @@ async function requestPreToolUseApproval(
   input: Record<string, unknown>,
   toolCallId?: string,
   onIgnoreFilter?: (filter: PiIgnoreResultFilter) => void,
+  onHooks?: (hooks: { hookContext?: string; postToolHooks?: boolean }) => void,
 ): Promise<Record<string, unknown>> {
   const requestId = `pi-ptu-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -853,8 +868,57 @@ async function requestPreToolUseApproval(
     throw new Error(response.reason || `Tool "${sdkToolName}" is not allowed`);
   }
   if (response.ignoreFilter) onIgnoreFilter?.(response.ignoreFilter);
+  if (response.hookContext || response.postToolHooks) {
+    onHooks?.({ hookContext: response.hookContext, postToolHooks: response.postToolHooks });
+  }
 
   return response.action === 'modify' && response.input ? response.input : input;
+}
+
+/** Run the call's Post Tool Use hooks in the main process (E7-2); their output, or undefined. */
+async function requestPostToolUseHooks(
+  sdkToolName: string,
+  input: Record<string, unknown>,
+  output: string,
+  isError: boolean,
+  toolCallId?: string,
+): Promise<string | undefined> {
+  const requestId = `pi-post-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const response = new Promise<string | undefined>((resolve) => {
+    pendingPostToolUse.set(requestId, { resolve });
+  });
+  send({
+    type: 'post_tool_use_request',
+    requestId,
+    toolName: sdkToolName,
+    ...(toolCallId ? { toolCallId } : {}),
+    input,
+    output: output.length > 32_000 ? output.slice(0, 32_000) : output,
+    isError,
+  });
+  return response;
+}
+
+/** Hook output (E7-2) added after a tool's result: a Pre Tool Use hook's, then the Post Tool Use hooks'. */
+async function toolHookText(
+  hooks: { hookContext?: string; postToolHooks?: boolean } | undefined,
+  sdkToolName: string,
+  input: Record<string, unknown>,
+  output: string,
+  isError: boolean,
+  toolCallId?: string,
+): Promise<string | null> {
+  if (!hooks) return null;
+  let postContext: string | undefined;
+  if (hooks.postToolHooks) {
+    try {
+      postContext = await requestPostToolUseHooks(sdkToolName, input, output, isError, toolCallId);
+    } catch (error) {
+      debugLog(`Post Tool Use hooks failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  const text = [hooks.hookContext, postContext].filter(Boolean).join('\n');
+  return text ? `\n\n<tool_hooks>\n${text}\n</tool_hooks>` : null;
 }
 
 function wrapToolsWithHooks(tools: ToolDefinition<any, any>[]): ToolDefinition<any, any>[] {
@@ -886,7 +950,14 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
 
     // Send to main process for permission checking + transforms
     let ignoreFilter: PiIgnoreResultFilter | undefined;
-    inputObj = await requestPreToolUseApproval(sdkToolName, inputObj, toolCallId, (filter) => { ignoreFilter = filter; });
+    let toolHooks: { hookContext?: string; postToolHooks?: boolean } | undefined;
+    inputObj = await requestPreToolUseApproval(
+      sdkToolName,
+      inputObj,
+      toolCallId,
+      (filter) => { ignoreFilter = filter; },
+      (hooks) => { toolHooks = hooks; },
+    );
 
     // Metadata is for Craft UI only. Keep a final defensive strip here so the
     // upstream Pi tool implementation always receives clean executable args,
@@ -901,10 +972,29 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     try {
       rawResult = await originalExecute(toolCallId, inputObj, signal, onUpdate, ctx);
     } catch (error) {
-      throw addCommandTimeoutNote(error, appliedTimeout);
+      const failure = addCommandTimeoutNote(error, appliedTimeout);
+      // Post Tool Use hooks (E7-2) also run on a failed call; their output joins the error.
+      const hookText = await toolHookText(toolHooks, sdkToolName, inputObj, failure instanceof Error ? failure.message : String(failure), true, toolCallId);
+      if (hookText) throw new Error(`${failure instanceof Error ? failure.message : String(failure)}${hookText}`);
+      throw failure;
     }
     // Search / list results: drop paths excluded by the agent ignore files (E6-4)
-    const result = ignoreFilter ? applyIgnoreResultFilter(rawResult, ignoreFilter) : rawResult;
+    const filteredResult = ignoreFilter ? applyIgnoreResultFilter(rawResult, ignoreFilter) : rawResult;
+
+    // Hook output (E7-2): the model reads it right after the tool's result.
+    const hookText = toolHooks
+      ? await toolHookText(
+          toolHooks,
+          sdkToolName,
+          inputObj,
+          filteredResult.content.filter((c): c is PiTextContent => c.type === 'text').map(c => c.text).join(''),
+          !!(filteredResult as { isError?: boolean }).isError,
+          toolCallId,
+        )
+      : null;
+    const result = hookText
+      ? { ...filteredResult, content: [...filteredResult.content, { type: 'text' as const, text: hookText }] }
+      : filteredResult;
 
     // --- Post-execute: large response summarization ---
 
@@ -1559,11 +1649,21 @@ function handleToolExecuteResponse(msg: Extract<InboundMessage, { type: 'tool_ex
   }
 }
 
+function handlePostToolUseResponse(msg: Extract<InboundMessage, { type: 'post_tool_use_response' }>): void {
+  const pending = pendingPostToolUse.get(msg.requestId);
+  if (pending) {
+    pendingPostToolUse.delete(msg.requestId);
+    pending.resolve(msg.context);
+  } else {
+    debugLog(`No pending post_tool_use for requestId: ${msg.requestId}`);
+  }
+}
+
 function handlePreToolUseResponse(msg: Extract<InboundMessage, { type: 'pre_tool_use_response' }>): void {
   const pending = pendingPreToolUse.get(msg.requestId);
   if (pending) {
     pendingPreToolUse.delete(msg.requestId);
-    pending.resolve({ action: msg.action, input: msg.input, reason: msg.reason, ignoreFilter: msg.ignoreFilter });
+    pending.resolve({ action: msg.action, input: msg.input, reason: msg.reason, ignoreFilter: msg.ignoreFilter, hookContext: msg.hookContext, postToolHooks: msg.postToolHooks });
   } else {
     debugLog(`No pending pre_tool_use for requestId: ${msg.requestId}`);
   }
@@ -1594,6 +1694,8 @@ async function handleAbort(): Promise<void> {
     pending.resolve({ action: 'block', reason: 'Aborted' });
   }
   pendingPreToolUse.clear();
+  for (const [, pending] of pendingPostToolUse) pending.resolve(undefined);
+  pendingPostToolUse.clear();
 
   // Clear speculative prefetch cache — in-flight prefetches will resolve but never be consumed
   prefetchCache.clear();
@@ -1868,6 +1970,8 @@ function handleShutdown(): void {
     pending.resolve({ action: 'block', reason: 'Server shutting down' });
   }
   pendingPreToolUse.clear();
+  for (const [, pending] of pendingPostToolUse) pending.resolve(undefined);
+  pendingPostToolUse.clear();
 
   for (const [, pending] of pendingToolExecutions) {
     pending.resolve({ content: 'Server shutting down', isError: true });
@@ -1901,6 +2005,10 @@ async function processMessage(msg: InboundMessage): Promise<void> {
 
     case 'pre_tool_use_response':
       handlePreToolUseResponse(msg);
+      break;
+
+    case 'post_tool_use_response':
+      handlePostToolUseResponse(msg);
       break;
 
     case 'large_result_gate_response':

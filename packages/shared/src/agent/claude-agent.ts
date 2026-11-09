@@ -583,6 +583,13 @@ export class ClaudeAgent extends BaseAgent {
     return turnControl.guardLargeMcpToolOutput.call(this, input)
   }
 
+  agentPostToolUseHook(input: SdkAutomationInput): Promise<{
+    continue: boolean;
+    hookSpecificOutput?: { hookEventName: 'PostToolUse' | 'PostToolUseFailure'; additionalContext: string };
+  }> {
+    return turnControl.agentPostToolUseHook.call(this, input)
+  }
+
   filterIgnoredSearchOutput(input: SdkAutomationInput): Promise<{
     continue: boolean;
     hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
@@ -621,6 +628,7 @@ export class ClaudeAgent extends BaseAgent {
   }
 
   stopTurn(reason: AbortReason = AbortReason.UserStop): boolean {
+    this.markTurnInterrupted()
     return turnControl.stopTurn.call(this, reason)
   }
 
@@ -643,6 +651,7 @@ export class ClaudeAgent extends BaseAgent {
   }
 
   forceAbort(reason: AbortReason = AbortReason.UserStop): void {
+    this.markTurnInterrupted()
     return turnControl.forceAbort.call(this, reason)
   }
 

@@ -18,7 +18,7 @@ import { debug } from '../../utils/debug.ts'
 import { guardLargeResult } from '../../utils/large-response.ts'
 import { SourceActivationDrainController } from '../source-activation-drain.ts'
 import { getSessionScopedTools } from '../session-scoped-tools.ts'
-import type { SdkAutomationCallbackMatcher } from '../../automations/index.ts'
+import type { SdkAutomationCallback, SdkAutomationCallbackMatcher } from '../../automations/index.ts'
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPlansPath, getSessionPath } from '../../sessions/storage.ts'
 import { buildClaudeSdkSandbox } from '../../sandbox/claude-sdk.ts'
@@ -242,6 +242,31 @@ export async function* chatTurn(
       return undefined;
     });
 
+    // Pre Tool Use hooks (E7-2, KR-84): after the permission pipeline allows a call, the
+    // user's hooks run on the final input; a failing shell hook blocks the call, other
+    // output reaches the model as the call's additional context.
+    const withAgentPreToolUseHooks = (inner: SdkAutomationCallback): SdkAutomationCallback =>
+      async (hookInput, toolUseId, hookOptions) => {
+        const result = await inner(hookInput, toolUseId, hookOptions);
+        if (hookInput.hook_event_name !== 'PreToolUse' || !hookInput.tool_name || (result as { continue?: boolean })?.continue !== true) {
+          return result;
+        }
+        const specific = (result as { hookSpecificOutput?: { updatedInput?: Record<string, unknown>; additionalContext?: string } }).hookSpecificOutput;
+        const finalInput = specific?.updatedInput ?? (hookInput.tool_input as Record<string, unknown> | undefined) ?? {};
+        const { blockReason, context } = await this.runPreToolUseHooks(hookInput.tool_name, finalInput, hookOptions?.signal);
+        if (blockReason) return blockWithReason(blockReason);
+        if (!context) return result;
+        const withContext = {
+          ...result,
+          hookSpecificOutput: {
+            ...(specific ?? {}),
+            hookEventName: 'PreToolUse' as const,
+            additionalContext: [specific?.additionalContext, context].filter(Boolean).join('\n'),
+          },
+        };
+        return withContext;
+      };
+
     const options: Options = {
       ...getDefaultOptions(this.config.envOverrides),
       model: effectiveModel,
@@ -352,7 +377,7 @@ export async function* chatTurn(
         // Internal hooks for permission handling and logging
         const internalHooks: Record<string, SdkAutomationCallbackMatcher[]> = {
         PreToolUse: [{
-          hooks: [this.pendingSteers.wrapHook(async (_hookInput, _toolUseId, hookOptions) => {
+          hooks: [this.pendingSteers.wrapHook(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
             // Only handle PreToolUse events
             if (_hookInput.hook_event_name !== 'PreToolUse') {
               return { continue: true };
@@ -624,7 +649,7 @@ export async function* chatTurn(
                 return { continue: true };
               }
             }
-          })],
+          }))],
         }],
         // Large MCP tool results (external servers, session tools) are saved to a file and
         // summarized or previewed BEFORE the model sees them. API tools (api_*) are guarded in
@@ -646,7 +671,12 @@ export async function* chatTurn(
             async (input) => this.enforceCommandTimeoutHook(input),
             // Agent ignore files (E6-4): Glob / Grep results without excluded paths
             async (input) => this.filterIgnoredSearchOutput(input),
+            // Post Tool Use hooks (E7-2): their output reaches the model with the result
+            async (input) => this.agentPostToolUseHook(input),
           ],
+        }],
+        PostToolUseFailure: [{
+          hooks: [async (input) => this.agentPostToolUseHook(input)],
         }],
 
         // ═══════════════════════════════════════════════════════════════════════════

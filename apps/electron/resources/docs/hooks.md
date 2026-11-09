@@ -69,8 +69,27 @@ panel as **Invalid** with the reason; the other hooks keep working.
 
 `manual` hooks run when the user presses **Run** on the hook's page.
 
-In this release only `manual` hooks run. Hooks with the other triggers are saved,
-validated and listed, and start running as each trigger is wired to its event.
+### Agent events
+
+Hooks on agent events run in every chat, with both agent backends.
+
+| Trigger | Runs | Shell output goes to | A failing shell command |
+|---------|------|----------------------|-------------------------|
+| `promptSubmit` | when a message is sent, before the agent sees it | the message's context | blocks the message (the chat shows why) |
+| `sessionStart` | on the first message of a new session | the message's context | is reported in the context |
+| `preToolUse` | before an allowed tool call, with its final input | the agent, with the tool's result | blocks the call (the agent gets the reason as the tool's error) |
+| `postToolUse` | after a tool call, success or error | the agent, with the tool's result | asks the agent to fix what it reports |
+| `agentStop` | when the agent finishes its turn (not when stopped) | the next message | starts a follow-up turn to fix it (at most 3 in a row) |
+| `preCompact` | before the conversation is compacted (`/compact` or automatic) | the context after compaction | is reported in the context |
+| `postCompact` | after it was compacted | the next message | is reported in the context |
+
+Output reaches the agent wrapped in `<hook_output hook="…" trigger="…">`. An
+agent action adds its `prompt` to the context the same way; on `agentStop` it
+starts a follow-up turn with the prompt. `postToolUse` hooks also get
+`NEXGILE_TOOL_OUTPUT` and `NEXGILE_TOOL_IS_ERROR` (`1` or `0`).
+
+File triggers (`fileCreate`, `fileSave`, `fileDelete`) and task triggers are
+saved, validated and listed, and start running as each is wired to its event.
 
 ### Matchers
 
@@ -91,7 +110,8 @@ validated and listed, and start running as each trigger is wired to its event.
   For triggers that can block, a non-zero exit code (or a timeout) blocks what
   triggered the hook.
 - **Agent** (`"type": "agent"`): asks the agent with `prompt`. A manual run starts
-  a new chat session with the prompt.
+  a new chat session with the prompt; on an agent event the prompt goes to the
+  agent of that chat (see the table above).
 
 Each run (output, exit code, session) is recorded in `hooks-history.jsonl` in the
 workspace folder and shown on the hook's page.

@@ -300,3 +300,28 @@ export function forceAbort(this: ClaudeAgent, reason: AbortReason = AbortReason.
   }
   this.currentQuery = null;
 }
+
+/**
+ * PostToolUse / PostToolUseFailure: the user's Post Tool Use hooks (E7-2, KR-85). Their output,
+ * and what a failing check asks the agent to fix, reach the model with the tool's result.
+ */
+export async function agentPostToolUseHook(this: ClaudeAgent, input: SdkAutomationInput): Promise<{
+  continue: boolean;
+  hookSpecificOutput?: { hookEventName: 'PostToolUse' | 'PostToolUseFailure'; additionalContext: string };
+}> {
+  const event = input.hook_event_name;
+  if ((event !== 'PostToolUse' && event !== 'PostToolUseFailure') || !input.tool_name) return { continue: true };
+  const response: unknown = event === 'PostToolUse' ? input.tool_response : input.error;
+  let output: string;
+  if (typeof response === 'string') output = response;
+  else {
+    try {
+      output = JSON.stringify(response) ?? '';
+    } catch {
+      output = '';
+    }
+  }
+  const toolInput = input.tool_input && typeof input.tool_input === 'object' ? input.tool_input as Record<string, unknown> : undefined;
+  const context = await this.runPostToolUseHooks(input.tool_name, toolInput, output, event === 'PostToolUseFailure');
+  return context ? { continue: true, hookSpecificOutput: { hookEventName: event, additionalContext: context } } : { continue: true };
+}

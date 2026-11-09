@@ -231,6 +231,9 @@ export class PiAgent extends BaseAgent {
     capturedAt: number;
   }> = new Map();
 
+  // Calls whose Pre Tool Use hooks already ran (E7-2): a proxy tool asks for approval twice.
+  preToolHooksRunByCallId: Map<string, { context: string | null; postToolHooks: boolean }> = new Map();
+
   // Pool reference for convenience (from this.config.mcpPool)
   get mcpPool(): McpClientPool | undefined { return this.config.mcpPool; }
 
@@ -557,10 +560,12 @@ export class PiAgent extends BaseAgent {
   }
 
   abort(reason?: string): Promise<void> {
+    this.markTurnInterrupted()
     return control.abort.call(this, reason)
   }
 
   forceAbort(reason: AbortReason): void {
+    this.markTurnInterrupted()
     return control.forceAbort.call(this, reason)
   }
 
@@ -576,6 +581,22 @@ export class PiAgent extends BaseAgent {
 
   override redirect(message: string): boolean {
     return control.redirect.call(this, message)
+  }
+
+  /**
+   * Post Tool Use hooks (E7-2) for a call the subprocess finished: their output goes back
+   * to it and is added after the tool's result. Always answers (an empty context on failure).
+   */
+  async handlePostToolUseRequest(req: {
+    requestId: string;
+    toolName: string;
+    toolCallId?: string;
+    input: Record<string, unknown>;
+    output: string;
+    isError: boolean;
+  }): Promise<void> {
+    const context = await this.runPostToolUseHooks(req.toolName, req.input, req.output, req.isError, this.turnAbort.signal);
+    this.send({ type: 'post_tool_use_response', requestId: req.requestId, ...(context ? { context } : {}) });
   }
 
   /** A pending manual compact RPC owns the turn; see AgentBackend.isCompactionInFlight. */

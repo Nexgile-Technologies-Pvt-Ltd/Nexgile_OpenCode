@@ -210,15 +210,45 @@ export async function handlePreToolUseRequest(
     }
   };
 
+  // Pre Tool Use hooks (E7-2, KR-84) on the call the pipeline allowed, with its final input:
+  // a failing shell hook blocks it; other output, and whether Post Tool Use hooks match, go
+  // back to the subprocess, which adds the hooks' output after the tool's result.
+  let hookFields: { hookContext?: string; postToolHooks?: boolean } = {};
+  const passesUserHooks = async (finalInput: Record<string, unknown>): Promise<boolean> => {
+    const earlier = toolCallId ? this.preToolHooksRunByCallId.get(toolCallId) : undefined;
+    if (earlier) {
+      // A proxy tool's second approval: the hooks ran on the first; the outer wrapper adds their output.
+      return true;
+    }
+    const { blockReason, context } = await this.runPreToolUseHooks(toolName, finalInput, turnSignal);
+    if (blockReason) {
+      this.debug(`PreToolUse(sessionId=${sessionId}): ${toolName} blocked by a hook`);
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: blockReason });
+      return false;
+    }
+    const postToolHooks = this.hasAgentHooksFor('postToolUse', toolName);
+    if (toolCallId) {
+      this.preToolHooksRunByCallId.set(toolCallId, { context, postToolHooks });
+      if (this.preToolHooksRunByCallId.size > 500) {
+        const oldest = this.preToolHooksRunByCallId.keys().next().value;
+        if (oldest !== undefined) this.preToolHooksRunByCallId.delete(oldest);
+      }
+    }
+    hookFields = { ...(context ? { hookContext: context } : {}), ...(postToolHooks ? { postToolHooks: true } : {}) };
+    return true;
+  };
+
   switch (checkResult.type) {
     case 'allow':
+      if (!await passesUserHooks(input)) return;
       await captureCheckpoint(input);
-      this.send({ type: 'pre_tool_use_response', requestId, action: 'allow', ...ignoreFilterFor(input) });
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'allow', ...ignoreFilterFor(input), ...hookFields });
       return;
 
     case 'modify':
+      if (!await passesUserHooks(checkResult.input)) return;
       await captureCheckpoint(checkResult.input);
-      this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.input, ...ignoreFilterFor(checkResult.input) });
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.input, ...ignoreFilterFor(checkResult.input), ...hookFields });
       return;
 
     case 'block': {
@@ -293,11 +323,12 @@ export async function handlePreToolUseRequest(
         return;
       }
 
+      if (!await passesUserHooks(checkResult.modifiedInput ?? input)) return;
       await captureCheckpoint(checkResult.modifiedInput ?? input);
       if (checkResult.modifiedInput) {
-        this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.modifiedInput, ...ignoreFilterFor(checkResult.modifiedInput) });
+        this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.modifiedInput, ...ignoreFilterFor(checkResult.modifiedInput), ...hookFields });
       } else {
-        this.send({ type: 'pre_tool_use_response', requestId, action: 'allow', ...ignoreFilterFor(input) });
+        this.send({ type: 'pre_tool_use_response', requestId, action: 'allow', ...ignoreFilterFor(input), ...hookFields });
       }
       return;
     }

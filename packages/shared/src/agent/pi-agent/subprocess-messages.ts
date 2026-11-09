@@ -82,6 +82,18 @@ export function handleLine(this: PiAgent, line: string): void {
       });
       break;
 
+    case 'post_tool_use_request':
+      // A call whose pre-tool-use response asked for it: run the Post Tool Use hooks (E7-2)
+      void this.handlePostToolUseRequest(msg as unknown as {
+        requestId: string;
+        toolName: string;
+        toolCallId?: string;
+        input: Record<string, unknown>;
+        output: string;
+        isError: boolean;
+      });
+      break;
+
     case 'large_result_gate_request':
       // Subprocess asks whether a large tool result needs a summary (toggle `largeResults`)
       void this.handleLargeResultGateRequest(msg as unknown as PiLargeResultGateRequest);

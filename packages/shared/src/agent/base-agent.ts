@@ -86,6 +86,11 @@ import {
   extractToolInputFilePaths,
   resolveSteeringMentions,
 } from '../steering/inclusion.ts';
+import { hookMatchesEvent, runAgentHooks, type AgentHookEvent, type AgentHookOutcome, type AgentHookTrigger } from '../agent-hooks/runtime.ts';
+import { createAgentHookShellRunner, loadSessionAgentHooks, recordAgentHookRuns } from '../agent-hooks/sources.ts';
+
+/** Follow-up turns Agent Stop hooks may start after one user message. */
+const MAX_AGENT_STOP_FOLLOW_UPS = 3;
 
 // ============================================================
 // Mini Agent Configuration
@@ -216,6 +221,12 @@ export abstract class BaseAgent implements AgentBackend {
   protected _thinkingLevel: ThinkingLevel;
   protected _agentProfile: AgentProfile;
   protected _agentId: string | undefined;
+  /** Hook output waiting for the next message (Agent Stop, compaction hooks; E7-2). */
+  private pendingHookContext: string[] = [];
+  /** Session Start hooks run once, on the first message of a new session. */
+  private sessionStartHooksDone = false;
+  /** Set by abort/forceAbort: an interrupted turn does not run Agent Stop hooks. */
+  private turnInterrupted = false;
 
   // ============================================================
   // Core Modules (protected for subclass access)
@@ -484,6 +495,114 @@ export abstract class BaseAgent implements AgentBackend {
   setAgentId(agentId: string | undefined): void {
     this._agentId = normalizeAgentId(agentId);
     this.debug(`Agent set to: ${this._agentId ?? 'default'}`);
+  }
+
+  /** The folder `.nexgile/` is read from for this session. */
+  protected getNexgileProjectRoot(): string {
+    return resolveNexgileProjectRoot({
+      workspaceRootPath: this.config.workspace.rootPath,
+      workingDirectory: this.config.session?.workingDirectory,
+    });
+  }
+
+  // ============================================================
+  // Agent-event hooks (E7-2)
+  // ============================================================
+
+  /** Record that the current turn was stopped (backends call this from abort/forceAbort). */
+  protected markTurnInterrupted(): void {
+    this.turnInterrupted = true;
+  }
+
+  /**
+   * Run the hooks for one agent event: the project's and user's hook files.
+   * Returns null when no hook matches.
+   */
+  async runAgentHookEvent(
+    trigger: AgentHookTrigger,
+    fields: Omit<AgentHookEvent, 'trigger' | 'sessionId' | 'projectRoot'> = {},
+    signal?: AbortSignal,
+  ): Promise<AgentHookOutcome | null> {
+    const projectRoot = this.getNexgileProjectRoot();
+    const hooks = loadSessionAgentHooks(projectRoot).filter(hook => hook.trigger === trigger && hook.enabled !== false);
+    if (hooks.length === 0) return null;
+    const workspaceRootPath = this.config.workspace.rootPath;
+    const runShell = createAgentHookShellRunner({ workspaceId: this.config.workspace.id, workspaceRootPath });
+    const outcome = await runAgentHooks(hooks, { trigger, sessionId: this._sessionId, projectRoot, ...fields }, runShell, signal);
+    recordAgentHookRuns(workspaceRootPath, trigger, outcome.runs, { sessionId: this._sessionId, ...(fields.toolName ? { toolName: fields.toolName } : {}) });
+    for (const run of outcome.runs) {
+      this.debug(`[hooks] ${trigger} "${run.hook.name}" ${run.ok ? 'ok' : `failed (exit ${run.exitCode ?? 'none'}${run.timedOut ? ', timed out' : ''})`} in ${run.durationMs}ms`);
+    }
+    return outcome;
+  }
+
+  /** True when an enabled hook of `trigger` matches the tool (cheap: no command runs). */
+  hasAgentHooksFor(trigger: 'preToolUse' | 'postToolUse', toolName: string): boolean {
+    try {
+      return loadSessionAgentHooks(this.getNexgileProjectRoot())
+        .some(hook => hookMatchesEvent(hook, { trigger, toolName, sessionId: this._sessionId, projectRoot: '' }));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Pre Tool Use hooks (E7-2, KR-84) for a call the permission pipeline allowed.
+   * A failing shell hook blocks the call (`blockReason`, given to the agent as the
+   * tool's error); other output is context for the agent. Never throws.
+   */
+  async runPreToolUseHooks(
+    toolName: string,
+    input: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<{ blockReason: string | null; context: string | null }> {
+    try {
+      const outcome = await this.runAgentHookEvent('preToolUse', { toolName, toolInput: input }, signal);
+      if (!outcome) return { blockReason: null, context: null };
+      return {
+        blockReason: outcome.blocked ? (outcome.blockReason ?? 'Blocked by a Pre Tool Use hook') : null,
+        context: outcome.context,
+      };
+    } catch (error) {
+      this.debug(`[hooks] preToolUse failed: ${error instanceof Error ? error.message : String(error)}`);
+      return { blockReason: null, context: null };
+    }
+  }
+
+  /**
+   * Post Tool Use hooks (E7-2, KR-85) after a tool ran: the text to give the agent
+   * right after the tool's result (hook output, and what a failing check asks it
+   * to fix), or null. Never throws.
+   */
+  async runPostToolUseHooks(
+    toolName: string,
+    input: Record<string, unknown> | undefined,
+    output: string,
+    isError: boolean,
+    signal?: AbortSignal,
+  ): Promise<string | null> {
+    try {
+      const outcome = await this.runAgentHookEvent('postToolUse', {
+        toolName,
+        ...(input ? { toolInput: input } : {}),
+        toolOutput: output,
+        toolIsError: isError,
+      }, signal);
+      if (!outcome) return null;
+      const parts = [
+        outcome.context,
+        outcome.followUp ? `<hook_follow_up trigger="postToolUse" tool="${toolName.replace(/"/g, '&quot;')}">\n${outcome.followUp}\n</hook_follow_up>` : null,
+      ].filter((part): part is string => !!part);
+      return parts.length ? parts.join('\n') : null;
+    } catch (error) {
+      this.debug(`[hooks] postToolUse failed: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }
+
+  /** Queue hook output for the next message the agent receives. */
+  protected queueHookContext(context: string | null | undefined): void {
+    if (context) this.pendingHookContext.push(context);
   }
 
   /**
@@ -1109,13 +1228,40 @@ ${formattedMessages}
     const directive = this.formatSkillDirective(skillPaths);
     // Steering files and AGENTS.md that apply to this message (after session context, before the message)
     const steeringContext = this.buildSteeringTurnContext(message, attachments);
+
+    // Agent-event hooks (E7-2): Session Start on a new session's first message, Prompt Submit on
+    // every message (can block it), plus output queued by Agent Stop / compaction hooks.
+    const isCompactCommand = /^\/compact(\s|$)/i.test(cleanMessage.trim());
+    this.turnInterrupted = false;
+    const hookContextParts: string[] = [];
+    if (isCompactCommand) {
+      const preCompact = await this.runAgentHookEvent('preCompact');
+      this.queueHookContext(preCompact?.context);
+    } else {
+      if (!this.sessionStartHooksDone) {
+        this.sessionStartHooksDone = true;
+        if (!this.config.session?.sdkSessionId) {
+          const sessionStart = await this.runAgentHookEvent('sessionStart');
+          if (sessionStart?.context) hookContextParts.push(sessionStart.context);
+        }
+      }
+      const promptSubmit = await this.runAgentHookEvent('promptSubmit', { prompt: cleanMessage });
+      if (promptSubmit?.blocked) {
+        yield { type: 'error', message: promptSubmit.blockReason ?? 'Blocked by a Prompt Submit hook' };
+        yield { type: 'complete' };
+        return;
+      }
+      if (promptSubmit?.context) hookContextParts.push(promptSubmit.context);
+      hookContextParts.unshift(...this.pendingHookContext.splice(0));
+    }
+    const hookContext = hookContextParts.join('\n');
+
     // Agent ignore files (E6-4): remind the model of the excluded patterns each turn (the
     // tools block them too; the reminder keeps the model from trying).
     // /compact takes no extra text (it would become compaction instructions).
-    const isCompactCommand = /^\/compact(\s|$)/i.test(cleanMessage.trim());
     const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
     const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
-    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, steeringContext, directive, specContext, cleanMessage, options?.turnContext, ignoreReminder].filter(Boolean);
+    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, steeringContext, directive, specContext, cleanMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
     const effectiveMessage = messageParts.join('\n\n');
 
     // Capture the raw user message for source-activation auto-retry. `cleanMessage`
@@ -1124,9 +1270,50 @@ ${formattedMessages}
     this.setCurrentTurnUserMessage(cleanMessage);
     this.supervisedReview.startRun();
     try {
-      for await (const event of this.chatImpl(effectiveMessage, attachments, options)) {
-        this.observeEventForSteering(event);
-        yield event;
+      let turnMessage = effectiveMessage;
+      let followUps = 0;
+      for (;;) {
+        let completeEvent: AgentEvent | null = null;
+        const isFirstPass = followUps === 0;
+        // /compact ran its Pre Compaction hooks before the turn; the status event must not repeat them
+        let compacting = isCompactCommand && isFirstPass;
+        for await (const event of this.chatImpl(turnMessage, isFirstPass ? attachments : undefined, isFirstPass ? options : undefined)) {
+          if (event.type === 'complete') {
+            // Held back until the Agent Stop hooks have run
+            completeEvent = event;
+            continue;
+          }
+          if (event.type === 'status' && /^compacting/i.test(event.message) && !compacting) {
+            compacting = true;
+            this.queueHookContext((await this.runAgentHookEvent('preCompact'))?.context);
+          } else if (event.type === 'info' && /^compacted/i.test(event.message)) {
+            compacting = false;
+            this.queueHookContext((await this.runAgentHookEvent('postCompact'))?.context);
+          }
+          this.observeEventForSteering(event);
+          yield event;
+        }
+        if (!completeEvent) return;
+        if (isCompactCommand || this.turnInterrupted) {
+          yield completeEvent;
+          return;
+        }
+
+        const agentStop = await this.runAgentHookEvent('agentStop');
+        this.queueHookContext(agentStop?.context);
+        if (agentStop?.followUp && followUps < MAX_AGENT_STOP_FOLLOW_UPS && !this.turnInterrupted) {
+          followUps++;
+          const names = agentStop.runs.filter(run => !run.ok || run.hook.action.type === 'agent').map(run => `"${run.hook.name}"`).join(', ');
+          yield { type: 'info', message: `Agent Stop hook ${names} asked the agent to continue` };
+          const queued = this.pendingHookContext.splice(0);
+          turnMessage = [
+            `<hook_follow_up trigger="agentStop">\n${agentStop.followUp}\n</hook_follow_up>`,
+            ...queued,
+          ].join('\n\n');
+          continue;
+        }
+        yield completeEvent;
+        return;
       }
     } finally {
       this.setCurrentTurnUserMessage(null);
