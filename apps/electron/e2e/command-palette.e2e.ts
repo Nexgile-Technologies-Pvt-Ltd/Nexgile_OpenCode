@@ -83,6 +83,7 @@ test('runs actions, opens files and goes to a line from the palette', async ({ l
 
   // ── Go to line with no editor open ──
   await window.keyboard.press('Control+g')
+  await expect(paletteInput(window)).toBeFocused()
   await expect(paletteInput(window)).toHaveValue(':')
   await expect(palette(window).getByRole('status')).toHaveText('Open a file in the editor to go to a line.')
   await window.keyboard.press('Escape')
@@ -119,6 +120,7 @@ test('runs actions, opens files and goes to a line from the palette', async ({ l
 
   // ── Go to line (Ctrl+G) ──
   await window.keyboard.press('Control+g')
+  await expect(paletteInput(window)).toBeFocused()
   await expect(paletteInput(window)).toHaveValue(':')
   await expect(palette(window).getByRole('status')).toHaveText('Type a line number between 1 and 301.')
   await window.keyboard.type('250')
@@ -137,6 +139,9 @@ test('runs actions, opens files and goes to a line from the palette', async ({ l
 
   // `:line:col` typed in Quick Open goes to a line in the open editor too.
   await window.keyboard.press(`${MOD}+P`)
+  // Type only once the palette has the keyboard (the editor had it a moment ago)
+  await expect(paletteInput(window)).toBeFocused()
+  await expect(paletteInput(window)).toHaveValue('')
   await window.keyboard.type(':7:4')
   await expect(palette(window).getByRole('option')).toHaveText(/Go to line 7, column 4/)
   await window.keyboard.press('Enter')
