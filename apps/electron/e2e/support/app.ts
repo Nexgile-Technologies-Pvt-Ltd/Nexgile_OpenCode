@@ -55,13 +55,20 @@ export interface LaunchOptions {
   env?: Record<string, string>
 }
 
+/**
+ * NEXGILE_E2E_APP_EXECUTABLE runs the tests against an installed, packaged app
+ * instead of the build in apps/electron/dist (issue #88), e.g.
+ * /opt/nexgile-code/nexgile-code after installing the .deb, .rpm or .pacman.
+ */
+export const INSTALLED_APP = process.env.NEXGILE_E2E_APP_EXECUTABLE?.trim() || null
+
 export async function launchApp(profile: AppProfile, options: LaunchOptions = {}): Promise<RunningApp> {
-  const args = [APP_DIR, `--user-data-dir=${profile.userDataDir}`]
+  const args = [...(INSTALLED_APP ? [] : [APP_DIR]), `--user-data-dir=${profile.userDataDir}`]
   // GitHub's Linux runners (and most containers) can't use Chromium's setuid sandbox.
   if (process.platform === 'linux') args.push('--no-sandbox')
 
   const app = await electron.launch({
-    executablePath: electronBinary(),
+    executablePath: INSTALLED_APP ?? electronBinary(),
     args,
     // An unpackaged app resolves its helper processes (Pi agent server,
     // interceptor) from the working directory, as `bun run electron:start` does.

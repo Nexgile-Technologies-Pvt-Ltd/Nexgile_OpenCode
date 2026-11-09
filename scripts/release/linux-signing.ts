@@ -1,0 +1,158 @@
+/**
+ * Linux package signing (issue #88).
+ *
+ * Linux has no OS-level code signing like Authenticode or Developer ID. What the
+ * distributions do check is an OpenPGP signature:
+ *
+ *   .rpm   signed inside the package (rpm --addsign). `rpm -K`, dnf and zypper
+ *          verify it once the Nexgile key is imported (rpm --import).
+ *   all    SHA256SUMS.asc, a detached signature of the release's SHA256SUMS,
+ *          covers the AppImage, .deb and .pacman too (and the macOS/Windows files):
+ *          gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum -c SHA256SUMS
+ *
+ * The key comes from the environment, never from the repository:
+ *
+ *   NEXGILE_LINUX_GPG_PRIVATE_KEY   ASCII-armored secret key (gpg --armor --export-secret-keys)
+ *   NEXGILE_LINUX_GPG_PASSPHRASE    its passphrase, if it has one
+ *
+ * Every gpg call runs in a throwaway GNUPGHOME, so the build machine's own
+ * keyrings are never touched.
+ */
+
+import { spawnSync, type SpawnSyncOptions } from 'child_process'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import type { Env } from './signing'
+
+export interface GpgSession {
+  home: string
+  fingerprint: string
+  /** gpg arguments that supply the passphrase without a prompt. */
+  passphraseArgs: string[]
+  /** Path of a file holding the passphrase ('' when there is none). */
+  passphraseFile: string
+  close(): void
+}
+
+function run(cmd: string, args: string[], options: SpawnSyncOptions = {}): string {
+  const result = spawnSync(cmd, args, { encoding: 'utf-8', ...options })
+  if (result.error) throw new Error(`${cmd} failed: ${result.error.message}`)
+  if (result.status !== 0) throw new Error(`${cmd} ${args[0] ?? ''} failed (exit ${result.status}):\n${`${result.stdout ?? ''}${result.stderr ?? ''}`.trim()}`)
+  return String(result.stdout ?? '')
+}
+
+export function hasLinuxSigningKey(env: Env): boolean {
+  return Boolean(env.NEXGILE_LINUX_GPG_PRIVATE_KEY?.trim())
+}
+
+/** Fingerprint of the first secret key in `gpg --with-colons --list-secret-keys` output. */
+export function parseSecretKeyFingerprint(colons: string): string | null {
+  const lines = colons.split('\n')
+  const sec = lines.findIndex(line => line.startsWith('sec:'))
+  if (sec < 0) return null
+  const fpr = lines.slice(sec + 1).find(line => line.startsWith('fpr:'))
+  return fpr?.split(':')[9] || null
+}
+
+/** Import the signing key into a private, temporary GnuPG home. */
+export function openGpgSession(env: Env): GpgSession {
+  const key = env.NEXGILE_LINUX_GPG_PRIVATE_KEY?.trim()
+  if (!key) throw new Error('NEXGILE_LINUX_GPG_PRIVATE_KEY is not set')
+  const home = mkdtempSync(join(tmpdir(), 'nexgile-gpg-'))
+  const close = () => rmSync(home, { recursive: true, force: true })
+  try {
+    const passphrase = env.NEXGILE_LINUX_GPG_PASSPHRASE ?? ''
+    const passphraseFile = passphrase ? join(home, 'passphrase') : ''
+    if (passphraseFile) writeFileSync(passphraseFile, passphrase, { mode: 0o600 })
+    const passphraseArgs = ['--pinentry-mode', 'loopback', ...(passphraseFile ? ['--passphrase-file', passphraseFile] : ['--passphrase', ''])]
+    const gpgEnv = { ...process.env, GNUPGHOME: home }
+    run('gpg', ['--batch', '--yes', ...passphraseArgs, '--import'], { input: key + '\n', env: gpgEnv })
+    const fingerprint = parseSecretKeyFingerprint(run('gpg', ['--batch', '--with-colons', '--list-secret-keys'], { env: gpgEnv }))
+    if (!fingerprint) throw new Error('NEXGILE_LINUX_GPG_PRIVATE_KEY does not contain a secret key')
+    return { home, fingerprint, passphraseArgs, passphraseFile, close }
+  } catch (error) {
+    close()
+    throw error
+  }
+}
+
+function gpgEnv(session: GpgSession): NodeJS.ProcessEnv {
+  return { ...process.env, GNUPGHOME: session.home }
+}
+
+/** ASCII-armored public key of the session's signing key (published next to the releases). */
+export function exportPublicKey(session: GpgSession): string {
+  return run('gpg', ['--batch', '--armor', '--export', session.fingerprint], { env: gpgEnv(session) })
+}
+
+/** Detached, ASCII-armored signature of `content` (for SHA256SUMS.asc). */
+export function detachedSignature(session: GpgSession, content: string): string {
+  return run('gpg', ['--batch', '--yes', ...session.passphraseArgs, '--local-user', session.fingerprint, '--armor', '--detach-sign', '--output', '-'], {
+    input: content,
+    env: gpgEnv(session),
+  })
+}
+
+/** rpm macros that make rpmsign use the session's key without a prompt. */
+export function rpmSignMacros(session: GpgSession): string[] {
+  const extra = `--pinentry-mode loopback ${session.passphraseFile ? `--passphrase-file ${session.passphraseFile}` : '--passphrase ""'}`
+  return [
+    '--define', `_gpg_name ${session.fingerprint}`,
+    '--define', `_gpg_path ${session.home}`,
+    '--define', `_gpg_sign_cmd_extra_args ${extra}`,
+  ]
+}
+
+/**
+ * Sign the .rpm of one Linux build in place. Returns the names of the files that
+ * changed (their feed checksums must be recomputed). Does nothing without a key.
+ */
+export async function signLinuxPackages(releaseDir: string, arch: string, env: Env): Promise<string[]> {
+  if (!hasLinuxSigningKey(env)) {
+    console.log('  Linux packages are not signed (NEXGILE_LINUX_GPG_PRIVATE_KEY is not set)')
+    return []
+  }
+  const rpm = `Nexgile-Code-${arch}.rpm`
+  const rpmPath = join(releaseDir, rpm)
+  if (!existsSync(rpmPath)) throw new Error(`${rpmPath} not found`)
+  const session = openGpgSession(env)
+  try {
+    console.log(`  Signing ${rpm} with key ${session.fingerprint}...`)
+    run('rpmsign', ['--addsign', ...rpmSignMacros(session), rpmPath], { env: gpgEnv(session), stdio: ['ignore', 'pipe', 'pipe'] })
+    const problems = checkRpmSignature(rpmPath, exportPublicKey(session))
+    if (problems.length) throw new Error(problems.join('\n'))
+    console.log(`  ${rpm} signed and verified`)
+    return [rpm]
+  } finally {
+    session.close()
+  }
+}
+
+/** Key IDs of the signatures in an rpm (empty when unsigned). */
+export function rpmSignatureKeyIds(rpmPath: string): string[] {
+  const out = run('rpm', ['-qp', '--nosignature', '--qf', '%{RSAHEADER:pgpsig}|%{DSAHEADER:pgpsig}|%{SIGPGP:pgpsig}|%{SIGGPG:pgpsig}\n', rpmPath])
+  return out.trim().split('|').filter(part => part && part !== '(none)').map(part => /Key ID ([0-9a-f]+)/i.exec(part)?.[1]?.toLowerCase() ?? part)
+}
+
+/**
+ * Problems with an rpm's signature (empty = good). With a public key, checks the
+ * signature verifies against it in a throwaway rpm database.
+ */
+export function checkRpmSignature(rpmPath: string, publicKey?: string): string[] {
+  const keyIds = rpmSignatureKeyIds(rpmPath)
+  if (keyIds.length === 0) return [`${rpmPath}: not signed`]
+  if (!publicKey) return []
+  const db = mkdtempSync(join(tmpdir(), 'nexgile-rpmdb-'))
+  try {
+    const keyFile = join(db, 'key.asc')
+    writeFileSync(keyFile, publicKey)
+    run('rpmkeys', ['--dbpath', db, '--import', keyFile])
+    const result = spawnSync('rpmkeys', ['--dbpath', db, '--checksig', '-v', rpmPath], { encoding: 'utf-8' })
+    const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
+    if (result.status !== 0 || /NOKEY|BAD|NOT OK/i.test(output)) return [`${rpmPath}: signature does not verify:\n${output.trim()}`]
+    return []
+  } finally {
+    rmSync(db, { recursive: true, force: true })
+  }
+}

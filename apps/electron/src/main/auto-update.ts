@@ -11,8 +11,12 @@
  *
  * Platform behavior:
  * - macOS: Downloads zip, extracts and swaps app bundle atomically
- * - Windows: Downloads NSIS installer, runs silently on quit
- * - Linux: Downloads AppImage, replaces current file
+ * - Windows: Downloads the NSIS installer for this architecture (x64 or arm64), runs it
+ *   silently on quit in the same install mode (per-user or per-machine, elevating for the latter)
+ * - Linux: Updates in the format that was installed (issue #88): AppImage replaces the file;
+ *   .deb / .rpm / .pacman installs (resources/package-type) download the new package and
+ *   install it with dpkg / dnf|zypper|rpm / pacman through pkexec or sudo. The feed is
+ *   latest-linux.yml on x64 and latest-linux-arm64.yml on arm64.
  *
  * All platforms support download-progress events (electron-updater v6.8.0+).
  * quitAndInstall() handles restart natively — no external scripts.
@@ -38,6 +42,9 @@ import {
 import { readJsonFileSync } from '@nexgile/shared/utils/files'
 import { RPC_CHANNELS, type UpdateInfo } from '../shared/types'
 import type { EventSink } from '@nexgile/server-core/transport'
+
+/** Files electron-updater leaves in its cache when an update has been downloaded. */
+export const DOWNLOADED_UPDATE_EXTENSIONS = ['.zip', '.exe', '.AppImage', '.deb', '.rpm', '.pacman', '.dmg', '.nupkg']
 
 // Platform detection
 const PLATFORM = platform()
@@ -402,13 +409,7 @@ function checkForExistingDownload(): { exists: boolean; version?: string } {
     }
 
     // Fallback: check for any installer/zip/dmg file
-    const downloadFile = files.find(f =>
-      f.endsWith('.zip') ||
-      f.endsWith('.exe') ||
-      f.endsWith('.AppImage') ||
-      f.endsWith('.dmg') ||
-      f.endsWith('.nupkg')
-    )
+    const downloadFile = files.find(f => DOWNLOADED_UPDATE_EXTENSIONS.some(ext => f.endsWith(ext)))
     if (downloadFile) {
       mainLog.info(`[auto-update] Found existing download file: ${downloadFile}`)
       return { exists: true }
@@ -483,7 +484,7 @@ export async function checkForUpdates(options: CheckOptions = {}): Promise<Updat
  * Calls electron-updater's quitAndInstall which handles:
  * - macOS: Extracts zip and swaps app bundle
  * - Windows: Runs NSIS installer silently
- * - Linux: Replaces AppImage file
+ * - Linux: Replaces the AppImage, or installs the new .deb / .rpm / .pacman
  * Then relaunches the app automatically.
  */
 export async function installUpdate(): Promise<void> {

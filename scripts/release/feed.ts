@@ -13,9 +13,14 @@
  *   releases/versions.json  index of published releases (Settings > install a different version)
  *
  * The macOS arm64 and x64 builds run on separate runners and each writes its own
- * latest-mac.yml; they are merged here into one feed listing both. Every feed
- * entry gets an `arch` field, which scripts/install-app.sh and install-app.ps1
- * use to pick the right download (electron-updater ignores it).
+ * latest-mac.yml; they are merged here into one feed listing both. The Windows
+ * x64 and arm64 builds are merged into one latest.yml the same way (issue #88).
+ * Linux has one feed per architecture, as electron-updater expects:
+ * latest-linux.yml (x64) and latest-linux-arm64.yml, each listing the AppImage,
+ * .deb, .rpm and .pacman. electron-updater picks the file for the running
+ * architecture and package format. Every feed entry gets an `arch` field, which
+ * scripts/install-app.sh and install-app.ps1 use to pick the right download
+ * (electron-updater ignores it).
  *
  * Everything here is pure or reads local files only; uploading is in publish.ts.
  */
@@ -28,25 +33,34 @@ import { compareVersions, parseVersionsIndex, type PublishedVersion } from '../.
 
 export type FeedPlatform = 'darwin' | 'win32' | 'linux'
 
-/** electron-updater feed file name per platform. */
-export const FEED_FILE_NAMES: Record<FeedPlatform, string> = {
-  darwin: 'latest-mac.yml',
-  win32: 'latest.yml',
-  linux: 'latest-linux.yml',
+/**
+ * electron-updater feed files, with the platform (and, for Linux, the single
+ * architecture) each one serves. electron-updater reads latest-linux-<arch>.yml
+ * on Linux except for x64, and one file for every architecture on macOS and Windows.
+ */
+export const FEED_FILES: Record<string, { platform: FeedPlatform; arch?: string }> = {
+  'latest-mac.yml': { platform: 'darwin' },
+  'latest.yml': { platform: 'win32' },
+  'latest-linux.yml': { platform: 'linux', arch: 'x64' },
+  'latest-linux-arm64.yml': { platform: 'linux', arch: 'arm64' },
 }
 
-const FEED_PLATFORM_BY_NAME = new Map<string, FeedPlatform>(
-  Object.entries(FEED_FILE_NAMES).map(([platform, name]) => [name, platform as FeedPlatform]),
-)
+/** electron-updater feed file of a Linux architecture. */
+export function linuxFeedFileName(arch: string): string {
+  return arch === 'x64' ? 'latest-linux.yml' : `latest-linux-${arch}.yml`
+}
 
 /** File extensions that are published next to the feeds. */
-const PUBLISHED_EXTENSIONS = ['.dmg', '.zip', '.exe', '.AppImage', '.blockmap']
+const PUBLISHED_EXTENSIONS = ['.dmg', '.zip', '.exe', '.AppImage', '.deb', '.rpm', '.pacman', '.blockmap']
 
-/** Installer used for each platform in manifest.json (the file a person downloads). */
-const INSTALLER_EXTENSION: Record<FeedPlatform, string> = {
-  darwin: '.dmg',
-  win32: '.exe',
-  linux: '.AppImage',
+/**
+ * Installers listed in manifest.json, per platform. The first is the default
+ * download (key `<platform>-<arch>`); the others get `<platform>-<arch>-<format>`.
+ */
+const MANIFEST_INSTALLERS: Record<FeedPlatform, string[]> = {
+  darwin: ['.dmg'],
+  win32: ['.exe'],
+  linux: ['.AppImage', '.deb', '.rpm', '.pacman'],
 }
 
 export const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
@@ -103,7 +117,8 @@ export interface PreparedRelease {
   /** Feeds, manifest.json and SHA256SUMS (small, generated). Uploaded after the binaries. */
   metadata: ReleaseFile[]
   manifest: ReleaseManifest
-  feeds: Partial<Record<FeedPlatform, UpdateFeed>>
+  /** Merged feeds, keyed by feed file name (latest-mac.yml, latest-linux-arm64.yml, ...). */
+  feeds: Record<string, UpdateFeed>
 }
 
 export interface PrepareOptions {
@@ -196,11 +211,16 @@ export function mergeFeeds(feeds: UpdateFeed[], source: string): UpdateFeed {
   }
 }
 
-/** Add `arch` to every feed entry (from its file name; Windows and Linux default to x64). */
-export function annotateArch(feed: UpdateFeed, platform: FeedPlatform, source: string): UpdateFeed {
+/**
+ * Add `arch` to every feed entry (from its file name; Windows defaults to x64 and
+ * a Linux feed to its own architecture). A Linux feed must only list files of its
+ * architecture, or electron-updater would install the wrong one.
+ */
+export function annotateArch(feed: UpdateFeed, platform: FeedPlatform, source: string, feedArch?: string): UpdateFeed {
   const files = feed.files.map(file => {
-    const arch = archFromFileName(file.url) ?? (platform === 'darwin' ? null : 'x64')
+    const arch = archFromFileName(file.url) ?? (platform === 'win32' ? 'x64' : platform === 'linux' ? feedArch ?? null : null)
     if (!arch) throw new Error(`${source}: cannot tell the architecture of ${file.url}`)
+    if (feedArch && arch !== feedArch) throw new Error(`${source} is the ${feedArch} feed but lists ${file.url} (${arch})`)
     return { ...file, arch }
   })
   return { ...feed, files }
@@ -232,17 +252,16 @@ function listFilesRecursive(dir: string): string[] {
   return out
 }
 
-/** Gather feeds and publishable binaries from a folder of build outputs (any nesting). */
-export function collectArtifacts(dir: string): { feeds: Map<FeedPlatform, Array<{ feed: UpdateFeed; source: string }>>; binaries: Map<string, string> } {
-  const feeds = new Map<FeedPlatform, Array<{ feed: UpdateFeed; source: string }>>()
+/** Gather feeds (keyed by feed file name) and publishable binaries from a folder of build outputs (any nesting). */
+export function collectArtifacts(dir: string): { feeds: Map<string, Array<{ feed: UpdateFeed; source: string }>>; binaries: Map<string, string> } {
+  const feeds = new Map<string, Array<{ feed: UpdateFeed; source: string }>>()
   const binaries = new Map<string, string>()
   for (const file of listFilesRecursive(dir)) {
     const name = basename(file)
-    const platform = FEED_PLATFORM_BY_NAME.get(name)
-    if (platform) {
-      const list = feeds.get(platform) ?? []
+    if (FEED_FILES[name]) {
+      const list = feeds.get(name) ?? []
       list.push({ feed: parseFeed(readFileSync(file, 'utf-8'), file), source: file })
-      feeds.set(platform, list)
+      feeds.set(name, list)
       continue
     }
     if (!PUBLISHED_EXTENSIONS.some(ext => name.endsWith(ext))) continue
@@ -263,7 +282,8 @@ export function sha256Sums(files: ReleaseFile[]): string {
     .join('\n') + '\n'
 }
 
-function generated(name: string, content: string): ReleaseFile {
+/** A small generated file of a release folder (feeds, manifest.json, SHA256SUMS, signatures). */
+export function generated(name: string, content: string): ReleaseFile {
   return {
     name,
     content,
@@ -286,19 +306,19 @@ export async function prepareRelease(artifactsDir: string, options: PrepareOptio
 
   const { feeds: rawFeeds, binaries: binaryPaths } = collectArtifacts(artifactsDir)
   if (rawFeeds.size === 0) {
-    throw new Error(`No update feeds (latest-mac.yml, latest.yml, latest-linux.yml) found under ${artifactsDir}`)
+    throw new Error(`No update feeds (${Object.keys(FEED_FILES).join(', ')}) found under ${artifactsDir}`)
   }
 
-  const feeds: Partial<Record<FeedPlatform, UpdateFeed>> = {}
+  const feeds: Record<string, UpdateFeed> = {}
   const referenced = new Set<string>()
-  for (const [platform, list] of rawFeeds) {
-    const name = FEED_FILE_NAMES[platform]
+  for (const [name, list] of [...rawFeeds].sort(([a], [b]) => a.localeCompare(b))) {
+    const { platform, arch: feedArch } = FEED_FILES[name]!
     for (const { feed, source } of list) {
       if (feed.version !== version) {
         throw new Error(`${source} is for version ${feed.version}, but the release is ${version}`)
       }
     }
-    const merged = annotateArch(mergeFeeds(list.map(l => l.feed), name), platform, name)
+    const merged = annotateArch(mergeFeeds(list.map(l => l.feed), name), platform, name, feedArch)
     for (const file of merged.files) {
       const local = binaryPaths.get(file.url)
       if (!local) throw new Error(`${name} lists ${file.url}, which is not among the build outputs`)
@@ -308,7 +328,7 @@ export async function prepareRelease(artifactsDir: string, options: PrepareOptio
       if (sha512 !== file.sha512) throw new Error(`${file.url}: sha512 does not match ${name}`)
       referenced.add(file.url)
     }
-    feeds[platform] = merged
+    feeds[name] = merged
   }
 
   // Publish the installers the feeds reference plus their blockmaps (used for differential updates).
@@ -320,11 +340,15 @@ export async function prepareRelease(artifactsDir: string, options: PrepareOptio
   }
 
   const manifestBinaries: Record<string, BinaryInfo> = {}
-  for (const [platform, feed] of Object.entries(feeds) as Array<[FeedPlatform, UpdateFeed]>) {
+  for (const [name, feed] of Object.entries(feeds)) {
+    const { platform } = FEED_FILES[name]!
+    const installers = MANIFEST_INSTALLERS[platform]
     for (const file of feed.files) {
-      if (!file.url.endsWith(INSTALLER_EXTENSION[platform])) continue
+      const index = installers.findIndex(ext => file.url.endsWith(ext))
+      if (index < 0) continue
       const binary = binaries.find(b => b.name === file.url)!
-      manifestBinaries[`${platform}-${file.arch}`] = {
+      const key = index === 0 ? `${platform}-${file.arch}` : `${platform}-${file.arch}-${installers[index]!.slice(1).toLowerCase()}`
+      manifestBinaries[key] = {
         url: `${releasesUrl}/${version}/${encodeURIComponent(file.url)}`,
         sha256: binary.sha256,
         size: binary.size,
@@ -348,8 +372,8 @@ export async function prepareRelease(artifactsDir: string, options: PrepareOptio
   }
 
   const metadata: ReleaseFile[] = []
-  for (const [platform, feed] of Object.entries(feeds) as Array<[FeedPlatform, UpdateFeed]>) {
-    metadata.push(generated(FEED_FILE_NAMES[platform], stringifyFeed(feed)))
+  for (const [name, feed] of Object.entries(feeds)) {
+    metadata.push(generated(name, stringifyFeed(feed)))
   }
   metadata.push(generated('manifest.json', JSON.stringify(manifest, null, 2) + '\n'))
   metadata.push(generated('SHA256SUMS', sha256Sums(binaries)))

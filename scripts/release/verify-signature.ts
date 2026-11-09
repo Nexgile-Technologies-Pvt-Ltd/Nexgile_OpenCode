@@ -12,7 +12,10 @@
  *          status Valid, signer CN = NEXGILE_WIN_PUBLISHER_NAME (what Windows
  *          shows as the verified publisher), and a timestamp so the signature
  *          outlives the certificate.
- * Linux:   AppImages are not code-signed; checks the AppImage is an executable ELF file.
+ * Linux:   the AppImage is an executable ELF file, the .deb/.rpm/.pacman are there,
+ *          and the .rpm carries an OpenPGP signature that verifies against the
+ *          release key (NEXGILE_LINUX_GPG_PRIVATE_KEY, issue #88). The .deb, .pacman
+ *          and AppImage are covered by the signed SHA256SUMS (release:publish).
  *
  * Without --require-signed an unsigned build is reported and passes (local builds).
  */
@@ -21,6 +24,7 @@ import { spawnSync } from 'child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join, resolve } from 'path'
 import type { BuildPlatform } from './signing'
+import { checkRpmSignature, exportPublicKey, hasLinuxSigningKey, openGpgSession } from './linux-signing'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..')
 
@@ -127,8 +131,10 @@ function verifyMac(dir: string, requireSigned: boolean): string[] {
 
 function verifyWindows(dir: string, requireSigned: boolean): string[] {
   const targets = readdirSync(dir).filter(name => name.endsWith('.exe') && !name.includes('__uninstaller')).map(name => join(dir, name))
-  const unpackedExe = join(dir, 'win-unpacked', 'Nexgile Code.exe')
-  if (existsSync(unpackedExe)) targets.push(unpackedExe)
+  for (const unpacked of ['win-unpacked', 'win-arm64-unpacked']) {
+    const unpackedExe = join(dir, unpacked, 'Nexgile Code.exe')
+    if (existsSync(unpackedExe)) targets.push(unpackedExe)
+  }
   if (targets.length === 0) return [`No .exe found in ${dir}`]
   const publisher = process.env.NEXGILE_WIN_PUBLISHER_NAME?.trim()
   const script = [
@@ -157,8 +163,12 @@ function verifyWindows(dir: string, requireSigned: boolean): string[] {
   return problems
 }
 
-function verifyLinux(dir: string): string[] {
-  const images = readdirSync(dir).filter(name => name.endsWith('.AppImage'))
+/** The Linux packages that must sit next to each AppImage (same architecture). */
+export const LINUX_COMPANION_FORMATS = ['deb', 'rpm', 'pacman']
+
+function verifyLinux(dir: string, requireSigned: boolean): string[] {
+  const names = readdirSync(dir)
+  const images = names.filter(name => name.endsWith('.AppImage'))
   if (images.length === 0) return [`No .AppImage found in ${dir}`]
   const problems: string[] = []
   for (const name of images) {
@@ -166,8 +176,32 @@ function verifyLinux(dir: string): string[] {
     const head = readFileSync(path).subarray(0, 4)
     if (head.toString('latin1') !== '\x7fELF') problems.push(`${path}: not an ELF executable`)
     if ((statSync(path).mode & 0o111) === 0) problems.push(`${path}: not executable`)
-    if (!problems.length) console.log(`${path}: AppImage OK (Linux builds are not code-signed; SHA256SUMS is published)`)
+    const base = name.slice(0, -'.AppImage'.length)
+    for (const format of LINUX_COMPANION_FORMATS) {
+      if (!names.includes(`${base}.${format}`)) problems.push(`${base}.${format} is missing next to ${name}`)
+    }
   }
+
+  const rpms = names.filter(name => name.endsWith('.rpm'))
+  const signed = hasLinuxSigningKey(process.env)
+  if (!signed && !requireSigned) {
+    console.log(`${rpms.join(', ') || 'Linux packages'}: unsigned (local build)`)
+  } else if (!signed) {
+    problems.push('NEXGILE_LINUX_GPG_PRIVATE_KEY is not set, so the .rpm signature cannot be checked')
+  } else {
+    const session = openGpgSession(process.env)
+    try {
+      const publicKey = exportPublicKey(session)
+      for (const rpm of rpms) {
+        const issues = checkRpmSignature(join(dir, rpm), publicKey)
+        problems.push(...issues)
+        if (issues.length === 0) console.log(`${join(dir, rpm)}: signed with key ${session.fingerprint}`)
+      }
+    } finally {
+      session.close()
+    }
+  }
+  if (!problems.length) console.log(`${images.join(', ')}: AppImage, .deb, .rpm and .pacman present`)
   return problems
 }
 
@@ -176,7 +210,7 @@ export function verifyBuild(platform: BuildPlatform, dir: string, requireSigned:
   switch (platform) {
     case 'darwin': return verifyMac(dir, requireSigned)
     case 'win32': return verifyWindows(dir, requireSigned)
-    case 'linux': return verifyLinux(dir)
+    case 'linux': return verifyLinux(dir, requireSigned)
   }
 }
 

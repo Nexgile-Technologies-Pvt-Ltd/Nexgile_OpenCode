@@ -162,7 +162,7 @@ export async function packageWindows(config: BuildConfig): Promise<string> {
   }
 
   // Verify SDK is bundled in the unpacked app before checking artifacts
-  const unpackedPath = join(electronDir, 'release', 'win-unpacked');
+  const unpackedPath = join(electronDir, 'release', arch === 'x64' ? 'win-unpacked' : `win-${arch}-unpacked`);
   if (existsSync(unpackedPath)) {
     console.log('Verifying SDK in packaged app...');
     verifyPackagedSDK(unpackedPath);

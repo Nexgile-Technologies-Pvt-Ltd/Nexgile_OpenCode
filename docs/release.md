@@ -18,10 +18,12 @@ git push origin main v0.16.0    # starts the Release workflow
 The **Release** workflow (`.github/workflows/release.yml`) then:
 
 1. checks the tag matches the app version (`bun run check-version --tag v0.16.0`);
-2. builds on native runners: macOS arm64 (`macos-15`), macOS x64
-   (`macos-15-intel`), Windows x64 and Linux x64, each with
-   `bun run build --release`, which refuses to start unless signing is fully set up
-   and makes electron-builder fail rather than produce an unsigned macOS or Windows build;
+2. builds on native runners, one per platform and architecture (issue #88):
+   macOS arm64 (`macos-15`) and x64 (`macos-15-intel`), Windows x64
+   (`windows-latest`) and arm64 (`windows-11-arm`), Linux x64 (`ubuntu-latest`)
+   and arm64 (`ubuntu-24.04-arm`), each with `bun run build --release`, which
+   refuses to start unless signing is fully set up and makes electron-builder fail
+   rather than produce an unsigned macOS or Windows build;
 3. checks every signature (`bun run release:verify-signature --require-signed`):
    - macOS: `codesign --verify --deep --strict`, a Developer ID Application
      authority from your team, hardened runtime, a secure timestamp, Gatekeeper
@@ -30,8 +32,11 @@ The **Release** workflow (`.github/workflows/release.yml`) then:
    - Windows: `Get-AuthenticodeSignature` on the installer and `Nexgile Code.exe`:
      status Valid, signer CN equal to `NEXGILE_WIN_PUBLISHER_NAME` (the
      "Verified publisher" Windows shows), and a timestamp;
-4. publishes to the update feed (`bun run release:publish`) and downloads it back
-   from the site to check it is served correctly.
+   - Linux: the AppImage, `.deb`, `.rpm` and `.pacman` are all there and the
+     `.rpm`'s OpenPGP signature verifies against the release key;
+4. publishes to the update feed (`bun run release:publish`), signing `SHA256SUMS`
+   with the release key, and downloads it back from the site to check it is
+   served correctly.
 
 To try the pipeline without secrets, run the workflow by hand (Actions >
 Release > Run workflow) with **dry run** on. Builds are unsigned and the
@@ -41,17 +46,37 @@ would-be site folder is attached to the run as `release-site-dry-run`.
 
 ```
 releases/<version>/   installers, .blockmap files, latest-mac.yml, latest.yml,
-                      latest-linux.yml, manifest.json, SHA256SUMS
+                      latest-linux.yml, latest-linux-arm64.yml, manifest.json,
+                      SHA256SUMS, SHA256SUMS.asc, nexgile-code-release-key.asc
 releases/latest/      the same files for the newest release
 releases/versions.json  every published release, newest first
 docs/, auth/callback/, install-app.sh, install-app.ps1   the site (bun run site:build)
 ```
 
-Installers are `Nexgile-Code-arm64.dmg`/`.zip`, `Nexgile-Code-x64.dmg`/`.zip`,
-`Nexgile-Code-x64.exe` and `Nexgile-Code-x64.AppImage`. The two macOS builds'
-feeds are merged into one `latest-mac.yml`; every feed entry carries an `arch`
-field for the install scripts. Before uploading, every installer's size and
-SHA-512 are checked against its feed, and all four platforms must be present.
+Installers (issue #88), for `<arch>` = `x64` and `arm64`:
+
+| Platform | Files | Feed |
+|---|---|---|
+| macOS | `Nexgile-Code-<arch>.dmg`, `Nexgile-Code-<arch>.zip` | `latest-mac.yml` (both architectures) |
+| Windows | `Nexgile-Code-<arch>.exe` (per-user or all-users installer) | `latest.yml` (both architectures) |
+| Linux x64 | `Nexgile-Code-x64.AppImage`, `.deb`, `.rpm`, `.pacman` | `latest-linux.yml` |
+| Linux arm64 | `Nexgile-Code-arm64.AppImage`, `.deb`, `.rpm`, `.pacman` | `latest-linux-arm64.yml` |
+
+The macOS and Windows builds of the two architectures run on separate runners
+and their feeds are merged; electron-updater picks the file whose name has the
+running architecture. Linux uses one feed per architecture, as electron-updater
+expects, and an installed app updates in the format it was installed with (the
+`.deb`, `.rpm` and `.pacman` carry `resources/package-type`). Every feed entry
+carries an `arch` field for the install scripts. `manifest.json` lists each
+platform's main installer as `<platform>-<arch>` and the other Linux packages as
+`linux-<arch>-deb`, `-rpm` and `-pacman`. Before uploading, every installer's size
+and SHA-512 are checked against its feed, and every platform, architecture and
+Linux format must be present.
+
+**Why separate macOS builds instead of one universal app:** the app bundles
+per-architecture native programs (the Agent SDK's ~210 MB binary, Bun, uv,
+ripgrep, node-pty), so a universal app would double every download. Intel Macs
+get the `x64` build; Apple silicon the `arm64` one.
 
 Upload order keeps clients consistent: the version folder first (installers
 before the feeds that point at them), then `releases/latest/`, then
@@ -121,9 +146,28 @@ fades as downloads of signed builds accumulate; it is not removed by signing alo
 
 ### Linux
 
-AppImages are not code-signed. `SHA256SUMS` is published in each release folder
-(`sha256sum -c SHA256SUMS`), and the feeds carry SHA-512 checksums that the
-updater and installers verify.
+Linux has no OS code signing; distributions check OpenPGP signatures. One key
+signs the `.rpm` inside the package (`rpm -K`, dnf and zypper check it once the key
+is imported) and `SHA256SUMS` (published as `SHA256SUMS.asc`, covering the
+AppImage, `.deb` and `.pacman`). The public key is published next to each release
+as `nexgile-code-release-key.asc`. The feeds also carry SHA-512 checksums that the
+updater and the install scripts verify.
+
+| Name | Kind | What it is |
+|---|---|---|
+| `NEXGILE_LINUX_GPG_PRIVATE_KEY` | secret | The release key, ASCII-armored (`gpg --armor --export-secret-keys <fingerprint>`). Used by the Linux build jobs and the publish job |
+| `NEXGILE_LINUX_GPG_PASSPHRASE` | secret | Its passphrase (leave unset for a key without one) |
+
+To make a key: `gpg --quick-gen-key "Nexgile Code Release <release@nexgile.com>" rsa4096 sign 3y`.
+Keep a backup of it offline; users import the public key once, so changing it later
+means they must import the new one.
+
+The `.deb` and `.rpm` also install an AppArmor profile
+(`apps/electron/build/linux/apparmor-profile` to `/etc/apparmor.d/nexgile-code`).
+Ubuntu 24.04+ blocks unprivileged user namespaces for programs without one, which
+stops Electron's sandbox and the agent sandbox (bubblewrap). The profile is
+`unconfined` apart from allowing user namespaces. electron-builder's post-install
+script only loads it where AppArmor runs and supports `abi/4.0`.
 
 ### Publishing to code.nexgile.com
 
@@ -147,6 +191,12 @@ Optional, same as for local builds: `NEXGILE_SENTRY_DSN`,
 `MICROSOFT_OAUTH_CLIENT_ID`, `MICROSOFT_OAUTH_CLIENT_SECRET`.
 
 ## Building locally
+
+Linux builds need `rpmbuild` and `bsdtar` (`sudo apt install rpm libarchive-tools`)
+for the `.rpm` and `.pacman`. They can be built for arm64 on an x64 machine
+(`bun run build --arch arm64`): the arm64 Electron, Agent SDK binary, node-pty,
+Bun, uv and ripgrep are downloaded, and the build checks every native program in
+the package is an arm64 binary. macOS and Windows builds must run on their OS.
 
 ```bash
 bun run build                       # installer for this machine, unsigned unless signing variables are set

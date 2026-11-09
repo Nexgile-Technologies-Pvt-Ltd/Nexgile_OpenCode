@@ -52,6 +52,8 @@ Nexgile Code updates only from Nexgile's release server, `https://code.nexgile.c
 - **Check Now**: looks for a newer release, downloads it, and shows **Restart to Update**. The app also checks once at launch and downloads a newer release in the background.
 - **Install a different version**: lists every published release (from `releases/versions.json`). Pick one and click **Install**; when it has downloaded, click **Restart to Update** to switch to it. After you go back to an earlier release, the app stays on it: the launch check won't reinstall the release you left. A newer release than that one, or a click on **Check Now**, updates as usual.
 
+Updates keep the way the app was installed (AppImage, `.deb`, `.rpm` or `.pacman` package; per-user or all-users on Windows); see [Installing](./installing.md).
+
 To install a specific release from the command line:
 
 ```bash

@@ -8,7 +8,9 @@
 # NEXGILE_VERSION=<version> also picks a release.
 # NEXGILE_RELEASES_URL overrides the release area (default https://code.nexgile.com/releases).
 # Each release folder (latest/ or <version>/) holds the electron-builder feed files
-# (latest-mac.yml, latest-linux.yml) next to the installers.
+# (latest-mac.yml, latest-linux.yml, latest-linux-arm64.yml) next to the installers.
+# A Linux feed lists the AppImage, .deb, .rpm and .pacman of one architecture; this
+# script installs the AppImage for the current user (no root needed).
 
 set -e
 
@@ -87,62 +89,54 @@ download_file() {
     fi
 }
 
-# Extract sha512 from YAML for a specific architecture
-# YAML format: files array with url, sha512, arch fields
-get_sha512_from_yaml() {
+# Read one field (url or sha512) of the feed entry for an architecture and file type.
+# YAML format: a files array whose entries have url, sha512, size and arch fields,
+# in any order. A feed can list several files per architecture (zip and dmg on macOS;
+# AppImage, deb, rpm and pacman on Linux), so the file extension picks one.
+# Usage: get_field_from_yaml <yaml> <arch> <extension> <field>
+get_field_from_yaml() {
     local yaml="$1"
     local target_arch="$2"
+    local target_ext="$3"
+    local field="$4"
 
-    # Find the line with the target arch and extract sha512 from preceding lines
-    local in_target_block=false
-    local sha512=""
+    local url="" sha512="" arch="" started=false
+
+    emit_if_match() {
+        if [ "$started" = true ] && [ "$arch" = "$target_arch" ] && [[ "$url" == *".$target_ext" ]]; then
+            if [ "$field" = "url" ]; then echo "$url"; else echo "$sha512"; fi
+            return 0
+        fi
+        return 1
+    }
 
     while IFS= read -r line; do
-        # Check if we're entering a new file entry
-        if [[ $line =~ ^[[:space:]]*-[[:space:]]*url: ]]; then
-            in_target_block=false
-            sha512=""
+        # A new file entry starts with "- "
+        if [[ $line =~ ^[[:space:]]*-[[:space:]]+[a-z0-9]+: ]]; then
+            emit_if_match && return 0
+            url="" sha512="" arch="" started=true
+            line="${line/-/ }"
+        elif [[ $line =~ ^[a-zA-Z] ]]; then
+            # Back at the top level (path:, sha512:, releaseDate:): the files list ended
+            emit_if_match && return 0
+            started=false
+            continue
         fi
-        # Extract sha512
-        if [[ $line =~ sha512:[[:space:]]*(.+) ]]; then
-            sha512="${BASH_REMATCH[1]}"
-        fi
-        # Check arch
-        if [[ $line =~ arch:[[:space:]]*(.+) ]]; then
-            local arch="${BASH_REMATCH[1]}"
-            if [ "$arch" = "$target_arch" ] && [ -n "$sha512" ]; then
-                echo "$sha512"
-                return 0
-            fi
-        fi
+        if [[ $line =~ ^[[:space:]]+url:[[:space:]]*(.+) ]]; then url="${BASH_REMATCH[1]}"; fi
+        if [[ $line =~ ^[[:space:]]+sha512:[[:space:]]*(.+) ]]; then sha512="${BASH_REMATCH[1]}"; fi
+        if [[ $line =~ ^[[:space:]]+arch:[[:space:]]*(.+) ]]; then arch="${BASH_REMATCH[1]}"; fi
     done <<< "$yaml"
+    emit_if_match && return 0
 
     return 1
 }
 
-# Extract filename from YAML for a specific architecture
+get_sha512_from_yaml() { get_field_from_yaml "$1" "$2" "$3" sha512; }
 get_filename_from_yaml() {
-    local yaml="$1"
-    local target_arch="$2"
-
-    local url=""
-
-    while IFS= read -r line; do
-        # Check if we're entering a new file entry
-        if [[ $line =~ ^[[:space:]]*-[[:space:]]*url:[[:space:]]*(.+) ]]; then
-            url="${BASH_REMATCH[1]}"
-        fi
-        # Check arch
-        if [[ $line =~ arch:[[:space:]]*(.+) ]]; then
-            local arch="${BASH_REMATCH[1]}"
-            if [ "$arch" = "$target_arch" ] && [ -n "$url" ]; then
-                echo "$url"
-                return 0
-            fi
-        fi
-    done <<< "$yaml"
-
-    return 1
+    local url
+    url=$(get_field_from_yaml "$1" "$2" "$3" url) || return 1
+    echo "$url"
+    return 0
 }
 
 # Detect architecture
@@ -160,15 +154,17 @@ if [ "$OS_TYPE" = "darwin" ]; then
     ext="zip"
     yml_file="latest-mac.yml"
 else
-    # Linux only supports x64 currently
-    if [ "$arch" != "x64" ]; then
-        error "Linux currently only supports x64 architecture. Your architecture: $arch"
-    fi
+    # x64 and arm64 (issue #88). electron-updater's feed for x64 is latest-linux.yml,
+    # for other architectures latest-linux-<arch>.yml.
     platform="linux-${arch}"
-    APP_NAME="Nexgile-Code-x64.AppImage"
+    APP_NAME="Nexgile-Code-${arch}.AppImage"
     INSTALL_DIR="$HOME/.local/bin"
     ext="AppImage"
-    yml_file="latest-linux.yml"
+    if [ "$arch" = "x64" ]; then
+        yml_file="latest-linux.yml"
+    else
+        yml_file="latest-linux-${arch}.yml"
+    fi
 fi
 
 echo ""
@@ -201,11 +197,12 @@ info "Version: $version"
 
 # Extract sha512 and filename for our architecture
 if [ "$HAS_YQ" = true ]; then
-    checksum=$(echo "$manifest_yaml" | yq -r ".files[] | select(.arch == \"$arch\") | .sha512")
-    filename=$(echo "$manifest_yaml" | yq -r ".files[] | select(.arch == \"$arch\") | .url")
-else
-    checksum=$(get_sha512_from_yaml "$manifest_yaml" "$arch")
-    filename=$(get_filename_from_yaml "$manifest_yaml" "$arch")
+    checksum=$(echo "$manifest_yaml" | yq -r ".files[] | select(.arch == \"$arch\" and (.url | test(\"[.]${ext}\$\"))) | .sha512" | head -n 1)
+    filename=$(echo "$manifest_yaml" | yq -r ".files[] | select(.arch == \"$arch\" and (.url | test(\"[.]${ext}\$\"))) | .url" | head -n 1)
+fi
+if [ -z "$checksum" ] || [ "$checksum" = "null" ]; then
+    checksum=$(get_sha512_from_yaml "$manifest_yaml" "$arch" "$ext") || checksum=""
+    filename=$(get_filename_from_yaml "$manifest_yaml" "$arch" "$ext") || filename=""
 fi
 
 # Validate checksum format (SHA512 base64 = 88 characters)
@@ -333,7 +330,7 @@ else
     # New paths
     APP_DIR="$HOME/.nexgile/app"
     WRAPPER_PATH="$INSTALL_DIR/nexgile-code"
-    APPIMAGE_INSTALL_PATH="$APP_DIR/Nexgile-Code-x64.AppImage"
+    APPIMAGE_INSTALL_PATH="$APP_DIR/$APP_NAME"
 
     # Kill the app if it's running
     if pgrep -f "Nexgile-Code.*AppImage" >/dev/null 2>&1; then
@@ -346,8 +343,8 @@ else
     mkdir -p "$APP_DIR"
     mkdir -p "$INSTALL_DIR"
 
-    # Remove existing AppImage
-    [ -f "$APPIMAGE_INSTALL_PATH" ] && rm -f "$APPIMAGE_INSTALL_PATH"
+    # Remove existing AppImages (any architecture)
+    rm -f "$APP_DIR"/Nexgile-Code-*.AppImage
 
     # Install AppImage
     info "Installing AppImage to $APP_DIR..."
@@ -360,7 +357,7 @@ else
 #!/bin/bash
 # Nexgile Code launcher - handles Linux-specific AppImage issues
 
-APPIMAGE_PATH="$HOME/.nexgile/app/Nexgile-Code-x64.AppImage"
+APPIMAGE_PATH="$HOME/.nexgile/app/__APPIMAGE_NAME__"
 ELECTRON_CACHE="$HOME/.config/@nexgile"
 ELECTRON_CACHE_ALT="$HOME/.cache/@nexgile"
 
@@ -391,6 +388,8 @@ export APPIMAGE="$APPIMAGE_PATH"
 exec "$APPIMAGE_PATH" --no-sandbox "$@"
 WRAPPER_EOF
 
+    # The launcher points at this architecture's AppImage
+    sed -i "s/__APPIMAGE_NAME__/$APP_NAME/" "$WRAPPER_PATH"
     chmod +x "$WRAPPER_PATH"
 
     # Migrate old installation
@@ -416,5 +415,11 @@ WRAPPER_EOF
         warn "FUSE required but not detected."
         printf "%b\n" "  Install: ${BOLD}sudo apt install fuse libfuse2${NC} (Debian/Ubuntu)"
         printf "%b\n" "           ${BOLD}sudo dnf install fuse fuse-libs${NC} (Fedora)"
+        printf "%b\n" "           ${BOLD}sudo pacman -S fuse2${NC} (Arch)"
     fi
+
+    echo ""
+    printf "%b\n" "  For a system-wide install with your package manager, use the packages in"
+    printf "%b\n" "  ${BOLD}$RELEASE_URL/${NC}: Nexgile-Code-${arch}.deb (Ubuntu, Debian, Mint),"
+    printf "%b\n" "  Nexgile-Code-${arch}.rpm (Fedora) or Nexgile-Code-${arch}.pacman (Arch)."
 fi

@@ -37,8 +37,9 @@ export interface BuildConfig {
  * Bun version to bundle with the app.
  * Update this when upgrading Bun. Check latest at: https://github.com/oven-sh/bun/releases
  * This should match or be close to the version used in CI (setup-bun action).
+ * 1.3.10 is the first release with a Windows ARM64 build (issue #88).
  */
-export const BUN_VERSION = 'bun-v1.3.9';
+export const BUN_VERSION = 'bun-v1.3.10';
 
 /**
  * uv version to bundle with the app.
@@ -423,7 +424,7 @@ export function verifySDKCopy(config: BuildConfig): void {
  * Copy @vscode/ripgrep into the staged node_modules. Replaces the previous
  * `vendor/ripgrep/<platform>/rg` shipped by the SDK before 0.2.113.
  */
-export function copyRipgrep(config: BuildConfig): void {
+export function copyRipgrep(config: BuildConfig, hostArch: string = process.arch): void {
   const { rootDir, electronDir } = config;
   const rgSource = join(rootDir, 'node_modules', '@vscode', 'ripgrep');
   const binaryName = config.platform === 'win32' ? 'rg.exe' : 'rg';
@@ -444,6 +445,55 @@ export function copyRipgrep(config: BuildConfig): void {
     rmSync(rgDest, { recursive: true, force: true });
   }
   cpSync(rgSource, rgDest, { recursive: true, dereference: true });
+
+  if (config.arch !== hostArch) {
+    // Cross-arch build: bun install fetched ripgrep for this machine, not the target.
+    downloadRipgrepPrebuilt(config, join(rgDest, 'bin'));
+  }
+}
+
+/** ripgrep version @vscode/ripgrep's postinstall downloads (lib/postinstall.js VERSION). */
+export function ripgrepPrebuiltVersion(rootDir: string): string {
+  const postinstall = join(rootDir, 'node_modules', '@vscode', 'ripgrep', 'lib', 'postinstall.js');
+  const match = existsSync(postinstall) ? /const VERSION = '([^']+)'/.exec(readFileSync(postinstall, 'utf-8')) : null;
+  return match?.[1] ?? 'v15.0.1';
+}
+
+/** microsoft/ripgrep-prebuilt asset for a target (same choice as @vscode/ripgrep's postinstall). */
+export function ripgrepPrebuiltAsset(platform: Platform, arch: Arch, version: string): string {
+  const target =
+    platform === 'darwin' ? (arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin')
+    : platform === 'win32' ? (arch === 'arm64' ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc')
+    : (arch === 'arm64' ? 'aarch64-unknown-linux-musl' : 'x86_64-unknown-linux-musl');
+  return `ripgrep-${version}-${target}.${platform === 'win32' ? 'zip' : 'tar.gz'}`;
+}
+
+function downloadRipgrepPrebuilt(config: BuildConfig, binDir: string): void {
+  const version = ripgrepPrebuiltVersion(config.rootDir);
+  const asset = ripgrepPrebuiltAsset(config.platform, config.arch, version);
+  const url = `https://github.com/microsoft/ripgrep-prebuilt/releases/download/${version}/${asset}`;
+  console.log(`  Cross-arch build: downloading ${asset}...`);
+  const temp = join(config.rootDir, '.build', 'ripgrep-download');
+  rmSync(temp, { recursive: true, force: true });
+  mkdirSync(temp, { recursive: true });
+  try {
+    const archive = join(temp, asset);
+    execSync(`curl -fsSL --retry 3 --retry-delay 2 -o "${archive}" "${url}"`, { stdio: 'inherit' });
+    if (asset.endsWith('.zip')) {
+      execSync(`powershell -NoProfile -Command "Expand-Archive -LiteralPath '${archive}' -DestinationPath '${temp}' -Force"`, { stdio: 'inherit' });
+    } else {
+      execSync(`tar -xzf "${archive}" -C "${temp}"`, { stdio: 'inherit' });
+    }
+    const binaryName = config.platform === 'win32' ? 'rg.exe' : 'rg';
+    const extracted = findFileRecursive(temp, binaryName);
+    if (!extracted) throw new Error(`${binaryName} not found in ${asset}`);
+    rmSync(binDir, { recursive: true, force: true });
+    mkdirSync(binDir, { recursive: true });
+    copyFileSync(extracted, join(binDir, binaryName));
+    if (config.platform !== 'win32') execSync(`chmod +x "${join(binDir, binaryName)}"`);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
 }
 
 /**

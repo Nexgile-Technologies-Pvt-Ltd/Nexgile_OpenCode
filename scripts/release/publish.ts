@@ -13,6 +13,12 @@
  * --verify-url Afterwards, download the published feeds from this site and
  *              check them against what was uploaded.
  * --force      Re-publish a version that is already listed in versions.json.
+ * --require-signed-checksums
+ *              Fail unless SHA256SUMS can be signed (NEXGILE_LINUX_GPG_PRIVATE_KEY).
+ *
+ * With NEXGILE_LINUX_GPG_PRIVATE_KEY set (issue #88), SHA256SUMS.asc (a detached
+ * OpenPGP signature of SHA256SUMS) and nexgile-code-release-key.asc (the public
+ * key) are published in the release folder; see scripts/release/linux-signing.ts.
  *
  * Upload order keeps clients consistent: binaries before the feeds that point at
  * them, the version folder before releases/latest/, and versions.json last.
@@ -23,11 +29,13 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join, relative, resolve } from 'path'
 import {
   addToVersionsIndex,
+  generated,
   isNewestRelease,
   prepareRelease,
   type PreparedRelease,
   type ReleaseFile,
 } from './feed'
+import { detachedSignature, exportPublicKey, hasLinuxSigningKey, openGpgSession, type GpgSession } from './linux-signing'
 import { DirectoryStore, S3Store, s3ConfigFromEnv, type PutOptions, type ReleaseStore } from './store'
 import { DEFAULT_NEXGILE_SITE_URL } from '../../packages/shared/src/nexgile-services'
 import { parseVersionsIndex } from '../../packages/shared/src/version/manifest'
@@ -50,6 +58,9 @@ export function contentTypeFor(name: string): string {
   if (name.endsWith('.dmg')) return 'application/x-apple-diskimage'
   if (name.endsWith('.zip')) return 'application/zip'
   if (name.endsWith('.exe')) return 'application/vnd.microsoft.portable-executable'
+  if (name.endsWith('.deb')) return 'application/vnd.debian.binary-package'
+  if (name.endsWith('.rpm')) return 'application/x-rpm'
+  if (name.endsWith('.asc')) return 'application/pgp-signature'
   return 'application/octet-stream'
 }
 
@@ -134,6 +145,22 @@ export async function publishRelease(store: ReleaseStore, release: PreparedRelea
   return { version, movedLatest, keys }
 }
 
+/** Name of the public key file published next to each release (issue #88). */
+export const RELEASE_KEY_FILE = 'nexgile-code-release-key.asc'
+
+/**
+ * Sign the release's SHA256SUMS: adds SHA256SUMS.asc and the public key to the
+ * release's metadata (uploaded with the feeds).
+ */
+export function addChecksumSignature(release: PreparedRelease, session: GpgSession): PreparedRelease {
+  const sums = release.metadata.find(file => file.name === 'SHA256SUMS')
+  if (!sums?.content) throw new Error('The release has no SHA256SUMS to sign')
+  const metadata = release.metadata.filter(file => file.name !== 'SHA256SUMS.asc' && file.name !== RELEASE_KEY_FILE)
+  metadata.push(generated('SHA256SUMS.asc', detachedSignature(session, sums.content)))
+  metadata.push(generated(RELEASE_KEY_FILE, exportPublicKey(session)))
+  return { ...release, metadata }
+}
+
 function listFiles(dir: string): string[] {
   const out: string[] = []
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -200,10 +227,11 @@ interface CliArgs {
   verifyUrl?: string
   force: boolean
   forceLatest: boolean
+  requireSignedChecksums: boolean
 }
 
 export function parseArgs(argv: string[]): CliArgs {
-  const args: CliArgs = { require: [], force: false, forceLatest: false }
+  const args: CliArgs = { require: [], force: false, forceLatest: false, requireSignedChecksums: false }
   for (let i = 0; i < argv.length; i++) {
     const raw = argv[i]!
     const [flag, inline] = raw.includes('=') ? [raw.slice(0, raw.indexOf('=')), raw.slice(raw.indexOf('=') + 1)] : [raw, undefined]
@@ -222,6 +250,7 @@ export function parseArgs(argv: string[]): CliArgs {
       case '--verify-url': args.verifyUrl = value(); break
       case '--force': args.force = true; break
       case '--force-latest': args.forceLatest = true; break
+      case '--require-signed-checksums': args.requireSignedChecksums = true; break
       default: throw new Error(`Unknown option ${raw}`)
     }
   }
@@ -236,12 +265,25 @@ async function main(): Promise<void> {
     ?? (JSON.parse(readFileSync(join(REPO_ROOT, 'apps', 'electron', 'package.json'), 'utf-8')) as { version: string }).version
   const siteUrl = (process.env.NEXGILE_SITE_URL || DEFAULT_NEXGILE_SITE_URL).replace(/\/+$/, '')
 
-  const release = await prepareRelease(args.artifacts, {
+  let release = await prepareRelease(args.artifacts, {
     version,
     releasesUrl: `${siteUrl}/releases`,
     notes: args.notes,
     require: args.require,
   })
+  if (hasLinuxSigningKey(process.env)) {
+    const session = openGpgSession(process.env)
+    try {
+      release = addChecksumSignature(release, session)
+      console.log(`SHA256SUMS signed with key ${session.fingerprint}`)
+    } finally {
+      session.close()
+    }
+  } else if (args.requireSignedChecksums) {
+    throw new Error('--require-signed-checksums: NEXGILE_LINUX_GPG_PRIVATE_KEY is not set (docs/release.md)')
+  } else {
+    console.log('SHA256SUMS is not signed (NEXGILE_LINUX_GPG_PRIVATE_KEY is not set)')
+  }
   console.log(`Release ${version}: ${release.binaries.map(b => b.name).join(', ')}`)
   for (const [key, binary] of Object.entries(release.manifest.binaries)) {
     console.log(`  ${key}: ${binary.filename} sha256 ${binary.sha256}`)

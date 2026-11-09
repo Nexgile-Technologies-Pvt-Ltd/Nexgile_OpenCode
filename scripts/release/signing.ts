@@ -23,7 +23,10 @@
  *   (the "Verified publisher" Windows shows, e.g. "Nexgile Technologies Private Limited").
  *   electron-updater also checks downloaded updates are signed by this publisher.
  *
- * Linux builds are not code-signed; SHA256SUMS is published next to them.
+ * Linux (issue #88): an OpenPGP key signs the .rpm and the release's SHA256SUMS
+ *   (scripts/release/linux-signing.ts):
+ *   NEXGILE_LINUX_GPG_PRIVATE_KEY  ASCII-armored secret key
+ *   NEXGILE_LINUX_GPG_PASSPHRASE   its passphrase, if any
  */
 
 export type Env = Record<string, string | undefined>
@@ -127,15 +130,24 @@ export function planWindowsSigning(env: Env): SigningPlan {
   return plan
 }
 
-export function planLinuxSigning(): SigningPlan {
-  return { platform: 'linux', method: 'unsigned', builderArgs: [], env: {}, missing: [] }
+export function planLinuxSigning(env: Env = {}): SigningPlan {
+  if (has(env, 'NEXGILE_LINUX_GPG_PRIVATE_KEY')) {
+    return { platform: 'linux', method: 'gpg', builderArgs: [], env: {}, missing: [] }
+  }
+  return {
+    platform: 'linux',
+    method: 'unsigned',
+    builderArgs: [],
+    env: {},
+    missing: ['NEXGILE_LINUX_GPG_PRIVATE_KEY (OpenPGP key that signs the .rpm and SHA256SUMS)'],
+  }
 }
 
 export function planSigning(platform: BuildPlatform, env: Env): SigningPlan {
   switch (platform) {
     case 'darwin': return planMacSigning(env)
     case 'win32': return planWindowsSigning(env)
-    case 'linux': return planLinuxSigning()
+    case 'linux': return planLinuxSigning(env)
   }
 }
 

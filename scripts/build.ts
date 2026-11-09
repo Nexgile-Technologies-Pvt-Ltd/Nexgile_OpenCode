@@ -111,7 +111,7 @@ async function main(): Promise<void> {
 
   console.log(`=== Building Nexgile Code for ${args.platform}-${args.arch}${args.release ? ' (release)' : ''} ===`)
   console.log(`Code signing: ${describePlan(plan)}`)
-  if (!args.release && plan.missing.length && args.platform !== 'linux') {
+  if (!args.release && plan.missing.length) {
     console.log('  (not a release build: signing settings that are missing are skipped)')
   }
 
