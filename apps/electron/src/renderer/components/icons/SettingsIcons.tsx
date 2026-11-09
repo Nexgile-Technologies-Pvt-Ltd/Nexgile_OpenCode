@@ -13,6 +13,7 @@ import {
   Keyboard,
   MessageSquare,
   Palette,
+  ScrollText,
   Server,
   ShieldCheck,
   Sparkles,
@@ -37,6 +38,7 @@ export const ServerSettingsIcon = ({ className }: IconProps) => <Server classNam
 export const ShortcutsIcon = ({ className }: IconProps) => <Keyboard className={className} />
 export const PreferencesIcon = ({ className }: IconProps) => <UserCircle className={className} />
 export const EnterpriseSettingsIcon = ({ className }: IconProps) => <Activity className={className} />
+export const OutputIcon = ({ className }: IconProps) => <ScrollText className={className} />
 
 /**
  * Map of settings subpage IDs to their icon components.
@@ -54,6 +56,7 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   messaging: MessagingSettingsIcon,
   server: ServerSettingsIcon,
   shortcuts: ShortcutsIcon,
+  output: OutputIcon,
   preferences: PreferencesIcon,
   enterprise: EnterpriseSettingsIcon,
 }

@@ -188,7 +188,7 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
           command: source.config.mcp.command,
           args: source.config.mcp.args,
           env: source.config.mcp.env,
-        })
+        }, { logSource: sourceSlug })
       } else {
         if (!source.config.mcp.url) {
           return { success: false, error: 'MCP source URL is required for HTTP/SSE transport' }

@@ -8,6 +8,7 @@
 
 import { CraftMcpClient } from './client.js';
 import { debug } from '../utils/debug.ts';
+import { appendOutputLog, createLineSplitter } from '../output-logs/store.ts';
 import { normalizeMcpUrl } from '../sources/server-builder.ts';
 import type { McpTransport } from '../sources/types.ts';
 
@@ -224,6 +225,8 @@ export interface StdioValidationConfig {
   env?: Record<string, string>;
   /** Timeout in ms (default: 30000) */
   timeout?: number;
+  /** Name for the Output panel's MCP channel (default: "test: <command>") */
+  logSource?: string;
 }
 
 /**
@@ -314,7 +317,31 @@ function createConnectWatchdog(
 export async function validateStdioMcpConnection(
   config: StdioValidationConfig
 ): Promise<McpValidationResult> {
+  const result = await runStdioValidation(config);
+  appendOutputLog({
+    channel: 'mcp',
+    level: result.success ? 'info' : 'error',
+    source: stdioLogSource(config),
+    message: result.success
+      ? `Test passed: ${result.tools?.length ?? 0} tools`
+      : `Test failed: ${result.error ?? 'unknown error'}`,
+  });
+  return result;
+}
+
+function stdioLogSource(config: StdioValidationConfig): string {
+  return config.logSource ?? `test: ${config.command.split(/[\\/]/).pop() || config.command}`;
+}
+
+async function runStdioValidation(
+  config: StdioValidationConfig
+): Promise<McpValidationResult> {
   const { command, args = [], env = {}, timeout = 30000 } = config;
+  const logSource = stdioLogSource(config);
+  appendOutputLog({ channel: 'mcp', level: 'info', source: logSource, message: `Testing stdio server: ${command}` });
+  const stderrLines = createLineSplitter((line) =>
+    appendOutputLog({ channel: 'mcp', level: 'info', source: logSource, message: `[stderr] ${line}` }),
+  );
 
   // Two-watchdog connect phase. Most "MCP doesn't work" failures never
   // complete the `initialize` handshake, so we want fast diagnostics — but
@@ -402,6 +429,7 @@ export async function validateStdioMcpConnection(
     // timing out while they emit reassuring progress noise.
     transport.stderr?.on('data', (data: Buffer | string) => {
       stderrOutput += typeof data === 'string' ? data : data.toString();
+      stderrLines.write(data);
       if (stderrOutput.length > 10000) {
         stderrOutput = stderrOutput.slice(-10000);
       }

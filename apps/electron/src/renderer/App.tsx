@@ -1208,10 +1208,14 @@ export default function App() {
     const unsubShortcuts = window.electronAPI.onMenuKeyboardShortcuts(() => {
       navigate(routes.view.settings('shortcuts'))
     })
+    const unsubOutput = window.electronAPI.onMenuOpenOutput(() => {
+      navigate(routes.view.settings('output'))
+    })
     return () => {
       unsubNewChat()
       unsubSettings()
       unsubShortcuts()
+      unsubOutput()
     }
   }, [])
 

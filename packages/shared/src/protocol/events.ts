@@ -9,6 +9,7 @@ import type { LoadedSkill } from '../skills/types'
 import type { LoadedProject } from '../projects/types'
 import type { LoadedPage } from '../pages/types'
 import type { PrWatchSessionState } from './pr-watch'
+import type { OutputLogEntry } from '../output-logs/types'
 import { RPC_CHANNELS } from './channels'
 import type {
   SessionEvent,
@@ -51,6 +52,9 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.update.AVAILABLE]: [info: UpdateInfo]
   [RPC_CHANNELS.update.DOWNLOAD_PROGRESS]: [progress: number]
 
+  // Output panel: new log lines, batched (global)
+  [RPC_CHANNELS.output.APPENDED]: [entries: OutputLogEntry[]]
+
   // Badge broadcasts (global)
   [RPC_CHANNELS.badge.DRAW]: [data: { count: number; iconDataUrl: string }]
   [RPC_CHANNELS.badge.DRAW_WINDOWS]: [data: { count: number }]
@@ -76,6 +80,7 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.menu.NEW_CHAT]: []
   [RPC_CHANNELS.menu.OPEN_SETTINGS]: []
   [RPC_CHANNELS.menu.KEYBOARD_SHORTCUTS]: []
+  [RPC_CHANNELS.menu.OPEN_OUTPUT]: []
   [RPC_CHANNELS.menu.TOGGLE_FOCUS_MODE]: []
   [RPC_CHANNELS.menu.TOGGLE_SIDEBAR]: []
 

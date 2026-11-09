@@ -16,6 +16,11 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.update.INSTALL,
   RPC_CHANNELS.update.DISMISS,
   RPC_CHANNELS.update.GET_DISMISSED,
+  RPC_CHANNELS.output.LIST,
+  RPC_CHANNELS.output.CLEAR,
+  RPC_CHANNELS.output.GET_LOGS_INFO,
+  RPC_CHANNELS.output.EXPORT_LOGS,
+  RPC_CHANNELS.output.OPEN_LOGS_FOLDER,
   RPC_CHANNELS.badge.REFRESH,
   RPC_CHANNELS.badge.SET_ICON,
   RPC_CHANNELS.window.GET_FOCUS_STATE,
@@ -72,6 +77,35 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(RPC_CHANNELS.update.GET_DISMISSED, async () => {
     const { getDismissedUpdateVersion } = await import('@nexgile/shared/config')
     return getDismissedUpdateVersion()
+  })
+
+  // Output panel (Settings → Output) and log export
+  server.handle(RPC_CHANNELS.output.LIST, async (_ctx, channel: unknown, options?: { afterSeq?: number; limit?: number }) => {
+    const { getOutputLogStore, isOutputLogChannel } = await import('@nexgile/shared/output-logs')
+    if (!isOutputLogChannel(channel)) throw new Error(`Unknown output channel: ${String(channel)}`)
+    return getOutputLogStore().list(channel, {
+      ...(typeof options?.afterSeq === 'number' ? { afterSeq: options.afterSeq } : {}),
+      limit: typeof options?.limit === 'number' ? Math.min(Math.max(1, options.limit), 5000) : 2000,
+    })
+  })
+
+  server.handle(RPC_CHANNELS.output.CLEAR, async (_ctx, channel: unknown) => {
+    const { getOutputLogStore, isOutputLogChannel } = await import('@nexgile/shared/output-logs')
+    if (!isOutputLogChannel(channel)) throw new Error(`Unknown output channel: ${String(channel)}`)
+    getOutputLogStore().clear(channel)
+  })
+
+  server.handle(RPC_CHANNELS.output.GET_LOGS_INFO, async () => {
+    const { getLogsInfo } = await import('../diagnostics')
+    return getLogsInfo(deps.platform.getLogFilePath?.())
+  })
+
+  server.handle(RPC_CHANNELS.output.EXPORT_LOGS, async () => {
+    return exportLogs(deps.platform)
+  })
+
+  server.handle(RPC_CHANNELS.output.OPEN_LOGS_FOLDER, async (_ctx, which?: 'app' | 'nexgile') => {
+    return openLogsFolder(deps.platform, which)
   })
 
   // Menu actions from renderer (for unified Craft menu)
@@ -295,4 +329,56 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
     const { isAnyWindowFocused } = require('../notifications')
     return isAnyWindowFocused()
   })
+}
+
+/**
+ * "Export logs": write a debug zip to the Downloads folder and show it in the
+ * file manager. Shared by the Output panel button and Help → Export Logs.
+ */
+export interface DiagnosticsEnv {
+  getLogFilePath?(): string | undefined
+  isDebugMode: boolean
+  logger?: { info?: (...args: unknown[]) => void }
+}
+
+export async function exportLogs(env: DiagnosticsEnv): Promise<import('@nexgile/shared/protocol').ExportLogsResult> {
+  const [{ app, shell }, diagnostics, { getWorkspaces }, { loadWorkspaceSources }, { getUpdateInfo }, { getAppVersion }] = await Promise.all([
+    import('electron'),
+    import('../diagnostics'),
+    import('@nexgile/shared/config'),
+    import('@nexgile/shared/sources'),
+    import('../auto-update'),
+    import('@nexgile/shared/version'),
+  ])
+  const mainLogFile = env.getLogFilePath?.()
+  const systemInfo = diagnostics.buildSystemInfo({
+    appVersion: getAppVersion(),
+    versions: process.versions,
+    isPackaged: app.isPackaged,
+    isDebugMode: env.isDebugMode,
+    locale: app.getLocale(),
+    updateInfo: getUpdateInfo(),
+    workspaces: getWorkspaces().map(ws => ({ id: ws.id, name: ws.name, rootPath: ws.rootPath })),
+    loadSources: (rootPath) => loadWorkspaceSources(rootPath) as unknown as Array<{ config: Record<string, unknown> }>,
+  })
+  const result = diagnostics.writeDebugZip(diagnostics.resolveExportFolder(app.getPath('downloads'), app.getPath('home')), {
+    groups: diagnostics.collectLogGroups(mainLogFile),
+    systemInfo,
+  })
+  env.logger?.info?.(`[diagnostics] Exported logs to ${result.path} (${result.files.length} files, ${result.bytes} bytes)`)
+  if (process.env.NEXGILE_E2E !== '1') shell.showItemInFolder(result.path)
+  return result
+}
+
+/** Open a log folder in the file manager: `nexgile` = <config>/logs (default), `app` = main.log's folder. */
+export async function openLogsFolder(env: DiagnosticsEnv, which: 'app' | 'nexgile' = 'nexgile'): Promise<string> {
+  const [{ shell }, { mkdirSync }, diagnostics] = await Promise.all([import('electron'), import('fs'), import('../diagnostics')])
+  const info = diagnostics.getLogsInfo(env.getLogFilePath?.())
+  const folder = which === 'app' && info.appLogsFolder ? info.appLogsFolder : info.logsFolder
+  mkdirSync(folder, { recursive: true })
+  if (process.env.NEXGILE_E2E !== '1') {
+    const error = await shell.openPath(folder)
+    if (error) throw new Error(error)
+  }
+  return folder
 }

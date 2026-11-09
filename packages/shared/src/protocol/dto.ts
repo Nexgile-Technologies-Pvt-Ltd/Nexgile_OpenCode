@@ -814,6 +814,35 @@ export interface UpdateInfo {
   downloadState: 'idle' | 'downloading' | 'ready' | 'installing' | 'error'
   downloadProgress: number
   error?: string
+  /**
+   * Set on the first launch after the app was updated: `setting-up` while the
+   * startup work for the new version runs (shown in the task as "Setting up
+   * workspace"), then `done`.
+   */
+  postUpdate?: PostUpdateStatus
+}
+
+export interface PostUpdateStatus {
+  fromVersion: string
+  toVersion: string
+  state: 'setting-up' | 'done'
+}
+
+/** Where the app keeps its logs (Settings → Output, Help → Open Logs Folder). */
+export interface LogsInfo {
+  /** Folder of the app's main log (main.log) */
+  appLogsFolder: string | null
+  /** `<config>/logs`: Output panel channels, auto-update and messaging logs */
+  logsFolder: string
+  /** Every log file that exists right now */
+  files: Array<{ name: string; path: string; bytes: number }>
+}
+
+/** Result of "Export logs": a debug zip. */
+export interface ExportLogsResult {
+  path: string
+  bytes: number
+  files: string[]
 }
 
 // ---------------------------------------------------------------------------

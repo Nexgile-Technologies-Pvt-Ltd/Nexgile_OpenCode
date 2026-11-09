@@ -8,6 +8,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import { appendOutputLog, createLineSplitter } from '../output-logs/store.ts';
 import type {
   GetPromptResult,
   ListPromptsResult,
@@ -121,7 +122,12 @@ export class CraftMcpClient implements PoolClient {
   private transport: Transport;
   private connected = false;
 
-  constructor(config: McpClientConfig) {
+  /**
+   * @param options.logSource Name shown in the Output panel's MCP channel (the
+   *   source slug). When set, a stdio server's stderr is captured line by line
+   *   into that channel instead of being inherited by the app's own stderr.
+   */
+  constructor(config: McpClientConfig, options: { logSource?: string } = {}) {
     this.client = new Client({
       name: 'craft-agent',
       version: '1.0.0',
@@ -137,11 +143,21 @@ export class CraftMcpClient implements PoolClient {
           processEnv[key] = value;
         }
       }
-      this.transport = new StdioClientTransport({
+      const logSource = options.logSource;
+      const stdio = new StdioClientTransport({
         command: config.command,
         args: config.args,
         env: { ...processEnv, ...config.env },
+        ...(logSource ? { stderr: 'pipe' as const } : {}),
       });
+      if (logSource) {
+        const splitter = createLineSplitter((line) =>
+          appendOutputLog({ channel: 'mcp', level: 'info', source: logSource, message: `[stderr] ${line}` }),
+        );
+        stdio.stderr?.on('data', (chunk: Buffer | string) => splitter.write(chunk));
+        stdio.stderr?.on('end', () => splitter.end());
+      }
+      this.transport = stdio;
     } else {
       // HTTP transport for remote MCP servers
       this.transport = new StreamableHTTPClientTransport(

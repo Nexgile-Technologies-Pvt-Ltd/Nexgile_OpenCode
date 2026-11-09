@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
 import * as Icons from "lucide-react"
 import { isMac } from "@/lib/platform"
 import { useActionLabel } from "@/actions"
@@ -154,6 +155,19 @@ export function DesktopAppMenu({
   const newWindowHotkey = useActionLabel('app.newWindow').hotkey
   const settingsHotkey = useActionLabel('app.settings').hotkey
   const keyboardShortcutsHotkey = useActionLabel('app.keyboardShortcuts').hotkey
+  const outputHotkey = useActionLabel('app.output').hotkey
+
+  const handleExportLogs = useCallback(async () => {
+    try {
+      const result = await window.electronAPI.exportLogs()
+      toast.success(t('settings.output.exported'), {
+        description: result.path,
+        action: { label: t('settings.output.showInFolder'), onClick: () => window.electronAPI.showInFolder(result.path) },
+      })
+    } catch (error) {
+      toast.error(t('settings.output.exportFailed'), { description: error instanceof Error ? error.message : String(error) })
+    }
+  }, [t])
   const quitHotkey = useActionLabel('app.quit').hotkey
 
   useEffect(() => {
@@ -243,6 +257,25 @@ export function DesktopAppMenu({
               <Icons.Keyboard className="h-3.5 w-3.5" />
               {t(ROOT_MENU.keyboardShortcuts.labelKey)}
               {keyboardShortcutsHotkey && <DropdownMenuShortcut className="pl-6">{keyboardShortcutsHotkey}</DropdownMenuShortcut>}
+            </StyledDropdownMenuItem>
+            <StyledDropdownMenuSeparator />
+            <StyledDropdownMenuItem onClick={() => onOpenSettingsSubpage('output')}>
+              <Icons.ScrollText className="h-3.5 w-3.5" />
+              {t("menu.output")}
+              {outputHotkey && <DropdownMenuShortcut className="pl-6">{outputHotkey}</DropdownMenuShortcut>}
+            </StyledDropdownMenuItem>
+            <StyledDropdownMenuItem onClick={() => { window.electronAPI.openLogsFolder().catch(err => console.error('[AppMenu] Open logs folder failed:', err)) }}>
+              <Icons.FolderOpen className="h-3.5 w-3.5" />
+              {t("menu.openLogsFolder")}
+            </StyledDropdownMenuItem>
+            <StyledDropdownMenuItem onClick={handleExportLogs}>
+              <Icons.Download className="h-3.5 w-3.5" />
+              {t("menu.exportLogs")}
+            </StyledDropdownMenuItem>
+            <StyledDropdownMenuItem onClick={() => window.electronAPI.menuToggleDevTools()}>
+              <Icons.Bug className="h-3.5 w-3.5" />
+              {t("menu.toggleDevTools")}
+              <DropdownMenuShortcut className="pl-6">{isMac ? '⌥⌘I' : 'Ctrl+Shift+I'}</DropdownMenuShortcut>
             </StyledDropdownMenuItem>
           </StyledDropdownMenuSubContent>
         </DropdownMenuSub>

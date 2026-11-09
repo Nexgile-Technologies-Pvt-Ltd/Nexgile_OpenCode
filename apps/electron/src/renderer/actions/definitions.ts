@@ -46,6 +46,13 @@ export const actions = {
     defaultHotkey: 'mod+/',
     category: 'General',
   },
+  'app.output': {
+    id: 'app.output',
+    label: 'Output',
+    description: 'Show MCP server and hook logs',
+    defaultHotkey: 'mod+shift+u',
+    category: 'General',
+  },
   'app.newWindow': {
     id: 'app.newWindow',
     label: 'New Window',

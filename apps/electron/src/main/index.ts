@@ -125,7 +125,9 @@ import { setPerfEnabled, enableDebug } from '@nexgile/shared/utils'
 import { registerPiModelResolver } from '@nexgile/shared/config'
 import { getPiModelsForAuthProvider, getAllPiModels } from '@nexgile/shared/config'
 import { initNotificationService, initBadgeIcon, initInstanceBadge, updateBadgeCount } from './notifications'
-import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook } from './auto-update'
+import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook, beginPostUpdateSetup, finishPostUpdateSetup } from './auto-update'
+import { startOutputLogBroadcast } from './diagnostics'
+import { getOutputLogStore } from '@nexgile/shared/output-logs'
 import type { EventSink } from '@nexgile/server-core/transport'
 import { validateGitBashPath, checkVCRedistInstalled } from '@nexgile/server-core/services'
 
@@ -1190,6 +1192,14 @@ app.whenReady().then(async () => {
       }
     }
 
+    // Output panel (Settings → Output): push new MCP / hook log lines to every window
+    if (moduleSink) startOutputLogBroadcast(moduleSink)
+
+    // First launch after an update: the task shows "Setting up workspace" until
+    // startup finishes (finishPostUpdateSetup below)
+    if (moduleSink) setAutoUpdateEventSink(moduleSink)
+    beginPostUpdateSetup()
+
     // Create initial windows (restores from saved state or opens first workspace)
     // In headless mode the server runs without any UI — skip window creation.
     if (!isHeadless) {
@@ -1250,7 +1260,6 @@ app.whenReady().then(async () => {
 
     // Initialize auto-update (check immediately on launch)
     // Skip in dev mode to avoid replacing /Applications app and launching it instead
-    if (moduleSink) setAutoUpdateEventSink(moduleSink)
     // Snapshot multi-window state BEFORE quitAndInstall. electron-updater
     // (Squirrel.Mac) destroys BrowserWindows between quitAndInstall and
     // before-quit firing; saving from before-quit alone would overwrite
@@ -1303,6 +1312,9 @@ app.whenReady().then(async () => {
     mainLog.error('Failed to initialize app:', error instanceof Error ? error.message : error, (error as any)?.stack)
     // Continue anyway - the app will show errors in the UI
   }
+
+  // Startup is over (even when it failed): record this version, end "Setting up workspace"
+  finishPostUpdateSetup()
 
   // macOS: Re-create window when dock icon is clicked
   app.on('activate', () => {
@@ -1363,6 +1375,13 @@ async function performQuitCleanup(): Promise<void> {
     return
   }
   quitCleanupRan = true
+
+  // Write Output panel lines still waiting in the batch
+  try {
+    getOutputLogStore().flush()
+  } catch {
+    // Best effort
+  }
 
   if (sessionManager) {
     try {

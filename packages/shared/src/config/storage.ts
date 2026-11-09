@@ -136,6 +136,8 @@ export {
   getDismissedUpdateVersion,
   setDismissedUpdateVersion,
   clearDismissedUpdateVersion,
+  getLastLaunchedVersion,
+  setLastLaunchedVersion,
   isSetupDeferred,
   setSetupDeferred,
   getServerConfig,

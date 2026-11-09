@@ -26,6 +26,7 @@ import { getSessionTitle } from '@/utils/session'
 import { usePrWatch } from '@/hooks/usePrWatch'
 // Model resolution: connection.defaultModel (no hardcoded defaults)
 import { resolveEffectiveConnectionSlug, isSessionConnectionUnavailable } from '@config/llm-connections'
+import { TaskUpdateStatusBar } from '@/components/app-shell/update-status/TaskUpdateStatusBar'
 
 export interface ChatPageProps {
   sessionId: string
@@ -526,6 +527,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
         onSetPrAutoFix={prWatch.setAutoFix}
         onPrCardOpenChange={prWatch.onCardOpenChange}
       />
+      <TaskUpdateStatusBar />
       <div className="flex-1 flex min-h-0">
       <div className={cn("flex-1 flex flex-col min-h-0 min-w-0", browserDockOpen && browserDockExpanded && "hidden")}>
         <ChatDisplay

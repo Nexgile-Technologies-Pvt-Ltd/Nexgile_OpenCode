@@ -44,6 +44,23 @@ export function clearDismissedUpdateVersion(): void {
 }
 
 // ============================================
+// Last launched version (first launch after an update)
+// ============================================
+
+/** App version recorded at the previous launch, or null on a first launch. */
+export function getLastLaunchedVersion(): string | null {
+  return loadStoredConfig()?.lastLaunchedVersion ?? null;
+}
+
+/** Record the running app version. No-op until the config file exists. */
+export function setLastLaunchedVersion(version: string): void {
+  const config = loadStoredConfig();
+  if (!config || config.lastLaunchedVersion === version) return;
+  config.lastLaunchedVersion = version;
+  saveConfig(config);
+}
+
+// ============================================
 // Setup Deferred (user skipped onboarding)
 // ============================================
 

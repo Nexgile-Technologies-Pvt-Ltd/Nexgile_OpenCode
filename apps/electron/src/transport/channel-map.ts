@@ -110,6 +110,14 @@ export const CHANNEL_MAP = {
   onUpdateAvailable: listener(RPC_CHANNELS.update.AVAILABLE),
   onUpdateDownloadProgress: listener(RPC_CHANNELS.update.DOWNLOAD_PROGRESS),
 
+  // Output panel (MCP and hook logs) and log export
+  listOutputLogs: invoke(RPC_CHANNELS.output.LIST),
+  clearOutputLogs: invoke(RPC_CHANNELS.output.CLEAR),
+  onOutputLogsAppended: listener(RPC_CHANNELS.output.APPENDED),
+  getLogsInfo: invoke(RPC_CHANNELS.output.GET_LOGS_INFO),
+  exportLogs: invoke(RPC_CHANNELS.output.EXPORT_LOGS),
+  openLogsFolder: invoke(RPC_CHANNELS.output.OPEN_LOGS_FOLDER),
+
   // Release notes
   getReleaseNotes: invoke(RPC_CHANNELS.releaseNotes.GET),
   getLatestReleaseVersion: invoke(RPC_CHANNELS.releaseNotes.GET_LATEST_VERSION),
@@ -123,6 +131,7 @@ export const CHANNEL_MAP = {
   onMenuNewChat: listener(RPC_CHANNELS.menu.NEW_CHAT),
   onMenuOpenSettings: listener(RPC_CHANNELS.menu.OPEN_SETTINGS),
   onMenuKeyboardShortcuts: listener(RPC_CHANNELS.menu.KEYBOARD_SHORTCUTS),
+  onMenuOpenOutput: listener(RPC_CHANNELS.menu.OPEN_OUTPUT),
   onMenuToggleFocusMode: listener(RPC_CHANNELS.menu.TOGGLE_FOCUS_MODE),
   onMenuToggleSidebar: listener(RPC_CHANNELS.menu.TOGGLE_SIDEBAR),
 

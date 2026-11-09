@@ -24,6 +24,8 @@ import { getAppVersion } from '@nexgile/shared/version'
 import {
   getDismissedUpdateVersion,
   clearDismissedUpdateVersion,
+  getLastLaunchedVersion,
+  setLastLaunchedVersion,
 } from '@nexgile/shared/config'
 import { readJsonFileSync } from '@nexgile/shared/utils/files'
 import { RPC_CHANNELS, type UpdateInfo } from '../shared/types'
@@ -123,6 +125,42 @@ export function isUpdating(): boolean {
  */
 export function setAutoUpdateEventSink(sink: EventSink): void {
   eventSink = sink
+}
+
+// ─── First launch after an update ("Setting up workspace") ───────────────────
+
+/**
+ * Compare the running version with the one recorded at the previous launch.
+ * On the first launch after an update, `postUpdate` goes to `setting-up` until
+ * finishPostUpdateSetup() runs at the end of startup. Returns the status (or
+ * undefined when this is not a post-update launch).
+ *
+ * `previousVersion` / `currentVersion` are injectable for tests.
+ */
+export function beginPostUpdateSetup(
+  currentVersion: string = getAppVersion(),
+  previousVersion: string | null = getLastLaunchedVersion(),
+): UpdateInfo['postUpdate'] {
+  if (previousVersion && previousVersion !== currentVersion) {
+    updateInfo.postUpdate = { fromVersion: previousVersion, toVersion: currentVersion, state: 'setting-up' }
+    autoUpdateLog.info(`First launch after update ${previousVersion} → ${currentVersion}: setting up`)
+    broadcastUpdateInfo()
+  }
+  return updateInfo.postUpdate ? { ...updateInfo.postUpdate } : undefined
+}
+
+/** End of startup: record this version and mark the post-update setup done. */
+export function finishPostUpdateSetup(currentVersion: string = getAppVersion()): void {
+  try {
+    setLastLaunchedVersion(currentVersion)
+  } catch (error) {
+    mainLog.warn('[auto-update] could not record the launched version', error)
+  }
+  if (updateInfo.postUpdate?.state === 'setting-up') {
+    updateInfo.postUpdate = { ...updateInfo.postUpdate, state: 'done' }
+    autoUpdateLog.info(`Post-update setup for ${currentVersion} done`)
+    broadcastUpdateInfo()
+  }
 }
 
 /**

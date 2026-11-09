@@ -244,7 +244,31 @@ export async function rebuildMenu(): Promise<void> {
           accelerator: 'CmdOrCtrl+/',
           registerAccelerator: false,  // Action registry handles the keyboard shortcut
           click: () => sendToRenderer(RPC_CHANNELS.menu.KEYBOARD_SHORTCUTS)
-        }
+        },
+        { type: 'separator' as const },
+        {
+          label: i18n.t("menu.output"),
+          accelerator: 'CmdOrCtrl+Shift+U',
+          registerAccelerator: false,  // Action registry handles the keyboard shortcut
+          click: () => sendToRenderer(RPC_CHANNELS.menu.OPEN_OUTPUT)
+        },
+        {
+          label: i18n.t("menu.openLogsFolder"),
+          click: async () => {
+            const { openLogsFolder } = await import('./handlers/system')
+            const { getLogFilePath } = await import('./logger')
+            await openLogsFolder({ getLogFilePath, isDebugMode }).catch(err => mainLog.error('[menu] Open logs folder failed:', err))
+          }
+        },
+        {
+          label: i18n.t("menu.exportLogs"),
+          click: async () => {
+            const { exportLogs } = await import('./handlers/system')
+            const { getLogFilePath } = await import('./logger')
+            await exportLogs({ getLogFilePath, isDebugMode, logger: mainLog }).catch(err => mainLog.error('[menu] Export logs failed:', err))
+          }
+        },
+        { role: 'toggleDevTools' as const, label: i18n.t("menu.toggleDevTools") },
       ]
     }
   ]

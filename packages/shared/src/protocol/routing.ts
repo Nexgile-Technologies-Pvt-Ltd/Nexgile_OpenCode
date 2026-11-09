@@ -95,6 +95,14 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.update.AVAILABLE,
   RPC_CHANNELS.update.DOWNLOAD_PROGRESS,
 
+  // output — local MCP/hook logs and log files of this app
+  RPC_CHANNELS.output.LIST,
+  RPC_CHANNELS.output.CLEAR,
+  RPC_CHANNELS.output.APPENDED,
+  RPC_CHANNELS.output.GET_LOGS_INFO,
+  RPC_CHANNELS.output.EXPORT_LOGS,
+  RPC_CHANNELS.output.OPEN_LOGS_FOLDER,
+
   // releaseNotes — local app info
   RPC_CHANNELS.releaseNotes.GET,
   RPC_CHANNELS.releaseNotes.GET_LATEST_VERSION,
@@ -110,6 +118,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.menu.NEW_WINDOW,
   RPC_CHANNELS.menu.OPEN_SETTINGS,
   RPC_CHANNELS.menu.KEYBOARD_SHORTCUTS,
+  RPC_CHANNELS.menu.OPEN_OUTPUT,
   RPC_CHANNELS.menu.TOGGLE_FOCUS_MODE,
   RPC_CHANNELS.menu.TOGGLE_SIDEBAR,
   RPC_CHANNELS.menu.QUIT,

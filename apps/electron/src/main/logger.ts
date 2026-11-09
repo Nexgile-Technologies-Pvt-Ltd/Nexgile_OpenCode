@@ -36,20 +36,21 @@ function resolveDebugMode(): boolean {
 
 export const isDebugMode = resolveDebugMode()
 
+// JSON format for file (agent-parseable)
+// Note: format expects (params: FormatParams) => any[], where params.message has the LogMessage fields
+log.transports.file.format = ({ message }) => [
+  JSON.stringify({
+    timestamp: message.date.toISOString(),
+    level: message.level,
+    scope: message.scope,
+    message: message.data,
+  }),
+]
+log.transports.file.maxSize = 5 * 1024 * 1024 // 5MB (electron-log keeps one main.old.log)
+
 // Configure transports based on debug mode
 if (isDebugMode) {
-  // JSON format for file (agent-parseable)
-  // Note: format expects (params: FormatParams) => any[], where params.message has the LogMessage fields
-  log.transports.file.format = ({ message }) => [
-    JSON.stringify({
-      timestamp: message.date.toISOString(),
-      level: message.level,
-      scope: message.scope,
-      message: message.data,
-    }),
-  ]
-
-  log.transports.file.maxSize = 5 * 1024 * 1024 // 5MB
+  log.transports.file.level = 'debug'
 
   // Console output in debug mode with readable format
   // Note: format must return an array - electron-log's transformStyles calls .reduce() on it
@@ -63,8 +64,10 @@ if (isDebugMode) {
   }
   log.transports.console.level = 'debug'
 } else {
-  // Disable file and console transports in production
-  log.transports.file.level = false
+  // Production: no console, and a main.log of info and above so "Export logs"
+  // (Help menu, Settings → Output) has something to send with a bug report.
+  // Debug-level lines (which can carry request details) stay out.
+  log.transports.file.level = 'info'
   log.transports.console.level = false
 }
 
@@ -274,8 +277,12 @@ export function getAutoUpdateLogFilePath(): string {
  * Returns undefined if file logging is disabled.
  */
 export function getLogFilePath(): string | undefined {
-  if (!isDebugMode) return undefined
-  return log.transports.file.getFile()?.path
+  if (log.transports.file.level === false) return undefined
+  try {
+    return log.transports.file.getFile()?.path
+  } catch {
+    return undefined
+  }
 }
 
 export function getMessagingGatewayLogFilePath(): string {

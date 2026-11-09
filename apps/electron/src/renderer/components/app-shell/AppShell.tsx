@@ -120,6 +120,7 @@ import { resolveEntityColor } from "@nexgile/shared/colors"
 import * as storage from "@/lib/local-storage"
 import { toast } from "sonner"
 import { navigate, routes } from "@/lib/navigate"
+import { OPEN_WHATS_NEW_EVENT } from "./update-status/task-update-status"
 import {
   useNavigation,
   useNavigationState,
@@ -982,6 +983,9 @@ function AppShellContent({
   // Keyboard shortcuts
   useAction('app.keyboardShortcuts', onOpenKeyboardShortcuts)
 
+  // Output panel (MCP and hook logs)
+  useAction('app.output', () => navigate(routes.view.settings('output')))
+
   // New window
   useAction('app.newWindow', () => window.electronAPI.menuNewWindow())
 
@@ -1635,6 +1639,13 @@ function AppShellContent({
     }
   }, [])
 
+  // The in-task update notice ("Updated to …") opens What's New through a window event
+  useEffect(() => {
+    const open = () => { void handleWhatsNewClick() }
+    window.addEventListener(OPEN_WHATS_NEW_EVENT, open)
+    return () => window.removeEventListener(OPEN_WHATS_NEW_EVENT, open)
+  }, [handleWhatsNewClick])
+
   // ============================================================================
   // EDIT POPOVER STATE
   // ============================================================================
@@ -2119,6 +2130,7 @@ function AppShellContent({
           onWhatsNew={handleWhatsNewClick}
           onKeyboardShortcuts={onOpenKeyboardShortcuts}
           onSendFeedback={() => setFeedbackDialogOpen(true)}
+          onOutput={() => navigate(routes.view.settings('output'))}
         />
       ),
     },

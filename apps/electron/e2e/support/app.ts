@@ -73,6 +73,8 @@ export async function launchApp(profile: AppProfile, options: LaunchOptions = {}
       // Linux: XDG folders (e.g. the launch-at-login autostart entry) stay in the profile too.
       ...(process.platform === 'linux' ? { XDG_CONFIG_HOME: join(profile.home, '.config') } : {}),
       NEXGILE_CONFIG_DIR: profile.configDir,
+      // Don't open file-manager windows (Export logs, Open logs folder) during tests
+      NEXGILE_E2E: '1',
       ...options.env,
     },
     timeout: 90_000,

@@ -142,6 +142,15 @@ export const RPC_CHANNELS = {
     AVAILABLE: 'update:available',
     DOWNLOAD_PROGRESS: 'update:downloadProgress',
   },
+  /** Output panel (MCP and hook logs) and log export — Settings → Output */
+  output: {
+    LIST: 'output:list',
+    CLEAR: 'output:clear',
+    APPENDED: 'output:appended',
+    GET_LOGS_INFO: 'output:getLogsInfo',
+    EXPORT_LOGS: 'output:exportLogs',
+    OPEN_LOGS_FOLDER: 'output:openLogsFolder',
+  },
   shell: {
     OPEN_URL: 'shell:openUrl',
     OPEN_FILE: 'shell:openFile',
@@ -152,6 +161,7 @@ export const RPC_CHANNELS = {
     NEW_WINDOW: 'menu:newWindow',
     OPEN_SETTINGS: 'menu:openSettings',
     KEYBOARD_SHORTCUTS: 'menu:keyboardShortcuts',
+    OPEN_OUTPUT: 'menu:openOutput',
     TOGGLE_FOCUS_MODE: 'menu:toggleFocusMode',
     TOGGLE_SIDEBAR: 'menu:toggleSidebar',
     QUIT: 'menu:quit',

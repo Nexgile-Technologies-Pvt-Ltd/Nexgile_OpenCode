@@ -86,7 +86,8 @@
     "./utils/glob-match": "./src/utils/glob-match.ts",
     "./telemetry/otlp": "./src/telemetry/otlp/index.ts",
     "./audit": "./src/audit/index.ts",
-    "./audit/types": "./src/audit/types.ts"
+    "./audit/types": "./src/audit/types.ts",
+    "./output-logs": "./src/output-logs/index.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",

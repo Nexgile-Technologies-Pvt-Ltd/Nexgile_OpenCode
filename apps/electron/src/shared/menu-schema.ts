@@ -392,6 +392,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   server: 'Server',
   enterprise: 'Activity',
   shortcuts: 'Keyboard',
+  output: 'ScrollText',
   preferences: 'UserCircle',
 }
 

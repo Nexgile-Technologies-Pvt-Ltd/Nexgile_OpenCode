@@ -168,6 +168,13 @@ export function createWebApi(options: WebApiOptions): {
     getDismissedUpdateVersion: () => Promise.resolve(null),
     onUpdateAvailable: () => () => {},
     onUpdateDownloadProgress: () => () => {},
+    // Output panel and log export — desktop only
+    listOutputLogs: () => Promise.resolve([]),
+    clearOutputLogs: () => Promise.resolve(),
+    onOutputLogsAppended: () => () => {},
+    getLogsInfo: () => Promise.resolve({ appLogsFolder: null, logsFolder: '', files: [] }),
+    exportLogs: () => Promise.reject(new Error('Export logs is only available in the desktop app')),
+    openLogsFolder: () => Promise.reject(new Error('Log folders are only available in the desktop app')),
     // Release notes — serve from server via RPC (same content as Electron)
     getReleaseNotes: () => client.invoke('releaseNotes:get') as Promise<string>,
     getLatestReleaseVersion: () => client.invoke('releaseNotes:getLatestVersion') as Promise<string | undefined>,
@@ -176,6 +183,7 @@ export function createWebApi(options: WebApiOptions): {
     onMenuNewChat: () => () => {},
     onMenuOpenSettings: () => () => {},
     onMenuKeyboardShortcuts: () => () => {},
+    onMenuOpenOutput: () => () => {},
     onMenuToggleFocusMode: () => () => {},
     onMenuToggleSidebar: () => () => {},
     onDeepLinkNavigate: () => () => {},

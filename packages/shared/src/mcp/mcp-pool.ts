@@ -22,6 +22,8 @@ import {
 } from './client.ts';
 import { ApiSourcePoolClient } from './api-source-pool-client.ts';
 import { proxyToolName } from './proxy-tool-name.ts';
+import { appendOutputLog } from '../output-logs/store.ts';
+import type { OutputLogLevel } from '../output-logs/types.ts';
 import type { SdkMcpServerConfig } from '../agent/backend/types.ts';
 import type { ContentBlock, Prompt, Resource, ResourceTemplate, Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -249,6 +251,11 @@ export class McpClientPool {
     this.debugFn?.(`[McpClientPool] ${msg}`);
   }
 
+  /** A line in the Output panel's MCP channel, attributed to a source. */
+  private outputLog(slug: string, level: OutputLogLevel, message: string): void {
+    appendOutputLog({ channel: 'mcp', level, source: slug, message });
+  }
+
   // ============================================================
   // Connection Lifecycle
   // ============================================================
@@ -349,8 +356,16 @@ export class McpClientPool {
       this.debug(`Unknown MCP server type for ${slug}: ${(config as { type: string }).type}`);
       return;
     }
-    await this.registerClient(slug, new CraftMcpClient(clientConfig));
+    this.outputLog(slug, 'info', `Connecting (${describeTransport(clientConfig)})`);
+    const startedAt = Date.now();
+    try {
+      await this.registerClient(slug, new CraftMcpClient(clientConfig, { logSource: slug }));
+    } catch (error) {
+      this.outputLog(slug, 'error', `Connection failed: ${errorMessage(error)}`);
+      throw error;
+    }
     this.activeConfigs.set(slug, config);
+    this.outputLog(slug, 'info', `Connected in ${Date.now() - startedAt} ms: ${this.toolCache.get(slug)?.length ?? 0} tools`);
   }
 
   /**
@@ -380,6 +395,7 @@ export class McpClientPool {
       const oldConfig = this.activeConfigs.get(slug);
       if (!oldConfig || !mcpConfigChanged(oldConfig, config)) return;
       this.debug(`Config changed for ${slug}, reconnecting with fresh credentials`);
+      this.outputLog(slug, 'info', 'Configuration changed, reconnecting');
       await this.disconnect(slug);
     }
 
@@ -394,6 +410,7 @@ export class McpClientPool {
     if (client) {
       await client.close().catch(() => {});
       this.clients.delete(slug);
+      if (this.activeConfigs.has(slug)) this.outputLog(slug, 'info', 'Disconnected');
     }
 
     // Remove proxy tool entries for this slug
@@ -412,6 +429,9 @@ export class McpClientPool {
   async disconnectAll(): Promise<void> {
     const closePromises = Array.from(this.clients.values()).map(c => c.close().catch(() => {}));
     await Promise.all(closePromises);
+    for (const slug of this.activeConfigs.keys()) {
+      if (this.clients.has(slug)) this.outputLog(slug, 'info', 'Disconnected');
+    }
     this.clients.clear();
     this.toolCache.clear();
     this.features.clear();
@@ -442,6 +462,7 @@ export class McpClientPool {
     for (const [slug, config] of Object.entries(mcpServers)) {
       if (config.type === 'stdio' && !localEnabled) {
         this.debug(`Filtering out stdio source "${slug}" (local MCP disabled)`);
+        this.outputLog(slug, 'warn', 'Not started: local MCP servers are turned off for this workspace');
         continue;
       }
       filteredMcp[slug] = config;
@@ -476,6 +497,7 @@ export class McpClientPool {
         const oldConfig = this.activeConfigs.get(slug);
         if (oldConfig && mcpConfigChanged(oldConfig, config)) {
           this.debug(`Config changed for ${slug}, reconnecting with fresh credentials`);
+          this.outputLog(slug, 'info', 'Configuration changed, reconnecting');
           await this.disconnect(slug);
           toConnect.push({ slug, connectFn: () => this.connect(slug, config) });
         }
@@ -597,6 +619,7 @@ export class McpClientPool {
       };
     }
 
+    const callStartedAt = Date.now();
     try {
       const result = await client.callTool(originalName, args, options) as {
         content?: Array<{ type: string; text?: unknown; data?: string; mimeType?: string }>;
@@ -624,6 +647,9 @@ export class McpClientPool {
 
       // 2. Combine parts (fallback to JSON.stringify if no content extracted)
       const text = parts.join('\n') || JSON.stringify(result);
+      if (result.isError) {
+        this.outputLog(slug, 'warn', `Tool ${originalName} returned an error after ${Date.now() - callStartedAt} ms: ${text.slice(0, 500)}`);
+      }
 
       // 3. Centralized binary + large response handling (error results pass through as-is)
       return {
@@ -631,6 +657,7 @@ export class McpClientPool {
         isError: !!result.isError,
       };
     } catch (err) {
+      this.outputLog(slug, 'error', `Tool ${originalName} failed after ${Date.now() - callStartedAt} ms: ${errorMessage(err)}`);
       return {
         content: `MCP tool "${originalName}" (source: ${slug}) failed: ${err instanceof Error ? err.message : String(err)}`,
         isError: true,
@@ -799,5 +826,16 @@ export class McpClientPool {
       summarize: this.summarizeCallback,
     });
     return guarded ?? text;
+  }
+}
+
+/** Short transport description for the Output panel (no headers, env or args: they may hold secrets). */
+function describeTransport(config: McpClientConfig): string {
+  if (config.transport === 'stdio') return `stdio: ${config.command}`;
+  try {
+    const url = new URL(config.url);
+    return `http: ${url.origin}${url.pathname}`;
+  } catch {
+    return 'http';
   }
 }

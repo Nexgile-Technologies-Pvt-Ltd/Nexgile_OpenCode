@@ -4,12 +4,13 @@
  *
  * - Customize: what shapes the agent — Sources, Skills, Automations.
  * - More: the session views that have no row of their own (statuses, labels, pinned, archived,
- *   board), What's New, the keyboard shortcuts and Send feedback.
+ *   board), What's New, the Output panel (MCP and hook logs), the keyboard
+ *   shortcuts and Send feedback.
  */
 
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { Archive, Cake, CheckCircle2, DatabaseZap, Flag, Keyboard, LayoutGrid, ListTodo, MessageSquareHeart, Tag, Zap } from "lucide-react"
+import { Archive, Cake, CheckCircle2, DatabaseZap, Flag, Keyboard, LayoutGrid, ListTodo, MessageSquareHeart, ScrollText, Tag, Zap } from "lucide-react"
 import {
   StyledDropdownMenuItem,
   StyledDropdownMenuSeparator,
@@ -61,6 +62,7 @@ export function SidebarMoreMenu({
   onWhatsNew,
   onKeyboardShortcuts,
   onSendFeedback,
+  onOutput,
 }: {
   sessionStatuses: SessionStatus[]
   labelTree: LabelTreeNode[]
@@ -73,6 +75,8 @@ export function SidebarMoreMenu({
   onWhatsNew: () => void
   onKeyboardShortcuts: () => void
   onSendFeedback?: () => void
+  /** Output panel: MCP server and hook logs */
+  onOutput: () => void
 }) {
   const { t } = useTranslation()
   return (
@@ -129,6 +133,10 @@ export function SidebarMoreMenu({
           {hasUnseenReleaseNotes && <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-accent" />}
         </span>
         <span className="flex-1">{t("sidebar.whatsNew")}</span>
+      </StyledDropdownMenuItem>
+      <StyledDropdownMenuItem onClick={onOutput}>
+        <ScrollText />
+        <span className="flex-1">{t("menu.output")}</span>
       </StyledDropdownMenuItem>
       <StyledDropdownMenuItem onClick={onKeyboardShortcuts}>
         <Keyboard />

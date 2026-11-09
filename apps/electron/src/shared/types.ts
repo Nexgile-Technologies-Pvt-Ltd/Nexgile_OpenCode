@@ -253,7 +253,10 @@ import type {
   ImportRemoteSessionTransferResult,
   BackgroundTaskOutput,
   StopBackgroundTaskResult,
+  LogsInfo,
+  ExportLogsResult,
 } from '@nexgile/shared/protocol'
+import type { OutputLogChannel, OutputLogEntry } from '@nexgile/shared/output-logs'
 
 /** Native window material the renderer may paint translucently over (see ThemeContext data-vibrancy). */
 /** Crash reporting consent state shown in the consent prompt and Settings (issue #8). */
@@ -431,6 +434,16 @@ export interface ElectronAPI {
   onUpdateAvailable(callback: (info: UpdateInfo) => void): () => void
   onUpdateDownloadProgress(callback: (progress: number) => void): () => void
 
+  // Output panel (Settings → Output) and log export
+  listOutputLogs(channel: OutputLogChannel, options?: { afterSeq?: number; limit?: number }): Promise<OutputLogEntry[]>
+  clearOutputLogs(channel: OutputLogChannel): Promise<void>
+  onOutputLogsAppended(callback: (entries: OutputLogEntry[]) => void): () => void
+  getLogsInfo(): Promise<LogsInfo>
+  /** Write a debug zip of the logs to Downloads and reveal it */
+  exportLogs(): Promise<ExportLogsResult>
+  /** Open a log folder: `nexgile` = <config>/logs (default), `app` = main.log's folder. Returns the path. */
+  openLogsFolder(which?: 'app' | 'nexgile'): Promise<string>
+
   // Release notes
   getReleaseNotes(): Promise<string>
   getLatestReleaseVersion(): Promise<string | undefined>
@@ -450,6 +463,7 @@ export interface ElectronAPI {
   onMenuNewChat(callback: () => void): () => void
   onMenuOpenSettings(callback: () => void): () => void
   onMenuKeyboardShortcuts(callback: () => void): () => void
+  onMenuOpenOutput(callback: () => void): () => void
   onMenuToggleFocusMode(callback: () => void): () => void
   onMenuToggleSidebar(callback: () => void): () => void
 
