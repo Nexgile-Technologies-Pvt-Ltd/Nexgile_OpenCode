@@ -21,6 +21,7 @@ import {
   type SlashCommandId,
 } from '@/components/ui/slash-command-menu'
 import { useCustomAgents } from '@/hooks/useCustomAgents'
+import { useSlashMenuSources } from '@/hooks/useSlashMenuSources'
 import { NewCustomAgentDialog } from './NewCustomAgentDialog'
 import { RESERVED_AGENT_IDS, type AgentDefinition } from '@nexgile/shared/agents'
 import {
@@ -1034,6 +1035,8 @@ export function FreeFormInput({
     onWorktreeCreated: onWorkingDirectoryChange,
   } : undefined), [onWorkingDirectoryChange, workspaceId, sessionId, hasWorkingFolder, workingDirectory, pickCodingFolder])
   const workflowsEnabled = useAtomValue(workflowsEnabledAtom)
+  // Skills, plugin commands and steering files for the `/` menu (E8-6)
+  const slashSources = useSlashMenuSources(workspaceId, workingDirectory)
   const inlineSlash = useInlineSlashCommand({
     inputRef: richInputRef,
     modes: availableModes,
@@ -1044,6 +1047,8 @@ export function FreeFormInput({
     homeDir,
     workflowsEnabled,
     agents: slashAgents,
+    invocations: slashSources.invocations,
+    steering: slashSources.steering,
   })
 
   // Handle mention selection (sources, skills, files)
@@ -1661,9 +1666,14 @@ export function FreeFormInput({
   // Handle inline slash command selection (removes the /command text)
   const handleInlineSlashCommandSelect = React.useCallback((commandId: SlashCommandId) => {
     const newValue = inlineSlash.handleSelectCommand(commandId)
+    const cursor = inlineSlash.lastSelectCursor()
     setInput(newValue)
     syncToParent(newValue)
-    richInputRef.current?.focus()
+    // Caret after what the command typed (`/skill-name `), so the arguments follow it
+    setTimeout(() => {
+      richInputRef.current?.focus()
+      richInputRef.current?.setSelectionRange(cursor, cursor)
+    }, 0)
   }, [inlineSlash, syncToParent])
 
   // Handle inline slash folder selection (inserts a directory badge)

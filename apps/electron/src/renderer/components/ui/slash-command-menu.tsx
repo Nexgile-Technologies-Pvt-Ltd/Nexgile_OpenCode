@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from 'cmdk'
-import { Bot, Check, Minimize2, Workflow } from 'lucide-react'
+import { Bot, Check, Compass, Minimize2, Puzzle, Rocket, Sparkles, SquareSlash, Workflow } from 'lucide-react'
 import { Icon_Folder } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import {
@@ -15,6 +15,8 @@ import {
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
 import { DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER, isPermissionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
+import { SUBAGENT_COMMANDS } from '@nexgile/shared/slash-commands'
+import type { SlashInvocation } from '@nexgile/shared/plugins/types'
 
 // ============================================================================
 // Types
@@ -23,11 +25,24 @@ import { DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER
 /** `agent:<id>` selects a custom agent (E9-7: `/agent-name` commands). */
 export type AgentSlashCommandId = `agent:${string}`
 
-export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run' | AgentSlashCommandId
+/**
+ * Commands that type their `/name ` into the composer for the user to finish and send (E8-6):
+ * skills (`/skill-name`), plugin commands (`/plugin:command`), steering files (`/steering-name`)
+ * and sub-agent commands (`/context-gatherer`). The server runs them when the message is sent.
+ */
+export type TypedSlashCommandId = `skill:${string}` | `command:${string}` | `steering:${string}` | `subagent:${string}`
+
+export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run' | AgentSlashCommandId | TypedSlashCommandId
 
 /** The agent id of an `agent:<id>` command, or null for other commands. */
 export function agentIdFromSlashCommand(commandId: SlashCommandId): string | null {
   return commandId.startsWith('agent:') ? commandId.slice('agent:'.length) : null
+}
+
+/** A steering file offered in the `/` menu. */
+export interface SlashSteeringItem {
+  name: string
+  description?: string
 }
 
 /** An agent offered in the `/` menu. */
@@ -53,6 +68,8 @@ export interface SlashCommand {
   insertText?: string
   /** Secondary text shown after the label (e.g. an agent's `/id`) */
   hint?: string
+  /** What the typed filter matches besides the label and description (default: the id) */
+  match?: string
 }
 
 /** Folder item for the slash menu */
@@ -181,7 +198,7 @@ function isFolder(item: SlashCommand | SlashFolderItem): item is SlashFolderItem
 }
 
 /** Filter sections by label/id, keeping sections grouped */
-function filterSections(sections: SlashSection[], filter: string): SlashSection[] {
+export function filterSections(sections: SlashSection[], filter: string): SlashSection[] {
   if (!filter) return sections
   const lowerFilter = filter.toLowerCase()
 
@@ -191,7 +208,7 @@ function filterSections(sections: SlashSection[], filter: string): SlashSection[
       ...section,
       items: section.items.filter(item =>
         item.label.toLowerCase().includes(lowerFilter) ||
-        item.id.toLowerCase().includes(lowerFilter) ||
+        (('match' in item && item.match) ? item.match : item.id).toLowerCase().includes(lowerFilter) ||
         item.description?.toLowerCase().includes(lowerFilter)
       ),
     }))
@@ -495,7 +512,7 @@ export function InlineSlashCommand({
       className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, INLINE_MENU_ORIGIN, className)}
       style={{ left: Math.round(position.x) - 10, bottom: bottomPosition, minWidth: 220, maxWidth: 260 }}
     >
-      <div ref={listRef} className={MENU_LIST_STYLE}>
+      <div ref={listRef} className={MENU_LIST_STYLE} role="listbox" aria-label="Slash commands">
         {filteredSections.map((section, sectionIndex) => (
           <React.Fragment key={section.id}>
             {/* Section header */}
@@ -536,6 +553,11 @@ export function InlineSlashCommand({
                 return (
                   <div
                     key={item.id}
+                    role="option"
+                    aria-selected={isSelected}
+                    aria-label={item.hint ? `${item.label} ${item.hint}` : item.label}
+                    title={item.description || undefined}
+                    data-slash-command={item.id}
                     data-selected={isSelected}
                     onClick={() => handleSelect(item)}
                     onMouseEnter={() => setSelectedIndex(itemIndex)}
@@ -605,6 +627,12 @@ export interface UseInlineSlashCommandOptions {
   workflowsEnabled?: boolean
   /** Custom agents offered as `/agent-id` commands (E9-7) */
   agents?: SlashAgentItem[]
+  /** Skills and plugin commands offered as `/skill-name` and `/plugin:command` (E8-6) */
+  invocations?: SlashInvocation[]
+  /** Steering files offered as `/steering-name` (E8-6) */
+  steering?: SlashSteeringItem[]
+  /** Offer the sub-agent commands (`/context-gatherer`, `/general-task-execution`) */
+  subagents?: boolean
 }
 
 export interface UseInlineSlashCommandReturn {
@@ -616,8 +644,168 @@ export interface UseInlineSlashCommandReturn {
   close: () => void
   activeCommands: SlashCommandId[]
   handleSelectCommand: (commandId: SlashCommandId) => string
+  /** Where the caret belongs after the last handleSelectCommand (after the typed `/name `) */
+  lastSelectCursor: () => number
   handleSelectFolder: (path: string) => string
 }
+
+/** What the inline `/` menu offers. */
+export interface SlashSectionsInput {
+  modes: readonly PermissionMode[]
+  recentFolders: string[]
+  homeDir?: string
+  workflowsEnabled: boolean
+  agents: SlashAgentItem[]
+  invocations: SlashInvocation[]
+  steering: SlashSteeringItem[]
+  subagents: boolean
+}
+
+/**
+ * The inline `/` menu's sections: modes, agents, sub-agents, skills, plugin commands, steering,
+ * commands and recent folders (empty sections are left out). Exported for tests.
+ */
+export function buildSlashSections(
+  { modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents }: SlashSectionsInput,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): SlashSection[] {
+  const result: SlashSection[] = []
+
+  // Modes section
+  result.push({
+    id: 'modes',
+    label: 'Modes',
+    items: permissionModeCommandsFor(modes),
+  })
+
+  // Agents section: each custom agent is a `/agent-id` command
+  if (agents.length > 0) {
+    result.push({
+      id: 'agents',
+      label: t('agents.slashSection'),
+      items: agents.map((agent): SlashCommand => ({
+        id: `agent:${agent.id}`,
+        label: agent.name,
+        description: agent.description ?? '',
+        hint: `/${agent.id}`,
+        match: agent.id,
+        icon: agent.icon
+          ? <span className={cn(MENU_ICON_SIZE, 'inline-flex items-center justify-center text-[13px] leading-none')}>{agent.icon}</span>
+          : <Bot className={MENU_ICON_SIZE} />,
+      })),
+    })
+  }
+
+  // Sub-agents section (KR-47): Kiro's sub-agent commands hand the request to a sub-agent
+  if (subagents) {
+    result.push({
+      id: 'subagents',
+      label: t('slash.section.subagents'),
+      items: SUBAGENT_COMMANDS.map((command): SlashCommand => ({
+        id: `subagent:${command.id}`,
+        label: t(`slash.subagent.${command.id}.name`, { defaultValue: command.name }),
+        description: t(`slash.subagent.${command.id}.description`, { defaultValue: command.description }),
+        hint: `/${command.id}`,
+        match: command.id,
+        icon: command.readOnly ? <Compass className={MENU_ICON_SIZE} /> : <Rocket className={MENU_ICON_SIZE} />,
+        insertText: `/${command.id} `,
+      })),
+    })
+  }
+
+  // Skills (KR-48) and plugin commands (CW-31): typed as `/name ` for the user to add arguments
+  const skillItems = invocations.filter(item => item.kind === 'skill')
+  if (skillItems.length > 0) {
+    result.push({
+      id: 'skills',
+      label: t('slash.section.skills'),
+      items: skillItems.map((item): SlashCommand => ({
+        id: `skill:${item.name}`,
+        label: item.label,
+        description: item.description ?? '',
+        hint: `/${item.name}`,
+        match: item.name,
+        icon: <Sparkles className={MENU_ICON_SIZE} />,
+        insertText: `/${item.name} `,
+      })),
+    })
+  }
+  const commandItems = invocations.filter(item => item.kind === 'command')
+  if (commandItems.length > 0) {
+    result.push({
+      id: 'plugin-commands',
+      label: t('slash.section.pluginCommands'),
+      items: commandItems.map((item): SlashCommand => ({
+        id: `command:${item.name}`,
+        label: item.label,
+        description: item.description ?? '',
+        hint: item.argumentHint ? `/${item.name} ${item.argumentHint}` : `/${item.name}`,
+        match: item.name,
+        icon: <Puzzle className={MENU_ICON_SIZE} />,
+        insertText: `/${item.name} `,
+      })),
+    })
+  }
+
+  // Steering files: `/name` adds the file to the turn
+  if (steering.length > 0) {
+    result.push({
+      id: 'steering',
+      label: t('slash.section.steering'),
+      items: steering.map((file): SlashCommand => ({
+        id: `steering:${file.name}`,
+        label: file.name,
+        description: file.description ?? '',
+        hint: `/${file.name}`,
+        match: file.name,
+        icon: <SquareSlash className={MENU_ICON_SIZE} />,
+        insertText: `/${file.name} `,
+      })),
+    })
+  }
+
+  // Commands section. "Run workflow" types `/workflow-run ` for the user to name the workflow
+  // and its key="value" params; the server starts the run when the message is sent.
+  const workflowRunCommand: SlashCommand = {
+    id: 'workflow-run',
+    label: t('workflows.runCommand'),
+    description: t('workflows.runCommandDesc'),
+    icon: <Workflow className={MENU_ICON_SIZE} />,
+    insertText: '/workflow-run ',
+  }
+  result.push({
+    id: 'commands',
+    label: 'Commands',
+    items: workflowsEnabled ? [compactCommand, workflowRunCommand] : [compactCommand],
+  })
+
+  // Recent folders section - sorted alphabetically by folder name, show all
+  if (recentFolders.length > 0) {
+    const sortedFolders = [...recentFolders]
+      .sort((a, b) => {
+        const nameA = getFolderName(a).toLowerCase()
+        const nameB = getFolderName(b).toLowerCase()
+        return nameA.localeCompare(nameB)
+      })
+
+    result.push({
+      id: 'folders',
+      label: 'Recent Working Directories',
+      items: sortedFolders.map(path => ({
+        id: path,
+        type: 'folder' as const,
+        label: getFolderName(path),
+        description: formatPathForDisplay(path, homeDir),
+        path,
+      })),
+    })
+  }
+
+  return result
+}
+
+const EMPTY_INVOCATIONS: SlashInvocation[] = []
+const EMPTY_STEERING: SlashSteeringItem[] = []
 
 export function useInlineSlashCommand({
   inputRef,
@@ -629,6 +817,9 @@ export function useInlineSlashCommand({
   homeDir,
   workflowsEnabled = false,
   agents = [],
+  invocations = EMPTY_INVOCATIONS,
+  steering = EMPTY_STEERING,
+  subagents = true,
 }: UseInlineSlashCommandOptions): UseInlineSlashCommandReturn {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = React.useState(false)
@@ -637,81 +828,23 @@ export function useInlineSlashCommand({
   const [slashStart, setSlashStart] = React.useState(-1)
   // Store current input state for handleSelect
   const currentInputRef = React.useRef({ value: '', cursorPosition: 0 })
+  const selectCursorRef = React.useRef(0)
+  // A `/name` is being typed that nothing matched yet (skills and steering load asynchronously)
+  const unmatchedSlashRef = React.useRef(false)
 
   // Build sections from commands and folders
-  const sections = React.useMemo((): SlashSection[] => {
-    const result: SlashSection[] = []
-
-    // Modes section
-    result.push({
-      id: 'modes',
-      label: 'Modes',
-      items: permissionModeCommandsFor(modes),
-    })
-
-    // Agents section: each custom agent is a `/agent-id` command
-    if (agents.length > 0) {
-      result.push({
-        id: 'agents',
-        label: t('agents.slashSection'),
-        items: agents.map((agent): SlashCommand => ({
-          id: `agent:${agent.id}`,
-          label: agent.name,
-          description: agent.description ?? '',
-          hint: `/${agent.id}`,
-          icon: agent.icon
-            ? <span className={cn(MENU_ICON_SIZE, 'inline-flex items-center justify-center text-[13px] leading-none')}>{agent.icon}</span>
-            : <Bot className={MENU_ICON_SIZE} />,
-        })),
-      })
-    }
-
-    // Commands section. "Run workflow" types `/workflow-run ` for the user to name the workflow
-    // and its key="value" params; the server starts the run when the message is sent.
-    const workflowRunCommand: SlashCommand = {
-      id: 'workflow-run',
-      label: t('workflows.runCommand'),
-      description: t('workflows.runCommandDesc'),
-      icon: <Workflow className={MENU_ICON_SIZE} />,
-      insertText: '/workflow-run ',
-    }
-    result.push({
-      id: 'commands',
-      label: 'Commands',
-      items: workflowsEnabled ? [compactCommand, workflowRunCommand] : [compactCommand],
-    })
-
-    // Recent folders section - sorted alphabetically by folder name, show all
-    if (recentFolders.length > 0) {
-      const sortedFolders = [...recentFolders]
-        .sort((a, b) => {
-          const nameA = getFolderName(a).toLowerCase()
-          const nameB = getFolderName(b).toLowerCase()
-          return nameA.localeCompare(nameB)
-        })
-
-      result.push({
-        id: 'folders',
-        label: 'Recent Working Directories',
-        items: sortedFolders.map(path => ({
-          id: path,
-          type: 'folder' as const,
-          label: getFolderName(path),
-          description: formatPathForDisplay(path, homeDir),
-          path,
-        })),
-      })
-    }
-
-    return result
-  }, [modes, recentFolders, homeDir, workflowsEnabled, agents, t])
+  const sections = React.useMemo(
+    () => buildSlashSections({ modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents }, t),
+    [modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents, t],
+  )
 
   const handleInputChange = React.useCallback((value: string, cursorPosition: number) => {
     // Store current state for handleSelect
     currentInputRef.current = { value, cursorPosition }
 
     const textBeforeCursor = value.slice(0, cursorPosition)
-    const slashMatch = textBeforeCursor.match(/(?:^|\s)\/([\w-]*)$/)
+    // `/name`, `/plugin:command`, `/name.with.dots`
+    const slashMatch = textBeforeCursor.match(/(?:^|\s)\/([\w:.-]*)$/)
 
     // Only show menu if we have sections with items
     const hasItems = sections.some(s => s.items.length > 0)
@@ -723,6 +856,7 @@ export function useInlineSlashCommand({
       const filteredSections = filterSections(sections, filterText)
       const hasFilteredItems = filteredSections.some(s => s.items.length > 0)
 
+      unmatchedSlashRef.current = !hasFilteredItems
       if (!hasFilteredItems) {
         // No results after filtering - close menu to allow normal Enter handling
         setIsOpen(false)
@@ -759,11 +893,19 @@ export function useInlineSlashCommand({
 
       setIsOpen(true)
     } else {
+      unmatchedSlashRef.current = false
       setIsOpen(false)
       setFilter('')
       setSlashStart(-1)
     }
   }, [inputRef, sections])
+
+  // Entries that arrive after the user typed `/name` (skills, plugin commands, steering): show them
+  React.useEffect(() => {
+    if (!unmatchedSlashRef.current) return
+    const { value, cursorPosition } = currentInputRef.current
+    handleInputChange(value, cursorPosition)
+  }, [handleInputChange])
 
   const handleSelectCommand = React.useCallback((commandId: SlashCommandId): string => {
     // Capture values BEFORE any state changes to avoid race conditions
@@ -776,8 +918,12 @@ export function useInlineSlashCommand({
       const before = currentValue.slice(0, slashStart)
       const after = currentValue.slice(cursorPosition)
       result = insertText ? before + insertText + after.trimStart() : (before + after).trim()
+      selectCursorRef.current = insertText ? before.length + insertText.length : Math.min(before.length, result.length)
     } else if (insertText) {
       result = insertText
+      selectCursorRef.current = insertText.length
+    } else {
+      selectCursorRef.current = 0
     }
 
     // Now safe to trigger state changes
@@ -821,6 +967,7 @@ export function useInlineSlashCommand({
     close,
     activeCommands,
     handleSelectCommand,
+    lastSelectCursor: () => selectCursorRef.current,
     handleSelectFolder,
   }
 }
