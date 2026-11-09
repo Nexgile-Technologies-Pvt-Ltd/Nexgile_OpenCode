@@ -1,0 +1,112 @@
+/**
+ * Main-process side of the sandboxed preload (issue #9).
+ *
+ * The main window runs with `sandbox: true`, so its preload can no longer use
+ * Node modules or Electron's `shell`. The few things the preload did with them
+ * now run here, behind narrow IPC channels:
+ *
+ * - `__shell:*`: open a URL (through the same URL-safety check as links in the
+ *   renderer), open a file, show a file in its folder.
+ * - `__oauth:callback:*`: the local HTTP server that receives OAuth redirects.
+ *
+ * Only the app's own windows can call these: senders must be a window the
+ * WindowManager created (the browser pane's web pages have no preload).
+ */
+
+import { ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import { randomUUID } from 'crypto'
+import { createCallbackServer, type CallbackServer, type CreateCallbackServerOptions } from '@nexgile/shared/auth/callback-server'
+import { classifyExternalUrl, formatBlockedUrlError } from '@nexgile/shared/utils/url-safety'
+
+export const PRELOAD_BRIDGE_CHANNELS = {
+  OPEN_EXTERNAL: '__shell:openExternal',
+  OPEN_PATH: '__shell:openPath',
+  SHOW_ITEM_IN_FOLDER: '__shell:showItemInFolder',
+  CALLBACK_START: '__oauth:callback:start',
+  CALLBACK_WAIT: '__oauth:callback:wait',
+  CALLBACK_CLOSE: '__oauth:callback:close',
+} as const
+
+export interface PreloadBridgeDeps {
+  /** True when the IPC sender is one of the app's own renderer windows. */
+  isTrustedSender(event: IpcMainInvokeEvent): boolean
+  /** Defaults to Electron's shell; replaced in tests. */
+  shell?: Pick<typeof shell, 'openExternal' | 'openPath' | 'showItemInFolder'>
+  createCallbackServer?: (options?: CreateCallbackServerOptions) => Promise<CallbackServer>
+}
+
+/** Callback servers started for a window, keyed by id; owned by the sender that started them. */
+const callbackServers = new Map<string, { server: CallbackServer; ownerId: number }>()
+
+export function openExternalChecked(url: string, openExternal: (url: string) => Promise<void>): Promise<void> {
+  const classification = classifyExternalUrl(url)
+  if (classification.kind === 'dangerous') {
+    return Promise.reject(new Error(formatBlockedUrlError(classification)))
+  }
+  return openExternal(url)
+}
+
+export function registerPreloadBridge(deps: PreloadBridgeDeps): void {
+  const sh = deps.shell ?? shell
+  const startServer = deps.createCallbackServer ?? createCallbackServer
+
+  const guard = <A extends unknown[], R>(handler: (event: IpcMainInvokeEvent, ...args: A) => R) =>
+    (event: IpcMainInvokeEvent, ...args: A): R => {
+      if (!deps.isTrustedSender(event)) throw new Error('Not allowed from this window')
+      return handler(event, ...args)
+    }
+
+  ipcMain.handle(PRELOAD_BRIDGE_CHANNELS.OPEN_EXTERNAL, guard((_event, url: unknown) => {
+    if (typeof url !== 'string') throw new Error('url must be a string')
+    return openExternalChecked(url, (u) => sh.openExternal(u))
+  }))
+
+  ipcMain.handle(PRELOAD_BRIDGE_CHANNELS.OPEN_PATH, guard(async (_event, path: unknown) => {
+    if (typeof path !== 'string') throw new Error('path must be a string')
+    return await sh.openPath(path)
+  }))
+
+  ipcMain.handle(PRELOAD_BRIDGE_CHANNELS.SHOW_ITEM_IN_FOLDER, guard((_event, path: unknown) => {
+    if (typeof path !== 'string') throw new Error('path must be a string')
+    sh.showItemInFolder(path)
+  }))
+
+  ipcMain.handle(PRELOAD_BRIDGE_CHANNELS.CALLBACK_START, guard(async (event, options?: { port?: number; callbackPaths?: string[] }) => {
+    const server = await startServer({
+      appType: 'electron',
+      port: typeof options?.port === 'number' ? options.port : undefined,
+      callbackPaths: Array.isArray(options?.callbackPaths) ? options.callbackPaths.filter(p => typeof p === 'string') : undefined,
+    })
+    const id = randomUUID()
+    const ownerId = event.sender.id
+    callbackServers.set(id, { server, ownerId })
+    // Close it if the window goes away mid sign-in
+    event.sender.once('destroyed', () => closeCallbackServer(id))
+    // Keep the promise from rejecting unobserved when nobody waits on it
+    server.promise.catch(() => {})
+    return { id, url: server.url }
+  }))
+
+  ipcMain.handle(PRELOAD_BRIDGE_CHANNELS.CALLBACK_WAIT, guard(async (event, id: unknown) => {
+    const entry = typeof id === 'string' ? callbackServers.get(id) : undefined
+    if (!entry || entry.ownerId !== event.sender.id) throw new Error('Unknown callback server')
+    return await entry.server.promise
+  }))
+
+  ipcMain.handle(PRELOAD_BRIDGE_CHANNELS.CALLBACK_CLOSE, guard((event, id: unknown) => {
+    const entry = typeof id === 'string' ? callbackServers.get(id) : undefined
+    if (!entry || entry.ownerId !== event.sender.id) return
+    closeCallbackServer(id as string)
+  }))
+}
+
+function closeCallbackServer(id: string): void {
+  const entry = callbackServers.get(id)
+  if (!entry) return
+  callbackServers.delete(id)
+  try {
+    void entry.server.close()
+  } catch {
+    // already closed
+  }
+}

@@ -1778,6 +1778,8 @@
   "settings.server.token": "Token",
   "settings.shortcuts.description": "Keyboard shortcuts",
   "settings.shortcuts.title": "Shortcuts",
+  "settings.tools.allowRemoteEvaluate": "Allow remote agents to run JavaScript",
+  "settings.tools.allowRemoteEvaluateDesc": "Lets agents in remote-server workspaces run scripts in the built-in browser, where you may be signed in to websites. Off by default.",
   "settings.tools.builtInBrowser": "Built-in browser",
   "settings.tools.builtInBrowserDesc": "Disable if you use external browser tools like Playwright, Puppeteer, or browser MCP servers.",
   "settings.tools.title": "Tools",

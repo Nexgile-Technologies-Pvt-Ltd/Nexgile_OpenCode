@@ -335,6 +335,8 @@ export const CHANNEL_MAP = {
   // Tools settings
   getBrowserToolEnabled: invoke(RPC_CHANNELS.tools.GET_BROWSER_TOOL_ENABLED),
   setBrowserToolEnabled: invoke(RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED),
+  getAllowRemoteEvaluate: invoke(RPC_CHANNELS.tools.GET_ALLOW_REMOTE_EVALUATE),
+  setAllowRemoteEvaluate: invoke(RPC_CHANNELS.tools.SET_ALLOW_REMOTE_EVALUATE),
 
   // Prompt caching & context
   getExtendedPromptCache: invoke(RPC_CHANNELS.caching.GET_EXTENDED_PROMPT_CACHE),

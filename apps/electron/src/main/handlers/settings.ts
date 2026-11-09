@@ -7,6 +7,8 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.SET_NETWORK_PROXY,
   RPC_CHANNELS.privacy.GET_CRASH_REPORTING,
   RPC_CHANNELS.privacy.SET_CRASH_REPORTING,
+  RPC_CHANNELS.tools.GET_ALLOW_REMOTE_EVALUATE,
+  RPC_CHANNELS.tools.SET_ALLOW_REMOTE_EVALUATE,
 ] as const
 
 // ============================================================
@@ -37,6 +39,17 @@ export function registerSettingsGuiHandlers(server: RpcServer, _deps: HandlerDep
     const { setConsent, getCrashReportingStatus } = await import('../crash-reporting')
     setConsent(consent)
     return getCrashReportingStatus()
+  })
+
+  // Remote agents running JavaScript in this client's browser (checked in browser-pane-manager/capabilities.ts)
+  server.handle(RPC_CHANNELS.tools.GET_ALLOW_REMOTE_EVALUATE, async () => {
+    const { getAllowRemoteEvaluate } = await import('@nexgile/shared/config/storage')
+    return getAllowRemoteEvaluate()
+  })
+
+  server.handle(RPC_CHANNELS.tools.SET_ALLOW_REMOTE_EVALUATE, async (_ctx, allowed: boolean) => {
+    const { setAllowRemoteEvaluate } = await import('@nexgile/shared/config/storage')
+    setAllowRemoteEvaluate(allowed === true)
   })
 
   // Set network proxy settings (requires Electron session proxy)

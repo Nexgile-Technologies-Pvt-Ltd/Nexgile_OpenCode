@@ -1778,6 +1778,8 @@
   "settings.server.token": "トークン",
   "settings.shortcuts.description": "キーボードショートカット",
   "settings.shortcuts.title": "ショートカット",
+  "settings.tools.allowRemoteEvaluate": "リモートエージェントに JavaScript の実行を許可",
+  "settings.tools.allowRemoteEvaluateDesc": "リモートサーバー上のワークスペースのエージェントが、ウェブサイトにサインインしている可能性のある内蔵ブラウザでスクリプトを実行できるようにします。デフォルトはオフです。",
   "settings.tools.builtInBrowser": "組み込みブラウザ",
   "settings.tools.builtInBrowserDesc": "Playwright、Puppeteer、またはブラウザMCPサーバーなどの外部ブラウザツールを使用する場合は無効にしてください。",
   "settings.tools.title": "ツール",

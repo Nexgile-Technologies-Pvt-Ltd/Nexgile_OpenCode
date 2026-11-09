@@ -269,8 +269,10 @@ export function setBrowserToolEnabled(enabled: boolean): void {
  * desktop client's local browser. The check is enforced inside the local capability
  * dispatcher; the remote server cannot override it.
  *
- * Defaults to true. Users can flip it off in Settings → AI → Advanced if they don't
- * trust the remote workspaces they connect to.
+ * Defaults to false (issue #9): the built-in browser holds the user's signed-in
+ * sessions, so running arbitrary page scripts for an agent on another machine is
+ * opt-in. Users can turn it on in Settings → App ("Allow remote agents to run
+ * JavaScript"). An explicit value in config.json always wins.
  */
 export function getAllowRemoteEvaluate(): boolean {
   const config = loadStoredConfig();

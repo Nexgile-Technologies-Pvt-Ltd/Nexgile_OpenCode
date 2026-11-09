@@ -268,7 +268,10 @@ export class WindowManager {
         preload: join(__dirname, 'bootstrap-preload.cjs'),
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: false,
+        // Sandboxed renderer (issue #9): the preload gets only Electron's sandbox
+        // modules; shell actions and OAuth callback servers go through
+        // main/preload-bridge.ts.
+        sandbox: true,
         webviewTag: false, // Browser integration uses WebContentsView, not <webview>
         // Tell the renderer which native material sits behind the window (ThemeContext data-vibrancy)
         additionalArguments: windowVibrancy ? [`--craft-window-vibrancy=${windowVibrancy}`] : [],

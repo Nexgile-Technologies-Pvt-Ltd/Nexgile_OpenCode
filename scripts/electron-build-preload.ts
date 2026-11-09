@@ -92,6 +92,10 @@ async function buildEntry(entry: string, outfile: string): Promise<number> {
       "--format=cjs",
       `--outfile=${outfile}`,
       "--external:electron",
+      // Preloads run sandboxed (issue #9), where Node modules cannot be loaded.
+      // WsRpcClient only requires `ws` for self-signed TLS from Node and falls
+      // back to the browser WebSocket when it is missing, so keep it out.
+      "--external:ws",
     ],
     cwd: ROOT_DIR,
     stdout: "inherit",

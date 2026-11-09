@@ -11,7 +11,7 @@
     "richToolDescriptions": true,
     "extendedPromptCache": false,
     "browserToolEnabled": true,
-    "allowRemoteEvaluate": true
+    "allowRemoteEvaluate": false
   },
   "workspaceDefaults": {
     "thinkingLevel": "think",

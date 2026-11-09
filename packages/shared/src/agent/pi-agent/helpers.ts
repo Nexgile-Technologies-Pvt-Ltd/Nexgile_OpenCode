@@ -41,7 +41,7 @@ export function mapBrowserToolErrorCode(code: string): string | null {
         'Ask the user to attach the file to the session.';
     case 'BROWSER_REMOTE_EVALUATE_BLOCKED':
       return 'JavaScript evaluation is disabled on this desktop client. ' +
-        'Ask the user to enable it in settings.';
+        'Ask the user to turn on "Allow remote agents to run JavaScript" in Settings > App.';
     default:
       return null;
   }

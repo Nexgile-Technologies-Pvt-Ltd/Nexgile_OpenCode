@@ -266,8 +266,8 @@ import { applyConfiguredProxySettings } from './network-proxy'
 void applyConfiguredProxySettings()
 
 // Accept self-signed / untrusted certificates when connecting to a user-configured remote server.
-// Only bypasses cert validation for the exact NEXGILE_SERVER_URL origin — all other connections
-// use standard certificate verification. Without this, wss:// to self-signed servers fails with
+// Only bypasses cert validation for the exact origins of NEXGILE_SERVER_URL and of workspaces'
+// remote servers — all other connections use standard certificate verification. Without this, wss:// to self-signed servers fails with
 // ERR_CERT_AUTHORITY_INVALID because Chromium's WebSocket rejects untrusted certs.
 //
 // Electron's certificate-error always reports URLs with https:// scheme, so we normalize
@@ -279,28 +279,37 @@ function normalizeOriginForCert(urlStr: string): string {
   return u.origin
 }
 
-if (process.env.NEXGILE_SERVER_URL) {
-  let serverOrigin: string | undefined
+// Origins whose certificate errors are accepted: the thin-client server and every
+// workspace's remote server. The main window's preload is sandboxed (issue #9), so
+// remote-workspace sockets use Chromium's WebSocket and are checked here, with the
+// same trust the preload's `ws` client (rejectUnauthorized: false) used to give them.
+function trustedRemoteServerOrigins(): Set<string> {
+  const origins = new Set<string>()
+  const add = (url: string | undefined) => {
+    if (!url) return
+    try { origins.add(normalizeOriginForCert(url)) } catch { /* invalid URL: never trusted */ }
+  }
+  add(process.env.NEXGILE_SERVER_URL)
   try {
-    serverOrigin = normalizeOriginForCert(process.env.NEXGILE_SERVER_URL)
+    for (const workspace of getWorkspaces()) add(workspace.remoteServer?.url)
   } catch {
-    // Invalid URL — will fail later during connection, no need to handle here
+    // config unreadable: trust nothing extra
   }
-  if (serverOrigin) {
-    app.on('certificate-error', (event, _webContents, url, _error, _certificate, callback) => {
-      try {
-        if (normalizeOriginForCert(url) === serverOrigin) {
-          event.preventDefault()
-          callback(true)
-          return
-        }
-      } catch {
-        // URL parse failure — fall through to default rejection
-      }
-      callback(false)
-    })
-  }
+  return origins
 }
+
+app.on('certificate-error', (event, _webContents, url, _error, _certificate, callback) => {
+  try {
+    if (trustedRemoteServerOrigins().has(normalizeOriginForCert(url))) {
+      event.preventDefault()
+      callback(true)
+      return
+    }
+  } catch {
+    // URL parse failure — fall through to default rejection
+  }
+  callback(false)
+})
 
 // Register thumbnail:// custom protocol for file preview thumbnails in the sidebar.
 // Must happen before app.whenReady() — Electron requires early scheme registration.
@@ -554,6 +563,13 @@ app.whenReady().then(async () => {
       } else {
         mainLog.info(message, context)
       }
+    })
+
+    // Sandboxed-preload bridge (issue #9): shell actions and the OAuth callback
+    // server run here because the main window's preload is sandboxed.
+    const { registerPreloadBridge } = await import('./preload-bridge')
+    registerPreloadBridge({
+      isTrustedSender: (event) => !!windowManager?.getWindowByWebContentsId(event.sender.id),
     })
 
     // Dialog bridge — preload capability handlers use ipcRenderer.invoke to

@@ -17,7 +17,11 @@
  */
 
 import '@sentry/electron/preload'
-import { contextBridge, ipcRenderer, shell, webUtils } from 'electron'
+// This preload runs sandboxed (issue #9): only Electron's sandbox modules are
+// available. Shell actions and OAuth callback servers go to the main process
+// (main/preload-bridge.ts). Keep Node built-ins out of this bundle; the
+// preload-sandbox test checks it.
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { WsRpcClient, type TransportConnectionState } from '../transport/client'
 import { RoutedClient } from '../transport/routed-client'
 import { buildClientApi } from '../transport/build-api'
@@ -33,7 +37,6 @@ import {
   type SourceOAuthArgs,
   type SourceOAuthResult,
 } from '../transport/source-oauth'
-import { createCallbackServer } from '@nexgile/shared/auth/callback-server'
 import { CHATGPT_OAUTH_CONFIG } from '@nexgile/shared/auth/chatgpt-oauth-config'
 import {
   CLIENT_OPEN_EXTERNAL,
@@ -43,11 +46,33 @@ import {
   CLIENT_OPEN_FILE_DIALOG,
   CLIENT_BROWSER_INVOKE,
   LOCAL_CLIENT_CAPABILITIES,
-} from '@nexgile/server-core/transport'
-import type { ConfirmDialogSpec, FileDialogSpec, BrowserCapabilityRequest } from '@nexgile/server-core/transport'
-import type { RpcClient } from '@nexgile/server-core/transport'
+} from '@nexgile/server-core/transport/client'
+import type { ConfirmDialogSpec, FileDialogSpec, BrowserCapabilityRequest } from '@nexgile/server-core/transport/client'
+import type { RpcClient } from '@nexgile/server-core/transport/client'
 import type { RemoteServerConfig } from '@nexgile/core/types'
 import type { ElectronAPI } from '../shared/types'
+
+// ---------------------------------------------------------------------------
+// Main-process bridge (sandboxed preload has no `shell` and no Node `http`)
+// ---------------------------------------------------------------------------
+
+const shell = {
+  openExternal: (url: string): Promise<void> => ipcRenderer.invoke('__shell:openExternal', url),
+  openPath: (path: string): Promise<string> => ipcRenderer.invoke('__shell:openPath', path),
+  showItemInFolder: (path: string): Promise<void> => ipcRenderer.invoke('__shell:showItemInFolder', path),
+}
+
+interface CallbackPayload { query: Record<string, string> }
+
+/** Same shape as shared/auth/callback-server's CallbackServer, with the server running in main. */
+async function createCallbackServer(options: { appType?: 'electron'; port?: number; callbackPaths?: string[] } = {}) {
+  const { id, url } = await ipcRenderer.invoke('__oauth:callback:start', { port: options.port, callbackPaths: options.callbackPaths }) as { id: string; url: string }
+  return {
+    url,
+    promise: ipcRenderer.invoke('__oauth:callback:wait', id) as Promise<CallbackPayload>,
+    close: () => { void ipcRenderer.invoke('__oauth:callback:close', id).catch(() => {}) },
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Client interface — common surface for both RoutedClient and WsRpcClient
