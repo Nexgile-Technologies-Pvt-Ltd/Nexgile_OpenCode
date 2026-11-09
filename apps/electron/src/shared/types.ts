@@ -940,6 +940,8 @@ export interface ElectronAPI {
   workbenchWriteTextFile(path: string, content: string, eol?: 'LF' | 'CRLF', options?: import('@nexgile/shared/protocol').WorkbenchWriteOptions): Promise<import('@nexgile/shared/protocol').WorkbenchWriteResult>
   /** Replace the set of files this window watches (its open editor tabs) */
   workbenchWatchFiles(paths: string[]): Promise<void>
+  /** Files under `root` (the session's folder) for Quick Open; .gitignore'd files left out, capped */
+  workbenchListFiles(root: string): Promise<import('@nexgile/shared/protocol').WorkbenchFileList>
   onWorkbenchFilesChanged(callback: (paths: string[]) => void): () => void
   workbenchReadDirectory(dir: string): Promise<import('@nexgile/shared/protocol').WorkbenchDirListing>
   workbenchExplorerStatus(root: string): Promise<import('@nexgile/shared/protocol').WorkbenchExplorerStatus>

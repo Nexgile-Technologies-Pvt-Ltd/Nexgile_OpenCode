@@ -39,6 +39,20 @@ export const actions = {
     defaultHotkey: 'mod+k',
     category: 'General',
   },
+  'app.commandPalette': {
+    id: 'app.commandPalette',
+    label: 'Command Palette',
+    description: 'Find and run any action',
+    defaultHotkey: 'mod+shift+p',
+    category: 'General',
+  },
+  'app.quickOpen': {
+    id: 'app.quickOpen',
+    label: 'Quick Open',
+    description: "Find a file in the session's folder and open it in the editor",
+    defaultHotkey: 'mod+p',
+    category: 'General',
+  },
   'app.keyboardShortcuts': {
     id: 'app.keyboardShortcuts',
     label: 'Keyboard Shortcuts',
@@ -303,6 +317,16 @@ export const actions = {
     description: "Show or hide the session's Source Control pane",
     defaultHotkey: 'mod+shift+g',
     category: 'View',
+  },
+
+  // Ctrl+G as in VS Code. Off macOS that is the same key as ⌘G / chat.nextSearchMatch, so it must
+  // stay after it: the search match wins while a chat search has matches, this action otherwise.
+  'editor.goToLine': {
+    id: 'editor.goToLine',
+    label: 'Go to Line',
+    description: 'Move the editor cursor to a line (and column)',
+    defaultHotkey: 'ctrl+g',
+    category: 'Editor',
   },
 
 } as const satisfies Record<string, ActionDefinition>

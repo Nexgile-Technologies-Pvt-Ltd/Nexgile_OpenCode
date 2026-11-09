@@ -524,6 +524,7 @@ const EXPECTED_CHANNELS: string[] = [
   'workbench:explorerStatus',
   'workbench:filesChanged',
   'workbench:foldersChanged',
+  'workbench:listFiles',
   'workbench:readDirectory',
   'workbench:readTextFile',
   'workbench:watchFiles',

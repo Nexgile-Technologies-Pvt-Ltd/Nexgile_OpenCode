@@ -219,6 +219,8 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
           : selection.endLineNumber
         return { text: model.getValueInRange(selection), startLine: selection.startLineNumber, endLine }
       },
+      getLineCount: () => editorRef.current?.getModel()?.getLineCount() ?? 0,
+      focus: () => editorRef.current?.focus(),
     }
     setActiveEditor(info)
 

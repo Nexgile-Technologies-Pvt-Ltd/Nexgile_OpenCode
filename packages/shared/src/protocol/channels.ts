@@ -583,6 +583,8 @@ export const RPC_CHANNELS = {
     WATCH_FOLDERS: 'workbench:watchFolders',
     /** Push to the watching client: watched folders whose entries changed on disk */
     FOLDERS_CHANGED: 'workbench:foldersChanged',
+    /** Files under a folder for Quick Open (ripgrep `--files`, .gitignore respected, capped) */
+    LIST_FILES: 'workbench:listFiles',
   },
   /** Source Control view: see protocol/source-control.ts. Each call takes the session's folder. */
   sourceControl: {

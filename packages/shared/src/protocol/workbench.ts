@@ -89,3 +89,16 @@ export type WorkbenchExplorerStatus =
     }
   /** The folder is not in a git repository, or git is not available */
   | { repo: false; reason?: string }
+
+/** Files found under a folder for Quick Open. */
+export interface WorkbenchFileList {
+  /** The folder that was listed, as requested */
+  root: string
+  /** Paths relative to `root`, with `/` separators, sorted */
+  files: string[]
+  /** More files exist than were returned (the cap was reached or the listing timed out) */
+  truncated: boolean
+}
+
+/** Most files Quick Open lists for one folder. */
+export const WORKBENCH_LIST_FILES_LIMIT = 20_000

@@ -24,6 +24,7 @@ import {
   useActionRegistry,
   type ActionId,
 } from '@/actions'
+import { ACTION_LABEL_KEYS } from '@/actions/labels'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -73,49 +74,6 @@ function useComponentSpecificSections(): ShortcutSection[] {
 
 /** Single-line key rows are denser than setting rows (44px instead of 56px). */
 const SHORTCUT_ROW_CLASS = 'min-h-11 py-2'
-
-// Map action IDs to i18n keys for translated labels
-const ACTION_LABEL_KEYS: Record<ActionId, string> = {
-  'app.newChat': 'shortcuts.action.newChat',
-  'app.newChatInPanel': 'shortcuts.action.newChatInPanel',
-  'app.settings': 'shortcuts.action.settings',
-  'app.toggleTheme': 'shortcuts.action.toggleTheme',
-  'app.search': 'shortcuts.action.search',
-  'app.keyboardShortcuts': 'shortcuts.action.keyboardShortcuts',
-  'app.output': 'shortcuts.action.output',
-  'app.newWindow': 'shortcuts.action.newWindow',
-  'app.quit': 'shortcuts.action.quit',
-  'nav.focusSidebar': 'shortcuts.action.focusSidebar',
-  'nav.focusNavigator': 'shortcuts.action.focusNavigator',
-  'nav.focusChat': 'shortcuts.action.focusChat',
-  'nav.nextZone': 'shortcuts.action.focusNextZone',
-  'nav.goBack': 'shortcuts.action.goBack',
-  'nav.goForward': 'shortcuts.action.goForward',
-  'nav.goBackAlt': 'shortcuts.action.goBackAlt',
-  'nav.goForwardAlt': 'shortcuts.action.goForwardAlt',
-  'view.toggleSidebar': 'shortcuts.action.toggleSidebar',
-  'view.toggleSidebarPosition': 'menu.toggleSidebarPosition',
-  'view.toggleEditorPosition': 'menu.toggleEditorPosition',
-  'view.toggleWorkbench': 'shortcuts.action.toggleWorkbench',
-  'view.showExplorer': 'shortcuts.action.showExplorer',
-  'view.toggleFocusMode': 'shortcuts.action.toggleFocusMode',
-  'editor.addSelectionToChat': 'shortcuts.action.addSelectionToChat',
-  'editor.newChatWithSelection': 'shortcuts.action.newChatWithSelection',
-  'editor.splitRight': 'shortcuts.action.splitRight',
-  'view.toggleSourceControl': 'shortcuts.action.toggleSourceControl',
-  'view.toggleTerminal': 'shortcuts.action.toggleTerminal',
-  'view.toggleStatusBar': 'shortcuts.action.toggleStatusBar',
-  'navigator.selectAll': 'shortcuts.action.selectAll',
-  'navigator.clearSelection': 'shortcuts.action.clearSelection',
-  'panel.focusNext': 'shortcuts.action.focusNextPanel',
-  'panel.focusPrev': 'shortcuts.action.focusPrevPanel',
-  'panel.moveLeft': 'shortcuts.action.movePanelLeft',
-  'panel.moveRight': 'shortcuts.action.movePanelRight',
-  'chat.stopProcessing': 'shortcuts.action.stopProcessing',
-  'chat.cyclePermissionMode': 'shortcuts.action.cyclePermissionMode',
-  'chat.nextSearchMatch': 'shortcuts.action.nextSearchMatch',
-  'chat.prevSearchMatch': 'shortcuts.action.prevSearchMatch',
-}
 
 function actionLabel(t: TFunction, actionId: ActionId): string {
   return t(ACTION_LABEL_KEYS[actionId])

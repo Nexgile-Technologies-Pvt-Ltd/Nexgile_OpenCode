@@ -85,6 +85,13 @@ test('main screens have no serious or critical accessibility violations', async 
   await report.scan('Search palette')
   await window.keyboard.press('Escape')
 
+  // Command palette, with the actions that can't run here dimmed.
+  await window.keyboard.press(`${MOD}+Shift+P`)
+  await expect(window.getByRole('listbox', { name: 'Commands' })).toBeVisible()
+  await report.scan('Command palette')
+  await window.keyboard.press('Escape')
+  await expect(window.getByRole('listbox', { name: 'Commands' })).toBeHidden()
+
   // Session menu in the sidebar.
   await window.locator('[data-session-id] > button').first().click({ button: 'right' })
   await expect(window.getByRole('menu')).toBeVisible()
@@ -102,6 +109,13 @@ test('main screens have no serious or critical accessibility violations', async 
   await expect(window.getByTestId('workbench').getByRole('tab', { name: /notes\.ts/ })).toBeVisible()
   await expect(window.getByTestId('workbench-code-editor')).toBeVisible()
   await report.scan('Code editor')
+
+  // Quick Open on the session's files.
+  await window.keyboard.press(`${MOD}+P`)
+  await expect(window.getByRole('listbox', { name: 'Files' }).getByRole('option', { name: /notes\.ts/ })).toBeVisible()
+  await report.scan('Quick Open')
+  await window.keyboard.press('Escape')
+  await expect(window.getByRole('listbox', { name: 'Files' })).toBeHidden()
 
   // Every Settings page.
   await window.getByRole('button', { name: 'Settings' }).first().click()

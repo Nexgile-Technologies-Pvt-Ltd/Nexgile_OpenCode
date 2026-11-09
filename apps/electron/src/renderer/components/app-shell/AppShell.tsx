@@ -94,6 +94,7 @@ import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW
 import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { SearchPalette } from "./SearchPalette"
+import { CommandPalette } from "./CommandPalette"
 import { RenameDialog } from "@/components/ui/rename-dialog"
 import { SettingsModal } from "@/components/settings/SettingsModal"
 import { browserDockSessionsAtom, toggleBrowserDockAtom } from "@/atoms/browser-dock"
@@ -3110,6 +3111,9 @@ function AppShellContent({
         }}
         sessionActions={historyActions}
       />
+
+      {/* Command palette, Quick Open and Go to line — ⌘⇧P, ⌘P, Ctrl+G */}
+      <CommandPalette />
 
       {/* Settings (desktop) — over the current view */}
       <SettingsModal

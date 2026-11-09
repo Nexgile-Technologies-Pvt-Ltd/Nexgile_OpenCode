@@ -8,13 +8,18 @@
  */
 
 import { readFile, writeFile, stat, mkdir } from 'fs/promises'
-import { watch, type FSWatcher } from 'fs'
+import { existsSync, watch, type FSWatcher } from 'fs'
+import { spawn } from 'child_process'
 import { dirname } from 'path'
+import { StringDecoder } from 'string_decoder'
+import { resolveBackendHostTooling } from '@nexgile/shared/agent/backend'
 import {
   RPC_CHANNELS,
+  WORKBENCH_LIST_FILES_LIMIT,
   WORKBENCH_MAX_TEXT_BYTES,
   type WorkbenchDirListing,
   type WorkbenchExplorerStatus,
+  type WorkbenchFileList,
   type WorkbenchTextFile,
   type WorkbenchWriteOptions,
   type WorkbenchWriteResult,
@@ -33,6 +38,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.workbench.READ_DIRECTORY,
   RPC_CHANNELS.workbench.EXPLORER_STATUS,
   RPC_CHANNELS.workbench.WATCH_FOLDERS,
+  RPC_CHANNELS.workbench.LIST_FILES,
 ] as const
 
 /** Most folders one client watches for the explorer (its expanded folders) */
@@ -75,6 +81,85 @@ export function decodeTextFile(path: string, buffer: Buffer, mtimeMs: number): W
 export function encodeTextForEol(content: string, eol: 'LF' | 'CRLF' | undefined): string {
   if (eol !== 'CRLF') return content
   return content.replace(/\r?\n/g, '\r\n')
+}
+
+export interface ListFilesOptions {
+  /** ripgrep binary; the listing fails without one */
+  rgPath: string | undefined
+  /** Most files returned (default WORKBENCH_LIST_FILES_LIMIT) */
+  limit?: number
+  /** Stop after this long and return what was found, marked truncated (default 10 s) */
+  timeoutMs?: number
+}
+
+/**
+ * Files under `root` for Quick Open, from `rg --files`: what ripgrep would search, so .gitignore,
+ * .ignore and .rgignore are respected. Dotfiles are listed (but not `.git`). `root` must be a
+ * folder inside `allowedDirs` (see getWorkbenchAllowedDirs). Exported for tests.
+ */
+export async function listWorkbenchFiles(root: string, allowedDirs: string[], options: ListFilesOptions): Promise<WorkbenchFileList> {
+  const safeRoot = await validateFilePath(root, allowedDirs)
+  const info = await stat(safeRoot).catch(() => null)
+  if (!info?.isDirectory()) throw new Error(`Not a folder: ${root}`)
+  const { rgPath } = options
+  if (!rgPath || !existsSync(rgPath)) throw new Error('File search is unavailable: ripgrep was not found')
+  const limit = Math.max(0, Math.min(options.limit ?? WORKBENCH_LIST_FILES_LIMIT, WORKBENCH_LIST_FILES_LIMIT))
+
+  return new Promise<WorkbenchFileList>((resolve, reject) => {
+    const files: string[] = []
+    const decoder = new StringDecoder('utf8')
+    // ripgrep prints native separators; Quick Open matches on `/`-separated paths.
+    const toRelative = (line: string) => (process.platform === 'win32' ? line.replace(/\\/g, '/') : line).replace(/^\.\//, '')
+    let truncated = false
+    let rest = ''
+    let settled = false
+    // NUL-separated output, relative to the folder (cwd), never following links out of it.
+    const rg = spawn(rgPath, ['--files', '--hidden', '--glob', '!.git', '--no-messages', '-0'], {
+      cwd: safeRoot,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+    })
+    const finish = () => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      files.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      resolve({ root, files, truncated })
+    }
+    const stop = () => {
+      truncated = true
+      rg.stdout.removeAllListeners('data')
+      rg.kill()
+      finish()
+    }
+    const timer = setTimeout(stop, options.timeoutMs ?? 10_000)
+    rg.stdout.on('data', (chunk: Buffer) => {
+      const parts = (rest + decoder.write(chunk)).split('\0')
+      rest = parts.pop() ?? ''
+      for (const part of parts) {
+        if (!part) continue
+        if (files.length >= limit) {
+          stop()
+          return
+        }
+        files.push(toRelative(part))
+      }
+    })
+    rg.on('error', (error) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      reject(error)
+    })
+    // 0: files found; 1: none found; 2: some folders were unreadable (the rest is still listed).
+    rg.on('close', () => {
+      if (settled) return
+      rest += decoder.end()
+      if (rest && files.length < limit) files.push(toRelative(rest))
+      else if (rest) truncated = true
+      finish()
+    })
+  })
 }
 
 interface ClientWatchState {
@@ -132,6 +217,18 @@ export function registerWorkbenchHandlers(server: RpcServer, deps: HandlerDeps):
       return { ok: true, mtimeMs: info.mtimeMs, size: info.size }
     },
   )
+
+  server.handle(RPC_CHANNELS.workbench.LIST_FILES, async (ctx, root: string): Promise<WorkbenchFileList> => {
+    if (typeof root !== 'string' || !root) throw new Error('A folder is required')
+    const { ripgrepPath } = resolveBackendHostTooling({
+      hostRuntime: {
+        appRootPath: deps.platform.appRootPath,
+        resourcesPath: deps.platform.resourcesPath,
+        isPackaged: deps.platform.isPackaged,
+      },
+    })
+    return listWorkbenchFiles(root, getWorkbenchAllowedDirs(deps, callerWorkspaceId(ctx, deps)), { rgPath: ripgrepPath })
+  })
 
   // Watch the files open in the caller's editor tabs. Each call replaces the set.
   server.handle(RPC_CHANNELS.workbench.WATCH_FILES, async (ctx, paths: string[]) => {

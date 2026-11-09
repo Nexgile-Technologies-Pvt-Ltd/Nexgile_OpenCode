@@ -23,13 +23,38 @@ export interface ActiveEditorInfo {
   getContent: () => string
   /** Non-empty selection, or null */
   getSelection: () => EditorSelectionInfo | null
+  /** Lines in the buffer */
+  getLineCount: () => number
+  /** Move keyboard focus into the editor */
+  focus: () => void
 }
 
 let activeEditor: ActiveEditorInfo | null = null
 
+/** A file whose editor should take focus once it is ready (Quick Open), and until when. */
+let pendingFocus: { path: string; until: number } | null = null
+
 /** Called by the focused editor; pass null when it unmounts or loses its file. */
 export function setActiveEditor(info: ActiveEditorInfo | null): void {
   activeEditor = info
+  if (info && pendingFocus?.path === info.path) {
+    const { until } = pendingFocus
+    pendingFocus = null
+    if (Date.now() <= until) info.focus()
+  }
+}
+
+/**
+ * Focus the editor for `path` (just opened with openFileInWorkbench) as soon as it is ready: the
+ * editor loads lazily. To also move the cursor, use requestReveal (lib/editor-status.ts).
+ */
+export function focusEditorWhenReady(path: string): void {
+  if (activeEditor?.path === path) {
+    pendingFocus = null
+    activeEditor.focus()
+    return
+  }
+  pendingFocus = { path, until: Date.now() + 10_000 }
 }
 
 /** Unregister only if `info` is still the active one (another editor may have taken over). */

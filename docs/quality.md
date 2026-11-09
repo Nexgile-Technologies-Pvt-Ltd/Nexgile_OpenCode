@@ -19,8 +19,9 @@ Screens scanned:
 - onboarding (welcome, API configuration, done)
 - the new-session view and a chat with a reply
 - the search palette (Cmd/Ctrl+K)
+- the command palette (Cmd/Ctrl+Shift+P)
 - the session context menu
-- the code editor with a file open
+- the code editor with a file open, and Quick Open (Cmd/Ctrl+P)
 - every page of Settings
 
 Keyboard flow checked:

@@ -507,6 +507,7 @@ export const CHANNEL_MAP = {
   workbenchReadTextFile: invoke(RPC_CHANNELS.workbench.READ_TEXT_FILE),
   workbenchWriteTextFile: invoke(RPC_CHANNELS.workbench.WRITE_TEXT_FILE),
   workbenchWatchFiles: invoke(RPC_CHANNELS.workbench.WATCH_FILES),
+  workbenchListFiles: invoke(RPC_CHANNELS.workbench.LIST_FILES),
   onWorkbenchFilesChanged: listener(RPC_CHANNELS.workbench.FILES_CHANGED),
   workbenchReadDirectory: invoke(RPC_CHANNELS.workbench.READ_DIRECTORY),
   workbenchExplorerStatus: invoke(RPC_CHANNELS.workbench.EXPLORER_STATUS),

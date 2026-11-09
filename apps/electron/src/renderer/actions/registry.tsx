@@ -14,8 +14,11 @@ interface ActionRegistryContextType {
   // Register a handler for an action
   register: (handler: ActionHandler) => () => void
 
-  // Execute an action by ID
-  execute: (actionId: ActionId) => void
+  // Execute an action by ID (the first enabled handler); false when none could run it
+  execute: (actionId: ActionId) => boolean
+
+  /** Whether the action can run right now: a handler is registered and enabled */
+  canExecute: (actionId: ActionId) => boolean
 
   // Get the current hotkey for an action (respects user overrides)
   getHotkey: (actionId: ActionId) => string | null
@@ -155,9 +158,15 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
     for (const handler of handlers) {
       if (!handler.enabled || handler.enabled()) {
         handler.handler()
-        break // Only execute first enabled handler
+        return true // Only execute first enabled handler
       }
     }
+    return false
+  }, [])
+
+  const canExecute = useCallback((actionId: ActionId) => {
+    const handlers = handlersRef.current.get(actionId) || []
+    return handlers.some(handler => !handler.enabled || handler.enabled())
   }, [])
 
   // Get hotkey for action. Depends on the overrides so consumers re-render when they change.
@@ -274,6 +283,7 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
   const value = useMemo<ActionRegistryContextType>(() => ({
     register,
     execute,
+    canExecute,
     getHotkey,
     getHotkeyDisplay,
     getHotkeyKeys,
@@ -287,7 +297,7 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
     resetAllKeybindings,
     openKeybindingsFile,
     suspendHotkeys,
-  }), [register, execute, getHotkey, getHotkeyDisplay, getHotkeyKeys, getAction, userOverrides, isOverridden,
+  }), [register, execute, canExecute, getHotkey, getHotkeyDisplay, getHotkeyKeys, getAction, userOverrides, isOverridden,
     findConflicts, keybindings, editorKeybindings, setKeybinding, resetAllKeybindings, openKeybindingsFile, suspendHotkeys])
 
   return (
