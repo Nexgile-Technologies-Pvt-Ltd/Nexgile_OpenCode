@@ -512,7 +512,8 @@ export function InlineSlashCommand({
       className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, INLINE_MENU_ORIGIN, className)}
       style={{ left: Math.round(position.x) - 10, bottom: bottomPosition, minWidth: 220, maxWidth: 260 }}
     >
-      <div ref={listRef} className={MENU_LIST_STYLE} role="listbox" aria-label="Slash commands">
+      {/* Keep the keyboard in the composer when an entry is clicked: what the user types right after picking one follows the command */}
+      <div ref={listRef} className={MENU_LIST_STYLE} role="listbox" aria-label="Slash commands" onMouseDown={(e) => e.preventDefault()}>
         {filteredSections.map((section, sectionIndex) => (
           <React.Fragment key={section.id}>
             {/* Section header */}
