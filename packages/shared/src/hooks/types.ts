@@ -351,3 +351,31 @@ export interface AutomationHookEntry {
   /** True when every conversion's hook file already exists in the project. */
   converted: boolean;
 }
+
+/**
+ * A hooks.json hook as the Hooks panel lists it (MSH-16): the project's and the
+ * global hooks.json, Claude Code's settings files and plugins' hooks. Read-only
+ * rows; Claude Code hooks carry the "Claude format" badge.
+ */
+export interface HooksJsonListEntry {
+  /** `<scope>/<id>`, unique in the list. */
+  key: string;
+  id: string;
+  scope: 'global' | 'project';
+  event: string;
+  description?: string;
+  filePath: string;
+  enabled: boolean;
+  format: 'nexgile' | 'claude';
+  /** The Claude Code event a Claude-format hook was written for. */
+  claudeEvent?: string;
+  /** Plugin the hook belongs to. */
+  plugin?: string;
+  /** What it matches, in words (tools, subjects, paths). */
+  matcherText?: string;
+  /** What runs, as one line. */
+  commandText?: string;
+  untrusted?: boolean;
+  /** Project hooks of a trusted folder (MSH-15). */
+  approval?: 'approved' | 'pending' | 'never';
+}

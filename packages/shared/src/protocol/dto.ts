@@ -1192,6 +1192,8 @@ export interface HooksListResult {
   issues: import('../hooks/types').HookLoadIssue[]
   /** automations.json entries with agent events (read-only; convertible). */
   automations: import('../hooks/types').AutomationHookEntry[]
+  /** hooks.json hooks, Claude Code's settings-file hooks and plugins' hooks (read-only, MSH-16). */
+  hooksJson?: import('../hooks/types').HooksJsonListEntry[]
 }
 
 /** A project hook as the "Review hooks" list shows it (MSH-15). */

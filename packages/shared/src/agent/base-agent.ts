@@ -19,7 +19,7 @@ import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
 import { existsSync } from 'node:fs';
-import { join, resolve as resolvePath, sep as pathSep } from 'node:path';
+import { basename, dirname, join, resolve as resolvePath, sep as pathSep } from 'node:path';
 import { homedir } from 'node:os';
 
 import type { AgentEvent } from '@nexgile/core/types';
@@ -1538,6 +1538,8 @@ ${formattedMessages}
     // Register skill prerequisites — blocks all tools until SKILL.md files are read.
     if (skillPaths.size > 0) {
       this.prerequisiteManager.registerSkillPrerequisites([...skillPaths.values()]);
+      // A mentioned skill is used: its front-matter hooks run from now on (MSH-16)
+      for (const path of skillPaths.values()) this.noteSkillUsed(path);
     }
 
     // Prepend branch seed context (for seeded branch sessions) and transferred-session summary.
@@ -1927,11 +1929,30 @@ ${formattedMessages}
     }
   }
 
+  /**
+   * A skill's SKILL.md was mentioned or read: register the skill's front-matter
+   * hooks for the rest of the session (MSH-16). Paths that are no skill's do nothing.
+   */
+  noteSkillUsed(skillMdPath: string): void {
+    if (basename(skillMdPath) !== 'SKILL.md') return;
+    try {
+      const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
+      const skillDir = resolvePath(dirname(skillMdPath));
+      const isSkillAllowed = this.config.isSkillAllowed;
+      const skill = loadAllSkills(workspaceRoot, this.config.session?.workingDirectory)
+        .find(s => resolvePath(s.path) === skillDir && (isSkillAllowed?.(s.slug) ?? true));
+      if (skill?.metadata.hooks) this.hooksJson.useSkill(skill);
+    } catch (error) {
+      this.debug(`[hooks.json] skill hooks: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   /** Track files the agent touches (fileMatch steering) and forget sent steering after a compaction. */
   protected observeEventForSteering(event: AgentEvent): void {
     if (event.type === 'tool_start') {
       const base = this.config.session?.workingDirectory ?? this.workingDirectory;
       for (const path of extractToolInputFilePaths(event.input, base)) {
+        if (path.endsWith('SKILL.md')) this.noteSkillUsed(path);
         this.steeringTouchedFiles.delete(path);
         this.steeringTouchedFiles.add(path);
       }

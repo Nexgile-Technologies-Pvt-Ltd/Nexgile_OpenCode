@@ -1,5 +1,6 @@
 import { existsSync, watch, type FSWatcher } from 'fs'
 import { randomUUID } from 'crypto'
+import { join } from 'path'
 import { RPC_CHANNELS, type HookDetailResult, type HookRunResponse, type HooksListResult, type HookTrustResult, type SaveHookPayload } from '@nexgile/shared/protocol'
 import { isFolderTrusted } from '@nexgile/shared/config'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
@@ -22,6 +23,7 @@ import {
   getHooksDir,
   isHookFileScope,
   listAutomationHookEntries,
+  listHooksJsonEntries,
   loadAllHooks,
   loadHook,
   readHookRunRecords,
@@ -133,11 +135,18 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
     const { workspace, projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
     const { hooks, issues } = loadAllHooks(projectRoot)
     const automations = listAutomationHookEntries(workspace.rootPath, projectRoot)
+    let hooksJson: ReturnType<typeof listHooksJsonEntries> = []
+    try {
+      hooksJson = listHooksJsonEntries(projectRoot)
+    } catch (error) {
+      log?.warn?.(`HOOKS_LIST: hooks.json hooks could not be listed: ${error instanceof Error ? error.message : String(error)}`)
+    }
     const projectHooksDir = getHooksDir('project', projectRoot)
     const globalHooksDir = getHooksDir('global', projectRoot)
-    watchHookFolders(server, workspaceId, [projectHooksDir, globalHooksDir])
-    log?.info(`HOOKS_LIST: ${hooks.length} hook(s), ${issues.length} invalid, ${automations.length} from automations.json (project root ${projectRoot})`)
-    return { projectRoot, projectHooksDir, globalHooksDir, hooks, issues, automations }
+    // hooks.json lives in .nexgile/, Claude Code's settings files in .claude/
+    watchHookFolders(server, workspaceId, [projectHooksDir, globalHooksDir, join(projectRoot, '.nexgile'), join(projectRoot, '.claude')])
+    log?.info(`HOOKS_LIST: ${hooks.length} hook(s), ${issues.length} invalid, ${automations.length} from automations.json, ${hooksJson.length} from hooks.json and Claude Code settings (project root ${projectRoot})`)
+    return { projectRoot, projectHooksDir, globalHooksDir, hooks, issues, automations, hooksJson }
   })
 
   server.handle(RPC_CHANNELS.hooks.GET, async (_ctx, workspaceId: string, scope: string, id: string, workingDirectory?: string): Promise<HookDetailResult | null> => {

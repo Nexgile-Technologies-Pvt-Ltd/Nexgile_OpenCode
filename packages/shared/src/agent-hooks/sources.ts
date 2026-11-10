@@ -17,6 +17,7 @@ import {
   hooksJsonApprovalId,
 } from '../hooks/trust.ts';
 import { loadHooksJsonSnapshot } from '../hooks/session.ts';
+import { loadProjectSkillHooks } from '../hooks/skill-hooks.ts';
 import { loadCustomAgentsFromDir } from '../custom-agents/storage.ts';
 import { getProjectAgentsDir } from '../nexgile-project/paths.ts';
 import { createAgentHookRunRecord, createShellHookRunRecord, runShellHookAction } from '../hooks/runner.ts';
@@ -191,7 +192,9 @@ export function listApprovableProjectHooks(projectRoot: string): ApprovableProje
     // No agents folder, or unreadable: nothing to approve there
   }
   try {
-    for (const loaded of loadHooksJsonSnapshot(projectRoot, { projectTrusted: true }).hooks) {
+    // hooks.json, Claude Code's .claude/settings*.json and the project skills' hooks (MSH-16)
+    const loadedHooks = [...loadHooksJsonSnapshot(projectRoot, { projectTrusted: true }).hooks, ...loadProjectSkillHooks(projectRoot).hooks];
+    for (const loaded of loadedHooks) {
       if (loaded.scope !== 'project') continue;
       const { hook } = loaded;
       items.push({

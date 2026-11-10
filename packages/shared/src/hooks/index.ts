@@ -18,3 +18,7 @@ export * from './session.ts';
 export * from './file-changes.ts';
 export * from './payload-helpers.ts';
 export * from './trust.ts';
+// Claude Code hooks and hooks in skills (MSH-16)
+export * from './claude-format.ts';
+export * from './skill-hooks.ts';
+export * from './list.ts';

@@ -9,6 +9,9 @@
  * - MSH-14: a PreToolUse hook's `updatedInput` turns `npm test` into
  *   `pnpm test`; in Ask mode the approval card shows the new command and the
  *   rewritten one is what runs.
+ * - MSH-16: a Claude Code PreToolUse hook in `.claude/settings.json`
+ *   (`"matcher": "Bash"`) denies `rm`; the Hooks panel lists it with the
+ *   "Claude format" badge.
  *
  * The e2e app runs the Pi backend against the fake model. Hook commands are
  * Node scripts given as `command` + `args` (argv, no shell).
@@ -25,7 +28,7 @@ import {
   type FakeLlmServer,
   type RecordedRequest,
 } from './support/fake-llm-server'
-import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
+import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt, transcriptMessage } from './support/setup'
 import { visible } from './support/custom-endpoint'
 
 const NODE = process.execPath.includes('bun') ? 'node' : process.execPath
@@ -48,6 +51,11 @@ test.beforeEach(async () => {
       if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
       const user = lastUserText(body)
       if (user.includes('hook_follow_up')) return { content: 'Fixed the types. HJ done.' }
+      if (user.includes('HJ_CLAUDE')) {
+        return lastMessageRole(body) === 'user'
+          ? { toolCalls: [{ name: 'bash', arguments: { command: 'rm -rf build' } }] }
+          : { content: 'Left the build folder alone for HJ_CLAUDE.' }
+      }
       if (user.includes('HJ_PNPM')) {
         return lastMessageRole(body) === 'user'
           ? { toolCalls: [{ name: 'bash', arguments: { command: 'npm test' } }] }
@@ -205,6 +213,54 @@ test('a PreToolUse hook rewrites the command and the approval card shows the new
   const toolTurn = await agentRequest(body => lastMessageRole(body) === 'tool' && lastUserText(body).includes('HJ_PNPM'))
   expect(toolResultTexts(toolTurn.body).join('\n')).toContain('tests run by pnpm')
   await expect(transcriptMessage(window, 'Ran the tests for HJ_PNPM.')).toBeVisible({ timeout: 90_000 })
+
+  expect(pageErrors).toEqual([])
+})
+
+test('a Claude Code hook in .claude/settings.json refuses rm and is listed with the Claude badge (MSH-16)', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  const project = join(profile.home, 'claude-project')
+  await trustFolder(window, project)
+  mkdirSync(join(project, 'build'), { recursive: true })
+  writeFileSync(join(project, 'build', 'app.js'), 'x')
+  mkdirSync(join(project, '.claude', 'hooks'), { recursive: true })
+  // Claude Code's own example shape: the script reads the stdin document and answers in Claude Code's terms
+  writeFileSync(join(project, '.claude', 'hooks', 'no-rm.js'), `let d = ''; process.stdin.on('data', c => d += c).on('end', () => {
+    const doc = JSON.parse(d)
+    if (doc.hook_event_name === 'PreToolUse' && doc.tool_name === 'Bash' && /^rm\\b/.test(doc.tool_input.command)) {
+      console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Use trash instead of rm' } }))
+    }
+  })`)
+  writeFileSync(join(project, '.claude', 'settings.json'), JSON.stringify({
+    hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: NODE, args: ['${CLAUDE_PROJECT_DIR}/.claude/hooks/no-rm.js'] }] }] },
+  }, null, 2))
+  await approveProjectHooks(window, project)
+
+  const workspacesDir = join(profile.configDir, 'workspaces')
+  const [workspaceSlug] = readdirSync(workspacesDir)
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
+  workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
+  writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
+
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
+  await sendPrompt(window, 'HJ_CLAUDE clean the build folder')
+
+  const toolTurn = await agentRequest(body => lastMessageRole(body) === 'tool' && lastUserText(body).includes('HJ_CLAUDE'))
+  expect(toolResultTexts(toolTurn.body).join('\n')).toContain('Use trash instead of rm')
+  await expect(transcriptMessage(window, 'Left the build folder alone for HJ_CLAUDE.')).toBeVisible({ timeout: 90_000 })
+  expect(existsSync(join(project, 'build', 'app.js'))).toBe(true)
+
+  // The Hooks panel lists it with the Claude badge, naming the Claude Code event on hover
+  await openCustomizeEntry(window, 'Hooks')
+  const row = window.locator('[data-list-role="hooks"]').getByRole('region', { name: 'Workspace', exact: true })
+    .getByRole('listitem').filter({ hasText: 'PreToolUse (Bash)' })
+  await expect(row).toBeVisible({ timeout: 30_000 })
+  await expect(row.getByTestId('hook-claude-badge')).toHaveText('Claude format')
+  await expect(row.getByTestId('hook-claude-badge')).toHaveAttribute('title', "Written for Claude Code's PreToolUse event")
 
   expect(pageErrors).toEqual([])
 })

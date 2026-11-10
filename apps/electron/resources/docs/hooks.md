@@ -117,6 +117,92 @@ as the Nexgile Coding Agent:
 
 Hook files in `.nexgile/hooks/<id>.json` (below) keep working as before.
 
+## Claude Code hooks
+
+Hooks written for Claude Code run here too, with Claude Code's payload and
+answers, in Claude and Pi sessions alike:
+
+| File | Scope |
+|------|-------|
+| `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`) | Your machine |
+| `<project root>/.claude/settings.json` | The project |
+| `<project root>/.claude/settings.local.json` | The project (ids start with `local-`) |
+
+A hooks.json may also be written in Claude Code's shape (`hooks` is an object
+keyed by event, `version` optional).
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.js"] }] }
+    ]
+  }
+}
+```
+
+- **Names:** each handler becomes a hook named `claude-<event>-<group>-<handler>`
+  (`claude-pretooluse-0-0` above). The Hooks panel lists it with a
+  **Claude format** badge; hover it for the Claude Code event it was written for.
+- **Trust:** nothing about these hooks is trusted more than a hook you wrote.
+  A project file's hooks run only in a trusted folder and once you approved them
+  (Review Workspace Hooks), and a changed hook or script needs approval again.
+  Your own `~/.claude/settings.json` needs no approval. In Claude sessions the
+  app runs these hooks itself; Claude Code does not run them a second time.
+- **Events:** `SessionStart` runs on TaskStart (`startup` is a new task, `resume`
+  a resumed one) and cannot block; `TaskCreated` and `TaskCompleted` run on the
+  team task events; the other Claude Code events keep their names. An event with
+  no counterpart (`PreModelSwitch`, …) is skipped with a warning.
+- **Matchers:** `*`, `""` or no matcher match everything. `Bash`, `Edit|Write`,
+  `^(Edit|Write)$` and `mcp__<server>__<tool>` (or `mcp__<server>__.*`) name
+  tools; on other events the matcher is the subject (`manual`/`auto` for
+  PreCompact, `permission_prompt` for Notification, file names for FileChanged).
+  An alternative with no counterpart, such as the regex `Edit.*`, is dropped with
+  a warning, and a group left with nothing to match is skipped.
+- **Commands:** with `args`, `command` and `args` run as they are, after the
+  literal `${CLAUDE_PROJECT_DIR}` is replaced with the project root. Without
+  `args`, the string runs through `sh -c` (`"shell": "bash"` runs `bash -c`,
+  `"shell": "powershell"` runs `pwsh`; on Windows Git for Windows' bash), with
+  `CLAUDE_PROJECT_DIR` in its environment. `timeout` is in seconds;
+  `"onFailure": "block"` makes a broken hook block. Only `command` handlers run
+  for now; another type, or a field such as `if` or `async`, skips the handler
+  with a warning.
+- **What the hook reads:** Claude Code's document on stdin: `session_id`, `cwd`,
+  `hook_event_name` and the event's own fields (`tool_name`, `tool_input`,
+  `tool_use_id`, `prompt`, `source`, `stop_hook_active`,
+  `last_assistant_message`, …), with the app's own payload under `nexgile`.
+- **What it may answer:** everything in the JSON answers above. Plain stdout of a
+  `SessionStart` or `UserPromptSubmit` hook is context for the agent; exit 2 from
+  a `PermissionRequest` hook changes nothing (use `decision.behavior`);
+  `continue: false` from `Stop` and `SubagentStop` is ignored.
+- `"disableAllHooks": true` makes a file contribute nothing.
+
+### Hooks in skills
+
+A skill's front matter may declare hooks in the same shape:
+
+```markdown
+---
+name: secure-release
+description: Tag a release, with a check before every command
+hooks:
+  PreToolUse:
+    - matcher: Bash
+      hooks:
+        - type: command
+          command: node
+          args: ["scripts/release-guard.js"]
+---
+```
+
+They are registered when the skill is used in a session (you mention it, or the
+agent reads its SKILL.md) and run from then until the session ends. Each is
+named `<skill>/claude-<event>-<group>-<handler>`. `once: true` removes a hook
+after its first successful run (in skills only). A project skill's hooks
+(`.agents/skills`) need the folder's trust and your approval like the project's
+other hooks; a skill of your own needs nothing more than its use.
+
+
 ## Where hook files live
 
 | Scope | Location | Applies to |

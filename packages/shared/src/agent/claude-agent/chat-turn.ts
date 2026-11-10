@@ -56,7 +56,7 @@ import { resolveClaudeThinkingOptions } from './thinking-options.ts'
 import { createSourceProxyServers } from './source-proxy-servers.ts'
 import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
-import { buildHooksJsonSdkHooks } from './hooks-json-sdk.ts'
+import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
 
 export async function* chatTurn(
   this: ClaudeAgent,
@@ -335,7 +335,7 @@ export async function* chatTurn(
       model: effectiveModel,
       // Compact earlier than the SDK default (the model's full window, 1M on first-party Opus even
       // without the [1m] suffix): every call re-reads the whole context. Subagents inherit it.
-      ...(this.config.autoCompactWindow ? { settings: { autoCompactWindow: this.config.autoCompactWindow } } : {}),
+      settings: claudeFlagSettings(this.config.autoCompactWindow),
       // Capture stderr from SDK subprocess for error diagnostics
       // This helps identify why sessions fail with "process exited with code 1"
       stderr: (data: string) => {

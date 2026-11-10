@@ -11,6 +11,8 @@
  * - Everything else goes through `emit`.
  */
 
+import type { LoadedSkill } from '../../skills/types.ts';
+import { loadSkillHooks } from '../../hooks/skill-hooks.ts';
 import { isAbsolute, resolve } from 'node:path';
 import {
   captureAgentFileStates,
@@ -69,6 +71,27 @@ export class AgentHooksRuntime {
   constructor(private readonly deps: AgentHooksRuntimeDeps) {}
 
   /** The session's hooks (the snapshot is taken on first use and kept). */
+  /**
+   * A skill was used in the session: its front-matter hooks run from now on
+   * (MSH-16). Returns how many were added (0 when already added or none).
+   */
+  useSkill(skill: LoadedSkill): number {
+    try {
+      const session = this.getSession();
+      const source = `skill:${skill.path}`;
+      if (session.hasSessionHookSource(source)) return 0;
+      const { hooks, issues } = loadSkillHooks(skill);
+      if (hooks.length === 0 && issues.length === 0) return 0;
+      session.addSessionHooks(source, hooks, issues);
+      for (const issue of issues) this.deps.debug?.(`[hooks.json] skill ${skill.slug}: ${issue.message}`);
+      if (hooks.length) this.deps.debug?.(`[hooks.json] skill ${skill.slug} registered ${hooks.length} hook(s)`);
+      return hooks.length;
+    } catch (error) {
+      this.deps.debug?.(`[hooks.json] could not register the hooks of skill ${skill.slug}: ${error instanceof Error ? error.message : String(error)}`);
+      return 0;
+    }
+  }
+
   getSession(): HookSession {
     if (!this.session) {
       this.session = new HookSession({

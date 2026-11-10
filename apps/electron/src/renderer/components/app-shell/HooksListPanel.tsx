@@ -12,6 +12,11 @@
  * Workspace hooks run only once approved on this machine (MSH-15): rows show
  * "Needs approval" or "Never", and the group offers Review Workspace Hooks and
  * Revoke Hook Approval.
+ *
+ * hooks.json hooks, and the hooks of Claude Code's settings files
+ * (`.claude/settings*.json`, `~/.claude/settings.json`), are listed in the same
+ * groups as read-only rows (MSH-16); a Claude Code hook carries a
+ * "Claude format" badge naming the Claude Code event it was written for.
  */
 
 import * as React from 'react'
@@ -25,7 +30,7 @@ import { EntityListEmptyScreen } from '@/components/ui/entity-list-empty'
 import { Info_Badge } from '@/components/info/Info_Badge'
 import { cn } from '@/lib/utils'
 import type { HookScope, LoadedHook } from '../../../shared/types'
-import type { AutomationHookEntry, HookLoadIssue } from '@nexgile/shared/hooks/types'
+import type { AutomationHookEntry, HookLoadIssue, HooksJsonListEntry } from '@nexgile/shared/hooks/types'
 import { useHooksList } from '../hooks-panel/useHooksList'
 import { StarterHooksDialog } from '../hooks-panel/StarterHooksDialog'
 import { HookReviewDialog, HookStateBadge } from '../hooks-panel/HookReviewDialog'
@@ -47,13 +52,29 @@ interface RowProps {
   badge?: React.ReactNode
   selected: boolean
   dimmed?: boolean
-  onClick: () => void
+  /** Without one the row is not a button (a read-only hooks.json row). */
+  onClick?: () => void
   trailing?: React.ReactNode
   rowId: string
+  /** Shown on hover (a read-only row's command). */
+  tooltip?: string
 }
 
 /** One row: the row button (title, subtitle) with the Enabled switch beside it, never inside it. */
-function HookRow({ icon, title, subtitle, badge, selected, dimmed, onClick, trailing, rowId }: RowProps) {
+function HookRow({ icon, title, subtitle, badge, selected, dimmed, onClick, trailing, rowId, tooltip }: RowProps) {
+  const body = (
+    <>
+      <span className={cn('mt-0.5 shrink-0 text-secondary [&>svg]:size-4', dimmed && 'opacity-50')}>{icon}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={cn('truncate', dimmed ? 'text-tertiary' : 'text-foreground')}>{title}</span>
+          {badge}
+        </span>
+        {subtitle && <span className="truncate text-label-sm text-secondary">{subtitle}</span>}
+      </span>
+    </>
+  )
+  const rowClass = 'flex min-w-0 flex-1 items-start gap-2.5 py-[9px] pl-gutter pr-2 text-left text-label -outline-offset-2'
   return (
     <div
       role="listitem"
@@ -63,21 +84,19 @@ function HookRow({ icon, title, subtitle, badge, selected, dimmed, onClick, trai
         selected ? 'bg-fill-selected' : 'hover:bg-fill-hover',
       )}
     >
-      <button
-        type="button"
-        onClick={onClick}
-        aria-current={selected ? 'true' : undefined}
-        className="flex min-w-0 flex-1 items-start gap-2.5 py-[9px] pl-gutter pr-2 text-left text-label -outline-offset-2"
-      >
-        <span className={cn('mt-0.5 shrink-0 text-secondary [&>svg]:size-4', dimmed && 'opacity-50')}>{icon}</span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex min-w-0 items-center gap-2">
-            <span className={cn('truncate', dimmed ? 'text-tertiary' : 'text-foreground')}>{title}</span>
-            {badge}
-          </span>
-          {subtitle && <span className="truncate text-label-sm text-secondary">{subtitle}</span>}
-        </span>
-      </button>
+      {onClick ? (
+        <button
+          type="button"
+          onClick={onClick}
+          aria-current={selected ? 'true' : undefined}
+          title={tooltip}
+          className={rowClass}
+        >
+          {body}
+        </button>
+      ) : (
+        <div className={rowClass} title={tooltip}>{body}</div>
+      )}
       {trailing && <div className="shrink-0 pr-gutter">{trailing}</div>}
     </div>
   )
@@ -158,6 +177,36 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
     )
   }
 
+  // hooks.json and Claude Code settings hooks: read-only rows (MSH-16)
+  const hooksJsonRow = (entry: HooksJsonListEntry) => {
+    const pendingApproval = entry.scope === 'project' && entry.approval !== undefined && entry.approval !== 'approved'
+    return (
+      <HookRow
+        key={`hooks-json/${entry.key}`}
+        rowId={`hooks-json/${entry.key}`}
+        icon={<SquareTerminal />}
+        title={entry.description || entry.id}
+        subtitle={[entry.event, entry.matcherText].filter(Boolean).join(' · ')}
+        tooltip={entry.commandText}
+        badge={
+          <>
+            {entry.format === 'claude' && (
+              <span data-testid="hook-claude-badge" title={t('hooks.claudeFormatTooltip', { event: entry.claudeEvent ?? entry.event })}>
+                <Info_Badge color="default" className="shrink-0">{t('hooks.claudeFormat')}</Info_Badge>
+              </span>
+            )}
+            {entry.plugin && <Info_Badge color="default" className="shrink-0">{t('hooks.fromPlugin', { plugin: entry.plugin })}</Info_Badge>}
+            {entry.untrusted
+              ? <Info_Badge color="warning" className="shrink-0">{t('hooks.untrusted')}</Info_Badge>
+              : pendingApproval ? <HookStateBadge state={entry.approval!} /> : undefined}
+          </>
+        }
+        selected={false}
+        dimmed={!entry.enabled || entry.untrusted || pendingApproval}
+      />
+    )
+  }
+
   const issueRow = (issue: HookLoadIssue) => (
     <HookRow
       key={`${issue.scope}/${issue.id}`}
@@ -195,19 +244,26 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
   if (!data) return <div className={cn('flex-1', className)} />
 
   const byName = <T,>(name: (item: T) => string) => (a: T, b: T) => name(a).localeCompare(name(b))
+  const hooksJson = data.hooksJson ?? []
   const projectItems = [
     ...data.hooks.filter(h => h.scope === 'project').map(h => ({ name: h.hook.name, node: hookRow(h) })),
     ...data.issues.filter(i => i.scope === 'project').map(i => ({ name: i.name ?? i.id, node: issueRow(i) })),
+    ...hooksJson.filter(e => e.scope === 'project').map(e => ({ name: e.description || e.id, node: hooksJsonRow(e) })),
   ].sort(byName(i => i.name))
   const globalItems = [
     ...data.hooks.filter(h => h.scope === 'global').map(h => ({ name: h.hook.name, node: hookRow(h) })),
     ...data.issues.filter(i => i.scope === 'global').map(i => ({ name: i.name ?? i.id, node: issueRow(i) })),
+    ...hooksJson.filter(e => e.scope === 'global').map(e => ({ name: e.description || e.id, node: hooksJsonRow(e) })),
   ].sort(byName(i => i.name))
 
-  const trustedProjectHooks = data.hooks.filter(h => h.scope === 'project' && !h.untrusted)
+  // Review and Revoke cover hook files and hooks.json / Claude Code hooks alike
+  const trustedProjectHooks: Array<{ approval?: 'approved' | 'pending' | 'never' }> = [
+    ...data.hooks.filter(h => h.scope === 'project' && !h.untrusted),
+    ...hooksJson.filter(e => e.scope === 'project' && !e.untrusted),
+  ]
   const projectNote = projectItems.length === 0
     ? t('hooks.noWorkspaceHooks')
-    : data.hooks.some(h => h.scope === 'project' && h.untrusted) ? t('hooks.untrustedNote')
+    : data.hooks.some(h => h.scope === 'project' && h.untrusted) || hooksJson.some(e => e.scope === 'project' && e.untrusted) ? t('hooks.untrustedNote')
       : trustedProjectHooks.some(h => h.approval === 'never') ? t('hooks.review.neverNote')
         : trustedProjectHooks.some(h => h.approval === 'pending') ? t('hooks.review.pendingNote') : undefined
 

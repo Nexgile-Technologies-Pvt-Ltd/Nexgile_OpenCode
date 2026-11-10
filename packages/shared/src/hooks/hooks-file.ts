@@ -18,6 +18,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { stripJsonComments } from '../keybindings/format.ts';
+import { isClaudeHooksDocument, parseClaudeHooksObject } from './claude-format.ts';
 import { getProjectNexgileDir } from '../nexgile-project/paths.ts';
 import { FILE_HOOK_EVENTS, POST_TOOL_HOOK_EVENTS, resolveHookEventName, type HookEventName } from './events.ts';
 import { isReservedHookEnvKey } from './contract.ts';
@@ -76,6 +77,8 @@ export interface HooksJsonHook {
   passStdin: boolean;
   /** Instruction of an agent hook. */
   prompt?: string;
+  /** Removed after its first successful run (a skill's Claude Code hooks, MSH-16). */
+  once?: boolean;
 }
 
 /** Who wrote a hook, for display and for Claude Code's vocabulary (MSH-16). */
@@ -87,6 +90,8 @@ export interface HookOrigin {
   plugin?: string;
   /** Skill whose front matter declared it (MSH-16). */
   skill?: string;
+  /** A Claude Code command without `args`, run through a shell as written (MSH-16). */
+  shellForm?: boolean;
 }
 
 export interface LoadedHooksJsonHook {
@@ -120,6 +125,7 @@ const HOOK_KEYS = new Set([
 ]);
 const MATCHER_KEYS = new Set(['tools', 'excludeTools', 'paths', 'modes', 'subjects']);
 const FILE_KEYS = new Set(['$schema', 'version', 'hooks', 'security']);
+const CLAUDE_FILE_KEYS = new Set(['$schema', 'version', 'hooks', 'security', 'disableAllHooks']);
 const ACTION_TYPES: readonly HooksJsonActionType[] = ['command', 'prompt', 'agent', 'verifier', 'http', 'mcp_tool'];
 
 /** `<config dir>/hooks.json` */
@@ -297,6 +303,18 @@ export function parseHooksJsonDocument(raw: unknown, scope: HooksJsonScope, file
 
   if (!isPlainObject(raw)) {
     issue('hooks.json must contain a JSON object');
+    return result;
+  }
+  // Claude Code's shape (MSH-16): `hooks` is an object keyed by event; `version` is optional
+  if (isClaudeHooksDocument(raw)) {
+    for (const key of Object.keys(raw)) {
+      if (!CLAUDE_FILE_KEYS.has(key)) issue(`Unknown top-level field "${key}"`, 'warning');
+    }
+    if (raw.security !== undefined && scope !== 'global') issue('"security" is read from the global hooks file only; ignored here', 'warning');
+    const claude = parseClaudeHooksObject(raw, { scope, filePath });
+    result.hooks.push(...claude.hooks.slice(0, HOOKS_JSON_MAX_HOOKS));
+    if (claude.hooks.length > HOOKS_JSON_MAX_HOOKS) issue(`More than ${HOOKS_JSON_MAX_HOOKS} hooks: the rest are not loaded`);
+    result.issues.push(...claude.issues);
     return result;
   }
   for (const key of Object.keys(raw)) {

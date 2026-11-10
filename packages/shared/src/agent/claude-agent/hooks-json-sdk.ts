@@ -203,3 +203,16 @@ export function buildHooksJsonSdkHooks(host: HooksJsonSdkHost): Record<string, S
 
   return hooks
 }
+
+/**
+ * The flag settings of every Claude query. Claude Code's settings-file hooks
+ * (~/.claude/settings.json, .claude/settings*.json) run through the app's hook
+ * engine (MSH-16), under folder trust and hook approval as in Pi sessions, so
+ * the CLI must not run them a second time. The app's own SDK callback hooks
+ * (options.hooks) keep running: checked on SDK 0.3.316, `disableAllHooks`
+ * stops only the hooks of settings files and Claude Code plugins.
+ */
+export function claudeFlagSettings(autoCompactWindow?: number): { autoCompactWindow?: number; disableAllHooks: true } {
+  // Compact earlier than the SDK default (see chat-turn.ts); subagents inherit it
+  return { ...(autoCompactWindow ? { autoCompactWindow } : {}), disableAllHooks: true };
+}

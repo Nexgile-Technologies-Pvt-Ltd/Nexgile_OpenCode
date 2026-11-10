@@ -47,6 +47,7 @@ import {
   type LoadedHooksJsonHook,
 } from './hooks-file.ts';
 import { buildHookEnv, interpretHookAnswer, type HookAnswerExtra } from './contract.ts';
+import { buildClaudeHookDocument, loadClaudeSettingsHookSource } from './claude-format.ts';
 
 /** The hooks a session runs, and why some did not load. */
 export interface HooksJsonSnapshot {
@@ -65,6 +66,9 @@ export function registerHookSource(name: string, load: HookSourceLoader): void {
   if (existing >= 0) extraSources[existing] = { name, load };
   else extraSources.push({ name, load });
 }
+
+// Claude Code's settings files (MSH-16): ~/.claude/settings.json, .claude/settings.json and .claude/settings.local.json
+registerHookSource('claude-settings', loadClaudeSettingsHookSource);
 
 /**
  * The global then the project hooks.json, plus the registered sources. Project
@@ -117,7 +121,7 @@ export function buildHookPayload(
 ): Record<string, unknown> {
   const hookEventName = loaded.origin.claudeEvent ?? event;
   if (BARE_PAYLOAD_HOOK_EVENTS.has(event)) return { event, hook_event_name: hookEventName, ...fields };
-  return {
+  const payload = {
     version: 1,
     event,
     hook_event_name: hookEventName,
@@ -132,6 +136,11 @@ export function buildHookPayload(
     workspace: { root: workspace.root, scopeTrust: workspace.trusted ? 'trusted' : 'untrusted' },
     ...fields,
   };
+  // A hook read from Claude Code config reads Claude Code's document, with this one under `nexgile` (MSH-16)
+  if (loaded.origin.format === 'claude' && loaded.origin.claudeEvent) {
+    return buildClaudeHookDocument(loaded.origin.claudeEvent, payload, { sessionId: identity.sessionId, cwd: workspace.root });
+  }
+  return payload;
 }
 
 /** The NEXGILE_HOOK_* variables of one run. */
@@ -227,10 +236,43 @@ export class HookSession {
     return this.snapshot;
   }
 
-  /** Read the hook files again (a reopened session). */
+  /** Read the hook files again (a reopened session). Hooks added later (a skill's) register again on their next use. */
   reload(): void {
     this.snapshot = null;
+    this.addedSources.clear();
     this.getSnapshot();
+  }
+
+  private readonly addedSources = new Set<string>();
+
+  /**
+   * Hooks the session gains while it runs: a skill's front-matter hooks, once
+   * the skill is used (MSH-16). They run from then until the session ends.
+   * Adding the same source again does nothing; returns whether it was added.
+   */
+  addSessionHooks(source: string, hooks: readonly LoadedHooksJsonHook[], issues: readonly HooksJsonIssue[] = []): boolean {
+    if (this.disposed || this.addedSources.has(source)) return false;
+    this.addedSources.add(source);
+    const snapshot = this.getSnapshot();
+    const present = new Set(snapshot.hooks.map(h => `${h.scope}/${h.hook.id}`));
+    for (const loaded of hooks) {
+      if (present.has(`${loaded.scope}/${loaded.hook.id}`)) continue;
+      snapshot.hooks.push(loaded.scope === 'project' && !this.isTrusted() ? { ...loaded, untrusted: true } : loaded);
+    }
+    snapshot.issues.push(...issues);
+    this.syncFileWatches();
+    return true;
+  }
+
+  /** Whether hooks of this source were added (tests, callers that add once). */
+  hasSessionHookSource(source: string): boolean {
+    return this.addedSources.has(source);
+  }
+
+  /** `once: true`: the hook is gone after its first successful run. */
+  private dropOnceHook(loaded: LoadedHooksJsonHook): void {
+    if (!this.snapshot) return;
+    this.snapshot = { ...this.snapshot, hooks: this.snapshot.hooks.filter(h => h !== loaded) };
   }
 
   private isApproved(loaded: LoadedHooksJsonHook): boolean {
@@ -303,7 +345,8 @@ export class HookSession {
         // Trust is read at each run: revoking it stops project hooks at their next run
         // and so is approval (MSH-15): a project hook runs only as the user approved it
         mayRun: loaded => loaded.scope !== 'project' || (this.isTrusted() && this.isApproved(loaded)),
-        onRun: report => {
+        onRun: (report, loaded) => {
+          if (loaded?.hook.once && report.status === 'ok') this.dropOnceHook(loaded);
           try {
             (this.options.onRun ?? logHookRun)(report);
           } catch {

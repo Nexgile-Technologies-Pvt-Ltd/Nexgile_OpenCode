@@ -26,6 +26,11 @@ export interface SkillMetadata {
   icon?: string;
   /** Optional source slugs to auto-enable when this skill is invoked */
   requiredSources?: string[];
+  /**
+   * Hooks in Claude Code's shape (an object keyed by event), registered for
+   * the session once the skill is used (MSH-16, hooks/skill-hooks.ts).
+   */
+  hooks?: Record<string, unknown>;
 }
 
 /** Source of a loaded skill ('plugin': bundled in an installed plugin, see plugins/types.ts) */
