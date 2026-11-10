@@ -858,6 +858,10 @@ export const RPC_CHANNELS = {
     CREATE: 'projects:create',
     UPDATE: 'projects:update',
     DELETE: 'projects:delete',
+    /** Hide a project and pause its scheduled tasks; its folder and sessions are kept (PRJ-04). */
+    ARCHIVE: 'projects:archive',
+    /** Bring an archived project back and restore its scheduled tasks' on/off state (PRJ-04). */
+    UNARCHIVE: 'projects:unarchive',
     LIST_ASSETS: 'projects:listAssets',
     UPLOAD_ASSET: 'projects:uploadAsset',
     DELETE_ASSET: 'projects:deleteAsset',

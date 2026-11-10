@@ -105,6 +105,7 @@
     "./automations": "./src/automations/index.ts",
     "./automations/resolve-config-path": "./src/automations/resolve-config-path.ts",
     "./automations/project-schedules": "./src/automations/project-schedules.ts",
+    "./automations/project-archive": "./src/automations/project-archive.ts",
     "./protocol": "./src/protocol/index.ts",
     "./pr-watch": "./src/pr-watch/index.ts",
     "./tasks": "./src/tasks/index.ts",

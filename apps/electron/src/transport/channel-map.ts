@@ -704,6 +704,8 @@ export const CHANNEL_MAP = {
   createProject: invoke(RPC_CHANNELS.projects.CREATE),
   updateProject: invoke(RPC_CHANNELS.projects.UPDATE),
   deleteProject: invoke(RPC_CHANNELS.projects.DELETE),
+  archiveProject: invoke(RPC_CHANNELS.projects.ARCHIVE),
+  unarchiveProject: invoke(RPC_CHANNELS.projects.UNARCHIVE),
   listProjectAssets: invoke(RPC_CHANNELS.projects.LIST_ASSETS),
   uploadProjectAsset: invoke(RPC_CHANNELS.projects.UPLOAD_ASSET),
   deleteProjectAsset: invoke(RPC_CHANNELS.projects.DELETE_ASSET),

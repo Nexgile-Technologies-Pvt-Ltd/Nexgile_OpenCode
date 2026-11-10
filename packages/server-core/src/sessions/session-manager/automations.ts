@@ -79,6 +79,14 @@ export async function shouldRunPromptAutomation(this: SessionManager, pending: P
   }
 }
 
+/** Why a prompt of an archived project's automation is skipped (PRJ-04), or null to run it. */
+async function archivedProjectSkipReason(workspaceRootPath: string, projectId: string | undefined): Promise<string | null> {
+  if (!projectId) return null
+  const { loadProjectById } = await import('@nexgile/shared/projects')
+  const project = loadProjectById(workspaceRootPath, projectId)
+  return project?.config.archivedAt ? 'project archived' : null
+}
+
 /**
  * Run the prompt actions an automation event produced. Each prompt starts as soon as its own
  * `semanticCondition` (decision model) is judged, so prompts without one never wait on another
@@ -102,6 +110,12 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
     if (!guard.run) {
       sessionLog.info(`[Automations] ${pending.automationName ?? 'Automation'} skipped: ${guard.reason}`)
       if (pending.matcherId) void writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: guard.reason })
+      return
+    }
+    const archived = await archivedProjectSkipReason(workspaceRootPath, pending.projectId)
+    if (archived) {
+      sessionLog.info(`[Automations] ${pending.automationName ?? 'Automation'} skipped: ${archived}`)
+      if (pending.matcherId) void writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: archived })
       return
     }
     const verdict = await checkCondition(pending)
@@ -228,8 +242,14 @@ export async function executePromptAutomation(
   // of running unbound in the workspace's default folder.
   if (projectId) {
     const { loadProjectById } = await import('@nexgile/shared/projects')
-    if (!loadProjectById(workspaceRootPath, projectId)) {
+    const project = loadProjectById(workspaceRootPath, projectId)
+    if (!project) {
       throw new Error(`The project this automation belongs to (${projectId}) no longer exists`)
+    }
+    // An archived project's scheduled tasks are paused (PRJ-04); one turned back on by hand
+    // still does not run until the project is unarchived.
+    if (project.config.archivedAt) {
+      throw new Error(`The project this automation belongs to (${project.config.name}) is archived`)
     }
   }
 

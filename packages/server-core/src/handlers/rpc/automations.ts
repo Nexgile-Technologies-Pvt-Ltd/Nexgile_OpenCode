@@ -54,6 +54,33 @@ async function withAutomationMatcher(workspaceId: string, eventName: string, mat
   })
 }
 
+/**
+ * Read-modify-write automations.json under the workspace's config mutex (shared with the
+ * automations handlers above, so a project archive or delete never races a toggle).
+ * `mutate` gets the parsed file (an empty config when there is none) and says whether it
+ * changed it; only then is the file written. A file that is not valid JSON is not touched.
+ */
+export async function updateAutomationsFile<T>(
+  workspaceRoot: string,
+  mutate: (config: AutomationsConfigJson) => { changed: boolean; result: T },
+): Promise<T> {
+  return withConfigMutex(workspaceRoot, async () => {
+    const { resolveAutomationsConfigPath } = await import('@nexgile/shared/automations/resolve-config-path')
+    const configPath = resolveAutomationsConfigPath(workspaceRoot)
+    let config: AutomationsConfigJson = { version: 2, automations: {} }
+    try {
+      config = JSON.parse(await readFile(configPath, 'utf-8'))
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT')) {
+        throw new Error(`automations.json could not be read: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    const { changed, result } = mutate(config)
+    if (changed) await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
+    return result
+  })
+}
+
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.automations.GET,
   RPC_CHANNELS.automations.TEST,
@@ -268,6 +295,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
     const { loadProjectById } = await import('@nexgile/shared/projects')
     const project = typeof input.projectId === 'string' ? loadProjectById(workspace.rootPath, input.projectId) : null
     if (!project) throw new Error('Project not found')
+    if (project.config.archivedAt) throw new Error('Unarchive the project to add scheduled tasks')
 
     return withConfigMutex(workspace.rootPath, async () => {
       const { resolveAutomationsConfigPath, generateShortId } = await import('@nexgile/shared/automations/resolve-config-path')

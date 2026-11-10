@@ -1,0 +1,126 @@
+/**
+ * Archive, unarchive and safe delete of a project (PRJ-04, issue #206).
+ *
+ * Archiving hides the project from the Projects page (it shows under Archived),
+ * pauses its scheduled tasks and keeps its folder; Unarchive brings it back with
+ * each task's previous on/off state. Delete is offered only while the project is
+ * not archived, and its confirmation lists what goes with the project.
+ *
+ * Set PRJ04_SCREENSHOTS to a folder to save screenshots of each step.
+ */
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Page } from '@playwright/test'
+import { expect, test } from './support/fixtures'
+import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { completeOnboardingWithFakeLlm } from './support/setup'
+
+const PROJECT = 'Archive me'
+const TASK = 'Weekday digest'
+
+let llm: FakeLlmServer
+
+test.beforeEach(async () => {
+  llm = await startFakeLlmServer({ reply: 'ok' })
+})
+
+test.afterEach(async () => {
+  await llm.close()
+})
+
+interface ScheduleEntry { id?: string; projectId?: string; enabled?: boolean }
+
+function workspaceRoot(configDir: string): string {
+  const config = JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf-8')) as { workspaces: Array<{ rootPath: string }> }
+  return config.workspaces[0]!.rootPath
+}
+
+function readSchedules(configDir: string): ScheduleEntry[] {
+  const file = join(workspaceRoot(configDir), 'automations.json')
+  if (!existsSync(file)) return []
+  const automations = JSON.parse(readFileSync(file, 'utf-8')) as { automations?: { SchedulerTick?: ScheduleEntry[] } }
+  return automations.automations?.SchedulerTick ?? []
+}
+
+function projectFolders(configDir: string): string[] {
+  const dir = join(workspaceRoot(configDir), 'projects')
+  return existsSync(dir) ? readdirSync(dir) : []
+}
+
+async function shot(window: Page, name: string) {
+  const dir = process.env.PRJ04_SCREENSHOTS
+  if (dir) await window.screenshot({ path: join(dir, `${name}.png`) })
+}
+
+test('archives a project, pauses its schedule, unarchives it and deletes it safely (PRJ-04)', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  // A project with one scheduled task.
+  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
+
+  await window.getByRole('button', { name: 'Scheduled', exact: true }).click()
+  await window.getByRole('button', { name: 'New scheduled task' }).click()
+  const dialog = window.getByRole('dialog')
+  await dialog.getByPlaceholder('Weekly status report').fill(TASK)
+  await dialog.getByPlaceholder('Summarize what changed', { exact: false }).fill('Summarize new issues')
+  await dialog.getByRole('button', { name: 'Create task' }).click()
+  await expect(dialog).toBeHidden()
+  const list = window.getByRole('list', { name: 'Scheduled tasks' })
+  await expect(list.getByText(/^Next run:/)).toBeVisible()
+  expect(readSchedules(profile.configDir)[0]?.enabled).toBeUndefined()
+
+  // Archive from the project page: banner, badge, task paused, folder kept.
+  await window.getByRole('button', { name: 'Archive', exact: true }).click()
+  await expect(window.getByText('This project is archived')).toBeVisible()
+  await expect(list.getByText('Paused')).toBeVisible()
+  await expect.poll(() => readSchedules(profile.configDir)[0]?.enabled).toBe(false)
+  expect(projectFolders(profile.configDir)).toHaveLength(1)
+  await shot(window, '01-archived-project-page')
+
+  // No Delete while archived.
+  await window.getByRole('button', { name: 'Settings', exact: true }).last().click()
+  await expect(window.getByText('Unarchive the project to delete it.')).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Delete Project' })).toHaveCount(0)
+
+  // The Projects page hides it; the Archived view lists it.
+  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await expect(window.getByText('No projects yet. Create one', { exact: false })).toBeVisible()
+  await window.getByRole('tab', { name: 'Archived' }).click()
+  const page = window.locator('[data-panel-route="projects"]')
+  await expect(page.getByRole('button', { name: PROJECT }).first()).toBeVisible()
+  await shot(window, '02-projects-archived-view')
+
+  // Unarchive from the card menu: back in the list, task on again.
+  await window.getByRole('button', { name: `Actions for ${PROJECT}` }).click()
+  await window.getByRole('menuitem', { name: 'Unarchive' }).click()
+  await expect(window.getByText('No archived projects')).toBeVisible()
+  await expect.poll(() => readSchedules(profile.configDir)[0]?.enabled).toBeUndefined()
+  await window.getByRole('tab', { name: 'Projects' }).click()
+  await page.getByRole('button', { name: PROJECT }).first().click()
+  await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
+  await expect(window.getByText('This project is archived')).toHaveCount(0)
+  await window.getByRole('button', { name: 'Scheduled', exact: true }).click()
+  await expect(list.getByText(/^Next run:/)).toBeVisible()
+
+  // Delete: the confirmation lists what is removed and what stays.
+  await window.getByRole('button', { name: 'Settings', exact: true }).last().click()
+  await window.getByRole('button', { name: 'Delete Project' }).click()
+  const confirm = window.getByTestId('project-delete-dialog')
+  await expect(confirm.getByText(`Delete ${PROJECT}?`)).toBeVisible()
+  for (const item of ['Files', 'Links', 'Scheduled tasks', 'Project memory', 'Sessions, unlinked from the project']) {
+    await expect(confirm.getByText(item, { exact: true })).toBeVisible()
+  }
+  await shot(window, '03-delete-confirmation')
+  await confirm.getByRole('button', { name: 'Delete Project' }).click()
+  await expect(confirm).toBeHidden()
+  await expect.poll(() => projectFolders(profile.configDir)).toHaveLength(0)
+  await expect.poll(() => readSchedules(profile.configDir)).toHaveLength(0)
+
+  expect(pageErrors).toEqual([])
+})

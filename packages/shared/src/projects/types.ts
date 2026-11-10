@@ -74,6 +74,12 @@ export interface ProjectConfig {
   updatedAt: number;
   /** Set when project is archived (hidden from sidebar but kept on disk) */
   archivedAt?: number;
+  /**
+   * While archived: each of the project's scheduled tasks (automation matcher id) and
+   * whether it was on before archiving. Archiving turns them all off; Unarchive puts
+   * them back to this state and clears the field.
+   */
+  archivedScheduleStates?: Record<string, boolean>;
   /** When the project was pinned (sidebar "Pinned" section, Projects page); null/absent = not pinned.
    *  null (not undefined) unpins: it survives the JSON round-trip of an update patch. */
   pinnedAt?: number | null;

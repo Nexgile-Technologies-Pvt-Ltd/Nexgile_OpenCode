@@ -9,12 +9,14 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useAtomValue } from 'jotai'
-import { ExternalLink, FolderKanban, FolderOpen, Link2, Plus, Trash2, Upload } from 'lucide-react'
+import { Archive, ArchiveRestore, ExternalLink, FolderKanban, FolderOpen, Link2, Plus, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useActiveWorkspace, useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import {
+  Info_Alert,
+  Info_Badge,
   Info_Page,
   Info_Section,
   Info_Table,
@@ -27,6 +29,8 @@ import { PROJECT_COLOR_PALETTE } from '@/utils/project-colors'
 import { InlineColorPickerRow } from '@/components/ui/inline-color-picker-row'
 import { ProjectSchedulesSection } from '@/components/projects/ProjectSchedules'
 import { ProjectMemorySection } from '@/components/projects/ProjectMemory'
+import { useProjectActions } from '@/components/projects/ProjectActions'
+import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
 import type { LoadedProject, ProjectAsset, ProjectContextUrl } from '@nexgile/shared/projects/types'
 
 interface ProjectInfoPageProps {
@@ -203,17 +207,11 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     }
   }, [workspaceId, project, editName, editDescription, editWorkingDir, editDetails, editColor, t])
 
-  const handleDeleteProject = useCallback(async () => {
-    if (!workspaceId || !project) return
-    if (!window.confirm(t('projectInfo.deleteConfirm', { name: project.config.name }))) return
-    try {
-      await window.electronAPI.deleteProject(workspaceId, project.config.slug)
-      navigate(routes.view.projects())
-    } catch (err) {
-      console.error('[ProjectInfoPage] Delete failed:', err)
-      toast.error(t('projectInfo.deleteFailed'))
-    }
-  }, [workspaceId, project, t])
+  // Archive / Unarchive / Delete (PRJ-04). Delete is offered only while not archived.
+  const projectActions = useProjectActions(workspaceId, {
+    onDeleted: () => navigate(routes.view.projects()),
+  })
+  const archived = project ? isProjectArchived(project) : false
 
   const handleUpload = useCallback(async (file: File) => {
     if (!workspaceId || !project) return
@@ -245,6 +243,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   }, [workspaceId, project, refreshAssets, t])
 
   return (
+    <>
     <Info_Page
       loading={loading}
       error={error ?? undefined}
@@ -265,7 +264,28 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             }
             title={project.config.name}
             tagline={project.config.description ?? t('projectInfo.taglineFallback')}
+            meta={archived ? <Info_Badge>{t('projectArchive.archivedBadge')}</Info_Badge> : undefined}
+            actions={
+              archived ? (
+                <Button size="md" variant="secondary" onClick={() => void projectActions.unarchive(project)}>
+                  <ArchiveRestore className="size-3.5" />
+                  {t('projectArchive.unarchive')}
+                </Button>
+              ) : (
+                <Button size="md" variant="ghost" onClick={() => void projectActions.archive(project)}>
+                  <Archive className="size-3.5" />
+                  {t('projectArchive.archive')}
+                </Button>
+              )
+            }
           />
+
+          {archived && (
+            <Info_Alert icon={<Archive />} data-testid="project-archived-banner">
+              <Info_Alert.Title>{t('projectArchive.bannerTitle')}</Info_Alert.Title>
+              <Info_Alert.Description>{t('projectArchive.bannerBody')}</Info_Alert.Description>
+            </Info_Alert>
+          )}
 
           {/* Tab bar */}
           <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5">
@@ -291,10 +311,12 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             <Info_Section
               title={t('projectInfo.tabSessions')}
               actions={
-                <Button size="md" variant="secondary" onClick={handleStartSession}>
-                  <Plus className="size-3.5" />
-                  {t('projectInfo.newSessionButton', { name: project.config.name })}
-                </Button>
+                archived ? undefined : (
+                  <Button size="md" variant="secondary" onClick={handleStartSession}>
+                    <Plus className="size-3.5" />
+                    {t('projectInfo.newSessionButton', { name: project.config.name })}
+                  </Button>
+                )
               }
             >
               {projectSessions.length === 0 ? (
@@ -511,11 +533,15 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                     placeholder={t('projectInfo.detailsPlaceholder')}
                   />
                 </Field>
-                <div className="flex justify-between pt-2">
-                  <Button variant="danger" onClick={handleDeleteProject}>
-                    <Trash2 className="size-3.5" />
-                    {t('projectInfo.deleteProject')}
-                  </Button>
+                <div className="flex items-center justify-between gap-3 pt-2">
+                  {canDeleteProject(project) ? (
+                    <Button variant="danger" onClick={() => projectActions.requestDelete(project)}>
+                      <Trash2 className="size-3.5" />
+                      {t('projectInfo.deleteProject')}
+                    </Button>
+                  ) : (
+                    <span className="text-label-sm text-tertiary">{t('projectArchive.deleteNeedsUnarchive')}</span>
+                  )}
                   <Button variant="primary" onClick={handleSaveSettings} disabled={saving}>
                     {saving ? t('common.saving') : t('common.save')}
                   </Button>
@@ -548,6 +574,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
         </Info_Page.Content>
       )}
     </Info_Page>
+    {projectActions.deleteDialog}
+    </>
   )
 }
 

@@ -4,7 +4,8 @@
  *
  * Header: serif title · search (filters by name) · sort (recently updated, name, date created) ·
  * New project. A card opens the project page; right-click or "···" pins / unpins it (pinned
- * projects also sit in the sidebar's Pinned section).
+ * projects also sit in the sidebar's Pinned section), archives or unarchives it, or deletes it.
+ * The Projects / Archived switch shows the archived projects (PRJ-04).
  */
 
 import * as React from 'react'
@@ -32,6 +33,8 @@ import {
   StyledContextMenuItem,
 } from '@/components/ui/styled-context-menu'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
+import { useProjectActions } from './ProjectActions'
+import { canDeleteProject, isProjectArchived, projectsForView, type ProjectListView } from './project-archive'
 
 type ProjectSort = 'updated' | 'name' | 'created'
 
@@ -43,6 +46,8 @@ export function ProjectsHome() {
   const [sort, setSort] = React.useState<ProjectSort>('updated')
   const [searchOpen, setSearchOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
+  const [view, setView] = React.useState<ProjectListView>('active')
+  const projectActions = useProjectActions(activeWorkspaceId)
 
   const dateFormat = React.useMemo(
     () => new Intl.DateTimeFormat(i18n.resolvedLanguage, { month: 'short', day: 'numeric' }),
@@ -57,17 +62,18 @@ export function ProjectsHome() {
 
   const visible = React.useMemo(() => {
     const q = query.trim().toLowerCase()
-    const list = projects.filter(p => !p.config.archivedAt && (!q || p.config.name.toLowerCase().includes(q)))
+    const list = projectsForView(projects, view).filter(p => !q || p.config.name.toLowerCase().includes(q))
     const compare: Record<ProjectSort, (a: LoadedProject, b: LoadedProject) => number> = {
       updated: (a, b) => (b.config.updatedAt ?? 0) - (a.config.updatedAt ?? 0),
       created: (a, b) => (b.config.createdAt ?? 0) - (a.config.createdAt ?? 0),
       name: (a, b) => a.config.name.localeCompare(b.config.name, i18n.resolvedLanguage, { sensitivity: 'base' }),
     }
     return list.sort(compare[sort])
-  }, [projects, query, sort, i18n.resolvedLanguage])
+  }, [projects, query, sort, view, i18n.resolvedLanguage])
 
-  const pinned = visible.filter(isProjectPinned)
-  const others = visible.filter(p => !isProjectPinned(p))
+  // Archived projects are listed on their own, without the Pinned section
+  const pinned = view === 'active' ? visible.filter(isProjectPinned) : []
+  const others = view === 'active' ? visible.filter(p => !isProjectPinned(p)) : visible
 
   const setPinned = async (project: LoadedProject, pinnedNext: boolean) => {
     if (!activeWorkspaceId) return
@@ -97,6 +103,9 @@ export function ProjectsHome() {
           pinned={isProjectPinned(project)}
           onOpen={() => openProject(project)}
           onSetPinned={(next) => { void setPinned(project, next) }}
+          onArchive={() => { void projectActions.archive(project) }}
+          onUnarchive={() => { void projectActions.unarchive(project) }}
+          onDelete={() => projectActions.requestDelete(project)}
         />
       ))}
     </div>
@@ -110,6 +119,23 @@ export function ProjectsHome() {
         <div className="mx-auto w-full max-w-[960px] px-8 pt-8 pb-16">
           <div className="flex items-center gap-3">
             <h1 className="min-w-0 flex-1 truncate font-serif text-display text-foreground">{t('sidebar.projects')}</h1>
+            <div role="tablist" aria-label={t('projectsPage.viewLabel')} className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg bg-fill-hover p-0.5">
+              {(['active', 'archived'] as const).map(key => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === key}
+                  onClick={() => setView(key)}
+                  className={cn(
+                    'h-7 rounded-md px-2.5 text-label font-medium transition-[background-color,color] duration-micro',
+                    view === key ? 'bg-floating text-foreground shadow-elev-1' : 'text-secondary hover:text-foreground',
+                  )}
+                >
+                  {key === 'active' ? t('projectsPage.viewActive') : t('projectsPage.viewArchived')}
+                </button>
+              ))}
+            </div>
             {searchOpen && (
               <div className="flex h-8 w-56 items-center gap-1.5 rounded-lg border border-border bg-background px-2">
                 <Search className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
@@ -165,7 +191,7 @@ export function ProjectsHome() {
           <div className="mt-10 flex flex-col gap-8">
             {visible.length === 0 ? (
               <p className="py-16 text-center text-copy text-tertiary">
-                {query.trim() ? t('projectsPage.noMatches') : t('projectsPage.empty')}
+                {query.trim() ? t('projectsPage.noMatches') : view === 'archived' ? t('projectsPage.emptyArchived') : t('projectsPage.empty')}
               </p>
             ) : (
               <>
@@ -186,6 +212,7 @@ export function ProjectsHome() {
           </div>
         </div>
       </div>
+      {projectActions.deleteDialog}
     </div>
   )
 }
@@ -215,15 +242,29 @@ function ProjectCard({
   pinned,
   onOpen,
   onSetPinned,
+  onArchive,
+  onUnarchive,
+  onDelete,
 }: {
   project: LoadedProject
   date: string
   pinned: boolean
   onOpen: () => void
   onSetPinned: (pinned: boolean) => void
+  onArchive: () => void
+  onUnarchive: () => void
+  onDelete: () => void
 }) {
   const { t } = useTranslation()
   const pinLabel = pinned ? t('historyMenu.unpin') : t('historyMenu.pin')
+  const archived = isProjectArchived(project)
+  const items: { key: string; label: string; onSelect: () => void; destructive?: boolean }[] = [
+    ...(archived ? [] : [{ key: 'pin', label: pinLabel, onSelect: () => onSetPinned(!pinned) }]),
+    archived
+      ? { key: 'unarchive', label: t('projectArchive.unarchive'), onSelect: onUnarchive }
+      : { key: 'archive', label: t('projectArchive.archive'), onSelect: onArchive },
+    ...(canDeleteProject(project) ? [{ key: 'delete', label: t('projectsList.delete'), onSelect: onDelete, destructive: true }] : []),
+  ]
   return (
     <ContextMenu modal={true}>
       <ContextMenuTrigger asChild>
@@ -253,18 +294,22 @@ function ProjectCard({
                 </button>
               </DropdownMenuTrigger>
               <StyledDropdownMenuContent align="end" minWidth="min-w-40">
-                <StyledDropdownMenuItem onClick={() => onSetPinned(!pinned)}>
-                  <span className="flex-1">{pinLabel}</span>
-                </StyledDropdownMenuItem>
+                {items.map(item => (
+                  <StyledDropdownMenuItem key={item.key} onClick={item.onSelect} variant={item.destructive ? 'destructive' : undefined}>
+                    <span className="flex-1">{item.label}</span>
+                  </StyledDropdownMenuItem>
+                ))}
               </StyledDropdownMenuContent>
             </DropdownMenu>
           </div>
         </div>
       </ContextMenuTrigger>
       <StyledContextMenuContent>
-        <StyledContextMenuItem onClick={() => onSetPinned(!pinned)}>
-          <span className="flex-1">{pinLabel}</span>
-        </StyledContextMenuItem>
+        {items.map(item => (
+          <StyledContextMenuItem key={item.key} onClick={item.onSelect} variant={item.destructive ? 'destructive' : undefined}>
+            <span className="flex-1">{item.label}</span>
+          </StyledContextMenuItem>
+        ))}
       </StyledContextMenuContent>
     </ContextMenu>
   )

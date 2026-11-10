@@ -183,6 +183,7 @@ import { PanelHeader } from "./PanelHeader"
 import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { CreateProjectDialog } from "../projects/CreateProjectDialog"
+import { useProjectActions } from "../projects/ProjectActions"
 import { FeedbackDialog } from "../feedback/FeedbackDialog"
 import { EditPopover, getEditConfig, type EditContextKey } from "@/components/ui/EditPopover"
 import SettingsNavigator from "@/pages/settings/SettingsNavigator"
@@ -2360,6 +2361,12 @@ function AppShellContent({
     }
   }, [activeWorkspaceId, t])
 
+  const { archive: archiveProject } = useProjectActions(activeWorkspaceId)
+  const handleArchiveProject = useCallback((projectSlug: string) => {
+    const project = projects.find(p => p.config.slug === projectSlug)
+    if (project) void archiveProject(project)
+  }, [projects, archiveProject])
+
   const historyActions = useMemo<HistorySessionActions>(() => ({
     sessionStatuses: effectiveSessionStatuses,
     labels: displayLabelConfigs,
@@ -2392,6 +2399,7 @@ function AppShellContent({
       onSelectSession={(sessionId) => navigate(routes.view.allSessions(sessionId))}
       onSelectProject={(projectSlug) => navigate(routes.view.projects(projectSlug))}
       onSetProjectPinned={handleSetProjectPinned}
+      onArchiveProject={handleArchiveProject}
       actions={historyActions}
       view={historyView}
       onViewChange={setHistoryView}

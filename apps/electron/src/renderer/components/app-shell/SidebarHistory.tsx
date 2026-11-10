@@ -87,6 +87,8 @@ interface SidebarHistoryProps {
   onSelectSession: (sessionId: string) => void
   onSelectProject: (projectSlug: string) => void
   onSetProjectPinned: (projectSlug: string, pinned: boolean) => void
+  /** Archive a project from its pinned row's menu (PRJ-04). */
+  onArchiveProject?: (projectSlug: string) => void
   actions: HistorySessionActions
   view: HistoryViewOptions
   onViewChange: (view: HistoryViewOptions) => void
@@ -159,7 +161,8 @@ export function buildHistory(sessions: SessionMeta[], projects: LoadedProject[],
   for (const list of children.values()) list.sort(byRecent)
 
   const pinnedSessions = topLevel.filter(s => s.isFlagged).sort(byRecent)
-  const projectById = new Map(projects.map(p => [p.config.id, p]))
+  // An archived project has no group: its sessions stay readable under Recents (PRJ-04)
+  const projectById = new Map(projects.filter(p => !p.config.archivedAt).map(p => [p.config.id, p]))
   const statusIndex = new Map(opts.statuses.map((st, i) => [st.id, i]))
   const groups = new Map<string, HistoryGroup>()
   // Sessions with no project (project grouping) or no folder (folder grouping) go last
@@ -225,6 +228,7 @@ export function SidebarHistory({
   onSelectSession,
   onSelectProject,
   onSetProjectPinned,
+  onArchiveProject,
   actions,
   view,
   onViewChange,
@@ -286,6 +290,7 @@ export function SidebarHistory({
               isSelected={selectedProjectSlug === p.config.slug}
               onSelect={() => onSelectProject(p.config.slug)}
               onUnpin={() => onSetProjectPinned(p.config.slug, false)}
+              onArchive={onArchiveProject ? () => onArchiveProject(p.config.slug) : undefined}
               itemProps={getItemProps?.(historyProjectItemId(p.config.slug))}
             />
           ))}
@@ -635,12 +640,14 @@ function PinnedProjectRow({
   isSelected,
   onSelect,
   onUnpin,
+  onArchive,
   itemProps,
 }: {
   project: LoadedProject
   isSelected: boolean
   onSelect: () => void
   onUnpin: () => void
+  onArchive?: () => void
   itemProps?: Record<string, unknown>
 }) {
   const { t } = useTranslation()
@@ -667,6 +674,7 @@ function PinnedProjectRow({
       <StyledContextMenuContent>
         <ContextMenuProvider>
           <UnpinMenuItem onUnpin={onUnpin} label={t("historyMenu.unpin")} />
+          {onArchive && <UnpinMenuItem onUnpin={onArchive} label={t("projectArchive.archive")} />}
         </ContextMenuProvider>
       </StyledContextMenuContent>
     </ContextMenu>

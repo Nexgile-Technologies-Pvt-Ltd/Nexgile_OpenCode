@@ -8,8 +8,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { FolderKanban, MessageSquare, Plus, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
+import { Archive, FolderKanban, MessageSquare, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { EntityRow } from '@/components/ui/entity-row'
@@ -21,6 +20,8 @@ import {
   StyledContextMenuContent,
 } from '@/components/ui/styled-context-menu'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
+import { useProjectActions } from '@/components/projects/ProjectActions'
+import { projectsForView } from '@/components/projects/project-archive'
 
 export interface ProjectsListPanelProps {
   projects: LoadedProject[]
@@ -34,7 +35,7 @@ export interface ProjectsListPanelProps {
 }
 
 export function ProjectsListPanel({
-  projects,
+  projects: allProjects,
   workspaceId,
   onProjectClick,
   onAddProject,
@@ -44,18 +45,9 @@ export function ProjectsListPanel({
 }: ProjectsListPanelProps) {
   const { t } = useTranslation()
 
-  const handleDelete = React.useCallback(async (project: LoadedProject) => {
-    // Deleting a project rm -rf's its folder + all assets, so confirm first — mirrors the
-    // ProjectInfoPage delete (shares the same wording key) instead of deleting on a single click.
-    if (!window.confirm(t('projectInfo.deleteConfirm', { name: project.config.name }))) return
-    try {
-      await window.electronAPI.deleteProject(workspaceId, project.config.slug)
-      toast.success(t('projectsList.deleted', { name: project.config.name }))
-    } catch (err) {
-      console.error('[ProjectsListPanel] Failed to delete project:', err)
-      toast.error(t('projectsList.deleteFailed'))
-    }
-  }, [workspaceId, t])
+  // Archived projects are hidden here; the Projects page lists them under Archived (PRJ-04)
+  const projects = React.useMemo(() => projectsForView(allProjects, 'active'), [allProjects])
+  const projectActions = useProjectActions(workspaceId)
 
   if (projects.length === 0) {
     return (
@@ -92,13 +84,15 @@ export function ProjectsListPanel({
                 isSelected={selectedProjectSlug === project.config.slug}
                 isFirst={index === 0}
                 onClick={() => onProjectClick(project.config.slug)}
-                onDelete={() => handleDelete(project)}
+                onArchive={() => { void projectActions.archive(project) }}
+                onDelete={() => projectActions.requestDelete(project)}
                 onJumpToSessions={onJumpToSessions ? () => onJumpToSessions(project.config.id) : undefined}
               />
             ))}
           </div>
         </div>
       </ScrollArea>
+      {projectActions.deleteDialog}
     </div>
   )
 }
@@ -108,11 +102,12 @@ interface ProjectRowProps {
   isSelected: boolean
   isFirst: boolean
   onClick: () => void
+  onArchive: () => void
   onDelete: () => void
   onJumpToSessions?: () => void
 }
 
-function ProjectRow({ project, isSelected, isFirst, onClick, onDelete, onJumpToSessions }: ProjectRowProps) {
+function ProjectRow({ project, isSelected, isFirst, onClick, onArchive, onDelete, onJumpToSessions }: ProjectRowProps) {
   const config = project.config
   const subtitle = config.description?.trim() || config.workingDirectory || ''
 
@@ -135,14 +130,14 @@ function ProjectRow({ project, isSelected, isFirst, onClick, onDelete, onJumpToS
       </ContextMenuTrigger>
       <StyledContextMenuContent>
         <ContextMenuProvider>
-          <ProjectRowMenu onDelete={onDelete} onJumpToSessions={onJumpToSessions} />
+          <ProjectRowMenu onArchive={onArchive} onDelete={onDelete} onJumpToSessions={onJumpToSessions} />
         </ContextMenuProvider>
       </StyledContextMenuContent>
     </ContextMenu>
   )
 }
 
-function ProjectRowMenu({ onDelete, onJumpToSessions }: { onDelete: () => void; onJumpToSessions?: () => void }) {
+function ProjectRowMenu({ onArchive, onDelete, onJumpToSessions }: { onArchive: () => void; onDelete: () => void; onJumpToSessions?: () => void }) {
   const { t } = useTranslation()
   const { MenuItem, Separator } = useMenuComponents()
   return (
@@ -156,6 +151,10 @@ function ProjectRowMenu({ onDelete, onJumpToSessions }: { onDelete: () => void; 
           <Separator />
         </>
       )}
+      <MenuItem onClick={onArchive}>
+        <Archive className="h-3.5 w-3.5" />
+        <span className="flex-1">{t('projectArchive.archive')}</span>
+      </MenuItem>
       <MenuItem onClick={onDelete} variant="destructive">
         <Trash2 className="h-3.5 w-3.5" />
         <span className="flex-1">{t('projectsList.delete')}</span>

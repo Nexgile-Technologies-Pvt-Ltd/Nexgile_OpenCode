@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync } from 'fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { createProject } from '@nexgile/shared/projects'
+import { createProject, updateProject } from '@nexgile/shared/projects'
 import { SessionManager } from './SessionManager.ts'
 
 // Issue #78: a scheduled task made from a project carries `projectId`, and the
@@ -47,6 +47,32 @@ describe('executePromptAutomation with a project', () => {
   it('leaves workspace schedules without a project', async () => {
     await sm.executePromptAutomation({ workspaceId: 'ws_test', workspaceRootPath: tmpRoot, prompt: 'x' })
     expect(created[0]!.projectId).toBeUndefined()
+  })
+
+  it('refuses to run while the project is archived (PRJ-04)', async () => {
+    const project = createProject(tmpRoot, { name: 'Paused' })
+    updateProject(tmpRoot, project.slug, { archivedAt: Date.now() })
+    await expect(sm.executePromptAutomation({
+      workspaceId: 'ws_test',
+      workspaceRootPath: tmpRoot,
+      prompt: 'x',
+      projectId: project.id,
+    })).rejects.toThrow('is archived')
+    expect(created).toHaveLength(0)
+  })
+
+  it('skips a scheduled run of an archived project and records why (PRJ-04)', async () => {
+    const project = createProject(tmpRoot, { name: 'Paused' })
+    updateProject(tmpRoot, project.slug, { archivedAt: Date.now() })
+    await sm.runReadyPrompts('ws_test', tmpRoot, [
+      { sessionId: undefined, matcherId: 'abc123', prompt: 'x', mentions: [], projectId: project.id },
+    ])
+    expect(created).toHaveLength(0)
+    // The history line is written in the background
+    const historyPath = join(tmpRoot, 'automations-history.jsonl')
+    for (let i = 0; i < 50 && !existsSync(historyPath); i++) await new Promise(r => setTimeout(r, 10))
+    const history = readFileSync(historyPath, 'utf-8')
+    expect(history).toContain('project archived')
   })
 
   it('refuses to run when the project no longer exists', async () => {

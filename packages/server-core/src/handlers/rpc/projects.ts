@@ -2,6 +2,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { updateAutomationsFile } from './automations'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.projects.GET,
@@ -9,6 +10,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.projects.CREATE,
   RPC_CHANNELS.projects.UPDATE,
   RPC_CHANNELS.projects.DELETE,
+  RPC_CHANNELS.projects.ARCHIVE,
+  RPC_CHANNELS.projects.UNARCHIVE,
   RPC_CHANNELS.projects.LIST_ASSETS,
   RPC_CHANNELS.projects.UPLOAD_ASSET,
   RPC_CHANNELS.projects.DELETE_ASSET,
@@ -77,7 +80,9 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     return updated
   })
 
-  // Delete a project; unbinds projectId from any sessions that referenced it.
+  // Delete a project (PRJ-04): only an unarchived one. Removes its folder (files, links,
+  // memory), its scheduled tasks, and unbinds projectId from sessions and pages that
+  // referenced it (the sessions themselves are kept).
   server.handle(RPC_CHANNELS.projects.DELETE, async (_ctx, workspaceId: string, projectSlug: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
@@ -88,14 +93,77 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
       log.warn(`PROJECTS_DELETE: project ${projectSlug} not found`)
       return
     }
+    if (project.config.archivedAt) {
+      throw new Error('Unarchive the project before deleting it')
+    }
 
+    const { removeProjectAutomations } = await import('@nexgile/shared/automations/project-archive')
+    const removedSchedules = await updateAutomationsFile(workspace.rootPath, (config) => {
+      const removed = removeProjectAutomations(config, project.config.id)
+      return { changed: removed > 0, result: removed }
+    })
     const { unbindProjectFromSessions } = await import('@nexgile/shared/sessions')
     const touched = await unbindProjectFromSessions(workspace.rootPath, project.config.id)
     const { unbindProjectFromPages } = await import('@nexgile/shared/pages')
     const touchedPages = unbindProjectFromPages(workspace.rootPath, project.config.id)
     deleteProject(workspace.rootPath, projectSlug)
     await broadcastChanged(workspaceId, workspace.rootPath)
-    log.info(`Deleted project ${projectSlug} (unbound ${touched} sessions, ${touchedPages} pages)`)
+    log.info(`Deleted project ${projectSlug} (unbound ${touched} sessions, ${touchedPages} pages; removed ${removedSchedules} scheduled tasks)`)
+  })
+
+  // Archive a project (PRJ-04): hidden from the sidebar and the Projects page, folder,
+  // working directory and sessions untouched. Its scheduled tasks are turned off and
+  // their on/off state is saved on the project, so Unarchive can put them back.
+  server.handle(RPC_CHANNELS.projects.ARCHIVE, async (_ctx, workspaceId: string, projectSlug: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    const { loadProject, updateProject } = await import('@nexgile/shared/projects')
+    const project = loadProject(workspace.rootPath, projectSlug)
+    if (!project) throw new Error(`Project not found: ${projectSlug}`)
+    if (project.config.archivedAt) return project.config
+
+    const { pauseProjectSchedules } = await import('@nexgile/shared/automations/project-archive')
+    const updated = await updateAutomationsFile(workspace.rootPath, (config) => {
+      const states = pauseProjectSchedules(config, project.config.id)
+      const hasSchedules = Object.keys(states).length > 0
+      // The project is marked archived (with the saved states) before automations.json is
+      // written: if that write fails, the archived project's schedules still do not run
+      // (SessionManager skips them) and Unarchive has the states to restore.
+      const result = updateProject(workspace.rootPath, projectSlug, {
+        archivedAt: Date.now(),
+        archivedScheduleStates: hasSchedules ? states : undefined,
+      })
+      return { changed: hasSchedules, result }
+    })
+    await broadcastChanged(workspaceId, workspace.rootPath)
+    log.info(`Archived project ${projectSlug}`)
+    return updated
+  })
+
+  // Unarchive a project (PRJ-04): back in the lists unchanged; scheduled tasks go back to
+  // the on/off state they had when it was archived.
+  server.handle(RPC_CHANNELS.projects.UNARCHIVE, async (_ctx, workspaceId: string, projectSlug: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    const { loadProject, updateProject } = await import('@nexgile/shared/projects')
+    const project = loadProject(workspace.rootPath, projectSlug)
+    if (!project) throw new Error(`Project not found: ${projectSlug}`)
+    if (!project.config.archivedAt) return project.config
+
+    const { restoreProjectSchedules } = await import('@nexgile/shared/automations/project-archive')
+    const states = project.config.archivedScheduleStates
+    await updateAutomationsFile(workspace.rootPath, (config) => {
+      restoreProjectSchedules(config, project.config.id, states)
+      return { changed: !!states && Object.keys(states).length > 0, result: undefined }
+    })
+    // Cleared after the schedules are restored, so a failed write can be retried.
+    const updated = updateProject(workspace.rootPath, projectSlug, {
+      archivedAt: undefined,
+      archivedScheduleStates: undefined,
+    })
+    await broadcastChanged(workspaceId, workspace.rootPath)
+    log.info(`Unarchived project ${projectSlug}`)
+    return updated
   })
 
   // List assets in a project
