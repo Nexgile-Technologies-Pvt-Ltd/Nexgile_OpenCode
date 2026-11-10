@@ -82,13 +82,13 @@ test('imports cookies from Chrome and Firefox into the built-in browser (CW-52)'
   // Chrome, every site
   await chooseSource(window, 'Google Chrome · Work')
   await window.getByRole('button', { name: 'Import cookies' }).click()
-  await expect(window.getByRole('status')).toHaveText('Done. Cookies imported: 2. Sites: 2.')
+  await expect(window.getByRole('status').filter({ hasText: 'Cookies imported' })).toHaveText('Done. Cookies imported: 2. Sites: 2.')
 
   // Firefox, one site only
   await chooseSource(window, 'Mozilla Firefox · default-release')
   await window.getByPlaceholder('github.com, google.com').fill('127.0.0.1')
   await window.getByRole('button', { name: 'Import cookies' }).click()
-  await expect(window.getByRole('status')).toHaveText('Done. Cookies imported: 1. Sites: 1.')
+  await expect(window.getByRole('status').filter({ hasText: 'Cookies imported' })).toHaveText('Done. Cookies imported: 1. Sites: 1.')
 
   // The built-in browser now sends both cookies: load the site in a page of its own session
   const pageText = await app.evaluate(async ({ BrowserWindow, session }, url) => {

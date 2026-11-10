@@ -752,6 +752,24 @@ export const RPC_CHANNELS = {
     RESET_CODE: 'chrome-browser:reset-code',
     SHOW_EXTENSION_FOLDER: 'chrome-browser:show-extension-folder',
   },
+  /** Settings > Browser (BRW-01): its switches, the project's .nexgile/browser.json, test accounts and saved sign-ins */
+  browserSettings: {
+    GET: 'browser-settings:get',
+    SET: 'browser-settings:set',
+    CHANGED: 'browser-settings:changed',
+    CHECK_BROWSER: 'browser-settings:check-browser',
+    GET_PROJECT_FILE: 'browser-settings:get-project-file',
+    APPROVE_PROJECT_FILE: 'browser-settings:approve-project-file',
+    REVOKE_PROJECT_FILE: 'browser-settings:revoke-project-file',
+    CREATE_PROJECT_FILE: 'browser-settings:create-project-file',
+    OPEN_PROJECT_FILE: 'browser-settings:open-project-file',
+    GET_SAVED_SECRETS: 'browser-settings:get-saved-secrets',
+    SET_SECRET: 'browser-settings:set-secret',
+    DELETE_SECRET: 'browser-settings:delete-secret',
+    LIST_SIGN_INS: 'browser-settings:list-sign-ins',
+    FORGET_SIGN_IN: 'browser-settings:forget-sign-in',
+    FORGET_ALL_SIGN_INS: 'browser-settings:forget-all-sign-ins',
+  },
   /** Recording a workflow in the built-in browser for the agent to repeat (issue #76) */
   browserWorkflow: {
     START: 'browser-workflow:start',

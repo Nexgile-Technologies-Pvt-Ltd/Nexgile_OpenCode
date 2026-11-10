@@ -1,10 +1,14 @@
 /**
  * BrowserSettingsPage
  *
- * Settings for the built-in browser the agent uses.
- * - Which browser the agent uses: the built-in one or the user's own Chrome (issue #75, CW-53)
- * - Site access: allow-list and block-list of sites (issue #16, CW-54)
- * - Import cookies from Chrome, Edge or Firefox (issue #74, CW-52)
+ * Settings for the browser the agent uses, with the Nexgile Coding Agent's controls (BRW-01, #127):
+ * - Let the agent use a browser, Use the browser installed on this machine, Check UI changes in the
+ *   browser, Show what the agent does in the browser, Offer a visible browser window, Use the inline
+ *   Browser panel, Chromium ("Which browser will be used?")
+ * - Which browser the agent uses: the built-in one or the user's own Chrome (issue #75, CW-53) ➕
+ * - Test accounts and Saved sign-ins of the folder's .nexgile/browser.json
+ * - Sites: allow-list and block-list (issue #16, CW-54) and the project's .nexgile/browser.json
+ * - Import cookies from Chrome, Edge or Firefox (issue #74, CW-52) ➕
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -14,7 +18,7 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
 import { Spinner } from '@nexgile/ui'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
-import type { AgentBrowserChoice, ChromeBrowserStatus, CookieImportResult, CookieImportSource } from '../../../shared/types'
+import type { AgentBrowserChoice, BrowserEngineCheck, BrowserSettings, BrowserSettingsState, ChromeBrowserStatus, CookieImportResult, CookieImportSource } from '../../../shared/types'
 import {
   SettingsPage,
   SettingsSection,
@@ -24,8 +28,11 @@ import {
   SettingsInput,
   SettingsMenuSelect,
   SettingsSegmentedControl,
+  SettingsToggle,
 } from '@/components/settings'
 import { BrowserSitesSettings } from './BrowserSitesSettings'
+import { BrowserProjectFileCard, BrowserSavedSignInsSection, BrowserTestAccountsSection, useProjectFile } from './BrowserProjectSettings'
+import { useBrowserSettings } from '@/hooks/useBrowserSettings'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -36,7 +43,79 @@ function parseSites(input: string): string[] {
   return input.split(/[\s,]+/).map(s => s.trim()).filter(Boolean)
 }
 
-function AgentBrowserSection() {
+/** The Browser settings, kept current when another window changes them. */
+/** Settings > Browser's switches, labelled as in the Coding Agent. */
+function BrowserBehaviourSection({ state, update, onChange }: { state: BrowserSettingsState | null; update: ReturnType<typeof useBrowserSettings>['update']; onChange: () => void }) {
+  const { t } = useTranslation()
+  const [check, setCheck] = useState<BrowserEngineCheck | null>(null)
+  if (!state) return null
+  const set = (settings: Partial<BrowserSettings>) => { void update({ settings }).then(onChange); setCheck(null) }
+  const { settings, enabled } = state
+
+  const checkText = check
+    ? check.browser === 'chrome'
+      ? t('settings.browser.download.usesChrome', { state: check.chromeConnected ? t('settings.browser.chromeConnected') : t('settings.browser.chromeWaiting') })
+      : t('settings.browser.download.usesBuiltIn', { version: check.chromiumVersion })
+    : null
+
+  return (
+    // The page header already names it: the switches come first, without a heading of their own
+    <SettingsCard>
+        <SettingsToggle
+          label={t('settings.browser.enabled.label')}
+          description={t('settings.browser.enabled.description')}
+          checked={enabled}
+          onCheckedChange={(value) => { void update({ enabled: value }).then(onChange) }}
+        />
+        <SettingsToggle
+          label={t('settings.browser.useSystemChrome.label')}
+          description={t('settings.browser.useSystemChrome.description')}
+          checked={settings.useSystemChrome}
+          disabled={!enabled}
+          onCheckedChange={(value) => set({ useSystemChrome: value })}
+        />
+        <SettingsToggle
+          label={t('settings.browser.checkUiChanges.label')}
+          description={t('settings.browser.checkUiChanges.description')}
+          checked={settings.checkUiChanges}
+          disabled={!enabled}
+          onCheckedChange={(value) => set({ checkUiChanges: value })}
+        />
+        <SettingsToggle
+          label={t('settings.browser.showActions.label')}
+          description={t('settings.browser.showActions.description')}
+          checked={settings.showActions}
+          disabled={!enabled}
+          onCheckedChange={(value) => set({ showActions: value })}
+        />
+        <SettingsToggle
+          label={t('settings.browser.window.label')}
+          description={t('settings.browser.window.description')}
+          checked={settings.window}
+          onCheckedChange={(value) => set({ window: value })}
+        />
+        <SettingsToggle
+          label={t('settings.browser.inlinePanel.label')}
+          description={t('settings.browser.inlinePanel.description')}
+          checked={settings.inlinePanel}
+          disabled={!settings.window}
+          onCheckedChange={(value) => set({ inlinePanel: value })}
+        />
+        <SettingsRow label={t('settings.browser.download.label')} description={t('settings.browser.download.description')}>
+          <Button variant="secondary" size="md" onClick={() => { void window.electronAPI.browserSettings.checkBrowser().then(setCheck) }}>
+            {t('settings.browser.download.check')}
+          </Button>
+        </SettingsRow>
+        {checkText && (
+          <SettingsCardFooter>
+            <span role="status" className="mr-auto text-label-sm text-secondary">{checkText}</span>
+          </SettingsCardFooter>
+        )}
+    </SettingsCard>
+  )
+}
+
+function AgentBrowserSection({ useSystemChrome, refreshKey }: { useSystemChrome: boolean; refreshKey: number }) {
   const { t } = useTranslation()
   const [status, setStatus] = useState<ChromeBrowserStatus | null>(null)
   const [busy, setBusy] = useState(false)
@@ -51,7 +130,7 @@ function AgentBrowserSection() {
     }
   }, [])
 
-  useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => { void refresh() }, [refresh, refreshKey])
 
   // While waiting for Chrome, show the connection as soon as the extension pairs
   useEffect(() => {
@@ -94,7 +173,7 @@ function AgentBrowserSection() {
             aria-label={t('settings.browser.agentBrowserLabel')}
             options={[
               { value: 'builtin', label: t('settings.browser.builtInOption') },
-              { value: 'chrome', label: t('settings.browser.chromeOption') },
+              { value: 'chrome', label: t('settings.browser.chromeOption'), disabled: !useSystemChrome },
             ]}
           />
         </SettingsRow>
@@ -245,14 +324,22 @@ function CookieImportSection() {
 
 export default function BrowserSettingsPage() {
   const { t } = useTranslation()
+  const { state, update } = useBrowserSettings()
+  const project = useProjectFile()
+  const [refreshKey, setRefreshKey] = useState(0)
   return (
     <SettingsPage
       title={t('settings.browser.title')}
       description={t('settings.browser.description')}
       actions={<HeaderMenu route={routes.view.settings('browser')} />}
     >
-      <AgentBrowserSection />
-      <BrowserSitesSettings />
+      <BrowserBehaviourSection state={state} update={update} onChange={() => setRefreshKey(k => k + 1)} />
+      <AgentBrowserSection useSystemChrome={state?.settings.useSystemChrome ?? true} refreshKey={refreshKey} />
+      <BrowserTestAccountsSection project={project} />
+      <BrowserSavedSignInsSection project={project} />
+      <BrowserSitesSettings>
+        <BrowserProjectFileCard project={project} />
+      </BrowserSitesSettings>
       <CookieImportSection />
     </SettingsPage>
   )

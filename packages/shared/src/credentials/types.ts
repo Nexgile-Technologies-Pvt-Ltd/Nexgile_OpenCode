@@ -12,6 +12,7 @@
  *   - source_oauth::{workspaceId}::{sourceId}
  *   - source_bearer::{workspaceId}::{sourceId}
  *   - decision_api_key::{provider}
+ *   - browser_secret::{key}, browser_signin::{folder digest|environment|session}
  *
  * Note: Using "::" as delimiter to avoid conflicts with "/" in URLs or paths.
  */
@@ -41,7 +42,11 @@ export type CredentialType =
   // Decision layer (Jev / System One) API key, keyed by decision provider id via `name`
   | 'decision_api_key'
   // Optional Nexgile account sign-in, used for licensing only (#82)
-  | 'nexgile_account';
+  | 'nexgile_account'
+  // Browser test accounts: the value of a `secret:<key>` ref of .nexgile/browser.json, keyed by the key via `name` (BRW-01)
+  | 'browser_secret'
+  // Browser saved sign-ins: one environment's cookies and site storage, keyed via `name` (BRW-01)
+  | 'browser_signin';
 
 /** Valid credential types for validation */
 const VALID_CREDENTIAL_TYPES: readonly CredentialType[] = [
@@ -60,6 +65,8 @@ const VALID_CREDENTIAL_TYPES: readonly CredentialType[] = [
   'page_publish_token',
   'decision_api_key',
   'nexgile_account',
+  'browser_secret',
+  'browser_signin',
 ] as const;
 
 /** Check if a string is a valid CredentialType */
@@ -167,7 +174,7 @@ function isPageCredential(type: CredentialType): boolean {
 
 /** Check if type is a decision-layer credential (decision provider id via `name`) */
 function isDecisionCredential(type: CredentialType): boolean {
-  return type === 'decision_api_key';
+  return type === 'decision_api_key' || type === 'browser_secret' || type === 'browser_signin';
 }
 
 /** LLM connection credential types */

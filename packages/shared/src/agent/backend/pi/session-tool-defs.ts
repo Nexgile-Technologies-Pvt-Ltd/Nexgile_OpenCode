@@ -12,7 +12,7 @@ import {
 } from '@nexgile/session-tools-core';
 import { FEATURE_FLAGS } from '../../../feature-flags.ts';
 import { isDecisionFeatureActive } from '../../../decisions/resolve.ts';
-import { getBrowserToolEnabled, getOfficeAddinsEnabled } from '../../../config/storage.ts';
+import { getOfficeAddinsEnabled, isBrowserToolAvailable } from '../../../config/storage.ts';
 import { getComputerUseEnabled } from '../../../computer-use/settings.ts';
 import type { SessionToolProfileOptions } from '../../session-scoped-tools.ts';
 
@@ -28,7 +28,8 @@ export function getSessionToolProxyDefs(profileOptions?: SessionToolProfileOptio
     // only while the decision layer is on, `browser_tool` only while the built-in
     // browser is enabled.
     includeDecide: isDecisionFeatureActive('decideTool'),
-    includeBrowser: getBrowserToolEnabled(),
+    // Settings > Browser: "Let the agent use a browser", and for Coding mode "Check UI changes in the browser" (BRW-01).
+    includeBrowser: isBrowserToolAvailable(profileOptions?.profile),
     includeOffice: getOfficeAddinsEnabled(),
     includeComputerUse: getComputerUseEnabled(),
     ...profileOptions,

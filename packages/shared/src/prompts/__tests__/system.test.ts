@@ -430,8 +430,12 @@ describe('coding agent profile', () => {
     }
     if (getBrowserToolEnabled()) {
       // The browser section opens with its own "when to use" line; the rest is shared
+      // The browser section opens with its own "when to use" line and ends with Coding mode's own
+      // "Check UI changes" step (BRW-01); the rest is shared
       const browser = section('## Browser Tools')
-      expect(plain).toContain(browser.slice(browser.indexOf('**Before first use')))
+      const checkUi = browser.indexOf('### Check UI changes')
+      expect(plain).toContain(browser.slice(browser.indexOf('**Before first use'), checkUi === -1 ? undefined : checkUi).trimEnd())
+      expect(plain).not.toContain('### Check UI changes')
     }
   })
 

@@ -359,5 +359,6 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
     agentControlActive: !!instance.agentControl?.active,
     themeColor: instance.themeColor,
     workspaceId: instance.workspaceId,
+    panelRequest: instance.panelRequest,
   }
 }

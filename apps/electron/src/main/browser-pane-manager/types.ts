@@ -59,6 +59,10 @@ export interface BrowserInstance {
   pendingShowOnReady: boolean
   pendingShowToken: number
   lastAction: LastBrowserAction | null
+  /** The last action drawn by "Show what the agent does in the browser" (BRW-01), for tests and logs. */
+  lastActionVisual: (import('./overlay').AgentActionVisual & { at: number }) | null
+  /** Bumped when the agent opens this browser and Settings > Browser keeps it in the Browser panel. */
+  panelRequest: number
   agentControl: AgentControlState | null
   lockState: AgentControlLockState
   nativeOverlayReady: boolean

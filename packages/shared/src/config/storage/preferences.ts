@@ -5,6 +5,7 @@
  */
 
 import { normalizeSandboxSettings, type SandboxSettings } from '../../sandbox/settings.ts';
+import { normalizeBrowserSettings } from '../browser-settings.ts';
 import {
   mergeDecisionLayerSettings,
   normalizeDecisionLayerSettings,
@@ -298,6 +299,14 @@ export type AgentBrowser = 'builtin' | 'chrome';
  * through the Nexgile Code extension (issue #75).
  */
 export function getAgentBrowser(): AgentBrowser {
+  const config = loadStoredConfig();
+  // Settings > Browser > "Use the browser installed on this machine" off: always the built-in one (BRW-01).
+  if (!normalizeBrowserSettings(config?.browserSettings).useSystemChrome) return 'builtin';
+  return config?.agentBrowser === 'chrome' ? 'chrome' : 'builtin';
+}
+
+/** The browser chosen in Settings, whatever "Use the browser installed on this machine" says. */
+export function getChosenAgentBrowser(): AgentBrowser {
   return loadStoredConfig()?.agentBrowser === 'chrome' ? 'chrome' : 'builtin';
 }
 

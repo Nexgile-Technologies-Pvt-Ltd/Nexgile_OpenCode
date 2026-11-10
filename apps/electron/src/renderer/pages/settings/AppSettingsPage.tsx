@@ -120,7 +120,6 @@ export default function AppSettingsPage() {
   const [background, setBackground] = useState<BackgroundSettings | null>(null)
 
   // Tools state
-  const [browserToolEnabled, setBrowserToolEnabled] = useState(true)
 
   // Proxy state
   const [proxyForm, setProxyForm] = useState<ProxyFormState>(EMPTY_PROXY_FORM)
@@ -204,17 +203,15 @@ export default function AppSettingsPage() {
   const loadSettings = useCallback(async () => {
     if (!window.electronAPI) return
     try {
-      const [notificationsOn, notificationTypeSettings, keepAwakeOn, browserToolOn, proxySettings] = await Promise.all([
+      const [notificationsOn, notificationTypeSettings, keepAwakeOn, proxySettings] = await Promise.all([
         window.electronAPI.getNotificationsEnabled(),
         window.electronAPI.getNotificationTypes(),
         window.electronAPI.getKeepAwakeWhileRunning(),
-        window.electronAPI.getBrowserToolEnabled(),
         window.electronAPI.getNetworkProxySettings(),
       ])
       setNotificationsEnabled(notificationsOn)
       setNotificationTypes(notificationTypeSettings)
       setKeepAwakeEnabled(keepAwakeOn)
-      setBrowserToolEnabled(browserToolOn)
       const form = toProxyFormState(proxySettings)
       setProxyForm(form)
       setSavedProxyForm(form)
@@ -256,11 +253,6 @@ export default function AppSettingsPage() {
   const handleKeepAwakeEnabledChange = useCallback(async (enabled: boolean) => {
     setKeepAwakeEnabled(enabled)
     await window.electronAPI.setKeepAwakeWhileRunning(enabled)
-  }, [])
-
-  const handleBrowserToolEnabledChange = useCallback(async (enabled: boolean) => {
-    setBrowserToolEnabled(enabled)
-    await window.electronAPI.setBrowserToolEnabled(enabled)
   }, [])
 
   // Proxy handlers
@@ -330,12 +322,6 @@ export default function AppSettingsPage() {
           description={t("settings.power.keepScreenAwakeDesc")}
           checked={keepAwakeEnabled}
           onCheckedChange={handleKeepAwakeEnabledChange}
-        />
-        <SettingsToggle
-          label={t("settings.tools.builtInBrowser")}
-          description={t("settings.tools.builtInBrowserDesc")}
-          checked={browserToolEnabled}
-          onCheckedChange={handleBrowserToolEnabledChange}
         />
       </SettingsCard>
 

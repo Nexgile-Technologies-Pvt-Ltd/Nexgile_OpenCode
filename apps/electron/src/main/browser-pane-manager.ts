@@ -67,6 +67,8 @@ import * as windowListeners from './browser-pane-manager/window-listeners'
 import * as sitePolicy from './browser-pane-manager/site-policy'
 import type { BrowserSitePolicy, CompiledSitePolicy, SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
 import type { WebContents } from 'electron'
+import { getBrowserSettings } from '@nexgile/shared/config/storage'
+import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
 
 export { BROWSER_PANE_SESSION_PARTITION } from './browser-pane-manager/constants'
 export { isSignInPopupUrl } from './browser-pane-manager/sign-in-popups'
@@ -134,6 +136,17 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   blockedLoadWatchers = new Set<number>()
 
   sessionPathResolver: ((sessionId: string) => string | null) | null = null
+
+  /** Settings' own lists as stored, for merging with a project's `.nexgile/browser.json` (BRW-01). */
+  storedSitePolicy: BrowserSitePolicy | null = null
+
+  /** Compiled policy per project folder, with the file and approval stamp it was built from. */
+  projectSitePolicies = new Map<string, { stamp: string; policy: CompiledSitePolicy }>()
+
+  /** Bumped by setSitePolicy, so project policies built from older lists are rebuilt. */
+  sitePolicyGeneration = 0
+
+  projectFolderResolver: ((sessionId: string | null, workspaceId: string | null) => string | null) | null = null
 
   setWindowManager(windowManager: WindowManager): void {
     this.windowManager = windowManager
@@ -266,6 +279,8 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       pendingShowOnReady: false,
       pendingShowToken: 0,
       lastAction: null,
+      lastActionVisual: null,
+      panelRequest: 0,
       agentControl: null,
       lockState: {
         active: false,
@@ -442,8 +457,27 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     return sitePolicy.getCompiledSitePolicy.call(this)
   }
 
-  checkSitePolicy(url: string): SitePolicyDecision {
-    return sitePolicy.checkSitePolicy.call(this, url)
+  checkSitePolicy(url: string, instance?: BrowserInstance): SitePolicyDecision {
+    return sitePolicy.checkSitePolicy.call(this, url, instance)
+  }
+
+  getProjectSitePolicy(folder: string | null): CompiledSitePolicy {
+    return sitePolicy.getProjectSitePolicy.call(this, folder)
+  }
+
+  projectFolderFor(instance: BrowserInstance | undefined): string | null {
+    return sitePolicy.projectFolderFor.call(this, instance)
+  }
+
+  /** The project file or its approval changed: re-check open pages against the new rules (BRW-01). */
+  recheckOpenPages(): void {
+    return sitePolicy.recheckOpenPages.call(this)
+  }
+
+  /** Which project folder's `.nexgile/browser.json` applies to a session's (or workspace's) browser. */
+  setProjectFolderResolver(fn: (sessionId: string | null, workspaceId: string | null) => string | null): void {
+    this.projectFolderResolver = fn
+    this.projectSitePolicies.clear()
   }
 
   setSitePolicy(policy: BrowserSitePolicy): void {
@@ -680,6 +714,21 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   }
 
   focusBoundForSession(sessionId: string, options?: { workspaceId?: string | null }): string {
+    // Settings > Browser: unless agent sessions open in their own window, the agent's browser is
+    // shown in the session's Browser panel (the renderer opens it on `panelRequest`).
+    if (!agentSessionsOpenInWindow(getBrowserSettings())) {
+      const id = this.createForSession(sessionId, { show: false, workspaceId: options?.workspaceId })
+      const instance = this.instances.get(id)
+      if (instance) {
+        if (instance.dock && !instance.dock.host.isDestroyed()) {
+          this.focus(id)
+        } else {
+          instance.panelRequest++
+          this.emitStateChange(instance)
+        }
+      }
+      return id
+    }
     const id = this.createForSession(sessionId, { show: true, workspaceId: options?.workspaceId })
     this.focus(id)
     return id
@@ -749,6 +798,10 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     instance.toolbarView.setBounds({ x: host.x, y: host.y, width: host.width, height: toolbarHeight })
     // Docked bounds follow the renderer's pane, not the host window
     instance.toolbarView.setAutoResize({ width: !host.docked, height: false })
+  }
+
+  showAgentAction(instance: BrowserInstance, visual: overlay.AgentActionVisual): Promise<boolean> {
+    return overlay.showAgentAction.call(this, instance, visual)
   }
 
   updateNativeOverlayState(instance: BrowserInstance): void {

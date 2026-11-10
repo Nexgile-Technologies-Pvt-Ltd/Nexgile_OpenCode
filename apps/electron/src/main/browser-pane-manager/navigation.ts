@@ -28,7 +28,7 @@ export async function navigate(this: BrowserPaneManager, id: string, url: string
   // navigate command, the address bar) a clear error instead of a generic load failure.
   // The load still goes ahead: the browser session cancels it before anything reaches the site, and
   // the page (a history entry for the refused address, as in Chrome) explains why.
-  const decision = this.checkSitePolicy(normalizedUrl)
+  const decision = this.checkSitePolicy(normalizedUrl, instance)
   if (!decision.allowed) {
     mainLog.warn(`[browser-pane] navigate refused by site policy id=${id} url=${normalizedUrl} reason=${decision.reason}`)
     this.watchBlockedLoads(instance.pageView.webContents)
@@ -54,7 +54,7 @@ export async function navigate(this: BrowserPaneManager, id: string, url: string
     // Allowed address, but it redirected to a site the policy refuses (issue #16).
     const failure = error as { errno?: number; url?: string }
     if (failure?.errno === ERR_BLOCKED_BY_CLIENT && typeof failure.url === 'string') {
-      const redirected = this.checkSitePolicy(failure.url)
+      const redirected = this.checkSitePolicy(failure.url, instance)
       if (!redirected.allowed) throw new SitePolicyBlockedError(failure.url, redirected)
     }
     throw error

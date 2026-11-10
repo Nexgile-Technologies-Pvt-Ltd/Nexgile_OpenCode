@@ -28,6 +28,7 @@ import {
 import { browserDockTabsAtom, EMPTY_DOCK_TABS, type BrowserDockTabs } from '@/atoms/browser-dock'
 import type { BrowserInstanceInfo, RecordedStep, WorkflowRecordingStatus } from '../../../shared/types'
 import { WorkflowSaveDialog } from './WorkflowSaveDialog'
+import { useBrowserSettings } from '@/hooks/useBrowserSettings'
 
 /** A modal backdrop (dialogs, sheets) that is open or opening */
 const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
@@ -256,6 +257,8 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     }
   }
 
+  const { state: browserSettings } = useBrowserSettings()
+
   const popOut = async () => {
     const id = dock.active
     if (!id) return
@@ -369,9 +372,12 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
             </StyledDropdownMenuItem>
           </StyledDropdownMenuContent>
         </DropdownMenu>
-        <PaneButton label={t('browser.popOut')} onClick={() => { void popOut() }} disabled={!dock.active}>
-          <PictureInPicture2 className="size-[18px]" strokeWidth={1.75} />
-        </PaneButton>
+        {/* Settings > Browser "Offer a visible browser window" off: every session stays in this panel */}
+        {browserSettings?.settings.window !== false && (
+          <PaneButton label={t('browser.popOut')} onClick={() => { void popOut() }} disabled={!dock.active}>
+            <PictureInPicture2 className="size-[18px]" strokeWidth={1.75} />
+          </PaneButton>
+        )}
         <PaneButton
           label={dock.expanded ? t('browser.collapse') : t('browser.expand')}
           onClick={() => updateDock(d => ({ ...d, expanded: !d.expanded }))}

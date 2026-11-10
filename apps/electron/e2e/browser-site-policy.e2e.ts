@@ -1,7 +1,7 @@
 /**
  * CW-54 (issue #16): site allow-lists and block-lists for the built-in browser.
  *
- * The user sets the lists in Settings > Browser > Site access; the built-in browser then refuses
+ * The user sets the lists in Settings > Browser > Sites; the built-in browser then refuses
  * blocked (or, with an allow-list, unlisted) sites whether the user types the address, follows a
  * link, gets redirected, opens a pop-up, or the agent navigates. A refused page shows why, and
  * the refused site's server is never contacted.
@@ -29,18 +29,18 @@ test.afterEach(async () => {
 async function openBrowserSettings(window: Page): Promise<void> {
   await window.getByRole('button', { name: 'Settings', exact: true }).click()
   await window.getByRole('dialog').getByRole('button', { name: 'Browser', exact: true }).click()
-  await expect(window.getByText('Site access', { exact: true })).toBeVisible()
+  await expect(window.getByLabel('Allow-list')).toBeVisible()
 }
 
-/** Settings > Browser > Site access: replace both lists and save. */
+/** Settings > Browser > Sites: replace both lists and save. */
 async function saveSiteLists(window: Page, lists: { allow: string; block: string }): Promise<void> {
   await openBrowserSettings(window)
   await window.getByLabel('Allow-list').fill(lists.allow)
   await window.getByLabel('Block-list').fill(lists.block)
-  await window.getByRole('button', { name: 'Save site access' }).click()
+  await window.getByRole('button', { name: 'Save sites' }).click()
   await expect(window.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
   await window.keyboard.press('Escape')
-  await expect(window.getByText('Site access', { exact: true })).toBeHidden()
+  await expect(window.getByLabel('Allow-list')).toBeHidden()
 }
 
 /** The docked browser's toolbar and page, after opening it with the window's Browser button. */
@@ -104,7 +104,7 @@ test('the block-list refuses a site typed in the address bar, linked, redirected
   await expect.poll(() => pageText(app, `${site.otherOrigin}/secret`)).toContain('localhost is blocked')
   const typedText = await pageText(app, `${site.otherOrigin}/secret`)
   expect(typedText).toContain('"localhost"')
-  expect(typedText).toContain('Settings > Browser > Site access')
+  expect(typedText).toContain('Settings > Browser > Sites')
 
   // A link to the blocked site.
   await address.fill(`${site.allowedOrigin}/home`)
@@ -163,7 +163,7 @@ test('an allow-list limits the browser to the listed sites and survives a restar
   // An invalid entry is reported and cannot be saved.
   await second.window.getByLabel('Block-list').fill('ftp://files.example.com')
   await expect(second.window.getByText(/Only http:\/\/ and https:\/\/ addresses can be listed/)).toBeVisible()
-  await expect(second.window.getByRole('button', { name: 'Save site access' })).toBeDisabled()
+  await expect(second.window.getByRole('button', { name: 'Save sites' })).toBeDisabled()
   expect(second.pageErrors).toEqual([])
 })
 

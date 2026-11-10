@@ -89,6 +89,10 @@ export interface StoredConfig {
   openTelemetry?: import('../../telemetry/otlp/config.ts').OpenTelemetrySettings;
   // Built-in browser site allow-list / block-list (issue #16). See ../browser-site-policy.ts
   browserSitePolicy?: import('../browser-site-policy.ts').BrowserSitePolicy;
+  // Settings > Browser switches (BRW-01, issue #127). See ../browser-settings.ts
+  browserSettings?: Partial<import('../browser-settings.ts').BrowserSettings>;
+  // Approved project .nexgile/browser.json files, one per folder, bound to a content digest (BRW-01). See ../browser-project-approval.ts
+  browserProjectApprovals?: import('../browser-project-approval.ts').BrowserProjectApproval[];
   // Variables that ${VAR} references in MCP source config may expand (issue #17). Unset means the
   // default list. See ../mcp-env-expansion.ts
   mcpApprovedEnvVars?: string[];

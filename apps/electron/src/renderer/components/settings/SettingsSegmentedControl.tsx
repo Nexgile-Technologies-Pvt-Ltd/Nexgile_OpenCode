@@ -18,6 +18,8 @@ export interface SettingsSegmentedOption<T extends string = string> {
   label: string
   /** Optional icon */
   icon?: React.ReactNode
+  /** The option cannot be picked */
+  disabled?: boolean
 }
 
 export interface SettingsSegmentedControlProps<T extends string = string> {
@@ -75,11 +77,13 @@ export function SettingsSegmentedControl<T extends string = string>({
             type="button"
             role="radio"
             aria-checked={isSelected}
+            disabled={option.disabled}
             onClick={() => onValueChange(option.value)}
             className={cn(
               'motion-press inline-flex h-control-sm in-data-compact:h-9 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm font-medium',
               'text-label-sm [&_svg]:size-3.5 [&_svg]:shrink-0',
               size === 'sm' ? 'px-2' : 'px-2.5',
+              'disabled:cursor-not-allowed disabled:opacity-50',
               isSelected
                 ? 'bg-floating text-foreground shadow-elev-1'
                 : 'text-secondary hover:text-foreground'

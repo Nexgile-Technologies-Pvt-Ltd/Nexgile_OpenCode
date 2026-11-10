@@ -1815,7 +1815,7 @@ describe('BrowserPaneManager site allow-list and block-list', () => {
     }
     expect(error).toBeInstanceOf(SitePolicyBlockedError)
     expect((error as Error).message).toBe(
-      'Navigation to https://www.blocked.example/path was refused: www.blocked.example is blocked by the browser\'s site block-list (entry "blocked.example"). Change the list in Settings > Browser > Site access.',
+      'Navigation to https://www.blocked.example/path was refused: www.blocked.example is blocked by the browser\'s site block-list (entry "blocked.example"). Change the list in Settings > Browser > Sites.',
     )
     // The load is attempted so the session cancels it and Chromium commits an error entry for it.
     expect(wc.loadURL).toHaveBeenCalledWith('https://www.blocked.example/path')
@@ -1825,7 +1825,7 @@ describe('BrowserPaneManager site allow-list and block-list', () => {
     const html = injectedHtml(wc)
     expect(html).toContain('<title>Site blocked</title>')
     expect(html).toContain('www.blocked.example is blocked')
-    expect(html).toContain('Settings &gt; Browser &gt; Site access')
+    expect(html).toContain('Settings &gt; Browser &gt; Sites')
     expect(manager.listInstances().find((i) => i.id === 'sp-1')).toMatchObject({
       url: 'https://www.blocked.example/path',
       title: 'Site blocked',
@@ -1902,3 +1902,137 @@ describe('BrowserPaneManager site allow-list and block-list', () => {
   })
 })
 
+
+// ---------------------------------------------------------------------------
+// Settings > Browser (BRW-01, #127)
+// ---------------------------------------------------------------------------
+
+const nodeFs = await import('node:fs')
+const nodePath = await import('node:path')
+const nodeOs = await import('node:os')
+
+/** The run's config.json: `bun test` from the repository root gives the run a throwaway config dir. */
+const throwawayConfigDir = process.env.NEXGILE_CONFIG_DIR
+function writeAppConfig(extra: Record<string, unknown> = {}): void {
+  const dir = throwawayConfigDir
+  if (!dir) return
+  nodeFs.writeFileSync(nodePath.join(dir, 'config.json'), JSON.stringify({ workspaces: [], activeWorkspaceId: null, activeSessionId: null, ...extra }))
+}
+
+// Never written into a real ~/.nexgile: these run only with the test preload's config dir.
+describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the project .nexgile/browser.json', () => {
+  let manager: InstanceType<typeof BrowserPaneManager>
+  let folder: string
+
+  beforeEach(() => {
+    createdWindows.length = 0
+    writeAppConfig()
+    folder = nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'nexgile-browser-project-'))
+    nodeFs.mkdirSync(nodePath.join(folder, '.nexgile'))
+    nodeFs.writeFileSync(nodePath.join(folder, '.nexgile', 'browser.json'), JSON.stringify({
+      sites: ['docs.project.example'],
+      block: ['tracker.project.example'],
+    }))
+    manager = new BrowserPaneManager()
+    manager.setProjectFolderResolver((sessionId) => (sessionId === 'sess-project' ? folder : null))
+  })
+
+  afterAll(() => writeAppConfig())
+
+  it('applies the file\'s blocks before approval, and its sites only once approved', async () => {
+    const { addTrustedFolder } = await import('@nexgile/shared/config/trusted-folders')
+    const { approveBrowserProjectFile, describeBrowserProjectFile } = await import('@nexgile/shared/config/browser-project-approval')
+    // The user's own allow-list has the tracker: the project's block still wins in its sessions
+    manager.setSitePolicy({ allowList: ['example.com', 'tracker.project.example'], blockList: [] })
+    manager.createInstance('proj-1')
+    manager.bindSession('proj-1', 'sess-project')
+    manager.createInstance('proj-other')
+    const instance = (manager as any).instances.get('proj-1')
+    const other = (manager as any).instances.get('proj-other')
+
+    // Not approved: its block applies to the project's sessions, its sites do not
+    expect(manager.checkSitePolicy('https://tracker.project.example/x', instance).allowed).toBe(false)
+    expect(manager.checkSitePolicy('https://docs.project.example/', instance).allowed).toBe(false)
+    expect(manager.checkSitePolicy('https://tracker.project.example/x', other).allowed).toBe(true)
+    expect(manager.checkSitePolicy('https://example.com/', instance).allowed).toBe(true)
+
+    addTrustedFolder(folder)
+    approveBrowserProjectFile(folder, describeBrowserProjectFile(folder).digest)
+    expect(manager.checkSitePolicy('https://docs.project.example/', instance).allowed).toBe(true)
+    expect(manager.checkSitePolicy('https://docs.project.example/', other).allowed).toBe(false)
+
+    // Edited after approval: back to blocks only until approved again
+    nodeFs.writeFileSync(nodePath.join(folder, '.nexgile', 'browser.json'), JSON.stringify({
+      sites: ['docs.project.example', 'more.project.example'],
+      block: ['tracker.project.example'],
+    }))
+    expect(describeBrowserProjectFile(folder).state).toBe('stale')
+    expect(manager.checkSitePolicy('https://docs.project.example/', instance).allowed).toBe(false)
+    expect(manager.checkSitePolicy('https://tracker.project.example/x', instance).allowed).toBe(false)
+  })
+})
+
+describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Browser switches', () => {
+  let manager: InstanceType<typeof BrowserPaneManager>
+
+  beforeEach(() => {
+    createdWindows.length = 0
+    toolbarLoadFailuresRemaining = 0
+    manager = new BrowserPaneManager()
+  })
+
+  afterAll(() => writeAppConfig())
+
+  it('with the inline Browser panel on, the agent\'s open asks for the panel instead of showing a window', () => {
+    writeAppConfig()
+    const events: any[] = []
+    manager.onStateChange((info) => events.push(info))
+    const id = manager.focusBoundForSession('sess-panel')
+    const instance = (manager as any).instances.get(id)
+    expect(instance.window.show).not.toHaveBeenCalled()
+    expect(events.filter(e => e.id === id).at(-1)?.panelRequest).toBe(1)
+    manager.focusBoundForSession('sess-panel')
+    expect(events.filter(e => e.id === id).at(-1)?.panelRequest).toBe(2)
+  })
+
+  it('with the inline Browser panel off, the agent\'s sessions open in their own window', () => {
+    writeAppConfig({ browserSettings: { inlinePanel: false } })
+    const id = manager.focusBoundForSession('sess-window')
+    const instance = (manager as any).instances.get(id)
+    instance.toolbarReady = true
+    manager.focus(id)
+    expect(instance.window.show).toHaveBeenCalled()
+    expect(manager.listInstances().find(i => i.id === id)?.panelRequest ?? 0).toBe(0)
+  })
+
+  it('"Offer a visible browser window" off keeps the agent\'s sessions in the panel even with the inline panel off', () => {
+    writeAppConfig({ browserSettings: { inlinePanel: false, window: false } })
+    const id = manager.focusBoundForSession('sess-nowindow')
+    expect((manager as any).instances.get(id).window.show).not.toHaveBeenCalled()
+    expect(manager.listInstances().find(i => i.id === id)?.panelRequest).toBe(1)
+  })
+
+  it('"Show what the agent does" draws the pointer and click on the overlay, and is skipped when off', async () => {
+    writeAppConfig()
+    manager.createInstance('show-1')
+    manager.bindSession('show-1', 'sess-show')
+    manager.setAgentControl('sess-show', { displayName: 'Click' })
+    const instance = (manager as any).instances.get('show-1')
+    instance.nativeOverlayReady = true
+    const overlay = instance.nativeOverlayView.webContents.executeJavaScript
+    const drawn = () => overlay.mock.calls.filter((c: any[]) => String(c[0]).includes('agent-pointer')).length
+
+    expect(await manager.showAgentAction(instance, { point: { x: 10, y: 20 }, click: true })).toBe(true)
+    expect(drawn()).toBe(1)
+    expect(instance.lastActionVisual).toMatchObject({ point: { x: 10, y: 20 }, click: true })
+
+    writeAppConfig({ browserSettings: { showActions: false } })
+    expect(await manager.showAgentAction(instance, { point: { x: 10, y: 20 }, click: true })).toBe(false)
+    expect(drawn()).toBe(1)
+
+    // Not while the agent is not in control
+    writeAppConfig()
+    manager.clearAgentControl('sess-show')
+    expect(await manager.showAgentAction(instance, { point: { x: 1, y: 1 } })).toBe(false)
+  })
+})

@@ -1267,6 +1267,11 @@ export interface BrowserInstanceInfo {
    * and main processes that pre-date the field working unchanged.
    */
   workspaceId?: string | null
+  /**
+   * Goes up each time the agent opens this browser while Settings > Browser keeps agent sessions
+   * in the Browser panel: the renderer then shows it there instead of in its own window.
+   */
+  panelRequest?: number
 }
 
 // ---------------------------------------------------------------------------

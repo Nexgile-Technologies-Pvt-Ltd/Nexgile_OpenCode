@@ -1,10 +1,12 @@
 /**
- * Settings > Browser > Site access: the built-in browser's site allow-list and block-list (issue #16, CW-54).
+ * Settings > Browser > Sites: the built-in browser's site allow-list and block-list (issue #16, CW-54),
+ * and below them the project's .nexgile/browser.json (BRW-01, passed in as children).
  *
  * The main process enforces the lists on every page and frame the built-in browser loads, for the
  * user and for the agent. Pattern format: packages/shared/src/config/browser-site-policy.ts.
  */
 
+import type * as React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -32,7 +34,7 @@ const toForm = (policy: BrowserSitePolicy | undefined): FormState => ({
   block: (policy?.blockList ?? []).join('\n'),
 })
 
-export function BrowserSitesSettings() {
+export function BrowserSitesSettings({ children }: { children?: React.ReactNode } = {}) {
   const { t } = useTranslation()
   const [form, setForm] = useState<FormState>({ allow: '', block: '' })
   const [saved, setSaved] = useState<FormState>({ allow: '', block: '' })
@@ -88,8 +90,8 @@ export function BrowserSitesSettings() {
 
   return (
     <SettingsSection
-      title={t('settings.browserSites.title')}
-      description={t('settings.browserSites.description')}
+      title={t('settings.browser.sites.label')}
+      description={t('settings.browser.sites.description')}
     >
       <SettingsCard>
         <SettingsTextarea
@@ -143,6 +145,7 @@ export function BrowserSitesSettings() {
           </SettingsCardFooter>
         )}
       </SettingsCard>
+      {children}
     </SettingsSection>
   )
 }

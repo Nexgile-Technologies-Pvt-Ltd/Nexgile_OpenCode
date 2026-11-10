@@ -110,6 +110,7 @@ import { powerShellModuleAnalysisCachePath } from './terminal/shell'
 import { WindowManager } from './window-manager'
 import { loadWindowState, saveWindowState } from './window-state'
 import { getWorkspaces, getWorkspaceByNameOrId, loadStoredConfig, addWorkspace, saveConfig } from '@nexgile/shared/config'
+import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { getDefaultWorkspacesDir } from '@nexgile/shared/workspaces'
 import { initializeDocs } from '@nexgile/shared/docs'
 import { initializeReleaseNotes } from '@nexgile/shared/release-notes'
@@ -698,6 +699,16 @@ app.whenReady().then(async () => {
         createSessionManager: () => {
           const sm = new SessionManager()
           sm.setBrowserPaneManager(browserPaneManager!)
+          // A project's .nexgile/browser.json applies to the browser of its sessions (BRW-01)
+          browserPaneManager!.setProjectFolderResolver((sessionId, workspaceId) => {
+            const managed = sessionId ? sm.sessions.get(sessionId) : undefined
+            const workspace = managed?.workspace ?? (workspaceId ? getWorkspaceByNameOrId(workspaceId) : null)
+            if (!workspace) return null
+            return resolveNexgileProjectRoot({
+              workspaceRootPath: workspace.rootPath,
+              workingDirectory: sessionId ? sm.getSessionWorkingDirectory(sessionId) : undefined,
+            })
+          })
           // "Your Chrome" (issue #75): when chosen in Settings › Browser, browser_tool runs in the
           // user's Chrome through the Nexgile Code extension instead of the built-in browser
           const chromeBrowser = new ChromeBrowserBridge({

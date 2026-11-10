@@ -289,7 +289,7 @@ export function evaluateSitePolicy(rawUrl: string, policy: CompiledSitePolicy): 
       reason: 'blocked',
       rule: blockedBy.raw,
       host,
-      message: `${host} is blocked by the browser's site block-list (entry "${blockedBy.raw}"). Change the list in Settings > Browser > Site access.`,
+      message: `${host} is blocked by the browser's site block-list (entry "${blockedBy.raw}"). Change the list in Settings > Browser > Sites.`,
     }
   }
   if (policy.allow.length > 0 && !policy.allow.some((pattern) => siteMatchesPattern(url, pattern))) {
@@ -297,7 +297,7 @@ export function evaluateSitePolicy(rawUrl: string, policy: CompiledSitePolicy): 
       allowed: false,
       reason: 'not-allowed',
       host,
-      message: `${host} is not on the browser's site allow-list, so it cannot be opened. Add it in Settings > Browser > Site access.`,
+      message: `${host} is not on the browser's site allow-list, so it cannot be opened. Add it in Settings > Browser > Sites.`,
     }
   }
   return { allowed: true }

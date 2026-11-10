@@ -684,6 +684,23 @@ export const CHANNEL_MAP = {
   'chromeBrowser.resetConnectionCode': invoke(RPC_CHANNELS.chromeBrowser.RESET_CODE),
   'chromeBrowser.showExtensionFolder': invoke(RPC_CHANNELS.chromeBrowser.SHOW_EXTENSION_FOLDER),
 
+  // Settings > Browser (BRW-01)
+  'browserSettings.get': invoke(RPC_CHANNELS.browserSettings.GET),
+  'browserSettings.set': invoke(RPC_CHANNELS.browserSettings.SET),
+  'browserSettings.onChanged': listener(RPC_CHANNELS.browserSettings.CHANGED),
+  'browserSettings.checkBrowser': invoke(RPC_CHANNELS.browserSettings.CHECK_BROWSER),
+  'browserSettings.getProjectFile': invoke(RPC_CHANNELS.browserSettings.GET_PROJECT_FILE),
+  'browserSettings.approveProjectFile': invoke(RPC_CHANNELS.browserSettings.APPROVE_PROJECT_FILE),
+  'browserSettings.revokeProjectFile': invoke(RPC_CHANNELS.browserSettings.REVOKE_PROJECT_FILE),
+  'browserSettings.createProjectFile': invoke(RPC_CHANNELS.browserSettings.CREATE_PROJECT_FILE),
+  'browserSettings.openProjectFile': invoke(RPC_CHANNELS.browserSettings.OPEN_PROJECT_FILE),
+  'browserSettings.getSavedSecrets': invoke(RPC_CHANNELS.browserSettings.GET_SAVED_SECRETS),
+  'browserSettings.setSecret': invoke(RPC_CHANNELS.browserSettings.SET_SECRET),
+  'browserSettings.deleteSecret': invoke(RPC_CHANNELS.browserSettings.DELETE_SECRET),
+  'browserSettings.listSignIns': invoke(RPC_CHANNELS.browserSettings.LIST_SIGN_INS),
+  'browserSettings.forgetSignIn': invoke(RPC_CHANNELS.browserSettings.FORGET_SIGN_IN),
+  'browserSettings.forgetAllSignIns': invoke(RPC_CHANNELS.browserSettings.FORGET_ALL_SIGN_INS),
+
   // Recording a workflow in the built-in browser
   'browserWorkflow.start': invoke(RPC_CHANNELS.browserWorkflow.START),
   'browserWorkflow.stop': invoke(RPC_CHANNELS.browserWorkflow.STOP),

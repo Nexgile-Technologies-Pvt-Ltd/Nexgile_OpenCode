@@ -217,6 +217,31 @@ export interface BrowserEmptyStateLaunchResult {
 export type { CookieImportBrowser, CookieImportSource, CookieImportRequest, CookieImportResult } from './cookie-import-types'
 import type { CookieImportSource, CookieImportRequest, CookieImportResult } from './cookie-import-types'
 export type { AgentBrowserChoice, ChromeBrowserStatus } from './chrome-browser-types'
+export type { BrowserSettings, BrowserSettingsState } from '@nexgile/shared/config/browser-settings'
+import type { BrowserSettings, BrowserSettingsState } from '@nexgile/shared/config/browser-settings'
+export type { BrowserProjectFileInfo, BrowserProjectFileState } from '@nexgile/shared/config/browser-project-file'
+import type { BrowserProjectFileInfo } from '@nexgile/shared/config/browser-project-file'
+import type { BrowserEnvironmentKind } from '@nexgile/shared/config/browser-project-file'
+
+/** A saved sign-in as Settings > Browser lists it (no cookies). */
+export interface BrowserSavedSignIn {
+  folder: string
+  environment: string
+  kind: BrowserEnvironmentKind
+  session: string
+  savedAt: number
+  expiresAt: number
+  cookies: number
+  sites: string[]
+}
+
+/** "Which browser will be used?" */
+export interface BrowserEngineCheck {
+  browser: AgentBrowserChoice
+  chromiumVersion: string
+  chromeConnected: boolean
+  useSystemChrome: boolean
+}
 import type { AgentBrowserChoice, ChromeBrowserStatus } from './chrome-browser-types'
 export type { RecordedStep, RecordedTarget, WorkflowRecordingStatus, SaveWorkflowRequest, SaveWorkflowResult } from './browser-workflow-types'
 import type { RecordedStep, WorkflowRecordingStatus, SaveWorkflowRequest, SaveWorkflowResult } from './browser-workflow-types'
@@ -1155,6 +1180,28 @@ export interface ElectronAPI {
     resetConnectionCode(): Promise<ChromeBrowserStatus>
     /** Copies the extension to its folder and opens it in the file manager; resolves with the path */
     showExtensionFolder(): Promise<string>
+  }
+
+  // Settings > Browser (BRW-01)
+  browserSettings: {
+    get(): Promise<BrowserSettingsState>
+    set(patch: { enabled?: boolean; settings?: Partial<BrowserSettings> }): Promise<BrowserSettingsState>
+    onChanged(callback: (state: BrowserSettingsState) => void): () => void
+    /** "Which browser will be used?" */
+    checkBrowser(): Promise<BrowserEngineCheck>
+    /** The workspace folder's .nexgile/browser.json, or null when the workspace has no folder */
+    getProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo | null>
+    approveProjectFile(workspaceId: string, digest: string): Promise<BrowserProjectFileInfo>
+    revokeProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo>
+    createProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo>
+    openProjectFile(workspaceId: string): Promise<string>
+    /** Which of these `secret:` keys have a value saved in the keychain */
+    getSavedSecrets(keys: string[]): Promise<string[]>
+    setSecret(key: string, value: string): Promise<void>
+    deleteSecret(key: string): Promise<void>
+    listSignIns(workspaceId: string): Promise<BrowserSavedSignIn[]>
+    forgetSignIn(workspaceId: string, environment: string, session: string): Promise<BrowserSavedSignIn[]>
+    forgetAllSignIns(workspaceId: string): Promise<BrowserSavedSignIn[]>
   }
 
   // Recording a workflow in the built-in browser for the agent to repeat (issue #76)

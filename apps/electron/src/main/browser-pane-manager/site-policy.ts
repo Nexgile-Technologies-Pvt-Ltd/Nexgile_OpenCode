@@ -1,7 +1,7 @@
 /**
  * Site allow-list and block-list enforcement for the built-in browser (issue #16, CW-54).
  *
- * The policy (Settings > Browser > Site access, stored in config.json) is enforced at two levels:
+ * The policy (Settings > Browser > Sites, stored in config.json) is enforced at two levels:
  *
  * 1. Every page and frame request of the browser session goes through `webRequest.onBeforeRequest`
  *    (session-observers.ts). A main-frame or sub-frame request to a refused site is cancelled there,
@@ -31,6 +31,9 @@ import {
   type SitePolicyDecision,
 } from '@nexgile/shared/config/browser-site-policy'
 import { getBrowserSitePolicy } from '@nexgile/shared/config/storage'
+import { browserProjectFilePath, browserProjectSiteRules, listBrowserProjectApprovals } from '@nexgile/shared/config/browser-project-approval'
+import { statSync } from 'node:fs'
+import type { BrowserInstance } from './types'
 import { mainLog } from '../logger'
 import { VITE_DEV_SERVER_URL } from './constants'
 import type { BrowserPaneManager } from '../browser-pane-manager'
@@ -97,7 +100,7 @@ export function buildBlockedPageHtml(url: string, decision: RefusedDecision): st
         <h1>${escapeHtml(heading)}</h1>
         <p>${escapeHtml(detail)}</p>
         <p>Address: <code>${escapeHtml(url)}</code></p>
-        <p>To change which sites the browser can open, go to Settings &gt; Browser &gt; Site access.</p>
+        <p>To change which sites the browser can open, go to Settings &gt; Browser &gt; Sites.</p>
       </div>
     </main>
   </body>
@@ -112,15 +115,64 @@ export function getCompiledSitePolicy(this: BrowserPaneManager): CompiledSitePol
     } catch (error) {
       mainLog.warn(`[browser-pane] could not read the site policy: ${error instanceof Error ? error.message : String(error)}`)
     }
+    this.storedSitePolicy = stored ?? { allowList: [], blockList: [] }
     this.compiledSitePolicy = compileBrowserSitePolicy(stored)
   }
   return this.compiledSitePolicy
 }
 
-/** Decide whether the browser may open `url`. */
-export function checkSitePolicy(this: BrowserPaneManager, url: string): SitePolicyDecision {
+function fileStamp(path: string): string {
+  try {
+    const stat = statSync(path)
+    return `${stat.mtimeMs}:${stat.size}`
+  } catch {
+    return 'none'
+  }
+}
+
+/**
+ * The policy for pages of a project folder: Settings' lists plus the folder's `.nexgile/browser.json`
+ * (BRW-01). Its blocks apply at once; its sites only once the user approved the file, and they only
+ * widen an allow-list Settings already has (with an empty allow-list every site that is not blocked
+ * opens anyway). Re-read when the file or the approvals change.
+ */
+export function getProjectSitePolicy(this: BrowserPaneManager, folder: string | null): CompiledSitePolicy {
+  const base = this.getCompiledSitePolicy()
+  if (!folder) return base
+  const stamp = `${fileStamp(browserProjectFilePath(folder))}|${JSON.stringify(listBrowserProjectApprovals())}|${this.sitePolicyGeneration}`
+  const cached = this.projectSitePolicies.get(folder)
+  if (cached && cached.stamp === stamp) return cached.policy
+  let policy = base
+  try {
+    const rules = browserProjectSiteRules(folder)
+    const stored = this.storedSitePolicy ?? { allowList: [], blockList: [] }
+    if (rules.allow.length > 0 || rules.block.length > 0) {
+      policy = compileBrowserSitePolicy({
+        allowList: stored.allowList.length > 0 ? [...stored.allowList, ...rules.allow] : [],
+        blockList: [...stored.blockList, ...rules.block],
+      })
+    }
+  } catch (error) {
+    mainLog.warn(`[browser-pane] could not read ${folder}/.nexgile/browser.json: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  this.projectSitePolicies.set(folder, { stamp, policy })
+  return policy
+}
+
+/** The project folder whose `.nexgile/browser.json` applies to an instance's pages. */
+export function projectFolderFor(this: BrowserPaneManager, instance: BrowserInstance | undefined): string | null {
+  if (!instance || !this.projectFolderResolver) return null
+  try {
+    return this.projectFolderResolver(instance.boundSessionId ?? instance.ownerSessionId, instance.workspaceId)
+  } catch {
+    return null
+  }
+}
+
+/** Decide whether the browser may open `url` (in `instance`, whose project file then applies too). */
+export function checkSitePolicy(this: BrowserPaneManager, url: string, instance?: BrowserInstance): SitePolicyDecision {
   if (isAppInternalUrl(url)) return { allowed: true }
-  return evaluateSitePolicy(url, this.getCompiledSitePolicy())
+  return evaluateSitePolicy(url, this.getProjectSitePolicy(this.projectFolderFor(instance)))
 }
 
 /** Every live browser page and pop-up. */
@@ -152,12 +204,21 @@ function browserContents(manager: BrowserPaneManager): WebContents[] {
  */
 export function setSitePolicy(this: BrowserPaneManager, policy: BrowserSitePolicy): void {
   this.compiledSitePolicy = compileBrowserSitePolicy(policy)
+  this.storedSitePolicy = policy
+  this.sitePolicyGeneration += 1
+  this.projectSitePolicies.clear()
   mainLog.info(`[browser-pane] site policy updated allow=${this.compiledSitePolicy.allow.length} block=${this.compiledSitePolicy.block.length}`)
 
+  this.recheckOpenPages()
+}
+
+/** Pages already open on a site the policy now refuses are loaded again, so they show the explanation. */
+export function recheckOpenPages(this: BrowserPaneManager): void {
+  this.projectSitePolicies.clear()
   for (const wc of browserContents(this)) {
     const url = wc.getURL()
     if (!url) continue
-    const decision = this.checkSitePolicy(url)
+    const decision = this.checkSitePolicy(url, instanceForContents(this, wc.id))
     if (!decision.allowed) {
       mainLog.info(`[browser-pane] site policy now refuses the open page webContentsId=${wc.id} url=${url}`)
       this.watchBlockedLoads(wc)
@@ -196,6 +257,14 @@ export async function showBlockedPage(this: BrowserPaneManager, wc: WebContents,
   }
 }
 
+/** The instance a page or pop-up belongs to. */
+function instanceForContents(manager: BrowserPaneManager, wcId: number): BrowserInstance | undefined {
+  const own = manager.findInstanceByPageWebContentsId(wcId)
+  if (own) return own
+  const parentId = manager.popupParentByWebContentsId.get(wcId)
+  return parentId ? manager.instances.get(parentId) : undefined
+}
+
 /** The webContents a request came from: any page or pop-up of the browser session. */
 function contentsForRequest(manager: BrowserPaneManager, wcId: number): WebContents | undefined {
   const fromElectron = electron.webContents?.fromId?.(wcId)
@@ -214,7 +283,7 @@ export function shouldCancelForSitePolicy(
 ): boolean {
   const type = details.resourceType
   if (type !== 'mainFrame' && type !== 'subFrame') return false
-  const decision = this.checkSitePolicy(details.url)
+  const decision = this.checkSitePolicy(details.url, typeof details.webContentsId === 'number' ? instanceForContents(this, details.webContentsId) : undefined)
   if (decision.allowed) return false
 
   const wcId = details.webContentsId

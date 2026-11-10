@@ -1,0 +1,139 @@
+/**
+ * BRW-01 (#127): `.nexgile/browser.json` parsing, its secret refs and fill names, and what applies
+ * before and after approval.
+ */
+
+import { describe, expect, it } from 'bun:test'
+import {
+  approvedAllows,
+  browserProjectCommands,
+  browserProjectFileGrants,
+  canonicalJson,
+  describeAccountFields,
+  fillName,
+  parseBrowserProjectFile,
+  parseSecretRef,
+  unapprovedBlocks,
+} from '../browser-project-file.ts'
+
+const FILE = {
+  sites: ['docs.example.com', '!ads.example.com'],
+  block: ['tracker.example.net'],
+  environments: {
+    staging: {
+      kind: 'staging',
+      url: 'https://staging.example.com',
+      sites: ['auth.example.com'],
+      block: ['billing.example.com'],
+      seed: 'npm run seed',
+      accounts: {
+        admin: { email: 'admin@example.com', password: 'secret:staging/admin', authenticator: 'env:STAGING_OTP' },
+      },
+    },
+    prod: { kind: 'production', url: 'https://example.com' },
+  },
+}
+
+describe('parseBrowserProjectFile', () => {
+  it('reads sites, blocks and environments with their accounts', () => {
+    const parsed = parseBrowserProjectFile(JSON.stringify(FILE))
+    expect(parsed.valid).toBe(true)
+    expect(parsed.errors).toEqual([])
+    expect(parsed.sites).toEqual(['docs.example.com', '!ads.example.com'])
+    expect(parsed.environments.map(e => [e.name, e.kind, e.url])).toEqual([
+      ['staging', 'staging', 'https://staging.example.com/'],
+      ['prod', 'production', 'https://example.com/'],
+    ])
+    expect(parsed.environments[0]!.accounts.admin).toBeDefined()
+  })
+
+  it('reports invalid JSON and a non-object file', () => {
+    expect(parseBrowserProjectFile('{ nope').errors[0]).toContain('not valid JSON')
+    expect(parseBrowserProjectFile('[]').errors[0]).toContain('one JSON object')
+    expect(parseBrowserProjectFile(undefined).valid).toBe(false)
+  })
+
+  it('names unknown fields and keeps the rest', () => {
+    const parsed = parseBrowserProjectFile(JSON.stringify({ sites: ['a.example.com'], colour: 'red' }))
+    expect(parsed.sites).toEqual(['a.example.com'])
+    expect(parsed.errors.some(e => e.includes('"colour"'))).toBe(true)
+  })
+
+  it('drops a broken environment but keeps its blocks', () => {
+    const parsed = parseBrowserProjectFile(JSON.stringify({
+      environments: { qa: { kind: 'qa-not-a-kind', block: ['blocked.example.com'] } },
+    }))
+    expect(parsed.environments).toEqual([])
+    expect(parsed.errors.length).toBeGreaterThan(0)
+    expect(unapprovedBlocks(parsed)).toContain('blocked.example.com')
+  })
+
+  it('refuses a password written in the file', () => {
+    const parsed = parseBrowserProjectFile(JSON.stringify({
+      environments: { local: { kind: 'local', url: 'http://localhost:3000', accounts: { me: { password: 'hunter2' } } } },
+    }))
+    expect(parsed.errors.some(e => e.includes('never written in the project file'))).toBe(true)
+  })
+
+  it('warns that ready-made groups are not available', () => {
+    const parsed = parseBrowserProjectFile(JSON.stringify({ groups: ['google'] }))
+    expect(parsed.warnings.some(w => w.includes('google'))).toBe(true)
+  })
+})
+
+describe('before and after approval', () => {
+  const parsed = parseBrowserProjectFile(JSON.stringify(FILE))
+
+  it('applies only blocks before approval, from every place a block is written', () => {
+    expect(unapprovedBlocks(parsed).sort()).toEqual(['ads.example.com', 'billing.example.com', 'tracker.example.net'])
+  })
+
+  it('allows its sites and each environment\'s address once approved', () => {
+    expect(approvedAllows(parsed).sort()).toEqual(['auth.example.com', 'docs.example.com', 'example.com', 'staging.example.com'])
+  })
+
+  it('needs approval only when it grants something', () => {
+    expect(browserProjectFileGrants(parsed)).toBe(true)
+    expect(browserProjectFileGrants(parseBrowserProjectFile(JSON.stringify({ block: ['x.example.com'], sites: ['!y.example.com'] })))).toBe(false)
+  })
+
+  it('lists the commands an approval lets run', () => {
+    expect(browserProjectCommands(parsed)).toEqual(['staging.seed: npm run seed'])
+  })
+
+  it('hashes the same content the same way whatever the key order', () => {
+    expect(canonicalJson({ b: 1, a: [2, { d: 3, c: 4 }] })).toBe(canonicalJson({ a: [2, { c: 4, d: 3 }], b: 1 }))
+  })
+})
+
+describe('secret refs and fill names', () => {
+  it('parses each kind of ref', () => {
+    expect(parseSecretRef('secret:staging/admin', 'password')).toEqual({ ok: true, ref: { kind: 'secret', key: 'staging/admin' } })
+    expect(parseSecretRef('env:STAGING_ADMIN_PASSWORD', 'password')).toEqual({ ok: true, ref: { kind: 'env', name: 'STAGING_ADMIN_PASSWORD' } })
+    expect(parseSecretRef('vault:azure/staging-admin', 'password')).toEqual({ ok: true, ref: { kind: 'vault', vault: 'azure', key: 'staging-admin' } })
+    expect(parseSecretRef('generate', 'password')).toEqual({ ok: true, ref: { kind: 'generate' } })
+    expect(parseSecretRef('admin@example.com', 'email')).toEqual({ ok: true, ref: { kind: 'literal', value: 'admin@example.com' } })
+    expect(parseSecretRef('op://QA/staging-admin/password', 'password').ok).toBe(true)
+  })
+
+  it('refuses literals for secrets, upper-case prefixes and control characters', () => {
+    expect(parseSecretRef('hunter2', 'password').ok).toBe(false)
+    expect(parseSecretRef('SECRET:x', 'password').ok).toBe(false)
+    expect(parseSecretRef('seed', 'email').ok).toBe(false)
+    expect(parseSecretRef('a b', 'email').ok).toBe(false)
+  })
+
+  it('builds the name the agent types', () => {
+    expect(fillName('staging', 'admin', 'password')).toBe('STAGING_ADMIN_PASSWORD')
+    expect(fillName('staging-eu', 'qa.user', 'authenticator')).toBe('STAGING_EU_QA_USER_OTP')
+  })
+
+  it('describes an account\'s fields with their source', () => {
+    const fields = describeAccountFields('staging', 'admin', FILE.environments.staging.accounts.admin)
+    expect(fields.map(f => [f.field, f.source, f.fillName])).toEqual([
+      ['email', 'literal', 'STAGING_ADMIN_EMAIL'],
+      ['password', 'secret', 'STAGING_ADMIN_PASSWORD'],
+      ['authenticator', 'env', 'STAGING_ADMIN_OTP'],
+    ])
+  })
+})

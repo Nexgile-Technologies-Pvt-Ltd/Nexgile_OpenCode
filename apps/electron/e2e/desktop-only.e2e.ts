@@ -47,7 +47,7 @@ test('shows no remote-server, server-mode or messaging surface', async ({ launch
   await expect(nav.getByRole('button', { name: 'Server', exact: true })).toHaveCount(0)
   // Settings > App: no switch for remote agents (there are none)
   await nav.getByRole('button', { name: 'App', exact: true }).click()
-  await expect(window.getByRole('dialog').getByText('Built-in browser', { exact: true })).toBeVisible()
+  await expect(window.getByRole('dialog').getByText('Keep screen awake', { exact: true })).toBeVisible()
   await expect(window.getByRole('dialog').getByText(/remote agents|remote-server/i)).toHaveCount(0)
   await window.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
   await expect(window.getByRole('dialog')).toBeHidden()

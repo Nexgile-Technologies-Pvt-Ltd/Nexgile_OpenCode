@@ -76,6 +76,7 @@ export {
   getBrowserToolEnabled,
   setBrowserToolEnabled,
   getAgentBrowser,
+  getChosenAgentBrowser,
   setAgentBrowser,
   getChromeExtensionToken,
   setChromeExtensionToken,
@@ -190,5 +191,6 @@ export {
 export { getNetworkProxySettings, setNetworkProxySettings } from './storage/network-proxy.ts';
 export { getOpenTelemetrySettings, setOpenTelemetrySettings } from './storage/open-telemetry.ts';
 export { getBrowserSitePolicy, setBrowserSitePolicy } from './storage/browser-site-policy.ts';
+export { getBrowserSettings, setBrowserSettings, onBrowserSettingsChanged, isBrowserToolAvailable } from './storage/browser-settings.ts';
 export { getMcpApprovedEnvVars, getMcpApprovedEnvVarSettings, setMcpApprovedEnvVars } from './storage/mcp-env-allowlist.ts';
 export type { McpApprovedEnvVarSettings } from './mcp-env-expansion.ts';

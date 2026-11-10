@@ -311,6 +311,23 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.lsp.DIAGNOSTICS,
   RPC_CHANNELS.lsp.STATUS,
 
+  // browserSettings — Settings > Browser, applied to the local browser (BRW-01)
+  RPC_CHANNELS.browserSettings.GET,
+  RPC_CHANNELS.browserSettings.SET,
+  RPC_CHANNELS.browserSettings.CHANGED,
+  RPC_CHANNELS.browserSettings.CHECK_BROWSER,
+  RPC_CHANNELS.browserSettings.GET_PROJECT_FILE,
+  RPC_CHANNELS.browserSettings.APPROVE_PROJECT_FILE,
+  RPC_CHANNELS.browserSettings.REVOKE_PROJECT_FILE,
+  RPC_CHANNELS.browserSettings.CREATE_PROJECT_FILE,
+  RPC_CHANNELS.browserSettings.OPEN_PROJECT_FILE,
+  RPC_CHANNELS.browserSettings.GET_SAVED_SECRETS,
+  RPC_CHANNELS.browserSettings.SET_SECRET,
+  RPC_CHANNELS.browserSettings.DELETE_SECRET,
+  RPC_CHANNELS.browserSettings.LIST_SIGN_INS,
+  RPC_CHANNELS.browserSettings.FORGET_SIGN_IN,
+  RPC_CHANNELS.browserSettings.FORGET_ALL_SIGN_INS,
+
   // chromeBrowser — local server for the Chrome extension, files on this computer
   RPC_CHANNELS.chromeBrowser.GET_STATUS,
   RPC_CHANNELS.chromeBrowser.SET_AGENT_BROWSER,

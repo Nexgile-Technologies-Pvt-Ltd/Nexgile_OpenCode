@@ -4,6 +4,8 @@
  * status reads them. When a session's agent takes control of its browser, the session's browser
  * pane opens on that browser's tab, so the user sees what the agent does. Closing the pane keeps
  * it closed until the agent takes control again (its next turn that uses the browser).
+ * Settings > Browser can send the agent's sessions to their own window instead ("Use the inline
+ * Browser panel" off): then the pane opens only when the main process asks (`panelRequest`).
  *
  * Mounted once, in AppShell; `enabled` while the shell isn't compact.
  */
@@ -12,7 +14,8 @@ import * as React from 'react'
 import { useStore } from 'jotai'
 import { removeBrowserInstanceAtom, setBrowserInstancesAtom, updateBrowserInstanceAtom } from '@/atoms/browser-pane'
 import { browserDockTabsAtom, EMPTY_DOCK_TABS, toggleBrowserDockAtom } from '@/atoms/browser-dock'
-import type { BrowserInstanceInfo } from '../../shared/types'
+import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
+import type { BrowserInstanceInfo, BrowserSettingsState } from '../../shared/types'
 
 export function useBrowserPaneSync(enabled: boolean): void {
   const store = useStore()
@@ -22,6 +25,14 @@ export function useBrowserPaneSync(enabled: boolean): void {
     let cancelled = false
     // Instances under agent control, as last seen: the pane opens when control starts, not on every update
     const controlled = new Set<string>()
+    // Each instance's last `panelRequest`: the main process asks for the pane when the agent opens it
+    const panelRequests = new Map<string, number>()
+    // Settings > Browser: off, the agent's sessions open in their own window, not this pane
+    let openInWindow = false
+    const settingsApi = window.electronAPI.browserSettings
+    const applySettings = (state: BrowserSettingsState) => { openInWindow = agentSessionsOpenInWindow(state.settings) }
+    const offSettings = settingsApi?.onChanged?.(applySettings)
+    void settingsApi?.get?.().then((state) => { if (!cancelled) applySettings(state) }).catch(() => {})
 
     const showAgentBrowser = (info: BrowserInstanceInfo) => {
       const sessionId = info.boundSessionId
@@ -39,10 +50,14 @@ export function useBrowserPaneSync(enabled: boolean): void {
       const started = info.agentControlActive && !controlled.has(info.id)
       if (info.agentControlActive) controlled.add(info.id)
       else controlled.delete(info.id)
-      if (started) showAgentBrowser(info)
+      const request = info.panelRequest ?? 0
+      const requested = request > (panelRequests.get(info.id) ?? 0)
+      panelRequests.set(info.id, request)
+      if (requested || (started && !openInWindow)) showAgentBrowser(info)
     })
     const offRemoved = api.onRemoved((id) => {
       controlled.delete(id)
+      panelRequests.delete(id)
       store.set(removeBrowserInstanceAtom, id)
     })
     // Under control already when this window opens (reopened mid-turn): their panes are left as they are
@@ -52,6 +67,7 @@ export function useBrowserPaneSync(enabled: boolean): void {
         store.set(setBrowserInstancesAtom, items)
         for (const item of items) {
           if (item.agentControlActive) controlled.add(item.id)
+          panelRequests.set(item.id, item.panelRequest ?? 0)
         }
       })
       .catch((error: unknown) => {
@@ -62,6 +78,7 @@ export function useBrowserPaneSync(enabled: boolean): void {
       cancelled = true
       offState()
       offRemoved()
+      offSettings?.()
     }
   }, [enabled, store])
 }

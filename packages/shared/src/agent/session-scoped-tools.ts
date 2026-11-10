@@ -37,7 +37,7 @@ import { createLLMTool, type LLMQueryRequest, type LLMQueryResult } from './llm-
 import { createSpawnSessionTool, type SpawnSessionFn } from './spawn-session-tool.ts';
 import { createBrowserTools, type BrowserPaneFns } from './browser-tools.ts';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
-import { getBrowserToolEnabled, getOfficeAddinsEnabled } from '../config/storage.ts';
+import { getOfficeAddinsEnabled, isBrowserToolAvailable } from '../config/storage.ts';
 import { getComputerUseEnabled } from '../computer-use/settings.ts';
 import { runComputerUseTool } from '../computer-use/tool.ts';
 import { runDevServerTool } from '../dev-servers/tool.ts';
@@ -288,7 +288,8 @@ export function getSessionScopedTools(
       // is built per agent, so toggling the setting applies to new sessions.
       includeDecide: isDecisionFeatureActive('decideTool'),
       // Users with external browser tools (Playwright, Puppeteer, etc.) can disable the built-in one.
-      includeBrowser: getBrowserToolEnabled(),
+      // Settings > Browser: "Let the agent use a browser", and for Coding mode "Check UI changes in the browser" (BRW-01).
+      includeBrowser: isBrowserToolAvailable(profileOptions?.profile),
       // Office add-in tools while the Office bridge is turned on (Settings → Office add-ins).
       includeOffice: getOfficeAddinsEnabled(),
       // Computer use is off unless the user turned it on (Settings > App > Computer use).

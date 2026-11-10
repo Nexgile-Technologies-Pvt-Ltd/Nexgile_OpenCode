@@ -21,7 +21,9 @@ App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in
 | `spellCheck` | Spell check in the composer (default `false`) |
 | `keepAwakeWhileRunning` | Keep the screen awake while sessions run (default `false`) |
 | `richToolDescriptions` | Add intent and action names to tool calls (default `true`) |
-| `browserToolEnabled` | Built-in browser tool (default `true`) |
+| `browserToolEnabled` | Settings → Browser → Let the agent use a browser: off, no session gets `browser_tool` (default `true`) |
+| `browserSettings` | Settings → Browser switches, each default `true`: `useSystemChrome` (the agent may use your Chrome through the extension; off, always the built-in browser), `checkUiChanges` (Coding mode checks pages it changed; off, Coding mode gets no `browser_tool`), `showActions` (pointer, click ripple and target outline, with a short pause per action), `window` (a session may move to its own window), `inlinePanel` (the agent's sessions open in the Browser panel; off, in their own window) |
+| `browserProjectApprovals` | Approved `.nexgile/browser.json` files: folder and content hash. A changed file is not used until approved again |
 | `extendedPromptCache` | One-hour prompt cache instead of five minutes (default `false`) |
 | `enable1MContext` | 1M-token context for supported models (default `false`) |
 | `autoCompactWindow` | Compact the conversation at this many tokens |
@@ -37,7 +39,7 @@ App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in
 | **App** | Notifications (and each type: needs your input, task finished, task failed), keep awake, software updates |
 | **AI** | Connections, default model, thinking level, context and caching |
 | **Appearance** | Theme, font, zoom, tool icons |
-| **Browser** | Site access (allow-list and block-list for the built-in browser), cookie import |
+| **Browser** | The agent's browser switches, built-in or Chrome, test accounts, saved sign-ins, Sites (allow-list and block-list for the built-in browser, and the project's `.nexgile/browser.json` and its approval), cookie import |
 | **Input** | Send key, spell check, auto-capitalization |
 | **Workspace** | The current workspace's defaults |
 | **Permissions** | Permission rules, MCP config variables (the approved list for `${NAME}` in MCP source config) |

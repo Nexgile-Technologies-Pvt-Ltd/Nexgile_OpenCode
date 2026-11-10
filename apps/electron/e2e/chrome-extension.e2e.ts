@@ -179,7 +179,7 @@ test('the site block-list also applies when the agent uses the user\'s Chrome (C
   // Settings › Browser: block localhost, then choose "Your Chrome" and pair it
   await openBrowserSettings(window)
   await window.getByLabel('Block-list').fill('localhost')
-  await window.getByRole('button', { name: 'Save site access' }).click()
+  await window.getByRole('button', { name: 'Save sites' }).click()
   await expect(window.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
   await pairChrome(window)
 

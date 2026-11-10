@@ -4,7 +4,7 @@ import { formatPreferencesForPrompt, getCoAuthorPreference } from '../config/pre
 import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
 import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
-import { getAgentBrowser, getBrowserToolEnabled, getRtkEnabled } from '../config/storage.ts';
+import { getAgentBrowser, getBrowserToolEnabled, getRtkEnabled, isBrowserToolAvailable } from '../config/storage.ts';
 import { getComputerUseEnabled } from '../computer-use/settings.ts';
 import { getRtkPath } from '../agent/core/rtk-detector.ts';
 import { debug } from '../utils/debug.ts';
@@ -700,6 +700,14 @@ The user chose **their own Chrome** for browsing: \`browser_tool\` runs in a tab
 }
 
 /**
+ * `### Check UI changes in the browser` (Coding mode, while Settings > Browser > "Check UI changes
+ * in the browser" is on, BRW-01): the Coding Agent's screen check for Code / Debug / Dev / UI Designer.
+ */
+export const CHECK_UI_CHANGES_SECTION = `### Check UI changes in the browser
+
+Before finishing a change to a page the app shows, open it on the running app (start the dev server if needed), read \`console\` errors and failed \`network\` requests, take a \`screenshot\` if you can see images, fix what is wrong, and say which pages you checked. If the app cannot run, say the change was not checked.`;
+
+/**
  * `## Computer Use` (default prompt, only while the user turned computer use on): how the agent
  * picks between connectors, the browser and the screen (Cowork's order of preference).
  */
@@ -1164,8 +1172,11 @@ function getCodingAssistantPrompt(workspaceRootPath?: string, backendName: strin
   const workspacePath = workspaceRootPath || `${APP_ROOT}/workspaces/{id}`;
   const rtkActive = getRtkEnabled() && getRtkPath() !== null;
   const mode = (id: keyof typeof PERMISSION_MODE_CONFIG) => PERMISSION_MODE_CONFIG[id].displayName;
-  const browserToolsSection = getBrowserToolEnabled() ? `
+  // Settings > Browser > "Check UI changes in the browser" (BRW-01): off, Coding mode has no browser tool.
+  const browserToolsSection = isBrowserToolAvailable('coding') ? `
 ${getBrowserToolsSection('Use `browser_tool` to see and test the web UI you build or change (open the dev server\'s URL, take screenshots, read `console` and `network` output), or for pages that need a real browser.')}
+
+${CHECK_UI_CHANGES_SECTION}
 ` : '';
 
   return `${getCraftAgentEnvironmentMarker()}
