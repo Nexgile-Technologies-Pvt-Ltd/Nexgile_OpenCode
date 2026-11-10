@@ -5703,6 +5703,7 @@
   "threads.insights.wentWrong": "哪里出了问题",
   "threads.insightsOffer.open": "打开线程",
   "threads.insightsOffer.reason.blocked": "“{{title}}”报告了受阻。",
+  "threads.insightsOffer.reason.changes_requested": "“{{title}}”的拉取请求被要求修改。",
   "threads.insightsOffer.reason.failed": "“{{title}}”报告了失败。",
   "threads.insightsOffer.reason.verify_rounds": "线程验证将“{{title}}”退回了两次或更多次。",
   "threads.insightsOffer.run": "哪里出了问题?",

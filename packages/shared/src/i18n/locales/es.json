@@ -5695,6 +5695,7 @@
   "threads.insights.wentWrong": "Qué salió mal",
   "threads.insightsOffer.open": "Abrir hilo",
   "threads.insightsOffer.reason.blocked": "«{{title}}» informó Bloqueado.",
+  "threads.insightsOffer.reason.changes_requested": "Se pidieron cambios en el pull request de «{{title}}».",
   "threads.insightsOffer.reason.failed": "«{{title}}» informó Fallido.",
   "threads.insightsOffer.reason.verify_rounds": "Verificar hilos devolvió «{{title}}» dos o más veces.",
   "threads.insightsOffer.run": "¿Qué salió mal?",

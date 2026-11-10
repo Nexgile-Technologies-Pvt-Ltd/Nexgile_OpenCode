@@ -5695,6 +5695,7 @@
   "threads.insights.wentWrong": "What went wrong",
   "threads.insightsOffer.open": "Open thread",
   "threads.insightsOffer.reason.blocked": "\"{{title}}\" reported Blocked.",
+  "threads.insightsOffer.reason.changes_requested": "\"{{title}}\" had changes requested on its pull request.",
   "threads.insightsOffer.reason.failed": "\"{{title}}\" reported Failed.",
   "threads.insightsOffer.reason.verify_rounds": "Verify threads sent \"{{title}}\" back two or more times.",
   "threads.insightsOffer.run": "What went wrong?",

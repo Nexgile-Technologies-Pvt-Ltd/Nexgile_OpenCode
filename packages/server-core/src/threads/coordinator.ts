@@ -538,6 +538,14 @@ export class ProjectCoordinator {
    */
   cardAction(workspaceId: string, projectIdOrSlug: string, cardId: string, action: CardAction): StartedThread[] {
     const project = this.resolve(workspaceId, projectIdOrSlug)
+    // THR-07: Dismiss on a What went wrong? offer runs nothing; the offer goes from the chat.
+    const offer = readProjectChat(project.workspaceRootPath, project.config.slug).find(e => e.id === cardId)
+    if (offer?.kind === 'event' && offer.event === 'insights_offer') {
+      if (action.action !== 'dismiss') throw new Error(`"${action.action}" is not an action of this offer`)
+      this.refuseDecided(project, cardId, 'This offer was dismissed already.')
+      this.recordDecision(workspaceId, project, { cardId, action: 'dismiss' })
+      return []
+    }
     const card = this.cardOf(project, cardId)
     switch (card.kind) {
       case 'suggested_threads':

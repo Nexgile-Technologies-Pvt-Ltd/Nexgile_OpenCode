@@ -915,11 +915,17 @@ export class ThreadRunner {
   private adoptPr(workspaceId: string, project: LoadedProject, threadId: string, found: ThreadPr, by?: 'person'): ThreadRecord | undefined {
     const { workspaceRootPath: root, config } = project
     let isNew = false
+    let changesRequested = false
     const saved = this.patch(project, threadId, th => {
       isNew = th.pr?.number !== found.number
+      // THR-07: a review that now asks for changes (it did not before) is trouble worth a look.
+      changesRequested = found.review === 'changes_requested' && (isNew || th.pr?.review !== 'changes_requested')
       th.pr = { ...found, title: found.title ?? th.pr?.title ?? th.title }
       th.pushed = true
     })
+    if (changesRequested && projectThreadSettings(config).offerInsights) {
+      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'insights_offer', threadId, reason: 'changes_requested' })
+    }
     if (isNew) {
       appendProjectChatEntry(root, config.slug, {
         id: newThreadsId('msg'),

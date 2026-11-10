@@ -5695,6 +5695,7 @@
   "threads.insights.wentWrong": "Was ist schiefgelaufen",
   "threads.insightsOffer.open": "Thread öffnen",
   "threads.insightsOffer.reason.blocked": "„{{title}}“ hat „Blockiert“ gemeldet.",
+  "threads.insightsOffer.reason.changes_requested": "Für den Pull Request von „{{title}}“ wurden Änderungen angefordert.",
   "threads.insightsOffer.reason.failed": "„{{title}}“ hat „Fehlgeschlagen“ gemeldet.",
   "threads.insightsOffer.reason.verify_rounds": "„Threads prüfen“ hat „{{title}}“ zwei- oder mehrmals zurückgeschickt.",
   "threads.insightsOffer.run": "Was ist schiefgelaufen?",

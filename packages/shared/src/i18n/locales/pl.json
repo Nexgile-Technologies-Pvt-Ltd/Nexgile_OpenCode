@@ -5741,6 +5741,7 @@
   "threads.insights.wentWrong": "Co poszło nie tak",
   "threads.insightsOffer.open": "Otwórz wątek",
   "threads.insightsOffer.reason.blocked": "„{{title}}” zgłosił Zablokowanie.",
+  "threads.insightsOffer.reason.changes_requested": "W pull requeście „{{title}}” poproszono o zmiany.",
   "threads.insightsOffer.reason.failed": "„{{title}}” zgłosił Niepowodzenie.",
   "threads.insightsOffer.reason.verify_rounds": "Weryfikacja wątków odesłała „{{title}}” dwa lub więcej razy.",
   "threads.insightsOffer.run": "Co poszło nie tak?",

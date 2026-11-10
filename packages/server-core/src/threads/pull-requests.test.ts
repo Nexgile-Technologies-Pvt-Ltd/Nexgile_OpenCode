@@ -227,6 +227,24 @@ describe('the PR card', () => {
     expect(await runner.prAction('ws', project.id, th.id, 'review_pr')).toEqual({ openUrl: 'https://github.com/acme/shop/pull/1' })
   })
 
+  it('THR-07: with Offer insights on, a review asking for changes offers What went wrong? once', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    updateProject(root, project.slug, { threadSettings: { offerInsights: true } } as never)
+    const th = add(project.slug, 'Fix login')
+    await runner.schedule('ws', project.id)
+    const started = get(project.slug, th.id)
+    commitAndPush(started)
+    github.open(started.branch!)
+    sessions.end('s1', 'Opened PR #1.')
+    await runner.settled()
+    const offers = () => readProjectChat(root, project.slug).filter(e => e.kind === 'event' && e.event === 'insights_offer')
+    expect(offers()).toEqual([])
+    github.prs[0]!.reviewDecision = 'CHANGES_REQUESTED'
+    await runner.refreshPr('ws', project.id, th.id)
+    await runner.refreshPr('ws', project.id, th.id)
+    expect(offers()).toEqual([expect.objectContaining({ threadId: th.id, reason: 'changes_requested' })])
+  })
+
   it('offers Create PR for a pushed branch with no PR, and opens it with the last report as the body', async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: repo })
     const th = add(project.slug, 'Fix logout')

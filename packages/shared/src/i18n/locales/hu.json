@@ -5695,6 +5695,7 @@
   "threads.insights.wentWrong": "Mi ment rosszul",
   "threads.insightsOffer.open": "Szál megnyitása",
   "threads.insightsOffer.reason.blocked": "„{{title}}” Elakadt állapotot jelentett.",
+  "threads.insightsOffer.reason.changes_requested": "A(z) „{{title}}” pull requestjén módosításokat kértek.",
   "threads.insightsOffer.reason.failed": "„{{title}}” Sikertelen állapotot jelentett.",
   "threads.insightsOffer.reason.verify_rounds": "A Szálak ellenőrzése kétszer vagy többször visszaküldte: „{{title}}”.",
   "threads.insightsOffer.run": "Mi ment rosszul?",

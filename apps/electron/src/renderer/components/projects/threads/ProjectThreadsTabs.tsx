@@ -513,8 +513,9 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         return <UpdateFromBaseLine entry={entry} thread={thread} />
       }
       if (entry.event === 'insights_offer') {
-        // THR-07: Offer insights when a thread had trouble: nothing runs until it is clicked.
-        if (!thread || !entry.reason) return null
+        // THR-07: Offer insights when a thread had trouble: nothing runs until it is clicked;
+        // Dismiss runs nothing and the offer goes.
+        if (!thread || !entry.reason || (decisions.get(entry.id) ?? []).some(d => d.action === 'dismiss')) return null
         return (
           <li className="ml-4 space-y-1.5 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" data-chat-kind="insights-offer" data-thread-id={thread.id} data-reason={entry.reason}>
             <div className="flex items-start gap-2">
@@ -527,6 +528,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
             <div className="flex gap-2 pl-6">
               <Button size="sm" variant="secondary" onClick={() => onOpen(thread.id, true)} data-testid="insights-offer-run">{t('threads.insightsOffer.run')}</Button>
               <Button size="sm" variant="ghost" onClick={() => onOpen(thread.id)}>{t('threads.insightsOffer.open')}</Button>
+              <Button size="sm" variant="ghost" onClick={() => { void onCardAction(entry.id, { action: 'dismiss' }) }} data-testid="insights-offer-dismiss">{t('threads.cards.dismiss')}</Button>
             </div>
           </li>
         )

@@ -5703,6 +5703,7 @@
   "threads.insights.wentWrong": "うまくいかなかったこと",
   "threads.insightsOffer.open": "スレッドを開く",
   "threads.insightsOffer.reason.blocked": "「{{title}}」がブロックを報告しました。",
+  "threads.insightsOffer.reason.changes_requested": "「{{title}}」のプルリクエストで変更が求められました。",
   "threads.insightsOffer.reason.failed": "「{{title}}」が失敗を報告しました。",
   "threads.insightsOffer.reason.verify_rounds": "スレッドの検証が「{{title}}」を 2 回以上差し戻しました。",
   "threads.insightsOffer.run": "何がうまくいかなかった?",

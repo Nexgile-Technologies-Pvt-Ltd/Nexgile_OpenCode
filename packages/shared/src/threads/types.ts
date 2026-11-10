@@ -197,7 +197,7 @@ export const threadInsightsSchema = z.object({
 export type ThreadInsights = z.infer<typeof threadInsightsSchema>
 
 /** THR-07: why the project chat offers What went wrong? for a thread (Offer insights when a thread had trouble). */
-export const THREAD_INSIGHTS_REASONS = ['failed', 'blocked', 'verify_rounds'] as const
+export const THREAD_INSIGHTS_REASONS = ['failed', 'blocked', 'verify_rounds', 'changes_requested'] as const
 export type ThreadInsightsReason = (typeof THREAD_INSIGHTS_REASONS)[number]
 
 /** One thread of a project (the reference's `threadRecordSchema`, the fields OpenCode uses). */

@@ -176,5 +176,12 @@ test('clicking a card opens the pane with its steps; after a failed thread What 
   await expect(window.getByTestId('thread-pane').locator('[data-thread-state]')).toHaveText('Finished', { timeout: 30_000 })
   await expect(window.getByTestId('thread-pane').locator('li[data-step-kind="user"]')).toContainText('Try with pnpm.')
   await screenshot(window, 'thr07-3-carried-on')
+
+  // The offer's Dismiss runs nothing and the offer goes from the chat.
+  const looks = llm.requests.filter(r => systemPromptText(r.body).includes('You look back over one thread')).length
+  await window.getByTestId('thread-pane').getByRole('button', { name: 'Back to the project chat' }).click()
+  await offer.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(offer).toHaveCount(0)
+  expect(llm.requests.filter(r => systemPromptText(r.body).includes('You look back over one thread'))).toHaveLength(looks)
   expect(pageErrors).toEqual([])
 })

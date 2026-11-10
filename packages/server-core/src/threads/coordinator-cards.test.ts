@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
-import { orderProjectChat, readProjectChat, readThreadsIndex, type ProjectChatEntry } from '@nexgile/shared/threads'
+import { appendProjectChatEntry, newThreadsId, orderProjectChat, readProjectChat, readThreadsIndex, type ProjectChatEntry } from '@nexgile/shared/threads'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
@@ -475,5 +475,17 @@ describe('THR-03: the instructions and the folder, when the person asks', () => 
       doneWhen: ['Tests pass'],
       report: { asked: 'Build checkout', did: 'Wrote the form', assumed: ['Stripe'], couldNotReach: ['The Stripe key'], waitsOn: 'A test key' },
     })
+  })
+})
+
+describe('THR-07: the What went wrong? offer', () => {
+  it('Dismiss records it once and runs nothing; other actions are refused', () => {
+    const project = newProject()
+    const offer = appendProjectChatEntry(root, project.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'insights_offer', threadId: 'thr_1', reason: 'failed' })
+    expect(() => coordinator.cardAction('ws', project.slug, offer.id, { action: 'save' })).toThrow('not an action of this offer')
+    expect(coordinator.cardAction('ws', project.slug, offer.id, { action: 'dismiss' })).toEqual([])
+    expect(ofKind(project.slug, 'decision')).toEqual([expect.objectContaining({ cardId: offer.id, action: 'dismiss' })])
+    expect(() => coordinator.cardAction('ws', project.slug, offer.id, { action: 'dismiss' })).toThrow('dismissed already')
+    expect(sessions.wakes).toEqual([])
   })
 })
