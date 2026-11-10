@@ -9,7 +9,7 @@ import type { HandlerDeps } from '../handler-deps'
 
 // History file name — matches AUTOMATIONS_HISTORY_FILE from @nexgile/shared/automations/constants
 const HISTORY_FILE = 'automations-history.jsonl'
-interface HistoryEntry { id: string; ts: number; ok: boolean; sessionId?: string; prompt?: string; error?: string; skipped?: string; webhook?: { method: string; url: string; statusCode: number; durationMs: number; attempts?: number; error?: string; responseBody?: string } }
+interface HistoryEntry { id: string; ts: number; ok: boolean; sessionId?: string; threadId?: string; trigger?: string; prompt?: string; error?: string; skipped?: string; webhook?: { method: string; url: string; statusCode: number; durationMs: number; attempts?: number; error?: string; responseBody?: string } }
 
 // Per-workspace config mutex: serializes read-modify-write cycles on automations.json
 // to prevent concurrent IPC calls from clobbering each other's changes.
@@ -92,6 +92,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.automations.REPLAY,
   RPC_CHANNELS.automations.CREATE_SCHEDULE,
   RPC_CHANNELS.automations.UPDATE_SCHEDULE,
+  RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
 ] as const
 
 export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -370,6 +371,14 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
       log.info(`[Automations] Edited scheduled task ${input.id}`)
       return { id: input.id, matcherIndex: index }
     })
+  })
+
+  // THR-20 Run now: one run of a scheduled task at once, its next run left where it was. A
+  // project's task starts a thread while Threads is on, else a session (PRJ-06).
+  server.handle(RPC_CHANNELS.automations.RUN_SCHEDULE_NOW, async (_ctx, workspaceId: string, taskId: string) => {
+    if (typeof taskId !== 'string' || !taskId) throw new Error('Scheduled task not found')
+    if (!deps.sessionManager.runScheduledTask) throw new Error('This server runs no scheduled tasks')
+    return deps.sessionManager.runScheduledTask({ workspaceId, taskId, trigger: 'run_now' })
   })
 
   // Automation enabled state management (toggle enabled/disabled in automations.json)

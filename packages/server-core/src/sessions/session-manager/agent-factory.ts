@@ -1416,6 +1416,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         changeInstructions: async (input) => (await coordinatorToolsFor(managed.id)).changeInstructions!(input),
         addFolder: async (input) => (await coordinatorToolsFor(managed.id)).addFolder!(input),
         removeFolder: async (input) => (await coordinatorToolsFor(managed.id)).removeFolder!(input),
+        // THR-20: the project's scheduled tasks.
+        scheduleTask: async (input) => (await coordinatorToolsFor(managed.id)).scheduleTask!(input),
       },
       // Plugins (plugin_validate) — the "create plugin" flow (#62): validate the folder the agent
       // wrote under {workspace}/plugins/{name}, register it (create its sources) and tell the UI.

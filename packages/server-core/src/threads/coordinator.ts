@@ -85,6 +85,7 @@ import type {
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { findGitRoot } from '../services/project-folder-check'
 import { threadModeSlug } from './runner'
+import { runScheduleTool } from './schedule-tool'
 
 /** What the coordinator needs of the session manager. */
 export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'>
@@ -302,6 +303,14 @@ export class ProjectCoordinator {
       proposeThreads: async (input) => this.proposeThreads(binding, input),
       planThreads: async (input) => this.planThreads(binding, input),
       askPerson: async (input) => this.askPerson(binding, input),
+      // THR-20: the project's scheduled tasks, from the person's words in the project chat.
+      scheduleTask: async (input) => {
+        const project = this.resolve(binding.workspaceId, binding.projectId)
+        if (input?.action !== 'list' && project.config.archivedAt) throw new Error('The project is archived: unarchive it to change its scheduled tasks.')
+        const result = await runScheduleTool(project.workspaceRootPath, project.config.id, input)
+        if (input?.action !== 'list') this.host.log?.info(`[threads] ${project.config.slug}: schedule_task ${input.action}${result.task ? ` ${result.task.id}` : ''}`)
+        return result
+      },
     }
   }
 
@@ -499,11 +508,23 @@ export class ProjectCoordinator {
     }, fromEntryId)
   }
 
+  /**
+   * THR-20: a run of one of the project's scheduled tasks: a new Queued thread with its card in the
+   * chat (under no message), which runs as soon as it has a place.
+   */
+  startScheduledThread(
+    workspaceId: string,
+    project: LoadedProject,
+    fields: { title: string; task: string; scheduled: NonNullable<ThreadRecord['scheduled']> },
+  ): StartThreadToolResult {
+    return this.createThread(workspaceId, project, fields)
+  }
+
   /** A new Queued thread and its card under `fromEntryId`; it runs as soon as it has a place. */
   private createThread(
     workspaceId: string,
     project: LoadedProject,
-    fields: { title: string; task: string; mode?: string; doneWhen?: readonly string[]; waitsFor?: readonly string[] },
+    fields: { title: string; task: string; mode?: string; doneWhen?: readonly string[]; waitsFor?: readonly string[]; scheduled?: ThreadRecord['scheduled'] },
     fromEntryId?: string,
   ): StartThreadToolResult {
     const { workspaceRootPath: root, config } = project
@@ -529,6 +550,7 @@ export class ProjectCoordinator {
       waitsFor,
       doneWhen: (fields.doneWhen ?? []).map(line => line.trim()).filter(Boolean),
       labels: [],
+      ...(fields.scheduled ? { scheduled: fields.scheduled } : {}),
     }
     updateThreads(root, config.slug, threads => { threads.push(record) })
     appendProjectChatEntry(root, config.slug, {

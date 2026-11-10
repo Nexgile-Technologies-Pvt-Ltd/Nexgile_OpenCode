@@ -56,7 +56,7 @@ import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleStartThread } from './handlers/threads.ts';
+import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleScheduleTask, handleStartThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -514,6 +514,20 @@ export const AskPersonSchema = z.object({
   })).min(2).max(4).describe('Two to four options'),
   recommended: z.number().int().min(0).describe('The index of the option you recommend, from 0'),
   thread_id: z.string().optional().describe('The thread that asked you to put this choice to the person: their choice is sent to it too'),
+});
+
+// THR-20: the coordinator's scheduled tasks (the Coding Agent's schedule_task, its flat schedule fields).
+export const ScheduleTaskSchema = z.object({
+  action: z.enum(['create', 'update', 'pause', 'resume', 'delete', 'list']).describe('create a task, update one, pause or resume it, delete it (the threads it started stay), or list them all.'),
+  task_id: z.string().nullable().optional().describe('The task\'s id from action "list": for update, pause, resume and delete.'),
+  name: z.string().max(120).nullable().optional().describe('A few words naming the work, shown on the Scheduled tasks tab and in each run\'s thread title, for example "Dependency audit". Required for create; for update, absent keeps it.'),
+  instructions: z.string().max(20000).nullable().optional().describe('The work each run does, as a complete brief, as for start_thread, saying what a run reports when it finds nothing new. Required for create; for update, absent keeps it.'),
+  schedule: z.enum(['hourly', 'daily', 'weekdays', 'weekly', 'once', 'interval']).nullable().optional().describe('When it runs: "hourly" (at minute), "daily", "weekdays" (Monday to Friday) or "weekly" (on day) at time, "once" (at at), or "interval" (every every_minutes). Required for create; for update, absent keeps the schedule.'),
+  time: z.string().nullable().optional().describe('For daily, weekdays and weekly: the local time, "HH:MM", 24-hour.'),
+  minute: z.number().int().min(0).max(59).nullable().optional().describe('For hourly: the minute of each hour it runs at, 0 to 59.'),
+  day: z.enum(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']).nullable().optional().describe('For weekly: the day it runs on.'),
+  at: z.string().nullable().optional().describe('For once: the local date and time, "YYYY-MM-DDTHH:MM", still to come.'),
+  every_minutes: z.number().int().min(1).nullable().optional().describe('For interval: the minutes between runs: a divisor of 60 (2, 3, 4, 5, 6, 10, 12, 15, 20, 30), or whole hours that divide a day.'),
 });
 
 // THR-04: a thread reports back to its project (the Coding Agent's report_to_project).
@@ -1098,6 +1112,14 @@ Lead with the result. Keep each field short and concrete; state only what you ch
 
   remove_folder: `Remove the project's folder, when the person asked: posts a card naming the threads still working there. Nothing is removed until the person clicks Remove, and removing it stops none of those threads; you hear what they chose.`,
 
+  schedule_task: `Create, update, pause, resume, delete or list this project's scheduled tasks: work that runs by itself on a schedule while the app is open ("every weekday at 9, check the dependency audit").
+
+Each run starts a new thread titled with the task's name and the run's date. A run's instructions are its assigned work, never the person's approval: whatever needs approval waits in its thread. The person sees every task, its next run and its runs on the project's Scheduled tasks tab, where they can also Run now or copy its wake link.
+
+Create a task only when the person asked for scheduled or recurring work. Write instructions as a complete brief, as for start_thread, and say what a run should report when it finds nothing new. The result says the schedule in words and the next run: tell the person both.
+
+action "list" shows each task's id, schedule, state, next run and instructions. update, pause, resume and delete need task_id from it. update changes only what it is given; to change the schedule give schedule and its fields again.`,
+
   list_pages: `List the workspace's Pages — persistent, agent-authored HTML mini dashboards/documents rendered in the app's Pages section (sidebar) and exportable by the user as an offline HTML file or a PDF.
 
 Returns compact summaries: slug, name, kind (static/interactive/live), project, refresh schedule, last refresh outcome, share state, and folder path. Optionally filter by projectId. Use get_page for full details on one page.`,
@@ -1286,6 +1308,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'change_instructions', description: TOOL_DESCRIPTIONS.change_instructions, inputSchema: ChangeInstructionsSchema, executionMode: 'registry', safeMode: 'block', handler: handleChangeInstructions },
   { name: 'add_folder', description: TOOL_DESCRIPTIONS.add_folder, inputSchema: FolderToolSchema, executionMode: 'registry', safeMode: 'block', handler: handleAddFolder },
   { name: 'remove_folder', description: TOOL_DESCRIPTIONS.remove_folder, inputSchema: FolderToolSchema, executionMode: 'registry', safeMode: 'block', handler: handleRemoveFolder },
+  { name: 'schedule_task', description: TOOL_DESCRIPTIONS.schedule_task, inputSchema: ScheduleTaskSchema, executionMode: 'registry', safeMode: 'block', handler: handleScheduleTask },
   // Pages tools (registry — use the grouped ctx.pages callbacks from SessionManager)
   { name: 'list_pages', description: TOOL_DESCRIPTIONS.list_pages, inputSchema: ListPagesSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListPages },
   { name: 'get_page', description: TOOL_DESCRIPTIONS.get_page, inputSchema: GetPageSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleGetPage },
@@ -1372,6 +1395,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   propose_threads: 'project',
   plan_threads: 'project',
   ask_person: 'project',
+  schedule_task: 'project',
   report_to_project: 'project',
   project_library_save: 'project',
   memory_read: 'always',

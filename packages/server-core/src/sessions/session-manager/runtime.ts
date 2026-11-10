@@ -30,6 +30,26 @@ export interface SessionRuntimeHooks {
    * setting then says "Not available on this computer."
    */
   keepThreadsAwake: ((on: boolean) => void) | null
+  /**
+   * THR-20: a project's scheduled run, when it came due, starts a thread instead of a session
+   * while Threads is on. Returns the thread, or null to run it as a session (Threads off, no
+   * project). Throws why the run could not start. Null where nothing runs threads.
+   */
+  startScheduledThread: ((input: ScheduledThreadInput) => Promise<{ threadId: string } | null>) | null
+}
+
+/** THR-20: a scheduled run of a project's task, for `startScheduledThread`. */
+export interface ScheduledThreadInput {
+  workspaceId: string
+  workspaceRootPath: string
+  projectId: string
+  taskId: string
+  name: string
+  prompt: string
+  /** What started the run (absent: its time came). */
+  trigger?: 'run_now' | 'wake_link'
+  /** A wake link's text from the script. */
+  scriptText?: string
 }
 
 export const defaultSessionRuntimeHooks: SessionRuntimeHooks = {
@@ -37,6 +57,7 @@ export const defaultSessionRuntimeHooks: SessionRuntimeHooks = {
   onSessionStarted: () => {},
   onSessionStopped: () => {},
   keepThreadsAwake: null,
+  startScheduledThread: null,
   captureException: (error, context) => {
     const err = error instanceof Error ? error : new Error(String(error))
     if (_platform?.captureError) {

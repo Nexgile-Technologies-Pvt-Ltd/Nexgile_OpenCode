@@ -26,6 +26,9 @@
  *   install-mcp               - Ask to install an MCP server (?name=&config=); also written as
  *                               nexgilecode://mcp/install?name=...&config=... (#69)
  *
+ * Wake links (THR-20):
+ *   threads/wake?workspace=&project=&task=&token=[&text=]   - Run a project's scheduled task (no window opens)
+ *
  * Examples:
  *   nexgilecode://allSessions                               (all sessions view)
  *   nexgilecode://allSessions/session/abc123                (specific session)
@@ -308,6 +311,15 @@ export async function handleDeepLink(
   resolveClientId?: (webContentsId: number) => string | undefined,
   preferredClientId?: string,
 ): Promise<DeepLinkResult> {
+  // THR-20: a scheduled task's wake link (`nexgilecode://threads/wake?...`) runs the task in the
+  // background: no window opens or takes focus, and why a link did nothing goes to the log.
+  if (/^[a-z][a-z0-9+.-]*:\/\/threads\/wake(\?|$)/i.test(url.trim())) {
+    const { acceptThreadsWakeLink } = await import('@nexgile/server-core/handlers/rpc/threads')
+    const result = await acceptThreadsWakeLink(url)
+    if (!result.ok) mainLog.warn('[DeepLink] Wake link did nothing:', result.reason)
+    return result.ok ? { success: true } : { success: false, error: result.reason }
+  }
+
   const target = parseDeepLink(url)
 
   if (!target) {

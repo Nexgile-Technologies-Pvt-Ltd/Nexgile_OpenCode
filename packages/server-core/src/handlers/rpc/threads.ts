@@ -15,7 +15,7 @@ import { isThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { configureThreadsService, getThreadsService } from '../../threads/service'
-import { sessionRuntimeHooks } from '../../sessions/session-manager/runtime'
+import { sessionRuntimeHooks, setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import { setThreadSessionTools } from '../../sessions/session-manager/project-tools'
 
 export const HANDLED_CHANNELS = [
@@ -48,7 +48,53 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
   RPC_CHANNELS.threads.PR_ACTION,
   RPC_CHANNELS.threads.SET_PR_SWITCH,
+  RPC_CHANNELS.threads.GET_WAKE_LINK,
 ] as const
+
+/** The app's own link scheme (`nexgilecode`, or the dev instance's `NEXGILE_DEEPLINK_SCHEME`). */
+function deepLinkScheme(): string {
+  return process.env.NEXGILE_DEEPLINK_SCHEME || 'nexgilecode'
+}
+
+/** What runs a wake link's task, once the handlers are registered. */
+let wakeLinkRunner: {
+  run: (input: { workspaceId: string; taskId: string; trigger: 'wake_link'; text?: string }) => Promise<{ threadId?: string; sessionId?: string }>
+  log: { info(message: string): void; warn(message: string): void }
+} | null = null
+
+/** Whether a link is a scheduled task's wake link (`<scheme>://threads/wake?...`). */
+export function isThreadsWakeLink(url: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:\/\/threads\/wake(\?|$)/i.test(url.trim())
+}
+
+/**
+ * THR-20: a script opened a scheduled task's wake link. With the task's token, it starts one run of
+ * the task, as Run now does, with the script's text in its first message as data; the task's
+ * history says a script's wake link started it, and its next scheduled time stays. A missing or
+ * wrong token, an unknown task or a task switched Off starts nothing, and the reason goes to the log.
+ */
+export async function acceptThreadsWakeLink(url: string): Promise<{ ok: true; threadId?: string; sessionId?: string } | { ok: false; reason: string }> {
+  const { parseWakeLink } = await import('@nexgile/shared/threads/scheduled-tasks')
+  const runner = wakeLinkRunner
+  const refuse = (reason: string) => {
+    runner?.log.warn(`[threads] wake link did nothing: ${reason}`)
+    return { ok: false as const, reason }
+  }
+  if (!runner) return refuse('the app is not ready to run scheduled tasks')
+  const link = parseWakeLink(url)
+  if (!link) return refuse('it is not a whole wake link (workspace, project, task and token)')
+  const workspace = getWorkspaceByNameOrId(link.workspace)
+  if (!workspace) return refuse('its workspace was not found')
+  const refusal = getThreadsService().wakeLinkRefusal({ ...link, workspace: workspace.id })
+  if (refusal) return refuse(refusal)
+  try {
+    const started = await runner.run({ workspaceId: workspace.id, taskId: link.task, trigger: 'wake_link', ...(link.text ? { text: link.text } : {}) })
+    runner.log.info(`[threads] wake link started a run of scheduled task ${link.task}${started.threadId ? ` (thread ${started.threadId})` : started.sessionId ? ` (session ${started.sessionId})` : ''}`)
+    return { ok: true, ...started }
+  } catch (error) {
+    return refuse(error instanceof Error ? error.message : String(error))
+  }
+}
 
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
   const log = deps.platform.logger
@@ -74,6 +120,34 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     setSessionTools: setThreadSessionTools,
     log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
   }))
+
+  // THR-20: a project's scheduled run starts a thread while Threads is on (the service starts only then).
+  setSessionRuntimeHooks({
+    startScheduledThread: async (input) => {
+      if (!getThreadsSettings().enabled) return null
+      return getThreadsService().startScheduledRun(input.workspaceId, input.projectId, {
+        taskId: input.taskId,
+        name: input.name,
+        prompt: input.prompt,
+        trigger: input.trigger ?? 'schedule',
+        ...(input.scriptText ? { scriptText: input.scriptText } : {}),
+      })
+    },
+  })
+  wakeLinkRunner = {
+    run: (input) => {
+      if (!deps.sessionManager.runScheduledTask) throw new Error('This server runs no scheduled tasks')
+      return deps.sessionManager.runScheduledTask(input)
+    },
+    log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
+  }
+
+  // THR-20 Copy wake link: the link a script opens to start a run of the task.
+  server.handle(RPC_CHANNELS.threads.GET_WAKE_LINK, async (_ctx, workspaceId: string, projectIdOrSlug: string, taskId: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    return getThreadsService().wakeLink(workspace.id, projectIdOrSlug, taskId, deepLinkScheme())
+  })
 
   server.handle(RPC_CHANNELS.threads.GET_SETTINGS, async () => {
     const { getThreadsSettings } = await import('@nexgile/shared/config/storage')

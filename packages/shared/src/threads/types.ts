@@ -299,6 +299,16 @@ export const threadRecordSchema = z.object({
   profile: projectModelChoiceSchema.optional().catch(undefined),
   /** THR-07: what **What went wrong?** found, kept so its pane shows it again. */
   insights: threadInsightsSchema.optional().catch(undefined),
+  /**
+   * THR-20: a run of one of the project's scheduled tasks started this thread: the task (its
+   * automation id and name when the run started) and what started it (its time, the person's
+   * **Run now**, a script's wake link). One that cannot be read is dropped.
+   */
+  scheduled: z.object({
+    taskId: nonEmpty,
+    name: z.string(),
+    trigger: z.enum(['schedule', 'run_now', 'wake_link']),
+  }).optional().catch(undefined),
 })
 export type ThreadRecord = z.infer<typeof threadRecordSchema>
 
@@ -315,6 +325,11 @@ export const threadsIndexSchema = z.object({
   firstOpenPending: z.boolean().optional(),
   /** When the project was first opened (its first look was decided then, once). */
   firstOpenedAt: isoTime.optional(),
+  /**
+   * THR-20: each scheduled task's wake link token (`task:<id>` → a random token), made the first
+   * time its link is copied; the link stays the same after that.
+   */
+  wakeTokens: z.record(z.string(), z.string()).optional(),
 })
 export type ThreadsIndex = z.infer<typeof threadsIndexSchema>
 

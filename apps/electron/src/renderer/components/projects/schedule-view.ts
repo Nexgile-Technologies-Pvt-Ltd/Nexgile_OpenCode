@@ -5,6 +5,8 @@
  */
 
 import { describeSchedule, type ScheduleDescription } from '@nexgile/shared/automations/schedule-describe'
+import type { ThreadState } from '@nexgile/shared/threads/state'
+import type { ThreadOutcome } from '@nexgile/shared/threads/types'
 
 /** One run as `automations:getHistory` returns it (newest first). */
 export interface ScheduleRun {
@@ -15,23 +17,60 @@ export interface ScheduleRun {
   prompt?: string
   error?: string
   skipped?: string
+  /** THR-20: the thread the run started (a project that runs threads). */
+  threadId?: string
+  /** THR-20: what started it when it was not its time: Run now, or a script's wake link. */
+  trigger?: 'run_now' | 'wake_link'
 }
 
 /** What a run's line says. */
 export type RunResult =
+  | { kind: 'queued' }
   | { kind: 'running' }
   | { kind: 'finished' }
+  | { kind: 'waiting' }
+  | { kind: 'stopped' }
   | { kind: 'failed'; error?: string }
   | { kind: 'skipped'; reason: string }
+
+/** THR-20: a run's thread, as far as its result goes: its state, and its last report's outcome. */
+export interface RunThread {
+  state: ThreadState
+  outcome?: ThreadOutcome
+}
 
 /**
  * A run's result, read from what happened rather than from the fact it started: a run
  * whose session is still working is Running, one that started is Finished, one that
  * could not start is Failed, one a condition or the loop guard held back is Skipped.
+ * THR-20: a run that started a thread reads its thread (the Coding Agent's results): Queued while
+ * it waits for a place, Running, Finished, Waiting on you (it waits on an answer or was blocked),
+ * Failed or Stopped. A resolved thread keeps what its last report said.
  */
-export function runResult(run: ScheduleRun, isSessionWorking: (sessionId: string) => boolean): RunResult {
+export function runResult(
+  run: ScheduleRun,
+  isSessionWorking: (sessionId: string) => boolean,
+  threadOf: (threadId: string) => RunThread | undefined = () => undefined,
+): RunResult {
   if (run.skipped) return { kind: 'skipped', reason: run.skipped }
   if (!run.ok) return { kind: 'failed', ...(run.error ? { error: run.error } : {}) }
+  if (run.threadId) {
+    const thread = threadOf(run.threadId)
+    if (!thread) return { kind: 'finished' }
+    switch (thread.state) {
+      case 'queued': return { kind: 'queued' }
+      case 'working': return { kind: 'running' }
+      case 'needs_you':
+      case 'blocked': return { kind: 'waiting' }
+      case 'failed': return { kind: 'failed' }
+      case 'stopped': return { kind: 'stopped' }
+      case 'finished': return { kind: 'finished' }
+      case 'resolved':
+        if (thread.outcome === 'failed') return { kind: 'failed' }
+        if (thread.outcome === 'stopped') return { kind: 'stopped' }
+        return { kind: 'finished' }
+    }
+  }
   if (run.sessionId && isSessionWorking(run.sessionId)) return { kind: 'running' }
   return { kind: 'finished' }
 }

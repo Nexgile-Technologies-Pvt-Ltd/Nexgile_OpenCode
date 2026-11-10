@@ -852,6 +852,7 @@ export const CHANNEL_MAP = {
   'threads.useInsightsChange': invoke(RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE),
   'threads.prAction': invoke(RPC_CHANNELS.threads.PR_ACTION),
   'threads.setPrSwitch': invoke(RPC_CHANNELS.threads.SET_PR_SWITCH),
+  'threads.getWakeLink': invoke(RPC_CHANNELS.threads.GET_WAKE_LINK),
 
   // Pages
   getPages: invoke(RPC_CHANNELS.pages.GET),
@@ -886,6 +887,7 @@ export const CHANNEL_MAP = {
   replayAutomation: invoke(RPC_CHANNELS.automations.REPLAY),
   createProjectSchedule: invoke(RPC_CHANNELS.automations.CREATE_SCHEDULE),
   updateProjectSchedule: invoke(RPC_CHANNELS.automations.UPDATE_SCHEDULE),
+  runScheduleNow: invoke(RPC_CHANNELS.automations.RUN_SCHEDULE_NOW),
   onAutomationsChanged: listener(RPC_CHANNELS.automations.CHANGED),
 
   // Hooks (.nexgile/hooks/<id>.json, global hooks, automations.json agent events)

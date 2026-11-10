@@ -1363,6 +1363,8 @@ export interface ElectronAPI {
     prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: import('@nexgile/shared/threads/pull-requests').ThreadPrButton): Promise<{ openUrl?: string; pr?: import('@nexgile/shared/threads/types').ThreadPr }>
     /** THR-16: a PR card's switch: `watch` (Tell the thread about failing checks and review comments) or `mergeWhenReady`. */
     setPrSwitch(workspaceId: string, projectIdOrSlug: string, threadId: string, name: 'watch' | 'mergeWhenReady', on: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-20: Copy wake link: the link a script opens to start a run of the project's scheduled task. */
+    getWakeLink(workspaceId: string, projectIdOrSlug: string, taskId: string): Promise<string>
   }
 
   // Settings > Browser (BRW-01)
@@ -1564,6 +1566,8 @@ export interface ElectronAPI {
   createProjectSchedule(input: CreateProjectScheduleInput): Promise<{ id: string; matcherIndex: number }>
   /** PRJ-06 Edit: change a scheduled task's name, prompt and schedule in place */
   updateProjectSchedule(input: UpdateProjectScheduleInput): Promise<{ id: string; matcherIndex: number }>
+  /** THR-20: Run now: one run of a scheduled task at once; its next run stays. A project's starts a thread while Threads is on. */
+  runScheduleNow(workspaceId: string, taskId: string): Promise<{ threadId?: string; sessionId?: string }>
 
   // Automations change listener
   onAutomationsChanged(callback: (workspaceId: string) => void): () => void

@@ -14,6 +14,7 @@ import type {
   PlanThreadsToolInput,
   ProposeThreadsToolInput,
   ReportToProjectToolInput,
+  ScheduleTaskToolInput,
   SessionToolContext,
   StartThreadToolInput,
 } from '../context.ts';
@@ -99,4 +100,15 @@ export async function handleAddFolder(ctx: SessionToolContext, args: FolderToolI
 export async function handleRemoveFolder(ctx: SessionToolContext, args: FolderToolInput): Promise<ToolResult> {
   const tools = ctx.threads;
   return cardTool('remove_folder', tools?.removeFolder ? () => tools.removeFolder!(args) : undefined);
+}
+
+/** THR-20: `schedule_task`: the project's scheduled tasks. */
+export async function handleScheduleTask(ctx: SessionToolContext, args: ScheduleTaskToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  if (!tools?.scheduleTask) return errorResponse(THREADS_UNAVAILABLE);
+  try {
+    return successResponse(JSON.stringify(await tools.scheduleTask(args), null, 2));
+  } catch (error) {
+    return errorResponse(`schedule_task refused: ${toError(error)}`);
+  }
 }

@@ -1265,6 +1265,11 @@ export class SessionManager implements ISessionManager {
     return automations.executePromptAutomation.call(this, input)
   }
 
+  /** THR-20: one run of a scheduled task now (Run now, a wake link); a project's starts a thread while Threads is on. */
+  runScheduledTask(input: { workspaceId: string; taskId: string; trigger: 'run_now' | 'wake_link'; text?: string }): Promise<{ threadId?: string; sessionId?: string }> {
+    return automations.runScheduledTask.call(this, input)
+  }
+
   resolveAutomationMentions(workspaceRootPath: string, mentions: string[]): { sourceSlugs: string[]; skillSlugs: string[] } | undefined {
     return automations.resolveAutomationMentions.call(this, workspaceRootPath, mentions)
   }

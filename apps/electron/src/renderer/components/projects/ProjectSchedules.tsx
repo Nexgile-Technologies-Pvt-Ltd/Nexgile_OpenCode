@@ -8,12 +8,17 @@
  * and has the On switch, Run now (its next run stays where it was), Edit (in place),
  * Delete and History (runs newest first, each opening its session). A task can run
  * Once, then turns itself off and says Ran. Start from a template fills in the form.
+ *
+ * THR-20: while Threads is on, each run (its time, Run now, a script's wake link) starts a new
+ * thread of the project, and a run's result is read from its thread (Queued, Running, Finished,
+ * Waiting on you, Failed, Stopped); History opens that thread. **Copy wake link** copies the link a
+ * script opens to start a run; History says when a script's wake link started one.
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
-import { CalendarClock, ChevronDown, ChevronRight, History, LayoutTemplate, Pencil, Play, Plus, Trash2 } from 'lucide-react'
+import { CalendarClock, ChevronDown, ChevronRight, History, LayoutTemplate, Link2, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { automationsAtom } from '@/atoms/automations'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
@@ -53,10 +58,14 @@ import {
   runResult,
   toLocalInputValue,
   type RunResult,
+  type RunThread,
   type ScheduleDescription,
   type ScheduleRun,
   type ScheduleTemplate,
 } from './schedule-view'
+import { threadState } from '@nexgile/shared/threads/state'
+import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import { useOpenThreadPane } from './threads/useOpenThreadPane'
 
 const DEFAULT_CRON = '0 9 * * 1-5'
 const HISTORY_LIMIT = 20
@@ -90,6 +99,9 @@ export function scheduleInWords(desc: ScheduleDescription, t: TFn, formatDateTim
 
 function resultText(result: RunResult, t: TFn): string {
   switch (result.kind) {
+    case 'queued': return t('projectSchedules.result.queued')
+    case 'waiting': return t('projectSchedules.result.waiting')
+    case 'stopped': return t('projectSchedules.result.stopped')
     case 'running': return t('projectSchedules.result.running')
     case 'finished': return t('projectSchedules.result.finished')
     case 'failed': return t('projectSchedules.result.failed')
@@ -109,14 +121,54 @@ interface ProjectSchedulesSectionProps {
   workspaceId: string
   projectId: string
   projectName: string
+  /** THR-20: the project's slug, to read its threads and open one from History. */
+  projectSlug?: string
+  /** THR-20: Threads is on and the project has a folder: each run starts a thread. */
+  threadsEnabled?: boolean
+}
+
+/**
+ * THR-20: the project's threads, by id, while Threads is on (a run's result is its thread's);
+ * kept current from `threads:changed`. Nothing is read while Threads is off.
+ */
+function useRunThreads(workspaceId: string, projectSlug: string | undefined, projectId: string, enabled: boolean): Map<string, ThreadRecord> {
+  const [threads, setThreads] = React.useState<Map<string, ThreadRecord>>(() => new Map())
+  React.useEffect(() => {
+    if (!enabled || !projectSlug) {
+      setThreads(new Map())
+      return
+    }
+    let live = true
+    const load = async () => {
+      try {
+        const state = await window.electronAPI.threads.getProject(workspaceId, projectSlug)
+        if (live) setThreads(new Map(state.threads.map(th => [th.id, th])))
+      } catch {
+        // The tab still shows each run; its result reads Finished until the threads load.
+      }
+    }
+    void load()
+    const off = window.electronAPI.threads.onChanged((event) => {
+      if (event.workspaceId === workspaceId && event.projectId === projectId) void load()
+    })
+    return () => { live = false; off() }
+  }, [workspaceId, projectSlug, projectId, enabled])
+  return threads
 }
 
 type FormState =
   | { mode: 'new'; template?: ScheduleTemplate }
   | { mode: 'edit'; task: AutomationListItem }
 
-export function ProjectSchedulesSection({ workspaceId, projectId, projectName }: ProjectSchedulesSectionProps) {
+export function ProjectSchedulesSection({ workspaceId, projectId, projectName, projectSlug, threadsEnabled = false }: ProjectSchedulesSectionProps) {
   const { t } = useTranslation()
+  const runThreads = useRunThreads(workspaceId, projectSlug, projectId, threadsEnabled)
+  const openThreadPane = useOpenThreadPane(workspaceId, projectSlug ?? '')
+  const threadOf = React.useCallback((threadId: string): RunThread | undefined => {
+    const thread = runThreads.get(threadId)
+    return thread ? { state: threadState(thread), outcome: thread.lastReport?.report.outcome } : undefined
+  }, [runThreads])
+  const openThread = projectSlug ? openThreadPane : undefined
   const automations = useAtomValue(automationsAtom)
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const { onToggleAutomation, onDeleteAutomation } = useAppShellContext()
@@ -157,25 +209,16 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName }:
     [sessionMetaMap],
   )
 
+  // THR-20: Run now starts one run (a thread while Threads is on); its next run stays where it was.
   const runNow = async (task: AutomationListItem) => {
     setRunning(prev => ({ ...prev, [task.id]: true }))
     try {
-      const result = await window.electronAPI.testAutomation({
-        workspaceId,
-        automationId: task.id,
-        automationName: task.name,
-        actions: task.actions,
-        permissionMode: task.permissionMode,
-        labels: task.labels,
-        projectId: task.projectId,
-      })
-      const started = result.actions.find(a => a.type === 'prompt' && a.success && 'sessionId' in a && a.sessionId)
-      const failed = result.actions.find(a => !a.success)
-      if (failed || !started) {
-        const reason = failed && 'stderr' in failed ? failed.stderr : undefined
-        toast.error(t('projectSchedules.runFailed', { name: task.name }), reason ? { description: reason } : undefined)
+      const { threadId, sessionId } = await window.electronAPI.runScheduleNow(workspaceId, task.id)
+      if (threadId && openThread) {
+        toast.success(t('projectSchedules.runStartedThread', { name: task.name }), {
+          action: { label: t('projectSchedules.openThread'), onClick: () => openThread(threadId) },
+        })
       } else {
-        const sessionId = 'sessionId' in started ? started.sessionId : undefined
         toast.success(t('projectSchedules.runStarted', { name: task.name }), sessionId ? {
           action: { label: t('projectSchedules.openSession'), onClick: () => navigate(routes.view.allSessions(sessionId)) },
         } : undefined)
@@ -188,11 +231,23 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName }:
     }
   }
 
+  // THR-20: Copy wake link: the link a script opens to start a run of the task.
+  const copyWakeLink = async (task: AutomationListItem) => {
+    if (!projectSlug) return
+    try {
+      const link = await window.electronAPI.threads.getWakeLink(workspaceId, projectSlug, task.id)
+      await navigator.clipboard.writeText(link)
+      toast.success(t('projectSchedules.wakeLinkCopied'), { description: t('projectSchedules.wakeLinkCopiedHint') })
+    } catch (err) {
+      toast.error(t('projectSchedules.wakeLinkFailed'), { description: cleanError(err) })
+    }
+  }
+
   return (
     <>
       <Info_Section
         title={t('projectSchedules.title')}
-        description={t('projectSchedules.hint')}
+        description={threadsEnabled ? t('projectSchedules.hintThreads') : t('projectSchedules.hint')}
         actions={
           <div className="flex gap-2">
             <DropdownMenu>
@@ -232,8 +287,11 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName }:
                 historyOpen={openHistory === schedule.id}
                 running={!!running[schedule.id]}
                 isSessionWorking={isSessionWorking}
+                threadOf={threadOf}
+                onOpenThread={openThread}
                 onToggleHistory={() => setOpenHistory(prev => (prev === schedule.id ? null : schedule.id))}
                 onRunNow={() => void runNow(schedule)}
+                onCopyWakeLink={projectSlug && threadsEnabled ? () => void copyWakeLink(schedule) : undefined}
                 onEdit={() => setForm({ mode: 'edit', task: schedule })}
                 onToggle={() => onToggleAutomation?.(schedule.id)}
                 onDelete={() => onDeleteAutomation?.(schedule.id)}
@@ -260,8 +318,11 @@ function ScheduleRow({
   historyOpen,
   running,
   isSessionWorking,
+  threadOf,
+  onOpenThread,
   onToggleHistory,
   onRunNow,
+  onCopyWakeLink,
   onEdit,
   onToggle,
   onDelete,
@@ -271,8 +332,11 @@ function ScheduleRow({
   historyOpen: boolean
   running: boolean
   isSessionWorking: (sessionId: string) => boolean
+  threadOf: (threadId: string) => RunThread | undefined
+  onOpenThread?: (threadId: string) => void
   onToggleHistory: () => void
   onRunNow: () => void
+  onCopyWakeLink?: () => void
   onEdit: () => void
   onToggle: () => void
   onDelete: () => void
@@ -308,7 +372,7 @@ function ScheduleRow({
           </div>
           <div className="truncate text-label-sm text-tertiary">
             {last
-              ? t('projectSchedules.lastRun', { when: formatDateTime(last.ts), result: resultText(runResult(last, isSessionWorking), t) })
+              ? t('projectSchedules.lastRun', { when: formatDateTime(last.ts), result: resultText(runResult(last, isSessionWorking, threadOf), t) })
               : t('projectSchedules.neverRun')}
           </div>
         </div>
@@ -316,6 +380,15 @@ function ScheduleRow({
           <Play className="size-3.5" />
           {t('projectSchedules.runNow')}
         </Button>
+        {onCopyWakeLink && (
+          <IconButton
+            size="sm"
+            aria-label={t('projectSchedules.copyWakeLinkLabel', { name: task.name })}
+            tooltip
+            icon={<Link2 className="size-3.5" />}
+            onClick={onCopyWakeLink}
+          />
+        )}
         <IconButton
           size="sm"
           aria-label={t('projectSchedules.historyLabel', { name: task.name })}
@@ -355,14 +428,20 @@ function ScheduleRow({
           ) : (
             <ul className="divide-y divide-separator" aria-label={t('projectSchedules.historyLabel', { name: task.name })}>
               {runs.map(run => {
-                const result = runResult(run, isSessionWorking)
+                const result = runResult(run, isSessionWorking, threadOf)
                 return (
-                  <li key={`${run.ts}-${run.sessionId ?? ''}`} className="flex min-h-9 items-center gap-3 py-1">
+                  <li key={`${run.ts}-${run.sessionId ?? run.threadId ?? ''}`} className="flex min-h-9 items-center gap-3 py-1" data-run-result={result.kind}>
                     <span className="w-40 shrink-0 tabular-nums text-label-sm text-secondary">{formatDateTime(run.ts)}</span>
                     <span className={cn('min-w-0 flex-1 truncate text-label-sm', result.kind === 'failed' ? 'text-destructive' : 'text-foreground')} title={result.kind === 'failed' ? result.error : undefined}>
                       {resultText(result, t)}
+                      {run.trigger === 'wake_link' && <span className="text-secondary"> · {t('projectSchedules.byWakeLink')}</span>}
                     </span>
-                    {run.sessionId && (
+                    {run.threadId && onOpenThread && (
+                      <Button size="sm" variant="ghost" onClick={() => onOpenThread(run.threadId!)}>
+                        {t('projectSchedules.openThread')}
+                      </Button>
+                    )}
+                    {!run.threadId && run.sessionId && (
                       <Button size="sm" variant="ghost" onClick={() => navigate(routes.view.allSessions(run.sessionId!))}>
                         {t('projectSchedules.openSession')}
                       </Button>

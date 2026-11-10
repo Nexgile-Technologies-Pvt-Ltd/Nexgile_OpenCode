@@ -963,6 +963,8 @@ export const RPC_CHANNELS = {
     /** Add a scheduled task that belongs to a project (issue #78) */
     CREATE_SCHEDULE: 'automations:createSchedule',
     UPDATE_SCHEDULE: 'automations:updateSchedule',
+    /** THR-20: Run now: one run of a scheduled task at once (a project's starts a thread while Threads is on). */
+    RUN_SCHEDULE_NOW: 'automations:runScheduleNow',
     CHANGED: 'automations:changed',
   },
   hooks: {
@@ -1070,6 +1072,8 @@ export const RPC_CHANNELS = {
     PR_ACTION: 'threads:prAction',
     /** THR-16: a PR card's switch: Tell the thread about failing checks and review comments, or Merge when ready. */
     SET_PR_SWITCH: 'threads:setPrSwitch',
+    /** THR-20: Copy wake link of a project's scheduled task. */
+    GET_WAKE_LINK: 'threads:getWakeLink',
   },
   pages: {
     GET: 'pages:get',

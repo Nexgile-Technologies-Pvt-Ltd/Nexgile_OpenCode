@@ -14,7 +14,19 @@ import { isFolderTrusted } from '@nexgile/shared/config'
 import { loadProject, loadProjectById, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import type { ProjectTools } from '@nexgile/shared/projects/tools'
-import { readProjectChat, readThreadsIndex, ThreadsRecordError, updateThreads } from '@nexgile/shared/threads'
+import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { readProjectChat, readThreadsIndex, ThreadsRecordError, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
+import {
+  buildWakeLink,
+  sameToken,
+  scheduledRunTask,
+  scheduledRunTitle,
+  wakeTokenKey,
+  type ScheduledRunTrigger,
+  type WakeLink,
+} from '@nexgile/shared/threads/scheduled-tasks'
+import { resolveAutomationsConfigPath } from '@nexgile/shared/automations/resolve-config-path'
 import { summarizeProjectThreads, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
 import { needsYouKeys, newSnooze, snoozeHolds, validThreadTitle } from '@nexgile/shared/threads/overview'
 import { doneWhenChangedNote, doneWhenOverLimit, readDoneWhenLines, sameLines } from '@nexgile/shared/threads/verify'
@@ -79,6 +91,20 @@ export interface ThreadsServiceHost {
 export function threadChecksOf(config: Parameters<typeof projectThreadSettings>[0]): ThreadChecks {
   const { verify, secondOpinion } = projectThreadSettings(config)
   return { verify, secondOpinion }
+}
+
+/** THR-20: the ids of a project's scheduled tasks in the workspace's automations.json. */
+export function projectTaskIds(workspaceRoot: string, projectId: string): string[] {
+  try {
+    const config = JSON.parse(readFileSync(resolveAutomationsConfigPath(workspaceRoot), 'utf-8')) as { automations?: Record<string, unknown> }
+    const scheduled = config.automations?.SchedulerTick
+    if (!Array.isArray(scheduled)) return []
+    return (scheduled as Array<Record<string, unknown>>)
+      .filter(m => m && m.projectId === projectId && typeof m.id === 'string')
+      .map(m => m.id as string)
+  } catch {
+    return []
+  }
 }
 
 /** Why a thread may not work in `folder`, or null when it may. */
@@ -434,6 +460,69 @@ export class ThreadsService {
     })
     this.changed(workspaceId, config.id)
     return changed ?? thread
+  }
+
+  // ─── Scheduled tasks (THR-20) ─────────────────────────────────────────────
+
+  /**
+   * THR-20: a run of a project's scheduled task (its time came, Run now, a wake link) starts a new
+   * thread titled with the task's name and the run's date. Null while Threads is off or the project
+   * has no folder: the run is a session of the project, as before.
+   */
+  startScheduledRun(
+    workspaceId: string,
+    projectIdOrSlug: string,
+    input: { taskId: string; name: string; prompt: string; trigger: ScheduledRunTrigger; scriptText?: string; at?: Date },
+  ): { threadId: string } | null {
+    if (!(this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).enabled) return null
+    const project = this.project(workspaceId, projectIdOrSlug)
+    if (project.config.archivedAt) throw new Error(`The project this task belongs to (${project.config.name}) is archived`)
+    // A project without a folder runs no threads: its runs stay sessions, as before Threads.
+    if (this.folderRefusal(project)?.reason === 'no_folder') return null
+    const started = this.coordinator.startScheduledThread(workspaceId, project, {
+      title: scheduledRunTitle(input.name, input.at ?? new Date()),
+      task: scheduledRunTask({ name: input.name, instructions: input.prompt, trigger: input.trigger, scriptText: input.scriptText }),
+      scheduled: { taskId: input.taskId, name: input.name, trigger: input.trigger },
+    })
+    this.host.log?.info(`[threads] ${project.config.slug}: scheduled task ${input.taskId} (${input.trigger}) started thread ${started.threadId}`)
+    return { threadId: started.threadId }
+  }
+
+  /**
+   * THR-20: **Copy wake link**: the task's link, with a random token kept in the project's own
+   * records, made the first time it is copied; the same link after that.
+   */
+  wakeLink(workspaceId: string, projectIdOrSlug: string, taskId: string, scheme: string): string {
+    const project = this.project(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    if (!projectTaskIds(root, config.id).includes(taskId)) throw new Error('Scheduled task not found')
+    const key = wakeTokenKey(taskId)
+    let token = readThreadsIndex(root, config.slug).wakeTokens?.[key]
+    if (!token) {
+      const fresh = randomBytes(24).toString('base64url')
+      token = updateThreadsIndex(root, config.slug, index => {
+        index.wakeTokens = { ...(index.wakeTokens ?? {}), [key]: index.wakeTokens?.[key] ?? fresh }
+      }).wakeTokens![key]!
+    }
+    return buildWakeLink(scheme, { workspace: workspaceId, project: config.id, task: taskId, token })
+  }
+
+  /**
+   * THR-20: a wake link a script opened: null when its token is the task's, else why it does
+   * nothing (a missing or wrong token, an unknown project or task). Never says what the token is.
+   */
+  wakeLinkRefusal(link: WakeLink): string | null {
+    let project: LoadedProject
+    try {
+      project = this.project(link.workspace, link.project)
+    } catch {
+      return 'its project was not found'
+    }
+    const { workspaceRootPath: root, config } = project
+    if (!projectTaskIds(root, config.id).includes(link.task)) return 'its scheduled task was not found in the project'
+    const token = readThreadsIndex(root, config.slug).wakeTokens?.[wakeTokenKey(link.task)]
+    if (!token || !sameToken(token, link.token)) return 'its token is missing or wrong'
+    return null
   }
 
   /** THR-18: the person opened these threads, or chose Mark all as read: their unread dots go. */

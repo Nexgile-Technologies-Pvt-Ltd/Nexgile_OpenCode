@@ -111,6 +111,8 @@ export class PromptHandler implements AutomationHandler {
           mentions: references.mentions,
           labels: expandedLabels,
           ...(projectId ? { projectId } : {}),
+          // THR-20: a project's scheduled run (SchedulerTick) starts a thread while Threads is on.
+          ...(event === 'SchedulerTick' ? { event } : {}),
           permissionMode,
           llmConnection: prompt.llmConnection,
           model: prompt.model,

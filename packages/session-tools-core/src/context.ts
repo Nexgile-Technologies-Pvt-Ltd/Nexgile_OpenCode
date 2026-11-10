@@ -968,6 +968,42 @@ export interface CardToolResult {
   started?: Array<{ threadId: string; title: string; state: string }>;
 }
 
+/**
+ * THR-20: what `schedule_task` is asked (the reference's flat schedule fields): create, update,
+ * pause, resume, delete or list the project's scheduled tasks.
+ */
+export interface ScheduleTaskToolInput {
+  action: 'create' | 'update' | 'pause' | 'resume' | 'delete' | 'list';
+  task_id?: string | null;
+  name?: string | null;
+  instructions?: string | null;
+  schedule?: string | null;
+  time?: string | null;
+  minute?: number | null;
+  day?: string | null;
+  at?: string | null;
+  every_minutes?: number | null;
+}
+
+/** THR-20: one scheduled task as `schedule_task` lists it. */
+export interface ScheduleTaskToolRow {
+  id: string;
+  name: string;
+  /** The schedule in words, as the Scheduled tasks tab says it. */
+  schedule: string;
+  state: 'on' | 'off';
+  /** The next run in words, or why there is none. */
+  nextRun: string;
+  instructions: string;
+}
+
+/** THR-20: what `schedule_task` answers. */
+export interface ScheduleTaskToolResult {
+  message: string;
+  task?: ScheduleTaskToolRow;
+  tasks?: ScheduleTaskToolRow[];
+}
+
 export interface ThreadsToolCallbacks {
   startThread(input: StartThreadToolInput): Promise<StartThreadToolResult>;
   listThreads(input?: ListThreadsToolInput): Promise<ThreadListToolRow[]>;
@@ -979,6 +1015,8 @@ export interface ThreadsToolCallbacks {
   proposeThreads?(input: ProposeThreadsToolInput): Promise<CardToolResult>;
   planThreads?(input: PlanThreadsToolInput): Promise<CardToolResult>;
   askPerson?(input: AskPersonToolInput): Promise<CardToolResult>;
+  /** THR-20 */
+  scheduleTask?(input: ScheduleTaskToolInput): Promise<ScheduleTaskToolResult>;
 }
 
 /** What `report_to_project` is given (the Coding Agent's report fields used here). */

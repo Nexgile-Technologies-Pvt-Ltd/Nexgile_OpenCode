@@ -437,6 +437,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
               workspaceId={workspaceId}
               projectId={project.config.id}
               projectName={project.config.name}
+              projectSlug={project.config.slug}
+              threadsEnabled={threadsEnabled && !!project.config.workingDirectory?.trim()}
             />
           )}
 

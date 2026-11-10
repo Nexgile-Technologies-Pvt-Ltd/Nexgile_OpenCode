@@ -81,6 +81,7 @@
     "./threads/pane": "./src/threads/pane.ts",
     "./threads/pull-requests": "./src/threads/pull-requests.ts",
     "./threads/pr-watch": "./src/threads/pr-watch.ts",
+    "./threads/scheduled-tasks": "./src/threads/scheduled-tasks.ts",
     "./memory": "./src/memory/index.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",
