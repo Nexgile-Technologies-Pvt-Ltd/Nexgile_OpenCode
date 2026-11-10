@@ -588,6 +588,102 @@ describe('BrowserPaneManager', () => {
     })
   })
 
+  describe('named browser sessions (BRW-02)', () => {
+    const partitionOf = (id: string) => (manager as any).instances.get(id).partition as string
+
+    it('"main" shares the persistent partition; each named session gets an in-memory one of its own', () => {
+      const main = manager.createForSession('sess-n')
+      const admin = manager.createForSession('sess-n', { browserSession: 'admin' })
+      const guest = manager.createForSession('sess-n', { browserSession: 'guest' })
+
+      expect(new Set([main, admin, guest]).size).toBe(3)
+      expect(partitionOf(main)).toBe('persist:browser-pane')
+      expect(partitionOf(admin)).toBe(`nexgile-browser-session-${admin}`)
+      expect(partitionOf(guest)).toBe(`nexgile-browser-session-${guest}`)
+      // Every view of the instance (and so every cookie the page sets) uses that partition
+      const electron = require('electron') as any
+      expect(electron.session.fromPartition).toHaveBeenCalledWith(`nexgile-browser-session-${admin}`)
+      const byId = Object.fromEntries(manager.listInstances().map(i => [i.id, i]))
+      expect(byId[main].browserSession).toBe('main')
+      expect(byId[admin].browserSession).toBe('admin')
+      expect(byId[admin].ownerSessionId).toBe('sess-n')
+    })
+
+    it('a named session keeps its browser across calls and turns, and never adopts the user\'s window', () => {
+      manager.createInstance('manual-user')
+      const admin = manager.createForSession('sess-n2', { browserSession: 'admin' })
+      expect(admin).not.toBe('manual-user')
+      expect(manager.createForSession('sess-n2', { browserSession: 'admin' })).toBe(admin)
+
+      // The turn ends: windows are unbound. The next turn's "admin" is the same browser again,
+      // and "main" takes the user's window, never the named session's.
+      manager.unbindAllForSession('sess-n2')
+      expect(manager.createForSession('sess-n2', { browserSession: 'admin' })).toBe(admin)
+      manager.unbindAllForSession('sess-n2')
+      expect(manager.createForSession('sess-other')).toBe('manual-user')
+      expect(manager.createForSession('sess-n2')).not.toBe(admin)
+    })
+
+    it('"main" goes back to its own browser from an earlier turn before any other unbound window', () => {
+      const own = manager.createForSession('sess-own')
+      manager.unbindAllForSession('sess-own')
+      manager.createInstance('manual-later', { show: true })
+      ;(manager as any).instances.get('manual-later').isVisible = true
+      expect(manager.createForSession('sess-own')).toBe(own)
+    })
+
+    it('agent control goes to the browser of the session the call names', () => {
+      const main = manager.createForSession('sess-ctl')
+      const admin = manager.createForSession('sess-ctl', { browserSession: 'admin' })
+      manager.setAgentControl('sess-ctl', { displayName: 'Browser' }, { browserSession: 'admin' })
+      const byId = Object.fromEntries(manager.listInstances().map(i => [i.id, i]))
+      expect(byId[admin].agentControlActive).toBe(true)
+      expect(byId[main].agentControlActive).toBe(false)
+    })
+
+    it('Close this session ends the session, and the next call is told once', () => {
+      const admin = manager.createForSession('sess-close', { browserSession: 'admin' })
+      const removed: string[] = []
+      manager.onRemoved(id => removed.push(id))
+
+      manager.closeBrowserSession(admin)
+      expect(removed).toEqual([admin])
+      expect(manager.listInstances().some(i => i.id === admin)).toBe(false)
+      expect(manager.takeBrowserSessionEnd('sess-close', 'admin', { consume: false })).toEqual({ reason: 'closed' })
+      expect(manager.takeBrowserSessionEnd('sess-close', 'main')).toBeNull()
+      expect(manager.takeBrowserSessionEnd('sess-close', 'admin')).toEqual({ reason: 'closed' })
+      expect(manager.takeBrowserSessionEnd('sess-close', 'admin')).toBeNull()
+
+      // The next call starts a new, empty session
+      const again = manager.createForSession('sess-close', { browserSession: 'admin' })
+      expect(again).not.toBe(admin)
+      expect(partitionOf(again)).not.toBe(`nexgile-browser-session-${admin}`)
+    })
+
+    it('a page process that goes away loses the session; a clean exit or a user\'s own window does not', () => {
+      const shop = manager.createForSession('sess-lost', { browserSession: 'shop' })
+      const instance = (manager as any).instances.get(shop)
+      instance.pageView.webContents._emit('render-process-gone', { reason: 'clean-exit' })
+      expect(manager.listInstances().some(i => i.id === shop)).toBe(true)
+
+      instance.pageView.webContents._emit('render-process-gone', { reason: 'crashed' })
+      expect(manager.listInstances().some(i => i.id === shop)).toBe(false)
+      expect(manager.takeBrowserSessionEnd('sess-lost', 'shop')).toEqual({ reason: 'lost', detail: 'the page process crashed' })
+
+      manager.createInstance('manual-crash')
+      ;(manager as any).instances.get('manual-crash').pageView.webContents._emit('render-process-gone', { reason: 'crashed' })
+      expect(manager.listInstances().some(i => i.id === 'manual-crash')).toBe(true)
+    })
+
+    it('the remote capability path carries the session name', async () => {
+      const id = await manager.dispatchCapability({ v: 1, method: 'createForSession', args: ['s', { browserSession: 'admin' }], sessionId: 'remote-s', workspaceId: 'ws-r' } as any) as string
+      expect((manager as any).instances.get(id).browserSession).toBe('admin')
+      manager.closeBrowserSession(id)
+      const ended = await manager.dispatchCapability({ v: 1, method: 'takeBrowserSessionEnd', args: ['s', 'admin'], sessionId: 'remote-s', workspaceId: 'ws-r' } as any)
+      expect(ended).toEqual({ reason: 'closed' })
+    })
+  })
+
   it('navigate normalizes hostnames to https', async () => {
     manager.createInstance('nav-1')
     await manager.navigate('nav-1', 'example.com')

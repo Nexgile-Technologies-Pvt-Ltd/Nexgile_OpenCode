@@ -661,6 +661,7 @@ export const CHANNEL_MAP = {
   // Browser pane management
   'browserPane.create': invoke(RPC_CHANNELS.browserPane.CREATE),
   'browserPane.destroy': invoke(RPC_CHANNELS.browserPane.DESTROY),
+  'browserPane.closeSession': invoke(RPC_CHANNELS.browserPane.CLOSE_SESSION),
   'browserPane.list': invoke(RPC_CHANNELS.browserPane.LIST),
   'browserPane.navigate': invoke(RPC_CHANNELS.browserPane.NAVIGATE),
   'browserPane.goBack': invoke(RPC_CHANNELS.browserPane.GO_BACK),

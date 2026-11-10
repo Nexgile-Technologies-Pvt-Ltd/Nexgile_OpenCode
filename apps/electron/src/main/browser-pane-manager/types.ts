@@ -42,6 +42,13 @@ export interface BrowserInstance {
   ownerType: 'session' | 'manual'
   ownerSessionId: string | null
   /**
+   * Which of the agent's browser sessions this is (BRW-02): "main" (the default, sharing the
+   * persistent profile with the user's own browsing) or a name a call gave, with a profile of its own.
+   */
+  browserSession: string
+  /** The Electron partition the instance's views use. */
+  partition: string
+  /**
    * Workspace this instance is associated with, or `null` for unbound manual
    * windows. Renderers in other workspaces filter such entries out of the tab
    * strip / status badge. Stamped at create-time (or first bind) — once non-null,
@@ -116,6 +123,8 @@ export interface CreateBrowserInstanceOptions {
   ownerType?: 'session' | 'manual'
   ownerSessionId?: string
   workspaceId?: string | null
+  /** A named browser session (BRW-02) gets an empty in-memory partition of its own; default "main". */
+  browserSession?: string
 }
 
 export interface BrowserScreenshotOptions {

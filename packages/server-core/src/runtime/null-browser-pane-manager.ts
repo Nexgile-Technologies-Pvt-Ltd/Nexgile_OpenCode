@@ -39,8 +39,8 @@ export class NullBrowserPaneManager implements IBrowserPaneManager {
   destroyForSession(_sessionId: string): void {}
   async clearVisualsForSession(_sessionId: string): Promise<void> {}
   unbindAllForSession(_sessionId: string): void {}
-  getOrCreateForSession(_sessionId: string, _options?: { workspaceId?: string | null }): string { return unavailable('getOrCreateForSession') }
-  async getOrCreateForSessionAsync(_sessionId: string, _options?: { workspaceId?: string | null }): Promise<string> { return unavailable('getOrCreateForSession') }
+  getOrCreateForSession(_sessionId: string, _options?: { workspaceId?: string | null; browserSession?: string }): string { return unavailable('getOrCreateForSession') }
+  async getOrCreateForSessionAsync(_sessionId: string, _options?: { workspaceId?: string | null; browserSession?: string }): Promise<string> { return unavailable('getOrCreateForSession') }
   setAgentControl(
     _sessionId: string,
     _meta: { displayName?: string; intent?: string },
@@ -54,8 +54,9 @@ export class NullBrowserPaneManager implements IBrowserPaneManager {
   async getInstanceAsync(_id: string): Promise<BrowserInstanceSnapshot | undefined> { return undefined }
   listInstances(): BrowserInstanceInfo[] { return [] }
   async listInstancesAsync(): Promise<BrowserInstanceInfo[]> { return [] }
-  focusBoundForSession(_sessionId: string, _options?: { workspaceId?: string | null }): string { return unavailable('focusBoundForSession') }
-  async focusBoundForSessionAsync(_sessionId: string, _options?: { workspaceId?: string | null }): Promise<string> { return unavailable('focusBoundForSession') }
+  focusBoundForSession(_sessionId: string, _options?: { workspaceId?: string | null; browserSession?: string }): string { return unavailable('focusBoundForSession') }
+  async focusBoundForSessionAsync(_sessionId: string, _options?: { workspaceId?: string | null; browserSession?: string }): Promise<string> { return unavailable('focusBoundForSession') }
+  async takeBrowserSessionEndAsync(): Promise<null> { return null }
   bindSession(_id: string, _sessionId: string, _options?: { workspaceId?: string | null }): void { unavailable('bindSession') }
   focus(_id: string): void { unavailable('focus') }
   destroyInstance(_id: string): void {}

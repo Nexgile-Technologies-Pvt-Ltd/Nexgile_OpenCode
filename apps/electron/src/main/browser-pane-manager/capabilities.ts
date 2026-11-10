@@ -95,11 +95,12 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
   switch (req.method) {
     // -- Session-scoped (no instanceId arg, takes a sessionId) ----------------
     case 'createForSession': {
-      const [, options] = args as [string, { show?: boolean } | undefined]
+      const [, options] = args as [string, { show?: boolean; browserSession?: string } | undefined]
       return this.createForSession(ownerKey, {
         show: options?.show ?? false,
         allowReuseManual: false,
         workspaceId: req.workspaceId,
+        browserSession: options?.browserSession,
       })
     }
     // Remote agents must NEVER reuse an existing manual / unbound window —
@@ -108,17 +109,26 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
     // legacy windows stamped with workspaceId=null), so we belt-and-brace
     // by disabling manual reuse on every remote lifecycle path. Each remote
     // session-id namespace gets a fresh window unless it already owns one.
-    case 'getOrCreateForSession':
+    case 'getOrCreateForSession': {
+      const [, options] = args as [string, { browserSession?: string } | undefined]
       return this.createForSession(ownerKey, {
         show: false,
         allowReuseManual: false,
         workspaceId: req.workspaceId,
+        browserSession: options?.browserSession,
       })
+    }
+    case 'takeBrowserSessionEnd': {
+      const [, browserSession, options] = args as [string, string | undefined, { consume?: boolean } | undefined]
+      return this.takeBrowserSessionEnd(ownerKey, browserSession, options)
+    }
     case 'focusBoundForSession': {
+      const [, options] = args as [string, { browserSession?: string } | undefined]
       const id = this.createForSession(ownerKey, {
         show: true,
         allowReuseManual: false,
         workspaceId: req.workspaceId,
+        browserSession: options?.browserSession,
       })
       this.focus(id)
       return id
@@ -133,8 +143,8 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
       this.unbindAllForSession(ownerKey)
       return undefined
     case 'setAgentControl': {
-      const [, meta] = args as [string, { displayName?: string; intent?: string }]
-      this.setAgentControl(ownerKey, meta, { workspaceId: req.workspaceId })
+      const [, meta, options] = args as [string, { displayName?: string; intent?: string }, { browserSession?: string } | undefined]
+      this.setAgentControl(ownerKey, meta, { workspaceId: req.workspaceId, browserSession: options?.browserSession })
       return undefined
     }
     case 'clearAgentControl':

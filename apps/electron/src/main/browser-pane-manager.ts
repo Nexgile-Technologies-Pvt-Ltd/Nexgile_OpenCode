@@ -69,6 +69,8 @@ import type { BrowserSitePolicy, CompiledSitePolicy, SitePolicyDecision } from '
 import type { WebContents } from 'electron'
 import { getBrowserSettings } from '@nexgile/shared/config/storage'
 import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
+import { DEFAULT_BROWSER_SESSION, namedSessionPartition, normalizeBrowserSessionName, type BrowserSessionEndReason } from '@nexgile/shared/protocol'
+import { registerNamedPartition } from './browser-pane-manager/named-partitions'
 
 export { BROWSER_PANE_SESSION_PARTITION } from './browser-pane-manager/constants'
 export { isSignInPopupUrl } from './browser-pane-manager/sign-in-popups'
@@ -84,6 +86,11 @@ let instanceCounter = 0
 // function that takes `this: BrowserPaneManager`, and the method here calls it with `.call(this, ...)`.
 // Small methods, createInstance (it uses the module-level instance counter) and methods that use
 // __dirname stay in this file. Members are not marked `private` because those modules use them.
+/** Key of `endedBrowserSessions`: a chat session and one of its browser sessions. */
+function browserSessionKey(sessionId: string, browserSession: string): string {
+  return `${sessionId}\u0000${browserSession}`
+}
+
 export class BrowserPaneManager implements IBrowserPaneManager {
   instances: Map<string, BrowserInstance> = new Map()
 
@@ -95,9 +102,18 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   interactedCallback: ((id: string) => void) | null = null
 
-  partitionPermissionsInitialized = false
+  /** Browser partitions (the shared one, and each named session's) whose permissions are set up. */
+  permissionPartitions = new WeakSet<ElectronSession>()
 
-  partitionObserversInitialized = false
+  /** Browser partitions whose request, download and error observers are set up. */
+  observedPartitions = new WeakSet<ElectronSession>()
+
+  /**
+   * Why each of the agent's browser sessions (BRW-02) ended, keyed `${chatSessionId}\u0000${name}`,
+   * until the agent's next call on it reads the note: the user closed it in the Browser panel, or its
+   * page process went away.
+   */
+  endedBrowserSessions = new Map<string, { reason: BrowserSessionEndReason; detail?: string }>()
 
   inFlightRequestsByWebContentsId = new Map<number, number>()
 
@@ -174,15 +190,21 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     const ownerType = options?.ownerType ?? 'manual'
     const ownerSessionId = ownerType === 'session' ? (options?.ownerSessionId ?? null) : null
     const workspaceId = options?.workspaceId ?? null
+    const browserSession = normalizeBrowserSessionName(options?.browserSession)
 
     if (this.instances.has(instanceId)) {
       mainLog.warn(`[browser-pane] Instance already exists, reusing: ${instanceId}`)
       return instanceId
     }
 
-    const ses = session.fromPartition(SESSION_PARTITION)
+    // The agent's "main" session and the user's own browsing share the persistent partition (its
+    // imported cookies and sign-ins); every other named session gets an empty in-memory one of its
+    // own, so two sessions of a task never share cookies, storage or cache (BRW-02).
+    const partition = browserSession === DEFAULT_BROWSER_SESSION ? SESSION_PARTITION : namedSessionPartition(instanceId)
+    const ses = session.fromPartition(partition)
     this.setupSessionPermissions(ses)
     this.setupSessionObservers(ses)
+    if (partition !== SESSION_PARTITION) registerNamedPartition(ses)
 
     // Match background to current OS theme to prevent black/white flash on open
     const bgColor = nativeTheme.shouldUseDarkColors ? '#2b292e' : '#fafafb'
@@ -197,7 +219,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       // Fully chromeless — toolbar is rendered in a dedicated BrowserView
       frame: false,
       webPreferences: {
-        partition: SESSION_PARTITION,
+        partition,
         session: ses,
         contextIsolation: true,
         nodeIntegration: false,
@@ -208,7 +230,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     const toolbarView = new BrowserView({
       webPreferences: {
         preload: join(__dirname, 'browser-toolbar-preload.cjs'),
-        partition: SESSION_PARTITION,
+        partition,
         session: ses,
         contextIsolation: true,
         nodeIntegration: false,
@@ -218,7 +240,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
     const pageView = new BrowserView({
       webPreferences: {
-        partition: SESSION_PARTITION,
+        partition,
         session: ses,
         contextIsolation: true,
         nodeIntegration: false,
@@ -233,7 +255,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
     const nativeOverlayView = new BrowserView({
       webPreferences: {
-        partition: SESSION_PARTITION,
+        partition,
         session: ses,
         contextIsolation: true,
         nodeIntegration: false,
@@ -267,6 +289,8 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       boundSessionId: ownerSessionId,
       ownerType,
       ownerSessionId,
+      browserSession,
+      partition,
       workspaceId,
       isVisible: false,
       isHiding: false,
@@ -322,7 +346,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     this.instances.set(instanceId, instance)
     this.emitStateChange(instance)
     mainLog.info(`[browser-pane] toolbar version: v4-react-chromeless`)
-    mainLog.info(`[browser-pane] Created instance: ${instanceId} (show=${shouldShow}, ownerType=${ownerType}, ownerSessionId=${ownerSessionId ?? 'none'})`)
+    mainLog.info(`[browser-pane] Created instance: ${instanceId} (show=${shouldShow}, ownerType=${ownerType}, ownerSessionId=${ownerSessionId ?? 'none'}, browserSession=${browserSession})`)
 
     void this.loadToolbarPage(instance)
       .finally(() => {
@@ -398,21 +422,21 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   async createForSessionAsync(
     sessionId: string,
-    options?: { show?: boolean; workspaceId?: string | null },
+    options?: { show?: boolean; workspaceId?: string | null; browserSession?: string },
   ): Promise<string> {
     return this.createForSession(sessionId, options)
   }
 
   async getOrCreateForSessionAsync(
     sessionId: string,
-    options?: { workspaceId?: string | null },
+    options?: { workspaceId?: string | null; browserSession?: string },
   ): Promise<string> {
     return this.getOrCreateForSession(sessionId, options)
   }
 
   async focusBoundForSessionAsync(
     sessionId: string,
-    options?: { workspaceId?: string | null },
+    options?: { workspaceId?: string | null; browserSession?: string },
   ): Promise<string> {
     return this.focusBoundForSession(sessionId, options)
   }
@@ -698,8 +722,8 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     return sessionBinding.unbindAllForSession.call(this, sessionId)
   }
 
-  getBoundForSession(sessionId: string): string | null {
-    return sessionBinding.getBoundForSession.call(this, sessionId)
+  getBoundForSession(sessionId: string, browserSession?: string): string | null {
+    return sessionBinding.getBoundForSession.call(this, sessionId, browserSession)
   }
 
   findReusableUnboundInstance(workspaceId: string | null): BrowserInstance | null {
@@ -708,16 +732,17 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   createForSession(
     sessionId: string,
-    options?: { show?: boolean; allowReuseManual?: boolean; workspaceId?: string | null },
+    options?: { show?: boolean; allowReuseManual?: boolean; workspaceId?: string | null; browserSession?: string },
   ): string {
     return sessionBinding.createForSession.call(this, sessionId, options)
   }
 
-  focusBoundForSession(sessionId: string, options?: { workspaceId?: string | null }): string {
+  focusBoundForSession(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): string {
+    const browserSession = options?.browserSession
     // Settings > Browser: unless agent sessions open in their own window, the agent's browser is
     // shown in the session's Browser panel (the renderer opens it on `panelRequest`).
     if (!agentSessionsOpenInWindow(getBrowserSettings())) {
-      const id = this.createForSession(sessionId, { show: false, workspaceId: options?.workspaceId })
+      const id = this.createForSession(sessionId, { show: false, workspaceId: options?.workspaceId, browserSession })
       const instance = this.instances.get(id)
       if (instance) {
         if (instance.dock && !instance.dock.host.isDestroyed()) {
@@ -729,13 +754,51 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       }
       return id
     }
-    const id = this.createForSession(sessionId, { show: true, workspaceId: options?.workspaceId })
+    const id = this.createForSession(sessionId, { show: true, workspaceId: options?.workspaceId, browserSession })
     this.focus(id)
     return id
   }
 
-  getOrCreateForSession(sessionId: string, options?: { workspaceId?: string | null }): string {
-    return this.createForSession(sessionId, { show: false, workspaceId: options?.workspaceId })
+  getOrCreateForSession(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): string {
+    return this.createForSession(sessionId, { show: false, workspaceId: options?.workspaceId, browserSession: options?.browserSession })
+  }
+
+  /**
+   * The user closed one of the agent's browser sessions in the Browser panel (BRW-02): it ends, and
+   * the agent's next call on it starts a new one and is told so.
+   */
+  closeBrowserSession(id: string): void {
+    const instance = this.instances.get(id)
+    if (!instance) return
+    if (instance.ownerSessionId) {
+      this.endedBrowserSessions.set(browserSessionKey(instance.ownerSessionId, instance.browserSession), { reason: 'closed' })
+    }
+    mainLog.info(`[browser-pane] browser session closed by the user id=${id} session=${instance.ownerSessionId ?? 'none'} name=${instance.browserSession}`)
+    this.destroyInstance(id)
+  }
+
+  /** The page of one of the agent's browser sessions went away (crashed or was killed): the session is lost. */
+  markBrowserSessionLost(instance: BrowserInstance, detail: string): void {
+    if (instance.ownerSessionId) {
+      this.endedBrowserSessions.set(browserSessionKey(instance.ownerSessionId, instance.browserSession), { reason: 'lost', detail })
+    }
+    mainLog.warn(`[browser-pane] browser session lost id=${instance.id} session=${instance.ownerSessionId ?? 'none'} name=${instance.browserSession} detail=${detail}`)
+    this.destroyInstance(instance.id)
+  }
+
+  /**
+   * Why the agent's browser session ended since its last call, if it did: `consume` clears it, so
+   * only the next call is told.
+   */
+  takeBrowserSessionEnd(sessionId: string, browserSession?: string, options?: { consume?: boolean }): { reason: BrowserSessionEndReason; detail?: string } | null {
+    const key = browserSessionKey(sessionId, normalizeBrowserSessionName(browserSession))
+    const ended = this.endedBrowserSessions.get(key) ?? null
+    if (ended && options?.consume !== false) this.endedBrowserSessions.delete(key)
+    return ended
+  }
+
+  async takeBrowserSessionEndAsync(sessionId: string, browserSession?: string, options?: { consume?: boolean }): Promise<{ reason: BrowserSessionEndReason; detail?: string } | null> {
+    return this.takeBrowserSessionEnd(sessionId, browserSession, options)
   }
 
   getBoundInstanceId(sessionId: string): string | null {
@@ -1096,7 +1159,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   setAgentControl(
     sessionId: string,
     meta: { displayName?: string; intent?: string },
-    options?: { workspaceId?: string | null },
+    options?: { workspaceId?: string | null; browserSession?: string },
   ): void {
     return agentControlModule.setAgentControl.call(this, sessionId, meta, options)
   }

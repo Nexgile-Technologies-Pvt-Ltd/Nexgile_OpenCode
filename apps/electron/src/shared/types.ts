@@ -1154,6 +1154,8 @@ export interface ElectronAPI {
   browserPane: {
     create(input?: string | BrowserPaneCreateOptions): Promise<string>
     destroy(id: string): Promise<void>
+    /** End one of the agent's browser sessions (BRW-02): its next call starts it over and is told so */
+    closeSession(id: string): Promise<void>
     list(): Promise<BrowserInstanceInfo[]>
     navigate(id: string, url: string): Promise<{ url: string; title: string }>
     goBack(id: string): Promise<void>

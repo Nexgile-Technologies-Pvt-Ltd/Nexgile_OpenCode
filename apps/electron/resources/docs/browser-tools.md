@@ -32,6 +32,22 @@ The user can limit which sites the built-in browser opens (Settings → Browser 
 
 ---
 
+## Browser sessions
+
+A task can use several browser sessions at once with the optional `session` argument (a letter, then up to 31 letters, digits, `-` or `_`; default `main`). Each session has its own cookies, storage and tabs, so two of them can be signed in as different users:
+
+```text
+browser_tool({ command: "navigate https://app.example/login", session: "admin" })
+browser_tool({ command: "navigate https://app.example/login", session: "guest" })
+```
+
+- `main` shares the browser's saved sign-ins and imported cookies with the user's own browsing; any other session starts empty and its cookies are gone when it closes.
+- The user sees the sessions in the Browser panel ("Your browsing", "Task", "Task · admin", …) and can close one. The next call on a closed session starts it again and its result begins with a note such as `The user closed session "admin" in the Browser panel; this call starts it again, empty.`
+- If the browser closes unexpectedly during a call, the call fails with `The browser session "admin" was lost (…). Call the tool again to start a new one.` The next call starts over and says so: sign in or set things up again before you check anything that needs them.
+- Named sessions need the built-in browser. With the user's Chrome as the agent's browser, leave `session` out.
+
+---
+
 ## Core workflow
 
 If you're unsure which window to use, run:

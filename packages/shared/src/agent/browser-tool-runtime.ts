@@ -7,6 +7,13 @@ import type {
   BrowserScreenshotRegionArgs,
   BrowserWaitArgs,
 } from './browser-tools.ts';
+import {
+  DEFAULT_BROWSER_SESSION,
+  browserSessionLostError,
+  browserSessionStartsOverNote,
+  isValidBrowserSessionName,
+  normalizeBrowserSessionName,
+} from '../protocol/browser-sessions.ts';
 
 export interface BrowserCommandImage {
   data: string;
@@ -739,7 +746,47 @@ async function verifySelectResult(args: {
 }
 
 
+/**
+ * Run a browser_tool call in one of the task's browser sessions (BRW-02): `browserSession` names it
+ * (default "main"). A call on a session that ended since the last one (closed by the user in the
+ * Browser panel, or lost with its browser) starts it over and says so first; a call whose session
+ * is lost while it runs fails with what to do next.
+ */
 export async function executeBrowserToolCommand(args: {
+  command: string | string[];
+  fns: BrowserPaneFns;
+  sessionId: string;
+  platform?: NodeJS.Platform;
+  browserSession?: string;
+}): Promise<BrowserCommandResult> {
+  const name = normalizeBrowserSessionName(args.browserSession);
+  if (!isValidBrowserSessionName(name)) {
+    throw new Error(`"${name}" is not a browser session name: use a letter, then up to 31 letters, digits, "-" or "_" (or leave "session" out for "main").`);
+  }
+  let fns = args.fns;
+  if (name !== DEFAULT_BROWSER_SESSION) {
+    if (!fns.forSession) {
+      throw new Error(`This browser has a single session: call without "session" (or with "main") to use it. Named sessions such as "${name}" need the built-in browser (Settings > Browser).`);
+    }
+    fns = fns.forSession(name);
+  }
+
+  const ended = fns.takeSessionEnd ? await fns.takeSessionEnd({ consume: true }).catch(() => null) : null;
+  let result: BrowserCommandResult;
+  try {
+    result = await executeBrowserCommandIn({ ...args, fns });
+  } catch (error) {
+    const lost = fns.takeSessionEnd ? await fns.takeSessionEnd({ consume: false }).catch(() => null) : null;
+    if (lost?.reason === 'lost') {
+      throw new Error(browserSessionLostError(name, lost.detail ?? (error instanceof Error ? error.message : String(error))));
+    }
+    throw error;
+  }
+  if (!ended) return result;
+  return { ...result, output: `${browserSessionStartsOverNote(name, ended.reason)}\n\n${result.output}` };
+}
+
+async function executeBrowserCommandIn(args: {
   command: string | string[];
   fns: BrowserPaneFns;
   sessionId: string;
@@ -1789,6 +1836,7 @@ async function executeSingleCommand(args: {
         `  lockState: ${lockState}`,
         `  availableToSession: ${availableToSession}`,
         `  agentControlActive: ${!!w.agentControlActive}`,
+        `  browserSession: ${w.browserSession ?? DEFAULT_BROWSER_SESSION}`,
       );
     }
 

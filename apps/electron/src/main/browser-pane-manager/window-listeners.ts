@@ -12,7 +12,6 @@ import {
   THEME_COLOR_SIGNAL_PREFIX,
   THEME_COLOR_NULL_SENTINEL,
   NEXGILE_DEEPLINK_SCHEME_PREFIX,
-  SESSION_PARTITION,
 } from './constants'
 import { originOf } from './sign-in-popups'
 import type { BrowserInstance, BrowserConsoleEntry } from './types'
@@ -90,6 +89,14 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     void this.pushToolbarState(instance)
     void this.extractThemeColor(instance)
     this.reapplyAgentControlVisual(instance)
+  })
+
+  // The page process went away (crashed, killed, out of memory): one of the agent's browser
+  // sessions is lost with its pages, and the next call starts it over and is told so (BRW-02)
+  pageWc.on('render-process-gone', (_event, details) => {
+    if (details?.reason === 'clean-exit') return
+    if (!instance.ownerSessionId || this.destroyingIds.has(instance.id) || !this.instances.has(instance.id)) return
+    this.markBrowserSessionLost(instance, `the page process ${details?.reason ?? 'ended'}`)
   })
 
   pageWc.on('dom-ready', () => {
@@ -303,7 +310,7 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
         parent: instance.window,
         modal: false,
         webPreferences: {
-          partition: SESSION_PARTITION,
+          partition: instance.partition,
           session: pageWc.session,
           contextIsolation: true,
           nodeIntegration: false,
@@ -343,6 +350,14 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
   })
 }
 
+function mayOpenAnySite(manager: BrowserPaneManager, instance: BrowserInstance): boolean {
+  try {
+    return manager.getProjectSitePolicy(manager.projectFolderFor(instance)).allow.some(p => p.hostMatch === 'any')
+  } catch {
+    return false
+  }
+}
+
 export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): BrowserInstanceInfo {
   return {
     id: instance.id,
@@ -360,5 +375,8 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
     themeColor: instance.themeColor,
     workspaceId: instance.workspaceId,
     panelRequest: instance.panelRequest,
+    browserSession: instance.browserSession,
+    // The session bar's "Any site" badge: the agent's session may open any site ("*" on its allow-list)
+    ...(instance.ownerSessionId && mayOpenAnySite(this, instance) ? { anySite: true } : {}),
   }
 }

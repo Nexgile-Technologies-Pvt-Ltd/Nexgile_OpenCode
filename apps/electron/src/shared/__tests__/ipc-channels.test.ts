@@ -59,6 +59,7 @@ const EXPECTED_CHANNELS: string[] = [
   'browser-cookies:list-sources',
   'browser-empty-state:launch',
   'browser-pane:click',
+  'browser-pane:close-session',
   'browser-pane:create',
   'browser-pane:destroy',
   'browser-pane:dock',

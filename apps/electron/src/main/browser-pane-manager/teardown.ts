@@ -5,8 +5,10 @@
  * `this: BrowserPaneManager` are the bodies of BrowserPaneManager methods; the class delegates to them.
  */
 
+import { session } from 'electron'
 import { mainLog } from '../logger'
-import { TOOLBAR_CHANNELS } from './constants'
+import { releaseNamedPartition } from './named-partitions'
+import { SESSION_PARTITION, TOOLBAR_CHANNELS } from './constants'
 import type { BrowserInstance } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 
@@ -25,6 +27,15 @@ export function finalizeDestroyedInstance(this: BrowserPaneManager, instance: Br
   this.runCleanupStep(instance.id, 'updateNativeOverlayState', () => this.updateNativeOverlayState(instance))
   this.runCleanupStep(instance.id, 'cdp.detach', () => instance.cdp.detach())
   this.instances.delete(instance.id)
+  // A named browser session's own profile ends with it (BRW-02): nothing of it is kept
+  if (instance.partition !== SESSION_PARTITION) {
+    this.runCleanupStep(instance.id, 'releasePartition', () => {
+      const ses = session.fromPartition(instance.partition)
+      releaseNamedPartition(ses)
+      void ses.clearStorageData?.().catch(() => {})
+      void ses.clearCache?.().catch(() => {})
+    })
+  }
   this.removedCallback?.(instance.id)
   mainLog.info(`[browser-pane] Destroyed instance: ${instance.id} (${source})`)
 }

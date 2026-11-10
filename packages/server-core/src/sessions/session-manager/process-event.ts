@@ -15,7 +15,7 @@ import {
 import { loadAllSources } from '@nexgile/shared/sources'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import { redactBrowserPasswordFills } from '@nexgile/shared/agent'
-import { generateMessageId } from '@nexgile/shared/protocol'
+import { generateMessageId, isValidBrowserSessionName, normalizeBrowserSessionName } from '@nexgile/shared/protocol'
 import { withoutRetractedMessages, type Message, type ToolDisplayMeta } from '@nexgile/core/types'
 import { formatPathsToRelative, formatToolInputPaths } from '@nexgile/shared/utils'
 import { noteLargeResultFileUse } from '../../decisions/large-results'
@@ -284,9 +284,12 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
       )
 
       const overlayBpm = this.getBrowserPaneManagerForSession(sessionId)
-      if (overlayBpm && shouldActivateOverlay) {
+      // The browser session the call names (BRW-02); a name the tool will refuse opens nothing
+      const rawBrowserSession = (formattedToolInput as { session?: unknown } | undefined)?.session
+      const browserSession = normalizeBrowserSessionName(typeof rawBrowserSession === 'string' ? rawBrowserSession : undefined)
+      if (overlayBpm && shouldActivateOverlay && isValidBrowserSessionName(browserSession)) {
         // Ensure first browser action in a turn gets an instance before overlay activation.
-        overlayBpm.getOrCreateForSession(sessionId, { workspaceId })
+        overlayBpm.getOrCreateForSession(sessionId, { workspaceId, browserSession })
 
         const resolvedDisplayName = toolDisplayMeta?.displayName
           ?? event.displayName
@@ -294,7 +297,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         overlayBpm.setAgentControl(
           sessionId,
           { displayName: resolvedDisplayName, intent: event.intent },
-          { workspaceId },
+          { workspaceId, browserSession },
         )
       }
 

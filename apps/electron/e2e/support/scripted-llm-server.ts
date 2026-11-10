@@ -2,17 +2,21 @@
  * An OpenAI-compatible model server for end-to-end tests that makes the agent call tools in a
  * fixed order: each streamed chat request gets the next scripted tool call (to the first offered
  * tool whose name matches the step's pattern); once the script is done, requests get
- * `finalReply`. Every request is recorded, so a test can read the tool results the app sent back.
+ * `finalReply`. A `{ reply }` step ends the turn with that text instead, so the next steps run in
+ * the next turn. Every request is recorded, so a test can read the tool results the app sent back.
  *
  * (support/fake-llm-server.ts only ever replies with text.)
  */
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-export interface ScriptedToolCall {
+export type ScriptedToolCall = {
   /** Matches the tool's name as offered in the request (e.g. /browser_tool$/). */
   toolPattern: RegExp
   arguments: Record<string, unknown>
+} | {
+  /** Ends the turn with this reply; the script goes on with the user's next message. */
+  reply: string
 }
 
 export interface ScriptedLlmServer {
@@ -71,7 +75,7 @@ export async function startScriptedLlmServer(options: {
         .map((t: any) => t?.function?.name)
         .filter((name: unknown): name is string => typeof name === 'string')
       const step = options.script[nextStep]
-      const tool = step ? offered.find(name => step.toolPattern.test(name)) : undefined
+      const tool = step && 'toolPattern' in step ? offered.find(name => step.toolPattern.test(name)) : undefined
 
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
       const send = (delta: object, finishReason: string | null, extra: object = {}) => {
@@ -82,7 +86,11 @@ export async function startScriptedLlmServer(options: {
         })}\n\n`)
       }
       send({ role: 'assistant', content: '' }, null)
-      if (step && tool) {
+      if (step && 'reply' in step) {
+        send({ content: step.reply }, null)
+        send({}, 'stop', { usage })
+        nextStep++
+      } else if (step && tool) {
         send({
           tool_calls: [{ index: 0, id: callId(nextStep), type: 'function', function: { name: tool, arguments: JSON.stringify(step.arguments) } }],
         }, null)

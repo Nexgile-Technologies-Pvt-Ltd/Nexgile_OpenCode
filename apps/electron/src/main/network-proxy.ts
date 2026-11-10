@@ -11,7 +11,8 @@ import { Agent, Dispatcher, ProxyAgent, setGlobalDispatcher } from 'undici';
 import { parseNoProxyRules, shouldBypassProxy, splitCommaSeparated, type NoProxyRule } from './network-proxy-utils';
 import { getNetworkProxySettings, setNetworkProxySettings } from '@nexgile/shared/config/storage';
 import type { NetworkProxySettings } from '@nexgile/shared/config/types';
-import { BROWSER_PANE_SESSION_PARTITION } from './browser-pane-manager';
+import { BROWSER_PANE_SESSION_PARTITION } from './browser-pane-manager/constants';
+import { namedPartitions, setNamedPartitionProxyConfig } from './browser-pane-manager/named-partitions';
 import log from './logger';
 
 // Track the current dispatcher so we can close it when reconfiguring
@@ -117,7 +118,10 @@ async function configureElectronProxy(settings: NetworkProxySettings | undefined
   const sessions = [
     session.defaultSession,
     session.fromPartition(BROWSER_PANE_SESSION_PARTITION),
+    // The agent's named browser sessions (BRW-02), and those it opens later
+    ...namedPartitions(),
   ];
+  setNamedPartitionProxyConfig(proxyConfig);
 
   await Promise.all(sessions.map(ses => ses.setProxy(proxyConfig)));
 }

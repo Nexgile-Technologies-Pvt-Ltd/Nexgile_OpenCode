@@ -5,6 +5,7 @@
  * `this: BrowserPaneManager` are the bodies of BrowserPaneManager methods; the class delegates to them.
  */
 
+import { DEFAULT_BROWSER_SESSION, normalizeBrowserSessionName } from '@nexgile/shared/protocol'
 import { mainLog } from '../logger'
 import type { BrowserInstance } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
@@ -49,9 +50,10 @@ export function unbindAllForSession(this: BrowserPaneManager, sessionId: string)
   }
 }
 
-export function getBoundForSession(this: BrowserPaneManager, sessionId: string): string | null {
+export function getBoundForSession(this: BrowserPaneManager, sessionId: string, browserSession?: string): string | null {
+  const name = normalizeBrowserSessionName(browserSession)
   for (const instance of this.instances.values()) {
-    if (instance.ownerType === 'session' && instance.ownerSessionId === sessionId) {
+    if (instance.ownerType === 'session' && instance.ownerSessionId === sessionId && instance.browserSession === name) {
       if (instance.window.isDestroyed()) {
         this.cleanupDestroyedInstance(instance, `getBoundForSession(${sessionId})`)
         continue
@@ -83,6 +85,8 @@ export function findReusableUnboundInstance(this: BrowserPaneManager, workspaceI
     (i) =>
       i.boundSessionId === null &&
       i.ownerType === 'manual' &&
+      // A named session's browser (BRW-02) keeps its own cookies: never handed to anyone else
+      i.browserSession === DEFAULT_BROWSER_SESSION &&
       (i.workspaceId === null || i.workspaceId === workspaceId),
   )
   if (candidates.length === 0) return null
@@ -94,10 +98,11 @@ export function findReusableUnboundInstance(this: BrowserPaneManager, workspaceI
 export function createForSession(
   this: BrowserPaneManager,
   sessionId: string,
-  options?: { show?: boolean; allowReuseManual?: boolean; workspaceId?: string | null },
+  options?: { show?: boolean; allowReuseManual?: boolean; workspaceId?: string | null; browserSession?: string },
 ): string {
   const workspaceId = options?.workspaceId ?? null
-  const existing = this.getBoundForSession(sessionId)
+  const browserSession = normalizeBrowserSessionName(options?.browserSession)
+  const existing = this.getBoundForSession(sessionId, browserSession)
   if (existing) {
     // Already bound — adopt the workspace if the caller provided one and the
     // existing instance was bound before we knew about its workspace.
@@ -111,12 +116,37 @@ export function createForSession(
     return existing
   }
 
+  if (browserSession !== DEFAULT_BROWSER_SESSION) {
+    // A named session (BRW-02): its own browser from an earlier turn, else a new one with an empty
+    // profile. It never adopts a window the user opened, whose cookies are the user's.
+    const own = Array.from(this.instances.values()).find(
+      i => i.ownerSessionId === sessionId && i.browserSession === browserSession && !i.window.isDestroyed(),
+    )
+    if (own) {
+      this.bindSession(own.id, sessionId, { workspaceId: options?.workspaceId ?? own.workspaceId })
+      if (options?.show) this.focus(own.id)
+      return own.id
+    }
+    return this.createInstance(undefined, {
+      show: options?.show ?? false,
+      ownerType: 'session',
+      ownerSessionId: sessionId,
+      workspaceId,
+      browserSession,
+    })
+  }
+
   // Reuse an unbound/manual window before creating a new one — local
   // sessions only. Remote agents must always get a fresh window so they
   // can never hijack a window the user opened manually.
   const allowReuseManual = options?.allowReuseManual ?? true
   if (allowReuseManual) {
-    const reusable = this.findReusableUnboundInstance(workspaceId)
+    // The session's own browser from an earlier turn first, so a tab the user opened since stays theirs
+    const reusable = Array.from(this.instances.values()).find(
+      i => i.boundSessionId === null && i.ownerType === 'manual' && i.ownerSessionId === sessionId
+        && i.browserSession === DEFAULT_BROWSER_SESSION && (i.workspaceId === null || i.workspaceId === workspaceId)
+        && !i.window.isDestroyed(),
+    ) ?? this.findReusableUnboundInstance(workspaceId)
     if (reusable) {
       this.bindSession(reusable.id, sessionId, { workspaceId })
       if (options?.show) {

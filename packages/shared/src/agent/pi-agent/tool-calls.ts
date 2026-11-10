@@ -584,6 +584,7 @@ export async function executeSessionTool(
           command: (args.command as string | string[]) ?? '',
           fns: browserFns,
           sessionId: this._sessionId,
+          browserSession: typeof args.session === 'string' ? args.session : undefined,
         });
 
         let content = result.output;

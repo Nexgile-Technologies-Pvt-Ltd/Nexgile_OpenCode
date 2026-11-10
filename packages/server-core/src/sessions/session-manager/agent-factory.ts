@@ -42,7 +42,7 @@ import { buildDecisionToolCallbacks } from '../../decisions/tool-callbacks'
 import { buildMcpSourceToolCallbacks } from '../../sources/mcp-source-tool-callbacks'
 import { toolMetadataStore } from '@nexgile/shared/interceptor'
 import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
-import { type FileAttachment, generateMessageId } from '@nexgile/shared/protocol'
+import { type FileAttachment, generateMessageId, DEFAULT_BROWSER_SESSION } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
 import { perf, readFileAttachment } from '@nexgile/shared/utils'
 import { loadAllSkills } from '@nexgile/shared/skills'
@@ -489,13 +489,26 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       })
 
       const workspaceId = managed.workspace.id
+      // One set of functions per browser session the agent names (BRW-02; "main" by default), each
+      // driving that session's own browser.
+      const builtInFnsBySession = new Map<string, BrowserPaneFns>()
+      const builtInBrowserFnsFor = (browserSession: string): BrowserPaneFns => {
+        const cached = builtInFnsBySession.get(browserSession)
+        if (cached) return cached
+        const fns = createBuiltInBrowserFns(browserSession)
+        builtInFnsBySession.set(browserSession, fns)
+        return fns
+      }
+      const createBuiltInBrowserFns = (browserSession: string): BrowserPaneFns => {
+      const inThisSession = (w: { browserSession?: string }) => (w.browserSession ?? DEFAULT_BROWSER_SESSION) === browserSession
       const resolveSessionBrowserInstance = async (toolName: string, options?: { show?: boolean }): Promise<string> => {
         const instanceId = await bpm.createForSessionAsync(sid, {
           show: options?.show ?? false,
           workspaceId,
+          browserSession,
         })
         const info = await bpm.getInstanceAsync(instanceId)
-        sessionLog.info(`[browser-pane] tool target resolved: ${toolName} session=${sid} instance=${instanceId} ownerType=${info?.ownerType ?? 'unknown'} ownerSessionId=${info?.ownerSessionId ?? 'none'} visible=${info?.isVisible ?? false}`)
+        sessionLog.info(`[browser-pane] tool target resolved: ${toolName} session=${sid} browserSession=${browserSession} instance=${instanceId} ownerType=${info?.ownerType ?? 'unknown'} ownerSessionId=${info?.ownerSessionId ?? 'none'} visible=${info?.isVisible ?? false}`)
         return instanceId
       }
 
@@ -530,8 +543,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           return { windows, target: validated.target }
         }
 
-        const fallbackTarget = windows.find((w) => w.boundSessionId === sid)
-          ?? windows.find((w) => w.ownerSessionId === sid)
+        const fallbackTarget = windows.find((w) => w.boundSessionId === sid && inThisSession(w))
+          ?? windows.find((w) => w.ownerSessionId === sid && inThisSession(w))
 
         if (!fallbackTarget) {
           return { windows, reason: `No ${command} target is currently associated with this session. Use "windows", then "${command} <id>".` }
@@ -545,12 +558,11 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         return { windows, target: validated.target }
       }
 
-      sessionLog.info('[browser-pane] BPF registering browserPaneFns', { sessionId: sid })
-      const builtInBrowserFns: BrowserPaneFns = {
+      return {
           openPanel: async (options) => {
             const instanceId = options?.background
-              ? await bpm.createForSessionAsync(sid, { show: false, workspaceId })
-              : await bpm.focusBoundForSessionAsync(sid, { workspaceId })
+              ? await bpm.createForSessionAsync(sid, { show: false, workspaceId, browserSession })
+              : await bpm.focusBoundForSessionAsync(sid, { workspaceId, browserSession })
             const info = await bpm.getInstanceAsync(instanceId)
             sessionLog.info(`[browser-pane] route decision: browser_open session=${sid} instance=${instanceId} background=${options?.background ?? false} ownerType=${info?.ownerType ?? 'unknown'} ownerSessionId=${info?.ownerSessionId ?? 'none'} visible=${info?.isVisible ?? false}`)
             return { instanceId }
@@ -655,7 +667,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
 
             const target = targetInstanceId
               ? windows.find(w => w.id === targetInstanceId)
-              : windows.find(w => w.boundSessionId === sid || w.ownerSessionId === sid)
+              : windows.find(w => (w.boundSessionId === sid || w.ownerSessionId === sid) && inThisSession(w))
 
             if (!target) {
               if (targetInstanceId) {
@@ -774,7 +786,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
             const instanceId = await resolveSessionBrowserInstance('browser_detect_challenge')
             return bpm.detectSecurityChallenge(instanceId)
           },
+          forSession: (name) => builtInBrowserFnsFor(name),
+          takeSessionEnd: (options) => bpm.takeBrowserSessionEndAsync(sid, browserSession, options),
         }
+      }
+      sessionLog.info('[browser-pane] BPF registering browserPaneFns', { sessionId: sid })
+      const builtInBrowserFns = builtInBrowserFnsFor(DEFAULT_BROWSER_SESSION)
       // Each command asks the host which browser to use, so a switch in Settings (built-in browser
       // or the user's Chrome through the extension, issue #75) applies to running sessions too.
       const routedBrowserFns = new Proxy(builtInBrowserFns, {

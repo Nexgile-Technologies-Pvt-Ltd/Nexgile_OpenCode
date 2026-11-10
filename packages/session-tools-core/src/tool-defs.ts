@@ -246,12 +246,20 @@ export const SendDeveloperFeedbackSchema = z.object({
   message: z.string().describe('Freeform markdown feedback — be detailed, use headings, lists, code blocks. Include what happened, what you expected, what would help, or any ideas/suggestions.'),
 });
 
+/**
+ * browser_tool's `session` argument (BRW-02): which of the task's browser sessions a call uses.
+ * Keep the pattern in sync with BROWSER_SESSION_NAME_PATTERN in @nexgile/shared/protocol.
+ */
+export const BROWSER_SESSION_ARG_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
+export const BROWSER_SESSION_ARG_DESCRIPTION = 'Browser session to use (default "main"). Each named session has its own cookies, storage and tabs, e.g. "admin" and "guest" to try two signed-in users side by side. "main" shares the browser\'s saved sign-ins and imported cookies; any other name starts empty and ends when closed.';
+
 // Browser tool schema (single CLI-like tool for all browser actions)
 export const BrowserToolSchema = z.object({
   command: z.union([
     z.string(),
     z.array(z.string()),
   ]).describe('Browser command as a string (e.g., "click @e1") or array (e.g., ["evaluate", "var x = 1; x + 2"]). Array mode preserves semicolons and whitespace in arguments.'),
+  session: z.string().regex(BROWSER_SESSION_ARG_PATTERN).optional().describe(BROWSER_SESSION_ARG_DESCRIPTION),
 });
 
 /**

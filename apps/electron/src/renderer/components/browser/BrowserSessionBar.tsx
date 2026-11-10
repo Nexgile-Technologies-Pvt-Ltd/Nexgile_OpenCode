@@ -1,0 +1,162 @@
+/**
+ * BrowserSessionBar — the browser sessions open in a chat's Browser panel, and who drives the one on
+ * screen (BRW-02).
+ *
+ * "Your browsing" is the user's own tabs; each of the agent's sessions ("Task" for its main one,
+ * "Task · name" for one a call named) has its own cookies and storage. The picker switches the
+ * panel between them; the status line says whether the agent is working there, waiting for an
+ * answer in the chat, or idle; Any site and Mocked badges flag a session that is not limited to
+ * the allowed sites, or whose requests the agent answers itself. Close this session ends one of
+ * the agent's sessions: its next call starts it over, and is told so.
+ */
+
+import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { X } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { DEFAULT_BROWSER_SESSION } from '@nexgile/shared/protocol'
+import type { BrowserInstanceInfo } from '../../../shared/types'
+
+/** The panel's entry for the user's own tabs. */
+export const YOUR_BROWSING_KEY = 'yours'
+
+export interface BrowserPanelSession {
+  /** `yours`, or `task:<name>` for one of the agent's sessions. */
+  key: string
+  /** The agent's session name ("main" or the one a call gave); none for the user's own browsing. */
+  name: string | null
+  /** The browser instance the entry shows (the user's first tab, for "Your browsing"; none before one opens). */
+  instanceId: string | null
+}
+
+function taskSessionName(info: BrowserInstanceInfo | undefined): string {
+  return info?.browserSession || DEFAULT_BROWSER_SESSION
+}
+
+/**
+ * The panel's sessions: the user's own browsing, then the chat's agent sessions ("main" first, then
+ * by name). `boundId` is the chat's main browser; other agent sessions are the instances it owns.
+ */
+export function listBrowserPanelSessions(args: {
+  sessionId: string
+  tabs: string[]
+  boundId: string | null
+  infos: Record<string, BrowserInstanceInfo>
+}): BrowserPanelSession[] {
+  const { sessionId, tabs, boundId, infos } = args
+  const task: BrowserPanelSession[] = []
+  const taskIds = new Set<string>()
+  if (boundId && infos[boundId]) {
+    task.push({ key: `task:${DEFAULT_BROWSER_SESSION}`, name: DEFAULT_BROWSER_SESSION, instanceId: boundId })
+    taskIds.add(boundId)
+  }
+  const named = Object.values(infos)
+    .filter(info => info.ownerSessionId === sessionId && taskSessionName(info) !== DEFAULT_BROWSER_SESSION)
+    .sort((a, b) => taskSessionName(a).localeCompare(taskSessionName(b)))
+  for (const info of named) {
+    const name = taskSessionName(info)
+    if (task.some(s => s.name === name)) continue
+    task.push({ key: `task:${name}`, name, instanceId: info.id })
+    taskIds.add(info.id)
+  }
+  const yourTab = tabs.find(id => !taskIds.has(id)) ?? null
+  return [{ key: YOUR_BROWSING_KEY, name: null, instanceId: yourTab }, ...task]
+}
+
+/** The entry the active tab belongs to: one of the agent's sessions, else the user's own browsing. */
+export function currentBrowserPanelSession(sessions: BrowserPanelSession[], active: string | null): BrowserPanelSession | undefined {
+  return sessions.find(s => s.name !== null && s.instanceId === active) ?? sessions.find(s => s.key === YOUR_BROWSING_KEY)
+}
+
+interface BrowserSessionBarProps {
+  sessions: BrowserPanelSession[]
+  current: BrowserPanelSession | undefined
+  infos: Record<string, BrowserInstanceInfo>
+  /** The chat waits for the user's answer (a permission or a sign-in it asked for). */
+  waitingForUser: boolean
+  onSelect: (session: BrowserPanelSession) => void
+  onClose: (session: BrowserPanelSession) => void
+}
+
+export function BrowserSessionBar({ sessions, current, infos, waitingForUser, onSelect, onClose }: BrowserSessionBarProps) {
+  const { t } = useTranslation()
+  if (!current) return null
+
+  const label = (session: BrowserPanelSession) => {
+    if (session.name === null) return t('browser.sessions.yours')
+    const task = t('browser.sessions.task')
+    return session.name === DEFAULT_BROWSER_SESSION ? task : `${task} · ${session.name}`
+  }
+
+  const info = current.instanceId ? infos[current.instanceId] : undefined
+  const isTask = current.name !== null
+  const driver = !isTask ? null : waitingForUser ? 'waiting' : info?.agentControlActive ? 'agent' : 'idle'
+  const status = driver === 'waiting'
+    ? t('browser.sessions.agentWaiting')
+    : driver === 'agent'
+      ? t('browser.sessions.agentWorking')
+      : driver === 'idle'
+        ? t('browser.sessions.agentIdle')
+        : null
+  const mocked = isTask ? info?.mocked : undefined
+
+  return (
+    <div
+      data-browser-session-bar=""
+      data-driver={driver ?? 'user'}
+      className={cn(
+        'flex h-9 shrink-0 items-center gap-2 border-b border-border-subtle px-3 text-[13px]',
+        driver === 'agent' && 'bg-accent-tint',
+        driver === 'waiting' && 'bg-warning-tint',
+      )}
+    >
+      {sessions.length > 1 ? (
+        <select
+          aria-label={t('browser.sessions.choose')}
+          value={current.key}
+          onChange={(e) => {
+            const next = sessions.find(s => s.key === e.target.value)
+            if (next) onSelect(next)
+          }}
+          className="h-7 max-w-[45%] shrink-0 truncate rounded-md border border-border-subtle bg-background px-1.5 text-[13px] text-foreground"
+        >
+          {sessions.map(session => (
+            <option key={session.key} value={session.key}>{label(session)}</option>
+          ))}
+        </select>
+      ) : (
+        <span className="shrink-0 truncate font-medium text-foreground" title={label(current)}>{label(current)}</span>
+      )}
+
+      {isTask && info?.anySite && (
+        <span title={t('browser.sessions.anySiteHint')} data-any-site="true" className="shrink-0 rounded bg-warning-tint px-1.5 py-0.5 text-[12px] text-warning">
+          {t('browser.sessions.anySite')}
+        </span>
+      )}
+      {mocked && (
+        <span
+          data-mocked="true"
+          title={t('browser.sessions.mockedHint', {
+            what: [...mocked.routes, ...(mocked.offline ? [t('browser.sessions.mockedOffline')] : [])].join('; '),
+          })}
+          className="shrink-0 rounded bg-warning-tint px-1.5 py-0.5 text-[12px] text-warning"
+        >
+          {t('browser.sessions.mocked')}
+        </span>
+      )}
+
+      <span role="status" className="min-w-0 flex-1 truncate text-secondary" title={status ?? undefined}>{status}</span>
+
+      {isTask && current.instanceId && (
+        <button
+          type="button"
+          onClick={() => onClose(current)}
+          className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
+        >
+          <X className="size-3.5" aria-hidden="true" />
+          {t('browser.sessions.close')}
+        </button>
+      )}
+    </div>
+  )
+}

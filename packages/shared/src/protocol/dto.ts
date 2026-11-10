@@ -1308,6 +1308,15 @@ export interface BrowserInstanceInfo {
    * in the Browser panel: the renderer then shows it there instead of in its own window.
    */
   panelRequest?: number
+  /**
+   * Which of the agent's browser sessions this is (BRW-02): "main", or the name a call gave.
+   * Missing on older main processes, which read as "main".
+   */
+  browserSession?: string
+  /** The session may open any site, not only the allowed ones (the session bar's "Any site" badge). */
+  anySite?: boolean
+  /** The agent answers some of the session's requests itself (the "Mocked" badge): which ones, and whether it is offline. */
+  mocked?: { routes: string[]; offline: boolean }
 }
 
 // ---------------------------------------------------------------------------

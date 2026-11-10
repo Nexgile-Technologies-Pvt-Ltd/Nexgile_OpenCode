@@ -8,7 +8,7 @@
  * so releaseBrowserOwnershipOnForcedStop() accepts IBrowserPaneManager.
  */
 
-import type { BrowserInstanceInfo, BrowserSecurityChallenge } from '@nexgile/shared/protocol'
+import type { BrowserInstanceInfo, BrowserSecurityChallenge, BrowserSessionEndReason } from '@nexgile/shared/protocol'
 
 // ---------------------------------------------------------------------------
 // Supporting types — minimal subsets of BPM's internal types
@@ -161,30 +161,30 @@ export interface IBrowserPaneManager {
   unbindAllForSession(sessionId: string): void
 
   /** Get or create a browser instance for a session, returning the instance ID */
-  getOrCreateForSession(sessionId: string, options?: { workspaceId?: string | null }): string
+  getOrCreateForSession(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): string
 
   /**
    * Async equivalent of {@link getOrCreateForSession}. Required for the remote
    * bridge — the WS round-trip can't fit into a sync return.
    */
-  getOrCreateForSessionAsync(sessionId: string, options?: { workspaceId?: string | null }): Promise<string>
+  getOrCreateForSessionAsync(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): Promise<string>
 
   /** Activate or update the agent control overlay for a session */
   setAgentControl(
     sessionId: string,
     meta: { displayName?: string; intent?: string },
-    options?: { workspaceId?: string | null },
+    options?: { workspaceId?: string | null; browserSession?: string },
   ): void
 
   // -- Instance management -------------------------------------------------
 
   /** Create a browser instance for a session (optionally shown) */
-  createForSession(sessionId: string, options?: { show?: boolean; workspaceId?: string | null }): string
+  createForSession(sessionId: string, options?: { show?: boolean; workspaceId?: string | null; browserSession?: string }): string
 
   /**
    * Async equivalent of {@link createForSession}. Required for the remote bridge.
    */
-  createForSessionAsync(sessionId: string, options?: { show?: boolean; workspaceId?: string | null }): Promise<string>
+  createForSessionAsync(sessionId: string, options?: { show?: boolean; workspaceId?: string | null; browserSession?: string }): Promise<string>
 
   /** Get instance info by ID (sync; local-only). For remote-aware code use {@link getInstanceAsync}. */
   getInstance(id: string): BrowserInstanceSnapshot | undefined
@@ -205,10 +205,21 @@ export interface IBrowserPaneManager {
   listInstancesAsync(): Promise<BrowserInstanceInfo[]>
 
   /** Focus the bound browser instance for a session, creating if needed */
-  focusBoundForSession(sessionId: string, options?: { workspaceId?: string | null }): string
+  focusBoundForSession(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): string
 
   /** Async equivalent of {@link focusBoundForSession}. */
-  focusBoundForSessionAsync(sessionId: string, options?: { workspaceId?: string | null }): Promise<string>
+  focusBoundForSessionAsync(sessionId: string, options?: { workspaceId?: string | null; browserSession?: string }): Promise<string>
+
+  /**
+   * Why one of the session's named browser sessions (BRW-02; `browserSession`, default "main")
+   * ended since the agent's last call on it, if it did: the user closed it in the Browser panel,
+   * or its browser went away. `consume: false` only looks; otherwise only the next call is told.
+   */
+  takeBrowserSessionEndAsync(
+    sessionId: string,
+    browserSession?: string,
+    options?: { consume?: boolean },
+  ): Promise<{ reason: BrowserSessionEndReason; detail?: string } | null>
 
   /** Bind a browser instance to a session */
   bindSession(id: string, sessionId: string, options?: { workspaceId?: string | null }): void

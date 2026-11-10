@@ -71,8 +71,8 @@ export function uniqueFilename(this: BrowserPaneManager, dir: string, filename: 
 }
 
 export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSession): void {
-  if (this.partitionObserversInitialized) return
-  this.partitionObserversInitialized = true
+  if (this.observedPartitions.has(ses)) return
+  this.observedPartitions.add(ses)
 
   ses.webRequest.onBeforeRequest((details, callback) => {
     const wcId = details.webContentsId
@@ -195,8 +195,8 @@ export function logPermissionDecision(this: BrowserPaneManager, kind: 'check' | 
 }
 
 export function setupSessionPermissions(this: BrowserPaneManager, ses: ElectronSession): void {
-  if (this.partitionPermissionsInitialized) return
-  this.partitionPermissionsInitialized = true
+  if (this.permissionPartitions.has(ses)) return
+  this.permissionPartitions.add(ses)
 
   const allow = new Set([
     'fullscreen',

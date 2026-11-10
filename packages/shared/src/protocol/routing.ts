@@ -252,6 +252,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // browserPane — Electron BrowserView
   RPC_CHANNELS.browserPane.CREATE,
   RPC_CHANNELS.browserPane.DESTROY,
+  RPC_CHANNELS.browserPane.CLOSE_SESSION,
   RPC_CHANNELS.browserPane.LIST,
   RPC_CHANNELS.browserPane.NAVIGATE,
   RPC_CHANNELS.browserPane.GO_BACK,

@@ -721,6 +721,7 @@ export const RPC_CHANNELS = {
   browserPane: {
     CREATE: 'browser-pane:create',
     DESTROY: 'browser-pane:destroy',
+    CLOSE_SESSION: 'browser-pane:close-session',
     LIST: 'browser-pane:list',
     NAVIGATE: 'browser-pane:navigate',
     GO_BACK: 'browser-pane:go-back',

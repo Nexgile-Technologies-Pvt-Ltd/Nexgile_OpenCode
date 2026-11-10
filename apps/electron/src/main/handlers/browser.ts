@@ -6,6 +6,7 @@ import type { HandlerDeps } from './handler-deps'
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.browserPane.CREATE,
   RPC_CHANNELS.browserPane.DESTROY,
+  RPC_CHANNELS.browserPane.CLOSE_SESSION,
   RPC_CHANNELS.browserPane.LIST,
   RPC_CHANNELS.browserPane.NAVIGATE,
   RPC_CHANNELS.browserPane.GO_BACK,
@@ -52,6 +53,10 @@ export function registerBrowserHandlers(server: RpcServer, deps: HandlerDeps): v
 
   server.handle(RPC_CHANNELS.browserPane.DESTROY, (_ctx, id: string) => {
     browserPaneManager.destroyInstance(id)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.CLOSE_SESSION, (_ctx, id: string) => {
+    browserPaneManager.closeBrowserSession(id)
   })
 
   server.handle(RPC_CHANNELS.browserPane.LIST, () => {

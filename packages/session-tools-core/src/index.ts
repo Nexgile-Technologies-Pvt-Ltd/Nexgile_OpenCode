@@ -352,6 +352,8 @@ export {
   RenderTemplateSchema,
   // Browser tool schema
   BrowserToolSchema,
+  BROWSER_SESSION_ARG_DESCRIPTION,
+  BROWSER_SESSION_ARG_PATTERN,
   ComputerUseSchema,
   DevServerSchema,
   // Developer feedback schema

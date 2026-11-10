@@ -13,7 +13,9 @@
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { executeBrowserToolCommand } from './browser-tool-runtime.ts';
+import { BROWSER_SESSION_ARG_DESCRIPTION } from '@nexgile/session-tools-core';
 import type { BrowserSecurityChallenge } from '../protocol/dto.ts';
+import { BROWSER_SESSION_NAME_PATTERN, type BrowserSessionEndReason } from '../protocol/browser-sessions.ts';
 
 // Tool result type - matches MCP CallToolResult content blocks
 type ToolResult = {
@@ -167,8 +169,21 @@ export interface BrowserPaneFns {
     ownerSessionId: string | null;
     boundSessionId: string | null;
     agentControlActive?: boolean;
+    /** Which of the agent's browser sessions the window is (BRW-02); missing means "main". */
+    browserSession?: string;
   }>>;
   detectChallenge: () => Promise<BrowserSecurityChallenge>;
+  /**
+   * The same functions for another of the task's browser sessions (BRW-02): `name` gets a browser
+   * with cookies, storage and tabs of its own. Missing where the browser has a single session (the
+   * user's Chrome through the extension).
+   */
+  forSession?: (name: string) => BrowserPaneFns;
+  /**
+   * Why this browser session ended since the last call on it, if it did (the user closed it in the
+   * Browser panel, or the browser went away). `consume: false` only looks.
+   */
+  takeSessionEnd?: (options?: { consume?: boolean }) => Promise<{ reason: BrowserSessionEndReason; detail?: string } | null>;
 }
 
 // ============================================================================
@@ -258,6 +273,7 @@ export function createBrowserTools(options: BrowserToolsOptions) {
           z.string(),
           z.array(z.string()),
         ]).describe('Browser command as a string (e.g., "click @e1") or array (e.g., ["evaluate", "var x = 1; x + 2"]). Array mode preserves semicolons and whitespace in arguments.'),
+        session: z.string().regex(BROWSER_SESSION_NAME_PATTERN).optional().describe(BROWSER_SESSION_ARG_DESCRIPTION),
       },
       async (args) => {
         try {
@@ -265,6 +281,7 @@ export function createBrowserTools(options: BrowserToolsOptions) {
             command: args.command,
             fns: getBrowserFns(),
             sessionId: options.sessionId,
+            browserSession: args.session,
           });
 
           const text = result.appendReleaseHint

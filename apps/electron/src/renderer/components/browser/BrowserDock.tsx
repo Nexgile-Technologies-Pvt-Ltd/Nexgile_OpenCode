@@ -2,13 +2,14 @@
  * BrowserDock — the session's browser pane, docked beside the transcript (desktop).
  *
  * Tab row: the pane's tabs (the first is the session's own browser — the one its agent drives —
- * "+" opens another), then ··· (reload, copy link, open in the default browser), open in a
+ * "+" opens another; a browser session the agent named gets a tab too), then ··· (reload, copy link, open in the default browser), open in a
  * separate window, expand over the panel, close the pane. The record button records what the user
  * does in the active tab as a workflow the agent can repeat (issue #76). Under it, the active tab's native views
  * (address bar, page) are placed by the main process over this pane's browser area. The area
  * reports its position as it moves or resizes and steps aside (zero size) while a modal, a
  * full-screen view or one of the tab row's menus is open — native views always draw above the
- * page's own content.
+ * page's own content. Under the tab row, the session bar (BRW-02) picks between the user's own
+ * browsing and the agent's sessions, says who drives the one on screen, and closes one.
  */
 
 import * as React from 'react'
@@ -29,6 +30,8 @@ import { browserDockTabsAtom, EMPTY_DOCK_TABS, type BrowserDockTabs } from '@/at
 import type { BrowserInstanceInfo, RecordedStep, WorkflowRecordingStatus } from '../../../shared/types'
 import { WorkflowSaveDialog } from './WorkflowSaveDialog'
 import { useBrowserSettings } from '@/hooks/useBrowserSettings'
+import { useOptionalAppShellContext } from '@/context/AppShellContext'
+import { BrowserSessionBar, currentBrowserPanelSession, listBrowserPanelSessions, type BrowserPanelSession } from './BrowserSessionBar'
 
 /** A modal backdrop (dialogs, sheets) that is open or opening */
 const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
@@ -135,13 +138,17 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         return next
       })
       updateDock(d => withoutTab(d, id))
+      // The session's own browser was closed (Close this session, or it was lost)
+      if (id === boundIdRef.current) setBoundId(null)
     })
     return () => { cancelled = true; offState(); offRemoved() }
   }, [updateDock])
 
   // No tabs left: the pane closes
+  const hadBrowserRef = React.useRef(false)
+  if (boundId) hadBrowserRef.current = true
   React.useEffect(() => {
-    if (boundId && dock.tabs.length === 0) onCloseRef.current()
+    if (hadBrowserRef.current && dock.tabs.length === 0) onCloseRef.current()
   }, [boundId, dock.tabs.length])
 
   // Keep the active tab's native views on the browser area; hand them back when it changes
@@ -269,6 +276,30 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
 
   const multipleTabs = dock.tabs.length > 1
 
+  // Browser sessions (BRW-02): the user's own browsing, and each of the agent's sessions
+  const appShell = useOptionalAppShellContext()
+  const waitingForUser = !!(appShell?.pendingPermissions.get(sessionId)?.length || appShell?.pendingCredentials.get(sessionId)?.length)
+  const panelSessions = listBrowserPanelSessions({ sessionId, tabs: dock.tabs, boundId, infos })
+  const currentSession = currentBrowserPanelSession(panelSessions, dock.active)
+
+  const selectSession = (session: BrowserPanelSession) => {
+    const id = session.instanceId
+    if (!id) {
+      // Your browsing has no tab yet: open one
+      void newTab()
+      return
+    }
+    updateDock(d => ({ ...d, tabs: d.tabs.includes(id) ? d.tabs : [...d.tabs, id], active: id }))
+  }
+
+  const closeSession = async (session: BrowserPanelSession) => {
+    const id = session.instanceId
+    if (!id) return
+    updateDock(d => withoutTab(d, id))
+    await window.electronAPI.browserPane.undock(id)
+    await window.electronAPI.browserPane.closeSession(id)
+  }
+
   return (
     <div
       className={cn(
@@ -390,6 +421,15 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
           <X className="size-[18px]" strokeWidth={1.75} />
         </PaneButton>
       </div>
+
+      <BrowserSessionBar
+        sessions={panelSessions}
+        current={currentSession}
+        infos={infos}
+        waitingForUser={waitingForUser}
+        onSelect={selectSession}
+        onClose={(session) => { void closeSession(session) }}
+      />
 
       {/* The active tab's address bar and page (native views placed here) */}
       <div ref={areaRef} data-browser-dock="" className="min-h-0 flex-1" aria-hidden="true" />
