@@ -199,3 +199,43 @@ describe('modes as /slug commands (MSH-04)', () => {
     expect(buildSlashSections(input(), t).some(s => s.id === 'session-modes')).toBe(false)
   })
 })
+
+// BUG-02: every section header is a translated key, so switching the app language changes it
+describe('section headers follow the app language (BUG-02)', () => {
+  const files: SlashInvocation[] = [
+    { kind: 'file', name: 'deploy', label: 'deploy', path: '/p/.nexgile/commands/deploy.md', commandFile: { scope: 'project', origin: 'nexgile', displayPath: '.nexgile/commands/deploy.md', disableModelInvocation: false } },
+    { kind: 'file', name: 'btw', label: 'btw', path: '/p/.nexgile/commands/btw.md', commandFile: { scope: 'project', origin: 'nexgile', displayPath: '.nexgile/commands/btw.md', disableModelInvocation: false, unused: { code: 'reserved', by: 'btw' } } },
+  ]
+  let fullInput: SlashSectionsInput
+  let locales: Record<string, Record<string, string>>
+  beforeAll(async () => {
+    const { getAllModes, listedModes } = await import('@nexgile/shared/modes')
+    const sessionModes = listedModes(getAllModes()).map(mode => ({ slug: mode.slug, name: mode.name, description: mode.description }))
+    fullInput = input({ sessionModes, invocations: [...invocations, ...files], mcpPrompts: [{ sourceSlug: 'gh', sourceName: 'GitHub', prompts: [{ name: 'summarize' }] }] })
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const dir = join(import.meta.dir, '../../../../../../../packages/shared/src/i18n/locales')
+    locales = Object.fromEntries(['en', 'de', 'ja'].map(code => [code, JSON.parse(readFileSync(join(dir, `${code}.json`), 'utf-8'))]))
+  })
+  const translator = (messages: Record<string, string>) => (key: string, options?: Record<string, unknown>) =>
+    (messages[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options?.[name] ?? ''))
+
+  it('takes every header from a key that every language has', () => {
+    const sections = buildSlashSections(fullInput, t)
+    expect(sections.map(s => s.id)).toEqual(['modes', 'session-modes', 'agents', 'subagents', 'skills', 'plugin-commands', 'command-files', 'steering', 'commands', 'unused-commands', 'folders', 'mcp:gh'])
+    for (const section of sections) {
+      expect(locales.en![section.label]).toBeString()
+      expect(locales.de![section.label]).toBeString()
+    }
+    expect(sections.find(s => s.id === 'commands')!.label).toBe('slash.section.commands')
+    expect(sections.find(s => s.id === 'folders')!.label).toBe('slash.section.recentFolders')
+    expect(items('commands', sections).find(c => c.id === 'compact')).toMatchObject({ label: 'slash.compact.label', description: 'slash.compact.description' })
+  })
+
+  it('shows the headers in the chosen language', () => {
+    const headers = (code: string) => buildSlashSections(fullInput, translator(locales[code]!)).map(s => s.label)
+    expect(headers('en')).toEqual(['Permissions', 'Modes', 'Agents', 'Sub-agents', 'Skills', 'Plugin commands', 'Custom commands', 'Steering', 'Commands', 'Commands not used', 'Recent folders', 'MCP · GitHub'])
+    expect(headers('de')).toEqual(['Berechtigungen', 'Modi', 'Agenten', 'Sub-Agenten', 'Skills', 'Plugin-Befehle', 'Eigene Befehle', 'Steering', 'Befehle', 'Nicht verwendete Befehle', 'Zuletzt verwendete Ordner', 'MCP · GitHub'])
+    expect(headers('ja')).toEqual(['権限', 'モード', 'エージェント', 'サブエージェント', 'スキル', 'プラグインのコマンド', 'カスタムコマンド', 'ステアリング', 'コマンド', '使われていないコマンド', '最近使ったフォルダー', 'MCP · GitHub'])
+  })
+})

@@ -464,6 +464,7 @@ export function InlineSlashCommand({
   position,
   className,
 }: InlineSlashCommandProps) {
+  const { t } = useTranslation()
   const menuRef = React.useRef<HTMLDivElement>(null)
   const listRef = React.useRef<HTMLDivElement>(null)
   const [selectedIndex, setSelectedIndex] = React.useState(0)
@@ -561,7 +562,7 @@ export function InlineSlashCommand({
       style={{ left: Math.round(position.x) - 10, bottom: bottomPosition, minWidth: 220, maxWidth: 320 }}
     >
       {/* Keep the keyboard in the composer when an entry is clicked: what the user types right after picking one follows the command */}
-      <div ref={listRef} className={MENU_LIST_STYLE} role="listbox" aria-label="Slash commands" onMouseDown={(e) => e.preventDefault()}>
+      <div ref={listRef} className={MENU_LIST_STYLE} role="listbox" aria-label={t('slash.menuLabel')} onMouseDown={(e) => e.preventDefault()}>
         {filteredSections.map((section, sectionIndex) => (
           <React.Fragment key={section.id}>
             {/* Section header */}
@@ -629,7 +630,7 @@ export function InlineSlashCommand({
       {/* Always-visible footer hint for @ mentions */}
       <div className="bg-separator h-px" />
       <div className={INLINE_MENU_FOOTER}>
-        Use @ for skills and files
+        {t('slash.menuFooter')}
       </div>
     </div>
   )
@@ -991,14 +992,14 @@ export function buildSlashSections(
   }
   result.push({
     id: 'commands',
-    label: 'Commands',
+    label: t('slash.section.commands'),
     items: [
       // Prompt commands (MSH-08) and editor commands (MSH-09) first, then /compact, /schedule and
       // the workflow runner
       // A global command file can replace a prompt command (MSH-10): then only the file is listed
       ...promptSlashCommands(t).filter(item => !custom.used?.items.some(file => file.label === item.label)),
       ...(editorCommands ? editorSlashCommands(t) : []),
-      compactCommand,
+      { ...compactCommand, label: t('slash.compact.label'), description: t('slash.compact.description') },
       scheduleCommand,
       ...(workflowsEnabled ? [workflowRunCommand] : []),
     ],
@@ -1016,7 +1017,7 @@ export function buildSlashSections(
 
     result.push({
       id: 'folders',
-      label: 'Recent Working Directories',
+      label: t('slash.section.recentFolders'),
       items: sortedFolders.map(path => ({
         id: path,
         type: 'folder' as const,
