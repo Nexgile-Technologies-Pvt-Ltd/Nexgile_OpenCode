@@ -5061,7 +5061,7 @@
   "skillsMarketplace.toast.update": "Updated {{name}} in {{scope}}",
   "skillsMarketplace.uninstallDialog.cancel": "Cancel",
   "skillsMarketplace.uninstallDialog.confirm": "Uninstall",
-  "skillsMarketplace.uninstallDialog.description": "Remove \"{{name}}\" ({{scope}})? Its folder will be deleted.",
+  "skillsMarketplace.uninstallDialog.description": "Remove \"{{name}}\" from your {{scope}} skills? Its folder will be deleted.",
   "skillsMarketplace.uninstallDialog.title": "Uninstall skill",
   "skillsMarketplace.viewSource": "View source",
   "skillsMarketplace.viewSourceNamed": "View source of {{name}}",

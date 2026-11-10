@@ -170,7 +170,7 @@ test('Skills Marketplace install: Folder scope, Modified locally + Update, confl
     // Uninstall asks first, then removes the folder
     await actions.getByRole('button', { name: 'Uninstall' }).click()
     const confirm = window.getByTestId('skill-uninstall-dialog')
-    await expect(confirm).toContainText('Remove "notes" (Global)? Its folder will be deleted.')
+    await expect(confirm).toContainText('Remove "notes" from your Global skills? Its folder will be deleted.')
     await confirm.getByRole('button', { name: 'Uninstall' }).click()
     await expect(actions.getByRole('button', { name: 'Install', exact: true })).toBeVisible()
     expect(listDir(globalSkills)).toEqual(['docx'])
