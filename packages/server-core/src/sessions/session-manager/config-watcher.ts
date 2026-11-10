@@ -14,7 +14,8 @@ import {
 import { loadWorkspaceSources, loadAllSources, isSourceUsable, type LoadedSource } from '@nexgile/shared/sources'
 import { ConfigWatcher, type ConfigWatcherCallbacks } from '@nexgile/shared/config'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { loadAllSkills } from '@nexgile/shared/skills'
+import { annotateSkillOverrides, loadAllSkills } from '@nexgile/shared/skills'
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { loadInstalledPlugins, type LoadedPlugin } from '@nexgile/shared/plugins'
 import { syncMcpJsonSources } from '@nexgile/shared/mcp-config'
 import { AutomationSystem } from '@nexgile/shared/automations'
@@ -361,7 +362,9 @@ export function broadcastLlmConnectionsChanged(this: SessionManager): void {
 export function broadcastSkillsChanged(this: SessionManager, workspaceId: string, skills: import('@nexgile/shared/skills').LoadedSkill[]): void {
   if (!this.eventSink) return
   sessionLog.info(`Broadcasting skills changed (${skills.length} skills)`)
-  this.eventSink(RPC_CHANNELS.skills.CHANGED, { to: 'workspace', workspaceId }, workspaceId, skills)
+  // With each skill's Settings → Skills choice (SKL-05), so the composer leaves Off skills out
+  const rootPath = getWorkspaceByNameOrId(workspaceId)?.rootPath
+  this.eventSink(RPC_CHANNELS.skills.CHANGED, { to: 'workspace', workspaceId }, workspaceId, annotateSkillOverrides(skills, rootPath))
 }
 
 export function broadcastPluginsChanged(this: SessionManager, workspaceId: string, plugins: LoadedPlugin[]): void {

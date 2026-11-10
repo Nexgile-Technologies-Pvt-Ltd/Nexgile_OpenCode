@@ -22,6 +22,7 @@ import {
 import { isValidCommandTimeoutSeconds, resolveCommandTimeoutSeconds } from '../../agent/core/command-timeout.ts';
 import { isTerminalProfileId, type TerminalProfileId } from '../../terminal/profiles.ts';
 import { normalizeAgentIgnoreSettings, type AgentIgnoreSettings } from '../../ignore/settings.ts';
+import { isValidSkillListBudget } from '../../skills/skill-list.ts';
 
 // Legacy updateApiKey() removed - use setupLlmConnection IPC handler instead.
 
@@ -633,5 +634,27 @@ export function clearGitBashPath(): void {
   const config = loadStoredConfig();
   if (!config || !config.gitBashPath) return;
   delete config.gitBashPath;
+  saveConfig(config);
+}
+
+/**
+ * The "Skill list size" (Settings → Skills, SKL-05): the most characters the skill list may take
+ * in each request, or `null` for automatic (about 1% of the model's context window, at least
+ * 4,000). Read for every message, so a change applies to running sessions.
+ */
+export function getSkillListBudget(): number | null {
+  const stored = loadStoredConfig()?.skillListBudget;
+  return isValidSkillListBudget(stored) ? stored : null;
+}
+
+/** Set the skill list size: a whole number from 2,000 to 200,000, or `null` for automatic. */
+export function setSkillListBudget(budget: number | null): void {
+  if (budget !== null && !isValidSkillListBudget(budget)) {
+    throw new Error(`Invalid skill list size: ${budget}. Use a whole number from 2,000 to 200,000, or null for automatic.`);
+  }
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save the skill list size: config.json is not initialized');
+  if (budget === null) delete config.skillListBudget;
+  else config.skillListBudget = budget;
   saveConfig(config);
 }

@@ -61,6 +61,11 @@ export interface WorkspaceConfig {
     colorTheme?: string; // Color theme override for this workspace (preset ID). Undefined = inherit from app default.
   };
 
+  /** This workspace's skill choices by slug (Settings → Skills, SKL-05); they win over this machine's. */
+  skillOverrides?: Record<string, import('../skills/overrides.ts').SkillOverrideState>;
+  /** Day (YYYY-MM-DD) each choice's skill was first seen missing; forgotten after 90 days. */
+  skillOverridesMissingSince?: Record<string, string>;
+
   /**
    * Version of the one-time permission-default migrations applied to this workspace.
    * 1: Guarded became the default mode and joined the SHIFT+TAB cycle (issue #14).

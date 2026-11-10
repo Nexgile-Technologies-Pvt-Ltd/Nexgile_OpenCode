@@ -33,7 +33,7 @@ import {
   type SlashInvocation,
   type SlashInvocationResolution,
 } from '@nexgile/shared/plugins'
-import { loadAllSkills } from '@nexgile/shared/skills'
+import { annotateSkillOverrides, isSkillRunnable, loadAllSkills, skillOverrideResolver } from '@nexgile/shared/skills'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -80,6 +80,12 @@ function requireWorkspace(workspaceId: string) {
   return workspace
 }
 
+/** The skills `/name` can run: every one but those Off in Settings → Skills (SKL-05). */
+function runnableSkills(workspaceRoot: string, workingDirectory?: string) {
+  const stateOf = skillOverrideResolver(workspaceRoot)
+  return loadAllSkills(workspaceRoot, existingDir(workingDirectory)).filter(skill => isSkillRunnable(stateOf(skill.slug)))
+}
+
 /** A working directory the caller passed, if it exists on this machine (project-level skills) */
 function existingDir(path?: string): string | undefined {
   return path && existsSync(path) ? path : undefined
@@ -92,7 +98,7 @@ function existingDir(path?: string): string | undefined {
 export function broadcastPluginChanges(server: RpcServer, workspaceId: string, workspaceRoot: string): void {
   const target = { to: 'workspace' as const, workspaceId }
   pushTyped(server, RPC_CHANNELS.plugins.CHANGED, target, workspaceId, loadInstalledPlugins(workspaceRoot))
-  pushTyped(server, RPC_CHANNELS.skills.CHANGED, target, workspaceId, loadAllSkills(workspaceRoot))
+  pushTyped(server, RPC_CHANNELS.skills.CHANGED, target, workspaceId, annotateSkillOverrides(loadAllSkills(workspaceRoot), workspaceRoot))
   pushTyped(server, RPC_CHANNELS.sources.CHANGED, target, workspaceId, loadWorkspaceSources(workspaceRoot))
 }
 
@@ -156,13 +162,13 @@ export function registerPluginsHandlers(server: RpcServer, deps: HandlerDeps): v
     watchCommandFolders(workspace.id, projectRoot, () => {
       pushTyped(server, RPC_CHANNELS.plugins.COMMAND_FILES_CHANGED, { to: 'workspace', workspaceId: workspace.id }, workspace.id)
     })
-    return listSlashInvocations(loadInstalledPlugins(workspace.rootPath), loadAllSkills(workspace.rootPath, existingDir(workingDirectory)), commandFiles)
+    return listSlashInvocations(loadInstalledPlugins(workspace.rootPath), runnableSkills(workspace.rootPath, workingDirectory), commandFiles)
   })
 
   server.handle(RPC_CHANNELS.plugins.RESOLVE_INVOCATION, async (_ctx, workspaceId: string, text: string, workingDirectory?: string): Promise<SlashInvocationResolution | null> => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace || typeof text !== 'string') return null
-    return resolveSlashInvocation(text, loadInstalledPlugins(workspace.rootPath), loadAllSkills(workspace.rootPath, existingDir(workingDirectory)))
+    return resolveSlashInvocation(text, loadInstalledPlugins(workspace.rootPath), runnableSkills(workspace.rootPath, workingDirectory))
   })
 
   server.handle(RPC_CHANNELS.plugins.OPEN_FOLDER, async (_ctx, workspaceId: string, name: string) => {

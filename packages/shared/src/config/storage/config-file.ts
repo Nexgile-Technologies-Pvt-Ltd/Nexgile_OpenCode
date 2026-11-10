@@ -72,6 +72,10 @@ export interface StoredConfig {
   // Tools
   terminalCommandTimeoutSeconds?: number;  // Max run time of one agent shell command, 1–600 s; 0 = no limit (default when unset: 120). See agent/core/command-timeout.ts
   defaultTerminalProfile?: import('../../terminal/profiles.ts').TerminalProfileId;  // Default terminal profile (#32): the shell of the integrated terminal and the agents' commands. Unset: automatic. See terminal/profiles.ts
+  // Skills (Settings → Skills, SKL-05). See skills/overrides.ts and skills/skill-list.ts.
+  skillOverrides?: Record<string, import('../../skills/overrides.ts').SkillOverrideState>;  // This machine's choice per skill slug (missing = On)
+  skillOverridesMissingSince?: Record<string, string>;  // Day (YYYY-MM-DD) a choice's skill was first seen missing; forgotten after 90 days
+  skillListBudget?: number;  // Skill list size in characters, 2,000–200,000. Unset: automatic (about 1% of the model's context window, at least 4,000)
   // Agent ignore files (E6-4): project-root ignore files the agent honours, in order (default: [".nexgileignore"])
   agentIgnoreFiles?: string[];
   agentIgnoreGlobalFile?: boolean;  // Also honour <config dir>/nexgileignore (default: true)

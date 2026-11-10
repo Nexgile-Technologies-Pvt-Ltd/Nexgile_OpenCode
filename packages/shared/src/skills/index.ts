@@ -30,3 +30,29 @@ export {
   type InstallSkillOptions,
   type SkillScanRecord,
 } from './install.ts';
+export * from './overrides.ts';
+export * from './skill-list.ts';
+export * from './settings-view.ts';
+export {
+  SKILL_UNUSED_DAYS,
+  SKILL_USAGE_KEPT_DAYS,
+  SKILL_USAGE_FILE_NAME,
+  localDay,
+  readSkillUsage,
+  recordSkillUse,
+  skillUseCounts,
+  skillUsesInWindow,
+  type SkillUsage,
+  type StoredSkillUse,
+} from './usage.ts';
+export {
+  annotateSkillOverrides,
+  getSkillOverridesView,
+  readMachineSkillOverrides,
+  readWorkspaceSkillOverrides,
+  setSkillOverride,
+  skillOverrideResolver,
+} from './override-store.ts';
+export { findSkillProblems, checkSkillFileContent, skillDirsFor } from './problems.ts';
+export { buildSkillList, type BuiltSkillList, type SkillListInput } from './skill-list-builder.ts';
+export { buildSkillsSettingsView, createSkillStub, deleteSkillAt, skillLocationDir, type SkillsSettingsInput } from './settings-data.ts';

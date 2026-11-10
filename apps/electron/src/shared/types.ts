@@ -92,6 +92,8 @@ export type { LoadedSource, FolderSourceConfig, SourceConnectionStatus };
 
 // Skill types
 import type { LoadedSkill, SkillMetadata } from '@nexgile/shared/skills/types';
+import type { SkillOverrideScope, SkillOverrideState } from '@nexgile/shared/skills/overrides';
+import type { SkillCreateLocation, SkillsSettingsView } from '@nexgile/shared/skills/settings-view';
 import type { CustomAgentsListing, NewCustomAgentInput } from '@nexgile/shared/custom-agents/types';
 export type { LoadedSkill, SkillMetadata };
 import type {
@@ -727,6 +729,12 @@ export interface ElectronAPI {
   deleteSkill(workspaceId: string, skillSlug: string): Promise<void>
   openSkillInEditor(workspaceId: string, skillSlug: string): Promise<void>
   openSkillInFinder(workspaceId: string, skillSlug: string): Promise<void>
+  // Settings → Skills (SKL-05)
+  getSkillsSettings(workspaceId: string, workingDirectory?: string): Promise<SkillsSettingsView | null>
+  setSkillOverride(workspaceId: string, change: { name: string; scope: SkillOverrideScope; state: SkillOverrideState | null; previousScope?: SkillOverrideScope }): Promise<void>
+  setSkillListBudget(budget: number | null): Promise<void>
+  createSkill(workspaceId: string, input: { name: string; description: string; location: SkillCreateLocation; workingDirectory?: string }): Promise<{ file: string }>
+  deleteSkillAt(workspaceId: string, input: { slug: string; source: LoadedSkill['source']; workingDirectory?: string }): Promise<boolean>
 
   // Skills change listener (live updates when skills are added/removed/modified)
   onSkillsChanged(callback: (workspaceId: string, skills: LoadedSkill[]) => void): () => void

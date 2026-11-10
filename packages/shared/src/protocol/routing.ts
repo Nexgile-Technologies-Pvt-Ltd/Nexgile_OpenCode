@@ -603,6 +603,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.skills.GET_FILES,
   RPC_CHANNELS.skills.DELETE,
   RPC_CHANNELS.skills.CHANGED,
+  RPC_CHANNELS.skills.GET_SETTINGS,
+  RPC_CHANNELS.skills.SET_OVERRIDE,
+  RPC_CHANNELS.skills.SET_LIST_BUDGET,
+  RPC_CHANNELS.skills.CREATE,
+  RPC_CHANNELS.skills.DELETE_AT,
 
   // plugins — per-workspace plugin packages (installFromFolder reads a path on the workspace's server)
   RPC_CHANNELS.plugins.LIST,

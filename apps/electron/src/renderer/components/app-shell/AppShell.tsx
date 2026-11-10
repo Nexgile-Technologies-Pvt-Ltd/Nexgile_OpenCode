@@ -1817,6 +1817,13 @@ function AppShellContent({
     navigate(routes.view.settings(subpage))
   }, [isAutoCompact])
 
+  // A settings page that sends the person elsewhere (a file in the editor, a new chat) closes the modal
+  useEffect(() => {
+    const close = () => setSettingsModalPage(null)
+    window.addEventListener('craft:close-settings', close)
+    return () => window.removeEventListener('craft:close-settings', close)
+  }, [])
+
   // Desktop: anything that routes to Settings (app menu, shortcuts, links between settings pages,
   // a restored URL) opens the modal instead, and the view underneath goes back to where it was.
   // One redirect per visit: navState can change identity before the back navigation lands.

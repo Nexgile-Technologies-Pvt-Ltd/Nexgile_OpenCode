@@ -2,7 +2,7 @@ import { join } from 'path'
 import { existsSync, readdirSync, statSync } from 'fs'
 import { RPC_CHANNELS, type SkillFile } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
-import type { RpcServer } from '@nexgile/server-core/transport'
+import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 
 export const HANDLED_CHANNELS = [
@@ -11,7 +11,35 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.skills.DELETE,
   RPC_CHANNELS.skills.OPEN_EDITOR,
   RPC_CHANNELS.skills.OPEN_FINDER,
+  RPC_CHANNELS.skills.GET_SETTINGS,
+  RPC_CHANNELS.skills.SET_OVERRIDE,
+  RPC_CHANNELS.skills.SET_LIST_BUDGET,
+  RPC_CHANNELS.skills.CREATE,
+  RPC_CHANNELS.skills.DELETE_AT,
 ] as const
+
+/** Tell the workspace's windows that its skills (or their choices) changed. */
+async function pushSkillsChanged(server: RpcServer, workspaceId: string, workspaceRoot: string): Promise<void> {
+  const { annotateSkillOverrides, invalidateSkillsCache, loadAllSkills } = await import('@nexgile/shared/skills')
+  invalidateSkillsCache()
+  pushTyped(server, RPC_CHANNELS.skills.CHANGED, { to: 'workspace', workspaceId }, workspaceId, annotateSkillOverrides(loadAllSkills(workspaceRoot), workspaceRoot))
+}
+
+const OVERRIDE_SCOPES = new Set(['machine', 'workspace'])
+const CREATE_LOCATIONS = new Set(['workspace', 'global', 'project'])
+
+/** The context window of the default connection's model: what the automatic skill list size assumes. */
+async function defaultContextWindow(): Promise<number | undefined> {
+  try {
+    const { getDefaultLlmConnection, getLlmConnection } = await import('@nexgile/shared/config/storage')
+    const { getModelContextWindow } = await import('@nexgile/shared/config/models')
+    const slug = getDefaultLlmConnection()
+    const model = slug ? getLlmConnection(slug)?.defaultModel : undefined
+    return model ? getModelContextWindow(model) : undefined
+  } catch {
+    return undefined
+  }
+}
 
 export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): void {
   // Get all skills for a workspace (and optionally project-level skills from workingDirectory)
@@ -27,10 +55,78 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
     const effectiveWorkingDir = workingDirectory && existsSync(workingDirectory)
       ? workingDirectory
       : undefined
-    const { loadAllSkills } = await import('@nexgile/shared/skills')
+    const { annotateSkillOverrides, loadAllSkills } = await import('@nexgile/shared/skills')
     const skills = loadAllSkills(workspace.rootPath, effectiveWorkingDir)
     deps.platform.logger?.info(`SKILLS_GET: Loaded ${skills.length} skills from ${workspace.rootPath}`)
-    return skills
+    // With each skill's Settings → Skills choice (SKL-05): the composer leaves Off skills out
+    return annotateSkillOverrides(skills, workspace.rootPath)
+  })
+
+  // Settings → Skills (SKL-05): every skill with its choice and uses, the list size and its counts, problems
+  server.handle(RPC_CHANNELS.skills.GET_SETTINGS, async (_ctx, workspaceId: string, workingDirectory?: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) return null
+    const { buildSkillsSettingsView } = await import('@nexgile/shared/skills')
+    return buildSkillsSettingsView({
+      workspaceRoot: workspace.rootPath,
+      projectRoot: workingDirectory && existsSync(workingDirectory) ? workingDirectory : undefined,
+      contextWindow: await defaultContextWindow(),
+    })
+  })
+
+  // Keep a skill's choice in one scope, or forget it (`state: null`); moving it forgets the old scope's
+  server.handle(RPC_CHANNELS.skills.SET_OVERRIDE, async (_ctx, workspaceId: string, change: { name: string; scope: string; state: string | null; previousScope?: string }) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error('Workspace not found')
+    const { isSkillOverrideState, setSkillOverride } = await import('@nexgile/shared/skills')
+    if (!change || typeof change.name !== 'string' || !OVERRIDE_SCOPES.has(change.scope)) throw new Error('Invalid skill choice')
+    if (change.state !== null && !isSkillOverrideState(change.state)) throw new Error('Invalid skill choice')
+    const scope = change.scope as 'machine' | 'workspace'
+    if (change.previousScope && change.previousScope !== scope && OVERRIDE_SCOPES.has(change.previousScope)) {
+      setSkillOverride(change.previousScope as 'machine' | 'workspace', change.name, null, workspace.rootPath)
+    }
+    setSkillOverride(scope, change.name, change.state, workspace.rootPath)
+    pushSkillsChanged(server, workspace.id, workspace.rootPath)
+  })
+
+  // The "Skill list size": 2,000 to 200,000 characters, or null for automatic
+  server.handle(RPC_CHANNELS.skills.SET_LIST_BUDGET, async (_ctx, budget: number | null) => {
+    const { setSkillListBudget } = await import('@nexgile/shared/config/storage')
+    setSkillListBudget(budget)
+  })
+
+  // Add Skill → Write it myself: a skill folder with a stub SKILL.md
+  server.handle(RPC_CHANNELS.skills.CREATE, async (_ctx, workspaceId: string, input: { name: string; description: string; location: string; workingDirectory?: string }) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error('Workspace not found')
+    if (!input || !CREATE_LOCATIONS.has(input.location)) throw new Error('Invalid skill location')
+    const { createSkillStub } = await import('@nexgile/shared/skills')
+    const projectRoot = input.workingDirectory && existsSync(input.workingDirectory) ? input.workingDirectory : undefined
+    const file = createSkillStub({
+      name: String(input.name ?? ''),
+      description: String(input.description ?? ''),
+      location: input.location as 'workspace' | 'global' | 'project',
+      workspaceRoot: workspace.rootPath,
+      projectRoot,
+    })
+    deps.platform.logger?.info(`SKILLS_CREATE: ${file}`)
+    pushSkillsChanged(server, workspace.id, workspace.rootPath)
+    return { file }
+  })
+
+  // Delete a skill of any location but a plugin's (the page confirms first)
+  server.handle(RPC_CHANNELS.skills.DELETE_AT, async (_ctx, workspaceId: string, input: { slug: string; source: string; workingDirectory?: string }) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error('Workspace not found')
+    if (!input || typeof input.slug !== 'string' || !CREATE_LOCATIONS.has(input.source)) return false
+    const { deleteSkillAt } = await import('@nexgile/shared/skills')
+    const projectRoot = input.workingDirectory && existsSync(input.workingDirectory) ? input.workingDirectory : undefined
+    const deleted = deleteSkillAt({ slug: input.slug, source: input.source as 'workspace' | 'global' | 'project', workspaceRoot: workspace.rootPath, projectRoot })
+    if (deleted) {
+      deps.platform.logger?.info(`Deleted skill: ${input.slug} (${input.source})`)
+      pushSkillsChanged(server, workspace.id, workspace.rootPath)
+    }
+    return deleted
   })
 
   // Get files in a skill directory

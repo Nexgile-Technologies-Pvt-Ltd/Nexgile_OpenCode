@@ -1113,10 +1113,13 @@ export function FreeFormInput({
     // Skills also don't need special handling beyond text insertion.
   }, [optimisticSourceSlugs, onSourcesChange])
 
+  // Skills switched Off in Settings → Skills (SKL-05) are not offered as mentions
+  const offeredSkills = React.useMemo(() => skills.filter(skill => skill.overrideState !== 'off'), [skills])
+
   // Inline mention hook (for skills, sources, and files)
   const inlineMention = useInlineMention({
     inputRef: richInputRef,
-    skills,
+    skills: offeredSkills,
     sources,
     basePath: workingDirectory,
     onSelect: handleMentionSelect,

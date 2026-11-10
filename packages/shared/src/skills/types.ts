@@ -63,4 +63,9 @@ export interface LoadedSkill {
   source: SkillSource;
   /** Plugin that provides this skill (source 'plugin' only) */
   pluginName?: string;
+  /**
+   * Settings → Skills' choice for it (SKL-05), set by the server on the skills it sends the app
+   * (`annotateSkillOverrides`). Missing means On. Off skills are not offered in the composer.
+   */
+  overrideState?: import('./overrides.ts').SkillOverrideState;
 }

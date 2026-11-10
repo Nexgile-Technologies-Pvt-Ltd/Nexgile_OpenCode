@@ -76,6 +76,10 @@ import { buildTitlePrompt, buildRegenerateTitlePrompt, validateTitle } from '../
 // Skill extraction for Codex/Copilot backends (Claude uses native SDK Skill tool)
 import { parseMentions, resolveSkillMentions, resolveSourceMentions, resolveFileMentions } from '../mentions/index.ts';
 import { loadAllSkills } from '../skills/storage.ts';
+import { buildSkillList } from '../skills/skill-list-builder.ts';
+import { renderSkillGuidance, renderSkillGuidanceUpdate } from '../skills/skill-list.ts';
+import { recordSkillUse } from '../skills/usage.ts';
+import { getModelContextWindow } from '../config/models.ts';
 // Agent ignore files (E6-4)
 import { buildAgentIgnoreReminder, getAgentIgnoreChecker } from '../ignore/loader.ts';
 import type { AgentIgnoreChecker } from '../ignore/checker.ts';
@@ -242,6 +246,16 @@ export abstract class BaseAgent implements AgentBackend {
   private steeringShown = new Map<string, string>();
   /** Files the agent read or edited in this session (absolute paths), most recent last. */
   private steeringTouchedFiles = new Set<string>();
+
+  // ============================================================
+  // Skill list (SKL-05, see buildSkillListTurnContext)
+  // ============================================================
+  /** The skill list last sent in this conversation, or null; cleared on compaction and recovery. */
+  private skillListSent: string | null = null;
+  /** Each loaded skill's SKILL.md (absolute path) → its slug, so a read of one counts as a use. */
+  private skillFilesBySlug = new Map<string, string>();
+  /** Skills already counted as used for the current message (one use per skill per message). */
+  private skillsUsedThisMessage = new Set<string>();
 
   // ============================================================
   // Model Configuration (protected for subclass access)
@@ -1294,8 +1308,9 @@ ${formattedMessages}
    */
   protected clearSessionForRecovery(): void {
     this.config.onSdkSessionIdCleared?.();
-    // The fresh conversation has none of the steering sent so far
+    // The fresh conversation has none of the steering or the skill list sent so far
     this.steeringShown.clear();
+    this.skillListSent = null;
     this.debug('Session cleared for recovery');
   }
 
@@ -1542,6 +1557,9 @@ ${formattedMessages}
       // A mentioned skill is used: its front-matter hooks run from now on (MSH-16)
       for (const path of skillPaths.values()) this.noteSkillUsed(path);
     }
+    // A skill the user mentioned or ran as /name is a use (Settings → Skills usage, SKL-05)
+    this.skillsUsedThisMessage = new Set();
+    this.noteSkillUse([...skillPaths.keys()]);
 
     // Prepend branch seed context (for seeded branch sessions) and transferred-session summary.
     const branchSeedContext = this.buildBranchSeedContext(this.config.getBranchSeedMessages?.());
@@ -1563,6 +1581,8 @@ ${formattedMessages}
     const directive = this.formatSkillDirective(skillPaths);
     // Steering files and AGENTS.md that apply to this message (after session context, before the message)
     const steeringContext = this.buildSteeringTurnContext(message, attachments);
+    // The skills the agent may load, when the list changed since it was last sent (SKL-05)
+    const skillListContext = this.buildSkillListTurnContext(message);
 
     // Agent-event hooks (E7-2): Session Start on a new session's first message, Prompt Submit on
     // every message (can block it), plus output queued by Agent Stop / compaction hooks.
@@ -1608,7 +1628,7 @@ ${formattedMessages}
     // /compact takes no extra text (it would become compaction instructions).
     const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
     const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
-    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, steeringContext, directive, specContext, cleanMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
+    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, steeringContext, skillListContext, directive, specContext, cleanMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
     const effectiveMessage = messageParts.join('\n\n');
 
     // Capture the raw user message for source-activation auto-retry. `cleanMessage`
@@ -1899,6 +1919,68 @@ ${formattedMessages}
     }
   }
 
+  /**
+   * The skill list (SKL-05): the skills the agent may load, by name, description and SKILL.md,
+   * fitted to the "Skill list size". Name only skills come without their description, Slash only
+   * and Off skills not at all. Sent with the first message, and again only when it changed (as
+   * an update that supersedes the earlier list) or after a compaction. Never throws.
+   */
+  protected buildSkillListTurnContext(message: string): string | null {
+    if (this.isMiniAgent()) return null;
+    if (/^\/compact(\s|$)/i.test(message.trim())) return null;
+    try {
+      const workspaceRoot = this.config.workspace?.rootPath;
+      if (!workspaceRoot) return null;
+      const list = buildSkillList({
+        workspaceRoot,
+        projectRoot: this.config.session?.workingDirectory,
+        isSkillAllowed: this.config.isSkillAllowed,
+        contextWindow: getModelContextWindow(this._model) ?? this.lastContextUsage?.limitTokens,
+      });
+      this.skillFilesBySlug = new Map([...list.skillFiles].map(([path, slug]) => [resolvePath(path), slug]));
+      // No skills and none sent before: nothing to say
+      if (list.entries.length === 0 && this.skillListSent === null) return null;
+      const modeName = this.getMode().name;
+      const text = renderSkillGuidance(list.entries, modeName);
+      if (text === this.skillListSent) return null;
+      const first = this.skillListSent === null;
+      this.skillListSent = text;
+      this.debug(`[skills] Skill list: ${list.summary.full} in full, ${list.summary.nameOnly} by name, ${list.summary.notListed} not listed (budget ${list.summary.budget})`);
+      return first ? text : renderSkillGuidanceUpdate(list.entries, modeName);
+    } catch (error) {
+      this.debug(`[skills] Failed to build the skill list: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }
+
+  /** Count skills as used, once per message each. */
+  private noteSkillUse(slugs: readonly string[]): void {
+    const fresh = slugs.filter(slug => slug && !this.skillsUsedThisMessage.has(slug));
+    if (fresh.length === 0 || this.isMiniAgent()) return;
+    for (const slug of fresh) this.skillsUsedThisMessage.add(slug);
+    recordSkillUse(fresh);
+  }
+
+  /** A read of a skill's SKILL.md, or a Skill tool call, is a use of that skill. */
+  private observeToolForSkillUse(event: Extract<AgentEvent, { type: 'tool_start' }>): void {
+    try {
+      const input = (event.input ?? {}) as Record<string, unknown>;
+      if (event.toolName === 'Skill' && typeof input.skill === 'string') {
+        const slug = input.skill.includes(':') ? input.skill.split(':').pop()! : input.skill;
+        this.noteSkillUse([slug]);
+        return;
+      }
+      if (this.skillFilesBySlug.size === 0) return;
+      const base = this.config.session?.workingDirectory ?? this.workingDirectory;
+      const used = extractToolInputFilePaths(event.input, base)
+        .map(path => this.skillFilesBySlug.get(resolvePath(path)))
+        .filter((slug): slug is string => typeof slug === 'string');
+      this.noteSkillUse(used);
+    } catch {
+      // Usage is a hint
+    }
+  }
+
   /** True from a condense until the steering it dropped has been sent again (InstructionsLoaded `compact`). */
   private steeringResentAfterCompact = false;
 
@@ -1951,6 +2033,7 @@ ${formattedMessages}
   /** Track files the agent touches (fileMatch steering) and forget sent steering after a compaction. */
   protected observeEventForSteering(event: AgentEvent): void {
     if (event.type === 'tool_start') {
+      this.observeToolForSkillUse(event);
       const base = this.config.session?.workingDirectory ?? this.workingDirectory;
       for (const path of extractToolInputFilePaths(event.input, base)) {
         if (path.endsWith('SKILL.md')) this.noteSkillUsed(path);
@@ -1963,8 +2046,9 @@ ${formattedMessages}
         this.steeringTouchedFiles.delete(oldest);
       }
     } else if (event.type === 'info' && event.compactionTrigger) {
-      // The summary may have dropped steering sent earlier: send it again on the next message
+      // The summary may have dropped steering (and the skill list) sent earlier: send it again on the next message
       this.steeringShown.clear();
+      this.skillListSent = null;
       this.steeringResentAfterCompact = true;
     }
   }

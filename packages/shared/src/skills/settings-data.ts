@@ -1,0 +1,130 @@
+/**
+ * Settings → Skills' data (SKL-05), built on the server: see settings-view.ts for its shape.
+ * The counts line comes from `buildSkillList`, the same function the agent's list comes from.
+ */
+
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
+import { join } from 'path';
+import { getSkillListBudget } from '../config/storage/preferences.ts';
+import { isFolderTrusted } from '../config/trusted-folders.ts';
+import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
+import { skillOverrideOf, isSkillRunnable } from './overrides.ts';
+import { getSkillOverridesView } from './override-store.ts';
+import { findSkillProblems } from './problems.ts';
+import {
+  skillStubContent,
+  validateNewSkill,
+  type SkillCreateLocation,
+  type SkillListPlacement,
+  type SkillsSettingsView,
+} from './settings-view.ts';
+import { buildSkillList } from './skill-list-builder.ts';
+import { GLOBAL_AGENT_SKILLS_DIR, PROJECT_AGENT_SKILLS_DIR, invalidateSkillsCache, loadAllSkills } from './storage.ts';
+import { recordSkillScan } from './scans.ts';
+import { SKILL_UNUSED_DAYS, localDay, readSkillUsage, skillUsesInWindow } from './usage.ts';
+import type { SkillSource } from './types.ts';
+
+export interface SkillsSettingsInput {
+  workspaceRoot: string;
+  /** The open folder, for its project skills (trusted folders only). */
+  projectRoot?: string;
+  /** The context window of the model the counts line assumes, for the automatic size. */
+  contextWindow?: number;
+  now?: Date;
+}
+
+export function buildSkillsSettingsView(input: SkillsSettingsInput): SkillsSettingsView {
+  const today = localDay(input.now);
+  // Settings shows the folders as they are now, not the agent's five-minute cache
+  invalidateSkillsCache();
+  const skills = loadAllSkills(input.workspaceRoot, input.projectRoot);
+  const overrides = getSkillOverridesView(input.workspaceRoot, new Set(skills.map(skill => skill.slug)), input.now);
+  const usage = readSkillUsage();
+  const setting = getSkillListBudget();
+  const list = buildSkillList({ workspaceRoot: input.workspaceRoot, projectRoot: input.projectRoot, contextWindow: input.contextWindow, budget: setting, usage, skills });
+  const placementOf = new Map<string, SkillListPlacement>(list.entries.map(entry => [
+    entry.name,
+    entry.nameOnly || entry.listing === 'name-only' ? 'name-only' : entry.listing === 'not-listed' ? 'not-listed' : 'full',
+  ]));
+
+  const rows = skills
+    .map(skill => {
+      const { state, scope } = skillOverrideOf(overrides, skill.slug);
+      const use = usage[skill.slug];
+      const usesInWindow = skillUsesInWindow(use, today, SKILL_UNUSED_DAYS);
+      return {
+        slug: skill.slug,
+        name: skill.metadata.name,
+        description: skill.metadata.description,
+        source: skill.source,
+        ...(skill.pluginName ? { pluginName: skill.pluginName } : {}),
+        folder: skill.path,
+        file: join(skill.path, 'SKILL.md'),
+        ...(skill.iconPath ? { iconPath: skill.iconPath } : {}),
+        state,
+        scope,
+        placement: placementOf.get(skill.slug) ?? 'not-in-list',
+        usesInWindow,
+        count: use?.count ?? 0,
+        ...(use?.lastUsed ? { lastUsed: use.lastUsed } : {}),
+        unused: isSkillRunnable(state) && usesInWindow === 0,
+      };
+    })
+    .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+
+  return {
+    skills: rows,
+    overrides,
+    listSize: { setting, summary: list.summary },
+    problems: findSkillProblems(input.workspaceRoot, input.projectRoot),
+    usageWindowDays: SKILL_UNUSED_DAYS,
+  };
+}
+
+/** The folder skills of a location are kept in, or null when it has none (no trusted folder). */
+export function skillLocationDir(location: SkillCreateLocation, workspaceRoot: string, projectRoot?: string): string | null {
+  if (location === 'global') return GLOBAL_AGENT_SKILLS_DIR;
+  if (location === 'workspace') return getWorkspaceSkillsPath(workspaceRoot);
+  if (!projectRoot || !isFolderTrusted(projectRoot)) return null;
+  return join(projectRoot, PROJECT_AGENT_SKILLS_DIR);
+}
+
+/**
+ * "Write it myself": a new skill folder with a stub SKILL.md holding the name and description.
+ * Returns the SKILL.md. Throws with a message for a bad name or description, a skill that
+ * already exists there, or a location that is not available.
+ */
+export function createSkillStub(input: {
+  name: string;
+  description: string;
+  location: SkillCreateLocation;
+  workspaceRoot: string;
+  projectRoot?: string;
+}): string {
+  const problem = validateNewSkill(input.name, input.description);
+  if (problem) throw new Error(problem);
+  const dir = skillLocationDir(input.location, input.workspaceRoot, input.projectRoot);
+  if (!dir) throw new Error('noProjectFolder');
+  const name = input.name.trim();
+  const folder = join(dir, name);
+  if (existsSync(folder)) throw new Error('alreadyExists');
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, 'SKILL.md');
+  writeFileSync(file, skillStubContent(name, input.description), { encoding: 'utf-8', flag: 'wx' });
+  invalidateSkillsCache();
+  return file;
+}
+
+/** Delete a skill folder of any location (Settings → Skills → Delete). Plugin skills belong to their plugin. */
+export function deleteSkillAt(input: { slug: string; source: SkillSource; workspaceRoot: string; projectRoot?: string }): boolean {
+  if (input.source === 'plugin') return false;
+  if (!/^[^/\\]+$/.test(input.slug) || input.slug === '.' || input.slug === '..') return false;
+  const dir = skillLocationDir(input.source, input.workspaceRoot, input.projectRoot);
+  if (!dir) return false;
+  const folder = join(dir, input.slug);
+  if (!existsSync(join(folder, 'SKILL.md'))) return false;
+  rmSync(folder, { recursive: true });
+  if (input.source === 'workspace') recordSkillScan(input.workspaceRoot, input.slug, undefined);
+  invalidateSkillsCache();
+  return true;
+}

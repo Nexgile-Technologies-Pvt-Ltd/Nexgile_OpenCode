@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync } from 'fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { createProject, updateProject } from '@nexgile/shared/projects'
 import { setProjectToolSwitch, setProjectToolsOnlySwitchedOn } from '@nexgile/shared/projects/tools'
 import type { LoadedSource } from '@nexgile/shared/sources'
+import { setSkillOverride } from '@nexgile/shared/skills'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import {
   isSkillOnForSession,
@@ -81,5 +82,16 @@ describe('project tools on the server (PRJ-08)', () => {
     expect(inside.enabledSourceSlugs).toEqual(['alpha'])
     expect(plain.enabledSourceSlugs).toEqual(['alpha', 'beta'])
     expect(events[0]).toMatchObject({ type: 'sources_changed', sessionId: 's-in', enabledSourceSlugs: ['alpha'] })
+  })
+
+  it('a skill Off in Settings → Skills is not run in any session; Slash only and Name only still run (SKL-05)', () => {
+    writeFileSync(join(root, 'config.json'), JSON.stringify({ id: 'ws', name: 'ws', slug: 'ws' }))
+    setSkillOverride('workspace', 'deploy', 'off', root)
+    setSkillOverride('workspace', 'review', 'slash-only', root)
+    setSkillOverride('workspace', 'notes', 'name-only', root)
+    expect(isSkillOnForSession(outside(), 'deploy')).toBe(false)
+    expect(isSkillOnForSession(inProject(), 'deploy')).toBe(false)
+    expect(isSkillOnForSession(outside(), 'review')).toBe(true)
+    expect(isSkillOnForSession(outside(), 'notes')).toBe(true)
   })
 })

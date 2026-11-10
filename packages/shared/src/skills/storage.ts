@@ -72,8 +72,9 @@ function parseSkillFile(content: string): { metadata: SkillMetadata; body: strin
   try {
     const parsed = matter(content);
 
-    // Validate required fields
-    if (!parsed.data.name || !parsed.data.description) {
+    // Validate required fields (text only: Settings → Skills → Problems reports the rest, see problems.ts)
+    if (!parsed.data.name || !parsed.data.description
+      || typeof parsed.data.name !== 'string' || typeof parsed.data.description !== 'string') {
       return null;
     }
 

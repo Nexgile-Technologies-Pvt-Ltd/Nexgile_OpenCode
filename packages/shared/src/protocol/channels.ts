@@ -335,6 +335,12 @@ export const RPC_CHANNELS = {
     OPEN_EDITOR: 'skills:openEditor',
     OPEN_FINDER: 'skills:openFinder',
     CHANGED: 'skills:changed',
+    /** Settings → Skills (SKL-05): skills with their choices and uses, the list size, problems */
+    GET_SETTINGS: 'skills:getSettings',
+    SET_OVERRIDE: 'skills:setOverride',
+    SET_LIST_BUDGET: 'skills:setListBudget',
+    CREATE: 'skills:create',
+    DELETE_AT: 'skills:deleteAt',
   },
   /** Plugin packages (#62): bundles of skills, sources, commands and agents */
   plugins: {

@@ -311,6 +311,11 @@ export const CHANNEL_MAP = {
   deleteSkill: invoke(RPC_CHANNELS.skills.DELETE),
   openSkillInEditor: invoke(RPC_CHANNELS.skills.OPEN_EDITOR),
   openSkillInFinder: invoke(RPC_CHANNELS.skills.OPEN_FINDER),
+  getSkillsSettings: invoke(RPC_CHANNELS.skills.GET_SETTINGS),
+  setSkillOverride: invoke(RPC_CHANNELS.skills.SET_OVERRIDE),
+  setSkillListBudget: invoke(RPC_CHANNELS.skills.SET_LIST_BUDGET),
+  createSkill: invoke(RPC_CHANNELS.skills.CREATE),
+  deleteSkillAt: invoke(RPC_CHANNELS.skills.DELETE_AT),
   onSkillsChanged: listener(RPC_CHANNELS.skills.CHANGED),
 
   // Plugins (#62)

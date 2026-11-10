@@ -98,6 +98,8 @@ export {
   setRtkEnabled,
   getTerminalCommandTimeoutSeconds,
   setTerminalCommandTimeoutSeconds,
+  getSkillListBudget,
+  setSkillListBudget,
   getDefaultTerminalProfileId,
   setDefaultTerminalProfileId,
   getAgentIgnoreSettings,
