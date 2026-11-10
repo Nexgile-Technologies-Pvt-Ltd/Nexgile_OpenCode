@@ -19,7 +19,8 @@ test.beforeEach(async () => {
   mkdirSync(join(folder, '.git', 'hooks'), { recursive: true })
   llm = await startToolCallLlmServer({
     rules: [
-      { match: 'delete the build output', tool: 'bash', arguments: { command: `rm -rf ${join(folder, 'build-output')}` } },
+      // Forward slashes: on Windows the agent's shell is Git Bash, where `C:\Users\…` loses its backslashes
+      { match: 'delete the build output', tool: 'bash', arguments: { command: `rm -rf ${join(folder, 'build-output').replace(/\\/g, '/')}` } },
       { match: 'add a commit hook', tool: 'write', arguments: { path: join(folder, '.git', 'hooks', 'pre-commit'), content: '#!/bin/sh\nexit 0\n' } },
       { match: 'say hello', tool: 'bash', arguments: { command: 'echo hello-from-execute' } },
     ],

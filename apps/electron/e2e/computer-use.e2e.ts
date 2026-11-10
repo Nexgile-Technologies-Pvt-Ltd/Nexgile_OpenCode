@@ -179,7 +179,7 @@ test('computer use: settings, order of preference, per-app prompt, blocklist and
 
   const results = toolResults(llm)
   expect(results[0]).toMatch(/CuTarget|electron/)
-  expect(results[0]).toContain('CuTarget [asks the user first]') // list_apps says which apps need the per-app prompt…
+  expect(results[0]).toMatch(/(CuTarget|electron) \[asks the user first\]/) // list_apps says which apps need the per-app prompt…
   expect(results[1]).toContain('Screenshot of')
   expect(results[3]).toContain(`Typed ${TYPED.length} characters`)
   // …and a blocked app is refused without asking the user (CW-49).

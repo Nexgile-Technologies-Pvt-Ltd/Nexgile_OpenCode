@@ -31,6 +31,9 @@ app.whenReady().then(() => {
     height: 200,
     title: 'CuTarget',
     useContentSize: true,
+    // No title bar: the scripted agent clicks at (120, 40) of the window, which must be the text
+    // field on every platform (Windows and macOS would otherwise put their title bar there).
+    frame: false,
     webPreferences: { nodeIntegration: true, contextIsolation: false },
   })
   win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)

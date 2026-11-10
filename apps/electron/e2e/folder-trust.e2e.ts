@@ -44,7 +44,10 @@ test('untrusted folders ask before commands until trusted, and the agent stays i
   })
 
   // First launch sets up the model; then make the project the workspace's default folder.
-  const first = await launch({ env: { TMPDIR: appTmp } })
+  // The app's temp folder is a connected folder, so keep it out of the home folder: TMPDIR on
+  // macOS/Linux, TEMP/TMP on Windows (where the test's own temp folder holds the test home).
+  const tmpEnv = { TMPDIR: appTmp, TEMP: appTmp, TMP: appTmp }
+  const first = await launch({ env: tmpEnv })
   await setUpCustomEndpoint(first.window, llm.baseUrl)
   await first.app.close()
   const appConfig = JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')) as { workspaces: Array<{ rootPath: string }> }
@@ -53,7 +56,7 @@ test('untrusted folders ask before commands until trusted, and the agent stays i
   wsConfig.defaults = { ...wsConfig.defaults, workingDirectory: project }
   writeFileSync(wsConfigPath, JSON.stringify(wsConfig, null, 2))
 
-  const { window, pageErrors } = await launch({ env: { TMPDIR: appTmp } })
+  const { window, pageErrors } = await launch({ env: tmpEnv })
   await newChat(window)
   await setMode(window, 'Execute')
 

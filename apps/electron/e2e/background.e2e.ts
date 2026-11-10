@@ -173,9 +173,16 @@ test.describe('background running (CW-67)', () => {
       await expect(launchAtLogin).toHaveAttribute('aria-checked', 'false')
       await expect.poll(() => existsSync(entry)).toBe(false)
     } else {
-      expect(await app.evaluate(({ app: electronApp }) => electronApp.getLoginItemSettings().openAtLogin)).toBe(true)
+      // Windows matches its Run entry by program and arguments, and the app adds a launch flag:
+      // ask whether this program starts at login at all (openAtLogin compares the arguments too).
+      const loginState = () => app.evaluate(({ app: electronApp }) => {
+        const settings = electronApp.getLoginItemSettings()
+        return process.platform === 'win32' ? settings.executableWillLaunchAtLogin : settings.openAtLogin
+      })
+      await expect.poll(loginState).toBe(true)
       await launchAtLogin.click()
       await expect(launchAtLogin).toHaveAttribute('aria-checked', 'false')
+      await expect.poll(loginState).toBe(false)
     }
 
     // Background running off: saved, and closing the last window would quit (Windows/Linux).
