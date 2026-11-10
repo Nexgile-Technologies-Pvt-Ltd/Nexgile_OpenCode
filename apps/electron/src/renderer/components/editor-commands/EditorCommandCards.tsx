@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Spinner } from '@nexgile/ui'
 import type { EditorCommand } from '@nexgile/shared/slash-commands'
-import { SPEC_SUBCOMMANDS, matchSpecName } from '@nexgile/shared/slash-commands'
+import { IMPORT_TOOL_LABELS, SPEC_SUBCOMMANDS, matchSpecName } from '@nexgile/shared/slash-commands'
 import type {
   BatchPlan,
   BatchStartResult,
@@ -295,7 +295,7 @@ export function GoalCard({ ctx, command }: { ctx: EditorCardContext; command: Ex
 // Plans with ticks (/import, /migrate-to-skills, /batch)
 // ---------------------------------------------------------------------------
 
-interface PlanRow { id: string; title: string; detail: string; badge: string; selectable: boolean }
+interface PlanRow { id: string; title: string; detail: string; badge: string; selectable: boolean; note?: string }
 
 function PlanList({ rows, selected, onToggle, label }: { rows: PlanRow[]; selected: Set<string>; onToggle: (id: string) => void; label: string }) {
   return (
@@ -316,6 +316,7 @@ function PlanList({ rows, selected, onToggle, label }: { rows: PlanRow[]; select
               <span className="shrink-0 rounded-sm bg-fill-hover px-1.5 text-[11px] text-secondary">{row.badge}</span>
             </div>
             <div className="break-all text-label-sm text-tertiary">{row.detail}</div>
+            {row.note && <div className="text-label-sm text-secondary">{row.note}</div>}
           </div>
         </li>
       ))}
@@ -341,7 +342,7 @@ function shortPath(path: string, root?: string): string {
 export function ImportCard({ ctx, command }: { ctx: EditorCardContext; command: Extract<EditorCommand, { id: 'import' }> }) {
   const { t } = useTranslation()
   const { data, error, loading } = useEditorCommand<ImportPlan>(
-    () => window.electronAPI.sessionCommand(ctx.sessionId, { type: 'editorCommand', request: { kind: 'importPlan', tools: command.tools } }),
+    () => window.electronAPI.sessionCommand(ctx.sessionId, { type: 'editorCommand', request: { kind: 'importPlan', tools: command.tools, user: command.user } }),
     [ctx.sessionId, command],
   )
   const [selected, toggle, reset] = useSelection([])
@@ -353,7 +354,7 @@ export function ImportCard({ ctx, command }: { ctx: EditorCardContext; command: 
   const apply = async () => {
     setBusy(true)
     try {
-      const applied = await window.electronAPI.sessionCommand(ctx.sessionId, { type: 'editorCommand', request: { kind: 'importApply', tools: command.tools, itemIds: [...selected] } })
+      const applied = await window.electronAPI.sessionCommand(ctx.sessionId, { type: 'editorCommand', request: { kind: 'importApply', tools: command.tools, user: command.user, itemIds: [...selected] } })
       setResult(applied)
     } catch (err) {
       toast.error(t('editorCommands.failed'), { description: errorText(err) })
@@ -373,16 +374,18 @@ export function ImportCard({ ctx, command }: { ctx: EditorCardContext; command: 
   const rows: PlanRow[] = data.items.map(item => ({
     id: item.id,
     title: `${t(`editorCommands.import.kind.${item.kind}`)}: ${item.name}`,
-    detail: `${shortPath(item.source, data.projectRoot)} → ${shortPath(item.target, data.projectRoot)}`,
-    badge: `${item.tool} · ${t(`editorCommands.plan.status.${item.status}`)}`,
-    selectable: item.status !== 'same' && !command.dryRun,
+    detail: item.target ? `${shortPath(item.source, data.projectRoot)} → ${shortPath(item.target, data.projectRoot)}` : shortPath(item.source, data.projectRoot),
+    badge: `${IMPORT_TOOL_LABELS[item.tool]} · ${t(`editorCommands.plan.status.${item.status}`)}`,
+    selectable: item.status !== 'same' && item.status !== 'unsupported' && !command.dryRun,
+    ...(item.note ? { note: t(`editorCommands.import.notes.${item.note.key}`, item.note.params) } : {}),
   }))
   return (
     <div className="flex flex-col gap-3">
       {command.dryRun && <p className="rounded-md bg-fill-hover px-3 py-2 text-label-sm" role="note">{t('editorCommands.plan.dryRun')}</p>}
+      {command.user && <p className="text-label-sm text-secondary">{t('editorCommands.import.user')}</p>}
       {command.unknown.length > 0 && <ErrorLine message={t('editorCommands.import.unknownArgs', { args: command.unknown.join(' ') })} />}
       {rows.length === 0
-        ? <p className="py-3 text-label-sm text-tertiary">{t('editorCommands.import.nothing')}</p>
+        ? <p className="py-3 text-label-sm text-tertiary">{t(command.user ? 'editorCommands.import.nothingUser' : 'editorCommands.import.nothing')}</p>
         : <PlanList rows={rows} selected={selected} onToggle={toggle} label={t('editorCommands.plan.items')} />}
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={ctx.close}>{command.dryRun ? t('common.close') : t('common.cancel')}</Button>
@@ -422,6 +425,7 @@ export function MigrateCard({ ctx, command }: { ctx: EditorCardContext; command:
       <div className="flex flex-col gap-2" role="status">
         <p className="text-label">{t('editorCommands.plan.written', { count: result.written.length })}</p>
         {result.removed.length > 0 && <p className="text-label-sm text-secondary">{t('editorCommands.migrate.removed', { count: result.removed.length })}</p>}
+        {result.madeManual.length > 0 && <p className="text-label-sm text-secondary">{t('editorCommands.migrate.madeManual', { count: result.madeManual.length })}</p>}
         {result.errors.map(e => <ErrorLine key={e.id} message={`${e.id}: ${e.error}`} />)}
         <div className="flex justify-end"><Button onClick={ctx.close}>{t('common.done')}</Button></div>
       </div>
@@ -431,7 +435,8 @@ export function MigrateCard({ ctx, command }: { ctx: EditorCardContext; command:
     id: item.id,
     title: `${t(`editorCommands.migrate.kind.${item.kind}`)}: ${item.name}`,
     detail: `${item.relativePath} → ${shortPath(item.target, data.projectRoot)}`,
-    badge: t(`editorCommands.migrate.status.${item.status}`),
+    badge: `${item.origin === 'nexgile' ? '' : `${IMPORT_TOOL_LABELS[item.origin]} · `}${t(`editorCommands.migrate.status.${item.status}`)}`,
+    note: t(`editorCommands.migrate.how.${item.kind === 'command' ? 'command' : item.inclusion ?? 'manual'}`),
     selectable: item.status === 'new' && !command.dryRun,
   }))
   return (

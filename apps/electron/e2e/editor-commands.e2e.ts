@@ -70,6 +70,10 @@ test('editor commands: menu, /btw, /context, /goal, /spec, /import, /memory and 
   // Another tool's setup to import
   write(join(project, 'CLAUDE.md'), '# Project rules\n\nUse tabs.\n')
   write(join(project, '.claude', 'commands', 'deploy.md'), '---\ndescription: Deploy the app\n---\nDeploy to staging.\n')
+  write(join(project, '.kiro', 'steering', 'product.md'), '---\ninclusion: manual\n---\nProduct notes.\n')
+  write(join(project, '.roo', 'rules-code', 'code-only.md'), 'Code mode only.\n')
+  // The user's own files, for `/import --user`
+  write(join(profile.home, '.claude', 'commands', 'standup.md'), 'Write my standup.\n')
   // A rule to migrate
   write(join(project, '.nexgile', 'steering', 'api-style.md'), '---\ninclusion: manual\ndescription: REST API conventions\n---\nPlural resource names.\n')
 
@@ -109,13 +113,13 @@ test('editor commands: menu, /btw, /context, /goal, /spec, /import, /memory and 
   await expect(menu).toBeVisible()
   const expected: Array<[string, string, string]> = [
     ['btw', '<question>', 'Ask a side question without interrupting the task'],
-    ['context', '', 'Show context window usage by category'],
-    ['memory', '[<name> | edit <name> | forget <name> | open | help]', 'View and manage what Nexgile remembers'],
-    ['goal', '<condition> | clear', 'Keep working until an independent model confirms a condition'],
-    ['batch', '<description>', 'Plan a large change as parallel tasks in worktrees with draft PRs'],
-    ['import', '[--dry-run] [claude|cursor|copilot|roo|kilo|windsurf]', 'Copy another tool\'s rules, skills, commands, agents and MCP servers into .nexgile'],
-    ['spec', 'new|run|start|analyze|sync|view|trace <name>', 'Run a spec workflow command'],
-    ['migrate-to-skills', '[--dry-run] [--include-glob <glob>] [--remove-originals]', 'Turn rules and commands into skills'],
+    ['context', '', 'Show what is filling the context window'],
+    ['memory', '[<name> | edit <name> | forget <name> | open | help]', 'Show, edit or forget what Nexgile remembers about this project'],
+    ['goal', '<condition> | clear', 'Keep working until a condition is met, checked by a separate model [condition | clear]'],
+    ['batch', '<description of the change>', 'Plan a large change as parallel tasks, each in its own worktree with a draft PR'],
+    ['import', '[claude|cursor|kiro|windsurf|copilot|roo|cline|kilo|codex|gemini|opencode|junie|all] [--dry-run] [--user]', 'Copy another tool\'s rules, skills, commands, agents and MCP servers (Claude Code, Cursor, GitHub Copilot and others) into .nexgile'],
+    ['spec', 'new|run|start|analyze|sync|view|trace <name>', 'Write or run a spec in .nexgile/specs [new | run | start | analyze | sync | view | trace]'],
+    ['migrate-to-skills', '[--dry-run] [--include-glob] [--remove-originals]', 'Turn rules the model picks by description, rules you run by name and commands into skills'],
   ]
   for (const [id, hint, description] of expected) {
     const option = menu.locator(`[data-slash-command="editor:${id}"]`)
@@ -206,15 +210,30 @@ test('editor commands: menu, /btw, /context, /goal, /spec, /import, /memory and 
 
   // `/import --dry-run` shows the plan and writes nothing
   const before = listFiles(join(project, '.nexgile'))
-  await runCommand(window, '/import claude --dry-run')
+  await runCommand(window, '/import claude kiro roo --dry-run')
   card = window.locator('[data-editor-card="import"]')
   await expect(card.getByRole('note')).toHaveText('Dry run: this is the plan only, nothing will be written.')
   await expect(card.getByRole('checkbox', { name: 'Command: deploy' })).toBeVisible()
+  await expect(card.getByRole('checkbox', { name: 'Rule: product' })).toBeVisible()
+  await expect(card.locator('li').filter({ hasText: 'Rule: product' })).toContainText('Kiro · new')
+  // A rule for one mode is listed as not importable, with why
+  const perMode = card.locator('li').filter({ hasText: 'Rule: rules-code' })
+  await expect(perMode).toContainText('Roo Code / Zoo Code · not importable')
+  await expect(perMode).toContainText('Rules for one mode (code) have no equivalent here')
   await expect(card.getByRole('button', { name: /^Import/ })).toHaveCount(0)
   await window.screenshot({ path: test.info().outputPath('import-dry-run.png') })
   await window.keyboard.press('Escape')
   expect(listFiles(join(project, '.nexgile'))).toEqual(before)
   expect(existsSync(join(project, '.nexgile', 'commands', 'deploy.md'))).toBe(false)
+
+  // --user lists the home folder's files, for the global setup
+  await runCommand(window, '/import --user --dry-run')
+  card = window.locator('[data-editor-card="import"]')
+  await expect(card.getByText('Your own files in the home folder (~/.claude, ~/.cursor, …), copied into your global setup.')).toBeVisible()
+  await expect(card.getByRole('checkbox', { name: 'Command: standup' })).toBeVisible()
+  await expect(card.getByRole('checkbox', { name: 'Command: deploy' })).toHaveCount(0)
+  await window.screenshot({ path: test.info().outputPath('import-user-dry-run.png') })
+  await window.keyboard.press('Escape')
 
   // Without --dry-run only the ticked items are written
   await runCommand(window, '/import claude')
@@ -233,6 +252,9 @@ test('editor commands: menu, /btw, /context, /goal, /spec, /import, /memory and 
   await runCommand(window, '/migrate-to-skills --dry-run')
   card = window.locator('[data-editor-card="migrate"]')
   await expect(card.getByRole('checkbox', { name: 'Rule: api-style' })).toBeVisible()
+  await expect(card.locator('li').filter({ hasText: 'Rule: api-style' })).toContainText('Rule you run by name: the skill is yours alone to run')
+  await expect(card.locator('li').filter({ hasText: 'Command: deploy' }).first()).toContainText('Command: the skill is yours alone to run')
+  await window.screenshot({ path: test.info().outputPath('migrate-dry-run.png') })
   await expect(card.getByRole('note')).toBeVisible()
   await window.keyboard.press('Escape')
   expect(existsSync(join(project, '.agents', 'skills', 'api-style'))).toBe(false)

@@ -13,8 +13,8 @@
  *   completion; `/goal` alone shows its status;
  * - `/batch <description>`: plans independent tasks, each run in its own worktree and published
  *   as a draft PR once the plan is approved;
- * - `/import [--dry-run] [<tool>...]`, `/migrate-to-skills [--dry-run] [--include-glob <glob>]
- *   [--remove-originals]`: a per-item plan; only the ticked items are written;
+ * - `/import [<tool>...|all] [--dry-run] [--user]`, `/migrate-to-skills [--dry-run]
+ *   [--include-glob] [--remove-originals]`: a per-item plan; only the ticked items are written;
  * - `/spec new|run|start|analyze|sync|view|trace <name>`: the spec features.
  *
  * Their names are reserved: a skill, plugin command or command file with one of these names
@@ -36,16 +36,42 @@ export interface EditorSlashCommand {
   argumentHint: string;
 }
 
+/**
+ * The other tools `/import` reads, in the Coding Agent's precedence order (`CONFIG_ECOSYSTEMS`):
+ * when two give the same name, the one listed first wins.
+ */
+export const IMPORT_TOOLS = ['claude', 'cursor', 'kiro', 'windsurf', 'copilot', 'roo', 'cline', 'kilo', 'codex', 'gemini', 'opencode', 'junie'] as const;
+export type ImportTool = typeof IMPORT_TOOLS[number];
+
+/** What each tool is called on screen (product names: not translated). */
+export const IMPORT_TOOL_LABELS: Readonly<Record<ImportTool, string>> = {
+  claude: 'Claude Code',
+  cursor: 'Cursor',
+  kiro: 'Kiro',
+  windsurf: 'Windsurf / Devin',
+  copilot: 'GitHub Copilot',
+  roo: 'Roo Code / Zoo Code',
+  cline: 'Cline',
+  kilo: 'Kilo Code',
+  codex: 'Codex',
+  gemini: 'Gemini CLI',
+  opencode: 'OpenCode',
+  junie: 'Junie',
+};
+
+/** How `/import` is written, every tool named (the `/` menu hint) */
+export const IMPORT_COMMAND_ARGUMENTS = `[${[...IMPORT_TOOLS, 'all'].join('|')}] [--dry-run] [--user]`;
+
 /** The editor commands in `/` menu order, with the Coding Agent's descriptions and argument hints. */
 export const EDITOR_SLASH_COMMANDS: readonly EditorSlashCommand[] = [
   { id: 'btw', description: 'Ask a side question without interrupting the task', argumentHint: '<question>' },
-  { id: 'context', description: 'Show context window usage by category', argumentHint: '' },
-  { id: 'memory', description: 'View and manage what Nexgile remembers', argumentHint: '[<name> | edit <name> | forget <name> | open | help]' },
-  { id: 'goal', description: 'Keep working until an independent model confirms a condition', argumentHint: '<condition> | clear' },
-  { id: 'batch', description: 'Plan a large change as parallel tasks in worktrees with draft PRs', argumentHint: '<description>' },
-  { id: 'import', description: "Copy another tool's rules, skills, commands, agents and MCP servers into .nexgile", argumentHint: '[--dry-run] [claude|cursor|copilot|roo|kilo|windsurf]' },
-  { id: 'spec', description: 'Run a spec workflow command', argumentHint: 'new|run|start|analyze|sync|view|trace <name>' },
-  { id: 'migrate-to-skills', description: 'Turn rules and commands into skills', argumentHint: '[--dry-run] [--include-glob <glob>] [--remove-originals]' },
+  { id: 'context', description: 'Show what is filling the context window', argumentHint: '' },
+  { id: 'memory', description: 'Show, edit or forget what Nexgile remembers about this project', argumentHint: '[<name> | edit <name> | forget <name> | open | help]' },
+  { id: 'goal', description: 'Keep working until a condition is met, checked by a separate model [condition | clear]', argumentHint: '<condition> | clear' },
+  { id: 'batch', description: 'Plan a large change as parallel tasks, each in its own worktree with a draft PR', argumentHint: '<description of the change>' },
+  { id: 'import', description: "Copy another tool's rules, skills, commands, agents and MCP servers (Claude Code, Cursor, GitHub Copilot and others) into .nexgile", argumentHint: IMPORT_COMMAND_ARGUMENTS },
+  { id: 'spec', description: 'Write or run a spec in .nexgile/specs [new | run | start | analyze | sync | view | trace]', argumentHint: 'new|run|start|analyze|sync|view|trace <name>' },
+  { id: 'migrate-to-skills', description: 'Turn rules the model picks by description, rules you run by name and commands into skills', argumentHint: '[--dry-run] [--include-glob] [--remove-originals]' },
 ];
 
 /**
@@ -83,10 +109,6 @@ export const MEMORY_SUBCOMMANDS = ['edit', 'forget', 'open', 'help'] as const;
 export const SPEC_SUBCOMMANDS = ['new', 'run', 'start', 'analyze', 'sync', 'view', 'trace'] as const;
 export type SpecSubcommand = typeof SPEC_SUBCOMMANDS[number];
 
-/** The other tools `/import` reads. */
-export const IMPORT_TOOLS = ['claude', 'cursor', 'copilot', 'roo', 'kilo', 'windsurf'] as const;
-export type ImportTool = typeof IMPORT_TOOLS[number];
-
 export type EditorCommand =
   /** `/btw` alone opens the pane with its history */
   | { id: 'btw'; question: string }
@@ -99,8 +121,10 @@ export type EditorCommand =
   | { id: 'goal'; action: 'clear' }
   | { id: 'goal'; action: 'set'; condition: string }
   | { id: 'batch'; description: string }
-  | { id: 'import'; dryRun: boolean; tools: ImportTool[]; unknown: string[] }
-  | { id: 'migrate-to-skills'; dryRun: boolean; includeGlob?: string; removeOriginals: boolean; unknown: string[] }
+  /** `tools` in `IMPORT_TOOLS` order, every tool when none (or `all`) is named; `user`: the home folder's files into the global setup */
+  | { id: 'import'; dryRun: boolean; user: boolean; tools: ImportTool[]; unknown: string[] }
+  /** `includeGlob`: rules for matching files become skills with those `paths` too */
+  | { id: 'migrate-to-skills'; dryRun: boolean; includeGlob: boolean; removeOriginals: boolean; unknown: string[] }
   /** `subcommand` null: `/spec` alone or an unknown sub-command (the card lists them) */
   | { id: 'spec'; subcommand: SpecSubcommand | null; name: string; raw: string };
 
@@ -144,33 +168,36 @@ export function parseEditorCommand(text: string): EditorCommand | null {
     case 'batch':
       return { id: 'batch', description: args };
     case 'import': {
-      const tools: ImportTool[] = [];
+      const named = new Set<ImportTool>();
       const unknown: string[] = [];
       let dryRun = false;
+      let user = false;
       for (const part of splitCommandArgs(args)) {
         const value = part.toLowerCase();
         if (value === '--dry-run') dryRun = true;
-        else if ((IMPORT_TOOLS as readonly string[]).includes(value)) {
-          if (!tools.includes(value as ImportTool)) tools.push(value as ImportTool);
-        } else unknown.push(part);
+        else if (value === '--user') user = true;
+        else if (value === 'all') IMPORT_TOOLS.forEach(tool => named.add(tool));
+        else if ((IMPORT_TOOLS as readonly string[]).includes(value)) named.add(value as ImportTool);
+        else unknown.push(part);
       }
-      return { id: 'import', dryRun, tools, unknown };
+      // In the order the tools are listed, whatever order they were typed in
+      const tools = named.size > 0 ? IMPORT_TOOLS.filter(tool => named.has(tool)) : [...IMPORT_TOOLS];
+      return { id: 'import', dryRun, user, tools, unknown };
     }
     case 'migrate-to-skills': {
       const parts = splitCommandArgs(args);
       const unknown: string[] = [];
       let dryRun = false;
       let removeOriginals = false;
-      let includeGlob: string | undefined;
-      for (let i = 0; i < parts.length; i++) {
-        const part = parts[i]!;
-        if (part === '--dry-run') dryRun = true;
-        else if (part === '--remove-originals') removeOriginals = true;
-        else if (part === '--include-glob' && parts[i + 1]) includeGlob = parts[++i];
-        else if (part.startsWith('--include-glob=')) includeGlob = part.slice('--include-glob='.length) || undefined;
+      let includeGlob = false;
+      for (const part of parts) {
+        const value = part.toLowerCase();
+        if (value === '--dry-run') dryRun = true;
+        else if (value === '--remove-originals') removeOriginals = true;
+        else if (value === '--include-glob') includeGlob = true;
         else unknown.push(part);
       }
-      return { id: 'migrate-to-skills', dryRun, removeOriginals, unknown, ...(includeGlob ? { includeGlob } : {}) };
+      return { id: 'migrate-to-skills', dryRun, includeGlob, removeOriginals, unknown };
     }
     case 'spec': {
       const [first = '', ...rest] = splitCommandArgs(args);

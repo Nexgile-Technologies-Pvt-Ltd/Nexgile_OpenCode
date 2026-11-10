@@ -9,6 +9,7 @@ import { dirname, join } from 'path'
 import type { Message } from '@nexgile/core/types'
 import {
   EDITOR_SLASH_COMMANDS,
+  IMPORT_TOOLS,
   isReservedSlashCommandName,
   matchSpecName,
   parseEditorCommand,
@@ -52,6 +53,19 @@ describe('editor command list', () => {
     expect(EDITOR_SLASH_COMMANDS.find(c => c.id === 'goal')?.argumentHint).toBe('<condition> | clear')
   })
 
+  it("uses the Coding Agent's descriptions and argument hints", () => {
+    expect(EDITOR_SLASH_COMMANDS.map(c => [c.id, c.description, c.argumentHint])).toEqual([
+      ['btw', 'Ask a side question without interrupting the task', '<question>'],
+      ['context', 'Show what is filling the context window', ''],
+      ['memory', 'Show, edit or forget what Nexgile remembers about this project', '[<name> | edit <name> | forget <name> | open | help]'],
+      ['goal', 'Keep working until a condition is met, checked by a separate model [condition | clear]', '<condition> | clear'],
+      ['batch', 'Plan a large change as parallel tasks, each in its own worktree with a draft PR', '<description of the change>'],
+      ['import', "Copy another tool's rules, skills, commands, agents and MCP servers (Claude Code, Cursor, GitHub Copilot and others) into .nexgile", '[claude|cursor|kiro|windsurf|copilot|roo|cline|kilo|codex|gemini|opencode|junie|all] [--dry-run] [--user]'],
+      ['spec', 'Write or run a spec in .nexgile/specs [new | run | start | analyze | sync | view | trace]', 'new|run|start|analyze|sync|view|trace <name>'],
+      ['migrate-to-skills', 'Turn rules the model picks by description, rules you run by name and commands into skills', '[--dry-run] [--include-glob] [--remove-originals]'],
+    ])
+  })
+
   it('reserves the editor and built-in command names', () => {
     for (const name of ['btw', '/BTW', 'goal', 'migrate-to-skills', 'compact', 'workflow-run', 'context-gatherer']) {
       expect(isReservedSlashCommandName(name)).toBe(true)
@@ -75,10 +89,16 @@ describe('parseEditorCommand', () => {
     expect(parseEditorCommand('/goal clear')).toEqual({ id: 'goal', action: 'clear' })
     expect(parseEditorCommand('/goal tests pass')).toEqual({ id: 'goal', action: 'set', condition: 'tests pass' })
     expect(parseEditorCommand('/batch rename User to Account')).toEqual({ id: 'batch', description: 'rename User to Account' })
-    expect(parseEditorCommand('/import --dry-run cursor claude nope')).toEqual({ id: 'import', dryRun: true, tools: ['cursor', 'claude'], unknown: ['nope'] })
-    expect(parseEditorCommand('/migrate-to-skills --dry-run --include-glob ".nexgile/commands/*" --remove-originals')).toEqual({
-      id: 'migrate-to-skills', dryRun: true, removeOriginals: true, includeGlob: '.nexgile/commands/*', unknown: [],
+    // Tools in the listed order, whatever order they were typed in; none named = all
+    expect(parseEditorCommand('/import --dry-run cursor claude nope')).toEqual({ id: 'import', dryRun: true, user: false, tools: ['claude', 'cursor'], unknown: ['nope'] })
+    expect(parseEditorCommand('/import junie --user Gemini')).toEqual({ id: 'import', dryRun: false, user: true, tools: ['gemini', 'junie'], unknown: [] })
+    expect(parseEditorCommand('/import all')).toMatchObject({ tools: [...IMPORT_TOOLS] })
+    expect(parseEditorCommand('/import')).toMatchObject({ tools: [...IMPORT_TOOLS], user: false })
+    expect(IMPORT_TOOLS).toHaveLength(12)
+    expect(parseEditorCommand('/migrate-to-skills --dry-run --include-glob --remove-originals')).toEqual({
+      id: 'migrate-to-skills', dryRun: true, removeOriginals: true, includeGlob: true, unknown: [],
     })
+    expect(parseEditorCommand('/migrate-to-skills')).toEqual({ id: 'migrate-to-skills', dryRun: false, removeOriginals: false, includeGlob: false, unknown: [] })
     expect(parseEditorCommand('/spec view checkout')).toEqual({ id: 'spec', subcommand: 'view', name: 'checkout', raw: 'view checkout' })
     expect(parseEditorCommand('/spec run checkout flow')).toMatchObject({ subcommand: 'run', name: 'checkout flow' })
     expect(parseEditorCommand('/spec')).toMatchObject({ subcommand: null, name: '' })
@@ -233,83 +253,152 @@ describe('/batch plans', () => {
 describe('/import plans', () => {
   const files = {
     'CLAUDE.md': '# Rules\nUse tabs.\n',
+    '.claude/rules/api.md': '---\npaths: src/api/**\n---\nValidate input.\n',
     '.claude/commands/deploy-notes.md': '---\ndescription: Notes\n---\nWrite notes for $1\n',
+    '.claude/commands/frontend/component.md': 'Make a component.\n',
     '.claude/agents/reviewer.md': '---\nname: Reviewer\n---\nReview code.\n',
     '.claude/skills/pdf/SKILL.md': '---\nname: PDF\ndescription: Work with PDFs\n---\nUse pdftotext.\n',
     '.cursor/rules/ts.mdc': '---\ndescription: TS rules\nglobs: src/**/*.ts\nalwaysApply: false\n---\nPrefer interfaces.\n',
+    '.cursor/rules/ignored.md': 'A plain .md in .cursor/rules is not a Cursor rule.\n',
     '.mcp.json': JSON.stringify({ mcpServers: { linear: { command: 'npx', args: ['-y', 'linear-mcp'] } } }),
+    '.kiro/steering/product.md': '---\ninclusion: manual\n---\nProduct notes.\n',
+    '.kiro/agents/helper.json': '{ "name": "helper" }\n',
+    '.windsurf/rules/style.md': '---\ntrigger: model_decision\ndescription: Style guide\n---\nShort functions.\n',
+    '.roo/rules/general.md': 'Be brief.\n',
+    '.roo/rules-code/only-code.md': 'Code mode only.\n',
+    '.clinerules': 'Cline rule.\n',
+    '.codex/skills/fmt/SKILL.md': '---\nname: fmt\ndescription: Format\n---\nRun the formatter.\n',
+    '.opencode/skills/docs/SKILL.md': '---\nname: docs\ndescription: Docs\n---\nWrite docs.\n',
+    '.junie/skills/tests/SKILL.md': '---\nname: tests\ndescription: Tests\n---\nRun tests.\n',
+    '.gemini/skills/sql/SKILL.md': '---\nname: sql\ndescription: SQL\n---\nWrite SQL.\n',
+    'GEMINI.md': 'Gemini context.\n',
+    '.kilo/kilo.jsonc': '{\n  // OpenCode format\n  "mcp": { "docs": { "type": "remote", "url": "https://example.com/mcp" } }\n}\n',
   }
 
-  it('lists every item and writes nothing while planning (a dry run)', () => {
+  it('lists every item of all 12 tools and writes nothing while planning (a dry run)', () => {
     const root = tempProject(files)
-    const ws = mkdtempSync(join(tmpdir(), 'nexgile-ws-'))
-    dirs.push(ws)
-    const ctx = { projectRoot: root, mcpConfigPath: join(ws, 'mcp.json') }
     const before = listAll(root)
-    const plan = planImport(ctx, [])
+    const plan = planImport({ projectRoot: root }, [])
+    expect(plan.tools).toEqual([...IMPORT_TOOLS])
     expect(plan.items.map(i => i.id).sort()).toEqual([
-      'claude:agent:reviewer', 'claude:command:deploy-notes', 'claude:mcp:linear', 'claude:rule:claude', 'claude:skill:pdf', 'cursor:rule:ts',
+      'claude:agent:reviewer', 'claude:command:deploy-notes', 'claude:command:frontend.component', 'claude:mcp:linear', 'claude:rule:api', 'claude:rule:claude', 'claude:skill:pdf',
+      'cline:rule:clinerules', 'codex:skill:fmt', 'cursor:rule:ts', 'gemini:rule:gemini', 'gemini:skill:sql', 'junie:skill:tests',
+      'kilo:mcp:docs', 'kiro:agent:helper', 'kiro:rule:product', 'opencode:skill:docs', 'roo:rule:general', 'roo:rule:rules-code', 'windsurf:rule:style',
     ])
-    expect(plan.items.every(i => i.status === 'new' && i.selected)).toBe(true)
+    expect(plan.items.find(i => i.id === 'roo:rule:rules-code')).toMatchObject({ status: 'unsupported', selected: false, note: { key: 'perMode', params: { mode: 'code' } } })
+    expect(plan.items.filter(i => i.status !== 'unsupported').every(i => i.status === 'new' && i.selected)).toBe(true)
     expect(listAll(root)).toEqual(before)
-    expect(existsSync(ctx.mcpConfigPath)).toBe(false)
   })
 
-  it('writes only the ticked items, never changes the other tool files, and reports up-to-date copies', () => {
+  it('maps each tool\'s front matter to inclusion', () => {
+    const plan = planImport({ projectRoot: tempProject(files) }, [])
+    const content = (id: string) => plan.items.find(i => i.id === id)!.content!
+    expect(content('claude:rule:api')).toContain('inclusion: fileMatch')
+    expect(content('claude:rule:api')).toContain('src/api/**')
+    expect(content('windsurf:rule:style')).toContain('inclusion: auto')
+    expect(content('kiro:rule:product')).toContain('inclusion: manual')
+    expect(content('claude:rule:claude')).toContain('inclusion: always')
+  })
+
+  it('writes only the ticked items, servers turned off in .nexgile/mcp.json, and never changes the other tool files', () => {
     const root = tempProject(files)
-    const ws = mkdtempSync(join(tmpdir(), 'nexgile-ws-'))
-    dirs.push(ws)
-    const ctx = { projectRoot: root, mcpConfigPath: join(ws, 'mcp.json') }
+    const ctx = { projectRoot: root }
     const original = readFileSync(join(root, '.cursor/rules/ts.mdc'), 'utf-8')
-    const result = applyImportPlan(planImport(ctx, ['claude', 'cursor']), ['cursor:rule:ts', 'claude:command:deploy-notes', 'claude:skill:pdf', 'claude:mcp:linear'], ctx)
+    const ids = ['cursor:rule:ts', 'claude:command:deploy-notes', 'claude:skill:pdf', 'claude:mcp:linear', 'kilo:mcp:docs', 'kiro:agent:helper', 'roo:rule:rules-code']
+    const result = applyImportPlan(planImport(ctx, []), ids, ctx)
     expect(result.errors).toEqual([])
-    expect(result.written).toHaveLength(4)
+    expect(result.written).toHaveLength(6)
     const steering = readFileSync(join(root, '.nexgile/steering/cursor-ts.md'), 'utf-8')
     expect(steering).toContain('inclusion: fileMatch')
     expect(steering).toContain('src/**/*.ts')
     expect(steering).toContain('Prefer interfaces.')
     expect(readFileSync(join(root, '.nexgile/commands/deploy-notes.md'), 'utf-8')).toContain('Write notes for $1')
     expect(existsSync(join(root, '.agents/skills/pdf/SKILL.md'))).toBe(true)
-    expect(JSON.parse(readFileSync(ctx.mcpConfigPath, 'utf-8')).mcpServers.linear.command).toBe('npx')
-    // Not ticked: not written
+    expect(existsSync(join(root, '.nexgile/agents/helper.json'))).toBe(true)
+    const mcp = JSON.parse(readFileSync(join(root, '.nexgile/mcp.json'), 'utf-8')).mcpServers
+    expect(mcp.linear).toEqual({ command: 'npx', args: ['-y', 'linear-mcp'], disabled: true })
+    expect(mcp.docs).toEqual({ type: 'http', url: 'https://example.com/mcp', disabled: true })
+    // Not ticked or not importable: not written
     expect(existsSync(join(root, '.nexgile/agents/reviewer.md'))).toBe(false)
     expect(existsSync(join(root, '.nexgile/steering/claude.md'))).toBe(false)
+    expect(existsSync(join(root, '.nexgile/steering/roo-rules-code.md'))).toBe(false)
     expect(readFileSync(join(root, '.cursor/rules/ts.mdc'), 'utf-8')).toBe(original)
-    const again = planImport(ctx, ['claude', 'cursor'])
+    const again = planImport(ctx, ['claude', 'cursor', 'kilo'])
     expect(again.items.find(i => i.id === 'cursor:rule:ts')).toMatchObject({ status: 'same', selected: false })
     expect(again.items.find(i => i.id === 'claude:mcp:linear')).toMatchObject({ status: 'same' })
+  })
+
+  it('--user reads the home folder and writes to the global setup', () => {
+    const home = tempProject({
+      '.claude/CLAUDE.md': 'My rules.\n',
+      '.claude/commands/standup.md': 'Write my standup.\n',
+      '.claude.json': JSON.stringify({ projects: {}, mcpServers: { github: { type: 'http', url: 'https://api.example.com/mcp' } } }),
+      '.codeium/windsurf/memories/global_rules.md': 'Windsurf global.\n',
+      '.config/opencode/skills/notes/SKILL.md': '---\nname: notes\ndescription: Notes\n---\nTake notes.\n',
+      '.cursor/rules/x.mdc': 'Project-only location: not read with --user.\n',
+    })
+    const project = tempProject({ 'CLAUDE.md': 'Project rules.\n' })
+    const out = tempProject({})
+    const targets = { steering: join(out, 'steering'), skills: join(out, 'skills'), commands: join(out, 'commands'), agents: join(out, 'agents'), mcpFile: join(out, 'mcp.json') }
+    const ctx = { projectRoot: project, user: true, homeDir: home, targets }
+    const plan = planImport(ctx, [])
+    expect(plan.user).toBe(true)
+    expect(plan.items.map(i => i.id).sort()).toEqual(['claude:command:standup', 'claude:mcp:github', 'claude:rule:claude-claude', 'opencode:skill:notes', 'windsurf:rule:codeium-windsurf-memories-global_rules'])
+    const result = applyImportPlan(plan, plan.items.map(i => i.id), ctx)
+    expect(result.errors).toEqual([])
+    expect(readFileSync(join(out, 'commands/standup.md'), 'utf-8')).toBe('Write my standup.\n')
+    expect(existsSync(join(out, 'skills/notes/SKILL.md'))).toBe(true)
+    expect(JSON.parse(readFileSync(join(out, 'mcp.json'), 'utf-8')).mcpServers.github.disabled).toBe(true)
+    expect(existsSync(join(project, '.nexgile'))).toBe(false)
   })
 })
 
 describe('/migrate-to-skills plans', () => {
-  it('plans rules and commands as skills, honours --include-glob, and removes originals only when asked', () => {
+  it('turns auto and manual rules and commands into skills; always rules never, file rules only with --include-glob', () => {
     const root = tempProject({
-      '.nexgile/steering/api-style.md': '---\ninclusion: manual\ndescription: REST API conventions\n---\nPlural names.\n',
+      '.nexgile/steering/api-style.md': '---\ninclusion: auto\ndescription: REST API conventions\n---\nPlural names.\n',
+      '.nexgile/steering/release.md': '---\ninclusion: manual\ndescription: Release steps\n---\nTag it.\n',
+      '.nexgile/steering/always.md': '---\ninclusion: always\n---\nAlways on.\n',
+      '.nexgile/steering/tsx.md': '---\ninclusion: fileMatch\nfileMatchPattern: "src/**/*.tsx"\n---\nUse hooks.\n',
       '.nexgile/commands/deploy-notes.md': '---\ndescription: Draft deploy notes\nargument-hint: <version>\n---\nWrite notes for $ARGUMENTS\n',
       '.agents/skills/existing/SKILL.md': '---\nname: existing\n---\n',
       '.nexgile/commands/existing.md': 'x\n',
+      '.cursor/rules/db.mdc': '---\ndescription: Database rules\nalwaysApply: false\n---\nUse migrations.\n',
     })
     const before = listAll(root)
     const plan = planSkillMigration(root)
     expect(plan.items.map(i => [i.id, i.status])).toEqual([
-      ['rule:api-style', 'new'], ['command:deploy-notes', 'new'], ['command:existing', 'exists'],
+      ['rule:api-style', 'new'], ['rule:release', 'new'], ['command:deploy-notes', 'new'], ['command:existing', 'exists'], ['cursor:rule:db', 'new'],
     ])
     expect(listAll(root)).toEqual(before)
-    expect(planSkillMigration(root, { includeGlob: '.nexgile/commands/*' }).items.map(i => i.id)).toEqual(['command:deploy-notes', 'command:existing'])
+    expect(planSkillMigration(root, { includeGlob: true }).items.map(i => i.id)).toContain('rule:tsx')
+    expect(planSkillMigration(root, { includeGlob: true }).items.find(i => i.id === 'rule:tsx')!.content).toContain('src/**/*.tsx')
 
-    const kept = applySkillMigration(plan, ['rule:api-style', 'command:existing'])
-    expect(kept.written.map(w => w.id)).toEqual(['rule:api-style'])
+    const kept = applySkillMigration(plan, ['rule:api-style', 'rule:release', 'command:deploy-notes', 'command:existing', 'cursor:rule:db'])
+    expect(kept.written.map(w => w.id)).toEqual(['rule:api-style', 'rule:release', 'command:deploy-notes', 'cursor:rule:db'])
     expect(kept.errors.map(e => e.id)).toEqual(['command:existing'])
-    const skill = readFileSync(join(root, '.agents/skills/api-style/SKILL.md'), 'utf-8')
-    expect(skill).toContain('name: api-style')
-    expect(skill).toContain('description: REST API conventions')
-    expect(skill).toContain('Plural names.')
-    expect(existsSync(join(root, '.nexgile/steering/api-style.md'))).toBe(true)
+    const skill = (name: string) => readFileSync(join(root, `.agents/skills/${name}/SKILL.md`), 'utf-8')
+    expect(skill('api-style')).toContain('description: REST API conventions')
+    expect(skill('api-style')).not.toContain('disable-model-invocation')
+    expect(skill('api-style')).toContain('Plural names.')
+    expect(skill('release')).toContain('disable-model-invocation: true')
+    expect(skill('deploy-notes')).toContain('disable-model-invocation: true')
+    expect(skill('deploy-notes')).toContain('argument-hint: <version>')
+    expect(skill('deploy-notes')).toContain('Write notes for $ARGUMENTS')
+    // This app's auto rule turns manual (the model is not offered both); the other tool's file is not changed
+    expect(readFileSync(join(root, '.nexgile/steering/api-style.md'), 'utf-8')).toContain('inclusion: manual')
+    expect(kept.madeManual).toEqual([join(root, '.nexgile/steering/api-style.md')])
+    expect(readFileSync(join(root, '.cursor/rules/db.mdc'), 'utf-8')).toContain('alwaysApply: false')
+  })
 
-    const removing = planSkillMigration(root, { removeOriginals: true, includeGlob: '.nexgile/commands/deploy-*' })
-    const removed = applySkillMigration(removing, ['command:deploy-notes'])
-    expect(removed.removed).toHaveLength(1)
-    expect(existsSync(join(root, '.nexgile/commands/deploy-notes.md'))).toBe(false)
-    expect(readFileSync(join(root, '.agents/skills/deploy-notes/SKILL.md'), 'utf-8')).toContain('argument-hint: <version>')
+  it('removes only this app\'s originals with --remove-originals', () => {
+    const root = tempProject({
+      '.nexgile/commands/deploy-notes.md': 'Write notes\n',
+      '.claude/commands/other.md': 'Other\n',
+    })
+    const plan = planSkillMigration(root, { removeOriginals: true })
+    const result = applySkillMigration(plan, plan.items.map(i => i.id))
+    expect(result.removed).toEqual([join(root, '.nexgile/commands/deploy-notes.md')])
+    expect(existsSync(join(root, '.claude/commands/other.md'))).toBe(true)
   })
 })

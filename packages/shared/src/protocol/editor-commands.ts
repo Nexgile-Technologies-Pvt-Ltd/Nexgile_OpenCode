@@ -90,11 +90,12 @@ export type EditorCommandRequest =
   | { kind: 'goalClear' }
   | { kind: 'batchPlan'; description: string }
   | { kind: 'batchStart'; plan: BatchPlan; taskIds: string[] }
-  | { kind: 'importPlan'; tools: ImportTool[] }
+  /** `user`: `/import --user` (the home folder's files into the global setup) */
+  | { kind: 'importPlan'; tools: ImportTool[]; user?: boolean }
   /** The server plans again and writes only `itemIds` (it never trusts plan contents from the client) */
-  | { kind: 'importApply'; tools: ImportTool[]; itemIds: string[] }
-  | { kind: 'migratePlan'; includeGlob?: string; removeOriginals: boolean }
-  | { kind: 'migrateApply'; includeGlob?: string; removeOriginals: boolean; itemIds: string[] }
+  | { kind: 'importApply'; tools: ImportTool[]; user?: boolean; itemIds: string[] }
+  | { kind: 'migratePlan'; includeGlob: boolean; removeOriginals: boolean }
+  | { kind: 'migrateApply'; includeGlob: boolean; removeOriginals: boolean; itemIds: string[] }
   /** The prompts of the session's connected MCP sources, for the `/` menu (MSH-10) */
   | { kind: 'mcpPrompts' }
 

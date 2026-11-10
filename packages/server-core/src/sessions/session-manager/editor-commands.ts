@@ -21,7 +21,6 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from 'path'
 import { getSessionPath as getSessionStoragePath } from '@nexgile/shared/sessions'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
-import { getWorkspaceMcpConfigPath } from '@nexgile/shared/mcp-config'
 import type { EditorCommandRequest, EditorCommandResultMap, ContextUsageReport, BatchStartResult } from '@nexgile/shared/protocol'
 import { normalizeSessionGoal, newSessionGoal, type SessionGoal } from '@nexgile/shared/slash-commands/goal'
 import { btwContextStart } from '@nexgile/shared/slash-commands/btw'
@@ -240,8 +239,8 @@ async function startBatch(this: SessionManager, managed: ManagedSession, plan: B
 // Dispatch
 // ---------------------------------------------------------------------------
 
-function importContext(managed: ManagedSession): ImportContext {
-  return { projectRoot: projectRootOf(managed), mcpConfigPath: getWorkspaceMcpConfigPath(managed.workspace.rootPath) }
+function importContext(managed: ManagedSession, user = false): ImportContext {
+  return { projectRoot: projectRootOf(managed), user }
 }
 
 export async function runEditorCommand<K extends EditorCommandRequest['kind']>(
@@ -302,9 +301,9 @@ export async function runEditorCommand<K extends EditorCommandRequest['kind']>(
     case 'batchStart':
       return await startBatch.call(this, managed, req.plan, req.taskIds) as R
     case 'importPlan':
-      return planImport(importContext(managed), req.tools) as R
+      return planImport(importContext(managed, req.user === true), req.tools) as R
     case 'importApply': {
-      const ctx = importContext(managed)
+      const ctx = importContext(managed, req.user === true)
       const result = applyImportPlan(planImport(ctx, req.tools), req.itemIds, ctx)
       sessionLog.info(`[import] Session ${managed.id}: wrote ${result.written.length}, errors ${result.errors.length}`)
       return result as R
@@ -316,7 +315,7 @@ export async function runEditorCommand<K extends EditorCommandRequest['kind']>(
     case 'migrateApply': {
       const plan = planSkillMigration(projectRootOf(managed), { includeGlob: req.includeGlob, removeOriginals: req.removeOriginals })
       const result = applySkillMigration(plan, req.itemIds)
-      sessionLog.info(`[migrate-to-skills] Session ${managed.id}: wrote ${result.written.length}, removed ${result.removed.length}`)
+      sessionLog.info(`[migrate-to-skills] Session ${managed.id}: wrote ${result.written.length}, removed ${result.removed.length}, made manual ${result.madeManual.length}`)
       return result as R
     }
   }
