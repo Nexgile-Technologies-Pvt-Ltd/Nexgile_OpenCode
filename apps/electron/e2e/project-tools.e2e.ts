@@ -73,8 +73,9 @@ async function expectOffered(window: Page, offered: { sources: string[]; notSour
   await composer(window).click()
   await window.keyboard.type('/')
   await expect(slashMenu(window)).toBeVisible()
-  for (const name of offered.skills) await expect(slashMenu(window).getByRole('option', { name: new RegExp(`^${name} /`) })).toBeVisible()
-  for (const name of offered.notSkills) await expect(slashMenu(window).getByRole('option', { name: new RegExp(`^${name} /`) })).toHaveCount(0)
+  // Skills are listed by their command (MSH-18): `/draft-notes`
+  for (const name of offered.skills) await expect(slashMenu(window).getByRole('option', { name: new RegExp(`^/${name}\\b`) })).toBeVisible()
+  for (const name of offered.notSkills) await expect(slashMenu(window).getByRole('option', { name: new RegExp(`^/${name}\\b`) })).toHaveCount(0)
   await window.keyboard.press('Escape')
   await composer(window).click()
   await window.keyboard.press('ControlOrMeta+A')
@@ -117,7 +118,8 @@ test('a project narrows the sources and skills its sessions are offered (PRJ-08)
   await expect(sources.getByRole('switch', { name: 'Beta tracker' })).not.toBeChecked()
   await expect.poll(() => projectConfig(root, 'Release').tools?.sources?.switches?.['beta-tracker']).toBe(false)
   await skills.getByRole('switch', { name: 'Skills: Only the ones I switched on' }).click()
-  await expect.poll(() => projectConfig(root, 'Release').tools?.skills).toEqual({ onlySwitchedOn: true, switches: { 'draft-notes': true } })
+  // Every skill on at that moment is pinned on, the ones included with Nexgile (SKL-06) too
+  await expect.poll(() => projectConfig(root, 'Release').tools?.skills).toMatchObject({ onlySwitchedOn: true, switches: { 'draft-notes': true, 'wcag-audit': true } })
 
   // A skill added now is off for the project.
   addSkill(root, 'weekly-report', 'Weekly Report')
@@ -136,12 +138,12 @@ test('a project narrows the sources and skills its sessions are offered (PRJ-08)
   await window.getByRole('button', { name: 'Choose Sources' }).click()
   await shot(window, '02-project-session-sources')
   await window.getByRole('textbox', { name: 'Search sources...' }).press('Escape')
-  await expectOffered(window, { sources: ['Alpha docs'], notSources: ['Beta tracker'], skills: ['Draft Notes'], notSkills: ['Weekly Report'] })
+  await expectOffered(window, { sources: ['Alpha docs'], notSources: ['Beta tracker'], skills: ['draft-notes'], notSkills: ['weekly-report'] })
 
   // Outside the project both are offered.
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
-  await expectOffered(window, { sources: ['Alpha docs', 'Beta tracker'], notSources: [], skills: ['Draft Notes', 'Weekly Report'], notSkills: [] })
+  await expectOffered(window, { sources: ['Alpha docs', 'Beta tracker'], notSources: [], skills: ['draft-notes', 'weekly-report'], notSkills: [] })
   await window.getByRole('button', { name: 'Choose Sources' }).click()
   await shot(window, '03-outside-project-sources')
   await window.getByRole('textbox', { name: 'Search sources...' }).press('Escape')
