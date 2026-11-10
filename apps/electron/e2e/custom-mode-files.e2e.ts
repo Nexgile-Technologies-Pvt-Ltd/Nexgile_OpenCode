@@ -5,7 +5,8 @@
  *   shows in the mode picker as "🔍 Security Reviewer" without a restart, with the read and
  *   command groups; editing the file updates the picker; its `rules-<slug>/` folder reaches the
  *   system prompt.
- * - One of this app's agent files (`tools: [read, shell]`) in the same folder still loads as an agent.
+ * - One of this app's agent files (`tools: [read, shell]`) in the same folder still loads as an agent
+ *   (and, since NAM-02, as a mode too).
  * - A `.roomodes` mode is listed and marked as another tool's file in Settings → Modes.
  * - In a folder that is not trusted, a mode's `model:` is ignored with a warning in the picker and
  *   in Settings → Modes.
@@ -89,13 +90,13 @@ test('MSH-06: agent files, .roomodes and rules folders load as modes, live', asy
   useFolder(folder)
   await startNewSession(window)
 
-  // This app's agent file next to the mode files is still an agent, and not a mode
+  // This app's agent file next to the mode files is still an agent, and (NAM-02) a mode too
   await agentChip(window).click()
   await expect(window.locator('[data-agent-option="diff-checker"]')).toContainText('Diff checker')
   await window.keyboard.press('Escape')
   await modeChip(window).click()
   await expect(window.locator('[data-mode-option="debug"]')).toBeVisible()
-  await expect(window.locator('[data-mode-option="diff-checker"]')).toHaveCount(0)
+  await expect(window.locator('[data-mode-option="diff-checker"]')).toContainText('Diff checker')
   await expect(window.locator('[data-mode-option="security-reviewer"]')).toHaveCount(0)
   await window.keyboard.press('Escape')
 

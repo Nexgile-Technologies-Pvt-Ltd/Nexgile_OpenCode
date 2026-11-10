@@ -135,13 +135,13 @@ describe('.roomodes and .kilocodemodes', () => {
 })
 
 describe('mode folders and rules folders', () => {
-  it('an agents folder gives its mode files as modes, skips agent-only files and reports broken ones', () => {
+  it('an agents folder gives its mode files and agent files as modes and reports broken ones', () => {
     const dir = mkdtempSync(join(tmpdir(), 'mode-agents-'))
     writeFileSync(join(dir, 'security-reviewer.md'), SECURITY_REVIEWER_MD)
-    writeFileSync(join(dir, 'code-reviewer.md'), OPENCODE_AGENT_MD)
+    writeFileSync(join(dir, 'diff-reviewer.md'), OPENCODE_AGENT_MD)
     writeFileSync(join(dir, 'z-broken.md'), '---\nslug: z\ngroups: [flying]\n---\n')
     const result = loadModeAgentsDir(dir)
-    expect(result.modes.map(m => m.slug)).toEqual(['security-reviewer'])
+    expect(result.modes.map(m => m.slug)).toEqual(['diff-reviewer', 'security-reviewer'])
     expect(result.warnings).toHaveLength(1)
     expect(result.warnings[0]!.file).toEndWith('z-broken.md')
     expect(loadModeAgentsDir(join(dir, 'missing'))).toEqual({ modes: [], warnings: [], files: {} })

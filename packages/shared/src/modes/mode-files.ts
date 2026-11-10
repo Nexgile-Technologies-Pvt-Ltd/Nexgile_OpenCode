@@ -16,6 +16,12 @@
  * names), and the mode takes only the groups that list implies.
  *
  * A key neither schema knows is reported as a warning and ignored, never an error.
+ *
+ * NAM-02: one folder, both schemas, every file a mode. A file with only this app's agent keys (or
+ * none of either) is a custom agent and, as in the Coding Agent, also a mode (`modeFromCustomAgent`):
+ * its instructions, model and tool groups become the mode's, and its OpenCode-only fields
+ * (`permissions`, `resources`, `mcpServers`, `welcomeMessage`, `hooks`, `icon`) stay with the agent.
+ * A remote agent's file (`kind: remote`, the Coding Agent's G13) is neither, and is skipped.
  */
 
 import { basename, extname } from 'node:path';
@@ -24,6 +30,7 @@ import { parse as parseYaml } from 'yaml';
 import { normalizeModeSlug } from './builtin.ts';
 import { classifyModeTool, codingAgentToolAliases } from './tool-groups.ts';
 import { modeConfigSchema, TOOL_GROUPS, type ModeConfig, type ToolGroup } from './types.ts';
+import type { CustomAgentDefinition } from '../custom-agents/types.ts';
 
 /** Keys only a mode file has: a `.nexgile/agents` file with one of them is a mode. */
 export const MODE_ONLY_KEYS = ['slug', 'groups', 'whenToUse', 'roleDefinition'] as const;
@@ -49,6 +56,11 @@ export function isModeFileData(data: Record<string, unknown>): boolean {
 /** True when a `.nexgile/agents` file's front matter makes it one of this app's custom agents. */
 export function isCustomAgentFileData(data: Record<string, unknown>): boolean {
   return hasKey(data, AGENT_ONLY_KEYS) || !isModeFileData(data);
+}
+
+/** True for a remote agent's file (`kind: remote`), which the Coding Agent reads as neither a mode nor a local agent. */
+export function isRemoteAgentFileData(data: Record<string, unknown>): boolean {
+  return typeof data.kind === 'string' && data.kind.trim().toLowerCase() === 'remote';
 }
 
 /** A list as written, or one comma-separated string split into one (`tools: Read, Grep`); anything else as it is. */
@@ -154,6 +166,36 @@ export function modeFromFrontMatter(data: Record<string, unknown>, rawBody: stri
   const result = modeConfigSchema.safeParse(candidate);
   if (!result.success) return { ok: false, error: `Schema validation failed: ${schemaIssues(result.error)}` };
   return { ok: true, mode: result.data, warnings };
+}
+
+/** Agent tool categories a `permissions.deny` entry takes away as a whole group. */
+const DENIED_CATEGORY_GROUPS: Record<string, ToolGroup> = { read: 'read', write: 'edit', shell: 'command' };
+
+/**
+ * One of this app's custom agents as a mode (NAM-02). The slug is the agent's id (`_` as `-`), the
+ * name and description are the agent's, `roleDefinition` falls back to the name as in the Coding
+ * Agent, the agent's instructions are the mode's custom instructions, and its model is the mode's.
+ * Its tool groups are the ones its `tools` list implies, or every group when it has none (an agent
+ * without `tools` may use every tool), less a category its `permissions.deny` names (`write`,
+ * `shell`, `read`). The agent's own tool list, permissions and other fields still apply whenever
+ * the agent is picked; the mode keeps none of them.
+ */
+export function modeFromCustomAgent(agent: CustomAgentDefinition): ParsedModeFile {
+  const slug = normalizeModeSlug(agent.id.replace(/_/g, '-'));
+  const denied = new Set((agent.permissions?.deny ?? []).map(entry => DENIED_CATEGORY_GROUPS[entry.trim().toLowerCase()]).filter(Boolean));
+  const groups = (agent.tools ? groupsForTools(agent.tools) : [...TOOL_GROUPS]).filter(group => !denied.has(group));
+  const candidate: Record<string, unknown> = {
+    slug,
+    name: agent.name || slug,
+    roleDefinition: agent.name || slug,
+    groups,
+  };
+  if (agent.description) candidate.description = agent.description;
+  if (agent.model) candidate.model = agent.model;
+  if (agent.prompt) candidate.customInstructions = agent.prompt;
+  const result = modeConfigSchema.safeParse(candidate);
+  if (!result.success) return { ok: false, error: `Schema validation failed: ${schemaIssues(result.error)}` };
+  return { ok: true, mode: result.data, warnings: [] };
 }
 
 export interface ModesFileResult {

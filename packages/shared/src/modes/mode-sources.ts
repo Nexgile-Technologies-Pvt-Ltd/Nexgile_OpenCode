@@ -2,8 +2,8 @@
  * The mode files read in place besides `.nexgilemodes` and `custom_modes.yaml` (MSH-06), and the
  * per-mode rules folders. Node only.
  *
- * - `<folder>/.nexgile/agents/*.md` and `<config>/agents/*.md`: Coding Agent agent files
- *   (`mode-files.ts` decides which files there are modes).
+ * - `<folder>/.nexgile/agents/*.md|json` and `<config>/agents/*.md|json`: Coding Agent mode files
+ *   and this app's custom agents, every one a mode (NAM-02; `mode-files.ts` tells them apart).
  * - `<folder>/.roomodes` (Roo Code) and `<folder>/.kilocodemodes` (Kilo Code): read in place, never
  *   written; each mode carries `origin` (`roo` / `kilo`) so it is shown as another tool's.
  * - `rules-<slug>/` folders in `<config>/` and `<folder>/.nexgile/` (the old slug's folder too, as
@@ -13,8 +13,10 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { legacySlugsFor, normalizeModeSlug } from './builtin.ts';
-import { isModeFileData, parseModeMarkdown, parseModesFileText, slugFromFileName } from './mode-files.ts';
+import { isBuiltinModeSlug, legacySlugsFor, normalizeModeSlug } from './builtin.ts';
+import { isModeFileData, isRemoteAgentFileData, modeFromCustomAgent, parseModeMarkdown, parseModesFileText, slugFromFileName, type ParsedModeFile } from './mode-files.ts';
+import { parseCustomAgentFile } from '../custom-agents/parse.ts';
+import { isReservedAgentId } from '../custom-agents/builtin.ts';
 import type { ModeConfig } from './types.ts';
 import matter from 'gray-matter';
 
@@ -59,14 +61,17 @@ function readSmallFile(path: string, warnings: ModeFileWarning[]): string | null
 }
 
 /**
- * The modes among an agents folder's `*.md` files, in file-name order. A file that is one of this
- * app's custom agents only is skipped without a word; a broken mode file is reported. Within the
- * folder the first file of a slug wins.
+ * The modes of an agents folder's `*.md` and `*.json` files, in file-name order (NAM-02). A mode
+ * file is read as the Coding Agent reads it; a file that is one of this app's custom agents only
+ * becomes a mode through `modeFromCustomAgent`, unless it names a built-in mode (the agent then
+ * stays an agent only, with a warning). A broken mode file is reported; a broken agent file and a
+ * remote agent's file are skipped without a word (the custom agents list reports the former).
+ * Within the folder the first file of a slug wins.
  */
 export function loadModeAgentsDir(dir: string): ModeFilesResult {
   let names: string[];
   try {
-    names = readdirSync(dir).filter(name => name.toLowerCase().endsWith('.md') && !name.startsWith('.')).sort();
+    names = readdirSync(dir).filter(name => /\.(md|json)$/i.test(name) && !name.startsWith('.')).sort();
   } catch {
     agentsDirCache.delete(dir);
     return { modes: [], warnings: [], files: {} };
@@ -98,15 +103,29 @@ function readModeAgentsDir(dir: string, names: string[]): ModeFilesResult {
     const file = join(dir, name);
     const content = readSmallFile(file, result.warnings);
     if (content === null) continue;
+    const isJson = name.toLowerCase().endsWith('.json');
     let data: Record<string, unknown>;
     try {
-      data = (matter(content, {}).data ?? {}) as Record<string, unknown>;
+      data = (isJson ? JSON.parse(content) : matter(content, {}).data ?? {}) as Record<string, unknown>;
     } catch {
       // Not a mode we can tell; the custom agents list reports its front matter
       continue;
     }
-    if (!isModeFileData(data)) continue;
-    const parsed = parseModeMarkdown(content, slugFromFileName(name));
+    if (typeof data !== 'object' || data === null || Array.isArray(data) || isRemoteAgentFileData(data)) continue;
+    let parsed: ParsedModeFile;
+    if (!isJson && isModeFileData(data)) {
+      parsed = parseModeMarkdown(content, slugFromFileName(name));
+    } else {
+      // One of this app's custom agents: a mode too (NAM-02)
+      const agent = parseCustomAgentFile(content, file, 'workspace');
+      // A broken agent file, or one the custom agents list refuses (a built-in agent's id), is no mode either
+      if (!agent.ok || isReservedAgentId(agent.agent.id)) continue;
+      parsed = modeFromCustomAgent(agent.agent);
+      if (parsed.ok && isBuiltinModeSlug(parsed.mode.slug)) {
+        result.warnings.push({ file, slug: parsed.mode.slug, message: `The custom agent "${agent.agent.id}" has the slug of a built-in mode, so it is not shown as a mode. Rename the file to use it as a mode too.` });
+        continue;
+      }
+    }
     if (!parsed.ok) {
       result.warnings.push({ file, message: parsed.error });
       continue;

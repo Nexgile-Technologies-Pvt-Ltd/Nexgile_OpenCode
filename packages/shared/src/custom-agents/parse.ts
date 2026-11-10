@@ -29,7 +29,7 @@ import { existsSync, readFileSync } from 'fs';
 import { basename, dirname, extname, isAbsolute, resolve } from 'path';
 import matter from 'gray-matter';
 import { parsePermissionMode, type PermissionMode } from '../agent/mode-types.ts';
-import { isCustomAgentFileData } from '../modes/mode-files.ts';
+import { isCustomAgentFileData, isRemoteAgentFileData } from '../modes/mode-files.ts';
 import type { CustomAgentDefinition, CustomAgentHook, CustomAgentPermissions, CustomAgentScope } from './types.ts';
 
 export const CUSTOM_AGENT_FILE_EXTENSIONS = ['.md', '.json'] as const;
@@ -219,6 +219,8 @@ export function parseCustomAgentFile(content: string, filePath: string, scope: C
       return { ok: false, errors: ['the file must contain a JSON object'] };
     }
     const record = data as Record<string, unknown>;
+    // A remote agent (the Coding Agent's `kind: remote`) is not a local agent: skipped without a word
+    if (isRemoteAgentFileData(record)) return { ok: false, errors: [], modeFile: true };
     const errors: string[] = [];
     const rawPrompt = record.prompt === undefined ? '' : record.prompt;
     if (typeof rawPrompt !== 'string') return { ok: false, errors: ['"prompt" must be a string'] };
@@ -237,7 +239,8 @@ export function parseCustomAgentFile(content: string, filePath: string, scope: C
     }
     const data = parsed.data as Record<string, unknown>;
     // A file with only the Coding Agent's mode keys is a mode, not an agent (MSH-06)
-    if (!isCustomAgentFileData(data)) return { ok: false, errors: [], modeFile: true };
+    // A remote agent (the Coding Agent's `kind: remote`) is neither: skipped without a word too (NAM-02)
+    if (!isCustomAgentFileData(data) || isRemoteAgentFileData(data)) return { ok: false, errors: [], modeFile: true };
     return buildDefinition(data, parsed.content, { id, scope, filePath });
   }
 
