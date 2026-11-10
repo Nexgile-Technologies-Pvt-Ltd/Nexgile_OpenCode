@@ -20,7 +20,6 @@ import { join } from 'path'
 import { resolveConfigDir } from '@nexgile/shared/config/paths'
 import {
   BTW_ANSWER_MAX,
-  BTW_EARLIER_IN_PROMPT,
   BTW_SYSTEM_PROMPT,
   BTW_TIMEOUT_MS,
   addBtwUsage,
@@ -143,14 +142,14 @@ export async function askBtw(this: SessionManager, managed: ManagedSession, ques
     if (!managed.messagesLoaded) await this.ensureMessagesLoaded(managed)
     // A copy: the conversation is read once and never changed
     const transcript = buildBtwTranscript([...managed.messages])
-    const earlier = readBtwHistory(rootId).filter(e => e.status === 'done').slice(-BTW_EARLIER_IN_PROMPT)
+    const earlier = readBtwHistory(rootId).filter(e => e.status === 'done')
     const mini = await acquireSessionMiniAgent(managed, 'btw')
     if (!mini) throw new Error('No model connection is set up for this chat')
     release = mini.release
     if (reason) throw new Error('stopped')
     const model = managed.model ?? mini.agent.getModel?.()
     const result = await mini.agent.queryLlm({
-      prompt: buildBtwPrompt(transcript, text, earlier),
+      prompt: buildBtwPrompt(transcript, text, earlier, { contextWindow: managed.tokenUsage?.contextWindow }),
       systemPrompt: BTW_SYSTEM_PROMPT,
       ...(model ? { model } : {}),
     }, {

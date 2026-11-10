@@ -80,7 +80,7 @@ test('editor commands: menu, /btw, /context, /goal, /spec, /import, /memory and 
   let judgeCalls = 0
   respond = (body) => {
     const system = systemPromptText(body)
-    if (system.includes('You are answering a side question')) return { content: 'BTW-ANSWER-7f2: nothing has changed yet.' }
+    if (system.includes('You answer side questions independently of the main coding conversation.')) return { content: 'BTW-ANSWER-7f2: nothing has changed yet.' }
     if (system.includes('You are the goal judge')) {
       judgeCalls++
       return judgeCalls === 1
@@ -145,7 +145,7 @@ test('editor commands: menu, /btw, /context, /goal, /spec, /import, /memory and 
   await expect(pane).toBeVisible()
   await expect(pane.getByText('what changed?')).toBeVisible()
   await expect(pane.getByTestId('btw-answer')).toContainText('BTW-ANSWER-7f2')
-  const btwRequest = llm.requests.find(r => systemPromptText(r.body).includes('You are answering a side question'))!
+  const btwRequest = llm.requests.find(r => systemPromptText(r.body).includes('You answer side questions independently of the main coding conversation.'))!
   expect(btwRequest.body.tools ?? []).toEqual([])
   expect(JSON.stringify(btwRequest.body)).toContain('there FIRST_TURN')
   expect(agentTurns().length).toBe(turnsBefore)

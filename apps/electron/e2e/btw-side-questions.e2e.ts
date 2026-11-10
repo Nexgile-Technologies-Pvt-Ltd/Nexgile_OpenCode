@@ -18,7 +18,7 @@ import { lastMessageRole, lastUserText, messageText, startFakeLlmServer, systemP
 import { completeOnboardingWithFakeLlm, composer, transcriptMessage } from './support/setup'
 
 const REPLY = 'Sure, on it.'
-const SIDE_MARKER = 'You are answering a side question'
+const SIDE_MARKER = 'You answer side questions independently of the main coding conversation.'
 
 let llm: FakeLlmServer
 let respond: ((body: any) => FakeTurn | undefined) | undefined
@@ -73,7 +73,7 @@ test('/btw: streams a side answer, leaves the chat alone, keeps history, stops, 
   respond = (body) => {
     const system = systemPromptText(body)
     if (system.includes(SIDE_MARKER)) {
-      const question = lastUserText(body).split('Side question: ').pop() ?? ''
+      const question = lastUserText(body).split('Current side question: ').pop() ?? ''
       if (question.includes('SLOW')) return { content: 'PARTIAL-SIDE-ANSWER streaming slowly', delayMs: 30_000 }
       if (question.includes('HANG')) return { delayMs: 30_000 }
       return { content: `SIDE-ANSWER-91c: you changed auth/session.ts (${question.trim()})` }
