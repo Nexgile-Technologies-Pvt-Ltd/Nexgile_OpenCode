@@ -37,9 +37,9 @@ test.afterEach(async () => {
 })
 
 async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<void> {
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: new RegExp(`^${name}`) }).click()
-  await expect(window.getByRole('button', { name: new RegExp(`^Permission Mode: ${name}`) })).toBeVisible()
+  await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
 }
 
 const modeChip = (window: Page) => window.getByRole('button', { name: 'Mode', exact: true })

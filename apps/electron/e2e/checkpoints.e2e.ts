@@ -49,9 +49,9 @@ test('restores files and conversation to a prompt and reverts the latest turn (K
   await startNewSession(window)
 
   // Explore mode blocks writes: switch the session to Execute.
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Execute/ }).click()
-  await expect(window.getByRole('button', { name: 'Permission Mode: Execute' })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
 
   // Prompt 1 writes the file, prompt 2 edits it.
   await sendPrompt(window, CREATE_PROMPT)
@@ -126,7 +126,7 @@ test('branching from an earlier answer starts a new chat up to that point and le
   const { window, pageErrors } = await launch()
   await setUpFakeModel(window, llm)
   await startNewSession(window)
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Execute/ }).click()
   await sendPrompt(window, CREATE_PROMPT)
   await expect.poll(() => existsSync(notes) && readFileSync(notes, 'utf-8'), { timeout: 90_000 }).toBe('first version\n')

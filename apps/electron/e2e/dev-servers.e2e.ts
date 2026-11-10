@@ -64,9 +64,9 @@ test('KR-45: the agent runs a dev server in a named terminal, reuses it, and bot
   await expect(transcriptMessage(window, REPLY)).toBeVisible({ timeout: 90_000 })
 
   // Execute mode, so the agent may run commands
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Execute —/ }).click()
-  await expect(window.getByRole('button', { name: 'Permission Mode: Execute' })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
 
   // The agent offers the tool
   expect(llm.requests.some(r => Array.isArray(r.body?.tools) && r.body.tools.some((t: any) => (t?.function?.name ?? t?.name) === TOOL))).toBe(true)

@@ -64,9 +64,9 @@ async function createSpecFromPanel(
 
 /** Switch the open session to Execute, so the fake model's file writes run without prompts. */
 async function useExecuteMode(window: Page): Promise<void> {
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Execute/ }).click()
-  await expect(window.getByRole('button', { name: 'Permission Mode: Execute' })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
 }
 
 /** Choose an agent in the composer's agent picker. */

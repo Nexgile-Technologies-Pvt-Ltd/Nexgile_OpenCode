@@ -45,7 +45,7 @@ describe('PiAgent Guarded mode', () => {
     await (agent as any).handlePreToolUseRequest(pushRequest)
     expect(prompts).toHaveLength(1)
     expect(prompts[0]!.canRemember).toBe(false)
-    expect(prompts[0]!.description).toContain('Guarded mode (reaches other people or services)')
+    expect(prompts[0]!.description).toContain('Guarded (reaches other people or services)')
     expect(sent.at(-1)).toMatchObject({ type: 'pre_tool_use_response', requestId: 'req-1', action: 'block' })
   })
 

@@ -751,10 +751,10 @@ export function buildSlashSections(
   // A steering file named like an editor or prompt command (`/btw`, `/review`…) never replaces it (MSH-08/09)
   const steering = allSteering.filter(file => !isCommandNameSteeringCannotTake(file.name))
 
-  // Modes section
+  // Permissions section (NAM-01: "Mode" is the agent role; permission levels are "Permissions")
   result.push({
     id: 'modes',
-    label: 'Modes',
+    label: t('slash.section.permissions'),
     items: permissionModeCommandsFor(modes),
   })
 

@@ -124,7 +124,7 @@ export type AutomationConditionUI = TimeConditionUI | StateConditionUI | Logical
 
 /** Human-friendly field names for state conditions */
 const FIELD_LABELS: Record<string, string> = {
-  permissionMode: 'permission mode',
+  permissionMode: 'permissions',
   sessionStatus: 'session status',
   isFlagged: 'flagged',
   labels: 'label',

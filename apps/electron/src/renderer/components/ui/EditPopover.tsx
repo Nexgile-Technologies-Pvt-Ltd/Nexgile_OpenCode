@@ -135,7 +135,7 @@ const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConfig> = {
         'After editing, call config_validate with target "permissions" to verify the changes. ' +
         'Confirm clearly when done.',
     },
-    example: "Allow running 'make build' in Explore mode",
+    example: "Allow running 'make build' in Explore",
     displayLabelKey: 'editPopover.label.permissionSettings',
     exampleKey: 'editPopover.example.workspacePermissions',
     model: 'default',
@@ -253,7 +253,7 @@ const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConfig> = {
         'After editing, call config_validate with target "permissions" and the source slug to verify the changes. ' +
         'Confirm clearly when done.',
     },
-    example: 'Allow list operations in Explore mode',
+    example: 'Allow list operations in Explore',
     displayLabelKey: 'editPopover.label.sourcePermissions',
     exampleKey: 'editPopover.example.sourcePermissions',
     model: 'default',

@@ -124,7 +124,7 @@ test('Context → Files: add a folder with limits, a session output with its nam
   // A session in the project saves its output: it appears with the session's name.
   await window.getByRole('button', { name: 'Sessions', exact: true }).click()
   await window.getByRole('button', { name: `New session in ${PROJECT}` }).filter({ hasText: `New session in ${PROJECT}` }).click()
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Execute —/ }).click()
   await sendPrompt(window, 'Save the report to the project Library please')
   await expect.poll(() => llm.requests.some(r => toolResultTexts(r.body).some(t => t.includes('Saved "report.csv"'))), { timeout: 90_000 }).toBe(true)

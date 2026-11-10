@@ -81,7 +81,7 @@ test.describe('models, permission mode, team steering and update channel', () =>
 
     // A new chat starts in the managed mode, on an allowed model (the default is not allowed)
     await window.locator('[data-tutorial="new-chat-button"]').first().click()
-    await expect(window.getByRole('button', { name: 'Permission Mode: Explore' })).toBeVisible()
+    await expect(window.getByRole('button', { name: 'Permissions: Explore' })).toBeVisible()
     const modelButton = window.getByRole('button', { name: new RegExp(`^${ALLOWED}\\b`) })
     await expect(modelButton).toBeVisible()
 
@@ -137,7 +137,7 @@ test.describe('models, permission mode, team steering and update channel', () =>
     await expect(channel).toHaveAttribute('data-managed', 'true')
     await expect(window.getByText('Set by your organization (managed settings).', { exact: true })).toBeVisible()
     await switchSettingsPage(window, 'Workspace')
-    await expect(window.getByText('Set by your organization (managed settings). New chats start in this mode.')).toBeVisible()
+    await expect(window.getByText('Set by your organization (managed settings). New chats start with these permissions.')).toBeVisible()
     await closeSettings(window)
 
     // Steering panel: the team file is listed first and is read-only

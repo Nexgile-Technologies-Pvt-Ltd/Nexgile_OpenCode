@@ -121,7 +121,7 @@ describe('applyGuardedModeCheck', () => {
   it('screens without the AI model: the built-in rules flag unsafe calls with no host check at all (#14)', async () => {
     const result = await applyGuardedModeCheck(allow, pushCtx(), undefined);
     expect(result).toMatchObject({ type: 'prompt', promptType: 'bash', command: 'git push --force' });
-    expect((result as { description: string }).description).toContain('Guarded mode (hard to undo, reaches other people or services)');
+    expect((result as { description: string }).description).toContain('Guarded (hard to undo, reaches other people or services)');
     expect((result as { remember?: unknown }).remember).toBeUndefined();
     // Safe calls the rules let through run as in Execute.
     expect(await applyGuardedModeCheck(allow, buildCtx(), undefined)).toBe(allow);
@@ -141,7 +141,7 @@ describe('applyGuardedModeCheck', () => {
     const unattended = guardOf(async () => ({ risks: [] }), false, false);
     const result = await applyGuardedModeCheck(allow, pushCtx(), unattended);
     expect(result.type).toBe('block');
-    expect((result as { reason: string }).reason).toContain('Guarded mode blocked this action');
+    expect((result as { reason: string }).reason).toContain('The Guarded permission level blocked this action');
     expect(await applyGuardedModeCheck(allow, buildCtx(), unattended)).toBe(allow);
   });
 
@@ -185,7 +185,7 @@ describe('applyGuardedModeCheck', () => {
     }));
     expect(seen[0]?.command).toBe('make release');
     expect(result).toMatchObject({ type: 'prompt', promptType: 'bash', command: 'make release' });
-    expect((result as { description: string }).description).toContain('Guarded mode (hard to undo, reaches other people or services)');
+    expect((result as { description: string }).description).toContain('Guarded (hard to undo, reaches other people or services)');
     expect((result as { remember?: unknown }).remember).toBeUndefined();
   });
 
@@ -240,7 +240,7 @@ describe('applyGuardedModeCheck', () => {
     for (const check of [async () => null, async () => { throw new Error('down'); }, async () => ({ risks: 'external' }) as never]) {
       const result = await applyGuardedModeCheck(allow, buildCtx(), guardOf(check));
       expect(result).toMatchObject({ type: 'prompt', promptType: 'bash', command: 'make release' });
-      expect((result as { description: string }).description).toBe('Guarded mode (could not be checked) · Execute: make release');
+      expect((result as { description: string }).description).toBe('Guarded (could not be checked) · Execute: make release');
       expect((result as { remember?: unknown }).remember).toBeUndefined();
     }
   });

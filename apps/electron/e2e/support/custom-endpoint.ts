@@ -17,7 +17,7 @@ export async function setUpCustomEndpoint(window: Page, baseUrl: string, model =
   await window.getByRole('button', { name: 'Continue' }).click()
   await expect(window.getByText("You're all set!")).toBeVisible()
   await window.getByRole('button', { name: 'Get Started' }).click()
-  await expect(window.getByRole('button', { name: /^Permission Mode:/ })).toBeVisible()
+  await expect(window.getByRole('button', { name: /^Permissions:/ })).toBeVisible()
 }
 
 /** Type a message into the open chat and send it. */

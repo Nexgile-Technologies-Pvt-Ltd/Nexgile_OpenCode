@@ -102,7 +102,7 @@ test('prompt commands: /init, /review staged, /security-review quick, /create-sk
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await window.getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Execute —/ }).click()
 
   // The menu lists the four commands with their hints; the files named review add no entry

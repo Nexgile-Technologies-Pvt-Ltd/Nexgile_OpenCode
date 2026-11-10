@@ -139,7 +139,7 @@ test('custom agents: picker groups, instructions, tools, hooks, /agent-name comm
   await picker.getByRole('option', { name: /Code reviewer/ }).click()
   await expect(agentChip(window)).toHaveAttribute('data-agent', 'reviewer')
   await expect(window.locator('[data-agent-welcome="reviewer"]')).toContainText('Name a branch or paste a diff to review.')
-  await expect(window.getByRole('button', { name: 'Permission Mode: Ask' })).toBeVisible({ timeout: 15_000 })
+  await expect(window.getByRole('button', { name: 'Permissions: Ask' })).toBeVisible({ timeout: 15_000 })
 
   // KR-123: instructions, resources and hooks reach the model; a denied tool is blocked
   await sendPrompt(window, 'RUN_TOOLS review the docs')

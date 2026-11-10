@@ -37,9 +37,9 @@ test('deletion and protected-path writes ask even in Execute mode, and are never
   await setUpCustomEndpoint(window, llm.baseUrl)
 
   // Switch the session to Execute: ordinary commands run without any prompt.
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Execute —/ }).click()
-  await expect(window.getByRole('button', { name: 'Permission Mode: Execute' })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
   await sendMessage(window, 'please say hello')
   await expect(window.getByText(/TOOL RESULT: hello-from-execute/).first()).toBeVisible({ timeout: 60_000 })
 

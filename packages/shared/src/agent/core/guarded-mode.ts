@@ -276,14 +276,14 @@ export async function applyGuardedModeCheck(
   if (!isAttended(check)) {
     return {
       type: 'block',
-      reason: `Guarded mode blocked this action because it ${reason}: ${call.description}. `
+      reason: `The Guarded permission level blocked this action because it ${reason}: ${call.description}. `
         + 'Nobody is watching this session to approve it. Run it from an attended session, or switch this one to Execute mode.',
     };
   }
   return {
     type: 'prompt',
     promptType: call.promptType,
-    description: `Guarded mode (${reason}) · ${call.description}`,
+    description: `Guarded (${reason}) · ${call.description}`,
     command: call.command,
     modifiedInput: result.type === 'modify' ? result.input : undefined,
     ...withDenyRule(ctx),

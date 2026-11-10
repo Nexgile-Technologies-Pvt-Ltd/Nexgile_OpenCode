@@ -117,7 +117,7 @@ test('the / menu lists and runs skills, plugin commands, steering, sub-agents an
   await window.keyboard.type('/')
   const menu = slashMenu(window)
   await expect(menu).toBeVisible()
-  for (const section of ['Modes', 'Agents', 'Sub-agents', 'Skills', 'Plugin commands', 'Steering', 'Commands']) {
+  for (const section of ['Permissions', 'Agents', 'Sub-agents', 'Skills', 'Plugin commands', 'Steering', 'Commands']) {
     await expect(menu.getByText(section, { exact: true })).toBeVisible()
   }
   for (const name of ['Writer /writer', 'Context gatherer /context-gatherer', 'General task execution /general-task-execution', 'Draft Notes /draft-notes', 'release-helper:notes /release-helper:notes [version]', 'api-style /api-style', 'Compact Context', 'Explore']) {
@@ -173,7 +173,7 @@ test('the / menu lists and runs skills, plugin commands, steering, sub-agents an
   await clearComposer(window)
   await window.keyboard.type('/explo')
   await slashMenu(window).getByRole('option', { name: 'Explore', exact: true }).click()
-  await expect(window.getByRole('button', { name: 'Permission Mode: Explore' })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Explore' })).toBeVisible()
   // …and /compact is still offered
   await clearComposer(window)
   await window.keyboard.type('/compa')

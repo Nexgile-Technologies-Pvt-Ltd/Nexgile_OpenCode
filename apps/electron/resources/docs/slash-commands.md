@@ -6,7 +6,7 @@ Enter, or click it.
 
 | Section | Entries | What picking one does |
 |---|---|---|
-| Modes | Explore, Ask to Edit, Execute (and Guarded when offered) | switches the chat's permission mode |
+| Permissions | Explore, Ask to Edit, Guarded, Execute | switches the chat's permission level |
 | Agents | your user and workspace agents, as `/agent-id` | switches the chat to that agent ([Custom agents](./custom-agents.md)) |
 | Sub-agents | `/context-gatherer`, `/general-task-execution` | types the command; add your request and send |
 | Skills | every skill, as `/skill-name` | types the command; add what it should work on and send |

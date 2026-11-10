@@ -24,6 +24,8 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 ## Improvements
 
+- **"Mode" now means the agent's role** — The composer's **Mode** picker chooses the agent's role (Code, Plan, Chat, …), and how much the agent may do without asking is now labelled **Permissions** everywhere: the composer chip ("Permissions: Guarded"), the `/` menu section, Settings (Default permissions, Permissions Cycling), task settings and the shortcut "Cycle Permissions". The levels keep their names, Explore, Ask to Edit, Guarded and Execute, and Shift+Tab still cycles through them.
+
 ## Bug Fixes
 
 - **Automation docs match what runs** — The automations guide the agent follows, and the automations page on the website, still described the removed `command` action and listed agent events such as `PreToolUse` and `Stop`, which never run actions. The agent could set up automations that silently did nothing. Both now list only the events that trigger automations and document webhook and script actions; scripts are the way to run your own code when an event fires. Fixes [#1117](https://github.com/craft-ai-agents/craft-agents-oss/issues/1117).

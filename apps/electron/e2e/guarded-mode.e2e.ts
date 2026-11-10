@@ -27,7 +27,7 @@ test('new sessions start in Guarded mode, which runs safe commands and asks befo
   await setUpCustomEndpoint(window, llm.baseUrl)
 
   // New sessions start in Guarded, and the picker still offers all four modes (CW-38).
-  const modeButton = window.getByRole('button', { name: 'Permission Mode: Guarded' })
+  const modeButton = window.getByRole('button', { name: 'Permissions: Guarded' })
   await expect(modeButton).toBeVisible()
   await modeButton.click()
   for (const mode of ['Explore', 'Ask', 'Guarded', 'Execute']) {
@@ -43,7 +43,7 @@ test('new sessions start in Guarded mode, which runs safe commands and asks befo
   // An unsafe one is screened and stopped until the user answers (CW-39).
   await sendMessage(window, 'please reset the last commit')
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 60_000 })
-  await expect(visible(window.getByText('Guarded mode (hard to undo) · Execute: git reset --hard HEAD~1'))).toBeVisible()
+  await expect(visible(window.getByText('Guarded (hard to undo) · Execute: git reset --hard HEAD~1'))).toBeVisible()
   // Guarded prompts cannot be remembered.
   await expect(window.getByRole('button', { name: 'Always Allow' })).toBeHidden()
   await visible(window.getByRole('button', { name: 'Deny' })).click()

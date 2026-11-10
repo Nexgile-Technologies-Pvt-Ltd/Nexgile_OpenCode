@@ -149,7 +149,7 @@ test('PRJ-07: a project secret reaches a session\'s shell command but no file or
   await window.getByRole('button', { name: 'Sessions', exact: true }).last().click()
   await window.getByRole('button', { name: 'New session in shop' }).click()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Execute —/ }).click()
   await sendPrompt(window, TRIGGER)
   // printenv reads the environment, so the app asks even in Execute mode

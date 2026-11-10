@@ -15,9 +15,9 @@ import { startToolCallLlmServer, type ToolCallLlmServer } from './support/tool-c
 let llm: ToolCallLlmServer
 
 async function setMode(window: Page, mode: 'Explore' | 'Ask' | 'Guarded' | 'Execute'): Promise<void> {
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: new RegExp(`^${mode} —`) }).click()
-  await expect(window.getByRole('button', { name: new RegExp(`^Permission Mode: ${mode}`) })).toBeVisible()
+  await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${mode}`) })).toBeVisible()
 }
 
 test.afterEach(async () => {

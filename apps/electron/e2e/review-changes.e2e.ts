@@ -30,9 +30,9 @@ function scriptedModel(script: Script) {
 }
 
 async function useExecuteMode(window: Page) {
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Execute/ }).click()
-  await expect(window.getByRole('button', { name: 'Permission Mode: Execute' })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
 }
 
 const transcriptMessage = (window: Page, text: string) =>

@@ -39,9 +39,9 @@ function scriptedModel(script: Record<string, { steps: Array<{ path: string; con
 }
 
 async function useExecuteMode(window: Page) {
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Execute/ }).click()
-  await expect(window.getByRole('button', { name: 'Permission Mode: Execute' })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
 }
 
 const transcriptMessage = (window: Page, text: string) =>
@@ -77,7 +77,7 @@ test('KR-35: Supervised mode pauses after each step that edits files until the u
   await useExecuteMode(window)
 
   // Turn Supervised mode on from the mode menu.
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   const supervisedSwitch = window.getByRole('switch', { name: 'Supervised' })
   await expect(supervisedSwitch).toHaveAttribute('aria-checked', 'false')
   await supervisedSwitch.click()
@@ -129,13 +129,13 @@ test('KR-35: Supervised mode pauses after each step that edits files until the u
   await expect(card).toBeVisible({ timeout: 90_000 })
   await card.getByRole('button', { name: 'Stop' }).click()
   await expect(card).toBeHidden()
-  await expect(window.getByRole('button', { name: /^Permission Mode:/ })).toBeVisible()
+  await expect(window.getByRole('button', { name: /^Permissions:/ })).toBeVisible()
   await window.waitForTimeout(1500)
   expect(read('e.txt')).toBe('echo\n')
   expect(existsSync(file('f.txt'))).toBe(false)
 
   // ── Supervised off: no pause ──
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('switch', { name: 'Supervised' }).click()
   await expect(window.getByRole('switch', { name: 'Supervised' })).toHaveAttribute('aria-checked', 'false')
   await window.keyboard.press('Escape')

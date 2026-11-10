@@ -31,9 +31,9 @@ test.afterEach(async () => {
 })
 
 async function setMode(window: Page, mode: 'Explore' | 'Ask' | 'Guarded' | 'Execute'): Promise<void> {
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: new RegExp(`^${mode} —`) }).click()
-  await expect(window.getByRole('button', { name: new RegExp(`^Permission Mode: ${mode}`) })).toBeVisible()
+  await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${mode}`) })).toBeVisible()
 }
 
 function workspaceRoot(configDir: string): string {
@@ -168,7 +168,7 @@ test('Settings lists connector tools with Always allow / Needs approval / Blocke
   ])
 
   // Back to the mode's default removes the rule.
-  await choose('list_notes', /^Mode default/)
+  await choose('list_notes', /^Follow permissions/)
   expect(sourceRules()).toHaveLength(2)
 
   // Presets: pick Balanced, saved to the workspace permissions.json.

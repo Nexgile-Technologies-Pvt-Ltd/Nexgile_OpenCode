@@ -46,9 +46,9 @@ test.afterEach(async () => {
 })
 
 async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<void> {
-  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: new RegExp(`^${name}`) }).click()
-  await expect(window.getByRole('button', { name: new RegExp(`^Permission Mode: ${name}`) })).toBeVisible()
+  await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
 }
 
 const modeChip = (window: Page) => window.getByRole('button', { name: 'Mode', exact: true })
@@ -116,7 +116,7 @@ test('modes: Code by default, Chat offers no edit or command tools, Plan writes 
   await pickMode(window, 'Chat')
   await expect(modeChip(window)).toHaveAttribute('data-mode', 'chat')
   await expect(window.locator('[data-chat-header-mode="chat"]')).toHaveText('Chat')
-  await expect(window.getByRole('button', { name: /^Permission Mode: Execute/ })).toBeVisible()
+  await expect(window.getByRole('button', { name: /^Permissions: Execute/ })).toBeVisible()
   const beforeChat = llm.requests.length
   await sendPrompt(window, 'question CHAT_TURN')
   const chatTurn = await agentRequest('CHAT_TURN', beforeChat)

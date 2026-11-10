@@ -1,23 +1,25 @@
 # Permissions Configuration Guide
 
-This guide explains how to configure custom permission rules for Explore mode.
+This guide explains how to configure custom permission rules for Explore.
+
+> **Wording (NAM-01):** in the app, **Mode** means the agent's role (Code, Plan, Chat, …; see the composer's Mode picker). How much the agent may do without asking is its **Permissions** level: Explore, Ask to Edit, Guarded or Execute. The composer chip, the `/` menu section and the settings are labelled "Permissions"; Shift+Tab still cycles through the levels.
 
 > **CLI-first workflow (recommended):** Use `craft-agent permission ...` commands instead of editing JSON directly.
 > - `craft-agent permission --help`
 > - Canonical command reference: [craft-cli.md](./craft-cli.md)
 
-## Permission modes
+## Permission levels
 
-| Mode | What happens |
+| Level | What happens |
 |------|--------------|
 | **Explore** | Read-only. Writes and commands that are not read-only are blocked; it never prompts. |
 | **Ask to Edit** | Prompts before every edit, command or mutation that is not read-only. |
-| **Guarded** (default for new sessions) | Runs automatically, but screens each action that is not read-only first. Built-in rules flag actions that are hard to undo (deleting files, `git reset --hard`, `git push --force`, `DROP TABLE`, an MCP `delete_*` tool), that reach other people or services (`git push`, `npm publish`, `curl -X POST`, `ssh`, deploy CLIs, an MCP `send_*` tool) or that change the machine outside the project (`sudo`, global installs, shell profiles, writes outside the working folder). A flagged action asks first; in an unattended session (automations, task runs) it is blocked. When the AI decision model's "AI screening in Guarded mode" feature is on (Settings → AI), the model also checks the actions the rules let through. |
+| **Guarded** (default for new sessions) | Runs automatically, but screens each action that is not read-only first. Built-in rules flag actions that are hard to undo (deleting files, `git reset --hard`, `git push --force`, `DROP TABLE`, an MCP `delete_*` tool), that reach other people or services (`git push`, `npm publish`, `curl -X POST`, `ssh`, deploy CLIs, an MCP `send_*` tool) or that change the machine outside the project (`sudo`, global installs, shell profiles, writes outside the working folder). A flagged action asks first; in an unattended session (automations, task runs) it is blocked. When the AI decision model's "AI screening in Guarded" feature is on (Settings → AI), the model also checks the actions the rules let through. |
 | **Execute** | Runs everything without prompts. |
 
 ### Always ask: permanent deletion and protected paths
 
-Two kinds of action need an explicit **Allow** every time, in every mode (Explore blocks them, since it never prompts):
+Two kinds of action need an explicit **Allow** every time, at every permission level (Explore blocks them, since it never prompts):
 
 - **Permanent deletion of files**: `rm`, `rmdir`, `unlink`, `shred`, `find -delete`, `git clean`, `git rm`, `rsync --delete`, Windows `del` / `rd` / `Remove-Item`, `rimraf`, inline code such as `python -c "shutil.rmtree(...)"`, and MCP tools that delete files or folders (`delete_file`, `remove_directory`, ...). Every command in a line counts, so `true && rm -rf x` and `sh -c 'rm x'` ask too.
 - **Writes to protected paths**: any `.git` folder; agent configuration (`.nexgile/agents`, `.claude/agents`, `.claude/settings.json`, `.mcp.json`, the app's `config.json`, `agents/` and `permissions/` folders, a workspace's or source's `permissions.json`); hook configuration (`.nexgile/hooks`, `.claude/hooks`, the app's `hooks/` folder, a workspace's `automations.json`). Reading these paths is not affected.
@@ -295,7 +297,7 @@ Fields:
 - `example` (optional): Example command
 - `whenNotMatching` (optional): Regex condition; hint applies only when command does **not** match this pattern
 
-## Default Behavior in Explore Mode
+## Default Behavior in Explore
 
 **Blocked by default:**
 - Bash commands (except read-only commands listed below), and Monitor running such a command
@@ -367,7 +369,7 @@ These constructs are always blocked, even if the base command is allowed:
 
 Example: `git status > file.txt` is blocked because `>` could overwrite files.
 
-## Ask Mode: "Always Allow"
+## Ask to Edit: "Always Allow"
 
 "Always Allow" remembers, for the rest of the session, exactly the key the permission check computed for that prompt:
 
@@ -430,7 +432,7 @@ The Explore-mode lists (`allowed*`) are additive: they can only allow more opera
 }
 ```
 
-## Planning in Explore Mode
+## Planning in Explore
 
 In Explore mode, you can create implementation plans that the user can accept to transition to execution.
 

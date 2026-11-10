@@ -78,7 +78,7 @@ export const DOCS: Record<DocFeature, DocInfo> = {
     path: '/permissions',
     title: 'Permissions',
     summary:
-      'Control how much autonomy your agent has. Explore mode is read-only, Ask to Edit prompts before changes, and Execute mode runs without prompts.',
+      'Control how much autonomy your agent has. Explore is read-only, Ask to Edit prompts before changes, Guarded screens risky actions, and Execute runs without prompts.',
   },
   labels: {
     path: '/labels',
