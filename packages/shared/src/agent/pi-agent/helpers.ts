@@ -52,4 +52,6 @@ export interface PendingEphemeralRequest<T> {
   resolve(value: T): void;
   reject(error: Error): void;
   timeout: ReturnType<typeof setTimeout>;
+  /** queryLlm only: receives the answer text as it streams (`llm_query_delta`) */
+  onTextDelta?: (delta: string) => void;
 }

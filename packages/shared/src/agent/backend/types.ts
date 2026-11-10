@@ -26,7 +26,7 @@ import type { SourceManager } from '../core/source-manager.ts';
 import type { GuardedModeCheck } from '../core/guarded-mode.ts';
 import type { SubagentModelPicker } from '../core/subagent-model.ts';
 import type { SessionGoalHandler } from '../goal-check.ts';
-import type { LLMQueryRequest, LLMQueryResult } from '../llm-tool.ts';
+import type { LLMQueryOptions, LLMQueryRequest, LLMQueryResult } from '../llm-tool.ts';
 
 // Import AbortReason and RecoveryMessage from core module (single source of truth)
 import { AbortReason, type RecoveryMessage } from '../core/index.ts';
@@ -483,7 +483,7 @@ export interface AgentBackend {
    * One tool-less model call with a system prompt and an optional model (call_llm, `/btw`,
    * `/goal` and `/batch` planning). Honors `request.model` and `request.systemPrompt`.
    */
-  queryLlm(request: LLMQueryRequest): Promise<LLMQueryResult>;
+  queryLlm(request: LLMQueryRequest, options?: LLMQueryOptions): Promise<LLMQueryResult>;
 
   /**
    * Clean up resources (MCP connections, watchers, etc.)

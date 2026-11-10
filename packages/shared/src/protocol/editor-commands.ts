@@ -9,11 +9,13 @@ import type { SessionGoal } from '../slash-commands/goal.ts'
 import type { BatchPlan } from '../slash-commands/batch.ts'
 import type { ImportApplyResult, ImportPlan } from '../slash-commands/import-plan.ts'
 import type { MigrateApplyResult, MigratePlan } from '../slash-commands/migrate-skills.ts'
+import type { BtwExchange, BtwUsage } from '../slash-commands/btw.ts'
 
 export type { SessionGoal } from '../slash-commands/goal.ts'
 export type { BatchPlan, BatchTask } from '../slash-commands/batch.ts'
 export type { ImportApplyResult, ImportPlan, ImportPlanItem } from '../slash-commands/import-plan.ts'
 export type { MigrateApplyResult, MigratePlan, MigratePlanItem } from '../slash-commands/migrate-skills.ts'
+export type { BtwExchange, BtwExchangeStatus, BtwUsage } from '../slash-commands/btw.ts'
 
 export type ContextUsageCategoryId = 'system' | 'messages' | 'tool-calls' | 'tool-results' | 'attachments' | 'free'
 
@@ -36,10 +38,26 @@ export interface ContextUsageReport {
   model?: string
 }
 
-export interface BtwAnswer {
-  question: string
-  answer: string
-  model?: string
+/** `/btw` alone: the chat's side thread (subtasks share their root chat's) */
+export interface BtwHistory {
+  exchanges: BtwExchange[]
+  usage: BtwUsage
+}
+
+export type SessionUsageRowId = 'chat' | 'btw'
+
+/** One row of a session's usage: the chat itself, or its `/btw side questions` */
+export interface SessionUsageRow {
+  id: SessionUsageRowId
+  inputTokens: number
+  outputTokens: number
+  costUsd: number
+  /** Model calls (side questions only) */
+  calls?: number
+}
+
+export interface SessionUsageBreakdown {
+  rows: SessionUsageRow[]
 }
 
 export interface BatchStartResult {
@@ -49,7 +67,12 @@ export interface BatchStartResult {
 
 export type EditorCommandRequest =
   | { kind: 'contextUsage' }
-  | { kind: 'btwAsk'; question: string }
+  /** Answers stream as `btw_update` session events; the call resolves with the finished exchange */
+  | { kind: 'btwAsk'; question: string; exchangeId: string }
+  | { kind: 'btwStop'; exchangeId: string }
+  | { kind: 'btwHistory' }
+  | { kind: 'btwClear' }
+  | { kind: 'sessionUsage' }
   | { kind: 'goalGet' }
   | { kind: 'goalSet'; condition: string }
   | { kind: 'goalClear' }
@@ -63,7 +86,11 @@ export type EditorCommandRequest =
 
 export interface EditorCommandResultMap {
   contextUsage: ContextUsageReport
-  btwAsk: BtwAnswer
+  btwAsk: BtwExchange
+  btwStop: null
+  btwHistory: BtwHistory
+  btwClear: null
+  sessionUsage: SessionUsageBreakdown
   goalGet: SessionGoal | null
   goalSet: SessionGoal
   goalClear: null

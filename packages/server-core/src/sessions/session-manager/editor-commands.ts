@@ -4,8 +4,7 @@
  * session's queue or the agent as a prompt) and calls these through the `editorCommand` session
  * command.
  *
- * - `/btw`: one tool-less model call on the session's connection and model, from a text copy of
- *   the conversation. Nothing is written to the transcript or the session file.
+ * - `/btw`: see `./btw.ts` (side thread, streaming, Stop, limits, usage).
  * - `/context`: the context usage by category, estimated from the conversation since the last
  *   compaction and the backend's own count.
  * - `/goal`: the goal is saved as `goal.json` in the session folder; the agent's chat loop asks
@@ -25,7 +24,8 @@ import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { getWorkspaceMcpConfigPath } from '@nexgile/shared/mcp-config'
 import type { EditorCommandRequest, EditorCommandResultMap, ContextUsageReport, BatchStartResult } from '@nexgile/shared/protocol'
 import { normalizeSessionGoal, newSessionGoal, type SessionGoal } from '@nexgile/shared/slash-commands/goal'
-import { BTW_SYSTEM_PROMPT, buildBtwPrompt, buildBtwTranscript, btwContextStart } from '@nexgile/shared/slash-commands/btw'
+import { btwContextStart } from '@nexgile/shared/slash-commands/btw'
+import * as btw from './btw'
 import { BATCH_PLANNER_SYSTEM_PROMPT, buildBatchPlannerPrompt, buildBatchTaskPrompt, parseBatchPlan, type BatchPlan } from '@nexgile/shared/slash-commands/batch'
 import { applyImportPlan, planImport, type ImportContext } from '@nexgile/shared/slash-commands/import-plan'
 import { applySkillMigration, planSkillMigration } from '@nexgile/shared/slash-commands/migrate-skills'
@@ -260,19 +260,18 @@ export async function runEditorCommand<K extends EditorCommandRequest['kind']>(
         : managed.tokenUsage?.contextWindow ? { usedTokens: managed.tokenUsage.contextTokens || null, limitTokens: managed.tokenUsage.contextWindow } : undefined,
       managed.model) as R
     }
-    case 'btwAsk': {
-      const question = req.question.trim()
-      if (!question) throw new Error('Type a question after /btw')
-      if (!managed.messagesLoaded) await this.ensureMessagesLoaded(managed)
-      // A copy: the transcript is read once and never changed
-      const transcript = buildBtwTranscript([...managed.messages])
-      const answer = await querySessionModel(managed, 'btw', {
-        prompt: buildBtwPrompt(transcript, question),
-        systemPrompt: BTW_SYSTEM_PROMPT,
-        useSessionModel: true,
-      })
-      return { question, answer: answer.text.trim(), ...(answer.model ? { model: answer.model } : {}) } as R
-    }
+    case 'btwAsk':
+      return await btw.askBtw.call(this, managed, req.question, req.exchangeId) as R
+    case 'btwStop':
+      btw.stopBtw(managed.id, req.exchangeId)
+      return null as R
+    case 'btwHistory':
+      return btw.btwHistory.call(this, managed) as R
+    case 'btwClear':
+      btw.clearBtw.call(this, managed)
+      return null as R
+    case 'sessionUsage':
+      return btw.sessionUsage.call(this, managed) as R
     case 'goalGet':
       return readSessionGoal(managed) as R
     case 'goalSet': {

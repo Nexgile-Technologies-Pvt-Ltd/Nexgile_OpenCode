@@ -10,7 +10,7 @@ import { getTextCompletionOptions } from '../options.ts'
 import { type MiniAgentConfig, MINI_AGENT_TOOLS, MINI_AGENT_MCP_KEYS } from '../base-agent.ts'
 import { isAdaptiveThinkingAlwaysOnModel, getDefaultSummarizationModel } from '../../config/models.ts'
 import type { FileAttachment } from '../../utils/files.ts'
-import type { LLMQueryRequest, LLMQueryResult } from '../llm-tool.ts'
+import { llmQueryAbortError, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from '../llm-tool.ts'
 import { consumeLlmQueryMessages } from '../claude-llm-query.ts'
 import { debug } from '../../utils/debug.ts'
 import { generateConversationSummary } from '../conversation-summary.ts'
@@ -144,8 +144,14 @@ export async function generateBranchFallbackContext(this: ClaudeAgent): Promise<
 // queryLlm — Agent-native LLM query for call_llm tool (OAuth path)
 // ============================================================
 
-export async function queryLlm(this: ClaudeAgent, request: LLMQueryRequest): Promise<LLMQueryResult> {
+export async function queryLlm(this: ClaudeAgent, request: LLMQueryRequest, queryOptions?: LLMQueryOptions): Promise<LLMQueryResult> {
   const model = request.model ?? this.config.miniModel ?? getDefaultSummarizationModel();
+  const signal = queryOptions?.signal;
+  if (signal?.aborted) throw llmQueryAbortError();
+  // Stop the SDK query when the caller aborts
+  const abortController = new AbortController();
+  const onAbort = () => abortController.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
 
   const options = {
     ...getTextCompletionOptions(this.config.envOverrides),
@@ -160,10 +166,22 @@ export async function queryLlm(this: ClaudeAgent, request: LLMQueryRequest): Pro
     ...(request.outputSchema ? {
       outputFormat: { type: 'json_schema' as const, schema: request.outputSchema },
     } : {}),
+    ...(queryOptions?.onTextDelta ? { includePartialMessages: true } : {}),
+    abortController,
   };
 
-  return consumeLlmQueryMessages(
-    query({ prompt: request.prompt, options }),
-    (msg) => this.debug(msg),
-  );
+  try {
+    const result = await consumeLlmQueryMessages(
+      query({ prompt: request.prompt, options }),
+      (msg) => this.debug(msg),
+      { onTextDelta: queryOptions?.onTextDelta },
+    );
+    if (signal?.aborted) throw llmQueryAbortError();
+    return result;
+  } catch (error) {
+    if (signal?.aborted) throw llmQueryAbortError();
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+  }
 }

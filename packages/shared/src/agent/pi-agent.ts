@@ -33,7 +33,7 @@ import { join } from 'path'
 import { homedir } from 'os'
 import type { AgentError } from './errors.ts'
 import type { PermissionRemember } from './core/permission-remember.ts'
-import type { LLMQueryRequest, LLMQueryResult } from './llm-tool.ts'
+import type { LLMQueryOptions, LLMQueryRequest, LLMQueryResult } from './llm-tool.ts'
 import type { PendingEphemeralRequest } from './pi-agent/helpers.ts'
 import * as subprocess from './pi-agent/subprocess.ts'
 import type { SessionMemoryPolicy } from '@nexgile/session-tools-core'
@@ -680,14 +680,14 @@ export class PiAgent extends BaseAgent {
     return miniAndErrors.runMiniCompletion.call(this, prompt)
   }
 
-  queryLlm(request: LLMQueryRequest): Promise<LLMQueryResult> {
+  queryLlm(request: LLMQueryRequest, options?: LLMQueryOptions): Promise<LLMQueryResult> {
     let allowed: LLMQueryRequest
     try {
       allowed = this.applyManagedQueryModel(request)
     } catch (error) {
       return Promise.reject(error)
     }
-    return miniAndErrors.queryLlm.call(this, allowed)
+    return miniAndErrors.queryLlm.call(this, allowed, options)
   }
 
   // ============================================================

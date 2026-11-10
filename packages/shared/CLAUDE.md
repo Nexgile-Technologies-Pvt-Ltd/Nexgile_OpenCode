@@ -260,6 +260,13 @@ MUST NOT:
 - return a fabricated `LLMQueryResult.model` that doesn't match what was actually
   used — downstream UI treats this as authoritative
 
+Host-side call options (`LLMQueryOptions`: `onTextDelta` streaming, `signal` abort) are the
+second argument, never fields of the request (they are not serializable). Pi asks its subprocess
+for `llm_query_delta` messages with `stream: true` on the `llm_query` envelope; aborting sends
+`cancel_ephemeral_query` and rejects with an `AbortError` (`llmQueryAbortError`). Claude streams
+with `includePartialMessages`. Both report `inputTokens`/`outputTokens`/`costUsd` when known
+(`/btw` side questions, MSH-19, rely on this).
+
 IPC envelopes between the main process and any subprocess backend (Pi today,
 potentially others) MUST carry the full `LLMQueryRequest`, not a subset.
 A backend that invents a narrower envelope is guaranteed to drift over time

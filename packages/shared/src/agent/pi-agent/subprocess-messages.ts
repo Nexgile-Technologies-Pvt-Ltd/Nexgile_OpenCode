@@ -118,6 +118,13 @@ export function handleLine(this: PiAgent, line: string): void {
       this.handleMiniCompletionResult(msg);
       break;
 
+    case 'llm_query_delta': {
+      // A piece of a streamed queryLlm answer
+      const pending = this.pendingLlmQueries.get(msg.id as string);
+      if (pending?.onTextDelta && typeof msg.delta === 'string') pending.onTextDelta(msg.delta);
+      break;
+    }
+
     case 'llm_query_result': {
       // Response to an llm_query request. A result arriving after host timeout
       // has no pending entry and is intentionally ignored.

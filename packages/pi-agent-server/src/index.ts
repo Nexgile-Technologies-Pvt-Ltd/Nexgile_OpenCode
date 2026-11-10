@@ -183,7 +183,7 @@ type InboundMessage =
   | PiLargeResultGateResponse
   | { type: 'abort' }
   | { type: 'mini_completion'; id: string; prompt: string }
-  | { type: 'llm_query'; id: string; request: LLMQueryRequest }
+  | { type: 'llm_query'; id: string; request: LLMQueryRequest; stream?: boolean }
   | { type: 'cancel_ephemeral_query'; id: string }
   | { type: 'ensure_session_ready'; id: string }
   | { type: 'set_model'; model: string }
@@ -240,6 +240,8 @@ interface OutboundPostToolUseReq {
 interface OutboundToolExecReq { type: 'tool_execute_request'; requestId: string; toolName: string; toolCallId?: string; args: Record<string, unknown> }
 interface OutboundSessionToolCompleted { type: 'session_tool_completed'; toolName: string; args: Record<string, unknown>; isError: boolean }
 interface OutboundMiniResult { type: 'mini_completion_result'; id: string; text: string | null }
+/** A piece of a streamed queryLlm answer (sent when the llm_query asked for `stream`) */
+interface OutboundLlmQueryDelta { type: 'llm_query_delta'; id: string; delta: string }
 interface OutboundLlmQueryResult {
   type: 'llm_query_result';
   id: string;
@@ -285,6 +287,7 @@ type OutboundMessage =
   | OutboundSessionToolCompleted
   | OutboundMiniResult
   | OutboundLlmQueryResult
+  | OutboundLlmQueryDelta
   | OutboundEnsureSessionReadyResult
   | OutboundCompactResult
   | OutboundSetAutoCompactionResult
@@ -1154,6 +1157,7 @@ function buildProxyTools(): ToolDefinition<any, any>[] {
 async function queryLlm(
   request: LLMQueryRequest,
   lifecycle: EphemeralQueryContext,
+  onTextDelta?: (delta: string) => void,
 ): Promise<LLMQueryResult> {
   lifecycle.throwIfCancelled();
   if (!initConfig) throw new Error('Cannot run queryLlm: init not received');
@@ -1195,7 +1199,10 @@ async function queryLlm(
     }
   }
 
+  // Usage of the last attempt (a model fallback starts a new one)
+  let usage: Pick<LLMQueryResult, 'inputTokens' | 'outputTokens' | 'costUsd'> = {};
   const runQueryWithModel = async (modelId: string): Promise<string> => {
+    usage = {};
     lifecycle.throwIfCancelled();
     debugLog(`[queryLlm] Using model: ${modelId}`);
 
@@ -1265,6 +1272,11 @@ async function queryLlm(
       let lastError = '';
 
       unsub = ephemeralSession.subscribe((event: AgentSessionEvent) => {
+        if (event.type === 'message_update' && onTextDelta) {
+          const amEvent = (event as { assistantMessageEvent?: { type?: string; delta?: string } }).assistantMessageEvent;
+          if (amEvent?.type === 'text_delta' && amEvent.delta) onTextDelta(amEvent.delta);
+          return;
+        }
         if (event.type !== 'message_end') return;
 
         // Only capture assistant messages — Pi SDK emits message_end for user messages too.
@@ -1275,6 +1287,14 @@ async function queryLlm(
           errorMessage?: string;
         };
         if (msg.role !== 'assistant') return;
+        const msgUsage = (event.message as { usage?: { input?: number; output?: number; cost?: { total?: number } } }).usage;
+        if (msgUsage) {
+          usage = {
+            inputTokens: (usage.inputTokens ?? 0) + (msgUsage.input ?? 0),
+            outputTokens: (usage.outputTokens ?? 0) + (msgUsage.output ?? 0),
+            costUsd: (usage.costUsd ?? 0) + (msgUsage.cost?.total ?? 0),
+          };
+        }
 
         // Capture API errors from message_end (e.g. auth failures, model errors).
         if (msg.stopReason === 'error' && msg.errorMessage) {
@@ -1310,7 +1330,7 @@ async function queryLlm(
     }
   };
 
-  return queryMiniModel({
+  const result = await queryMiniModel({
     model,
     miniModel: initConfig.miniModel,
     sessionModel: initConfig.model,
@@ -1321,16 +1341,18 @@ async function queryLlm(
       debugLog(`[queryLlm] Model ${rejectedModel} unavailable, retrying with ${retryModel}`);
     },
   }, runQueryWithModel);
+  return { ...result, ...usage };
 }
 
 function runEphemeralLlmQuery(
   id: string,
   request: LLMQueryRequest,
+  onTextDelta?: (delta: string) => void,
 ): Promise<LLMQueryResult> {
   return ephemeralQueries.run(
     id,
     NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
-    lifecycle => queryLlm(request, lifecycle),
+    lifecycle => queryLlm(request, lifecycle, onTextDelta),
   );
 }
 
@@ -1749,7 +1771,10 @@ async function handleMiniCompletion(msg: Extract<InboundMessage, { type: 'mini_c
 // request-propagation + request-honoring are independent (see #596).
 async function handleLlmQuery(msg: Extract<InboundMessage, { type: 'llm_query' }>): Promise<void> {
   try {
-    const result = await runEphemeralLlmQuery(msg.id, msg.request);
+    const onTextDelta = msg.stream
+      ? (delta: string) => send({ type: 'llm_query_delta', id: msg.id, delta })
+      : undefined;
+    const result = await runEphemeralLlmQuery(msg.id, msg.request, onTextDelta);
     send({ type: 'llm_query_result', id: msg.id, result });
   } catch (error) {
     const errorMsg = error instanceof Error ? error.message : String(error);

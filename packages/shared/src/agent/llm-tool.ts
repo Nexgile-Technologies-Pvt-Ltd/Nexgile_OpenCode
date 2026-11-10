@@ -51,6 +51,24 @@ export interface LLMQueryRequest {
 }
 
 /**
+ * Host-side options of one queryLlm call. They are callbacks and signals, so they never travel
+ * inside the (serializable) LLMQueryRequest.
+ */
+export interface LLMQueryOptions {
+  /** Called with each piece of answer text as it streams in */
+  onTextDelta?: (delta: string) => void;
+  /** Aborting it cancels the call; the promise rejects with an AbortError */
+  signal?: AbortSignal;
+}
+
+/** The error a queryLlm call rejects with after its signal aborted it. */
+export function llmQueryAbortError(): Error {
+  const error = new Error('The model call was stopped');
+  error.name = 'AbortError';
+  return error;
+}
+
+/**
  * Result from an agent-native queryFn callback.
  */
 export interface LLMQueryResult {
@@ -58,6 +76,8 @@ export interface LLMQueryResult {
   model?: string;
   inputTokens?: number;
   outputTokens?: number;
+  /** Cost of the call in USD, when the backend reports it */
+  costUsd?: number;
   /** Non-fatal warning attached to a partially-successful result (e.g. SDK stopped at max_turns). */
   warning?: string;
 }

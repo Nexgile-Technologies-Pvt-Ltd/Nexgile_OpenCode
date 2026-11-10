@@ -5,6 +5,7 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from 
 import { Input } from '@/components/ui/input'
 import { useAppShellContext, useSession } from '@/context/AppShellContext'
 import { cn } from '@/lib/utils'
+import type { SessionUsageBreakdown } from '@nexgile/shared/protocol'
 import { SessionFilesSection } from '../right-sidebar/SessionFilesSection'
 
 interface SessionInfoPopoverProps {
@@ -156,6 +157,7 @@ function SessionInfoPopoverContent({ sessionId, sessionFolderPath }: { sessionId
           placeholder={t("chat.titlePlaceholder")}
         />
       </div>
+      <SessionUsageSection sessionId={sessionId} />
       <div className="flex-1 min-h-0 overflow-y-auto">
         <SessionFilesSection
           sessionId={sessionId}
@@ -164,6 +166,46 @@ function SessionInfoPopoverContent({ sessionId, sessionFolderPath }: { sessionId
           className="h-full min-h-0"
         />
       </div>
+    </div>
+  )
+}
+
+function formatCount(value: number): string {
+  return value >= 1000 ? `${(value / 1000).toFixed(value >= 10_000 ? 0 : 1)}k` : String(value)
+}
+
+/** The session's usage: the chat itself and its `/btw side questions` (MSH-19) */
+function SessionUsageSection({ sessionId }: { sessionId: string }) {
+  const { t } = useTranslation()
+  const session = useSession(sessionId)
+  const [usage, setUsage] = React.useState<SessionUsageBreakdown | null>(null)
+  const tokenUsage = session?.tokenUsage
+
+  React.useEffect(() => {
+    let cancelled = false
+    window.electronAPI.sessionCommand(sessionId, { type: 'editorCommand', request: { kind: 'sessionUsage' } })
+      .then(result => { if (!cancelled) setUsage(result) })
+      .catch(() => { if (!cancelled) setUsage(null) })
+    return () => { cancelled = true }
+  }, [sessionId, tokenUsage?.inputTokens, tokenUsage?.outputTokens])
+
+  if (!usage) return null
+  return (
+    <div className="shrink-0 px-4 py-3 border-b border-subtle">
+      <div className="text-label-sm font-medium text-secondary mb-1.5 select-none">{t('chat.usage.title')}</div>
+      <table className="w-full text-label-sm" aria-label={t('chat.usage.title')}>
+        <tbody>
+          {usage.rows.map(row => (
+            <tr key={row.id} data-usage-row={row.id}>
+              <th scope="row" className="py-0.5 text-left font-normal">{t(row.id === 'btw' ? 'chat.usage.btw' : 'chat.usage.chat')}</th>
+              <td className="py-0.5 text-right tabular-nums text-secondary">
+                {t('chat.usage.tokens', { input: formatCount(row.inputTokens), output: formatCount(row.outputTokens) })}
+              </td>
+              <td className="w-16 py-0.5 text-right tabular-nums text-secondary">${row.costUsd.toFixed(row.costUsd > 0 && row.costUsd < 0.01 ? 4 : 2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }

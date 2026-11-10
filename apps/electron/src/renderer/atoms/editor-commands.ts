@@ -6,6 +6,7 @@
 
 import { atom } from 'jotai'
 import type { EditorCommand } from '@nexgile/shared/slash-commands'
+import type { BtwExchange } from '@nexgile/shared/protocol'
 
 export interface EditorCommandRequestEntry {
   /** Increases with each command, so the same command typed twice runs twice */
@@ -24,14 +25,7 @@ export const dispatchEditorCommandAtom = atom(null, (_get, set, update: { sessio
   set(editorCommandRequestAtom, { seq: nextSeq++, ...update })
 })
 
-/** One `/btw` exchange in the side pane */
-export interface BtwExchange {
-  id: string
-  question: string
-  answer: string
-  status: 'pending' | 'done' | 'error'
-  error?: string
-}
+export type { BtwExchange }
 
 /** Sessions whose `/btw` pane is open */
 export const btwPaneSessionsAtom = atom<ReadonlySet<string>>(new Set<string>())
@@ -47,5 +41,29 @@ export const toggleBtwPaneAtom = atom(null, (get, set, update: { sessionId: stri
   set(btwPaneSessionsAtom, next)
 })
 
-/** Side-question exchanges by session */
+/** Side-question exchanges by session (the side thread shown in its pane) */
 export const btwExchangesAtom = atom<Record<string, BtwExchange[]>>({})
+
+/** Add or replace one exchange of a session's side thread (a streamed `btw_update`, or an answer) */
+export const upsertBtwExchangeAtom = atom(null, (get, set, update: { sessionId: string; exchange: BtwExchange }) => {
+  const all = get(btwExchangesAtom)
+  const list = all[update.sessionId] ?? []
+  const index = list.findIndex(e => e.id === update.exchange.id)
+  // A late stream update never takes a finished answer back to pending
+  if (index >= 0 && list[index]!.status !== 'pending' && update.exchange.status === 'pending') return
+  const next = index >= 0 ? list.map((e, i) => (i === index ? update.exchange : e)) : [...list, update.exchange]
+  set(btwExchangesAtom, { ...all, [update.sessionId]: next })
+})
+
+/** Replace a session's side thread with the saved one, keeping questions still being answered */
+export const loadBtwHistoryAtom = atom(null, (get, set, update: { sessionId: string; exchanges: BtwExchange[] }) => {
+  const all = get(btwExchangesAtom)
+  const saved = new Set(update.exchanges.map(e => e.id))
+  const pending = (all[update.sessionId] ?? []).filter(e => e.status === 'pending' && !saved.has(e.id))
+  set(btwExchangesAtom, { ...all, [update.sessionId]: [...update.exchanges, ...pending] })
+})
+
+/** The pane's width in pixels (it can be resized) */
+export const BTW_PANE_MIN_WIDTH = 280
+export const BTW_PANE_MAX_WIDTH = 720
+export const BTW_PANE_DEFAULT_WIDTH = 360

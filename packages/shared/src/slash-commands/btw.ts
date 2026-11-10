@@ -11,6 +11,7 @@
  */
 
 import type { Message } from '@nexgile/core/types';
+import { redactSecretsInText } from '../utils/redaction.ts';
 
 export const BTW_IMAGE_PLACEHOLDER = '[Image omitted from this text-only side question]';
 
@@ -87,4 +88,98 @@ export function buildBtwPrompt(transcript: string, question: string, earlier: Re
   }
   parts.push(`Side question: ${question}`);
   return parts.join('\n\n');
+}
+
+// ---------------------------------------------------------------------------
+// Side thread (MSH-19): history, limits and usage
+// ---------------------------------------------------------------------------
+
+/** Exchanges kept per side thread (the oldest go first) */
+export const BTW_HISTORY_MAX = 20;
+/** A side question is stopped after this long */
+export const BTW_TIMEOUT_MS = 120_000;
+/** Most characters of one answer (the call is stopped there) */
+export const BTW_ANSWER_MAX = 100_000;
+/** Most characters of an error shown in the pane */
+export const BTW_ERROR_MAX = 500;
+/** Earlier exchanges given to the model with a new question */
+export const BTW_EARLIER_IN_PROMPT = 5;
+
+export type BtwExchangeStatus = 'pending' | 'done' | 'stopped' | 'error';
+
+/** One side question and its answer */
+export interface BtwExchange {
+  id: string;
+  question: string;
+  /** The answer so far (streamed), or all of it once done */
+  answer: string;
+  status: BtwExchangeStatus;
+  /** Redacted, at most BTW_ERROR_MAX characters */
+  error?: string;
+  /** The answer reached BTW_ANSWER_MAX characters and was cut there */
+  truncated?: boolean;
+  askedAt: number;
+  answeredAt?: number;
+  model?: string;
+}
+
+/** What the side questions of one chat cost */
+export interface BtwUsage {
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+}
+
+export const EMPTY_BTW_USAGE: BtwUsage = { calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 };
+
+/** An error as the pane shows it: secrets redacted, one paragraph, at most BTW_ERROR_MAX characters. */
+export function cleanBtwError(message: string): string {
+  const text = redactSecretsInText(message).replace(/\s+/g, ' ').trim() || 'The side question failed';
+  return text.length > BTW_ERROR_MAX ? `${text.slice(0, BTW_ERROR_MAX - 1)}…` : text;
+}
+
+/** The last BTW_HISTORY_MAX finished exchanges (pending ones are not kept). */
+export function trimBtwHistory(exchanges: readonly BtwExchange[]): BtwExchange[] {
+  return exchanges.filter(e => e.status !== 'pending').slice(-BTW_HISTORY_MAX);
+}
+
+/** Read a stored history file's contents; anything malformed is dropped. */
+export function normalizeBtwHistory(value: unknown): BtwExchange[] {
+  const list = Array.isArray((value as { exchanges?: unknown })?.exchanges) ? (value as { exchanges: unknown[] }).exchanges : [];
+  const out: BtwExchange[] = [];
+  for (const item of list) {
+    const e = item as Partial<BtwExchange>;
+    if (typeof e?.id !== 'string' || typeof e.question !== 'string' || typeof e.answer !== 'string') continue;
+    const status: BtwExchangeStatus = e.status === 'stopped' || e.status === 'error' ? e.status : 'done';
+    out.push({
+      id: e.id,
+      question: e.question,
+      answer: e.answer,
+      status,
+      ...(typeof e.error === 'string' ? { error: e.error } : {}),
+      ...(e.truncated ? { truncated: true } : {}),
+      askedAt: typeof e.askedAt === 'number' ? e.askedAt : 0,
+      ...(typeof e.answeredAt === 'number' ? { answeredAt: e.answeredAt } : {}),
+      ...(typeof e.model === 'string' ? { model: e.model } : {}),
+    });
+  }
+  return trimBtwHistory(out);
+}
+
+/** Read a stored usage file's contents. */
+export function normalizeBtwUsage(value: unknown): BtwUsage {
+  const v = value as Partial<BtwUsage> | null;
+  const num = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : 0);
+  return { calls: num(v?.calls), inputTokens: num(v?.inputTokens), outputTokens: num(v?.outputTokens), costUsd: num(v?.costUsd) };
+}
+
+/** Add one call's usage. */
+export function addBtwUsage(usage: BtwUsage, call: { inputTokens?: number; outputTokens?: number; costUsd?: number }): BtwUsage {
+  return {
+    calls: usage.calls + 1,
+    inputTokens: usage.inputTokens + (call.inputTokens ?? 0),
+    outputTokens: usage.outputTokens + (call.outputTokens ?? 0),
+    costUsd: usage.costUsd + (call.costUsd ?? 0),
+  };
 }

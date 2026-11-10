@@ -67,6 +67,7 @@ import { getSessionTitle } from '@/utils/session'
 import { extractBadges } from '@/lib/mentions'
 import { SPEC_AGENT_ID } from '@nexgile/shared/agents'
 import { specTypeBySessionAtom } from '@/atoms/specs'
+import { upsertBtwExchangeAtom } from '@/atoms/editor-commands'
 import { getDefaultStore } from 'jotai'
 import {
   ShikiThemeProvider,
@@ -1005,6 +1006,12 @@ export default function App() {
 
       if (event.type === 'session_deleted') {
         removeSession(sessionId)
+        return
+      }
+
+      // A `/btw` side answer streamed further or finished (MSH-19): it only updates the side pane
+      if (event.type === 'btw_update') {
+        store.set(upsertBtwExchangeAtom, { sessionId, exchange: event.exchange })
         return
       }
 

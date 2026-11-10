@@ -19,6 +19,7 @@ import type {
 import type { PermissionMode } from '../agent/mode-types'
 import type { ThinkingLevel } from '../agent/thinking-levels'
 import type { BoundPr, PrMonitorState } from './pr-watch'
+import type { BtwExchange, BtwUsage } from '../slash-commands/btw'
 import type { CustomEndpointConfig } from '../config/llm-connections'
 import type {
   AuthRequest as SharedAuthRequest,
@@ -568,6 +569,8 @@ export interface PermissionModeState {
 
 // turnId: Correlation ID from the API's message.id, groups all events in an assistant turn
 export type SessionEvent =
+  // A `/btw` side question changed (MSH-19): its answer streamed further or it finished
+  | { type: 'btw_update'; sessionId: string; exchange: BtwExchange; usage?: BtwUsage }
   | { type: 'text_discard'; sessionId: string; turnId: string }
   // Remove these turns' assistant text and these tool calls (a reply the backend took back)
   | { type: 'messages_retracted'; sessionId: string; turnIds: string[]; toolUseIds: string[] }

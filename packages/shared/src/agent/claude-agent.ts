@@ -12,7 +12,7 @@ import type { ClaudeSdkApiError } from './claude-sdk-error-mapper.ts'
 import { loadConfigDefaults, type Workspace, getLlmConnection } from '../config/storage.ts'
 import { AUTO_MODEL_ID, DEFAULT_MODEL, getModelContextWindow } from '../config/models.ts'
 import type { FileAttachment } from '../utils/files.ts'
-import type { LLMQueryRequest, LLMQueryResult } from './llm-tool.ts'
+import type { LLMQueryOptions, LLMQueryRequest, LLMQueryResult } from './llm-tool.ts'
 import { debug } from '../utils/debug.ts'
 import { PendingSteers } from './backend/claude/pending-steers.ts'
 import type { RedirectMetadata, PendingSteer } from './backend/types.ts'
@@ -903,14 +903,14 @@ export class ClaudeAgent extends BaseAgent {
     return miniAgent.generateBranchFallbackContext.call(this)
   }
 
-  queryLlm(request: LLMQueryRequest): Promise<LLMQueryResult> {
+  queryLlm(request: LLMQueryRequest, options?: LLMQueryOptions): Promise<LLMQueryResult> {
     let allowed: LLMQueryRequest
     try {
       allowed = this.applyManagedQueryModel(request)
     } catch (error) {
       return Promise.reject(error)
     }
-    return miniAgent.queryLlm.call(this, allowed)
+    return miniAgent.queryLlm.call(this, allowed, options)
   }
 }
 
