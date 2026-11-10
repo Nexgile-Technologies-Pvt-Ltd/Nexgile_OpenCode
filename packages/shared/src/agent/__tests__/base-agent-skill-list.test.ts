@@ -155,3 +155,65 @@ describe('BaseAgent skills that wait for a file (SKL-06)', () => {
     }
   });
 });
+
+describe('BaseAgent servers started by skills (MCP-11)', () => {
+  function fakePool() {
+    const started: Array<{ slug: string; config: unknown }> = [];
+    return {
+      started,
+      pool: {
+        addSkillServer: async (slug: string, config: unknown) => { started.push({ slug, config }); },
+        removeSkillServer: async () => {},
+        getTools: () => [{ name: 'query' }],
+        disconnectAll: async () => {},
+      },
+    };
+  }
+
+  function skillWithServer(slug: string): { skillMd: string; key: () => string } {
+    writeSkill(slug, 'A skill with a server.');
+    writeFileSync(join(skillsDir, slug, 'mcp.json'), JSON.stringify({ mcpServers: { db: { command: 'node', args: ['${NEXGILE_SKILL_DIR}/server.mjs'] } } }));
+    invalidateSkillsCache();
+    return {
+      skillMd: join(skillsDir, slug, 'SKILL.md'),
+      key: () => require('../../skills/skill-mcp.ts').listSkillMcpServers(workspaceRoot)[0]?.key,
+    };
+  }
+
+  it('a read of its SKILL.md starts its approved server in this session, and the next tool result says so', async () => {
+    const { recordSkillMcpDecision, skillMcpApprovalKey, readSkillMcpFile, resetSkillMcpRegistryForTests } = await import('../../skills/skill-mcp.ts');
+    resetSkillMcpRegistryForTests();
+    const { skillMd } = skillWithServer('db-skill');
+    recordSkillMcpDecision(skillMcpApprovalKey('global', readSkillMcpFile(join(skillsDir, 'db-skill'))!.servers[0]!.hash, undefined), true);
+    const { pool, started } = fakePool();
+    const agent = new TestAgent(createMockBackendConfig({
+      workspace: createMockWorkspace({ rootPath: workspaceRoot }),
+      session: createMockSession({ workspaceRootPath: workspaceRoot, workingDirectory: join(tmp, 'repo') }),
+      mcpPool: pool as never,
+    }));
+    agent.noteSkillUsed(skillMd);
+    for (let i = 0; i < 50 && started.length === 0; i++) await new Promise(r => setTimeout(r, 10));
+    await new Promise(r => setTimeout(r, 10));
+    expect(started).toEqual([{ slug: 'skill-db-skill-db', config: { type: 'stdio', command: 'node', args: [`${join(skillsDir, 'db-skill')}/server.mjs`] } }]);
+    expect(agent.fileSkillOfferFor({ file_path: join(tmp, 'repo', 'x.ts') })).toContain('mcp__skill-db-skill-db__query');
+    agent.destroy();
+  });
+
+  it('a skill mentioned in the message starts its server before the turn; an unapproved one waits and the turn is told', async () => {
+    const { resetSkillMcpRegistryForTests, listSkillMcpServers } = await import('../../skills/skill-mcp.ts');
+    resetSkillMcpRegistryForTests();
+    skillWithServer('wait-skill');
+    const { pool, started } = fakePool();
+    const agent = new TestAgent(createMockBackendConfig({
+      workspace: createMockWorkspace({ rootPath: workspaceRoot }),
+      session: createMockSession({ workspaceRootPath: workspaceRoot, workingDirectory: join(tmp, 'repo') }),
+      mcpPool: pool as never,
+    }));
+    await drain(agent.chat('[skill:ws:wait-skill] go'));
+    expect(started).toEqual([]);
+    expect(listSkillMcpServers(workspaceRoot)[0]).toMatchObject({ skill: 'wait-skill', state: 'pending-approval' });
+    expect(agent.chatCalls[0]!.message).toContain('waits for the person\'s approval');
+    agent.destroy();
+    expect(listSkillMcpServers(workspaceRoot)).toEqual([]);
+  });
+});

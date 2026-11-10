@@ -545,6 +545,41 @@ export class McpClientPool {
     await this.connect(slug, config);
   }
 
+  // ============================================================
+  // Servers started by skills (MCP-11)
+  // ============================================================
+
+  /** Servers a skill loaded in this session started: kept by `sync()`, which only knows sources. */
+  private skillServers = new Map<string, SdkMcpServerConfig>();
+
+  /**
+   * Start a server a skill brings, in this pool only (so for this session only). It stays
+   * through every `sync()` until `removeSkillServer` or `disconnectAll`.
+   */
+  async addSkillServer(slug: string, config: SdkMcpServerConfig): Promise<void> {
+    this.skillServers.set(slug, config);
+    try {
+      await this.connect(slug, config);
+    } catch (error) {
+      this.skillServers.delete(slug);
+      throw error;
+    }
+    this.onToolsChanged?.();
+  }
+
+  /** Stop a server a skill started. */
+  async removeSkillServer(slug: string): Promise<void> {
+    if (!this.skillServers.has(slug)) return;
+    await this.disconnect(slug);
+    this.skillServers.delete(slug);
+    this.onToolsChanged?.();
+  }
+
+  /** Whether `slug` is a server a skill started (not a source). */
+  isSkillServer(slug: string): boolean {
+    return this.skillServers.has(slug);
+  }
+
   /**
    * Disconnect a source and remove its tools from the pool.
    */
@@ -582,6 +617,7 @@ export class McpClientPool {
       }
     }
     this.clients.clear();
+    this.skillServers.clear();
     this.toolCache.clear();
     this.features.clear();
     this.proxyTools.clear();
@@ -628,7 +664,8 @@ export class McpClientPool {
       }
     }
 
-    const desiredSlugs = new Set([...Object.keys(filteredMcp), ...apiSlugs.keys()]);
+    // Servers skills started (MCP-11) are this session's own: a sources change never stops them
+    const desiredSlugs = new Set([...Object.keys(filteredMcp), ...apiSlugs.keys(), ...this.skillServers.keys()]);
     const currentSlugs = new Set(this.clients.keys());
     const failures: string[] = [];
 

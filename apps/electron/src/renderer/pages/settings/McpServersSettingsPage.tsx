@@ -36,6 +36,7 @@ import { activeSessionIdAtom } from '@/atoms/sessions'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { requestProjectMcpReview } from '@/atoms/project-mcp'
 import { McpServerDetails } from '@/components/mcp/McpServerDetails'
+import { SkillMcpServersSection } from '@/components/mcp/SkillMcpServers'
 import { McpServerAuthButton, McpServerErrorPanel, serverErrorSentenceKey, useMcpServerAuth } from '@/components/mcp/McpServerError'
 import { summariseServerError } from '@nexgile/shared/mcp-config/server-error'
 import { navigate, routes } from '@/lib/navigate'
@@ -519,6 +520,8 @@ export default function McpServersSettingsPage() {
               </>
             )}
           </SettingsSection>
+
+          {mcpEnabled && <SkillMcpServersSection workspaceId={activeWorkspaceId} />}
 
           <SettingsSection title={t('mcpServers.configSection')}>
             <div className="grid grid-cols-1 gap-2 min-[560px]:grid-cols-2">

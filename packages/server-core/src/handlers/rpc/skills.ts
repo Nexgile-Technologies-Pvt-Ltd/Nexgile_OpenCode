@@ -6,6 +6,7 @@ import type { SkillsPolicySummary } from '@nexgile/shared/skills/skills-policy'
 import type { MarketplaceInstallState, SkillDetailResult, SkillInstallRequest, SkillInstallResult, SkillResolveUrlResult, SkillsMarketplacePage, SkillsMarketplaceQuery } from '@nexgile/shared/skills/marketplace/types'
 import { getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
 import type { OrgSkillsRepositoryInput } from '@nexgile/shared/skills/org-skills-types'
+import type { SkillMcpDecision } from '@nexgile/shared/skills/skill-mcp-types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { watchSkillFolders } from './skill-file-watcher'
@@ -36,6 +37,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.skills.ORG_SYNC,
   RPC_CHANNELS.skills.ORG_ADD,
   RPC_CHANNELS.skills.ORG_REMOVE,
+  RPC_CHANNELS.skills.MCP_LIST,
+  RPC_CHANNELS.skills.MCP_DECIDE,
 ] as const
 
 const GITHUB_TOKEN_ID = { type: 'github_token' } as const
@@ -156,7 +159,39 @@ async function startOrgSkills(server: RpcServer, deps: HandlerDeps): Promise<voi
   startOrgSkillsSync(listener => onManagedSettingsChanged(() => listener()))
 }
 
+let skillMcpWatched = false
+
+/** Servers started by skills (MCP-11): a load, a state or an answer tells the workspace's windows. */
+async function watchSkillMcp(server: RpcServer): Promise<void> {
+  if (skillMcpWatched) return
+  skillMcpWatched = true
+  const { onSkillMcpChanged } = await import('@nexgile/shared/skills/skill-mcp')
+  onSkillMcpChanged((workspaceRootPath) => {
+    const workspace = getWorkspaces().find(w => w.rootPath === workspaceRootPath)
+    if (workspace) pushTyped(server, RPC_CHANNELS.skills.MCP_CHANGED, { to: 'workspace', workspaceId: workspace.id }, workspace.id)
+  })
+}
+
 export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): void {
+  void watchSkillMcp(server).catch(error => deps.platform.logger?.error(`SKILLS: skill MCP servers could not be watched: ${error instanceof Error ? error.message : String(error)}`))
+
+  // The servers skills started in the workspace's sessions, waiting ones first (MCP-11)
+  server.handle(RPC_CHANNELS.skills.MCP_LIST, async (_ctx, workspaceId: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) return []
+    const { listSkillMcpServers } = await import('@nexgile/shared/skills/skill-mcp')
+    return listSkillMcpServers(workspace.rootPath)
+  })
+
+  // The person's answer to a review: approve (it starts in every session waiting on it) or decline
+  server.handle(RPC_CHANNELS.skills.MCP_DECIDE, async (_ctx, decision: SkillMcpDecision) => {
+    const { decideSkillMcp } = await import('@nexgile/shared/skills/skill-mcp')
+    if (!decision || typeof decision !== 'object' || typeof decision.key !== 'string') return 0
+    const count = decideSkillMcp({ key: decision.key, approve: decision.approve === true })
+    deps.platform.logger?.info(`SKILLS: skill MCP server ${decision.approve === true ? 'approved' : 'declined'} (${count} session(s))`)
+    return count
+  })
+
   void startOrgSkills(server, deps).catch(error => deps.platform.logger?.error(`SKILLS: organisation skills sync could not start: ${error instanceof Error ? error.message : String(error)}`))
 
   // Organisation skills (SKL-06): Sync now, then the state Settings shows

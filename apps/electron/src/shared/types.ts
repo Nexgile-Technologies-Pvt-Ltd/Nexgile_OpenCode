@@ -759,6 +759,10 @@ export interface ElectronAPI {
   syncOrgSkills(): Promise<import('@nexgile/shared/skills/org-skills-types').OrgSkillsState>
   addOrgSkillsRepository(input: import('@nexgile/shared/skills/org-skills-types').OrgSkillsRepositoryInput): Promise<{ ok: true; id: string } | { ok: false; error: import('@nexgile/shared/skills/org-skills-types').OrgSkillsError }>
   removeOrgSkillsRepository(id: string): Promise<{ ok: true } | { ok: false; error: import('@nexgile/shared/skills/org-skills-types').OrgSkillsError }>
+  // Servers started by skills (MCP-11)
+  listSkillMcpServers(workspaceId: string): Promise<import('@nexgile/shared/skills/skill-mcp-types').SkillMcpServerEntry[]>
+  decideSkillMcp(decision: import('@nexgile/shared/skills/skill-mcp-types').SkillMcpDecision): Promise<number>
+  onSkillMcpChanged(callback: (workspaceId: string) => void): () => void
   getSkillFiles?(workspaceId: string, skillSlug: string): Promise<SkillFile[]>
   deleteSkill(workspaceId: string, skillSlug: string): Promise<void>
   openSkillInEditor(workspaceId: string, skillSlug: string): Promise<void>

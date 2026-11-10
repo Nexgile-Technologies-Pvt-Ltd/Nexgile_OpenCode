@@ -281,11 +281,25 @@ function pathsLine(t: (key: string, options?: Record<string, unknown>) => string
   return globs ? t('settings.skills.builtin.pathsLine', { globs }) : null
 }
 
+const SKILL_MCP_STATE_KEYS = {
+  running: 'settings.skills.mcp.running',
+  stopped: 'settings.skills.mcp.stopped',
+  idle: 'settings.skills.mcp.notStarted',
+  policyOff: 'settings.skills.mcp.policyOff',
+} as const
+
+/** The MCP servers a skill's mcp.json brings (MCP-11), or null. */
+function mcpLine(t: (key: string, options?: Record<string, unknown>) => string, row: Pick<SkillSettingsRow, 'mcp'>): string | null {
+  if (!row.mcp || row.mcp.servers.length === 0) return null
+  return t('settings.skills.mcp.line', { servers: row.mcp.servers.join(', '), state: t(SKILL_MCP_STATE_KEYS[row.mcp.state]) })
+}
+
 function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeName }: SkillRowProps) {
   const { t } = useTranslation()
   const readOnly = isReadOnlySkill(row)
   const viewLabel = row.source === 'builtin' ? t('settings.skills.builtin.view') : row.source === 'org' ? t('settings.skills.org.view') : t('settings.skills.editSkill')
   const offeredFor = pathsLine(t, row)
+  const mcp = mcpLine(t, row)
   return (
     <li className="flex items-start gap-3 px-3.5 py-2.5" data-skill-row={row.slug} data-skill-state={row.state}>
       <div className="min-w-0 flex-1">
@@ -319,6 +333,10 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
         </div>
         <div className="mt-0.5 line-clamp-2 text-label-sm text-secondary">{row.description}</div>
         {offeredFor && <div className="mt-0.5 text-label-sm text-tertiary [overflow-wrap:anywhere]" data-skill-paths>{offeredFor}</div>}
+        {mcp && <div className="mt-0.5 text-label-sm text-tertiary [overflow-wrap:anywhere]" data-skill-mcp={row.mcp?.state}>{mcp}</div>}
+        {row.mcp?.problem && (
+          <div className="mt-0.5 text-label-sm text-warning [overflow-wrap:anywhere]" data-skill-mcp-problem>{t('settings.skills.mcp.problem', { problem: row.mcp.problem })}</div>
+        )}
         <div className="mt-0.5 text-label-sm text-tertiary" data-skill-uses>
           {t('settings.skills.usage.uses', { count: row.usesInWindow, days: windowDays })}
         </div>
@@ -915,6 +933,10 @@ export default function SkillsSettingsPage() {
 
   useEffect(() => { void load() }, [load])
   useEffect(() => window.electronAPI.onSkillsChanged((workspaceId) => {
+    if (workspaceId === activeWorkspaceId) void load()
+  }), [activeWorkspaceId, load])
+  // A skill's MCP server started or stopped (MCP-11): its line says so
+  useEffect(() => window.electronAPI.onSkillMcpChanged((workspaceId) => {
     if (workspaceId === activeWorkspaceId) void load()
   }), [activeWorkspaceId, load])
 

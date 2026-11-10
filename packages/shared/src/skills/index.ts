@@ -90,3 +90,16 @@ export { findSkillProblems, checkSkillFileContent, skillDirsFor } from './proble
 export { buildSkillList, fileSkillsToOffer, type BuiltSkillList, type SkillListInput } from './skill-list-builder.ts';
 export { buildSkillsSettingsView, createSkillStub, deleteSkillAt, skillLocationDir, updateSkillModes, type SkillsSettingsInput } from './settings-data.ts';
 export { SKILL_MODE_KEYS, isSkillAvailableInMode, setSkillModesInFrontMatter, skillModeSlugsFromFrontMatter, skillNotInModeReason } from './mode-availability.ts';
+
+// Servers started by skills (MCP-11)
+export {
+  SKILL_MCP_FILE,
+  SessionSkillMcp,
+  decideSkillMcp,
+  listSkillMcpServers,
+  onSkillMcpChanged,
+  readSkillMcpFile,
+  skillMcpRefusal,
+  summarizeSkillMcp,
+} from './skill-mcp.ts';
+export type { SkillMcpDecision, SkillMcpServerEntry, SkillMcpServerState, SkillMcpSummary } from './skill-mcp-types.ts';

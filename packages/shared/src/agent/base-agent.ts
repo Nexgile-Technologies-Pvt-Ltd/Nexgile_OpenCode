@@ -79,12 +79,15 @@ import { buildTitlePrompt, buildRegenerateTitlePrompt, validateTitle } from '../
 // Skill extraction for Codex/Copilot backends (Claude uses native SDK Skill tool)
 import { parseMentions, resolveSkillMentions, resolveSourceMentions, resolveFileMentions } from '../mentions/index.ts';
 import { loadAllSkills, loadNestedSkills } from '../skills/storage.ts';
+import type { LoadedSkill } from '../skills/types.ts';
 import { buildSkillList, fileSkillsToOffer } from '../skills/skill-list-builder.ts';
 import { renderFileSkillOffer, renderSkillGuidance, renderSkillGuidanceUpdate } from '../skills/skill-list.ts';
 import { maskShellCommands, runShellCommands, skillShellActive, unmaskAsWritten, unmaskShellCommands, type SkillShellHost } from '../skills/skill-shell.ts';
 import type { CommandShellPlan } from '../slash-commands/commands.ts';
 import { createSkillShellHost } from './core/skill-shell-host.ts';
 import { recordSkillUse } from '../skills/usage.ts';
+import { SessionSkillMcp } from '../skills/skill-mcp.ts';
+import { isLocalMcpEnabled } from '../workspaces/storage.ts';
 import { getModelContextWindow } from '../config/models.ts';
 // Agent ignore files (E6-4)
 import { buildAgentIgnoreReminder, getAgentIgnoreChecker } from '../ignore/loader.ts';
@@ -1102,7 +1105,7 @@ export abstract class BaseAgent implements AgentBackend {
         dataFolderPath: sessionId ? getSessionDataPath(rootPath, sessionId) : undefined,
         workingDirectory: this.config.session?.workingDirectory,
         additionalDirectories: this.config.session?.additionalDirectories,
-        activeSourceSlugs: Array.from(this.sourceManager.getActiveSlugs()),
+        activeSourceSlugs: this.activeToolServerSlugs(),
         allSourceSlugs: this.sourceManager.getAllSources().map(source => source.config.slug),
         // A script only calls sources it was given; an inactive one is refused, never activated
         hasSourceActivation: false,
@@ -1712,6 +1715,9 @@ ${formattedMessages}
     this.permissionManager.clearWhitelists();
     this.sourceManager.resetSeenSources();
     this.usageTracker.reset();
+    // Skills' MCP servers stop with the pool below; take them off the list (MCP-11)
+    this.skillMcp?.dispose();
+    this.skillMcp = null;
 
     // Disconnect MCP pool to avoid connection leaks
     if (this.config.mcpPool) {
@@ -1889,6 +1895,8 @@ ${formattedMessages}
     // A skill the user mentioned or ran as /name is a use (Settings → Skills usage, SKL-05)
     this.skillsUsedThisMessage = new Set();
     this.noteSkillUse([...skillPaths.keys()]);
+    // Servers its mcp.json brings (MCP-11) start before the turn, so this turn is offered their tools
+    await this.waitForSkillMcpLoads();
 
     // Prepend branch seed context (for seeded branch sessions) and transferred-session summary.
     const branchSeedContext = this.buildBranchSeedContext(this.config.getBranchSeedMessages?.());
@@ -1912,6 +1920,8 @@ ${formattedMessages}
     const steeringContext = this.buildSteeringTurnContext(message, attachments);
     // The skills the agent may load, when the list changed since it was last sent (SKL-05)
     const skillListContext = this.buildSkillListTurnContext(message, attachments);
+    // What happened to skills' MCP servers (started, waiting for approval) since the agent last heard
+    const skillMcpContext = this.skillMcp?.takeNotes() ?? null;
 
     // Agent-event hooks (E7-2): Session Start on a new session's first message, Prompt Submit on
     // every message (can block it), plus output queued by Agent Stop / compaction hooks.
@@ -1957,7 +1967,7 @@ ${formattedMessages}
     // /compact takes no extra text (it would become compaction instructions).
     const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
     const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
-    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, steeringContext, skillListContext, directive, specContext, cleanMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
+    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, steeringContext, skillListContext, skillMcpContext, directive, specContext, cleanMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
     const effectiveMessage = messageParts.join('\n\n');
 
     // Capture the raw user message for source-activation auto-retry. `cleanMessage`
@@ -2317,6 +2327,15 @@ ${formattedMessages}
    * conversation. Both backends add the text to the tool's result. Never throws.
    */
   fileSkillOfferFor(input: Record<string, unknown> | undefined): string | null {
+    // Pi asks before the call's tool_start reaches the agent: a SKILL.md it reads loads its skill's servers now
+    this.loadSkillMcpForSkillFiles(input);
+    const offer = this.fileSkillOfferText(input);
+    // Skills' MCP servers (MCP-11) that started, or wait for approval, since the agent last heard
+    const skillMcp = this.skillMcp?.takeNotes() ?? null;
+    return [offer, skillMcp].filter(Boolean).join('\n') || null;
+  }
+
+  private fileSkillOfferText(input: Record<string, unknown> | undefined): string | null {
     if (this.isMiniAgent() || !input) return null;
     try {
       const workspaceRoot = this.config.workspace?.rootPath;
@@ -2353,6 +2372,11 @@ ${formattedMessages}
       if (event.toolName === 'Skill' && typeof input.skill === 'string') {
         const slug = input.skill.includes(':') ? input.skill.split(':').pop()! : input.skill;
         this.noteSkillUse([slug]);
+        // The Skill tool loads it: its MCP servers (MCP-11) start too
+        const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
+        const skill = loadAllSkills(workspaceRoot, this.config.session?.workingDirectory)
+          .find(s => s.slug === slug && (this.config.isSkillAllowed?.(s.slug) ?? true));
+        if (skill) this.loadSkillMcp(skill);
         return;
       }
       if (this.skillFilesBySlug.size === 0) return;
@@ -2407,12 +2431,87 @@ ${formattedMessages}
       const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
       const skillDir = resolvePath(dirname(skillMdPath));
       const isSkillAllowed = this.config.isSkillAllowed;
-      const skill = loadAllSkills(workspaceRoot, this.config.session?.workingDirectory)
-        .find(s => resolvePath(s.path) === skillDir && (isSkillAllowed?.(s.slug) ?? true));
+      const skill = this.skillInFolder(workspaceRoot, skillDir, isSkillAllowed);
       if (skill?.metadata.hooks) this.hooksJson.useSkill(skill);
+      if (skill) this.loadSkillMcp(skill);
     } catch (error) {
       this.debug(`[hooks.json] skill hooks: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  /** The allowed skill whose folder is `skillDir` (subfolders' skills included), if any. */
+  private skillInFolder(workspaceRoot: string, skillDir: string, isSkillAllowed?: (slug: string) => boolean): LoadedSkill | undefined {
+    const projectRoot = this.config.session?.workingDirectory;
+    const candidates = [...loadAllSkills(workspaceRoot, projectRoot), ...(projectRoot ? loadNestedSkills(projectRoot).skills : [])];
+    return candidates.find(s => resolvePath(s.path) === skillDir && (isSkillAllowed?.(s.slug) ?? true));
+  }
+
+  /** The skills whose SKILL.md a tool call reads: their MCP servers load (once per skill). */
+  private loadSkillMcpForSkillFiles(input: Record<string, unknown> | undefined): void {
+    if (!input || this.isMiniAgent() || !this.config.mcpPool) return;
+    try {
+      const base = this.config.session?.workingDirectory ?? this.workingDirectory;
+      const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
+      for (const path of extractToolInputFilePaths(input, base)) {
+        if (basename(path) !== 'SKILL.md') continue;
+        const skill = this.skillInFolder(workspaceRoot, resolvePath(dirname(path)), this.config.isSkillAllowed);
+        if (skill) this.loadSkillMcp(skill);
+      }
+    } catch (error) {
+      this.debug(`[skills] MCP servers: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /**
+   * The MCP servers whose tools this session may call: its active sources, and the servers
+   * skills it loaded started in its pool (MCP-11), which are no sources.
+   */
+  activeToolServerSlugs(): string[] {
+    const pool = this.config.mcpPool;
+    const skillServers = pool && typeof pool.isSkillServer === 'function'
+      ? pool.getConnectedSlugs().filter(slug => pool.isSkillServer(slug))
+      : [];
+    return [...this.sourceManager.getActiveSlugs(), ...skillServers];
+  }
+
+  /** Servers skills loaded in this session brought (MCP-11): created with the first load. */
+  private skillMcp: SessionSkillMcp | null = null;
+  private skillMcpLoads: Promise<void>[] = [];
+  /** How long a message waits for a mentioned skill's servers before its turn starts. */
+  private static readonly SKILL_MCP_LOAD_WAIT_MS = 30_000;
+
+  /**
+   * A skill was loaded in this session: start the MCP servers its mcp.json declares in this
+   * session's own pool (the approved ones; a notification asks for the others). Never throws.
+   */
+  protected loadSkillMcp(skill: LoadedSkill): void {
+    const pool = this.config.mcpPool;
+    const workspaceRootPath = this.config.workspace?.rootPath;
+    if (this.isMiniAgent() || !pool || !workspaceRootPath) return;
+    this.skillMcp ??= new SessionSkillMcp({
+      sessionId: this._sessionId,
+      workspaceRootPath,
+      workingDirectory: this.config.session?.workingDirectory,
+      pool,
+      debug: (message) => this.debug(message),
+      localMcpAllowed: () => isLocalMcpEnabled(workspaceRootPath),
+    });
+    this.skillMcpLoads.push(this.skillMcp.load(skill).catch((error) => {
+      this.debug(`[skills] MCP servers of ${skill.slug}: ${error instanceof Error ? error.message : String(error)}`);
+    }));
+  }
+
+  /** Waits (at most 30 s) for the skill loads made so far to start their approved servers. */
+  private async waitForSkillMcpLoads(): Promise<void> {
+    if (this.skillMcpLoads.length === 0) return;
+    const loads = this.skillMcpLoads;
+    this.skillMcpLoads = [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.all(loads),
+      new Promise<void>(resolve => { timer = setTimeout(resolve, BaseAgent.SKILL_MCP_LOAD_WAIT_MS); }),
+    ]);
+    if (timer) clearTimeout(timer);
   }
 
   /** Track files the agent touches (fileMatch steering) and forget sent steering after a compaction. */

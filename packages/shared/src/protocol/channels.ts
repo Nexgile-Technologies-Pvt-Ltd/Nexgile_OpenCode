@@ -375,6 +375,12 @@ export const RPC_CHANNELS = {
     ORG_ADD: 'skills:orgAdd',
     /** (id) → { ok: true } | { ok: false; error }: remove one of your own and its copy */
     ORG_REMOVE: 'skills:orgRemove',
+    /** (workspaceId) → SkillMcpServerEntry[]: servers skills started in the workspace's sessions (MCP-11) */
+    MCP_LIST: 'skills:mcpList',
+    /** (SkillMcpDecision) → number: approve or decline a skill's server definition; returns the sessions it applied to */
+    MCP_DECIDE: 'skills:mcpDecide',
+    /** push (workspaceId): the servers skills started changed */
+    MCP_CHANGED: 'skills:mcpChanged',
   },
   /** Plugin packages (#62): bundles of skills, sources, commands and agents */
   plugins: {

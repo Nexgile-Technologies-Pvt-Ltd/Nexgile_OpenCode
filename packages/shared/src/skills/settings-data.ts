@@ -12,6 +12,7 @@ import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
 import { skillOverrideOf, isSkillRunnable } from './overrides.ts';
 import { getSkillOverridesView } from './override-store.ts';
 import { findSkillProblems } from './problems.ts';
+import { summarizeSkillMcp } from './skill-mcp.ts';
 import {
   skillStubContent,
   validateNewSkill,
@@ -86,6 +87,7 @@ export function buildSkillsSettingsView(input: SkillsSettingsInput): SkillsSetti
         ...(skill.nested ? { nested: skill.nested } : {}),
         ...(skill.org ? { org: skill.org } : {}),
         ...(skill.metadata.modeSlugs ? { modes: skill.metadata.modeSlugs } : {}),
+        ...mcpOf(skill.path),
         state,
         scope,
         placement: placementOf.get(skill.slug) ?? 'not-in-list',
@@ -189,4 +191,14 @@ export function updateSkillModes(input: { slug: string; source: SkillSource; wor
   writeFileSync(file, next, 'utf-8');
   invalidateSkillsCache();
   return true;
+}
+
+/** A skill's MCP servers line (MCP-11), when its folder has an mcp.json. */
+function mcpOf(folder: string): { mcp?: ReturnType<typeof summarizeSkillMcp> } {
+  try {
+    const mcp = summarizeSkillMcp(folder);
+    return mcp ? { mcp } : {};
+  } catch {
+    return {};
+  }
 }

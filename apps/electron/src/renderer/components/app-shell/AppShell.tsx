@@ -89,6 +89,7 @@ import { WorkbenchPane, getWorkbenchPaneWidth } from "@/components/workbench/Wor
 import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench, openFileInWorkbench } from "@/atoms/workbench"
 import { McpInstallHost } from "@/components/mcp/McpInstallHost"
 import { ProjectMcpReviewHost } from "@/components/mcp/ProjectMcpReviewHost"
+import { SkillMcpReviewHost } from "@/components/mcp/SkillMcpServers"
 import { CompactSessionListFilter } from "./CompactSessionListFilter"
 import type { ChatDisplayHandle } from "./ChatDisplay"
 import type { SidebarItem as SidebarNavItem } from "./LeftSidebar"
@@ -3341,6 +3342,7 @@ function AppShellContent({
       {/* nexgilecode://mcp/install confirmation (#69), loaded when a link arrives */}
       <McpInstallHost workspaceId={activeWorkspaceId} />
       <ProjectMcpReviewHost workspaceId={activeWorkspaceId} />
+      <SkillMcpReviewHost workspaceId={activeWorkspaceId} />
 
       {/* Session Folders (multi-root sessions): loads on demand */}
       <SessionFoldersDialogHost />

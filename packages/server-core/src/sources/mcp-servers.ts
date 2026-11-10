@@ -164,7 +164,8 @@ export class McpServersService {
     this.installed = true
     this.previousObserver = setMcpPoolObserver({
       connected: ({ pool, workspaceRootPath, slug, tools }) => {
-        if (!workspaceRootPath) return
+        // A server a skill started (MCP-11) is no source: Started by skills lists it
+        if (!workspaceRootPath || pool.isSkillServer(slug)) return
         const k = key(workspaceRootPath, slug)
         let pools = this.running.get(k)
         if (!pools) this.running.set(k, pools = new Set())
@@ -175,8 +176,8 @@ export class McpServersService {
         })
         this.onChanged(workspaceRootPath)
       },
-      features: ({ workspaceRootPath, slug, features }) => {
-        if (!workspaceRootPath) return
+      features: ({ pool, workspaceRootPath, slug, features }) => {
+        if (!workspaceRootPath || pool.isSkillServer(slug)) return
         writeMcpServerCache(workspaceRootPath, slug, {
           promptCount: features?.prompts?.count ?? 0,
           resourceCount: features?.resources?.count ?? 0,
@@ -186,15 +187,16 @@ export class McpServersService {
         this.onChanged(workspaceRootPath)
       },
       disconnected: ({ pool, workspaceRootPath, slug }) => {
-        if (!workspaceRootPath) return
+        // A server a skill started (MCP-11) is no source: Started by skills lists it
+        if (!workspaceRootPath || pool.isSkillServer(slug)) return
         const k = key(workspaceRootPath, slug)
         const pools = this.running.get(k)
         pools?.delete(pool)
         if (pools && pools.size === 0) this.running.delete(k)
         this.onChanged(workspaceRootPath)
       },
-      failed: ({ workspaceRootPath, slug, error }) => {
-        if (!workspaceRootPath) return
+      failed: ({ pool, workspaceRootPath, slug, error }) => {
+        if (!workspaceRootPath || pool.isSkillServer(slug)) return
         this.errors.set(key(workspaceRootPath, slug), error)
         this.onChanged(workspaceRootPath)
       },

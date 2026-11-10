@@ -7,6 +7,7 @@
  * Pure types: safe to import from the renderer.
  */
 
+import type { SkillMcpSummary } from './skill-mcp-types.ts';
 import type { SkillOverrideScope, SkillOverrideState, SkillOverridesView } from './overrides.ts';
 import type { SkillListSummary } from './skill-list.ts';
 import type { OrgSkillsState } from './org-skills-types.ts';
@@ -69,6 +70,8 @@ export interface SkillSettingsRow {
   org?: SkillOrgOrigin;
   /** The modes it is offered in (SKL-09); missing: Any mode. */
   modes?: string[];
+  /** The MCP servers its mcp.json brings, and whether one runs (MCP-11). */
+  mcp?: SkillMcpSummary;
   state: SkillOverrideState;
   /** Where its choice is kept (the workspace's wins). */
   scope: SkillOverrideScope;
