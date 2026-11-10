@@ -1104,6 +1104,10 @@ export const RPC_CHANNELS = {
     MOVE_BACK_TO_FOLDER: 'threads:moveBackToFolder',
     GET_MOVE_TARGETS: 'threads:getMoveTargets',
     MOVE_CHAT_TO_THREAD: 'threads:moveChatToThread',
+    /** THR-24: Threads: Pause / Resume the project on screen */
+    SET_PAUSED: 'threads:setPaused',
+    /** THR-24: Threads: Continue This Chat as a Project */
+    CONTINUE_CHAT: 'threads:continueChat',
   },
   pages: {
     GET: 'pages:get',

@@ -189,6 +189,8 @@ import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { CreateProjectDialog } from "../projects/CreateProjectDialog"
 import { MoveToThreadDialog } from "../projects/threads/MoveToThreadDialog"
+import { ChatToProjectDialog, type ChatToProjectRequest } from "../projects/threads/ChatToProjectDialog"
+import { setProjectPaused } from "../projects/threads/ThreadLimitLines"
 import { useProjectActions } from "../projects/ProjectActions"
 import { newProjectRequestAtom } from "@/atoms/project-drafts"
 import { FeedbackDialog } from "../feedback/FeedbackDialog"
@@ -1104,6 +1106,61 @@ function AppShellContent({
     if (effectiveSessionId) setMoveChatRequest({ sessionId: effectiveSessionId })
     else toast.info(t('threads.move.noChat'))
   }, { enabled: () => threadsEnabled }, [threadsEnabled, effectiveSessionId, setMoveChatRequest, t])
+
+  // THR-24: the Coding Agent's Threads commands. Open shows the projects; New Project opens the
+  // New project form; Pause / Resume act on the project on screen (else the focused chat's);
+  // Open Wide shows the project in the full window (the sidebars hidden) and Back to Sidebar
+  // brings them back; Continue acts on the chat in focus (Move This Chat to a Thread is THR-11's, above).
+  const threadsProjectOnScreen = React.useCallback(() => {
+    const projectPageSlug = isProjectsNavigation(navState) && navState.details?.type === 'project' ? navState.details.projectSlug : null
+    const sessionProjectId = effectiveSessionId ? store.get(sessionMetaMapAtom).get(effectiveSessionId)?.projectId : null
+    return projectForThreadsCommand({ projectPageSlug, sessionProjectId, projects })
+  }, [navState, effectiveSessionId, projects, store])
+  const [chatToProject, setChatToProject] = React.useState<ChatToProjectRequest | null>(null)
+  const openThreadsProject = React.useCallback((slug: string, message?: string) => {
+    setProjectTabRequest({ projectSlug: slug, tab: 'chat' })
+    navigate(routes.view.projects(slug))
+    if (message) toast.success(message)
+  }, [setProjectTabRequest])
+  const threadsChatInFocus = React.useCallback(() => {
+    if (!effectiveSessionId) {
+      toast.error(t('threads.commands.noChat'))
+      return null
+    }
+    const meta = store.get(sessionMetaMapAtom).get(effectiveSessionId)
+    return { sessionId: effectiveSessionId, title: meta?.name?.trim() || t('threads.continueChat.untitled') }
+  }, [effectiveSessionId, store, t])
+  const pauseFromCommand = React.useCallback((paused: boolean) => {
+    const slug = threadsProjectOnScreen()
+    if (!slug || !activeWorkspaceId) {
+      toast.error(t('threads.commands.noProject'))
+      return
+    }
+    void setProjectPaused(activeWorkspaceId, slug, paused, t).then(ok => {
+      if (ok) toast.success(t(paused ? 'threads.pause.paused' : 'threads.pause.resumed', { name: projects.find(p => p.config.slug === slug)?.config.name ?? slug }))
+    })
+  }, [threadsProjectOnScreen, activeWorkspaceId, projects, t])
+  useAction('threads.open', () => navigate(routes.view.projects()), { enabled: () => threadsEnabled }, [threadsEnabled])
+  useAction('threads.newProject', () => setCreateProjectDialogOpen(true), { enabled: () => threadsEnabled && !!activeWorkspaceId }, [threadsEnabled, activeWorkspaceId])
+  useAction('threads.pause', () => pauseFromCommand(true), { enabled: () => threadsEnabled }, [threadsEnabled, pauseFromCommand])
+  useAction('threads.resume', () => pauseFromCommand(false), { enabled: () => threadsEnabled }, [threadsEnabled, pauseFromCommand])
+  useAction('threads.openWide', () => {
+    const slug = threadsProjectOnScreen()
+    if (slug) navigate(routes.view.projects(slug))
+    else navigate(routes.view.projects())
+    setAnimateShellLayout(false)
+    setIsSidebarAndNavigatorHidden(true)
+  }, { enabled: () => threadsEnabled }, [threadsEnabled, threadsProjectOnScreen])
+  useAction('threads.backToSidebar', () => {
+    setAnimateShellLayout(false)
+    setIsSidebarAndNavigatorHidden(false)
+    setIsSidebarVisible(true)
+  }, { enabled: () => threadsEnabled }, [threadsEnabled])
+  useAction('threads.continueChatAsProject', () => {
+    const chat = threadsChatInFocus()
+    if (!chat) return
+    setChatToProject({ kind: 'continue', ...chat, projects: projects.filter(p => !p.config.archivedAt).map(p => ({ id: p.config.id, name: p.config.name })) })
+  }, { enabled: () => threadsEnabled }, [threadsEnabled, threadsChatInFocus, projects])
 
   // Terminal toggle (Ctrl+`) - the focused session's terminal panel
   useAction('view.toggleTerminal', () => {
@@ -3316,6 +3373,15 @@ function AppShellContent({
         sessionId={effectiveSessionId ?? undefined}
         workspaceId={activeWorkspaceId ?? undefined}
       />
+      {/* THR-24: Continue This Chat as a Project, and Move This Chat to a Thread with several projects */}
+      {activeWorkspaceId && (
+        <ChatToProjectDialog
+          workspaceId={activeWorkspaceId}
+          request={chatToProject}
+          onClose={() => setChatToProject(null)}
+          onDone={(slug, message) => { setChatToProject(null); openThreadsProject(slug, message) }}
+        />
+      )}
       <CreateProjectDialog
         open={createProjectDialogOpen}
         workspaceId={activeWorkspaceId ?? null}

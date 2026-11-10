@@ -82,6 +82,16 @@ import { ThreadRunner, type ThreadChecks, type ThreadRunnerSessions } from './ru
 import type { ThreadWorktrees } from './worktrees'
 import { ThreadGitHub } from './github'
 import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
+import { createProjectWithContext } from '@nexgile/shared/projects'
+import {
+  chatTranscript,
+  continuedFromChatText,
+  dailyCapRefusal,
+  nameFromChatTitle,
+  pickUpChatMessage,
+  startOfLocalDay,
+  threadsMadeSince,
+} from '@nexgile/shared/threads/limits'
 
 export interface ThreadsServiceHost {
   /** The workspace's folder, or null when there is no such workspace. */
@@ -92,6 +102,8 @@ export interface ThreadsServiceHost {
     // THR-11: Move to a thread and Move back to my folder
     | 'getSessionSnapshot' | 'getSessionWorkingDirectory' | 'updateWorkingDirectory' | 'setSessionProjectId'
   >>
+  /** THR-24: every workspace's folder, for the Daily cap (new threads of all projects together). */
+  workspaceRoots?: () => string[]
   /** The `threads.*` settings as they are now. */
   settings?: () => ThreadsSettings
   /** THR-05: where thread worktrees go (tests); default `~/.nexgile/worktrees`. */
@@ -174,6 +186,8 @@ export class ThreadsService {
           // THR-08: the person's choice on a Decision card a thread asked for.
           messageThread: (workspaceId, project, threadId, text) => this.runner.messageThread(workspaceId, project.config.id, threadId, text),
           ...(this.host.coordinatorSilentMs ? { silentMs: this.host.coordinatorSilentMs } : {}),
+          // THR-24: Daily cap, over every project of every workspace.
+          dailyCapRefusal: () => dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, this.threadsMadeToday()),
           log: this.host.log,
         },
         (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
@@ -279,6 +293,7 @@ export class ThreadsService {
   getProjectState(workspaceId: string, projectIdOrSlug: string): ProjectThreadsState {
     const project = this.project(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
+    const index = readThreadsIndex(root, config.slug)
     const folder = config.workingDirectory?.trim() || null
     return {
       projectId: config.id,
@@ -289,6 +304,7 @@ export class ThreadsService {
       folderTrusted: folder ? isFolderTrusted(folder) : null,
       coordinatorWorking: this.coordinatorInstance?.isWorking(config.id) ?? false,
       coordinatorSilent: this.coordinatorInstance?.isSilent(config.id) ?? false,
+      ...(index.paused ? { pausedAt: index.paused.at } : {}),
     }
   }
 
@@ -351,6 +367,109 @@ export class ThreadsService {
   clearSideQuestions(workspaceId: string, projectIdOrSlug: string): void {
     const { workspaceRootPath: root, config } = this.project(workspaceId, projectIdOrSlug)
     this.sideQuestions.clear(root, config.slug)
+  }
+
+  // ─── Limits, Pause, and chats brought into projects (THR-24) ──────────────
+
+  /** New threads of every project together since local midnight (resolved and moved ones too). */
+  threadsMadeToday(now = Date.now()): number {
+    const since = startOfLocalDay(now)
+    const roots = new Set(this.host.workspaceRoots?.() ?? [])
+    let made = 0
+    for (const root of roots) {
+      let projects: ReturnType<typeof loadWorkspaceProjects> = []
+      try {
+        projects = loadWorkspaceProjects(root)
+      } catch {
+        continue
+      }
+      for (const { config } of projects) {
+        try {
+          made += threadsMadeSince(readThreadsIndex(root, config.slug).threads, since)
+        } catch { /* an unreadable project counts nothing */ }
+      }
+    }
+    return made
+  }
+
+  /** Why a new thread may not start now (the daily cap is reached), or null. */
+  dailyCapRefusal(): string | null {
+    return dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, this.threadsMadeToday())
+  }
+
+  /**
+   * **Threads: Pause** the project: its coordinator and working threads stop, nothing new starts,
+   * and its chat takes no message until Resume.
+   */
+  async pauseProject(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    const { config } = this.project(workspaceId, projectIdOrSlug)
+    await this.runner.pause(workspaceId, config.id)
+    await this.coordinatorIfStarted?.pause(workspaceId, config.id)
+    this.changed(workspaceId, config.id)
+  }
+
+  /** **Threads: Resume**: queued threads start, and the coordinator goes on with what waited. */
+  async resumeProject(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    const { config } = this.project(workspaceId, projectIdOrSlug)
+    await this.runner.resume(workspaceId, config.id)
+    this.coordinator.resume(workspaceId, config.id)
+    this.changed(workspaceId, config.id)
+  }
+
+  /** A chat as Continue and Move read it, refused when it is no chat of the person's own. */
+  private async ownChat(workspaceId: string, sessionId: string) {
+    const getSession = this.host.sessions?.getSession
+    const session = getSession ? await getSession.call(this.host.sessions, sessionId) : null
+    if (!session) throw new Error('There is no chat open to continue or move.')
+    const title = nameFromChatTitle(session.name, 'Continued chat')
+    const root = this.host.resolveWorkspaceRoot(workspaceId)
+    const projectSession = this.runnerInstance?.isThreadSession(sessionId) || (root ? loadWorkspaceProjects(root).some(({ config }) => {
+      try {
+        const index = readThreadsIndex(root, config.slug)
+        return index.coordinatorSessionId === sessionId || index.threads.some(th => th.sessionId === sessionId)
+      } catch {
+        return false
+      }
+    }) : false)
+    if (projectSession) throw new Error(`"${title}" is already a project's coordinator or thread.`)
+    if (session.parentSessionId) throw new Error(`"${title}" is a sub-task of another chat. Continue or move the chat that started it instead.`)
+    const raw = session.workingDirectory?.trim()
+    const folder = raw && raw !== 'none' ? expandPath(raw) : undefined
+    return { session, title, folder }
+  }
+
+  /**
+   * **Threads: Continue This Chat as a Project**: a new project named after the chat, with its
+   * folder (`target` new), or an existing project (`target` its id), picks up the chat's work.
+   * The chat itself is not changed; one still running keeps running.
+   */
+  async continueChatAsProject(workspaceId: string, sessionId: string, target: { projectId?: string }): Promise<{ projectId: string; projectSlug: string; created: boolean }> {
+    const root = this.host.resolveWorkspaceRoot(workspaceId)
+    if (!root) throw new Error(`Workspace not found: ${workspaceId}`)
+    const { session, title, folder } = await this.ownChat(workspaceId, sessionId)
+    const transcript = chatTranscript(session.messages.map(m => ({ role: m.role, content: m.content, hidden: m.hidden || m.isIntermediate })))
+    const running = !!session.isProcessing
+    if (target.projectId) {
+      const project = this.project(workspaceId, target.projectId)
+      if (readThreadsIndex(root, project.config.slug).paused) throw new Error(`"${project.config.name}" is paused. Resume it to send messages.`)
+      this.coordinator.continueChat(workspaceId, project.config.id, {
+        sessionId, title, running,
+        text: continuedFromChatText({ title, running, transcript, newProject: false }),
+        pickUp: pickUpChatMessage(title),
+      })
+      return { projectId: project.config.id, projectSlug: project.config.slug, created: false }
+    }
+    const config = createProjectWithContext(root, {
+      name: title,
+      ...(folder && existsSync(folder) ? { workingDirectory: folder } : {}),
+    })
+    this.host.log?.info(`[threads] the chat ${sessionId} continues as the new project ${config.slug}`)
+    this.host.onProjectChanged?.(workspaceId)
+    this.coordinator.continueChat(workspaceId, config.id, {
+      sessionId, title, running,
+      text: continuedFromChatText({ title, running, transcript, newProject: true }),
+    })
+    return { projectId: config.id, projectSlug: config.slug, created: true }
   }
 
   /**
@@ -767,6 +886,10 @@ export class ThreadsService {
     const project = this.project(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     if (!targets.projects.some(p => p.id === config.id)) return { outcome: 'refused', reason: 'no_project' }
+    // THR-24: a paused project takes no chat, and a moved chat is a new thread under the Daily cap.
+    if (readThreadsIndex(root, config.slug).paused) return { outcome: 'refused', reason: 'failed', detail: `"${config.name}" is paused. Resume it to move a chat into it.` }
+    const cap = this.dailyCapRefusal()
+    if (cap) return { outcome: 'refused', reason: 'failed', detail: cap }
     const sessions = this.host.sessions!
     if (!sessions.updateWorkingDirectory || !sessions.setSessionProjectId) return { outcome: 'refused', reason: 'failed', detail: 'This app cannot move a chat' }
     const folder = targets.folder!
@@ -861,7 +984,8 @@ export class ThreadsService {
     const out: Record<string, ProjectThreadsSummary> = {}
     for (const { config } of loadWorkspaceProjects(root)) {
       try {
-        out[config.id] = summarizeProjectThreads(readThreadsIndex(root, config.slug).threads)
+        const index = readThreadsIndex(root, config.slug)
+        out[config.id] = { ...summarizeProjectThreads(index.threads), ...(index.paused ? { paused: true } : {}) }
       } catch (error) {
         if (!(error instanceof ThreadsRecordError)) throw error
         this.host.log?.warn(`[threads] ${error.message}`)

@@ -7,7 +7,7 @@
  */
 
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { getThreadsSettings, getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { getThreadsSettings, getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ThreadMarksPatch } from '@nexgile/shared/threads/types'
 import type { CardAction } from '@nexgile/shared/threads/cards'
@@ -62,6 +62,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.MOVE_BACK_TO_FOLDER,
   RPC_CHANNELS.threads.GET_MOVE_TARGETS,
   RPC_CHANNELS.threads.MOVE_CHAT_TO_THREAD,
+  RPC_CHANNELS.threads.SET_PAUSED,
+  RPC_CHANNELS.threads.CONTINUE_CHAT,
 ] as const
 
 /** The app's own link scheme (`nexgilecode`, or the dev instance's `NEXGILE_DEEPLINK_SCHEME`). */
@@ -114,6 +116,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
 
   configureThreadsService(() => ({
     resolveWorkspaceRoot: (workspaceId) => getWorkspaceByNameOrId(workspaceId)?.rootPath ?? null,
+    // THR-24: the Daily cap counts the new threads of every workspace's projects.
+    workspaceRoots: () => getWorkspaces().map(workspace => workspace.rootPath),
     sessions: deps.sessionManager,
     settings: getThreadsSettings,
     onChanged: (event) => {
@@ -366,6 +370,27 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const { id, threads } = service(workspaceId)
     if (typeof sessionId !== 'string' || !sessionId) throw new Error('No chat named')
     return threads.moveChatToThread(id, sessionId, projectIdOrSlug, pathList(unsavedPaths))
+  })
+
+  // THR-24: Threads: Pause / Resume, from the command palette or the line above the project chat.
+  server.handle(RPC_CHANNELS.threads.SET_PAUSED, async (_ctx, workspaceId: string, projectIdOrSlug: string, paused: unknown) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (typeof paused !== 'boolean') throw new Error('Paused is true or false')
+    const service = getThreadsService()
+    if (paused) await service.pauseProject(workspace.id, projectIdOrSlug)
+    else await service.resumeProject(workspace.id, projectIdOrSlug)
+  })
+
+  // THR-24: Threads: Continue This Chat as a Project. Only the person's command sends it.
+  server.handle(RPC_CHANNELS.threads.CONTINUE_CHAT, async (_ctx, workspaceId: string, sessionId: string, target: unknown) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (typeof sessionId !== 'string' || !sessionId) throw new Error('No chat named')
+    const projectId = target && typeof target === 'object' && typeof (target as { projectId?: unknown }).projectId === 'string' ? (target as { projectId: string }).projectId : undefined
+    const result = await getThreadsService().continueChatAsProject(workspace.id, sessionId, { projectId })
+    log.info(`[threads] chat ${sessionId} continued as project ${result.projectSlug}${result.created ? ' (new)' : ''}`)
+    return result
   })
 }
 

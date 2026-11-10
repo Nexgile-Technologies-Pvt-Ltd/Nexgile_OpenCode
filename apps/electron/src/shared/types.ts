@@ -1396,6 +1396,10 @@ export interface ElectronAPI {
     getMoveTargets(workspaceId: string, sessionId: string): Promise<import('@nexgile/shared/threads/review').MoveToThreadTargets>
     /** THR-11: Move This Chat to a Thread: the chat and its folder's uncommitted changes become a thread of the project. */
     moveChatToThread(workspaceId: string, sessionId: string, projectIdOrSlug: string, unsavedPaths?: string[]): Promise<import('@nexgile/shared/threads/review').MoveToThreadResult>
+    /** THR-24: Threads: Pause (true) / Resume (false) the project. */
+    setPaused(workspaceId: string, projectIdOrSlug: string, paused: boolean): Promise<void>
+    /** THR-24: Threads: Continue This Chat as a Project: a new project (no projectId) or an existing one. */
+    continueChat(workspaceId: string, sessionId: string, target: { projectId?: string }): Promise<{ projectId: string; projectSlug: string; created: boolean }>
   }
 
   // Settings > Browser (BRW-01)

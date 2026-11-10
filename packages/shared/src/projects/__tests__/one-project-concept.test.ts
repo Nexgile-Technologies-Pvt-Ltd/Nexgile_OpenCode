@@ -115,6 +115,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
     'settings.ai.chatStarters.promptPlaceholder', 'settings.appearance.projectColorTreatment',
     'settings.appearance.projectColorTreatmentDesc', 'settings.labels.aboutText1',
     'shortcuts.action.openProjectChat', 'shortcuts.action.openProjectThreads', 'shortcuts.action.openProjectOverview',
+    // THR-24: the Threads commands that make an OpenCode Project
+    'shortcuts.action.threadsNewProject', 'shortcuts.action.threadsContinueChatAsProject',
   ]);
 
   it('no other screen calls something a project', () => {

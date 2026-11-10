@@ -113,6 +113,8 @@ export interface CoordinatorHost {
   onThreadStarted?(workspaceId: string, project: LoadedProject, thread: ThreadRecord): void
   /** THR-08: the person's choice on a Decision card a thread asked for goes to that thread. */
   messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string): void
+  /** THR-24: why no new thread may start now (the daily cap is reached), or null. */
+  dailyCapRefusal?(): string | null
   log?: { info(message: string): void; warn(message: string): void }
   /** No progress for this long fails the turn (default 15 min). */
   idleMs?: number
@@ -148,6 +150,8 @@ interface CurrentTurn {
   restarted?: boolean
   /** THR-09: it has run over `silentMs`. */
   silent?: boolean
+  /** THR-24: Pause stopped it: what it answered waits for Resume. */
+  paused?: boolean
   /** THR-09: the person's messages it carries that they deleted while it ran. */
   deleted: Set<string>
 }
@@ -208,6 +212,8 @@ export class ProjectCoordinator {
     if (!trimmed) throw new Error('The message is empty')
     // THR-09: a side question is asked in the side pane and never reaches the coordinator.
     if (parseBtwQuestion(trimmed) !== undefined) throw new Error('A /btw side question is asked in the side pane, not sent to the coordinator.')
+    // THR-24: a paused project takes no message in its chat until Resume.
+    if (readThreadsIndex(root, config.slug).paused) throw new Error(`"${config.name}" is paused. Resume it to send messages.`)
     const command = this.commandOf(project, trimmed)
     const entry = appendProjectChatEntry(root, config.slug, {
       id: newThreadsId('msg'),
@@ -411,6 +417,57 @@ export class ProjectCoordinator {
     }
   }
 
+  private isPaused(project: LoadedProject): boolean {
+    try {
+      return !!readThreadsIndex(project.workspaceRootPath, project.config.slug).paused
+    } catch {
+      return false
+    }
+  }
+
+  /** THR-24 (Threads: Pause): the coordinator's turn stops; what it answered waits for Resume. */
+  async pause(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const turn = this.current.get(`${workspaceId}:${project.config.id}`)
+    if (!turn) return
+    turn.paused = true
+    if (turn.sessionId) await this.host.sessions.cancelProcessing?.(turn.sessionId, true).catch(() => {})
+  }
+
+  /** THR-24 (Threads: Resume): the coordinator goes on with what waited for it. */
+  resume(workspaceId: string, projectIdOrSlug: string): void {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    this.run(workspaceId, project)
+  }
+
+  /**
+   * THR-24 (Continue This Chat as a Project): the project's chat says which chat it continues, and
+   * the coordinator reads that chat (its start and its end) as data. A new project's coordinator
+   * posts Setup recommendations; in an existing project the person's message (written on their
+   * behalf) asks it to pick up the work, and both reach it in one turn.
+   */
+  continueChat(workspaceId: string, projectIdOrSlug: string, chat: { sessionId: string; title: string; running: boolean; text: string; pickUp?: string }): void {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const at = new Date().toISOString()
+    updateThreadsIndex(root, config.slug, index => {
+      // The person brings work: the project takes no first look of its own.
+      index.firstOpenPending = undefined
+      index.firstOpenedAt ??= at
+      index.continuedFrom ??= { sessionId: chat.sessionId, title: chat.title, at }
+    })
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'continued_from_chat', title: chat.title, running: chat.running })
+    const event: CoordinatorWakeEvent = { kind: 'system', type: 'continued_from_chat', at, text: chat.text }
+    if (!chat.pickUp) {
+      this.host.changed(workspaceId, config.id)
+      this.enqueue(workspaceId, project, event)
+      return
+    }
+    const entry = appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'user_message', text: chat.pickUp, files: [] })
+    this.host.changed(workspaceId, config.id)
+    this.enqueue(workspaceId, project, event, ...(entry.kind === 'user_message' ? [{ kind: 'person' as const, entry }] : []))
+  }
+
   /** The tools of a coordinator session, or null when the session is no project's coordinator. */
   toolCallbacksFor(sessionId: string): ThreadsToolCallbacks | null {
     const binding = this.bindings.get(sessionId)
@@ -443,15 +500,24 @@ export class ProjectCoordinator {
     this.pending.set(key, [...(this.pending.get(key) ?? []), event])
   }
 
-  private enqueue(workspaceId: string, project: LoadedProject, event: CoordinatorWakeEvent): void {
+  private enqueue(workspaceId: string, project: LoadedProject, ...events: CoordinatorWakeEvent[]): void {
     const key = `${workspaceId}:${project.config.id}`
     const queue = this.pending.get(key) ?? []
-    queue.push(event)
+    queue.push(...events)
     this.pending.set(key, queue)
-    if (this.running.has(key)) return
+    this.run(workspaceId, project)
+  }
+
+  /** Runs the project's waiting events, one turn after another, unless the project is paused (THR-24). */
+  private run(workspaceId: string, project: LoadedProject): void {
+    const key = `${workspaceId}:${project.config.id}`
+    if (this.running.has(key) || !(this.pending.get(key)?.length)) return
+    if (this.isPaused(project)) return
     const run = (async () => {
       try {
         for (;;) {
+          // THR-24: a pause holds what waits until Resume.
+          if (this.isPaused(project)) break
           const events = this.pending.get(key) ?? []
           this.pending.delete(key)
           if (events.length === 0) break
@@ -524,8 +590,9 @@ export class ProjectCoordinator {
         })
       }
     } catch (error) {
-      if (turn.restarted) {
+      if (turn.restarted || turn.paused) {
         // Restart coordinator: its reply is lost, and what it answered wakes the fresh chat first.
+        // THR-24: Pause stopped it: what it answered waits for Resume.
         this.pending.set(key, [...events, ...(this.pending.get(key) ?? [])])
         return
       }
@@ -672,6 +739,18 @@ export class ProjectCoordinator {
     if (!title) throw new Error('A thread needs a title')
     if (!task) throw new Error('A thread needs a task')
     if (fields.mode && threadModeSlug(fields.mode) !== fields.mode) throw new Error(`There is no mode "${fields.mode}" a thread can run in`)
+    // THR-24: Daily cap: a start over it is refused with the reason, and the project chat says so (once a day).
+    const capRefusal = this.host.dailyCapRefusal?.() ?? null
+    if (capRefusal) {
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      const said = readProjectChat(root, config.slug).some(e => e.kind === 'event' && e.event === 'daily_cap' && Date.parse(e.at) >= today.getTime())
+      if (!said) {
+        appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'daily_cap', count: this.host.settings().dailyCap, detail: capRefusal })
+        this.host.changed(workspaceId, config.id)
+      }
+      throw new Error(capRefusal)
+    }
     // THR-10: its waits are checked: at most 10, threads of this project, no loop, and not from the
     // project folder on a thread with a branch of its own.
     const waitsFor = [...new Set((fields.waitsFor ?? []).map(id => String(id).trim()).filter(Boolean))]

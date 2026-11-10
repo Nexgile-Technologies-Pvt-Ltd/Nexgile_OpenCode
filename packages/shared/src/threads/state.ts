@@ -74,7 +74,7 @@ export function countThreadStates(threads: ReadonlyArray<Parameters<typeof threa
 /** One part of a project's row line on the Projects page (THR-02): `threads.line.<key>`, with a count where it has one. */
 export type ProjectLinePart =
   | { key: 'working' | 'needsYou' | 'idle'; count: number }
-  | { key: 'noThreads' | 'allResolved' }
+  | { key: 'noThreads' | 'allResolved' | 'paused' }
 
 /** What a project row says about its threads (THR-02): how many in each group of its line. */
 export interface ProjectThreadsSummary {
@@ -88,6 +88,8 @@ export interface ProjectThreadsSummary {
   total: number
   /** Its `threads.json` cannot be read: the row says so, and the page still opens. */
   unreadable?: boolean
+  /** THR-24: the project is paused (Threads: Pause): its row says Paused first. */
+  paused?: boolean
 }
 
 /**
@@ -131,10 +133,11 @@ export function summarizeProjectThreads(
  */
 export function projectLineParts(summary: ProjectThreadsSummary): ProjectLinePart[] {
   const parts: ProjectLinePart[] = []
+  if (summary.paused) parts.push({ key: 'paused' })
   if (summary.working) parts.push({ key: 'working', count: summary.working })
   if (summary.needsYou) parts.push({ key: 'needsYou', count: summary.needsYou })
   if (summary.idle) parts.push({ key: 'idle', count: summary.idle })
-  if (parts.length === 0) parts.push({ key: summary.total === 0 ? 'noThreads' : 'allResolved' })
+  if (parts.length === (summary.paused ? 1 : 0)) parts.push({ key: summary.total === 0 ? 'noThreads' : 'allResolved' })
   return parts
 }
 
@@ -161,8 +164,8 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
     case 'event':
       // THR-07: What went wrong? is offered under the thread's card, after its report.
       // THR-16: what the PR watcher saw goes under the thread's card too.
-      // THR-10: two threads that keep messaging each other: under the card of the one that wrote last.
-      return (entry.event === 'insights_offer' || entry.event === 'pr_watch' || entry.event === 'messaging_loop') && entry.threadId ? `card:${entry.threadId}` : undefined
+      // THR-10: two threads that keep messaging each other: under the card of the one that wrote last. THR-24: a thread's idle notice goes under its card too.
+      return (entry.event === 'insights_offer' || entry.event === 'pr_watch' || entry.event === 'messaging_loop' || entry.event === 'idle_wake') && entry.threadId ? `card:${entry.threadId}` : undefined
     default:
       return undefined
   }

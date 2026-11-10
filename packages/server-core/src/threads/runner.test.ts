@@ -92,6 +92,7 @@ beforeEach(() => {
       settings: () => settings,
       changed: () => {},
       isFolderTrusted: () => trusted,
+      retries: false,
       onReport: (_ws, _p, thread, report) => { reports.push({ title: thread.title, outcome: report.outcome }) },
     },
     (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,

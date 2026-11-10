@@ -14,6 +14,7 @@ import { threadMoveRef } from '@nexgile/shared/threads/review'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadsService } from './service'
 import { ThreadWorktrees } from './worktrees'
+import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 
 const sh = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 
@@ -84,6 +85,34 @@ function chat(over: Partial<FakeChat> = {}): FakeChat {
 }
 
 describe('Move This Chat to a Thread', () => {
+  it('is refused while the project is paused, and once the daily cap is reached (THR-24)', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    writeFileSync(join(repo, 'new.ts'), 'new\n')
+    const c = chat()
+    await service.pauseProject('ws', project.id)
+    expect(await service.moveChatToThread('ws', c.id, project.id, [])).toEqual({ outcome: 'refused', reason: 'failed', detail: '"Shop" is paused. Resume it to move a chat into it.' })
+    await service.resumeProject('ws', project.id)
+
+    // One thread made today, with a cap of 1: the move would be a second.
+    const capped = new ThreadsService({
+      resolveWorkspaceRoot: () => root,
+      workspaceRoots: () => [root],
+      onChanged: () => {},
+      sessions: sessions.api as never,
+      worktrees,
+      settings: () => ({ ...DEFAULT_THREADS_SETTINGS, dailyCap: 1 }),
+    })
+    updateThreads(root, project.slug, threads => {
+      threads.push({ id: 'thr_today', title: 'Earlier', task: 'x', createdAt: new Date().toISOString(), folder: repo, isolation: 'folder', waitsFor: [], doneWhen: [], labels: [] })
+    })
+    const refused = await capped.moveChatToThread('ws', c.id, project.id, [])
+    expect(refused).toMatchObject({ outcome: 'refused', reason: 'failed' })
+    expect(refused.outcome === 'refused' && refused.detail).toContain('The daily cap is reached: 1 new thread a day')
+    // Nothing moved.
+    expect(readFileSync(join(repo, 'new.ts'), 'utf8')).toBe('new\n')
+    expect(readThreadsIndex(root, project.slug).threads.map(t => t.id)).toEqual(['thr_today'])
+  })
+
   it('offers the projects holding the chat\'s folder, and refuses what cannot move', async () => {
     expect(await service.getMoveTargets('ws', chat().id)).toMatchObject({ projects: [], refusal: 'no_project', branch: 'main' })
     const project = createProject(root, { name: 'Shop', workingDirectory: repo })

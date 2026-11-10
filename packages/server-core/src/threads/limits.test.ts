@@ -1,0 +1,331 @@
+/**
+ * THR-24 (#165): Threads' limits, Pause / Resume, and chats brought into projects.
+ *
+ * - Daily cap: a start over it is refused with the reason (new threads of every workspace's
+ *   projects count), and the project chat says so once.
+ * - Cost limit: no Queued thread starts while the project's spend is at its limit.
+ * - A failed request is tried again by itself up to three times (Retrying automatically (n/3)),
+ *   a provider limit waits for its reset; then the thread is Failed.
+ * - A thread run again after an hour idle: the project chat says how long, and about how many tokens.
+ * - Pause stops working threads (Stopped: the project is paused), starts nothing, refuses the
+ *   chat's messages and holds messages for idle threads; Resume starts what waited.
+ * - Continue This Chat as a Project makes a project named after the chat with its folder, and
+ *   its coordinator reads the chat; Move This Chat to a Thread moves the chat, with its folder's
+ *   changes, into a worktree of a thread.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
+import { createProject, loadWorkspaceProjects } from '@nexgile/shared/projects'
+import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
+import { threadState } from '@nexgile/shared/threads/state'
+import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
+import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { ThreadsService } from './service'
+import { ThreadWorktrees } from './worktrees'
+
+interface Sent { sessionId: string; text: string; hidden?: boolean }
+
+class FakeSessions {
+  readonly created: Array<CreateSessionOptions & { id: string }> = []
+  readonly sent: Sent[] = []
+  readonly cancelled: string[] = []
+  readonly chats = new Map<string, { name: string; workingDirectory?: string; isProcessing?: boolean; projectId?: string; parentSessionId?: string; messages: Array<{ role: string; content: string }> }>()
+  usage: { spentUsd: number; limitUsd?: number; reached: boolean } | null = null
+  contextTokens = 0
+  private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  private readonly turns = new Map<string, () => void>()
+
+  readonly api = {
+    createSession: async (_ws: string, options?: CreateSessionOptions) => {
+      const id = `s${this.created.length + 1}`
+      this.created.push({ ...options!, id })
+      return { id } as never
+    },
+    sendMessage: (sessionId: string, text: string, _a?: unknown, _b?: unknown, options?: { hidden?: boolean }) => {
+      this.sent.push({ sessionId, text, ...(options?.hidden ? { hidden: true } : {}) })
+      return new Promise<void>(resolve => { this.turns.set(sessionId, resolve) })
+    },
+    onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
+      this.complete.add(listener)
+      return () => { this.complete.delete(listener) }
+    },
+    onSessionActivity: () => () => {},
+    cancelProcessing: async (sessionId: string) => {
+      this.cancelled.push(sessionId)
+      this.end(sessionId, 'interrupted')
+    },
+    isWaitingForPerson: () => false,
+    getSession: async (sessionId: string) => {
+      const chat = this.chats.get(sessionId)
+      return chat ? { id: sessionId, isProcessing: false, ...chat } as never : null
+    },
+    getSessionSnapshot: (sessionId: string) => (this.chats.has(sessionId) || sessionId ? { id: sessionId, tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: this.contextTokens, costUsd: 0 } } as never : null),
+    getProjectUsage: async () => this.usage as never,
+    updateWorkingDirectory: (sessionId: string, path: string) => {
+      const chat = this.chats.get(sessionId)
+      if (chat) chat.workingDirectory = path
+    },
+    setSessionProjectId: async (sessionId: string, projectId: string | null) => {
+      const chat = this.chats.get(sessionId)
+      if (chat) chat.projectId = projectId ?? undefined
+    },
+    setSessionThinkingLevel: () => {},
+  }
+
+  end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string) {
+    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
+    this.turns.get(sessionId)?.()
+  }
+
+  sentTo(sessionId: string): Sent[] { return this.sent.filter(s => s.sessionId === sessionId) }
+}
+
+let dir: string
+let root: string
+let otherRoot: string
+let folder: string
+let sessions: FakeSessions
+let settings: ThreadsSettings
+let service: ThreadsService
+
+const git = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } }).trim()
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'thr24-'))
+  root = join(dir, 'workspace')
+  otherRoot = join(dir, 'other-workspace')
+  folder = join(dir, 'shop')
+  mkdirSync(folder, { recursive: true })
+  sessions = new FakeSessions()
+  settings = { ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3, defaultIsolation: 'folder' }
+  service = new ThreadsService({
+    resolveWorkspaceRoot: () => root,
+    workspaceRoots: () => [root, otherRoot],
+    sessions: sessions.api as never,
+    settings: () => settings,
+    onChanged: () => {},
+    worktrees: new ThreadWorktrees({ base: join(dir, 'worktrees'), hooksBase: join(dir, 'hooks') }),
+  })
+  // Every folder here is trusted.
+  addTrustedFolder(folder)
+})
+
+afterEach(() => {
+  removeTrustedFolder(folder)
+  rmSync(dir, { recursive: true, force: true })
+})
+
+function addThread(workspaceRoot: string, slug: string, over: Partial<ThreadRecord> = {}): ThreadRecord {
+  const thread: ThreadRecord = {
+    id: newThreadsId('thr'), title: over.title ?? 'Fix it', task: 'Fix it', createdAt: new Date().toISOString(),
+    folder, isolation: 'folder', waitsFor: [], doneWhen: [], labels: [], ...over,
+  }
+  updateThreads(workspaceRoot, slug, threads => { threads.push(thread) })
+  appendProjectChatEntry(workspaceRoot, slug, { id: newThreadsId('msg'), at: thread.createdAt, kind: 'thread_card', threadId: thread.id, title: thread.title })
+  return thread
+}
+
+const record = (slug: string, id: string) => readThreadsIndex(root, slug).threads.find(th => th.id === id)!
+const events = (slug: string) => readProjectChat(root, slug).flatMap(e => (e.kind === 'event' ? [e] : []))
+const until = async (check: () => boolean, ms = 3000) => {
+  const end = Date.now() + ms
+  while (!check()) {
+    if (Date.now() > end) throw new Error('timed out')
+    await new Promise(r => setTimeout(r, 5))
+  }
+}
+
+describe('Daily cap', () => {
+  it('refuses a new thread once every project together started the cap today, with the reason, said once in the chat', async () => {
+    settings = { ...settings, dailyCap: 2 }
+    const other = createProject(otherRoot, { name: 'Other' })
+    addThread(otherRoot, other.slug, { title: 'Today 1' })
+    addThread(otherRoot, other.slug, { title: 'Yesterday', createdAt: new Date(Date.now() - 2 * 86_400_000).toISOString() })
+    const project = createProject(root, { name: 'Shop' })
+    addThread(root, project.slug, { title: 'Today 2' })
+    expect(service.threadsMadeToday()).toBe(2)
+
+    service.coordinator.postMessage('ws', project.id, 'Add a health check')
+    await until(() => sessions.sent.length > 0)
+    const tools = service.coordinator.toolCallbacksFor(sessions.sent[0]!.sessionId)!
+    await expect(tools.startThread({ title: 'Health check', task: 'Add GET /health' })).rejects.toThrow('The daily cap is reached: 2 new threads a day')
+    await expect(tools.startThread({ title: 'Health check', task: 'Add GET /health' })).rejects.toThrow('daily cap')
+    expect(readThreadsIndex(root, project.slug).threads.map(th => th.title)).toEqual(['Today 2'])
+    expect(events(project.slug).filter(e => e.event === 'daily_cap')).toEqual([expect.objectContaining({ count: 2 })])
+
+    // Raised: it starts.
+    settings = { ...settings, dailyCap: 3 }
+    const started = await tools.startThread({ title: 'Health check', task: 'Add GET /health' })
+    expect(started.threadId).toBeTruthy()
+  })
+})
+
+describe('Cost limit', () => {
+  it('starts no Queued thread while the spend is at the limit, and says so once', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const queued = addThread(root, project.slug)
+    sessions.usage = { spentUsd: 5, limitUsd: 5, reached: true }
+    await service.runner.schedule('ws', project.id)
+    await service.runner.schedule('ws', project.id)
+    expect(threadState(record(project.slug, queued.id))).toBe('queued')
+    expect(events(project.slug).filter(e => e.event === 'cost_limit')).toHaveLength(1)
+
+    sessions.usage = { spentUsd: 5, limitUsd: 10, reached: false }
+    await service.runner.schedule('ws', project.id)
+    expect(threadState(record(project.slug, queued.id))).toBe('working')
+  })
+})
+
+describe('Trying again', () => {
+  const fast = { failed: () => 5, providerLimit: () => 5 }
+
+  it('tries a failed request again up to three times, hidden, then the thread is Failed', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const th = addThread(root, project.slug)
+    ;(service.runner as unknown as { host: { retryDelays: typeof fast } }).host.retryDelays = fast
+    await service.runner.schedule('ws', project.id)
+    const sessionId = record(project.slug, th.id).sessionId!
+    for (const attempt of [1, 2, 3]) {
+      sessions.end(sessionId, 'error', 'socket hang up')
+      const now = record(project.slug, th.id)
+      expect(now.retry).toMatchObject({ kind: 'failed', attempt })
+      expect(threadState(now)).toBe('working')
+      await until(() => sessions.sentTo(sessionId).filter(s => s.hidden).length === attempt)
+    }
+    expect(sessions.sentTo(sessionId).at(-1)!.text).toContain('tries it again by itself (3/3)')
+    sessions.end(sessionId, 'error', 'socket hang up')
+    const failed = record(project.slug, th.id)
+    expect(threadState(failed)).toBe('failed')
+    expect(failed.retry).toBeUndefined()
+  })
+
+  it('waits for a provider limit to reset, and a turn that then works clears the wait', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const th = addThread(root, project.slug)
+    ;(service.runner as unknown as { host: { retryDelays: typeof fast } }).host.retryDelays = fast
+    await service.runner.schedule('ws', project.id)
+    const sessionId = record(project.slug, th.id).sessionId!
+    for (let i = 1; i <= 5; i++) {
+      sessions.end(sessionId, 'error', '429 Too Many Requests: rate limit reached')
+      expect(record(project.slug, th.id).retry).toMatchObject({ kind: 'provider_limit', attempt: i })
+      await until(() => sessions.sentTo(sessionId).filter(s => s.hidden).length === i)
+    }
+    expect(sessions.sentTo(sessionId).at(-1)!.text).toContain('rate or usage limit')
+    sessions.end(sessionId, 'complete', 'Done.')
+    const done = record(project.slug, th.id)
+    expect(threadState(done)).toBe('finished')
+    expect(done.retry).toBeUndefined()
+  })
+
+  it('Stop ends the wait', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const th = addThread(root, project.slug)
+    ;(service.runner as unknown as { host: { retryDelays: unknown } }).host.retryDelays = { failed: () => 60_000 }
+    await service.runner.schedule('ws', project.id)
+    sessions.end(record(project.slug, th.id).sessionId!, 'error', 'boom')
+    expect(record(project.slug, th.id).retry?.attempt).toBe(1)
+    await service.runner.stop('ws', project.id, th.id)
+    expect(threadState(record(project.slug, th.id))).toBe('stopped')
+    expect(record(project.slug, th.id).retry).toBeUndefined()
+  })
+})
+
+describe('A thread idle for a long time', () => {
+  it('says in the chat how long it sat idle and about how many tokens it reads again', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const th = addThread(root, project.slug)
+    await service.runner.schedule('ws', project.id)
+    const sessionId = record(project.slug, th.id).sessionId!
+    sessions.end(sessionId, 'complete', 'Done.')
+    // An hour and a half ago.
+    updateThreads(root, project.slug, threads => { threads[0]!.lastActivityAt = new Date(Date.now() - 90 * 60_000).toISOString() })
+    sessions.contextTokens = 48_000
+    await service.runner.sendFromPerson('ws', project.id, th.id, 'Also add a test')
+    expect(events(project.slug).filter(e => e.event === 'idle_wake')).toEqual([expect.objectContaining({ threadId: th.id, minutes: 90, tokens: 48_000 })])
+    // Not again for a thread that just worked.
+    sessions.end(sessionId, 'complete', 'Done.')
+    await service.runner.sendFromPerson('ws', project.id, th.id, 'Thanks')
+    expect(events(project.slug).filter(e => e.event === 'idle_wake')).toHaveLength(1)
+  })
+})
+
+describe('Pause and Resume', () => {
+  it('stops working threads, starts nothing, refuses messages, holds messages for idle threads; Resume goes on', async () => {
+    settings = { ...settings, maxAtOnce: 1 }
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const first = addThread(root, project.slug, { title: 'First' })
+    const idle = addThread(root, project.slug, { title: 'Idle', sessionId: 'idle-session', lastReport: { at: new Date().toISOString(), report: { outcome: 'finished', summary: 'ok', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] } } })
+    const second = addThread(root, project.slug, { title: 'Second' })
+    await service.runner.schedule('ws', project.id)
+    expect(threadState(record(project.slug, first.id))).toBe('working')
+
+    await service.pauseProject('ws', project.id)
+    expect(record(project.slug, first.id).stopped?.reason).toBe('paused')
+    expect(threadState(record(project.slug, first.id))).toBe('stopped')
+    await service.runner.schedule('ws', project.id)
+    expect(threadState(record(project.slug, second.id))).toBe('queued')
+    expect(() => service.coordinator.postMessage('ws', project.id, 'hello')).toThrow('"Shop" is paused. Resume it to send messages.')
+    expect(service.getProjectState('ws', project.id).pausedAt).toBeTruthy()
+    expect(service.getSummaries('ws')[project.id]).toMatchObject({ paused: true })
+
+    // The coordinator's message for an idle thread waits for it.
+    service.runner.messageThread('ws', project.id, idle.id, 'Use the new API')
+    expect(record(project.slug, idle.id).pendingNotes).toEqual(['Use the new API'])
+    expect(sessions.sentTo('idle-session')).toEqual([])
+
+    await service.resumeProject('ws', project.id)
+    expect(service.getProjectState('ws', project.id).pausedAt).toBeUndefined()
+    // Sent once its turn's start is noted (THR-11), a moment later.
+    for (let i = 0; i < 100 && sessions.sentTo('idle-session').length === 0; i++) await Bun.sleep(10)
+    expect(sessions.sentTo('idle-session').map(s => s.text)).toEqual(['Use the new API'])
+    expect(threadState(record(project.slug, idle.id))).toBe('working')
+    expect(events(project.slug).map(e => e.event)).toEqual(['paused', 'resumed'])
+  })
+})
+
+describe('Continue This Chat as a Project', () => {
+  it('makes a project named after the chat, with its folder, whose coordinator reads the chat', async () => {
+    sessions.chats.set('chat-1', {
+      name: 'Plan the checkout redesign',
+      workingDirectory: folder,
+      messages: [
+        { role: 'user', content: 'Let us redesign checkout.' },
+        { role: 'assistant', content: 'Here is a plan: 1. cart 2. payment.' },
+      ],
+    })
+    const result = await service.continueChatAsProject('ws', 'chat-1', {})
+    expect(result.created).toBe(true)
+    const project = loadWorkspaceProjects(root).find(p => p.config.id === result.projectId)!
+    expect(project.config.name).toBe('Plan the checkout redesign')
+    expect(project.config.workingDirectory).toBe(folder)
+    expect(events(project.config.slug)).toEqual([expect.objectContaining({ event: 'continued_from_chat', title: 'Plan the checkout redesign', running: false })])
+    expect(readThreadsIndex(root, project.config.slug).continuedFrom).toMatchObject({ sessionId: 'chat-1' })
+    await until(() => sessions.sent.length > 0)
+    const wake = sessions.sent[0]!.text
+    expect(wake).toContain('This project continues the chat "Plan the checkout redesign".')
+    expect(wake).toContain('Person: Let us redesign checkout.')
+    expect(wake).toContain('Assistant: Here is a plan: 1. cart 2. payment.')
+    expect(wake).toContain('post Setup recommendations')
+  })
+
+  it('brings the chat into an existing project with the person\'s message, and refuses a project\'s own chats', async () => {
+    const existing = createProject(root, { name: 'Shop', workingDirectory: folder })
+    sessions.chats.set('chat-2', { name: 'Fix login', workingDirectory: folder, messages: [{ role: 'user', content: 'Login fails' }] })
+    const result = await service.continueChatAsProject('ws', 'chat-2', { projectId: existing.id })
+    expect(result).toMatchObject({ created: false, projectId: existing.id })
+    const chat = readProjectChat(root, existing.slug)
+    expect(chat.find(e => e.kind === 'user_message')).toMatchObject({ text: 'Read the chat "Fix login" I brought into this project, and pick up where it left off.' })
+
+    addThread(root, existing.slug, { sessionId: 'thread-chat' })
+    sessions.chats.set('thread-chat', { name: 'A thread', messages: [] })
+    await expect(service.continueChatAsProject('ws', 'thread-chat', {})).rejects.toThrow('already a project\'s coordinator or thread')
+    sessions.chats.set('sub', { name: 'Sub', parentSessionId: 'chat-2', messages: [] })
+    await expect(service.continueChatAsProject('ws', 'sub', {})).rejects.toThrow('sub-task')
+  })
+})

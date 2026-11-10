@@ -42,13 +42,15 @@ export function commandMatches(text: string, commands: readonly SlashInvocation[
   return [...starts, ...contains]
 }
 
-export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion }: {
+export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, paused }: {
   workspaceId: string
   projectSlug: string
   folder: string | null
   folderTrusted: boolean | null
   /** THR-09: `/btw <question>` is asked in the side pane (a bare `/btw` opens it); it never reaches the coordinator. */
   onSideQuestion?: (question: string) => void
+  /** THR-24: the project is paused: the box takes no message until Resume. */
+  paused?: boolean
 }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
@@ -211,7 +213,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
         </ul>
       )}
       <div className="flex items-end gap-2">
-        <Button type="button" size="icon" variant="ghost" onClick={() => void attach()} aria-label={t('threads.chat.attachFiles')} title={t('threads.chat.attachFiles')} data-testid="project-chat-attach">
+        <Button type="button" size="icon" variant="ghost" onClick={() => void attach()} disabled={paused} aria-label={t('threads.chat.attachFiles')} title={t('threads.chat.attachFiles')} data-testid="project-chat-attach">
           <Paperclip className="size-4" aria-hidden="true" />
         </Button>
         <Textarea
@@ -219,13 +221,14 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           value={text}
           onChange={(event) => change(event.target.value, event.target.selectionStart ?? event.target.value.length)}
           onKeyDown={onKeyDown}
-          placeholder={t('threads.chat.placeholder')}
+          placeholder={paused ? t('threads.pause.placeholder') : t('threads.chat.placeholder')}
           aria-label={t('threads.chat.placeholder')}
+          disabled={paused}
           rows={2}
           className="min-h-11 flex-1 resize-none"
           data-testid="project-chat-input"
         />
-        <Button type="submit" size="icon" disabled={!text.trim() || sending} aria-label={t('threads.chat.send')} title={t('threads.chat.send')} data-testid="project-chat-send">
+        <Button type="submit" size="icon" disabled={!text.trim() || sending || paused} aria-label={t('threads.chat.send')} title={t('threads.chat.send')} data-testid="project-chat-send">
           <ArrowUp className="size-4" aria-hidden="true" />
         </Button>
       </div>

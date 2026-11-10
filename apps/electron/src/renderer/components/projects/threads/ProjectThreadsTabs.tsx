@@ -35,6 +35,7 @@ import { threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads
 import { PrCard, PrWatchLine, ThreadPrButtons, threadPrAction } from './ThreadPrControls'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWaits'
+import { LIMIT_EVENTS, LimitEventLine, PausedBanner, ThreadLimitLine } from './ThreadLimitLines'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -216,6 +217,7 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
         // Queued threads start now that the folder is trusted (THR-04).
         void window.electronAPI.threads.openProject(workspaceId, projectSlug).catch(() => {})
       }} />
+      <PausedBanner workspaceId={workspaceId} projectSlug={projectSlug} pausedAt={state.pausedAt} />
       <Info_Section title={t('threads.tab.chat')}>
         {chat.length === 0 ? (
           <div className="flex items-start gap-2 px-3.5 py-6 text-label text-tertiary">
@@ -263,7 +265,7 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
           </div>
         )}
       </Info_Section>
-      <ProjectChatComposer workspaceId={workspaceId} projectSlug={projectSlug} folder={state.folder} folderTrusted={state.folderTrusted} onSideQuestion={onSideQuestion} />
+      <ProjectChatComposer workspaceId={workspaceId} projectSlug={projectSlug} folder={state.folder} folderTrusted={state.folderTrusted} onSideQuestion={onSideQuestion} paused={!!state.pausedAt} />
     </div>
     {sideOpen && <ProjectSidePane side={side} onClose={() => setSideOpen(false)} />}
     </div>
@@ -437,6 +439,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
             <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
           </div>
         )}
+        {thread && <ThreadLimitLine thread={thread} />}
         {thread && (
           <div className="px-3 pb-2">
             <ThreadCardChecks workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />
@@ -476,6 +479,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           </li>
         )
       }
+      if (LIMIT_EVENTS.has(entry.event)) return <LimitEventLine entry={entry} thread={thread} />
       if (entry.event === 'update_from_base') {
         return <UpdateFromBaseLine entry={entry} thread={thread} />
       }

@@ -60,7 +60,7 @@ export const threadReportSchema = z.object({
 export type ThreadReport = z.infer<typeof threadReportSchema>
 
 /** Why a thread stopped without reporting (the reference's `threadStopReasonSchema`, the reasons used here). */
-export const threadStopReasonSchema = z.enum(['person', 'coordinator', 'app_closed', 'cost_limit', 'error'])
+export const threadStopReasonSchema = z.enum(['person', 'coordinator', 'app_closed', 'cost_limit', 'error', 'paused'])
 export type ThreadStopReason = z.infer<typeof threadStopReasonSchema>
 
 /**
@@ -236,6 +236,20 @@ export const threadBudgetSchema = z.object({
 /** THR-10: a message from another thread (or the coordinator) waiting for a thread's next turn. */
 export const threadInboxMessageSchema = z.object({ from: nonEmpty, text: z.string(), at: isoTime })
 export type ThreadInboxMessage = z.infer<typeof threadInboxMessageSchema>
+/** THR-24: a thread trying its failed request again by itself. */
+export const THREAD_RETRY_KINDS = ['failed', 'provider_limit'] as const
+export const threadRetrySchema = z.object({
+  kind: z.enum(THREAD_RETRY_KINDS),
+  /** This try's number, from 1 (`failed`: at most `THREAD_RETRY_ATTEMPTS`). */
+  attempt: z.number().int().positive(),
+  /** When the first failed request of this run of tries was seen. */
+  since: isoTime,
+  /** When it tries again. */
+  until: isoTime,
+  /** What the provider or the app said, cut. */
+  detail: z.string().optional(),
+})
+export type ThreadRetry = z.infer<typeof threadRetrySchema>
 
 /** THR-11: where a thread's turn started (see `turnStart`). */
 export const threadTurnStartSchema = z.object({
@@ -360,6 +374,12 @@ export const threadRecordSchema = z.object({
   movedFromChat: z.object({ at: isoTime, folder: z.string() }).optional().catch(undefined),
   /** THR-11: **Move back to my folder**: its work and its chat went back to the person's folder. */
   movedToFolderAt: isoTime.optional(),
+  /**
+   * THR-24: its last request failed and it tries again by itself (it stays Working): `failed`
+   * up to three times (Retrying automatically (n/3)), `provider_limit` while the provider's limit
+   * resets (Waiting for the provider limit to reset), for about a day from `since`.
+   */
+  retry: threadRetrySchema.optional().catch(undefined),
 })
 export type ThreadRecord = z.infer<typeof threadRecordSchema>
 
@@ -381,6 +401,13 @@ export const threadsIndexSchema = z.object({
    * time its link is copied; the link stays the same after that.
    */
   wakeTokens: z.record(z.string(), z.string()).optional(),
+  /**
+   * THR-24 (Threads: Pause): the project is paused. Nothing new starts, working threads were
+   * stopped, and the project chat takes no message until Resume.
+   */
+  paused: z.object({ at: isoTime }).optional(),
+  /** THR-24: the chat this project continues (Continue This Chat as a Project). */
+  continuedFrom: z.object({ sessionId: nonEmpty, title: z.string(), at: isoTime }).optional(),
 })
 export type ThreadsIndex = z.infer<typeof threadsIndexSchema>
 
@@ -547,7 +574,10 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     by: z.literal('person').optional(),
   }),
   entry('event', {
-    event: z.enum(['first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder']),
+    event: z.enum([
+      'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder',
+      'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat',
+    ]),
     folder: z.string().optional(),
     detail: z.string().optional(),
     /** THR-05 `update_from_base`: the thread it was for, and how it went. */
@@ -562,6 +592,16 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     method: z.enum(THREAD_MERGE_METHODS).optional(),
     /** THR-10 `messaging_loop`: the other thread of the pair (`threadId` wrote last). */
     otherThreadId: nonEmpty.optional(),
+    /**
+     * THR-24: `daily_cap` (the cap, in `count`), `idle_wake` (how long the thread sat idle, in
+     * `minutes`, and about how many `tokens` it reads again), `continued_from_chat` (the chat's
+     * `title`, and whether it still `running`).
+     */
+    count: z.number().int().nonnegative().optional(),
+    minutes: z.number().int().nonnegative().optional(),
+    tokens: z.number().int().nonnegative().optional(),
+    title: z.string().optional(),
+    running: z.boolean().optional(),
   }),
 ])
 export type ProjectChatEntry = z.infer<typeof projectChatEntrySchema>
@@ -589,6 +629,8 @@ export interface ProjectThreadsState {
    * coordinator hasn't responded in over 5 minutes" with **Restart**.
    */
   coordinatorSilent?: boolean
+  /** THR-24: the project is paused (Threads: Pause), since this time. */
+  pausedAt?: string
 }
 
 /**

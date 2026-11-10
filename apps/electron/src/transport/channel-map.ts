@@ -870,6 +870,8 @@ export const CHANNEL_MAP = {
   'threads.moveBackToFolder': invoke(RPC_CHANNELS.threads.MOVE_BACK_TO_FOLDER),
   'threads.getMoveTargets': invoke(RPC_CHANNELS.threads.GET_MOVE_TARGETS),
   'threads.moveChatToThread': invoke(RPC_CHANNELS.threads.MOVE_CHAT_TO_THREAD),
+  'threads.setPaused': invoke(RPC_CHANNELS.threads.SET_PAUSED),
+  'threads.continueChat': invoke(RPC_CHANNELS.threads.CONTINUE_CHAT),
 
   // Pages
   getPages: invoke(RPC_CHANNELS.pages.GET),
