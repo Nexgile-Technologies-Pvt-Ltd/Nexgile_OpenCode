@@ -17,6 +17,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.GET_SETTINGS,
   RPC_CHANNELS.threads.SET_SETTINGS,
   RPC_CHANNELS.threads.GET_PROJECT,
+  RPC_CHANNELS.threads.GET_SUMMARIES,
+  RPC_CHANNELS.threads.CHECK_GITHUB_CLI,
 ] as const
 
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -48,5 +50,19 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     return getThreadsService().getProjectState(workspace.id, projectIdOrSlug)
+  })
+
+  // THR-02: each project's line on the Projects page ("2 working · 1 needs you").
+  server.handle(RPC_CHANNELS.threads.GET_SUMMARIES, async (_ctx, workspaceId: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    return getThreadsService().getSummaries(workspace.id)
+  })
+
+  // THR-02: New project's "Before you start" while "Threads open pull requests on GitHub" is
+  // ticked: is gh installed and signed in. Runs where the workspace lives, like the folder check.
+  server.handle(RPC_CHANNELS.threads.CHECK_GITHUB_CLI, async (_ctx, _workspaceId: string, folder?: string) => {
+    const { checkGitHubCli } = await import('../../threads/github-cli-check')
+    return checkGitHubCli(folder)
   })
 }

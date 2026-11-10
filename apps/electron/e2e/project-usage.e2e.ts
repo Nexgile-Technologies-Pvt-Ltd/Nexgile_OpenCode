@@ -59,6 +59,8 @@ test('Usage: spend is the sum of the sessions; a reached cost limit stops the ne
   await expect(dialog).toBeHidden()
 
   await window.getByRole('button', { name: 'Sessions', exact: true }).click()
+  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
   await window.getByRole('button', { name: `New session in ${PROJECT}` }).filter({ hasText: `New session in ${PROJECT}` }).click()
   await sendPrompt(window, 'Write the first draft')
   await expect(transcriptMessage(window, REPLY)).toHaveText(REPLY, { timeout: 90_000 })

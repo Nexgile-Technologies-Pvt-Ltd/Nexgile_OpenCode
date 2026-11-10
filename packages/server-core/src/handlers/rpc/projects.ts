@@ -98,6 +98,7 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
       assets: input.assets,
       contextUrls: input.contextUrls,
       copyFromProjectId: input.copyFromProjectId,
+      ...(typeof input.threadsOpenPullRequests === 'boolean' ? { threadsOpenPullRequests: input.threadsOpenPullRequests } : {}),
     })
     await broadcastChanged(workspaceId, workspace.rootPath)
     log.info(`Created project: ${project.slug}${input.copyFromProjectId ? ` (imported from ${input.copyFromProjectId})` : ''}`)

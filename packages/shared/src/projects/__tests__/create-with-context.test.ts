@@ -72,6 +72,16 @@ describe('createProject', () => {
     const project = createProject(workspaceRoot, { name: 'Coloured', color: '#ff0000' });
     expect(loadProjectConfig(workspaceRoot, project.slug)?.color).toBe('#ff0000');
   });
+
+  it('keeps "Threads open pull requests on GitHub" when the form sends it (THR-02)', () => {
+    const off = createProjectWithContext(workspaceRoot, { name: 'No PRs', threadsOpenPullRequests: false });
+    expect(loadProjectConfig(workspaceRoot, off.slug)?.threadsOpenPullRequests).toBe(false);
+    const on = createProjectWithContext(workspaceRoot, { name: 'PRs', threadsOpenPullRequests: true });
+    expect(loadProjectConfig(workspaceRoot, on.slug)?.threadsOpenPullRequests).toBe(true);
+    // Absent (Threads off): nothing stored, which reads as on.
+    const unset = createProject(workspaceRoot, { name: 'Plain' });
+    expect('threadsOpenPullRequests' in (loadProjectConfig(workspaceRoot, unset.slug) ?? {})).toBe(false);
+  });
 });
 
 describe('createProjectWithContext', () => {

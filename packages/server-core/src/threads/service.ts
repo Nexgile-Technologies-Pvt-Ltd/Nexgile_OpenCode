@@ -11,9 +11,10 @@
  */
 
 import { isFolderTrusted } from '@nexgile/shared/config'
-import { loadProject, loadProjectById } from '@nexgile/shared/projects'
+import { loadProject, loadProjectById, loadWorkspaceProjects } from '@nexgile/shared/projects'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
-import { readProjectChat, readThreadsIndex } from '@nexgile/shared/threads'
+import { readProjectChat, readThreadsIndex, ThreadsRecordError } from '@nexgile/shared/threads'
+import { summarizeProjectThreads, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
 import type { ProjectThreadsChangedEvent, ProjectThreadsState } from '@nexgile/shared/threads/types'
 
 export interface ThreadsServiceHost {
@@ -52,6 +53,26 @@ export class ThreadsService {
       folder,
       folderTrusted: folder ? isFolderTrusted(folder) : null,
     }
+  }
+
+  /**
+   * Each project's thread counts, by project id, for its row on the Projects page (THR-02). A
+   * project whose `threads.json` cannot be read is marked so; the page still opens it.
+   */
+  getSummaries(workspaceId: string): Record<string, ProjectThreadsSummary> {
+    const root = this.host.resolveWorkspaceRoot(workspaceId)
+    if (!root) throw new Error(`Workspace not found: ${workspaceId}`)
+    const out: Record<string, ProjectThreadsSummary> = {}
+    for (const { config } of loadWorkspaceProjects(root)) {
+      try {
+        out[config.id] = summarizeProjectThreads(readThreadsIndex(root, config.slug).threads)
+      } catch (error) {
+        if (!(error instanceof ThreadsRecordError)) throw error
+        this.host.log?.warn(`[threads] ${error.message}`)
+        out[config.id] = { working: 0, needsYou: 0, idle: 0, total: 0, unreadable: true }
+      }
+    }
+    return out
   }
 
   /** Why a thread may not work in the project's folder, or null when it may. */

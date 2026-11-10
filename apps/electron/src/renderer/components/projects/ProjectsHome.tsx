@@ -6,6 +6,7 @@
  * New project. A card opens the project page; right-click or "···" pins / unpins it (pinned
  * projects also sit in the sidebar's Pinned section), archives or unarchives it, or deletes it.
  * The Projects / Archived switch shows the archived projects (PRJ-04).
+ * While Threads is on, each card says what its threads do: "2 working · 1 needs you" (THR-02).
  */
 
 import * as React from 'react'
@@ -37,6 +38,29 @@ import {
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { useProjectActions } from './ProjectActions'
 import { canDeleteProject, isProjectArchived, projectsForView, type ProjectListView } from './project-archive'
+import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
+import { projectLineParts, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
+
+/** Each project's thread counts while Threads is on, kept current from `threads:changed`. */
+function useProjectThreadSummaries(workspaceId: string | null | undefined, enabled: boolean, projectCount: number) {
+  const [summaries, setSummaries] = React.useState<Record<string, ProjectThreadsSummary>>({})
+  React.useEffect(() => {
+    if (!enabled || !workspaceId) {
+      setSummaries({})
+      return
+    }
+    let cancelled = false
+    const load = () => {
+      window.electronAPI.threads.getSummaries(workspaceId)
+        .then(next => { if (!cancelled) setSummaries(next) })
+        .catch(err => console.error('[ProjectsHome] Failed to read thread counts:', err))
+    }
+    load()
+    const off = window.electronAPI.threads.onChanged(event => { if (event.workspaceId === workspaceId) load() })
+    return () => { cancelled = true; off() }
+  }, [workspaceId, enabled, projectCount])
+  return summaries
+}
 
 type ProjectSort = 'updated' | 'name' | 'created'
 
@@ -50,6 +74,18 @@ export function ProjectsHome() {
   const [query, setQuery] = React.useState('')
   const [view, setView] = React.useState<ProjectListView>('active')
   const projectActions = useProjectActions(activeWorkspaceId)
+  const threadsEnabled = useThreadsEnabled()
+  const threadSummaries = useProjectThreadSummaries(activeWorkspaceId, threadsEnabled, projects.length)
+  // "2 working · 1 needs you", or "No threads yet" (THR-02); none for an archived project.
+  const threadsLine = (project: LoadedProject): string | undefined => {
+    if (!threadsEnabled || isProjectArchived(project)) return undefined
+    const summary = threadSummaries[project.config.id]
+    if (!summary) return undefined
+    if (summary.unreadable) return t('threads.line.unreadable')
+    return projectLineParts(summary)
+      .map(part => ('count' in part ? t(`threads.line.${part.key}`, { count: part.count }) : t(`threads.line.${part.key}`)))
+      .join(' · ')
+  }
   const [drafts, setDrafts] = useAtom(projectDraftsAtom)
   const requestNewProject = useSetAtom(newProjectRequestAtom)
   // A New project form closed after typing (PRJ-01): resume it or delete it from here.
@@ -115,6 +151,7 @@ export function ProjectsHome() {
           project={project}
           date={formatDate(sort === 'created' ? project.config.createdAt : (project.config.updatedAt ?? project.config.createdAt))}
           pinned={isProjectPinned(project)}
+          threadsLine={threadsLine(project)}
           onOpen={() => openProject(project)}
           onSetPinned={(next) => { void setPinned(project, next) }}
           onArchive={() => { void projectActions.archive(project) }}
@@ -267,6 +304,7 @@ function ProjectCard({
   project,
   date,
   pinned,
+  threadsLine,
   onOpen,
   onSetPinned,
   onArchive,
@@ -276,6 +314,8 @@ function ProjectCard({
   project: LoadedProject
   date: string
   pinned: boolean
+  /** What its threads do (THR-02), while Threads is on. */
+  threadsLine?: string
   onOpen: () => void
   onSetPinned: (pinned: boolean) => void
   onArchive: () => void
@@ -307,7 +347,10 @@ function ProjectCard({
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-[15px] text-foreground">{project.config.name}</span>
-              <span className="truncate text-label text-tertiary">{date}</span>
+              <span className="truncate text-label text-tertiary">
+                {date}
+                {threadsLine && <span data-testid="project-threads-line"> · {threadsLine}</span>}
+              </span>
             </span>
           </button>
           <div className="absolute inset-y-0 right-3 flex items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100">

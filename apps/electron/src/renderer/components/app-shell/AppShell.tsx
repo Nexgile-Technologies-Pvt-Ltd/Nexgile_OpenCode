@@ -2032,8 +2032,10 @@ function AppShellContent({
   const handleProjectCreated = useCallback((project: { slug: string }) => {
     setCreateProjectDialogOpen(false)
     setResumeProjectDraft(false)
+    // While Threads is on, a new project opens on its chat (THR-02), as in the Coding Agent.
+    if (threadsEnabled) setProjectTabRequest({ projectSlug: project.slug, tab: 'chat' })
     navigate(routes.view.projects(project.slug))
-  }, [navigate])
+  }, [navigate, threadsEnabled, setProjectTabRequest])
   // Projects page → a draft's Resume opens the form on that draft.
   const [newProjectRequest, setNewProjectRequest] = useAtom(newProjectRequestAtom)
   useEffect(() => {

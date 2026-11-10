@@ -29,6 +29,12 @@ export interface ProjectPageTabRequest {
 export const projectPageTabRequestAtom = atom<ProjectPageTabRequest | null>(null)
 
 /**
+ * The tab each project's page has open, by project slug (absent: Sessions). Kept outside the
+ * page so a page mounted again (as a new project's is once it loads) stays on its tab (THR-02).
+ */
+export const projectPageOpenTabsAtom = atom<Record<string, ProjectPageTab>>({})
+
+/**
  * The project the Threads commands act on: the project page on screen, else the project of the
  * focused session, else none.
  */

@@ -74,6 +74,8 @@ test('#git diff, #repository, #url and #folder add their context to the message'
   await window.getByPlaceholder('/absolute/path/to/folder').fill(repo)
   await window.getByRole('button', { name: 'Save', exact: true }).click()
   await window.getByRole('button', { name: 'Sessions', exact: true }).click()
+  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
   await window.getByRole('button', { name: `New session in ${PROJECT}` }).click()
 
   // The # menu offers the providers; picking "git diff" inserts the token.
@@ -145,6 +147,8 @@ test('#folder, #repository and #git diff never send files .nexgileignore exclude
   await window.getByPlaceholder('/absolute/path/to/folder').fill(repo)
   await window.getByRole('button', { name: 'Save', exact: true }).click()
   await window.getByRole('button', { name: 'Sessions', exact: true }).click()
+  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
   await window.getByRole('button', { name: `New session in ${PROJECT}` }).click()
 
   // The QA repro: #folder secret is refused and says why; the message still goes out.
@@ -194,6 +198,8 @@ test('#current, #code and Ctrl/Cmd+L never send an open file .nexgileignore excl
   await window.getByPlaceholder('/absolute/path/to/folder').fill(repo)
   await window.getByRole('button', { name: 'Save', exact: true }).click()
   await window.getByRole('button', { name: 'Sessions', exact: true }).click()
+  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
   await window.getByRole('button', { name: `New session in ${PROJECT}` }).click()
 
   // Open the ignored file in the editor (the user may look at it; the model may not).

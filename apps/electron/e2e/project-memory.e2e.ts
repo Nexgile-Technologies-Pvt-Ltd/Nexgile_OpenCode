@@ -67,6 +67,8 @@ async function sessionInProject(window: Page, project: string, prompt: string): 
   await openProject(window, project)
   await window.getByRole('button', { name: 'Sessions', exact: true }).click()
   // The page's button (the sidebar row has an icon-only button with the same name).
+  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
   await window.getByRole('button', { name: `New session in ${project}` }).filter({ hasText: `New session in ${project}` }).click()
   await sendPrompt(window, prompt)
   await expect(transcriptMessage(window, REPLY)).toHaveText(REPLY, { timeout: 90_000 })

@@ -323,6 +323,7 @@ export function createProject(
     ...(goal ? { goal } : {}),
     colorTheme: input.colorTheme,
     ...(input.color ? { color: input.color } : {}),
+    ...(typeof input.threadsOpenPullRequests === 'boolean' ? { threadsOpenPullRequests: input.threadsOpenPullRequests } : {}),
     createdAt: now,
     updatedAt: now,
   };

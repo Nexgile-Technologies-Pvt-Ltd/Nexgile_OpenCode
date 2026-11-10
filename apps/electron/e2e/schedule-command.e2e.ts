@@ -103,6 +103,8 @@ test('/schedule in a project takes the prompt from the conversation and belongs 
   await window.getByPlaceholder('Project name').fill('Release')
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Release' })).toBeVisible()
+  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
   await window.getByRole('button', { name: 'New session in Release' }).click()
 
   await composer(window).click()

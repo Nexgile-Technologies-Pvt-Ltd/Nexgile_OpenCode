@@ -139,4 +139,36 @@ describe('threads channel (THR-01)', () => {
     expect(pushes).toEqual([{ channel: RPC_CHANNELS.threads.SETTINGS_CHANGED, args: [next] }])
     await expect(async () => call(RPC_CHANNELS.threads.SET_SETTINGS, { maxAtOnce: 0 })).toThrow()
   })
+
+  // THR-02 (#143): each project's line on the Projects page.
+  it("counts each project's threads for its row, and marks one whose record cannot be read", async () => {
+    const at = new Date().toISOString()
+    const base = { task: '', createdAt: at, folder: repo, isolation: 'worktree' as const, waitsFor: [], doneWhen: [], labels: [] }
+    const busy = createProject(root, { name: 'Busy', workingDirectory: repo })
+    updateThreads(root, busy.slug, () => [
+      { ...base, id: 'thr_1', title: 'Working', sessionId: 's1', running: true },
+      { ...base, id: 'thr_2', title: 'Queued' },
+      { ...base, id: 'thr_3', title: 'Asks', sessionId: 's3', needsYou: true },
+      { ...base, id: 'thr_4', title: 'Done', sessionId: 's4', resolvedAt: at },
+    ])
+    const fresh = createProject(root, { name: 'Fresh' })
+    const broken = createProject(root, { name: 'Broken' })
+    mkdirSync(join(root, 'projects', broken.slug, 'threads'), { recursive: true })
+    writeFileSync(join(root, 'projects', broken.slug, 'threads', 'threads.json'), '{not json')
+    const { call } = harness()
+    const summaries = await call(RPC_CHANNELS.threads.GET_SUMMARIES, WORKSPACE_ID) as Record<string, import('@nexgile/shared/threads/state').ProjectThreadsSummary>
+    expect(summaries[busy.id]).toEqual({ working: 2, needsYou: 1, idle: 0, total: 4 })
+    expect(summaries[fresh.id]).toEqual({ working: 0, needsYou: 0, idle: 0, total: 0 })
+    expect(summaries[broken.id]).toMatchObject({ unreadable: true })
+    // The broken file is left as it was.
+    expect(readFileSync(join(root, 'projects', broken.slug, 'threads', 'threads.json'), 'utf-8')).toBe('{not json')
+  })
+
+  it('checks the GitHub CLI for New project', async () => {
+    const { call } = harness()
+    const check = await call(RPC_CHANNELS.threads.CHECK_GITHUB_CLI, WORKSPACE_ID, repo) as import('@nexgile/shared/threads/types').GitHubCliCheck
+    // Whatever this machine has: a typed answer, never a throw.
+    expect(typeof check.ok).toBe('boolean')
+    if (!check.ok) expect(['gh-missing', 'gh-signed-out', 'gh-error']).toContain(check.problem!)
+  })
 })

@@ -68,6 +68,8 @@ test('saves URLs as project context, hands them to project sessions, and keeps t
 
   // A session started in the project gets the saved URL in its system prompt.
   await window.getByRole('button', { name: 'Sessions', exact: true }).click()
+  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
   await window.getByRole('button', { name: `New session in ${PROJECT}` }).click()
   await sendPrompt(window, 'What links does this project have?')
   await expect(transcriptMessage(window, REPLY)).toHaveText(REPLY, { timeout: 90_000 })

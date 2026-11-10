@@ -63,3 +63,70 @@ export function countThreadStates(threads: ReadonlyArray<Parameters<typeof threa
   for (const thread of threads) counts[threadState(thread)]++
   return counts
 }
+
+/** One part of a project's row line on the Projects page (THR-02): `threads.line.<key>`, with a count where it has one. */
+export type ProjectLinePart =
+  | { key: 'working' | 'needsYou' | 'idle'; count: number }
+  | { key: 'noThreads' | 'allResolved' }
+
+/** What a project row says about its threads (THR-02): how many in each group of its line. */
+export interface ProjectThreadsSummary {
+  /** Working, Queued included. */
+  working: number
+  /** Waiting on the person: Needs you, Blocked, Failed, and Stopped unless the coordinator stopped it. */
+  needsYou: number
+  /** Finished, with nothing waiting (a thread the coordinator stopped too). */
+  idle: number
+  /** Every thread, resolved ones included. */
+  total: number
+  /** Its `threads.json` cannot be read: the row says so, and the page still opens. */
+  unreadable?: boolean
+}
+
+/**
+ * The groups of a project's row line, as the Coding Agent's project list counts them: a Stopped
+ * thread waits on the person (to run it again), unless the coordinator stopped it, which asks
+ * nothing of them; Resolved threads are not counted.
+ */
+export function summarizeProjectThreads(
+  threads: ReadonlyArray<Parameters<typeof threadState>[0] & Pick<ThreadRecord, 'stopped'>>,
+): ProjectThreadsSummary {
+  const summary: ProjectThreadsSummary = { working: 0, needsYou: 0, idle: 0, total: threads.length }
+  for (const thread of threads) {
+    switch (threadState(thread)) {
+      case 'working':
+      case 'queued':
+        summary.working++
+        break
+      case 'needs_you':
+      case 'blocked':
+      case 'failed':
+        summary.needsYou++
+        break
+      case 'stopped':
+        if (thread.stopped?.reason === 'coordinator') summary.idle++
+        else summary.needsYou++
+        break
+      case 'finished':
+        summary.idle++
+        break
+      case 'resolved':
+        break
+    }
+  }
+  return summary
+}
+
+/**
+ * The project's one line, "2 working · 1 needs you · 3 idle" in that order, a group with no
+ * thread left out; "No threads yet" when none was started, "All threads resolved" when every
+ * one is done.
+ */
+export function projectLineParts(summary: ProjectThreadsSummary): ProjectLinePart[] {
+  const parts: ProjectLinePart[] = []
+  if (summary.working) parts.push({ key: 'working', count: summary.working })
+  if (summary.needsYou) parts.push({ key: 'needsYou', count: summary.needsYou })
+  if (summary.idle) parts.push({ key: 'idle', count: summary.idle })
+  if (parts.length === 0) parts.push({ key: summary.total === 0 ? 'noThreads' : 'allResolved' })
+  return parts
+}

@@ -124,6 +124,12 @@ export interface ProjectConfig {
    * see `./tools.ts`). Absent = all of them.
    */
   tools?: ProjectTools;
+  /**
+   * "Threads open pull requests on GitHub" (THR-02): the project's threads may open pull
+   * requests on their own. false: a thread opens one only when the person asks. Needs `gh`.
+   * Absent = on (the New project form ticks it to start with).
+   */
+  threadsOpenPullRequests?: boolean;
 }
 
 /**
@@ -207,6 +213,8 @@ export interface CreateProjectInput {
    * MEMORY.md are never copied, and the source is left unchanged.
    */
   copyFromProjectId?: string;
+  /** "Threads open pull requests on GitHub" (THR-02); absent = on. */
+  threadsOpenPullRequests?: boolean;
 }
 
 /** One file for a project's `assets/` folder: base64, text, or a path to copy from. */

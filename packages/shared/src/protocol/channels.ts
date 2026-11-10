@@ -990,6 +990,9 @@ export const RPC_CHANNELS = {
     SETTINGS_CHANGED: 'threads:settingsChanged',
     GET_PROJECT: 'threads:getProject',
     CHANGED: 'threads:changed',
+    // THR-02: each project's thread line on the Projects page, and the gh check of New project
+    GET_SUMMARIES: 'threads:getSummaries',
+    CHECK_GITHUB_CLI: 'threads:checkGitHubCli',
   },
   pages: {
     GET: 'pages:get',

@@ -12,6 +12,7 @@ import {
   importCandidates,
   isDraftWorthKeeping,
   parseProjectDraft,
+  wantsPullRequests,
   type ProjectDraft,
 } from '../project-draft'
 
@@ -115,5 +116,25 @@ describe('helpers', () => {
     const all = [p('1', 'Alpha', 1), p('2', 'Beta', 3), p('3', 'Alphabet', 2), p('4', 'Old alpha', 9, 5)]
     expect(importCandidates(all, '').map(x => x.config.id)).toEqual(['2', '3', '1'])
     expect(importCandidates(all, 'ALPHA').map(x => x.config.id)).toEqual(['3', '1'])
+  })
+})
+
+// THR-02 (#143): "Threads open pull requests on GitHub", ticked to start with.
+describe('Threads open pull requests on GitHub', () => {
+  it('starts ticked, and goes to the server only while Threads is on', () => {
+    expect(wantsPullRequests(emptyProjectDraft('folder'))).toBe(true)
+    expect(buildCreateProjectInput(draft({ name: 'App' }), { threads: true })).toEqual({ name: 'App', threadsOpenPullRequests: true })
+    expect(buildCreateProjectInput(draft({ name: 'App', threadsOpenPullRequests: false }), { threads: true }))
+      .toEqual({ name: 'App', threadsOpenPullRequests: false })
+    expect(buildCreateProjectInput(draft({ name: 'App', threadsOpenPullRequests: false }))).toEqual({ name: 'App' })
+  })
+
+  it('keeps an unticked switch in a draft, and alone it is no draft', () => {
+    expect(parseProjectDraft({ mode: 'folder', name: 'App', threadsOpenPullRequests: false, savedAt: 1 }))
+      .toMatchObject({ threadsOpenPullRequests: false })
+    expect(parseProjectDraft({ mode: 'folder', name: 'App', threadsOpenPullRequests: true, savedAt: 1 })?.threadsOpenPullRequests).toBeUndefined()
+    expect(isDraftWorthKeeping(draft({ threadsOpenPullRequests: false }))).toBe(false)
+    // A half-filled form is kept as a Draft row, the switch with it.
+    expect(isDraftWorthKeeping(draft({ name: 'Half', threadsOpenPullRequests: false }))).toBe(true)
   })
 })

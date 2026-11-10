@@ -120,6 +120,8 @@ test('Use an existing folder: unreadable folder reported with Check again, form 
 
   // A session started in the project starts in that folder.
   const before = new Set(findSessionDirs(profile.configDir))
+  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
   await window.getByRole('button', { name: 'New session in Shop' }).click()
   await expect.poll(() => findSessionDirs(profile.configDir).filter(d => !before.has(d)).length, { timeout: 20_000 }).toBe(1)
   const sessionDir = findSessionDirs(profile.configDir).find(d => !before.has(d))!

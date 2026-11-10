@@ -42,8 +42,8 @@ test('project page: Cowork sections, Instructions with limit and template, Goal 
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
 
-  // The sections, in Cowork's order.
-  const tabs = ['Sessions', 'Instructions', 'Context', 'Scheduled tasks', 'Memory', 'Settings']
+  // The sections, in Cowork's order, with Threads' Chat, Threads and Overview while it is on (THR-01).
+  const tabs = ['Sessions', 'Chat', 'Threads', 'Overview', 'Instructions', 'Context', 'Scheduled tasks', 'Memory', 'Settings']
   const tabBar = window.getByRole('button', { name: 'Sessions', exact: true }).locator('xpath=..')
   await expect(tabBar.getByRole('button')).toHaveText(tabs)
 
@@ -112,6 +112,8 @@ test('project page: Cowork sections, Instructions with limit and template, Goal 
 
   // A new session in the project gets the goal and the instructions in its system prompt.
   await window.getByRole('button', { name: 'Sessions', exact: true }).click()
+  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
   await window.getByRole('button', { name: `New session in ${PROJECT}` }).filter({ hasText: `New session in ${PROJECT}` }).click()
   await sendPrompt(window, 'What is this project aiming at?')
   await expect(transcriptMessage(window, REPLY)).toHaveText(REPLY, { timeout: 90_000 })

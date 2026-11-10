@@ -28,6 +28,11 @@ export interface ProjectDraft {
   files: string[]
   /** "Import from project": the project whose instructions, files and links are copied. */
   sourceProjectId?: string
+  /**
+   * "Threads open pull requests on GitHub" (THR-02), shown while Threads is on. Absent = ticked,
+   * as the form starts; only an unticked switch is kept in a draft.
+   */
+  threadsOpenPullRequests?: boolean
   /** When the draft was last saved (ms). */
   savedAt: number
 }
@@ -97,8 +102,16 @@ export function createBlocker(draft: ProjectDraft, check: ProjectFolderCheck | n
   return null
 }
 
-/** What the form sends to `projects:create`. */
-export function buildCreateProjectInput(draft: ProjectDraft): CreateProjectInput {
+/** Whether the form's "Threads open pull requests on GitHub" is ticked (it starts ticked). */
+export function wantsPullRequests(draft: Pick<ProjectDraft, 'threadsOpenPullRequests'>): boolean {
+  return draft.threadsOpenPullRequests !== false
+}
+
+/**
+ * What the form sends to `projects:create`. The pull request switch goes with it only while
+ * Threads is on (the form shows it only then).
+ */
+export function buildCreateProjectInput(draft: ProjectDraft, options: { threads?: boolean } = {}): CreateProjectInput {
   const folder = draft.workingDirectory.trim()
   const details = draft.details.trim()
   const goal = normalizeProjectGoal(draft.goal)
@@ -111,6 +124,7 @@ export function buildCreateProjectInput(draft: ProjectDraft): CreateProjectInput
       ? { assets: draft.files.map(path => ({ filename: fileBaseName(path), sourcePath: path })) }
       : {}),
     ...(draft.mode === 'import' && draft.sourceProjectId ? { copyFromProjectId: draft.sourceProjectId } : {}),
+    ...(options.threads ? { threadsOpenPullRequests: wantsPullRequests(draft) } : {}),
   }
 }
 
@@ -139,6 +153,7 @@ export function parseProjectDraft(value: unknown): ProjectDraft | null {
     ...(str(v.goal) ? { goal: str(v.goal) } : {}),
     files: Array.isArray(v.files) ? v.files.filter((f): f is string => typeof f === 'string') : [],
     ...(typeof v.sourceProjectId === 'string' && v.sourceProjectId ? { sourceProjectId: v.sourceProjectId } : {}),
+    ...(v.threadsOpenPullRequests === false ? { threadsOpenPullRequests: false } : {}),
     savedAt: typeof v.savedAt === 'number' ? v.savedAt : 0,
   }
   return isDraftWorthKeeping(draft) ? draft : null

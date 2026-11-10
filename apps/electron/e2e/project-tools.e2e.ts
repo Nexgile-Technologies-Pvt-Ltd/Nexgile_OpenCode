@@ -129,6 +129,8 @@ test('a project narrows the sources and skills its sessions are offered (PRJ-08)
 
   // In the project's session: Beta tracker and Weekly Report are not offered.
   await window.getByRole('button', { name: 'Sessions', exact: true }).click()
+  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
   await window.getByRole('button', { name: 'New session in Release' }).filter({ hasText: 'New session in Release' }).click()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
   await window.getByRole('button', { name: 'Choose Sources' }).click()

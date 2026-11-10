@@ -147,6 +147,8 @@ test('PRJ-07: a project secret reaches a session\'s shell command but no file or
   // A session in the project: the agent's shell command sees the variable and the secret.
   const before = new Set(findSessionDirs(profile.configDir))
   await window.getByRole('button', { name: 'Sessions', exact: true }).last().click()
+  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
   await window.getByRole('button', { name: 'New session in shop' }).click()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
   await window.getByRole('button', { name: /^Permissions:/ }).click()

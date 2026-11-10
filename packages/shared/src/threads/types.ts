@@ -165,3 +165,20 @@ export interface ProjectThreadsChangedEvent {
   workspaceId: string
   projectId: string
 }
+
+// ─── New project: "Before you start" (THR-02) ───────────────────────────────
+
+/** What the GitHub CLI check found wrong: not installed, not signed in, or it failed to run. */
+export type GitHubCliProblem = 'gh-missing' | 'gh-signed-out' | 'gh-error'
+
+/**
+ * Whether `gh` is installed and signed in, for a project whose threads open pull requests.
+ * It names what to do and never blocks Create (as in the Coding Agent).
+ */
+export interface GitHubCliCheck {
+  ok: boolean
+  problem?: GitHubCliProblem
+  /** What `gh` printed when it ran and failed (not translated); absent for a missing or signed-out `gh`. */
+  detail?: string
+  checkedAt: number
+}

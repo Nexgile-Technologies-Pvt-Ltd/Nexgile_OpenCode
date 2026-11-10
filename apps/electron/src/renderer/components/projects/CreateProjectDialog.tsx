@@ -8,6 +8,10 @@
  * read; does Git run when it is a repository) with Check again; Create waits for a
  * passing check. Closing the form after typing keeps it as a Draft (see project-draft.ts),
  * which the chooser and the Projects page offer to resume or delete.
+ *
+ * While Threads is on (THR-02) the form also has "Threads open pull requests on GitHub",
+ * ticked to start with; while it is ticked "Before you start" checks that `gh` is installed
+ * and signed in, says what to do when it is not, and never blocks Create.
  */
 
 import * as React from 'react'
@@ -41,6 +45,9 @@ import {
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { Switch } from '@/components/ui/switch'
+import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
+import type { GitHubCliCheck } from '@nexgile/shared/threads/types'
 import { cn } from '@/lib/utils'
 import { useRegisterModal } from '@/context/ModalContext'
 import { projectsAtom } from '@/atoms/projects'
@@ -56,6 +63,7 @@ import {
   folderBaseName,
   importCandidates,
   isDraftWorthKeeping,
+  wantsPullRequests,
   type NewProjectMode,
   type ProjectDraft,
 } from './project-draft'
@@ -94,6 +102,11 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
   const [checkedPath, setCheckedPath] = React.useState<string | null>(null)
   const [checking, setChecking] = React.useState(false)
   const checkSeq = React.useRef(0)
+  // THR-02: the GitHub CLI check, while Threads is on and pull requests are ticked
+  const threadsEnabled = useThreadsEnabled()
+  const [ghCheck, setGhCheck] = React.useState<GitHubCliCheck | null>(null)
+  const [ghChecking, setGhChecking] = React.useState(false)
+  const ghSeq = React.useRef(0)
 
   const saveDraft = React.useCallback((next: ProjectDraft | null) => {
     if (!workspaceId) return
@@ -112,6 +125,7 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
     setCreateError(null)
     setCheck(null)
     setCheckedPath(null)
+    setGhCheck(null)
     if (resumeDraft && storedDraft) {
       setDraft(storedDraft)
       setStep('form')
@@ -157,6 +171,34 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
       if (seq === checkSeq.current) setChecking(false)
     }
   }, [workspaceId])
+
+  const runGhCheck = React.useCallback(async (path: string) => {
+    if (!workspaceId) return
+    const seq = ++ghSeq.current
+    setGhChecking(true)
+    try {
+      const result = await window.electronAPI.threads.checkGitHubCli(workspaceId, path || undefined)
+      if (seq === ghSeq.current) setGhCheck(result)
+    } catch (err) {
+      if (seq === ghSeq.current) setGhCheck({ ok: false, problem: 'gh-error', detail: cleanError(err), checkedAt: Date.now() })
+    } finally {
+      if (seq === ghSeq.current) setGhChecking(false)
+    }
+  }, [workspaceId])
+
+  const checkGh = threadsEnabled && wantsPullRequests(draft)
+
+  // Check gh while pull requests are ticked: when the form opens, and in the folder once it is set.
+  React.useEffect(() => {
+    if (!open || step !== 'form' || !checkGh) {
+      ghSeq.current++
+      setGhCheck(null)
+      setGhChecking(false)
+      return
+    }
+    const timer = setTimeout(() => { void runGhCheck(folder) }, FOLDER_CHECK_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [open, step, checkGh, folder, runGhCheck])
 
   // Check the folder whenever it changes (debounced while typing a path).
   React.useEffect(() => {
@@ -232,7 +274,7 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
     setCreating(true)
     setCreateError(null)
     try {
-      const project = await window.electronAPI.createProject(workspaceId, buildCreateProjectInput(draft))
+      const project = await window.electronAPI.createProject(workspaceId, buildCreateProjectInput(draft, { threads: threadsEnabled }))
       saveDraft(null)
       onCreated(project)
     } catch (err) {
@@ -369,11 +411,31 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
               </div>
             </Field>
 
-            {folder && (
+            {threadsEnabled && (
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div id="new-project-prs-label" className="text-label font-medium text-foreground">{t('newProject.threadsOpenPrs')}</div>
+                  <div className="mt-0.5 text-label-sm text-tertiary">{t('newProject.threadsOpenPrsHint')}</div>
+                </div>
+                <Switch
+                  aria-labelledby="new-project-prs-label"
+                  data-testid="new-project-prs"
+                  checked={wantsPullRequests(draft)}
+                  onCheckedChange={(checked) => update({ threadsOpenPullRequests: checked ? undefined : false })}
+                />
+              </div>
+            )}
+
+            {(folder || checkGh) && (
               <BeforeYouStart
+                folder={folder}
                 check={checkedPath === folder ? check : null}
                 checking={checking}
-                onCheckAgain={() => void runCheck(folder)}
+                gh={checkGh ? { check: ghCheck, checking: ghChecking } : null}
+                onCheckAgain={() => {
+                  if (folder) void runCheck(folder)
+                  if (checkGh) void runGhCheck(folder)
+                }}
               />
             )}
 
@@ -579,20 +641,36 @@ function ImportSummary({ workspaceId, source, onChange }: { workspaceId: string 
   )
 }
 
-/** "Before you start": the folder check, what to do about each problem, and Check again. */
-function BeforeYouStart({ check, checking, onCheckAgain }: { check: ProjectFolderCheck | null; checking: boolean; onCheckAgain: () => void }) {
+/**
+ * "Before you start": the folder check and, while pull requests are ticked (THR-02), the GitHub CLI
+ * check; what to do about each problem, and Check again (which runs both).
+ */
+function BeforeYouStart({
+  folder,
+  check,
+  checking,
+  gh,
+  onCheckAgain,
+}: {
+  folder: string
+  check: ProjectFolderCheck | null
+  checking: boolean
+  gh: { check: GitHubCliCheck | null; checking: boolean } | null
+  onCheckAgain: () => void
+}) {
   const { t } = useTranslation()
   const problemText = (problem: ProjectFolderProblem) => t(`newProject.problem.${problem.code}`)
+  const busy = (!!folder && (checking || !check)) || (!!gh && (gh.checking || !gh.check))
   return (
     <section className="rounded-lg border border-border px-3 py-2.5" aria-label={t('newProject.beforeYouStart')} data-testid="before-you-start">
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <span className="text-label font-medium text-foreground">{t('newProject.beforeYouStart')}</span>
-        <Button size="sm" variant="ghost" onClick={onCheckAgain} disabled={checking}>
-          <RefreshCw className={cn('size-3.5', checking && 'animate-spin')} />
+        <Button size="sm" variant="ghost" onClick={onCheckAgain} disabled={busy}>
+          <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} />
           {t('newProject.checkAgain')}
         </Button>
       </div>
-      {checking || !check ? (
+      {folder && (checking || !check ? (
         <div className="flex items-center gap-2 text-label-sm text-tertiary">
           <Loader2 className="size-3.5 animate-spin" aria-hidden />
           {t('newProject.checking')}
@@ -621,6 +699,29 @@ function BeforeYouStart({ check, checking, onCheckAgain }: { check: ProjectFolde
             </li>
           )}
         </ul>
+      ))}
+      {gh && (
+        <div className={cn(folder && 'mt-1')} data-testid="before-you-start-gh">
+          {gh.checking || !gh.check ? (
+            <div className="flex items-center gap-2 text-label-sm text-tertiary">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              {t('newProject.checkingGh')}
+            </div>
+          ) : gh.check.ok ? (
+            <div className="flex items-center gap-2 text-label-sm text-secondary" data-gh-state="ok">
+              <CheckCircle2 className="size-3.5 shrink-0 text-success" aria-hidden />
+              {t('newProject.checkGhReady')}
+            </div>
+          ) : (
+            <div className="flex items-start gap-2 text-label-sm text-warning" data-gh-state={gh.check.problem}>
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              <span className="min-w-0">
+                {t(`newProject.problem.${gh.check.problem ?? 'gh-error'}`)}
+                {gh.check.detail && <span className="block truncate font-mono text-tertiary" title={gh.check.detail}>{gh.check.detail}</span>}
+              </span>
+            </div>
+          )}
+        </div>
       )}
     </section>
   )

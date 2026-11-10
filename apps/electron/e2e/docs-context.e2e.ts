@@ -67,6 +67,8 @@ test('#docs adds the installed library docs and registry docs to the message (KR
   await window.getByPlaceholder('/absolute/path/to/folder').fill(project)
   await window.getByRole('button', { name: 'Save', exact: true }).click()
   await window.getByRole('button', { name: 'Sessions', exact: true }).click()
+  // A new project opens on its Chat while Threads is on (THR-02): sessions are on the Sessions tab.
+  await window.getByTestId('project-tabs').getByRole('button', { name: 'Sessions', exact: true }).click()
   await window.getByRole('button', { name: `New session in ${PROJECT}` }).click()
 
   // #docs is offered in the # menu.

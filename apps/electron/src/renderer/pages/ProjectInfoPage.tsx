@@ -44,7 +44,7 @@ import { canDeleteProject, isProjectArchived } from '@/components/projects/proje
 import type { LoadedProject, ProjectContextUrl } from '@nexgile/shared/projects/types'
 import { ProjectChatTab, ProjectOverviewTab, ProjectThreadsTab } from '@/components/projects/threads/ProjectThreadsTabs'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
-import { THREADS_PROJECT_TABS, projectPageTabRequestAtom, type ProjectPageTab } from '@/atoms/project-page'
+import { THREADS_PROJECT_TABS, projectPageOpenTabsAtom, projectPageTabRequestAtom, type ProjectPageTab } from '@/atoms/project-page'
 
 interface ProjectInfoPageProps {
   projectSlug: string
@@ -62,21 +62,27 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const [project, setProject] = useState<LoadedProject | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<TabKey>('sessions')
   const threadsEnabled = useThreadsEnabled()
   const [tabRequest, setTabRequest] = useAtom(projectPageTabRequestAtom)
+  // The open tab is kept per project outside the page: the page can be mounted again while the
+  // app moves to a project (a new project with a folder is, after it loads), and the tab stays.
+  const [openTabs, setOpenTabs] = useAtom(projectPageOpenTabsAtom)
+  const tab: TabKey = openTabs[projectSlug] ?? 'sessions'
+  const setTab = useCallback((next: TabKey) => {
+    setOpenTabs(prev => (prev[projectSlug] === next ? prev : { ...prev, [projectSlug]: next }))
+  }, [projectSlug, setOpenTabs])
 
-  // A Threads command (or another page) asked for one of this project's tabs.
+  // A Threads command, or Create in New project (THR-02), asked for one of this project's tabs.
   useEffect(() => {
     if (!tabRequest || tabRequest.projectSlug !== projectSlug) return
     setTab(tabRequest.tab)
     setTabRequest(null)
-  }, [tabRequest, projectSlug, setTabRequest])
+  }, [tabRequest, projectSlug, setTabRequest, setTab])
 
   // Threads turned off while one of its tabs was open: back to Sessions.
   useEffect(() => {
     if (!threadsEnabled && THREADS_PROJECT_TABS.includes(tab)) setTab('sessions')
-  }, [threadsEnabled, tab])
+  }, [threadsEnabled, tab, setTab])
   const [editName, setEditName] = useState('')
   const [editDescription, setEditDescription] = useState('')
   const [editWorkingDir, setEditWorkingDir] = useState('')

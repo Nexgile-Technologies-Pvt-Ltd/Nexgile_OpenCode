@@ -1268,6 +1268,10 @@ export interface ElectronAPI {
     onSettingsChanged(callback: (settings: import('@nexgile/shared/threads/settings').ThreadsSettings) => void): () => void
     getProject(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/threads/types').ProjectThreadsState>
     onChanged(callback: (event: import('@nexgile/shared/threads/types').ProjectThreadsChangedEvent) => void): () => void
+    /** THR-02: each project's thread counts, by project id, for the Projects page's row line. */
+    getSummaries(workspaceId: string): Promise<Record<string, import('@nexgile/shared/threads/state').ProjectThreadsSummary>>
+    /** THR-02: New project's "Before you start": is `gh` installed and signed in (run in `folder` when it can be read). */
+    checkGitHubCli(workspaceId: string, folder?: string): Promise<import('@nexgile/shared/threads/types').GitHubCliCheck>
   }
 
   // Settings > Browser (BRW-01)
