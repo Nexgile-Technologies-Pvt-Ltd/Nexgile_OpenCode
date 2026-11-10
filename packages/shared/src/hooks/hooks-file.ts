@@ -15,8 +15,20 @@
  * `http` and `mcp_tool` (network-actions.ts). The global file's `security`
  * settings limit http hooks and project model hooks.
  *
- * The per-hook files of `.nexgile/hooks/<id>.json` (types.ts, storage.ts) are
- * OpenCode's older format; MSH-20 moves them into this file once.
+ * The per-hook files of `.nexgile/hooks/<id>.json` (types.ts) are OpenCode's
+ * older format; MSH-20 moved them into this file once (migration.ts) and they
+ * are no longer read.
+ *
+ * OpenCode extensions (➕, MSH-20; the Coding Agent ignores them):
+ * - `name`: the hook's display name in the Hooks panel.
+ * - `confirm` (Stop hooks): ask the user first, with options (E7-5).
+ * - `newChat: true` (agent hooks): start a new chat with the prompt instead of
+ *   handing the running agent an instruction.
+ * - an `agent` hook on TaskStart, UserPromptSubmit, PreToolUse, PreCompact,
+ *   PostCompact or Stop adds its prompt to the conversation (on Stop: a
+ *   follow-up turn), as OpenCode's older agent action did; on the OpenCode
+ *   events (`preTaskExecution`, `postTaskExecution`, `manual`) it goes to the
+ *   spec task or a new chat.
  */
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -29,8 +41,18 @@ import { FILE_HOOK_EVENTS, POST_TOOL_HOOK_EVENTS, resolveHookEventName, type Hoo
 import { isReservedHookEnvKey } from './contract.ts';
 import { httpHookFieldProblem } from './network-actions.ts';
 
-/** Events an agent hook (an instruction to the running agent) may run on. */
-const AGENT_HOOK_EVENTS: ReadonlySet<HookEventName> = new Set([...FILE_HOOK_EVENTS, ...POST_TOOL_HOOK_EVENTS]);
+/** Events the Coding Agent's agent hook (an instruction to the running agent) runs on. */
+export const AGENT_HOOK_EVENTS: ReadonlySet<HookEventName> = new Set([...FILE_HOOK_EVENTS, ...POST_TOOL_HOOK_EVENTS]);
+/**
+ * Events an OpenCode agent hook also runs on (➕, MSH-20): where OpenCode's
+ * older agent action ran. Run by OpenCode's own hook runtime, not the engine.
+ */
+export const OPENCODE_AGENT_HOOK_EVENTS: ReadonlySet<HookEventName> = new Set<HookEventName>([
+  'TaskStart', 'UserPromptSubmit', 'PreToolUse', 'PreCompact', 'PostCompact', 'Stop',
+  'preTaskExecution', 'postTaskExecution', 'manual',
+]);
+/** Most options an Agent Stop question offers. */
+const MAX_CONFIRM_OPTIONS = 10;
 
 export const HOOKS_JSON_FILE_NAME = 'hooks.json';
 export const HOOKS_JSON_VERSION = 1;
@@ -136,6 +158,12 @@ export interface HooksJsonHook {
   input?: Record<string, unknown>;
   /** Removed after its first successful run (a skill's Claude Code hooks, MSH-16). */
   once?: boolean;
+  /** OpenCode extension (MSH-20): the display name. */
+  name?: string;
+  /** OpenCode extension (MSH-20, E7-5): a Stop hook asks the user first. */
+  confirm?: boolean | { message?: string; options?: Array<{ label: string; value: string }> };
+  /** OpenCode extension (MSH-20): an agent hook starts a new chat instead of instructing the running agent. */
+  newChat?: boolean;
 }
 
 /** Who wrote a hook, for display and for Claude Code's vocabulary (MSH-16). */
@@ -186,6 +214,8 @@ const HOOK_KEYS = new Set([
   'id', 'event', 'description', 'enabled', 'type', 'command', 'args', 'cwd', 'env', 'timeoutMs',
   'matcher', 'enforcement', 'failureMode', 'passStdin', 'prompt', 'stdinFormat',
   'url', 'headers', 'allowedEnvVars', 'server', 'tool', 'input', 'apiConfigId',
+  // OpenCode extensions (MSH-20)
+  'name', 'confirm', 'newChat',
 ]);
 /** The fields each action type reads, past the common ones. */
 const TYPE_FIELDS: Record<HooksJsonActionType, readonly string[]> = {
@@ -271,6 +301,15 @@ export function parseHooksJsonHook(
   }
 
   if (raw.description !== undefined && (typeof raw.description !== 'string' || raw.description.length > 500)) errors.push('"description" must be a string of at most 500 characters');
+  // OpenCode extensions (MSH-20)
+  if (raw.name !== undefined && (typeof raw.name !== 'string' || !raw.name.trim() || raw.name.length > 200)) errors.push('"name" must be a non-empty string of at most 200 characters');
+  if (raw.newChat !== undefined) {
+    if (typeof raw.newChat !== 'boolean') errors.push('"newChat" must be true or false');
+    else if (type !== 'agent') errors.push('"newChat" is for agent hooks');
+  }
+  const confirm = parseConfirm(raw.confirm, errors);
+  if (confirm !== undefined && resolveHookEventName(raw.event) !== 'Stop') errors.push('"confirm" is for Stop hooks');
+  if (confirm !== undefined && type !== 'command' && type !== 'agent') errors.push('"confirm" is for command and agent hooks');
   if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean') errors.push('"enabled" must be true or false');
   if (raw.passStdin !== undefined && typeof raw.passStdin !== 'boolean') errors.push('"passStdin" must be true or false');
 
@@ -383,8 +422,8 @@ export function parseHooksJsonHook(
     else errors.push('"failureMode" must be "block", "warn" or "ignore"');
   }
 
-  if (type === 'agent' && event && !AGENT_HOOK_EVENTS.has(event)) {
-    errors.push(`An agent hook runs on the file events, PostToolUse and PostToolUseFailure only, not on ${event}`);
+  if (type === 'agent' && event && !AGENT_HOOK_EVENTS.has(event) && !OPENCODE_AGENT_HOOK_EVENTS.has(event)) {
+    errors.push(`An agent hook runs on the file events, PostToolUse and PostToolUseFailure (and, in OpenCode, on TaskStart, UserPromptSubmit, PreToolUse, PreCompact, PostCompact, Stop, preTaskExecution, postTaskExecution and manual), not on ${event}`);
   }
   if ((type === 'prompt' || type === 'verifier') && event && !MODEL_HOOK_EVENTS.has(event)) {
     errors.push(`A ${type} hook cannot run on ${event}`);
@@ -419,8 +458,49 @@ export function parseHooksJsonHook(
     ...(server ? { server } : {}),
     ...(tool ? { tool } : {}),
     ...(input ? { input } : {}),
+    ...(typeof raw.name === 'string' ? { name: raw.name.trim() } : {}),
+    ...(confirm !== undefined && confirm !== false ? { confirm } : {}),
+    ...(raw.newChat === true ? { newChat: true } : {}),
   };
   return { ok: true, hook, warnings };
+}
+
+/** `confirm` of a Stop hook (OpenCode extension): true, or a question with options. */
+function parseConfirm(raw: unknown, errors: string[]): HooksJsonHook['confirm'] | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw === 'boolean') return raw;
+  if (!isPlainObject(raw)) {
+    errors.push('"confirm" must be true, false or an object with "message" and "options"');
+    return undefined;
+  }
+  for (const key of Object.keys(raw)) {
+    if (key !== 'message' && key !== 'options') errors.push(`Unknown field "confirm.${key}"`);
+  }
+  if (raw.message !== undefined && typeof raw.message !== 'string') errors.push('"confirm.message" must be a string');
+  let options: Array<{ label: string; value: string }> | undefined;
+  if (raw.options !== undefined) {
+    const valid = Array.isArray(raw.options)
+      && raw.options.length > 0
+      && raw.options.length <= MAX_CONFIRM_OPTIONS
+      && raw.options.every(option => isPlainObject(option)
+        && typeof option.label === 'string' && option.label.trim()
+        && typeof option.value === 'string' && option.value.trim()
+        && Object.keys(option).every(key => key === 'label' || key === 'value'));
+    if (!valid) errors.push(`"confirm.options" must be a list of 1 to ${MAX_CONFIRM_OPTIONS} { "label", "value" } objects`);
+    else options = (raw.options as Array<{ label: string; value: string }>).map(option => ({ label: option.label.trim(), value: option.value.trim() }));
+  }
+  return { ...(typeof raw.message === 'string' ? { message: raw.message } : {}), ...(options ? { options } : {}) };
+}
+
+/**
+ * A hook OpenCode's own runtime runs, not the hooks.json engine (MSH-20): a
+ * Stop hook that asks first, and an agent hook on an event where the Coding
+ * Agent has none (its prompt goes into the conversation, as before). An agent
+ * hook with `newChat` is run by the engine, which starts the chat.
+ */
+export function isOpenCodeRuntimeHook(hook: Pick<HooksJsonHook, 'event' | 'type' | 'confirm' | 'newChat'>): boolean {
+  if (hook.confirm) return true;
+  return hook.type === 'agent' && !hook.newChat && !AGENT_HOOK_EVENTS.has(hook.event);
 }
 
 /** Validate a whole hooks.json document (already parsed). */

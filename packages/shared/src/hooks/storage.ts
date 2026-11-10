@@ -1,36 +1,41 @@
 /**
- * Hook file storage: load (leniently), save, delete and toggle hook files, and
- * the run history.
+ * The Hooks panel's hooks (MSH-20): the entries of the global and the
+ * project's hooks.json that the panel's form edits (command and agent hooks of
+ * the events it has a trigger for), in the form's older shape (`HookDefinition`),
+ * and the run history.
  *
- *   project: <projectRoot>/.nexgile/hooks/<id>.json
- *   global:  <config dir>/hooks/<id>.json
+ *   project: <projectRoot>/.nexgile/hooks.json
+ *   global:  <config dir>/hooks.json
  *   history: <workspace folder>/hooks-history.jsonl (append-only, capped)
  *
+ * The older one-file-per-hook folders are no longer read: migration.ts moves
+ * them into hooks.json once (called before every load here). Writes edit
+ * hooks.json as text, so its comments and other hooks stay as written.
+ *
  * The history lives in the workspace folder (next to automations-history.jsonl)
- * rather than in `.nexgile/hooks/`, so a project's committed hook folder never
- * picks up run logs.
+ * rather than in `.nexgile/`, so a project's committed folder never picks up
+ * run logs.
  */
 
 import { appendOutputLog } from '../output-logs/store.ts';
 import { areHooksEnabled, areProjectHooksAllowedByPolicy, HOOK_OUTPUT_NOT_LOGGED_NOTE, isHookVerboseLogging } from './settings.ts';
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { basename, dirname, join } from 'node:path';
-import { getGlobalHooksDir, getProjectHooksDir } from '../nexgile-project/paths.ts';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
-import { approveProjectHooks, getHookApprovalState } from './trust.ts';
-import { hookIdFromName, isValidHookId, parseHookDefinition, serializeHookDefinition } from './schema.ts';
+import { approveHookFingerprints, computeHooksJsonFingerprint, getHooksJsonApprovalState, hooksJsonApprovalId } from './trust.ts';
+import { hookIdFromName } from './schema.ts';
 import {
-  HOOK_FILE_VERSION,
+  HOOKS_JSON_MAX_HOOKS,
+  loadHooksJsonFile,
+  parseHooksJsonHook,
+  type HooksJsonFileResult,
+  type HooksJsonHook,
+} from './hooks-file.ts';
+import { appendHooksJsonEntries, readHooksJsonEntries, removeHooksJsonEntry, replaceHooksJsonEntry } from './jsonc-edit.ts';
+import { hookDefinitionToEntry, hooksJsonToHookDefinition } from './legacy-convert.ts';
+import { ensureHooksMigrated, writeFileAtomic } from './migration.ts';
+import { hooksJsonPathFor } from './starter.ts';
+import {
   type HookDefinitionInput,
   type HookFileScope,
   type HookLoadIssue,
@@ -38,6 +43,8 @@ import {
   type HooksLoadResult,
   type LoadedHook,
 } from './types.ts';
+
+export { getHooksDir, loadHooksFromDir } from './legacy-files.ts';
 
 /** Run history file, in the workspace folder. */
 export const HOOKS_HISTORY_FILE = 'hooks-history.jsonl';
@@ -47,68 +54,12 @@ const HOOKS_HISTORY_TRIM_AT = 1200;
 /** Cap for stdout/stderr/error kept per history entry. */
 export const HOOKS_HISTORY_FIELD_MAX_LENGTH = 4000;
 
-/** The folder hook files of a scope live in. */
-export function getHooksDir(scope: HookFileScope, projectRoot: string): string {
-  return scope === 'global' ? getGlobalHooksDir() : getProjectHooksDir(projectRoot);
-}
+/** hooks.json ids: lowercase letters, digits, `.`, `_`, `-` (at most 64). */
+const HOOKS_JSON_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
-/** Path of a hook file. */
-export function getHookFilePath(scope: HookFileScope, projectRoot: string, id: string): string {
-  if (!isValidHookId(id)) throw new Error(`Invalid hook id: ${id}`);
-  return join(getHooksDir(scope, projectRoot), `${id}.json`);
-}
-
-function readHookFile(filePath: string, id: string, scope: HookFileScope): { hook?: LoadedHook; issue?: HookLoadIssue } {
-  let text: string;
-  try {
-    text = readFileSync(filePath, 'utf-8');
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { issue: { id, scope, filePath, messages: [`Could not read the file: ${message}`] } };
-  }
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { issue: { id, scope, filePath, messages: [`Not valid JSON: ${message}`] } };
-  }
-  if (!isValidHookId(id)) {
-    return { issue: { id, scope, filePath, messages: [`"${id}.json" is not a valid hook file name (use letters, digits, ".", "_" and "-")`] } };
-  }
-  const parsed = parseHookDefinition(raw, id);
-  if (!parsed.ok) {
-    return { issue: { id, scope, filePath, ...(parsed.name ? { name: parsed.name } : {}), messages: parsed.messages } };
-  }
-  return { hook: { id, scope, filePath, hook: parsed.hook } };
-}
-
-/**
- * Load every `*.json` file of a hooks folder. Files that do not validate are
- * reported in `issues`; the others load. A missing folder loads nothing.
- */
-export function loadHooksFromDir(dir: string, scope: HookFileScope): HooksLoadResult {
-  const result: HooksLoadResult = { hooks: [], issues: [] };
-  let names: string[];
-  try {
-    if (!existsSync(dir) || !statSync(dir).isDirectory()) return result;
-    names = readdirSync(dir);
-  } catch {
-    return result;
-  }
-  for (const name of names.sort((a, b) => a.localeCompare(b))) {
-    if (!name.endsWith('.json') || name.startsWith('.')) continue;
-    const filePath = join(dir, name);
-    try {
-      if (!statSync(filePath).isFile()) continue;
-    } catch {
-      continue;
-    }
-    const { hook, issue } = readHookFile(filePath, basename(name, '.json'), scope);
-    if (hook) result.hooks.push(hook);
-    if (issue) result.issues.push(issue);
-  }
-  return result;
+/** The hooks.json file a scope's hooks live in. */
+export function getHookFilePath(scope: HookFileScope, projectRoot: string, _id?: string): string {
+  return hooksJsonPathFor(scope, projectRoot);
 }
 
 export interface LoadAllHooksOptions {
@@ -118,24 +69,50 @@ export interface LoadAllHooksOptions {
    * returned with `untrusted: true` so the Hooks panel can list them; they never run.
    */
   projectTrusted?: boolean;
+  /** The workspace folder (its run history is re-keyed when the migration renamed a hook). */
+  workspaceRootPath?: string;
 }
 
-/** Project hooks then global hooks, with load issues of both. */
+function loadScope(scope: HookFileScope, projectRoot: string): HooksJsonFileResult {
+  const path = hooksJsonPathFor(scope, projectRoot);
+  if (scope === 'project' && path === hooksJsonPathFor('global', projectRoot)) return { hooks: [], issues: [], exists: false };
+  return loadHooksJsonFile(path, scope);
+}
+
+/** A hooks.json entry as the panel lists it (null: the form cannot show it). */
+function toLoadedHook(hook: HooksJsonHook, scope: HookFileScope, filePath: string): LoadedHook | null {
+  const definition = hooksJsonToHookDefinition(hook);
+  return definition ? { id: hook.id, scope, filePath, hook: definition, entry: hook } : null;
+}
+
+/** Project hooks then global hooks (the form's kind), with what did not load. */
 export function loadAllHooks(projectRoot: string, options: LoadAllHooksOptions = {}): HooksLoadResult {
-  const project = loadHooksFromDir(getHooksDir('project', projectRoot), 'project');
-  const projectDir = getHooksDir('project', projectRoot);
-  const globalDir = getHooksDir('global', projectRoot);
-  // A project rooted at the config folder itself would list the same files twice.
-  const global = globalDir === projectDir ? { hooks: [], issues: [] } : loadHooksFromDir(globalDir, 'global');
-  const trusted = project.hooks.length === 0 || (options.projectTrusted ?? isFolderTrusted(projectRoot));
-  // Project hooks also need the user's approval on this machine (MSH-15)
-  const projectHooks = trusted
-    ? project.hooks.map(h => ({ ...h, approval: getHookApprovalState(projectRoot, h) }))
-    : project.hooks.map(h => ({ ...h, untrusted: true }));
-  return {
-    hooks: [...projectHooks, ...global.hooks],
-    issues: [...project.issues, ...global.issues],
-  };
+  ensureHooksMigrated(projectRoot, options.workspaceRootPath ? { workspaceRootPath: options.workspaceRootPath } : {});
+  const result: HooksLoadResult = { hooks: [], issues: [] };
+  const trusted = options.projectTrusted ?? isFolderTrusted(projectRoot);
+  for (const scope of ['project', 'global'] as const) {
+    const file = loadScope(scope, projectRoot);
+    for (const loaded of file.hooks) {
+      const hook = toLoadedHook(loaded.hook, scope, loaded.filePath);
+      if (!hook) continue;
+      if (scope === 'project') {
+        if (!trusted) hook.untrusted = true;
+        else hook.approval = getHooksJsonApprovalState(projectRoot, loaded);
+      }
+      result.hooks.push(hook);
+    }
+    // Hooks of the file that did not load, one issue per hook
+    const byId = new Map<string, HookLoadIssue>();
+    for (const issue of file.issues) {
+      if (issue.level !== 'error') continue;
+      const id = issue.hookId ?? '(file)';
+      const entry = byId.get(id) ?? { id, scope, filePath: issue.filePath, messages: [] };
+      entry.messages.push(issue.message);
+      byId.set(id, entry);
+    }
+    result.issues.push(...byId.values());
+  }
+  return result;
 }
 
 /** Whether a loaded hook may run: global, or a project hook of a trusted folder that the user approved as it is now. */
@@ -157,87 +134,117 @@ export function loadRunnableHooks(projectRoot: string, options: LoadAllHooksOpti
   return loadAllHooks(projectRoot, options).hooks.filter(loaded => isHookRunnable(loaded) && (projectAllowed || loaded.scope !== 'project'));
 }
 
-/**
- * Approve a folder's project hooks as they are now (MSH-15): the listed ids,
- * or every project hook when `ids` is omitted. Returns the hooks approved.
- */
+/** Approve the project's hooks.json entries as they are now (MSH-15): the listed ids, or all of them. */
 export function approveAllProjectHooks(projectRoot: string, ids?: readonly string[]): LoadedHook[] {
   const wanted = ids ? new Set(ids) : null;
   const hooks = loadAllHooks(projectRoot, { projectTrusted: true }).hooks
-    .filter(h => h.scope === 'project' && (!wanted || wanted.has(h.id)));
-  approveProjectHooks(projectRoot, hooks);
+    .filter(h => h.scope === 'project' && h.entry && (!wanted || wanted.has(h.id)));
+  approveHookFingerprints(projectRoot, hooks.map(h => ({ id: hooksJsonApprovalId(h.id), fingerprint: computeHooksJsonFingerprint(h.entry!, projectRoot) })));
   return hooks;
 }
 
-/** One hook file: the loaded hook or why it did not load (null when the file does not exist). */
-export function loadHook(projectRoot: string, scope: HookFileScope, id: string): { hook?: LoadedHook; issue?: HookLoadIssue; raw: string } | null {
-  if (!isValidHookId(id)) return null;
-  const filePath = getHookFilePath(scope, projectRoot, id);
-  if (!existsSync(filePath)) return null;
-  let raw = '';
-  try {
-    raw = readFileSync(filePath, 'utf-8');
-  } catch {
-    // readHookFile reports it
-  }
-  return { ...readHookFile(filePath, id, scope), raw };
+function readScopeText(scope: HookFileScope, projectRoot: string): { path: string; text: string } {
+  const path = hooksJsonPathFor(scope, projectRoot);
+  return { path, text: existsSync(path) ? readFileSync(path, 'utf-8') : '' };
 }
 
-function writeFileAtomic(filePath: string, content: string): void {
-  mkdirSync(dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, content, 'utf-8');
+/** One hook: the loaded hook or why it did not load, and its JSON (null when hooks.json has no hook of this id). */
+export function loadHook(projectRoot: string, scope: HookFileScope, id: string): { hook?: LoadedHook; issue?: HookLoadIssue; raw: string } | null {
+  const all = loadAllHooks(projectRoot);
+  const hook = all.hooks.find(h => h.scope === scope && h.id === id);
+  const issue = all.issues.find(i => i.scope === scope && i.id === id);
+  if (!hook && !issue) return null;
+  let raw = '';
   try {
-    renameSync(tmp, filePath);
-  } catch (error) {
-    rmSync(tmp, { force: true });
-    throw error;
+    const entry = readHooksJsonEntries(readScopeText(scope, projectRoot).text).find(e => e.id === id);
+    if (entry) raw = JSON.stringify(entry, null, 2) + '\n';
+  } catch {
+    // The issue says why
+  }
+  return { ...(hook ? { hook } : {}), ...(issue ? { issue } : {}), raw };
+}
+
+/** Whether the scope's hooks.json has a hook with this id. */
+export function hookIdExists(projectRoot: string, scope: HookFileScope, id: string): boolean {
+  try {
+    return readHooksJsonEntries(readScopeText(scope, projectRoot).text).some(e => e.id === id);
+  } catch {
+    return false;
   }
 }
 
 /** A free id for a new hook named `name` (`lint-on-save`, `lint-on-save-2`, …). */
 export function createHookId(projectRoot: string, scope: HookFileScope, name: string): string {
-  const base = hookIdFromName(name);
-  const dir = getHooksDir(scope, projectRoot);
+  const base = hookIdFromName(name).slice(0, 60);
   let id = base;
-  for (let n = 2; existsSync(join(dir, `${id}.json`)); n++) id = `${base}-${n}`;
+  for (let n = 2; hookIdExists(projectRoot, scope, id); n++) id = `${base}-${n}`;
   return id;
 }
 
 /**
- * Validate and write a hook file (create or replace). Throws with the
- * validation messages when the hook is invalid, so nothing invalid is saved.
+ * Validate and write a hook into the scope's hooks.json (create or replace),
+ * keeping the file's comments, its other hooks and the fields of this hook the
+ * form does not edit. Throws with the validation messages when it is invalid,
+ * so nothing invalid is saved.
  */
 export function saveHookFile(projectRoot: string, scope: HookFileScope, id: string, input: HookDefinitionInput): LoadedHook {
-  if (!isValidHookId(id)) throw new Error(`Invalid hook id "${id}" (use letters, digits, ".", "_" and "-")`);
-  const parsed = parseHookDefinition({ ...input, version: input.version ?? HOOK_FILE_VERSION }, id);
-  if (!parsed.ok) throw new Error(parsed.messages.join('\n'));
-  const filePath = getHookFilePath(scope, projectRoot, id);
-  writeFileAtomic(filePath, serializeHookDefinition(parsed.hook));
-  return { id, scope, filePath, hook: parsed.hook };
+  if (!HOOKS_JSON_ID.test(id)) throw new Error(`Invalid hook id "${id}" (use lowercase letters, digits, ".", "_" and "-", at most 64)`);
+  const { path, text } = readScopeText(scope, projectRoot);
+  const entries = readHooksJsonEntries(text);
+  const existing = entries.find(e => e.id === id);
+  const converted = hookDefinitionToEntry(id, input, { scope, mode: 'form', ...(existing ? { existing } : {}) });
+  const problems = converted.changes.filter(c => c.code === 'matcherNotMigrated');
+  if (problems.length) throw new Error(problems.map(p => p.message).join('\n'));
+  const parsed = parseHooksJsonHook(converted.entry, scope);
+  if (!parsed.ok) throw new Error(parsed.errors.join('\n'));
+  let next: string;
+  if (existing) {
+    next = replaceHooksJsonEntry(text, id, converted.entry) ?? text;
+  } else {
+    if (entries.length >= HOOKS_JSON_MAX_HOOKS) throw new Error(`hooks.json holds at most ${HOOKS_JSON_MAX_HOOKS} hooks`);
+    next = appendHooksJsonEntries(text, [converted.entry]);
+  }
+  writeFileAtomic(path, next);
+  const definition = hooksJsonToHookDefinition(parsed.hook);
+  if (!definition) throw new Error('The hook was saved but cannot be shown in the form');
+  return { id, scope, filePath: path, hook: definition, entry: parsed.hook };
 }
 
-/** Delete a hook file. Returns false when it did not exist. */
+/** Approve a project hook the user saved in the app, as it is now (MSH-15). */
+export function approveSavedProjectHook(projectRoot: string, saved: LoadedHook): void {
+  if (saved.scope !== 'project' || !saved.entry) return;
+  approveHookFingerprints(projectRoot, [{ id: hooksJsonApprovalId(saved.id), fingerprint: computeHooksJsonFingerprint(saved.entry, projectRoot) }]);
+}
+
+/** Delete a hook from the scope's hooks.json. Returns false when it was not there. */
 export function deleteHookFile(projectRoot: string, scope: HookFileScope, id: string): boolean {
-  const filePath = getHookFilePath(scope, projectRoot, id);
-  if (!existsSync(filePath)) return false;
-  rmSync(filePath, { force: true });
+  const { path, text } = readScopeText(scope, projectRoot);
+  if (!text.trim()) return false;
+  const next = removeHooksJsonEntry(text, id);
+  if (next === null) return false;
+  writeFileAtomic(path, next);
   return true;
 }
 
 /**
- * Turn a hook on or off. Only `enabled` changes: the rest of the file (including
- * keys this app does not know) is kept as written.
+ * Turn a hook on or off. Only `enabled` changes: the rest of the entry
+ * (including fields this app does not know) is kept as written.
  */
 export function setHookFileEnabled(projectRoot: string, scope: HookFileScope, id: string, enabled: boolean): void {
-  const filePath = getHookFilePath(scope, projectRoot, id);
-  const raw = JSON.parse(readFileSync(filePath, 'utf-8')) as unknown;
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    throw new Error(`${basename(filePath)} must contain a JSON object`);
+  const { path, text } = readScopeText(scope, projectRoot);
+  const entry = readHooksJsonEntries(text).find(e => e.id === id);
+  if (!entry) throw new Error(`hooks.json has no hook "${id}"`);
+  const { enabled: _old, ...rest } = entry;
+  // `enabled` defaults to true: written only when off, after `event`
+  const next: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(rest)) {
+    next[key] = value;
+    if (key === 'event' && !enabled) next.enabled = false;
   }
-  const obj = raw as Record<string, unknown>;
-  obj.enabled = enabled;
-  writeFileAtomic(filePath, JSON.stringify(obj, null, 2) + '\n');
+  if (!enabled && !('enabled' in next)) next.enabled = false;
+  const updated = replaceHooksJsonEntry(text, id, next);
+  if (updated === null) throw new Error(`hooks.json has no hook "${id}"`);
+  writeFileAtomic(path, updated);
 }
 
 // ============================================================================

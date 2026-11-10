@@ -392,6 +392,11 @@ export abstract class BaseAgent implements AgentBackend {
   onUsageUpdate: ((update: UsageUpdate) => void) | null = null;
   onBackendAuthRequired: ((reason: string) => void) | null = null;
   onSpawnSession: ((request: SpawnSessionRequest) => Promise<SpawnSessionResult>) | null = null;
+  /**
+   * Starts a new chat for a hooks.json agent hook with `newChat` (OpenCode
+   * extension, MSH-20), as the older file hooks' agent action did. Set by the host.
+   */
+  onHookStartChat: ((request: { hookId: string; scope: string; name: string; event: string; prompt: string }) => Promise<{ sessionId?: string }>) | null = null;
 
   // ============================================================
   // Constructor
@@ -809,6 +814,11 @@ export abstract class BaseAgent implements AgentBackend {
           const result = await pool.callTool(proxyToolName(server, tool), args, { signal });
           return { text: result.content, isError: result.isError };
         },
+        // OpenCode's agent hooks with `newChat` (MSH-20): the host starts the chat
+        startChat: async ({ loaded, event, prompt }) => {
+          if (!this.onHookStartChat) throw new Error('this session cannot start chats');
+          return this.onHookStartChat({ hookId: loaded.hook.id, scope: loaded.scope, name: loaded.hook.name ?? loaded.hook.id, event, prompt });
+        },
       });
     }
     return this._hooksJson;
@@ -1068,7 +1078,7 @@ export abstract class BaseAgent implements AgentBackend {
     return parts.length ? parts.join('\n') : null;
   }
 
-  /** The hook files' Post Tool Use hooks (`.nexgile/hooks/<id>.json`, E7-2). */
+  /** The Post Tool Use hooks OpenCode's own hook runtime runs (hooks.json extensions, custom agents: E7-2, MSH-20). */
   private async runLegacyPostToolUseHooks(
     toolName: string,
     input: Record<string, unknown> | undefined,

@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AGENT_EVENTS } from '../../automations/types.ts';
-import { getProjectHooksDir } from '../../nexgile-project/paths.ts';
+import { getProjectHooksJsonPath } from '../hooks-file.ts';
+import { saveHookFile } from '../storage.ts';
 import {
   AUTOMATION_EVENT_TO_HOOK_TRIGGER,
   automationActionToHookAction,
   convertAutomationToHooks,
+  convertedHookId,
   hookTriggerForAutomationEvent,
   listAutomationHookEntries,
 } from '../automations-compat.ts';
@@ -94,10 +96,16 @@ describe('listAutomationHookEntries', () => {
     let entries = listAutomationHookEntries(ws, project);
     expect(entries.map(e => [e.event, e.id, e.trigger, e.converted])).toEqual([['PreToolUse', 'aa11bb', 'preToolUse', false]]);
 
-    mkdirSync(getProjectHooksDir(project), { recursive: true });
-    writeFileSync(join(getProjectHooksDir(project), 'automation-aa11bb.json'), '{}');
+    // Converting writes a hooks.json entry (MSH-20); the panel then marks it converted
+    saveHookFile(project, 'project', convertedHookId('aa11bb', 0), convertAutomationToHooks('PreToolUse', { id: 'aa11bb', name: 'Guard', matcher: 'Bash', actions: [{ type: 'prompt', prompt: 'Check' }] }, 0).conversions[0]!.hook);
+    expect(readFileSync(getProjectHooksJsonPath(project), 'utf-8')).toContain('"id": "automation-aa11bb"');
     entries = listAutomationHookEntries(ws, project);
     expect(entries[0]!.converted).toBe(true);
+  });
+
+  it('gives converted hooks ids hooks.json accepts', () => {
+    expect(convertedHookId('AbC 12/x', 0)).toBe('automation-abc-12-x');
+    expect(convertedHookId('aa11bb', 2)).toBe('automation-aa11bb-3');
   });
 
   it('returns nothing without a valid automations.json', () => {

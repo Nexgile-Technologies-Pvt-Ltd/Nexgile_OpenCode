@@ -1266,6 +1266,20 @@ export interface HooksListResult {
   hooksJson?: import('../hooks/types').HooksJsonListEntry[]
   /** Settings → Hooks (MSH-17): the switches and the two hooks.json files. */
   settings?: HooksSettingsState
+  /** The hooks.json files the panel's hooks live in (MSH-20). */
+  projectHooksJsonPath?: string
+  globalHooksJsonPath?: string
+  /** The one-time move of the hook files into hooks.json (MSH-20): reports and files still waiting. */
+  migration?: HookMigrationStatus
+  /** Each starter hook as the hooks.json entry adding it writes (by starter id, MSH-20). */
+  starterHooksJson?: Record<string, Record<string, unknown>>
+}
+
+/** MSH-20: what the hook-file migration did, per scope, and what still waits. */
+export interface HookMigrationStatus {
+  reports: import('../hooks/migration').HookMigrationReport[]
+  /** Hook files still in a `hooks/` folder: a project folder not trusted yet, or a failed migration. */
+  pending: Array<{ scope: 'global' | 'project'; count: number; dir: string; reason: 'untrusted' | 'failed' }>
 }
 
 /** Settings → Hooks (MSH-17): the machine's hook switches and this folder's hooks.json files. */

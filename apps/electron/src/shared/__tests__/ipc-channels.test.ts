@@ -237,6 +237,7 @@ const EXPECTED_CHANNELS: string[] = [
   'hooks:list',
   'hooks:never',
   'hooks:openFile',
+  'hooks:retryMigration',
   'hooks:revoke',
   'hooks:run',
   'hooks:save',

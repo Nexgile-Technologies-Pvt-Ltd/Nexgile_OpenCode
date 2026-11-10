@@ -6,8 +6,9 @@
  * output and the run history.
  *
  * automations.json entries (scope automation): what the entry is, the hook
- * trigger its event maps to, and "Convert to hook file", which writes the
- * equivalent `.nexgile/hooks/<id>.json` and leaves the automation as it is.
+ * trigger its event maps to, and "Convert to hook", which adds the equivalent
+ * entries to the project's `.nexgile/hooks.json` (MSH-20) and leaves the
+ * automation as it is.
  */
 
 import * as React from 'react'
@@ -233,7 +234,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                 <Info_Table.Row label={t('hooks.enabled')}>{automation.enabled ? t('hooks.detail.on') : t('hooks.detail.off')}</Info_Table.Row>
                 {automation.converted && (
                   <Info_Table.Row label={t('hooks.converted')}>
-                    <span className="font-mono text-mono-ui">{automation.conversions.map(c => `${c.id}.json`).join(', ')}</span>
+                    <span className="font-mono text-mono-ui">{automation.conversions.map(c => c.id).join(', ')}</span>
                   </Info_Table.Row>
                 )}
               </Info_Table>
@@ -248,7 +249,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
             {automation.conversions.length > 0 && (
               <Info_Section title={t('hooks.automation.preview')}>
                 <Pre label={t('hooks.automation.preview')}>
-                  {automation.conversions.map(c => `// .nexgile/hooks/${c.id}.json\n${JSON.stringify(c.hook, null, 2)}`).join('\n\n')}
+                  {`// .nexgile/hooks.json: "hooks"\n${automation.conversions.map(c => JSON.stringify(c.entry ?? c.hook, null, 2)).join(',\n')}`}
                 </Pre>
               </Info_Section>
             )}

@@ -25,7 +25,7 @@
  */
 
 import { unwatchFile, watchFile, type Stats } from 'node:fs';
-import { basename, isAbsolute, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getHooksJsonApprovalState } from './trust.ts';
@@ -80,6 +80,10 @@ import { failedHookResult, runHttpHook, runMcpToolHook, type HookMcpToolCaller }
 import { buildClaudeHookDocument, loadClaudeSettingsHookSource } from './claude-format.ts';
 import { loadPluginHooks } from '../plugins/hooks.ts';
 import { envFileForHookEvent } from './env-file.ts';
+import { ensureHooksMigrated } from './migration.ts';
+import { appendHookRunRecord } from './storage.ts';
+import { hookTriggerForEvent } from './legacy-convert.ts';
+import type { HookRunRecord } from './types.ts';
 
 /** The hooks a session runs, and why some did not load. */
 export interface HooksJsonSnapshot {
@@ -112,6 +116,8 @@ registerHookSource('plugins', (_projectRoot, { workspaceRoot }) => (workspaceRoo
  * never run.
  */
 export function loadHooksJsonSnapshot(projectRoot: string, options: { projectTrusted?: boolean; workspaceRoot?: string } = {}): HooksJsonSnapshot {
+  // OpenCode's older hook files move into hooks.json first (MSH-20; a trusted folder's only)
+  ensureHooksMigrated(projectRoot, options.workspaceRoot ? { workspaceRootPath: options.workspaceRoot } : {});
   const projectTrusted = options.projectTrusted ?? isFolderTrusted(projectRoot);
   const globalPath = getGlobalHooksJsonPath();
   const projectPath = getProjectHooksJsonPath(projectRoot);
@@ -265,6 +271,45 @@ export interface HookSessionOptions extends HookSessionIdentity {
   fetch?: typeof globalThis.fetch;
   /** Test seam: the environment http hook headers read. */
   httpEnv?: NodeJS.ProcessEnv;
+  /**
+   * Starts a new chat for an agent hook with `newChat` (OpenCode extension, MSH-20).
+   * Without it such hooks are skipped.
+   */
+  startChat?: HookChatStarter;
+  /**
+   * The workspace folder whose run history (`hooks-history.jsonl`) gets the runs
+   * of the Hooks panel's hooks, so the panel shows them (MSH-20).
+   */
+  historyRoot?: string;
+}
+
+/** Starts a new chat with an agent hook's prompt (OpenCode extension `newChat`). */
+export type HookChatStarter = (request: { loaded: LoadedHooksJsonHook; event: HookEventName; prompt: string; filePath?: string }) => Promise<{ sessionId?: string } | void>;
+
+/** A run of a hooks.json hook as the Hooks panel's history records it (null: not one of the panel's hooks). */
+export function hookRunRecordFromReport(report: HookRunReport, loaded: LoadedHooksJsonHook | undefined): HookRunRecord | null {
+  if (!loaded || loaded.origin.format !== 'nexgile' || loaded.origin.plugin || loaded.origin.skill) return null;
+  if (loaded.hook.type !== 'command' && loaded.hook.type !== 'agent') return null;
+  const trigger = hookTriggerForEvent(report.event);
+  if (!trigger) return null;
+  const ok = report.status === 'ok';
+  return {
+    runId: randomUUID(),
+    hookId: report.hookId,
+    scope: loaded.scope,
+    name: loaded.hook.name ?? loaded.hook.description ?? loaded.hook.id,
+    trigger,
+    actionType: loaded.hook.type === 'command' ? 'shell' : 'agent',
+    ts: Date.now() - report.durationMs,
+    durationMs: report.durationMs,
+    ok,
+    source: 'event',
+    ...(loaded.hook.type === 'command' ? { exitCode: report.exitCode, stdout: report.stdout, stderr: report.stderr } : {}),
+    ...(report.status === 'timed_out' ? { timedOut: true } : {}),
+    ...(report.status === 'blocked' ? { blocked: true } : {}),
+    ...(!ok && report.note ? { error: report.note } : {}),
+    ...(report.sessionId ? { sessionId: report.sessionId } : {}),
+  };
 }
 
 function isStillActive(loaded: LoadedHooksJsonHook): boolean {
@@ -443,11 +488,24 @@ export class HookSession {
           budget?.spend(report.durationMs);
           if (loaded?.hook.once && report.status === 'ok') this.dropOnceHook(loaded);
           try {
-            (this.options.onRun ?? logHookRun)(report);
+            // The Hooks panel's hooks go to its run history (which mirrors them into the Output panel)
+            const record = this.options.historyRoot && !this.options.onRun ? hookRunRecordFromReport(report, loaded) : null;
+            if (record) {
+              // The file or tool it ran for, as the panel's history lists them
+              const filePath = input.filePath ? relative(projectRoot, isAbsolute(input.filePath) ? input.filePath : resolve(projectRoot, input.filePath)).split(sep).join('/') : undefined;
+              appendHookRunRecord(this.options.historyRoot!, {
+                ...record,
+                sessionId: record.sessionId ?? this.options.sessionId,
+                ...(filePath ? { filePath } : {}),
+                ...(input.tool?.name ? { toolName: input.tool.name } : {}),
+              });
+            }
+            else (this.options.onRun ?? logHookRun)(report);
           } catch {
             // Recording never breaks a run
           }
         },
+        ...(this.options.startChat ? { startChat: this.options.startChat } : {}),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

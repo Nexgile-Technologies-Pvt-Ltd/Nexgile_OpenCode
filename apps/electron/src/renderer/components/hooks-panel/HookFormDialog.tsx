@@ -1,7 +1,8 @@
 /**
- * HookFormDialog — create or edit a hook file (`.nexgile/hooks/<id>.json` or a
- * global hook). The server validates and writes the file, so the form never
- * saves an invalid hook; its error message is shown inline.
+ * HookFormDialog — create or edit a command or agent hook of the project's or
+ * the global hooks.json (MSH-20). The server validates and writes the entry
+ * (keeping the file's comments and the fields the form does not show), so the
+ * form never saves an invalid hook; its error message is shown inline.
  */
 
 import * as React from 'react'

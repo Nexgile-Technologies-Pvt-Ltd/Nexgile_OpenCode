@@ -770,6 +770,8 @@ export interface AgentBackend {
 
   /** Called when agent requests spawning a new session */
   onSpawnSession: ((request: import('../base-agent.ts').SpawnSessionRequest) => Promise<import('../base-agent.ts').SpawnSessionResult>) | null;
+  /** Starts a new chat for a hooks.json agent hook with `newChat` (OpenCode extension, MSH-20). */
+  onHookStartChat: ((request: { hookId: string; scope: string; name: string; event: string; prompt: string }) => Promise<{ sessionId?: string }>) | null;
 }
 
 /**

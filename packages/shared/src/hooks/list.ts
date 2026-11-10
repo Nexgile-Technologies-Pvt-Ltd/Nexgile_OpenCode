@@ -7,7 +7,9 @@ import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { loadHooksJsonSnapshot } from './session.ts';
 import { areProjectHooksNever, getHooksJsonApprovalState } from './trust.ts';
 import type { HooksJsonListEntry } from './types.ts';
-import type { HooksJsonHook, HooksJsonMatcher } from './hooks-file.ts';
+import type { HooksJsonHook, HooksJsonMatcher, LoadedHooksJsonHook } from './hooks-file.ts';
+import { hooksJsonToHookDefinition } from './legacy-convert.ts';
+import { hooksJsonPathFor } from './starter.ts';
 
 function matcherText(matcher: HooksJsonMatcher): string | undefined {
   const parts = [
@@ -29,10 +31,21 @@ export function hookActionText(hook: HooksJsonHook): string | undefined {
   }
 }
 
+/**
+ * Whether the Hooks panel lists this hook with its editable hooks (MSH-20): a
+ * command or agent hook of the global or project hooks.json on an event its
+ * form has a trigger for. Those are left out of the read-only rows below.
+ */
+export function isPanelEditableHook(loaded: LoadedHooksJsonHook, projectRoot: string): boolean {
+  if (loaded.origin.format !== 'nexgile' || loaded.origin.plugin || loaded.origin.skill) return false;
+  if (loaded.filePath !== hooksJsonPathFor(loaded.scope, projectRoot)) return false;
+  return hooksJsonToHookDefinition(loaded.hook) !== null;
+}
+
 export function listHooksJsonEntries(projectRoot: string, workspaceRoot?: string): HooksJsonListEntry[] {
   const trusted = isFolderTrusted(projectRoot);
   const never = trusted && areProjectHooksNever(projectRoot);
-  return loadHooksJsonSnapshot(projectRoot, { projectTrusted: trusted, ...(workspaceRoot ? { workspaceRoot } : {}) }).hooks.map(loaded => {
+  return loadHooksJsonSnapshot(projectRoot, { projectTrusted: trusted, ...(workspaceRoot ? { workspaceRoot } : {}) }).hooks.filter(loaded => !isPanelEditableHook(loaded, projectRoot)).map(loaded => {
     const { hook, origin, scope } = loaded;
     const matcher = matcherText(hook.matcher);
     const command = hookActionText(hook);

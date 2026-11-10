@@ -1,5 +1,8 @@
 /**
- * Hook files (E7): Kiro-style `.nexgile/hooks/<id>.json`.
+ * Hooks in the Hooks panel's form (E7). Since MSH-20 they live in hooks.json
+ * (hooks-file.ts; storage.ts reads and writes them in this shape); the older
+ * Kiro-style `.nexgile/hooks/<id>.json` files described below are migrated
+ * into hooks.json once (migration.ts) and no longer read.
  *
  * A hook says WHEN (a trigger plus an optional matcher) to run WHAT (a shell
  * command or an agent prompt). Hooks live in two places:
@@ -231,6 +234,8 @@ export interface LoadedHook {
    * Absent for global hooks, which need no approval.
    */
   approval?: 'approved' | 'pending' | 'never';
+  /** The hooks.json entry this hook is (MSH-20: hooks live in hooks.json). */
+  entry?: import('./hooks-file.ts').HooksJsonHook;
 }
 
 /** A hook file that did not load, and why. */
@@ -344,11 +349,14 @@ export interface AutomationHookEntry {
   matcher?: string;
   /** Action types of the automation (prompt, webhook, script). */
   actionTypes: string[];
-  /** Equivalent hook files ("Convert to hook file"), one per convertible action. */
-  conversions: Array<{ id: string; hook: HookDefinition }>;
+  /**
+   * Equivalent hooks ("Convert to hook"), one per convertible action: the
+   * form's shape, and the hooks.json entry converting adds (MSH-20).
+   */
+  conversions: Array<{ id: string; hook: HookDefinition; entry?: Record<string, unknown> }>;
   /** Why some or all of it cannot be converted. */
   notes: string[];
-  /** True when every conversion's hook file already exists in the project. */
+  /** True when every conversion's hook already exists in the project's hooks.json. */
   converted: boolean;
 }
 

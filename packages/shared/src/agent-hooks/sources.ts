@@ -7,7 +7,8 @@
  */
 
 import type { CustomAgentDefinition } from '../custom-agents/types.ts';
-import { appendHookRunRecord, loadAllHooks, loadRunnableHooks } from '../hooks/storage.ts';
+import { appendHookRunRecord, loadRunnableHooks } from '../hooks/storage.ts';
+import { isOpenCodeRuntimeHook } from '../hooks/hooks-file.ts';
 import {
   approveHookFingerprints,
   computeHookFingerprint,
@@ -57,11 +58,14 @@ function toAction(value: unknown): AgentHookAction | null {
   return null;
 }
 
-/** A loaded hook file as a runnable agent-event hook (null for other triggers). */
+/** A loaded hook as a runnable agent-event hook (null for other triggers). */
 export function hookFromHookFile(loaded: LoadedHook): RunnableAgentHook | null {
   const { hook } = loaded;
   if (!isAgentHookTrigger(hook.trigger)) return null;
+  // A hooks.json hook matches tools the hooks.json way (names, wildcards, mcp:server/tool)
+  const toolEntries = loaded.entry?.matcher.tools;
   return {
+    ...(toolEntries?.length ? { toolEntries } : {}),
     id: loaded.id,
     name: hook.name,
     trigger: hook.trigger,
@@ -77,10 +81,16 @@ export function hookFromHookFile(loaded: LoadedHook): RunnableAgentHook | null {
   };
 }
 
-/** The agent-event hooks among the project's and the user's hook files (invalid files are skipped). */
+/**
+ * The hooks.json hooks this runtime runs (MSH-20): the OpenCode extensions the
+ * hooks.json engine leaves to it, a Stop hook that asks first and an agent hook
+ * whose prompt goes into the conversation. Every other hooks.json hook runs in
+ * the engine (agent/core/hooks-json-runtime.ts), so none runs twice.
+ */
 export function loadAgentEventHookFiles(projectRoot: string): RunnableAgentHook[] {
   try {
     return loadRunnableHooks(projectRoot)
+      .filter(loaded => loaded.entry !== undefined && isOpenCodeRuntimeHook(loaded.entry))
       .map(hookFromHookFile)
       .filter((hook): hook is RunnableAgentHook => hook !== null);
   } catch {
@@ -209,9 +219,8 @@ function hooksJsonReviewAction(hook: HooksJsonHook): Pick<ApprovableProjectHook,
  * hooks.json hooks. Read whatever the folder's trust, for the review list.
  */
 export function listApprovableProjectHooks(projectRoot: string): ApprovableProjectHook[] {
-  const items: ApprovableProjectHook[] = loadAllHooks(projectRoot, { projectTrusted: true }).hooks
-    .filter(h => h.scope === 'project')
-    .map(h => fromHookDefinition(projectRoot, h));
+  // The project's hook files moved into hooks.json (MSH-20): they are listed with its hooks below
+  const items: ApprovableProjectHook[] = [];
   try {
     for (const agent of loadCustomAgentsFromDir(getProjectAgentsDir(projectRoot), 'workspace').agents) {
       for (const hook of hooksFromCustomAgent(agent)) items.push(fromHookDefinition(projectRoot, agentHookForApproval(agent, hook), agent.name));

@@ -18,27 +18,30 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function project(hooks: Record<string, unknown>): string {
+function project(hooks: object[]): string {
   const root = mkdtempSync(join(tmpdir(), 'nexgile-agent-hooks-'));
   dirs.push(root);
-  mkdirSync(join(root, '.nexgile', 'hooks'), { recursive: true });
-  for (const [id, hook] of Object.entries(hooks)) {
-    writeFileSync(join(root, '.nexgile', 'hooks', `${id}.json`), JSON.stringify(hook));
-  }
+  mkdirSync(join(root, '.nexgile'), { recursive: true });
+  writeFileSync(join(root, '.nexgile', 'hooks.json'), JSON.stringify({ version: 1, hooks }));
   approveAllProjectHooks(root); // MSH-15: project hooks run once approved
   return root;
 }
 
+const confirmStop = { id: 'ask', event: 'Stop', name: 'Ask', confirm: { message: 'Deploy?', options: [{ label: 'Staging', value: 'staging' }] }, command: 'sh', args: ['-c', 'echo "$NEXGILE_HOOK_TRIGGER $NEXGILE_CONFIRM_VALUE"; exit 3'] };
+
 describe('agent-event hook sources (E7-2)', () => {
-  it('loads agent-event hooks from the hook files, skipping other triggers and invalid files', () => {
-    const root = project({
-      guard: { name: 'Guard', trigger: 'preToolUse', matcher: ['shell'], action: { type: 'shell', command: 'exit 0' } },
-      lint: { name: 'Lint', trigger: 'fileSave', matcher: '**/*.ts', action: { type: 'shell', command: 'true' } },
-      broken: { name: 'Broken', trigger: 'nope', action: { type: 'shell', command: 'x' } },
-    });
+  it('loads only the hooks.json hooks the hooks.json engine leaves to it (MSH-20): no hook runs twice', () => {
+    const root = project([
+      { id: 'guard', event: 'PreToolUse', name: 'Guard', matcher: { tools: ['Bash'] }, command: 'true' },
+      { id: 'note', event: 'PreToolUse', name: 'Note', matcher: { tools: ['Bash', 'mcp:github/*'] }, type: 'agent', prompt: 'Mind the branch.' },
+      { id: 'review', event: 'PostFileSave', name: 'Review', type: 'agent', prompt: 'Review it.', newChat: true },
+      confirmStop,
+      { id: 'broken', event: 'Nope', command: 'x' },
+    ]);
     const hooks = loadAgentEventHookFiles(root);
-    expect(hooks.map(h => h.id)).toEqual(['guard']);
-    expect(hooks[0]).toMatchObject({ trigger: 'preToolUse', matcher: ['shell'], origin: 'project', file: { scope: 'project', id: 'guard' } });
+    expect(hooks.map(h => h.id)).toEqual(['note', 'ask']);
+    expect(hooks[0]).toMatchObject({ trigger: 'preToolUse', toolEntries: ['Bash', 'mcp:github/*'], origin: 'project', file: { scope: 'project', id: 'note' }, action: { type: 'agent' } });
+    expect(hooks[1]).toMatchObject({ trigger: 'agentStop', confirm: { message: 'Deploy?' } });
   });
 
   it('reads a custom agent\'s hooks, with Kiro-style aliases', () => {
@@ -55,26 +58,30 @@ describe('agent-event hook sources (E7-2)', () => {
   });
 
   it('runs shell hooks through the hook-file runner with the event as NEXGILE_* variables (KR-88)', async () => {
-    const root = project({
-      echo: {
-        name: 'Echo',
-        trigger: 'postToolUse',
-        action: { type: 'shell', command: 'echo "$NEXGILE_HOOK_TRIGGER $NEXGILE_TOOL_NAME $NEXGILE_TOOL_IS_ERROR $NEXGILE_TOOL_OUTPUT"' },
-      },
-      block: { name: 'Block', trigger: 'preToolUse', action: { type: 'shell', command: 'echo "no rm -rf" >&2; exit 3' } },
+    const root = project([confirmStop]);
+    const agentHooks = hooksFromCustomAgent({
+      id: 'reviewer', name: 'Reviewer', description: '', prompt: '', scope: 'user',
+      hooks: [
+        { id: 'echo', name: 'Echo', trigger: 'postToolUse', command: 'echo "$NEXGILE_HOOK_TRIGGER $NEXGILE_TOOL_NAME $NEXGILE_TOOL_IS_ERROR $NEXGILE_TOOL_OUTPUT"' },
+        { id: 'block', name: 'Block', trigger: 'preToolUse', command: 'echo "no rm -rf" >&2; exit 3' },
+      ],
     });
-    const hooks = loadAgentEventHookFiles(root);
     const runShell = createAgentHookShellRunner({ workspaceRootPath: root });
-    const post = await runAgentHooks(hooks, { trigger: 'postToolUse', sessionId: 's', projectRoot: root, toolName: 'Bash', toolOutput: 'done', toolIsError: false }, runShell);
+    const post = await runAgentHooks(agentHooks, { trigger: 'postToolUse', sessionId: 's', projectRoot: root, toolName: 'Bash', toolOutput: 'done', toolIsError: false }, runShell);
     expect(post.context).toContain('postToolUse Bash 0 done');
-    const pre = await runAgentHooks(hooks, { trigger: 'preToolUse', sessionId: 's', projectRoot: root, toolName: 'Bash', toolInput: { command: 'rm -rf /' } }, runShell);
+    const pre = await runAgentHooks(agentHooks, { trigger: 'preToolUse', sessionId: 's', projectRoot: root, toolName: 'Bash', toolInput: { command: 'rm -rf /' } }, runShell);
     expect(pre.blocked).toBe(true);
     expect(pre.blockReason).toBe('Blocked by hook "Block" (exit code 3):\nno rm -rf');
 
-    // Hook-file runs are recorded in the run history the Hooks panel shows
-    recordAgentHookRuns(root, 'preToolUse', pre.runs, { sessionId: 's', toolName: 'Bash' });
+    // A Stop hook that asks first runs with the choice; hooks.json runs go to the Hooks panel's history
+    const fileHooks = loadAgentEventHookFiles(root);
+    const asked = await runAgentHooks(fileHooks, { trigger: 'agentStop', sessionId: 's', projectRoot: root }, runShell);
+    expect(asked.confirms.map(c => c.hook.id)).toEqual(['ask']);
+    const stop = await runAgentHooks(fileHooks, { trigger: 'agentStop', sessionId: 's', projectRoot: root, confirmChoice: { label: 'Staging', value: 'staging' } }, runShell);
+    expect(stop.runs.map(r => r.output.trim())).toEqual(['agentStop staging']);
+    recordAgentHookRuns(root, 'agentStop', stop.runs, { sessionId: 's' });
     const history = readFileSync(getHooksHistoryPath(root), 'utf-8').trim().split('\n').map(line => JSON.parse(line));
     expect(history).toHaveLength(1);
-    expect(history[0]).toMatchObject({ hookId: 'block', scope: 'project', trigger: 'preToolUse', source: 'event', ok: false, exitCode: 3, toolName: 'Bash', sessionId: 's' });
+    expect(history[0]).toMatchObject({ hookId: 'ask', scope: 'project', trigger: 'agentStop', source: 'event', ok: false, exitCode: 3, sessionId: 's' });
   });
 });

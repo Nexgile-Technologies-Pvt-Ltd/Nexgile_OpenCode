@@ -982,6 +982,8 @@ export const RPC_CHANNELS = {
     /** Settings → Hooks (MSH-17): switches, model for prompt hooks, create/open hooks.json */
     SET_SETTINGS: 'hooks:setSettings',
     OPEN_FILE: 'hooks:openFile',
+    /** MSH-20: run the hook-file migration again after it failed */
+    RETRY_MIGRATION: 'hooks:retryMigration',
     CHANGED: 'hooks:changed',
   },
   resources: {

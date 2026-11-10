@@ -1,6 +1,8 @@
 /**
- * Hooks (E7-1): hook files `.nexgile/hooks/<id>.json` (KR-79), the Hooks panel
- * in the sidebar (KR-18), and automations.json compatibility.
+ * Hooks (E7-1, MSH-20): the Hooks panel in the sidebar (KR-18) creates, edits,
+ * toggles and runs the hooks of `.nexgile/hooks.json` (KR-79); OpenCode's older
+ * hook files written outside the app move into hooks.json, with a report;
+ * automations.json keeps working and converts into hooks.json entries.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -33,6 +35,13 @@ function readJson(path: string): any {
   return JSON.parse(readFileSync(path, 'utf-8'))
 }
 
+/** A hook of a hooks.json file (JSONC: comments and trailing commas are allowed, so they are stripped first). */
+function hooksJsonEntry(path: string, id: string): any {
+  if (!existsSync(path)) return undefined
+  const text = readFileSync(path, 'utf-8').replace(/^\s*\/\/.*$/gm, '').replace(/,(\s*[\]}])/g, '$1')
+  return (JSON.parse(text).hooks as any[]).find(h => h.id === id)
+}
+
 /** A group of the Hooks list (Workspace, Global, From automations.json). */
 function hooksGroup(window: Page, name: string) {
   return window.locator('[data-list-role="hooks"]').getByRole('region', { name, exact: true })
@@ -42,15 +51,17 @@ function hookRow(window: Page, group: string, name: string) {
   return hooksGroup(window, group).getByRole('listitem').filter({ hasText: name })
 }
 
-test('hook files are created, listed, toggled and run from the Hooks panel; automations.json keeps working', async ({ launch, profile }) => {
+test('hooks are created, listed, toggled and run from the Hooks panel; older hook files and automations.json move into hooks.json', async ({ launch, profile }) => {
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
   const workspaceDir = defaultWorkspaceDir(profile.configDir)
   const projectHooksDir = join(workspaceDir, '.nexgile', 'hooks')
   const globalHooksDir = join(profile.configDir, 'hooks')
+  const projectHooksJson = join(workspaceDir, '.nexgile', 'hooks.json')
+  const globalHooksJson = join(profile.configDir, 'hooks.json')
 
-  // Files written outside the app: an invalid project hook, a global hook, a manual agent hook,
+  // Older hook files written outside the app: an invalid project hook, a global hook, a manual agent hook,
   // and an automations.json with an agent-event entry and an app-event entry.
   mkdirSync(projectHooksDir, { recursive: true })
   writeFileSync(join(projectHooksDir, 'broken.json'), JSON.stringify({ version: 1, name: 'Broken hook', trigger: 'onSave', action: { type: 'shell', command: 'echo x' } }))
@@ -73,7 +84,20 @@ test('hook files are created, listed, toggled and run from the Hooks panel; auto
   await openCustomizeEntry(window, 'Hooks')
   await expect(hooksGroup(window, 'Workspace')).toBeVisible()
 
-  // KR-79: create a manual shell hook through the "+" form; it is written as a hook file
+  // MSH-20: the older files moved into hooks.json; the panel shows the report
+  const report = window.getByTestId('hook-migration-report').filter({ hasText: 'Workspace hook files moved' })
+  await expect(report).toBeVisible({ timeout: 30_000 })
+  await report.getByRole('button', { name: 'Details' }).click()
+  await expect(report.locator('[data-migration-item="broken"]')).toContainText('Not migrated')
+  await expect(report.locator('[data-migration-item="broken"]')).toContainText('Unknown trigger "onSave"')
+  await expect(report.locator('[data-migration-item="ask-agent"]')).toContainText('Manual → manual')
+  expect(hooksJsonEntry(projectHooksJson, 'ask-agent')).toEqual({ id: 'ask-agent', event: 'manual', name: 'Ask the agent', timeoutMs: 60000, type: 'agent', prompt: AGENT_PROMPT })
+  expect(hooksJsonEntry(globalHooksJson, 'global-hello')).toMatchObject({ event: 'PostFileSave', matcher: { paths: ['*.md'] }, command: 'echo', args: ['global'] })
+  expect(existsSync(join(projectHooksDir, 'ask-agent.json'))).toBe(false)
+  expect(existsSync(join(workspaceDir, '.nexgile', 'hooks.migrated', 'broken.json'))).toBe(true)
+  await expect(window.getByTestId('hook-migration-report').filter({ hasText: 'Global hook files moved' })).toBeVisible()
+
+  // KR-79: create a manual shell hook through the "+" form; it is written into hooks.json
   await window.getByRole('button', { name: 'New hook' }).click()
   const dialog = window.getByRole('dialog')
   await expect(dialog.getByRole('heading', { name: 'New hook' })).toBeVisible()
@@ -85,32 +109,34 @@ test('hook files are created, listed, toggled and run from the Hooks panel; auto
   await dialog.getByRole('button', { name: 'Create hook' }).click()
   await expect(dialog).toBeHidden()
 
-  const hookPath = join(projectHooksDir, 'say-hello.json')
-  await expect.poll(() => existsSync(hookPath)).toBe(true)
-  expect(readJson(hookPath)).toEqual({
-    version: 1,
+  await expect.poll(() => hooksJsonEntry(projectHooksJson, 'say-hello')).toBeTruthy()
+  expect(hooksJsonEntry(projectHooksJson, 'say-hello')).toEqual({
+    id: 'say-hello',
+    event: 'manual',
     name: 'Say hello',
-    enabled: true,
-    trigger: 'manual',
-    action: { type: 'shell', command: 'echo hook-ran' },
-    timeout: 30,
+    timeoutMs: 30000,
+    type: 'command',
+    command: 'echo',
+    args: ['hook-ran'],
+    failureMode: 'block',
   })
-  // Its detail page shows the file's fields
+  expect(existsSync(join(projectHooksDir, 'say-hello.json'))).toBe(false)
+  // Its detail page shows the hook's fields
   await expect(window.getByRole('heading', { name: 'Say hello' })).toBeVisible()
   await expect(window.getByText('echo hook-ran').first()).toBeVisible()
 
-  // KR-18: it is listed under Workspace with its trigger; toggling Enabled rewrites the file
+  // KR-18: it is listed under Workspace with its trigger; toggling Enabled rewrites its entry
   const row = hookRow(window, 'Workspace', 'Say hello')
   await expect(row).toContainText('Manual')
   const rowSwitch = row.getByRole('switch', { name: 'Enabled' })
   await expect(rowSwitch).toBeChecked()
   await rowSwitch.click()
-  await expect.poll(() => readJson(hookPath).enabled).toBe(false)
+  await expect.poll(() => hooksJsonEntry(projectHooksJson, 'say-hello').enabled).toBe(false)
   await expect(rowSwitch).not.toBeChecked()
   await rowSwitch.click()
-  await expect.poll(() => readJson(hookPath).enabled).toBe(true)
+  await expect.poll(() => hooksJsonEntry(projectHooksJson, 'say-hello').enabled).toBeUndefined()
 
-  // Run the manual hook: the shell command runs and its output and exit code show
+  // Run the manual hook: the command runs and its output and exit code show
   await window.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(window.getByLabel('Run output')).toContainText('hook-ran', { timeout: 30_000 })
   await expect(window.getByTestId('hook-run-status')).toHaveText('Exit code 0')
@@ -118,23 +144,25 @@ test('hook files are created, listed, toggled and run from the Hooks panel; auto
   const history = readFileSync(join(workspaceDir, 'hooks-history.jsonl'), 'utf-8')
   expect(history).toContain('"hookId":"say-hello"')
 
-  // An invalid hook file is listed and its page says why
-  const brokenRow = hookRow(window, 'Workspace', 'Broken hook')
-  await expect(brokenRow).toContainText('Invalid')
+  // A hooks.json entry that does not load is listed and its page says why
+  const text = readFileSync(projectHooksJson, 'utf-8')
+  writeFileSync(projectHooksJson, text.replace(/\]\s*}\s*$/, ',\n    { "id": "broken-entry", "event": "onSave", "command": "echo" }\n  ]\n}\n'))
+  const brokenRow = hookRow(window, 'Workspace', 'broken-entry')
+  await expect(brokenRow).toContainText('Invalid', { timeout: 30_000 })
   await brokenRow.getByRole('button').first().click()
-  await expect(window.getByRole('alert')).toContainText('Unknown trigger "onSave"')
+  await expect(window.getByRole('alert')).toContainText('Unknown event "onSave"')
 
   // A global hook is listed under Global
   await expect(hookRow(window, 'Global', 'Global hello')).toContainText('File Save')
 
-  // MSH-15: a hook file written outside the app runs only once approved (Review Workspace Hooks → Approve)
+  // MSH-15: a hook written outside the app runs only once approved (Review Workspace Hooks → Approve)
   await expect(hookRow(window, 'Workspace', 'Ask the agent')).toContainText('Needs approval')
   await expect(hookRow(window, 'Workspace', 'Say hello')).not.toContainText('Needs approval')
   await window.getByRole('button', { name: 'Review Workspace Hooks' }).click()
   const review = window.getByTestId('hook-review-dialog')
-  await expect(review.locator('[data-hook-review="ask-agent"]')).toContainText(AGENT_PROMPT)
-  await expect(review.locator('[data-hook-review="ask-agent"]')).toContainText('Needs approval')
-  await expect(review.locator('[data-hook-review="say-hello"]')).toContainText('Approved')
+  await expect(review.locator('[data-hook-review="hooks.json:ask-agent"]')).toContainText(AGENT_PROMPT)
+  await expect(review.locator('[data-hook-review="hooks.json:ask-agent"]')).toContainText('Needs approval')
+  await expect(review.locator('[data-hook-review="hooks.json:say-hello"]')).toContainText('Approved')
   await review.getByRole('button', { name: 'Approve' }).click()
   await expect(review).toBeHidden()
   await expect(hookRow(window, 'Workspace', 'Ask the agent')).not.toContainText('Needs approval')
@@ -149,21 +177,20 @@ test('hook files are created, listed, toggled and run from the Hooks panel; auto
     { timeout: 90_000 },
   ).toBe(true)
 
-  // automations.json: the agent-event entry shows under "From automations.json"; Convert writes a hook file
+  // automations.json: the agent-event entry shows under "From automations.json"; Convert adds a hooks.json entry
   const automationRow = hookRow(window, 'From automations.json', 'Guard shell')
   await expect(automationRow).toContainText('PreToolUse')
   await expect(automationRow).toContainText('Pre Tool Use')
   await automationRow.getByRole('button').first().click()
-  await window.getByRole('button', { name: 'Convert to hook file' }).click()
-  const convertedPath = join(projectHooksDir, 'automation-guard1.json')
-  await expect.poll(() => existsSync(convertedPath)).toBe(true)
-  expect(readJson(convertedPath)).toMatchObject({
-    version: 1,
+  await expect(window.getByLabel('hooks.json preview')).toContainText('"id": "automation-guard1"')
+  await window.getByRole('button', { name: 'Convert to hook' }).click()
+  await expect.poll(() => hooksJsonEntry(projectHooksJson, 'automation-guard1')).toBeTruthy()
+  expect(hooksJsonEntry(projectHooksJson, 'automation-guard1')).toMatchObject({
+    event: 'PreToolUse',
     name: 'Guard shell',
-    enabled: true,
-    trigger: 'preToolUse',
-    matcher: 'Bash',
-    action: { type: 'agent', prompt: 'Check the shell command' },
+    matcher: { tools: ['Bash'] },
+    type: 'agent',
+    prompt: 'Check the shell command',
   })
   // The automation itself is kept
   expect(readJson(automationsPath).automations.PreToolUse[0].id).toBe('guard1')

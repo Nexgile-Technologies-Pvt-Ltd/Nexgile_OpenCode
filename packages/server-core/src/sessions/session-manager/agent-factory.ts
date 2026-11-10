@@ -1141,6 +1141,24 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // The UI calls window.electronAPI.performOAuth() when user clicks "Sign in".
     }
 
+    // hooks.json agent hooks with `newChat` (OpenCode extension, MSH-20) start a chat,
+    // as the older file hooks' agent action did (prompt automation path)
+    managed.agent.onHookStartChat = async (request) => {
+      const { parsePromptReferences } = await import('@nexgile/shared/automations')
+      const workingDirectory = managed.workingDirectory
+      return this.executePromptAutomation({
+        workspaceId: managed.workspace.id,
+        workspaceRootPath: managed.workspace.rootPath,
+        prompt: request.prompt,
+        mentions: parsePromptReferences(request.prompt).mentions,
+        automationName: request.name,
+        automationId: `hook:${request.scope}:${request.hookId}`,
+        triggerEvent: `hook:${request.event}`,
+        ...(workingDirectory && workingDirectory !== managed.workspace.rootPath ? { workingDirectory } : {}),
+        waitForCompletion: false,
+      })
+    }
+
     // Wire up onSpawnSession to create independent sessions from agent tool calls
     managed.agent.onSpawnSession = async (request) => {
       sessionLog.info(`Spawn session request from session ${managed.id}:`, request.name || '(unnamed)')

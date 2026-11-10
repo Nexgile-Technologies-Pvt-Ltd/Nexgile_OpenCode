@@ -2,8 +2,8 @@
  * HooksListPanel — the Hooks navigator (Customize → Hooks).
  *
  * Groups:
- * - Workspace: `<projectRoot>/.nexgile/hooks/<id>.json`
- * - Global: `<config dir>/hooks/<id>.json`
+ * - Workspace: the hooks of `<projectRoot>/.nexgile/hooks.json`
+ * - Global: the hooks of `<config dir>/hooks.json`
  * - From automations.json: agent-event automations (read-only; they map to hook
  *   triggers and can be converted to hook files from their detail page)
  *
@@ -13,7 +13,11 @@
  * "Needs approval" or "Never", and the group offers Review Workspace Hooks and
  * Revoke Hook Approval.
  *
- * hooks.json hooks, and the hooks of Claude Code's settings files
+ * OpenCode's older per-hook files (`hooks/<id>.json`) move into hooks.json once
+ * (MSH-20); the panel shows that move's report, a failed move with Retry, and
+ * files that wait for the folder to be trusted, above the groups.
+ *
+ * hooks.json hooks the form cannot edit, and the hooks of Claude Code's settings files
  * (`.claude/settings*.json`, `~/.claude/settings.json`), are listed in the same
  * groups as read-only rows (MSH-16); a Claude Code hook carries a
  * "Claude format" badge naming the Claude Code event it was written for.
@@ -41,6 +45,7 @@ import { HookReviewDialog, HookStateBadge } from '../hooks-panel/HookReviewDialo
 import { Button } from '@/components/ui/button'
 import { hookMatcherText, hookTriggerLabel } from '../hooks-panel/hook-format'
 import { navigate, routes } from '@/lib/navigate'
+import { HookMigrationReport } from '../hooks-panel/HookMigrationReport'
 
 /** The action types of hooks.json (MSH-13), as the list names them. */
 const HOOK_ACTION_TYPE_LABELS = {
@@ -307,7 +312,10 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
     </div>
   ) : null
 
-  if (projectItems.length === 0 && globalItems.length === 0 && data.automations.length === 0) {
+  const migration = <HookMigrationReport workspaceId={workspaceId} workingDirectory={workingDirectory} migration={data.migration} onChanged={() => void reload()} />
+  const migrationShown = !!data.migration && (data.migration.reports.length > 0 || data.migration.pending.length > 0)
+
+  if (projectItems.length === 0 && globalItems.length === 0 && data.automations.length === 0 && !migrationShown) {
     return (
       <EntityListEmptyScreen
         className={cn('flex-1', className)}
@@ -333,6 +341,7 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
     <ScrollArea className={cn('flex-1', className)}>
       <div data-list-role="hooks" className="pb-4">
         {offBanner}
+        {migration}
         <Group label={t('hooks.groupWorkspace')} note={projectNote}>
           {projectItems.map(i => i.node)}
         </Group>

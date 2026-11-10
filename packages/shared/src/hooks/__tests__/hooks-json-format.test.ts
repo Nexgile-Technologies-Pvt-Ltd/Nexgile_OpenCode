@@ -95,9 +95,17 @@ describe('hooks.json loader', () => {
     expect(global.ok && global.hook.failureMode).toBe('block');
   });
 
-  it('allows agent hooks on file and post-tool events only', () => {
+  it('allows agent hooks on file and post-tool events, and on the events OpenCode\'s agent action ran on (MSH-20)', () => {
     expect(parseHooksJsonHook({ id: 'a', event: 'PostFileSave', type: 'agent', prompt: 'Review {{filePath}}' }, 'project').ok).toBe(true);
-    expect(parseHooksJsonHook({ id: 'a', event: 'PreToolUse', type: 'agent', prompt: 'x' }, 'project').ok).toBe(false);
+    // OpenCode extension: an agent hook that adds to the conversation, run by OpenCode's own runtime
+    expect(parseHooksJsonHook({ id: 'a', event: 'PreToolUse', type: 'agent', prompt: 'x' }, 'project').ok).toBe(true);
+    expect(parseHooksJsonHook({ id: 'a', event: 'manual', type: 'agent', prompt: 'x' }, 'project').ok).toBe(true);
+    expect(parseHooksJsonHook({ id: 'a', event: 'SessionEnd', type: 'agent', prompt: 'x' }, 'project').ok).toBe(false);
+    // newChat is for agent hooks only, confirm for Stop only
+    expect(parseHooksJsonHook({ id: 'a', event: 'PostFileSave', type: 'agent', prompt: 'x', newChat: true }, 'project').ok).toBe(true);
+    expect(parseHooksJsonHook({ id: 'a', event: 'PostFileSave', command: 'true', newChat: true }, 'project').ok).toBe(false);
+    expect(parseHooksJsonHook({ id: 'a', event: 'Stop', command: 'true', confirm: { message: 'Run it?' } }, 'project').ok).toBe(true);
+    expect(parseHooksJsonHook({ id: 'a', event: 'PreToolUse', command: 'true', confirm: { message: 'Run it?' } }, 'project').ok).toBe(false);
   });
 
   it('loads the project file, and marks it untrusted for a folder the user has not trusted', () => {

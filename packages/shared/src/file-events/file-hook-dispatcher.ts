@@ -20,9 +20,9 @@
  * Files the agent ignore files exclude do not fire hooks.
  */
 
-import { appendHookRunRecord, loadRunnableHooks } from '../hooks/storage.ts';
+import { appendHookRunRecord } from '../hooks/storage.ts';
 import { createAgentHookRunRecord, createShellHookRunRecord, findHooksForTrigger, runShellHookAction } from '../hooks/runner.ts';
-import { FILE_HOOK_TRIGGERS, HOOK_TRIGGER_LABELS, type HookRunRecord, type HookTrigger, type LoadedHook } from '../hooks/types.ts';
+import { HOOK_TRIGGER_LABELS, type HookRunRecord, type HookTrigger, type LoadedHook } from '../hooks/types.ts';
 import { ProjectFileWatcher, type ProjectFileEvent, type ProjectFileEventType } from './project-file-watcher.ts';
 
 export const FILE_EVENT_TRIGGERS: Record<ProjectFileEventType, HookTrigger> = {
@@ -60,13 +60,16 @@ export interface FileHookDispatcherOptions {
   debounceMs?: number;
 }
 
-/** True when an enabled hook file (project or global) has a file trigger. */
-export function hasFileHooks(projectRoot: string): boolean {
-  try {
-    return loadRunnableHooks(projectRoot).some(({ hook }) => hook.enabled && FILE_HOOK_TRIGGERS.includes(hook.trigger));
-  } catch {
-    return false;
-  }
+/**
+ * Whether a project root needs watching for file hooks: never since MSH-20.
+ * File hooks moved into hooks.json as PostFileCreate / PostFileSave /
+ * PostFileDelete, which the session fires for the agent's own file tools
+ * (agent/core/hooks-json-runtime.ts); a hook for any change on disk is a
+ * FileChanged hook, which the session watches itself. Nothing watches a
+ * folder for the older file triggers, so a migrated hook never runs twice.
+ */
+export function hasFileHooks(_projectRoot: string): boolean {
+  return false;
 }
 
 /** The prompt an agent action sends: the hook's prompt, then the file and the event. */

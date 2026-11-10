@@ -21,7 +21,8 @@ import { AutomationMatcherSchema } from '../automations/schemas.ts';
 import { AUTOMATIONS_CONFIG_FILE } from '../automations/constants.ts';
 import { AGENT_EVENTS, type AutomationAction, type AutomationMatcher } from '../automations/types.ts';
 import { clampHookTimeout, isValidHookId } from './schema.ts';
-import { getHooksDir } from './storage.ts';
+import { hookIdExists } from './storage.ts';
+import { hookDefinitionToEntry } from './legacy-convert.ts';
 import {
   DEFAULT_HOOK_TIMEOUT_SECONDS,
   HOOK_FILE_VERSION,
@@ -87,7 +88,9 @@ export function automationEntryId(matcher: Pick<AutomationMatcher, 'id'>, event:
 
 /** Hook id a conversion writes: `automation-<entry id>` (`-2`, `-3` … for further actions). */
 export function convertedHookId(entryId: string, actionIndex: number): string {
-  return actionIndex === 0 ? `automation-${entryId}` : `automation-${entryId}-${actionIndex + 1}`;
+  // A hooks.json id (MSH-20): lowercase letters, digits, ".", "_" and "-", at most 64
+  const base = `automation-${entryId}`.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').slice(0, 60);
+  return actionIndex === 0 ? base : `${base}-${actionIndex + 1}`;
 }
 
 /**
@@ -159,7 +162,6 @@ export function listAutomationHookEntries(workspaceRootPath: string, projectRoot
   }
   if (!isPlainObject(raw) || !isPlainObject(raw.automations)) return [];
 
-  const hooksDir = projectRoot ? getHooksDir('project', projectRoot) : undefined;
   const entries: AutomationHookEntry[] = [];
   for (const [event, matchers] of Object.entries(raw.automations)) {
     if (!(AGENT_EVENTS as string[]).includes(event) || !Array.isArray(matchers)) continue;
@@ -177,10 +179,11 @@ export function listAutomationHookEntries(workspaceRootPath: string, projectRoot
         trigger,
         ...(matcher.matcher ? { matcher: matcher.matcher } : {}),
         actionTypes: [...new Set(matcher.actions.map(a => a.type))],
-        conversions,
+        // What "Convert to hook" adds to hooks.json (the preview on the entry's page)
+        conversions: conversions.map(c => ({ ...c, entry: hookDefinitionToEntry(c.id, c.hook, { scope: 'project', mode: 'form' }).entry })),
         notes,
-        converted: !!hooksDir && conversions.length > 0
-          && conversions.every(c => existsSync(join(hooksDir, `${c.id}.json`))),
+        converted: !!projectRoot && conversions.length > 0
+          && conversions.every(c => hookIdExists(projectRoot, 'project', c.id)),
       });
     });
   }

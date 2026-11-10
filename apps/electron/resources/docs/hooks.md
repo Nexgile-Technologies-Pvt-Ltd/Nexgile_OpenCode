@@ -1,14 +1,17 @@
 # Hooks Guide
 
-Hooks run a shell command, or ask the agent, when something happens: a prompt is
-submitted, a tool is about to run, a file is saved, the agent stops, and so on.
-They are JSON files, one hook per file (like Kiro's `.kiro/hooks/<id>.json`), and
-are listed in the app under **Customize → Hooks**.
+Hooks run a command, or ask the agent, when something happens: a prompt is
+submitted, a tool is about to run, the agent edits a file, the agent stops, and
+so on. They live in one `hooks.json` file per scope, in the Nexgile Coding
+Agent's format, and are listed in the app under **Customize → Hooks**, whose
+form creates and edits command and agent hooks in that file.
+
+OpenCode's older hook files (one `<id>.json` per hook in a `hooks/` folder) are
+moved into `hooks.json` once; see "Older hook files" below.
 
 ## hooks.json (the Coding Agent's format)
 
-Hooks can also be written in one `hooks.json` file per scope, in the same format
-as the Nexgile Coding Agent:
+One file per scope:
 
 | File | Scope | Runs |
 |------|-------|------|
@@ -214,7 +217,21 @@ apply to all of them.
   hook may read. `allowProjectModelHooks: false` stops every project prompt,
   verifier and agent hook.
 
-Hook files in `.nexgile/hooks/<id>.json` (below) keep working as before.
+### OpenCode extensions
+
+`hooks.json` hooks also take a few fields and events of OpenCode's own (➕).
+The Coding Agent ignores them; OpenCode runs them as before.
+
+| Extension | Meaning |
+|-----------|---------|
+| `name` | The name the Hooks panel shows (else `description`, else the id). |
+| Events `preTaskExecution`, `postTaskExecution` | Around each task of a spec run (see "Spec task events"). `matcher.subjects` takes spec names or globs. |
+| Event `manual` | Runs only when you press **Run** on the hook's page. |
+| `"newChat": true` (agent hooks) | Starts a new chat with the hook's `prompt` (the file's path and what happened to it follow), instead of adding to the running conversation. What an agent action on a file trigger did. |
+| Agent hooks on other events | An agent hook on TaskStart, UserPromptSubmit, PreToolUse, PreCompact, PostCompact, Stop or the spec task events adds its `prompt` to the conversation (on Stop: a follow-up turn), as OpenCode's agent action did. |
+| `confirm` (Stop hooks) | `true` or `{ "message", "options": [{ "label", "value" }] }` (at most 10): the chat asks before the hook runs, and the choice reaches it as `NEXGILE_CONFIRM_VALUE` / `NEXGILE_CONFIRM_LABEL` (commands) or `{{confirm.value}}` / `{{confirm.label}}` (prompts). |
+
+A hook with `newChat` or `confirm` is part of what you approve, like its command.
 
 ## Claude Code hooks
 
@@ -302,37 +319,45 @@ after its first successful run (in skills only). A project skill's hooks
 other hooks; a skill of your own needs nothing more than its use.
 
 
-## Where hook files live
+## The Hooks panel
 
-| Scope | Location | Applies to |
-|-------|----------|------------|
-| Project (shown as "Workspace") | `<project root>/.nexgile/hooks/<id>.json` | Sessions working in that project |
-| Global | `~/.nexgile/hooks/<id>.json` | Every workspace |
+| Scope | File | Applies to |
+|-------|------|------------|
+| Project (shown as "Workspace") | `<project root>/.nexgile/hooks.json` | Sessions working in that project |
+| Global | `~/.nexgile/hooks.json` | Every workspace |
 
 The **project root** is the session's working directory; without one, the
 workspace's default working directory; without that, the workspace folder.
+
+The panel's form creates, edits, turns on and off, runs and deletes the
+command and agent hooks of these files. It edits the file as text: your
+comments, the other hooks and the fields the form does not show (`env`,
+`failureMode`, `matcher.excludeTools`, …) stay as you wrote them. Hooks of
+other types (prompt, verifier, http, mcp_tool), and events the form has no
+trigger for, are listed read-only; edit them in the file.
 
 A custom agent can carry hooks too, in its `hooks` field: they run only in
 chats that run as that agent (see [Custom agents](./custom-agents.md)).
 
 ### Approval (project hooks)
 
-Project hooks (hook files in `.nexgile/hooks/`, the project's
-`.nexgile/hooks.json`, and the hooks of the project's custom agents) run only
-in a **trusted** folder, and only after the user **approved** them on this
-computer. A repository you clone runs none of its
-hooks until then. The chat shows **Review hooks**, which lists each hook's id,
-event and the exact executable and arguments (or the agent prompt): **Approve**
-lets them run, **Never** keeps the folder's project hooks off and stops asking.
+Project hooks (the project's `.nexgile/hooks.json` and the hooks of the
+project's custom agents) run only in a **trusted** folder, and only after the
+user **approved** them on this computer. A repository you clone runs none of
+its hooks until then. The chat shows **Review hooks**, which lists each hook's
+id, event and the exact executable and arguments (or the agent prompt):
+**Approve** lets them run, **Never** keeps the folder's project hooks off and
+stops asking.
 
-- An approval is bound to what the hook runs: its trigger, matcher, command (or
-  prompt), working directory, timeout and confirm options, plus the contents of
-  every script it runs: a program named by path (`./tools/check`), the script
-  an interpreter runs (`bash scripts/hook.sh`, `node tools/lint.js`) and any
-  word with a script extension. Files a hook only reads or writes (a log) are
-  not part of it.
+- An approval is bound to what the hook runs: its event, matcher, command and
+  arguments (or prompt), working directory, environment, timeout,
+  `failureMode`, `newChat` and `confirm`, plus the contents of every script it
+  runs: a program named by path (`./tools/check`), the script an interpreter
+  runs (`bash scripts/hook.sh`, `node tools/lint.js`), the scripts a
+  `sh -c "<line>"` line runs, and any word with a script extension. Files a
+  hook only reads or writes (a log) are not part of it.
   Changing any of them stops the hook until it is approved again. The name,
-  description and the Enabled switch are not part of it.
+  description and `enabled` are not part of it.
 - **Revoke Hook Approval** (command palette, Hooks panel) forgets the folder's
   decisions; running chats stop its hooks at their next event.
 - Hooks created or edited in the app are approved as they are saved. Global
@@ -342,151 +367,113 @@ lets them run, **Never** keeps the folder's project hooks off and stops asking.
 - A project hook can block a step, but never approve one: it cannot answer
   "allow" for a tool call or a permission request.
 
-So a hook file the agent writes (see below) waits for the user's approval
-before it runs.
+So a hook the agent writes (see below) waits for the user's approval before it
+runs.
 
-The hook's **id** is the file name without `.json`. Use letters, digits, `.`,
-`_` and `-` (for example `lint-on-save.json`).
+## Older hook files (migrated once)
 
-## File format
+Before `hooks.json`, OpenCode kept one hook per file, `.nexgile/hooks/<id>.json`
+and `~/.nexgile/hooks/<id>.json`, with a `trigger`, a `matcher` and a `shell` or
+`agent` action. The app moves those files into the scope's `hooks.json` once,
+when it starts and whenever it loads a folder's hooks:
 
-```json
-{
-  "version": 1,
-  "name": "Lint on save",
-  "description": "Runs the linter on TypeScript files",
-  "enabled": true,
-  "trigger": "fileSave",
-  "matcher": "src/**/*.ts",
-  "action": { "type": "shell", "command": "bun run lint" },
-  "timeout": 60,
-  "confirm": { "message": "Run the linter?", "options": [{ "label": "Run", "value": "run" }, { "label": "Skip", "value": "skip" }] }
-}
-```
+| Older trigger | hooks.json event |
+|---------------|------------------|
+| `sessionStart` | `TaskStart`, for new sessions (`matcher.subjects: ["new"]`) |
+| `promptSubmit` | `UserPromptSubmit` |
+| `preToolUse` / `postToolUse` | `PreToolUse` / `PostToolUse` |
+| `preCompact` / `postCompact` | `PreCompact` / `PostCompact` |
+| `agentStop` | `Stop` |
+| `fileCreate` / `fileSave` / `fileDelete` | `PostFileCreate` / `PostFileSave` / `PostFileDelete`, globs in `matcher.paths` |
+| `preTaskExecution`, `postTaskExecution`, `manual` | the same names (OpenCode extensions) |
 
-| Field | Required | Meaning |
-|-------|----------|---------|
-| `version` | no (default `1`) | File format version. Always write `1`. |
-| `name` | no (default: the id) | Display name. |
-| `description` | no | Shown on the hook's page. |
-| `enabled` | no (default `true`) | `false` keeps the hook without running it. |
-| `trigger` | yes | When the hook runs (see below). |
-| `matcher` | no | A string or a list of strings that narrows when it runs (see below). No matcher = always. |
-| `action` | yes | `{ "type": "shell", "command": "...", "cwd": "optional/dir" }` or `{ "type": "agent", "prompt": "..." }`. |
-| `timeout` | no (default `60`) | Seconds before a shell command is killed (1–900). |
-| `confirm` | no | `true`, or `{ "message", "options": [{ "label", "value" }] }`, to ask before running. |
+- **File hooks now fire on the agent's edits only.** The older file triggers
+  watched the disk; `PostFile*` events fire for the agent's own file tools.
+  The report says so for each file hook; to run on any change, add a
+  `FileChanged` hook naming the files in `matcher.subjects`.
+- **Tool matchers** become explicit `matcher.tools` lists: a category
+  (`read`, `write`, `shell`, `web`, `spec`) lists its tools in both backends'
+  spellings, `@mcp` becomes `mcp:*/*` and `@mcp.<server>` `mcp:<server>/*`. A
+  regular expression that is only names and `.*` is kept as names and `*`
+  wildcards; any other one cannot be expressed, so that hook is written
+  disabled and the report says why.
+- **Shell actions** become `command` hooks: plain words are split into
+  `command` + `args`; a line with shell syntax (pipes, `&&`, variables, …) runs
+  as written through `sh -c` (`cmd.exe /d /s /c` on Windows), with the event's
+  file as `$1` where it read `$NEXGILE_FILE_PATH`. `cwd` and the timeout are
+  kept (clamped to 120 s for a project file, 600 s for the global one), and
+  `"failureMode": "block"` keeps a failure blocking as before.
+  `NEXGILE_PROJECT_ROOT` becomes `NEXGILE_WORKSPACE_ROOT` and
+  `NEXGILE_SESSION_ID` `NEXGILE_HOOK_TASK_ID`; variables hooks.json hooks do not
+  set (the tool's name and input, the prompt, …) are named in the report: the
+  event's JSON on stdin has them.
+- **Agent actions** become `agent` hooks; on a file trigger with
+  `"newChat": true`. `confirm` on an Agent Stop hook is kept.
+- **Ids** are the file names, lowercased. An id `hooks.json` already has gets
+  `-migrated` (`lint-migrated`); the run history and approvals follow the new
+  id. A `hooks.json` holds at most 64 hooks: hooks past that are written
+  disabled.
+- An existing `hooks.json` is merged into, with its comments, its hooks and
+  its layout kept. Each scope is written once, atomically, and only after the
+  merged file was checked to load.
+- The originals move to `hooks.migrated/` next to `hooks/`, with
+  `migration-report.json`. The Hooks panel shows the report (each hook's old
+  trigger → new event and what behaves differently), and so does the Output
+  panel's Hooks channel.
+- A project's files move only once the folder is trusted; until then they are
+  neither moved nor run, and the panel says so.
+- If the move fails (an invalid `hooks.json`, a disk error), nothing changes:
+  the files stay in `hooks/`, do not run, and the panel shows the error with
+  **Retry**. A migrated hook never runs twice.
 
-Unknown keys are ignored. A file that does not validate is listed in the Hooks
-panel as **Invalid** with the reason; the other hooks keep working.
+## The form's triggers
 
-## Triggers
+The Hooks panel's form names each event it can edit by its older trigger label:
 
-| Trigger | Label | Matcher | Can block |
-|---------|-------|---------|-----------|
-| `promptSubmit` | Prompt Submit | — | yes |
-| `agentStop` | Agent Stop | — | |
-| `sessionStart` | Session Start | — | |
-| `preCompact` | Pre Compaction | — | |
-| `postCompact` | Post Compaction | — | |
-| `preToolUse` | Pre Tool Use | tool matchers | yes |
-| `postToolUse` | Post Tool Use | tool matchers | |
-| `fileCreate` | File Create | file globs | |
-| `fileSave` | File Save | file globs | |
-| `fileDelete` | File Delete | file globs | |
-| `preTaskExecution` | Pre Task Execution | spec names | yes |
-| `postTaskExecution` | Post Task Execution | spec names | |
-| `manual` | Manual | — | |
+| Trigger | Label | Event | Matcher | Can block |
+|---------|-------|-------|---------|-----------|
+| `promptSubmit` | Prompt Submit | UserPromptSubmit | — | yes |
+| `agentStop` | Agent Stop | Stop | — | yes (sends the agent back to work) |
+| `sessionStart` | Session Start | TaskStart | — | yes |
+| `preCompact` | Pre Compaction | PreCompact | — | yes |
+| `postCompact` | Post Compaction | PostCompact | — | |
+| `preToolUse` | Pre Tool Use | PreToolUse | tools | yes |
+| `postToolUse` | Post Tool Use | PostToolUse | tools | |
+| `fileCreate` | File Create | PostFileCreate | file globs | |
+| `fileSave` | File Save | PostFileSave | file globs | |
+| `fileDelete` | File Delete | PostFileDelete | file globs | |
+| `preTaskExecution` | Pre Task Execution | preTaskExecution | spec names | yes |
+| `postTaskExecution` | Post Task Execution | postTaskExecution | spec names | |
+| `manual` | Manual | manual | — | |
 
-`manual` hooks run when the user presses **Run** on the hook's page.
-
-### Agent events
-
-Hooks on agent events run in every chat, with both agent backends.
-
-| Trigger | Runs | Shell output goes to | A failing shell command |
-|---------|------|----------------------|-------------------------|
-| `promptSubmit` | when a message is sent, before the agent sees it | the message's context | blocks the message (the chat shows why) |
-| `sessionStart` | on the first message of a new session | the message's context | is reported in the context |
-| `preToolUse` | before an allowed tool call, with its final input | the agent, with the tool's result | blocks the call (the agent gets the reason as the tool's error) |
-| `postToolUse` | after a tool call, success or error | the agent, with the tool's result | asks the agent to fix what it reports |
-| `agentStop` | when the agent finishes its turn (not when stopped) | the next message | starts a follow-up turn to fix it (at most 3 in a row) |
-| `preCompact` | before the conversation is compacted (`/compact` or automatic) | the context after compaction | is reported in the context |
-| `postCompact` | after it was compacted | the next message | is reported in the context |
-
-Output reaches the agent wrapped in `<hook_output hook="…" trigger="…">`. An
-agent action adds its `prompt` to the context the same way; on `agentStop` it
-starts a follow-up turn with the prompt. `postToolUse` hooks also get
-`NEXGILE_TOOL_OUTPUT` and `NEXGILE_TOOL_IS_ERROR` (`1` or `0`).
-
-### File events
-
-`fileCreate`, `fileSave` and `fileDelete` hooks run when a file under the
-project root is created, saved (changed) or deleted, by you, another program or
-the agent. The matcher is one or more globs relative to the project root; a
-hook without one runs for every file. The app watches a project (the
-workspace's default working directory, and the working directory of each chat
-you send a message in) while it has an enabled file hook, and picks up new or
-changed hook files within a few seconds.
-
-- A shell action runs in the project root with the file in `NEXGILE_FILE_PATH`
-  (absolute). A non-zero exit is recorded; nothing is blocked.
-- An agent action starts a new chat with the hook's `prompt`, followed by the
-  file's path and what happened to it.
-- Folders that never hold sources (`.git`, `node_modules`, `dist`, `build`, …),
-  files the agent ignore files exclude, and the app's own files in a workspace
-  folder do not fire hooks. A burst of writes to one file is one event.
-- A hook does not fire again for a file it just ran on (for two seconds), nor
-  while the chat its agent action started for that file is still working, so a
-  formatter or an agent editing the file does not loop.
+A command hook follows the hooks.json contract above (event JSON on stdin,
+exit 2 blocks, a JSON answer hands the agent text). An agent hook hands the
+agent its `prompt`; on a file event with `newChat` it starts a new chat instead.
 
 ### Spec task events
 
 `preTaskExecution` and `postTaskExecution` hooks run around each task of a spec
-run (**Run Task** or **Run all Tasks** on a spec's Tasks tab). The matcher is a
-list of spec names or globs (`checkout`, `billing-*`); a hook without one runs
-for every spec. Commands get `NEXGILE_SPEC_NAME`, `NEXGILE_TASK_ID`,
-`NEXGILE_TASK_TITLE` and `NEXGILE_TASK_ATTEMPT`.
+run (**Run Task** or **Run all Tasks** on a spec's Tasks tab). The matcher
+(`matcher.subjects`) is a list of spec names or globs (`checkout`, `billing-*`);
+a hook without one runs for every spec. Commands get `NEXGILE_SPEC_NAME`,
+`NEXGILE_TASK_ID`, `NEXGILE_TASK_TITLE` and `NEXGILE_TASK_ATTEMPT`.
 
 - **Pre Task Execution** runs before the task's chat starts, hook by hook. A
   command that fails (a non-zero exit or a timeout) stops the task: it fails
   without a retry, goes back to to-do in `tasks.md`, and the spec page says
-  which hook stopped it and why. A command's output, and an agent action's
+  which hook stopped it and why. A command's output, and an agent hook's
   `prompt`, are added to the task's prompt as
   `<hook_output hook="…" trigger="preTaskExecution" spec="…" task="…">`.
 - **Post Task Execution** runs after the task is done or failed (not when the
   run was stopped, the task was skipped, or a Pre Task hook stopped it), with
   `NEXGILE_TASK_STATUS` (`done` or `failed`) and, for a failed task,
-  `NEXGILE_TASK_REASON`. An agent action's `prompt` goes to the task's chat as a
+  `NEXGILE_TASK_REASON`. An agent hook's `prompt` goes to the task's chat as a
   follow-up turn; a command that fails sends its output to that chat so the
   agent fixes it. Post Task hooks do not hold back the next task.
 
-Each run is in the hook's run history with the spec task it ran for.
-
-### Matchers
-
-- **File triggers**: glob patterns relative to the project root (`src/**/*.ts`,
-  `*.md`, `docs/{a,b}/*.txt`). A pattern without `/` matches the file name at any depth.
-- **Spec task triggers**: spec names or globs (`checkout`, `billing-*`).
-- **Tool triggers**: tool categories `read`, `write`, `shell`, `web`, `spec`, or `*`
-  (any tool); `@mcp` (any MCP tool) or `@mcp.<server>` (one MCP server); anything
-  else is a regular expression tested against the tool name (`^Bash$`, `Edit|Write`).
-
-## Actions
-
-- **Shell** (`"type": "shell"`): runs `command` through the user's shell in the
-  project root (or `cwd`, absolute or relative to the project root). Event details
-  are in environment variables: `NEXGILE_HOOK_ID`, `NEXGILE_HOOK_NAME`,
-  `NEXGILE_HOOK_TRIGGER`, `NEXGILE_PROJECT_ROOT`, `NEXGILE_SESSION_ID`,
-  `NEXGILE_WORKSPACE_ID`, `NEXGILE_WORKSPACE_PATH`, `NEXGILE_FILE_PATH`,
-  `NEXGILE_TOOL_NAME`, `NEXGILE_TOOL_INPUT` (JSON) and `NEXGILE_PROMPT`.
-  For triggers that can block, a non-zero exit code (or a timeout) blocks what
-  triggered the hook.
-- **Agent** (`"type": "agent"`): asks the agent with `prompt`. A manual run starts
-  a new chat session with the prompt; on an agent event the prompt goes to the
-  agent of that chat (see the table above).
-
-Each run (output, exit code, session) is recorded in `hooks-history.jsonl` in the
-workspace folder and shown on the hook's page.
+Each run of a panel hook (output, exit code, session, the spec task it ran
+for) is recorded in `hooks-history.jsonl` in the workspace folder and shown on
+the hook's page.
 
 ## automations.json
 
@@ -502,14 +489,16 @@ triggers and are listed in the Hooks panel under **From automations.json**:
 | `PreToolUse` | `preToolUse` |
 | `PostToolUse`, `PostToolUseFailure` | `postToolUse` |
 
-**Convert to hook file** writes `.nexgile/hooks/automation-<id>.json` (prompt
-actions become agent actions, script actions shell actions; webhooks cannot be
-converted) and leaves the automation in place. App events (labels, statuses,
-schedules, …) stay in `automations.json`; see `automations.md`.
+**Convert to hook** adds an `automation-<id>` entry to the project's
+`hooks.json` (prompt actions become agent hooks, script actions command hooks;
+webhooks cannot be converted) and leaves the automation in place. App events
+(labels, statuses, schedules, …) stay in `automations.json`; see
+`automations.md`.
 
 ## Creating a hook as the agent
 
-Write the JSON file to the project's `.nexgile/hooks/` folder (create the folder
-if needed) with the fields above; the Hooks panel picks it up. Prefer the
-narrowest matcher, keep commands fast, and use `manual` for hooks the user wants
-to run on demand.
+Add an entry to the `hooks` list of the project's `.nexgile/hooks.json` (create
+the file with `{ "version": 1, "hooks": [] }` if needed) with the fields above;
+the Hooks panel picks it up. Keep the file's comments and the other hooks as
+they are, prefer the narrowest matcher, keep commands fast, and use the
+`manual` event for hooks the user wants to run on demand.

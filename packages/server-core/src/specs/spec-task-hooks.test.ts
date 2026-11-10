@@ -195,6 +195,8 @@ describe('Pre/Post Task Execution hooks (E7-4)', () => {
   })
 
   it('runs Post Task hooks after a task is done: commands with the status, agent prompts in the task session', async () => {
+    // Each older hook file moves into hooks.json as it is written (MSH-20), so they run in this order
+    writeHook('lint', { name: 'Lint', trigger: 'postTaskExecution', action: { type: 'shell', command: 'echo 2 lint errors && exit 1' } })
     writeHook('record', {
       name: 'Record task',
       trigger: 'postTaskExecution',
@@ -206,7 +208,6 @@ describe('Pre/Post Task Execution hooks (E7-4)', () => {
       },
     })
     writeHook('verify', { name: 'Verify', trigger: 'postTaskExecution', action: { type: 'agent', prompt: 'Run the tests for what you changed.' } })
-    writeHook('lint', { name: 'Lint', trigger: 'postTaskExecution', action: { type: 'shell', command: 'echo 2 lint errors && exit 1' } })
 
     await controller.run({ specName: 'checkout', specDir, projectRoot: root })
     await until(() => !!host.sessionOf('1'))
@@ -216,7 +217,7 @@ describe('Pre/Post Task Execution hooks (E7-4)', () => {
     await controller.whenHooksIdle()
 
     expect(readFileSync(join(root, 'done.txt'), 'utf-8').trim()).toBe('1:done')
-    // Hooks run in file name order: lint, record, verify
+    // Hooks run in hooks.json order: lint, record, verify
     expect(followUps.map(f => f.sessionId)).toEqual([session1, session1])
     expect(followUps[0]!.text).toContain('<hook_follow_up hook="Lint" trigger="postTaskExecution" spec="checkout" task="1">')
     expect(followUps[0]!.text).toContain('The "Lint" hook failed (exit code 1) after this task. Fix the problem it reports:\n2 lint errors')

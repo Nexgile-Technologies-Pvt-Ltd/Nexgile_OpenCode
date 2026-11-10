@@ -6,6 +6,8 @@
  *        an option is picked, and gets the choice (NEXGILE_CONFIRM_VALUE for a
  *        command, {{confirm.value}} in an agent prompt). Skip runs nothing. The
  *        answered cards survive a restart, and the hook form edits the block.
+ *        MSH-20: the older hook files move into hooks.json as Stop hooks with
+ *        `confirm` (an OpenCode extension), and still ask first.
  *
  * Hook commands are small Node scripts, so they run the same in sh and cmd.exe.
  */
@@ -151,14 +153,17 @@ test('KR-90: the hook form sets the question and options of an Agent Stop hook',
   await dialog.getByRole('button', { name: 'Create hook' }).click()
   await expect(dialog).toBeHidden()
 
-  // Written to the workspace's hook folder (the workspace folder is the project root here)
+  // Written to the workspace's hooks.json (the workspace folder is the project root here) as a Stop hook (MSH-20)
   const workspacesDir = join(profile.configDir, 'workspaces')
   const config = JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')) as { workspaces: Array<{ rootPath: string }> }
   const root = config.workspaces[0]?.rootPath ?? join(workspacesDir, readdirSync(workspacesDir)[0]!)
-  const hookPath = join(root, '.nexgile', 'hooks', 'deploy-check.json')
-  await expect.poll(() => existsSync(hookPath)).toBe(true)
-  expect(JSON.parse(readFileSync(hookPath, 'utf-8'))).toMatchObject({
-    trigger: 'agentStop',
+  const hookPath = join(root, '.nexgile', 'hooks.json')
+  const entry = () => existsSync(hookPath) ? (JSON.parse(readFileSync(hookPath, 'utf-8')).hooks as any[]).find(h => h.id === 'deploy-check') : undefined
+  await expect.poll(() => !!entry()).toBe(true)
+  expect(entry()).toMatchObject({
+    event: 'Stop',
+    command: 'echo',
+    args: ['deploy'],
     confirm: { message: 'Deploy to which environment?', options: [{ label: 'Staging', value: 'staging' }, { label: 'Production', value: 'prod' }] },
   })
   // The detail page lists the question and options

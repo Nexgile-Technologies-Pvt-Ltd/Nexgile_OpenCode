@@ -3,35 +3,44 @@
  *
  * KR-93  The Hooks panel offers a gallery of starter hooks, including Kiro's
  *        examples (security scan, i18n sync, test coverage, Figma check). Adding
- *        one writes a hook file in the workspace or the global hook folder,
- *        and the added hook works: the translation sync starter asks the agent
- *        to update the other locales when the English strings are saved.
+ *        one adds an entry to the workspace's or the global hooks.json (MSH-20),
+ *        and the added hook works: the translation sync starter starts a chat
+ *        asking to update the other locales when the agent saves the English
+ *        strings.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
 import { trustFolder } from './support/trust'
-import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
-import { completeOnboardingWithFakeLlm, openCustomizeEntry } from './support/setup'
+import { lastUserText, startFakeLlmServer, toolCallsOnPrompt, type FakeLlmServer } from './support/fake-llm-server'
+import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt } from './support/setup'
 
 const REPLY = 'Updated the translations.'
+const EDIT_PROMPT = 'STARTER_EDIT: add a string'
 
 let llm: FakeLlmServer
 
-test.beforeEach(async () => {
-  llm = await startFakeLlmServer({ reply: REPLY })
-})
+/** A hook of a hooks.json file. */
+function entryOf(path: string, id: string): any {
+  return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf-8')).hooks as any[]).find(h => h.id === id) : undefined
+}
 
 test.afterEach(async () => {
   await llm.close()
 })
 
 test('KR-93: starter hooks are added from the gallery and run', async ({ launch, profile }) => {
+  // The project: the workspace's default working directory
+  const project = join(profile.home, 'project')
+  llm = await startFakeLlmServer({
+    reply: REPLY,
+    respond: toolCallsOnPrompt({
+      [EDIT_PROMPT]: [{ name: 'write', arguments: { path: join(project, 'locales', 'en.json'), content: JSON.stringify({ hello: 'Hello', bye: 'Goodbye' }, null, 2) } }],
+    }),
+  })
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
-  // The project: the workspace's default working directory
-  const project = join(profile.home, 'project')
   // Project hook files load only from trusted folders (#15)
   await trustFolder(window, project)
   mkdirSync(join(project, 'locales'), { recursive: true })
@@ -67,23 +76,25 @@ test('KR-93: starter hooks are added from the gallery and run', async ({ launch,
   await expect(figma).toContainText('Needs: A Figma MCP source turned on in the session.')
   await expect(figma).toContainText('File Save')
 
-  // Each card can show the hook file it adds
+  // Each card can show the hooks.json entry it adds
   const security = dialog.getByRole('listitem', { name: 'Security scan', exact: true })
-  await security.getByRole('button', { name: 'Show hook file' }).click()
-  await expect(security.locator('pre')).toContainText('"trigger": "fileSave"')
+  await security.getByRole('button', { name: 'Show hooks.json entry' }).click()
+  await expect(security.locator('pre')).toContainText('"event": "PostFileSave"')
+  await expect(security.locator('pre')).toContainText('"newChat": true')
 
-  // Add two starters to the workspace
-  const projectHooks = join(project, '.nexgile', 'hooks')
+  // Add two starters to the workspace's hooks.json
+  const projectHooksJson = join(project, '.nexgile', 'hooks.json')
   await security.getByRole('button', { name: 'Add Security scan' }).click()
   await expect(security.getByRole('button', { name: 'Security scan is added. Open it' })).toBeVisible()
-  const securityFile = JSON.parse(readFileSync(join(projectHooks, 'security-scan.json'), 'utf-8'))
-  expect(securityFile).toMatchObject({ version: 1, name: 'Security scan', enabled: true, trigger: 'fileSave', action: { type: 'agent' } })
-  expect(securityFile.action.prompt).toContain('API keys, access tokens, passwords')
+  const securityEntry = entryOf(projectHooksJson, 'security-scan')
+  expect(securityEntry).toMatchObject({ id: 'security-scan', name: 'Security scan', event: 'PostFileSave', type: 'agent', newChat: true })
+  expect(securityEntry.prompt).toContain('API keys, access tokens, passwords')
+  expect(existsSync(join(project, '.nexgile', 'hooks'))).toBe(false)
 
   const i18n = dialog.getByRole('listitem', { name: 'Translation sync', exact: true })
   await i18n.getByRole('button', { name: 'Add Translation sync' }).click()
   await expect(i18n.getByRole('button', { name: 'Translation sync is added. Open it' })).toBeVisible()
-  expect(existsSync(join(projectHooks, 'i18n-sync.json'))).toBe(true)
+  expect(entryOf(projectHooksJson, 'i18n-sync')).toMatchObject({ event: 'PostFileSave', matcher: { paths: expect.arrayContaining(['**/locales/en.json']) } })
 
   // Add one to all workspaces (the global hook folder)
   await dialog.getByRole('combobox', { name: 'Location' }).click()
@@ -92,15 +103,16 @@ test('KR-93: starter hooks are added from the gallery and run', async ({ launch,
   const tests = dialog.getByRole('listitem', { name: 'Run tests when the agent stops', exact: true })
   await tests.getByRole('button', { name: 'Add Run tests when the agent stops' }).click()
   await expect(tests.getByRole('button', { name: /is added/ })).toBeVisible()
-  expect(JSON.parse(readFileSync(join(profile.configDir, 'hooks', 'tests-on-stop.json'), 'utf-8'))).toMatchObject({
-    trigger: 'agentStop',
-    action: { type: 'shell', command: 'npm test' },
+  expect(entryOf(join(profile.configDir, 'hooks.json'), 'tests-on-stop')).toMatchObject({
+    event: 'Stop',
+    command: 'npm',
+    args: ['test'],
     confirm: { message: 'Run the test suite?', options: [{ label: 'Run tests', value: 'run' }] },
   })
 
   // "Added" opens the hook (back in the workspace location)
   await dialog.getByRole('combobox', { name: 'Location' }).click()
-  await window.getByRole('option', { name: 'This workspace (.nexgile/hooks)' }).click()
+  await window.getByRole('option', { name: 'This workspace (.nexgile/hooks.json)' }).click()
   await i18n.getByRole('button', { name: 'Translation sync is added. Open it' }).click()
   await expect(dialog).toBeHidden()
   await expect(window.getByRole('heading', { name: 'Translation sync' })).toBeVisible()
@@ -111,14 +123,14 @@ test('KR-93: starter hooks are added from the gallery and run', async ({ launch,
   await expect(list.getByText('Translation sync')).toBeVisible()
   await expect(list.getByText('Run tests when the agent stops')).toBeVisible()
 
-  // The translation sync starter works: saving the English strings asks the agent to update the others
-  await expect.poll(async () => {
-    writeFileSync(join(project, 'locales', 'en.json'), JSON.stringify({ hello: 'Hello', bye: `Goodbye ${Date.now()}` }, null, 2))
-    await new Promise(r => setTimeout(r, 1_000))
-    return llm.requests.some(r => lastUserText(r.body).includes('The primary language (English) strings were saved'))
-  }, { timeout: 60_000, intervals: [2_000] }).toBe(true)
+  // The translation sync starter works: the agent saving the English strings starts a chat to update the others
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
+  await window.getByRole('option', { name: /^Execute/ }).click()
+  await sendPrompt(window, EDIT_PROMPT)
+  await expect.poll(() => llm.requests.some(r => lastUserText(r.body).includes('The primary language (English) strings were saved')), { timeout: 90_000 }).toBe(true)
   const request = llm.requests.find(r => lastUserText(r.body).includes('The primary language (English) strings were saved'))!
-  expect(lastUserText(request.body)).toContain('The file `locales/en.json` was')
+  expect(lastUserText(request.body)).toContain('<file_hook event="PostFileSave" path="locales/en.json">')
   // The run is in the hook's run history
   const historyPath = join(workspacesDir, workspaceSlug!, 'hooks-history.jsonl')
   await expect.poll(() => existsSync(historyPath) && readFileSync(historyPath, 'utf-8'), { timeout: 30_000 }).toContain('"hookId":"i18n-sync"')

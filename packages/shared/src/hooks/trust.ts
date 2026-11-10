@@ -266,6 +266,10 @@ export function hooksJsonApprovalId(hookId: string): string {
 export function computeHooksJsonFingerprint(hook: HooksJsonHook, projectRoot: string): string {
   const baseDir = resolveCwd(projectRoot, hook.cwd);
   const words = hook.type === 'command' && hook.command ? [hook.command, ...hook.args] : [];
+  // A command run through a shell (`sh -c "<line>"`, `cmd.exe /d /s /c <line>`: hooks
+  // migrated from OpenCode's hook files, MSH-20) binds the scripts its line runs too
+  const inline = hook.type === 'command' ? shellInlineLine(hook.command, hook.args) : null;
+  const scriptPaths = [...scriptPathsInWords(words, baseDir, projectRoot), ...(inline ? scriptPathsInCommand(inline, baseDir, projectRoot) : [])];
   const material = {
     event: hook.event,
     type: hook.type,
@@ -279,7 +283,7 @@ export function computeHooksJsonFingerprint(hook: HooksJsonHook, projectRoot: st
     enforcement: hook.enforcement,
     failureMode: hook.failureMode,
     passStdin: hook.passStdin,
-    scripts: scriptEntries(scriptPathsInWords(words, baseDir, projectRoot)),
+    scripts: scriptEntries([...new Set(scriptPaths)].sort()),
     // MSH-13's fields join only when set, so approvals of earlier hooks stay valid
     ...(hook.model !== undefined ? { model: hook.model } : {}),
     ...(hook.url !== undefined ? { url: hook.url } : {}),
@@ -288,8 +292,20 @@ export function computeHooksJsonFingerprint(hook: HooksJsonHook, projectRoot: st
     ...(hook.server !== undefined ? { server: hook.server } : {}),
     ...(hook.tool !== undefined ? { tool: hook.tool } : {}),
     ...(hook.input !== undefined ? { input: hook.input } : {}),
+    // OpenCode extensions (MSH-20) change what runs: a new chat, or a question first
+    ...(hook.newChat ? { newChat: true } : {}),
+    ...(hook.confirm ? { confirm: hook.confirm } : {}),
   };
   return createHash('sha256').update(JSON.stringify(material)).digest('hex');
+}
+
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'cmd']);
+
+/** The command line a shell runs inline (`sh -c <line>`, `cmd /c <line>`), or null. */
+function shellInlineLine(command: string | undefined, args: readonly string[]): string | null {
+  if (!command || !SHELLS.has(programName(command))) return null;
+  const index = args.findIndex(arg => /^(-c|\/c)$/i.test(arg));
+  return index >= 0 && typeof args[index + 1] === 'string' ? args[index + 1]! : null;
 }
 
 // ============================================================================

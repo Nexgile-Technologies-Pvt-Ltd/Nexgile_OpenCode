@@ -1,5 +1,5 @@
 import { afterEach, afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { FileHookWatchers, createFileHookIgnoreFilter } from './session-manager/file-hooks'
@@ -22,25 +22,23 @@ function temp(prefix: string): string {
 }
 
 describe('FileHookWatchers (E7-3)', () => {
-  it('watches a project root only while it has file hooks', () => {
+  it('moves a root\'s older hook files into hooks.json, and never watches the disk for them (MSH-20)', () => {
     const workspace = temp('nexgile-fh-ws-')
     const project = temp('nexgile-fh-project-')
     const watchers = new FileHookWatchers({ startAgent: async () => ({ sessionId: 's' }), isSessionBusy: () => false })
     cleanups.push(() => watchers.dispose())
 
-    const root = watchers.watchProjectRoot('ws', workspace, project)
-    expect(root).toBe(project)
-    expect(watchers.getDispatcher(project)).toBeNull()
-
-    // A file hook appears (written by hand or by the agent): the next refresh starts watching
     mkdirSync(join(project, '.nexgile', 'hooks'), { recursive: true })
     writeFileSync(join(project, '.nexgile', 'hooks', 'fmt.json'), JSON.stringify({ name: 'Format', trigger: 'fileSave', matcher: '*.ts', action: { type: 'shell', command: 'true' } }))
-    approveAllProjectHooks(project) // MSH-15: project hooks run once approved
-    watchers.refresh()
-    expect(watchers.getDispatcher(project)?.isRunning).toBe(true)
+    const root = watchers.watchProjectRoot('ws', workspace, project)
+    expect(root).toBe(project)
+    // Migrated at start: the hook is now a PostFileSave hook of hooks.json, the original kept in hooks.migrated/
+    expect(JSON.parse(readFileSync(join(project, '.nexgile', 'hooks.json'), 'utf-8')).hooks.map((h: { id: string; event: string }) => [h.id, h.event])).toEqual([['fmt', 'PostFileSave']])
+    expect(existsSync(join(project, '.nexgile', 'hooks', 'fmt.json'))).toBe(false)
+    expect(existsSync(join(project, '.nexgile', 'hooks.migrated', 'fmt.json'))).toBe(true)
 
-    // Disabled: watching stops
-    writeFileSync(join(project, '.nexgile', 'hooks', 'fmt.json'), JSON.stringify({ name: 'Format', enabled: false, trigger: 'fileSave', action: { type: 'shell', command: 'true' } }))
+    // File hooks fire on the agent's edits through the hooks.json engine, so no disk watcher starts
+    approveAllProjectHooks(project)
     watchers.refresh()
     expect(watchers.getDispatcher(project)).toBeNull()
   })

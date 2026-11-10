@@ -37,7 +37,7 @@ import {
   TOOL_HOOK_EVENTS,
   type HookEventName,
 } from './events.ts';
-import type { LoadedHooksJsonHook } from './hooks-file.ts';
+import { isOpenCodeRuntimeHook, type LoadedHooksJsonHook } from './hooks-file.ts';
 import { escapeHookAgentText } from './contract.ts';
 import { normalizeModeSlug } from '../modes/builtin.ts';
 
@@ -207,7 +207,19 @@ export function matchesHookModes(modes: readonly string[], mode: string | undefi
   return modes.some(entry => entry === mode || normalizeModeSlug(entry) === current);
 }
 
-/** The enabled hooks of `event` whose matcher matches, in order (global first, then project). */
+/** The prompt of a new chat an agent hook starts: its prompt, then the event and the file. */
+export function newChatPrompt(prompt: string, event: HookEventName, relativePath?: string): string {
+  const what = event === 'PostFileCreate' ? 'was created' : event === 'PostFileDelete' ? 'was deleted' : event === 'PostFileSave' ? 'was saved' : null;
+  if (!relativePath || !what) return prompt.trim();
+  return `${prompt.trim()}\n\n<file_hook event="${event}" path="${relativePath.replace(/"/g, '&quot;')}">The file \`${relativePath}\` ${what} (${event} hook).</file_hook>`;
+}
+
+/**
+ * The enabled hooks of `event` whose matcher matches, in order (global first,
+ * then project). Hooks OpenCode's own runtime runs (a Stop hook that asks
+ * first, an agent hook that adds to the conversation: MSH-20) are not the
+ * engine's.
+ */
 export function selectHooksForEvent(
   hooks: readonly LoadedHooksJsonHook[],
   ctx: HookEventContext,
@@ -216,6 +228,7 @@ export function selectHooksForEvent(
   return hooks.filter(loaded =>
     loaded.hook.enabled
     && !loaded.untrusted
+    && !(loaded.origin.format === 'nexgile' && isOpenCodeRuntimeHook(loaded.hook))
     && loaded.hook.event === ctx.event
     && matchesHooksJsonMatcher(loaded, ctx, projectRoot),
   );
@@ -372,6 +385,8 @@ export interface HookRunReport {
   note?: string;
   /** The display name of where it came from (a plugin, a skill, Claude format). */
   origin?: string;
+  /** The chat an agent hook with `newChat` started (MSH-20). */
+  sessionId?: string;
 }
 
 export interface HookEventOutcome {
@@ -457,6 +472,11 @@ export interface HookExecution {
    * once per file). `ok: false` skips it, with `warning` the first time.
    */
   takeAgentInstruction?: (loaded: LoadedHooksJsonHook, files: string) => { ok: boolean; warning?: string };
+  /**
+   * Starts a new chat for an agent hook with `newChat` (OpenCode extension,
+   * MSH-20). Without it such a hook is skipped.
+   */
+  startChat?: (request: { loaded: LoadedHooksJsonHook; event: HookEventName; prompt: string; filePath?: string }) => Promise<{ sessionId?: string } | void>;
 }
 
 /** What a `prompt`, `verifier`, `http` or `mcp_tool` hook needs to run. */
@@ -590,6 +610,32 @@ export async function runHooksJsonHooks(
     if (exec.mayRun && !exec.mayRun(loaded)) continue;
     const { hook } = loaded;
     const label = `Hook "${hook.id}" (${describeHookOrigin(loaded)}, ${ctx.event})`;
+
+    if (hook.type === 'agent' && hook.newChat) {
+      // OpenCode extension (MSH-20): a new chat with the prompt and the file, not an instruction to this agent
+      const relative = exec.filePathArg ? hookRelativePath(exec.filePathArg, exec.projectRoot) : undefined;
+      const prompt = newChatPrompt((hook.prompt ?? '').replace(/\{\{filePath\}\}/g, relative ?? ''), ctx.event, relative);
+      const report: HookRunReport = { hookId: hook.id, scope: loaded.scope, event: ctx.event, type: hook.type, status: 'ok', exitCode: null, durationMs: 0, stdout: '', stderr: '' };
+      if (!exec.startChat) {
+        report.status = 'skipped';
+        report.note = 'skipped: no new chat can be started here';
+      } else {
+        const started = Date.now();
+        try {
+          const chat = await exec.startChat({ loaded, event: ctx.event, prompt, ...(relative ? { filePath: relative } : {}) });
+          report.note = 'started a new chat';
+          if (chat && chat.sessionId) report.sessionId = chat.sessionId;
+        } catch (error) {
+          report.status = 'failed';
+          report.note = `could not start a chat: ${error instanceof Error ? error.message : String(error)}`;
+          if (hook.failureMode !== 'ignore') outcome.notices.push(`${label} ${report.note}`);
+        }
+        report.durationMs = Date.now() - started;
+      }
+      outcome.runs.push(report);
+      exec.onRun?.(report, loaded);
+      continue;
+    }
 
     if (hook.type === 'agent') {
       const relative = exec.filePathArg ? hookRelativePath(exec.filePathArg, exec.projectRoot) : undefined;

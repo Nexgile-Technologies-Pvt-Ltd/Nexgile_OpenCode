@@ -53,7 +53,8 @@ describe('FileHookDispatcher (E7-3, KR-86)', () => {
       off: { name: 'Off', enabled: false, trigger: 'fileSave', action: { type: 'shell', command: log('off.log') } },
     });
     writeFileSync(join(root, 'README.md'), 'x');
-    expect(hasFileHooks(root)).toBe(true);
+    // MSH-20: file hooks fire on the agent's edits in the hooks.json engine; the app starts no disk watcher for them
+    expect(hasFileHooks(root)).toBe(false);
     const runs: HookRunRecord[] = [];
     const dispatcher = new FileHookDispatcher({ projectRoot: root, workspaceRootPath: workspace, debounceMs: 50, onRun: r => runs.push(r) });
     dispatcher.start();

@@ -1590,6 +1590,8 @@ export interface ElectronAPI {
   setHooksSettings(patch: import('@nexgile/shared/protocol').HooksSettingsPatch): Promise<void>
   /** The scope's hooks.json, created from the commented starter when there is none (never overwritten). */
   openHooksJsonFile(workspaceId: string, scope: 'global' | 'project', workingDirectory?: string): Promise<{ path: string; created: boolean }>
+  /** MSH-20: migrate the hook files again after a failure; returns the hooks list. */
+  retryHookMigration(workspaceId: string, workingDirectory?: string): Promise<HooksListResult>
   onHooksChanged(callback: (workspaceId: string) => void): () => void
 
   // Language

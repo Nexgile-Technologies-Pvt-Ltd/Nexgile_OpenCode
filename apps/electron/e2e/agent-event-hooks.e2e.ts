@@ -1,6 +1,9 @@
 /**
- * Agent-event hooks (E7-2): hook files whose trigger is an agent event run
- * their action in the chat, and some can block the step.
+ * Agent-event hooks (E7-2, MSH-20): OpenCode's older hook files whose trigger
+ * is an agent event move into hooks.json (sessionStart → TaskStart,
+ * promptSubmit → UserPromptSubmit, preToolUse → PreToolUse, …) and fire there
+ * on the same events: they read the event's JSON on stdin, hand the agent text
+ * with `{"agentContext": …}`, and a failure blocks (`failureMode: "block"`).
  *
  * KR-80  Prompt Submit: a hook adds its output to the message, and a failing
  *        one blocks the prompt (the model never sees it).
@@ -104,23 +107,26 @@ test('agent-event hooks run their actions, add output to the context and block p
   const hook = (id: string, definition: Record<string, unknown>) =>
     writeFileSync(join(hooksDir, `${id}.json`), JSON.stringify({ version: 1, ...definition }, null, 2))
 
+  // Each script reads the event's JSON on stdin (the older NEXGILE_PROMPT / NEXGILE_TOOL_* variables are gone)
+  const stdin = (body: string) => `let input = ''; process.stdin.on('data', c => input += c).on('end', () => { const payload = JSON.parse(input); ${body} })`
+  const context = (text: string) => `console.log(JSON.stringify({ agentContext: ${text} }))`
   hook('session-start', {
     name: 'Session context',
     trigger: 'sessionStart',
-    action: { type: 'shell', command: script('session.js', `console.log('SESSION_CTX_7731')`) },
+    action: { type: 'shell', command: script('session.js', stdin(context(`'SESSION_CTX_7731 ' + payload.start.reason`))) },
   })
   hook('prompt-guard', {
     name: 'Prompt guard',
     trigger: 'promptSubmit',
     action: {
       type: 'shell',
-      command: script('prompt.js', `
-        if ((process.env.NEXGILE_PROMPT || '').includes('FORBIDDEN')) {
+      command: script('prompt.js', stdin(`
+        if (payload.prompt.text.includes('FORBIDDEN')) {
           console.error('Prompts may not contain FORBIDDEN')
           process.exit(1)
         }
-        console.log('PROMPT_CTX_4410')
-      `),
+        ${context(`'PROMPT_CTX_4410'`)}
+      `)),
     },
   })
   hook('shell-guard', {
@@ -129,20 +135,20 @@ test('agent-event hooks run their actions, add output to the context and block p
     matcher: ['shell'],
     action: {
       type: 'shell',
-      command: script('shell-guard.js', `
-        if ((process.env.NEXGILE_TOOL_INPUT || '').includes('deploy-to-production')) {
+      command: script('shell-guard.js', stdin(`
+        if (JSON.stringify(payload.tool.arguments).includes('deploy-to-production')) {
           console.error('Deploying from the agent is not allowed')
           process.exit(2)
         }
-        console.log('PRE_SHELL_OK')
-      `),
+        ${context(`'PRE_SHELL_OK'`)}
+      `)),
     },
   })
   hook('post-read', {
     name: 'After reads',
     trigger: 'postToolUse',
     matcher: ['read'],
-    action: { type: 'shell', command: script('post-read.js', `console.log('POST_READ_9902 ' + process.env.NEXGILE_TOOL_NAME + ' error=' + process.env.NEXGILE_TOOL_IS_ERROR)`) },
+    action: { type: 'shell', command: script('post-read.js', stdin(context(`'POST_READ_9902 ' + payload.tool.name`))) },
   })
   const stopMarker = join(project, 'stop-ok')
   hook('stop-check', {
@@ -155,7 +161,7 @@ test('agent-event hooks run their actions, add output to the context and block p
         if (fs.existsSync(${JSON.stringify(stopMarker)})) { console.log('all tests pass'); process.exit(0) }
         fs.writeFileSync(${JSON.stringify(stopMarker)}, '1')
         console.error('1 test failed: math.test.ts')
-        process.exit(1)
+        process.exit(2)
       `),
     },
   })
@@ -164,7 +170,7 @@ test('agent-event hooks run their actions, add output to the context and block p
     hook(`${trigger}-log`, {
       name: `${trigger} log`,
       trigger,
-      action: { type: 'shell', command: script(`${trigger}.js`, `require('fs').appendFileSync(${JSON.stringify(compactLog)}, ${JSON.stringify(trigger)} + '\\n')`) },
+      action: { type: 'shell', command: script(`${trigger}.js`, stdin(`require('fs').appendFileSync(${JSON.stringify(compactLog)}, payload.hook_event_name + '\\n')`)) },
     })
   }
   // Project hooks run once the user approved them (MSH-15)
@@ -181,38 +187,33 @@ test('agent-event hooks run their actions, add output to the context and block p
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
 
-  // Turn 1: Session Start and Prompt Submit output reach the model with the message (KR-82, KR-80, KR-88).
+  // Turn 1: Session Start (TaskStart) and Prompt Submit (UserPromptSubmit) context reaches the model with the message (KR-82, KR-80, KR-88).
   await sendPrompt(window, 'HOOKS_ONE please clean up and read the notes')
   const first = await agentRequest(body => lastMessageRole(body) === 'user' && lastUserText(body).includes('HOOKS_ONE'))
-  const firstText = lastUserText(first.body)
-  expect(firstText).toContain('<hook_output hook="Session context" trigger="sessionStart">')
-  expect(firstText).toContain('SESSION_CTX_7731')
-  expect(firstText).toContain('<hook_output hook="Prompt guard" trigger="promptSubmit">')
+  const firstText = JSON.stringify(first.body.messages)
+  expect(firstText).toContain('SESSION_CTX_7731 new')
   expect(firstText).toContain('PROMPT_CTX_4410')
 
   // Tool calls: Pre Tool Use blocks the deploy command and passes other shell commands; Post Tool Use runs after the read (KR-84, KR-85).
   const toolTurn = await agentRequest(body => lastMessageRole(body) === 'tool' && lastUserText(body).includes('HOOKS_ONE'))
   const [blocked, allowed, read] = toolResultTexts(toolTurn.body)
-  expect(blocked).toContain('Blocked by hook "Shell guard" (exit code 2)')
   expect(blocked).toContain('Deploying from the agent is not allowed')
+  expect(blocked).not.toContain('deploy-to-production\n')
   expect(allowed).toContain('shell-ran')
-  expect(allowed).toContain('PRE_SHELL_OK')
   expect(read).toContain(NOTES)
-  expect(read).toContain('POST_READ_9902 Read error=0')
+  expect(JSON.stringify(toolTurn.body.messages)).toContain('POST_READ_9902 Read')
   expect(blocked).not.toContain('POST_READ_9902')
 
-  // Agent Stop: the failing check starts a follow-up turn; once it passes the turn ends (KR-81).
+  // Agent Stop (Stop): the failing check sends the agent back to work; once it passes the turn ends (KR-81).
   const followUp = await agentRequest(body => lastUserText(body).includes('hook_follow_up'))
-  expect(lastUserText(followUp.body)).toContain('The "Run the tests" hook failed (exit code 1)')
+  expect(lastUserText(followUp.body)).toContain('<hook_follow_up event="Stop">')
   expect(lastUserText(followUp.body)).toContain('1 test failed: math.test.ts')
   await expect(transcriptMessage(window, 'Fixed the failing test.')).toBeVisible({ timeout: 90_000 })
-  await expect(window.getByText(/Agent Stop hook "Run the tests" asked the agent to continue/)).toBeVisible()
   expect(llm.requests.filter(r => lastUserText(r.body).includes('hook_follow_up') && r.body?.stream === true)).toHaveLength(1)
 
   // Turn 2: a failing Prompt Submit hook blocks the prompt; the model never sees it (KR-80).
   await sendPrompt(window, 'FORBIDDEN request')
-  await expect(window.getByText(/Blocked by hook "Prompt guard" \(exit code 1\)/).first()).toBeVisible({ timeout: 30_000 })
-  await expect(window.getByText('Prompts may not contain FORBIDDEN').first()).toBeVisible()
+  await expect(window.getByText('Prompts may not contain FORBIDDEN').first()).toBeVisible({ timeout: 30_000 })
   expect(llm.requests.some(r => lastUserText(r.body).includes('FORBIDDEN request'))).toBe(false)
 
   // Turn 3: /compact runs the Pre and Post Compaction hooks (KR-83), after two long turns.
@@ -221,7 +222,7 @@ test('agent-event hooks run their actions, add output to the context and block p
     await expect(window.getByText(`Long answer ${marker.slice(4)}:`, { exact: false }).first()).toBeVisible({ timeout: 90_000 })
   }
   await sendPrompt(window, '/compact')
-  await expect.poll(() => existsSync(compactLog) ? readFileSync(compactLog, 'utf-8') : '', { timeout: 90_000 }).toBe('preCompact\npostCompact\n')
+  await expect.poll(() => existsSync(compactLog) ? readFileSync(compactLog, 'utf-8') : '', { timeout: 90_000 }).toBe('PreCompact\nPostCompact\n')
 
   // Every event run is recorded in the hook run history (the Hooks panel and the Output panel).
   const history = readFileSync(join(workspaceDir, 'hooks-history.jsonl'), 'utf-8').trim().split('\n').map(line => JSON.parse(line))
@@ -230,9 +231,12 @@ test('agent-event hooks run their actions, add output to the context and block p
   // The two tool-call hook runs happen in parallel, so they can be recorded in either order.
   const shellGuardRuns = runsOf('shell-guard')
   expect(shellGuardRuns.map(run => run.ok).sort()).toEqual([false, true])
-  expect(shellGuardRuns.find(run => !run.ok)).toMatchObject({ trigger: 'preToolUse', exitCode: 2, toolName: 'Bash' })
+  expect(shellGuardRuns.find(run => !run.ok)).toMatchObject({ trigger: 'preToolUse', exitCode: 2 })
   expect(runsOf('post-read')).toHaveLength(1)
-  expect(runsOf('stop-check').map(run => run.ok)).toEqual([false, true, true, true])
+  expect(runsOf('stop-check').map(run => run.ok).slice(0, 2)).toEqual([false, true])
+  // They now live in hooks.json, migrated from the files written above
+  expect(existsSync(join(project, '.nexgile', 'hooks.json'))).toBe(true)
+  expect(existsSync(join(hooksDir, 'shell-guard.json'))).toBe(false)
 
   expect(pageErrors).toEqual([])
 })

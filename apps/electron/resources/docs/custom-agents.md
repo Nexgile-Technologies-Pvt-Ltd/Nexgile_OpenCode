@@ -85,7 +85,7 @@ accepted too: `allowedTools` for `permissions.allow` and `permissionMode` for
 | `permissions.deny` | These tools are always blocked. Deny wins over `tools` and `allow`. |
 | `resources` | Files added to the agent's context: `file://path`, a path, or a glob, relative to the project root (or absolute, or `~/…`). Up to 25 files and 200 KB in all. |
 | `mcpServers` | Source slugs turned on for the chat when the agent is selected. |
-| `hooks` | Hooks that run only while the agent is selected, with the same fields as a hook file (see [Hooks](./hooks.md)). |
+| `hooks` | Hooks that run only while the agent is selected: each has a `trigger` (the trigger names of [Hooks](./hooks.md), "The form's triggers"), an optional `matcher`, and a `command` or an `action` (`{ "type": "shell", "command" }` or `{ "type": "agent", "prompt" }`). |
 | `welcomeMessage` | Shown in an empty chat that runs as the agent. |
 
 Tool patterns are the categories `read`, `write`, `shell`, `web` and `spec`;

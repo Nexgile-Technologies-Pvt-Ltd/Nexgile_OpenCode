@@ -22,7 +22,7 @@ import {
   toolFilePaths,
   type FileState,
 } from '../../hooks/file-changes.ts';
-import { HookSession, type HookEmitInput, type HookSessionOptions } from '../../hooks/session.ts';
+import { HookSession, type HookChatStarter, type HookEmitInput, type HookSessionOptions } from '../../hooks/session.ts';
 import type { HookEventName } from '../../hooks/events.ts';
 import type { HookEventOutcomeWithExtras, HookToolContext } from '../../hooks/engine.ts';
 import { hookRelativePath } from '../../hooks/matcher.ts';
@@ -54,6 +54,8 @@ export interface AgentHooksRuntimeDeps {
   getHookModel?: () => string | undefined;
   /** Calls a tool of an enabled source for an mcp_tool hook (MSH-13). */
   callMcpTool?: HookMcpToolCaller;
+  /** Starts a new chat for an agent hook with `newChat` (OpenCode extension, MSH-20). */
+  startChat?: HookChatStarter;
 }
 
 /** What a PreToolUse run decided. */
@@ -118,6 +120,9 @@ export class AgentHooksRuntime {
         ...(this.deps.askModel ? { askModel: this.deps.askModel } : {}),
         ...(this.deps.getHookModel ? { getHookModel: this.deps.getHookModel } : {}),
         ...(this.deps.callMcpTool ? { callMcpTool: this.deps.callMcpTool } : {}),
+        ...(this.deps.startChat ? { startChat: this.deps.startChat } : {}),
+        // The Hooks panel's hooks keep their run history in the workspace folder (MSH-20)
+        ...(this.deps.getWorkspaceRoot?.() ? { historyRoot: this.deps.getWorkspaceRoot()! } : {}),
         ...this.deps.sessionOptions,
       });
       // Take the snapshot now: it is what this session runs to its end

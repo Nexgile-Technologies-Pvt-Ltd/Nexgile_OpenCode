@@ -1,6 +1,11 @@
 /**
  * File hooks (E7-3, KR-86) for the app: which project roots are watched.
  *
+ * Since MSH-20 the older file triggers are hooks.json PostFile* events the
+ * session fires for the agent's own edits, so `hasFileHooks` is false and no
+ * root is watched; registering a root still moves its older hook files (and
+ * the global ones) into hooks.json at start.
+ *
  * A project root is registered for each workspace at startup (its default
  * working directory, or the workspace folder) and for each session working
  * directory a message is sent in. A registered root is watched only while some
@@ -13,7 +18,7 @@ import { resolve } from 'path'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { FileHookDispatcher, hasFileHooks, type FileHookAgentRequest } from '@nexgile/shared/file-events'
 import { getAgentIgnoreChecker, WORKSPACE_INTERNAL_ENTRIES } from '@nexgile/shared/ignore'
-import { HOOKS_HISTORY_FILE, type HookRunRecord } from '@nexgile/shared/hooks'
+import { ensureHooksMigrated, HOOKS_HISTORY_FILE, type HookRunRecord } from '@nexgile/shared/hooks'
 
 /** How often registered roots are checked for file hooks (ms). */
 export const FILE_HOOKS_REFRESH_MS = 3_000
@@ -65,6 +70,12 @@ export class FileHookWatchers {
       projectRoot = resolveNexgileProjectRoot({ workspaceRootPath, workingDirectory })
     } catch {
       return null
+    }
+    // MSH-20: the older hook files of this root (and the global ones) move into hooks.json at start
+    try {
+      ensureHooksMigrated(projectRoot, { workspaceRootPath })
+    } catch {
+      // Reported in the Hooks panel
     }
     const existing = this.roots.get(projectRoot)
     if (existing) {

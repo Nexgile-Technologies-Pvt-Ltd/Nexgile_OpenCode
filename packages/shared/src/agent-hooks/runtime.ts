@@ -32,6 +32,7 @@
  */
 
 import { matchesHookMatcher } from '../hooks/matcher.ts';
+import { matchesHookToolEntry } from '../hooks/engine.ts';
 import { canHookTriggerConfirm, resolveHookConfirm, type HookConfirm, type HookConfirmOption, type HookFileScope } from '../hooks/types.ts';
 
 export type AgentHookTrigger =
@@ -71,6 +72,8 @@ export interface RunnableAgentHook {
   file?: { scope: HookFileScope; id: string };
   /** Ask the user first (Agent Stop hooks only). */
   confirm?: HookConfirm;
+  /** A hooks.json hook's `matcher.tools` (MSH-20): matched the hooks.json way instead of `matcher`. */
+  toolEntries?: string[];
 }
 
 export interface AgentHookEvent {
@@ -157,6 +160,7 @@ export function hookMatchesEvent(hook: RunnableAgentHook, event: AgentHookEvent)
   if (hook.enabled === false) return false;
   if (hook.trigger !== event.trigger) return false;
   if (event.trigger === 'preToolUse' || event.trigger === 'postToolUse') {
+    if (hook.toolEntries?.length) return !!event.toolName && hook.toolEntries.some(entry => matchesHookToolEntry(entry, event.toolName!));
     return matchesHookMatcher({ trigger: event.trigger, matcher: hook.matcher }, { toolName: event.toolName });
   }
   return true;

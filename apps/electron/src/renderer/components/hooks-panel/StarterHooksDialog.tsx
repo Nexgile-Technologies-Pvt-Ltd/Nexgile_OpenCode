@@ -152,7 +152,9 @@ export function StarterHooksDialog({ open, onOpenChange, workspaceId, workingDir
                               </button>
                               {shown === starter.id && (
                                 <pre className="mt-1.5 max-h-48 overflow-auto rounded-sm bg-background p-2 font-mono text-[11px] leading-[16px] text-secondary whitespace-pre-wrap break-words select-text">
-                                  {JSON.stringify({ version: 1, ...definition }, null, 2)}
+                                  {data?.starterHooksJson?.[starter.id]
+                                    ? `// hooks.json\n${JSON.stringify(data.starterHooksJson[starter.id], null, 2)}`
+                                    : JSON.stringify({ version: 1, ...definition }, null, 2)}
                                 </pre>
                               )}
                             </div>

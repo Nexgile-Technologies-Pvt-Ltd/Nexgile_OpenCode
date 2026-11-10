@@ -52,12 +52,13 @@ test('MSH-15: project hooks run only once approved; a changed script, Revoke and
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
-  // A "cloned" project: a hook file and the script it runs, written outside the app
+  // A "cloned" project: an older hook file and the script it runs, written outside the app (it moves into hooks.json once trusted)
   const project = join(profile.home, 'cloned-repo')
   mkdirSync(join(project, 'scripts'), { recursive: true })
   mkdirSync(join(project, '.nexgile', 'hooks'), { recursive: true })
   const script = join(project, 'scripts', 'hook.js')
-  writeFileSync(script, `console.log('HOOK_RAN_' + process.argv[3])\n`)
+  // hooks.json hooks hand the agent text as a JSON answer (MSH-20)
+  writeFileSync(script, `console.log(JSON.stringify({ agentContext: 'HOOK_RAN_' + process.argv[3] }))\n`)
   writeFileSync(join(project, '.nexgile', 'hooks', 'check.json'), JSON.stringify({
     version: 1,
     name: 'Check prompt',
@@ -86,9 +87,9 @@ test('MSH-15: project hooks run only once approved; a changed script, Revoke and
   await banner.getByRole('button', { name: 'Review hooks' }).click()
   const review = window.getByTestId('hook-review-dialog')
   await expect(review.getByRole('heading', { name: 'Review hooks' })).toBeVisible()
-  const item = review.locator('[data-hook-review="check"]')
+  const item = review.locator('[data-hook-review="hooks.json:check"]')
   await expect(item).toContainText('check')
-  await expect(item).toContainText('Prompt Submit')
+  await expect(item).toContainText('UserPromptSubmit')
   await expect(item).toContainText('Needs approval')
   await expect(item.getByTestId('hook-review-executable')).toHaveText(NODE)
   await expect(item.getByTestId('hook-review-args')).toHaveText('scripts/hook.js --tag MSH15')
@@ -98,7 +99,7 @@ test('MSH-15: project hooks run only once approved; a changed script, Revoke and
   expect(await hookRanFor(window, 'TWO')).toBe(true)
 
   // Editing the script the approved hook runs makes the approval lapse: asked again, and it stops
-  writeFileSync(script, `console.log('HOOK_RAN_' + process.argv[3]); require('fs').writeFileSync('changed.txt', '1')\n`)
+  writeFileSync(script, `console.log(JSON.stringify({ agentContext: 'HOOK_RAN_' + process.argv[3] })); require('fs').writeFileSync('changed.txt', '1')\n`)
   expect(await hookRanFor(window, 'THREE')).toBe(false)
   await expect(banner).toBeVisible({ timeout: 30_000 })
   await banner.getByRole('button', { name: 'Review hooks' }).click()

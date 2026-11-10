@@ -1,7 +1,8 @@
 import { existsSync, watch, type FSWatcher } from 'fs'
+import { basename, dirname } from 'path'
 import { randomUUID } from 'crypto'
 import { join } from 'path'
-import { RPC_CHANNELS, type HookDetailResult, type HookRunResponse, type HooksListResult, type HooksSettingsPatch, type HooksSettingsState, type HookTrustResult, type SaveHookPayload } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type HookDetailResult, type HookMigrationStatus, type HookRunResponse, type HooksListResult, type HooksSettingsPatch, type HooksSettingsState, type HookTrustResult, type SaveHookPayload } from '@nexgile/shared/protocol'
 import {
   getHookModel,
   getHookProfile,
@@ -18,22 +19,29 @@ import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { approveListedProjectHooks, listApprovableProjectHooks } from '@nexgile/shared/agent-hooks'
 import {
   appendHookRunRecord,
-  approveProjectHooks,
+  approveSavedProjectHook,
   areHooksEnabled,
   areProjectHooksAllowedByPolicy,
   areProjectHooksNever,
   ensureHooksJsonFile,
+  ensureHooksMigrated,
+  getGlobalHooksJsonPath,
+  getHooksJsonApprovalState,
+  getProjectHooksJsonPath,
+  hookIdExists,
+  hooksJsonApprovalId,
   hooksJsonPathFor,
+  migrateHookFiles,
+  pendingHookFileCount,
+  readHookMigrationReport,
   createAgentHookRunRecord,
   forgetProjectHookApproval,
   getApprovalStateByFingerprint,
-  getHookApprovalState,
   revokeProjectHookApprovals,
   setProjectHooksNever,
   createHookId,
   createShellHookRunRecord,
   deleteHookFile,
-  getHookFilePath,
   getHooksDir,
   isHookFileScope,
   listAutomationHookEntries,
@@ -44,6 +52,9 @@ import {
   runShellHookAction,
   saveHookFile,
   setHookFileEnabled,
+  hookDefinitionToEntry,
+  STARTER_HOOKS,
+  starterHookDefinition,
   type HookFileScope,
   type HookRunRecord,
   type LoadedHook,
@@ -64,6 +75,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.hooks.REVOKE,
   RPC_CHANNELS.hooks.SET_SETTINGS,
   RPC_CHANNELS.hooks.OPEN_FILE,
+  RPC_CHANNELS.hooks.RETRY_MIGRATION,
 ] as const
 
 /** Settings → Hooks (MSH-17): the switches, the model for prompt hooks and the two hooks.json files. */
@@ -82,6 +94,33 @@ function buildHooksSettings(projectRoot: string): HooksSettingsState {
   }
 }
 
+/** MSH-20: the migration reports of both scopes, and hook files still waiting in a hooks/ folder. */
+function buildMigrationStatus(projectRoot: string): HookMigrationStatus {
+  const status: HookMigrationStatus = { reports: [], pending: [] }
+  for (const scope of ['global', 'project'] as const) {
+    const report = readHookMigrationReport(scope, projectRoot)
+    if (report) status.reports.push(report)
+    const count = scope === 'project' && getHooksDir('project', projectRoot) === getHooksDir('global', projectRoot) ? 0 : pendingHookFileCount(scope, projectRoot)
+    if (count > 0) {
+      const reason = report?.status === 'failed' ? 'failed' : scope === 'project' && !isFolderTrusted(projectRoot) ? 'untrusted' : 'failed'
+      status.pending.push({ scope, count, dir: getHooksDir(scope, projectRoot), reason })
+    }
+  }
+  return status
+}
+
+/** What each starter hook adds to hooks.json on this machine (the gallery's "Show hooks.json entry", MSH-20). */
+function starterHooksJsonEntries(): Record<string, Record<string, unknown>> {
+  const out: Record<string, Record<string, unknown>> = {}
+  for (const starter of STARTER_HOOKS) {
+    try {
+      out[starter.id] = hookDefinitionToEntry(starter.id, starterHookDefinition(starter, process.platform), { scope: 'project', mode: 'form' }).entry
+    } catch {
+      // The gallery shows the hook's own fields instead
+    }
+  }
+  return out
+}
 
 /** The folder's project hooks and their approval, for "Review hooks" (MSH-15). */
 function buildHookTrust(projectRoot: string): HookTrustResult {
@@ -131,7 +170,7 @@ function pushHooksChanged(server: RpcServer, workspaceId: string): void {
   }, 150))
 }
 
-function watchHookFolders(server: RpcServer, workspaceId: string, dirs: string[]): void {
+function watchHookFolders(server: RpcServer, workspaceId: string, dirs: string[], only?: (filename: string) => boolean): void {
   for (const dir of dirs) {
     const existing = folderWatchers.get(dir)
     if (existing) {
@@ -141,7 +180,8 @@ function watchHookFolders(server: RpcServer, workspaceId: string, dirs: string[]
     if (!existsSync(dir)) continue
     try {
       const workspaceIds = new Set([workspaceId])
-      const watcher = watch(dir, { persistent: false }, () => {
+      const watcher = watch(dir, { persistent: false }, (_event, filename) => {
+        if (only && filename && !only(String(filename))) return
         for (const id of workspaceIds) pushHooksChanged(server, id)
       })
       watcher.on('error', () => {
@@ -158,15 +198,20 @@ function watchHookFolders(server: RpcServer, workspaceId: string, dirs: string[]
 export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): void {
   const log = deps.platform.logger
 
+  // hooks.json files (MSH-20): the project's .nexgile/ and the config folder, which holds much else
+  const watchHooksJson = (workspaceId: string, projectRoot: string) => {
+    watchHookFolders(server, workspaceId, [dirname(getProjectHooksJsonPath(projectRoot)), getHooksDir('project', projectRoot)])
+    watchHookFolders(server, workspaceId, [dirname(getGlobalHooksJsonPath())], filename => basename(filename) === 'hooks.json' || filename.startsWith('hooks'))
+  }
   const changed = (workspaceId: string, projectRoot: string) => {
-    watchHookFolders(server, workspaceId, [getHooksDir('project', projectRoot), getHooksDir('global', projectRoot)])
+    watchHooksJson(workspaceId, projectRoot)
     pushHooksChanged(server, workspaceId)
   }
 
-  // Project + global hook files, their load issues, and automations.json agent-event entries
-  server.handle(RPC_CHANNELS.hooks.LIST, async (_ctx, workspaceId: string, workingDirectory?: string): Promise<HooksListResult> => {
+  const listHooks = (workspaceId: string, workingDirectory?: string): HooksListResult => {
     const { workspace, projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
-    const { hooks, issues } = loadAllHooks(projectRoot)
+    // The hooks.json-backed hooks (the older hook files move in first, MSH-20)
+    const { hooks, issues } = loadAllHooks(projectRoot, { workspaceRootPath: workspace.rootPath })
     const automations = listAutomationHookEntries(workspace.rootPath, projectRoot)
     let hooksJson: ReturnType<typeof listHooksJsonEntries> = []
     try {
@@ -177,9 +222,40 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
     const projectHooksDir = getHooksDir('project', projectRoot)
     const globalHooksDir = getHooksDir('global', projectRoot)
     // hooks.json lives in .nexgile/, Claude Code's settings files in .claude/
-    watchHookFolders(server, workspaceId, [projectHooksDir, globalHooksDir, join(projectRoot, '.nexgile'), join(projectRoot, '.claude')])
-    log?.info(`HOOKS_LIST: ${hooks.length} hook(s), ${issues.length} invalid, ${automations.length} from automations.json, ${hooksJson.length} from hooks.json and Claude Code settings (project root ${projectRoot})`)
-    return { projectRoot, projectHooksDir, globalHooksDir, hooks, issues, automations, hooksJson, settings: buildHooksSettings(projectRoot) }
+    watchHooksJson(workspaceId, projectRoot)
+    watchHookFolders(server, workspaceId, [join(projectRoot, '.claude')])
+    log?.info(`HOOKS_LIST: ${hooks.length} hook(s), ${issues.length} invalid, ${automations.length} from automations.json, ${hooksJson.length} other hooks.json and Claude Code hooks (project root ${projectRoot})`)
+    return {
+      projectRoot,
+      projectHooksDir,
+      globalHooksDir,
+      projectHooksJsonPath: getProjectHooksJsonPath(projectRoot),
+      globalHooksJsonPath: getGlobalHooksJsonPath(),
+      hooks,
+      issues,
+      automations,
+      hooksJson,
+      migration: buildMigrationStatus(projectRoot),
+      starterHooksJson: starterHooksJsonEntries(),
+      settings: buildHooksSettings(projectRoot),
+    }
+  }
+
+  // The panel's hooks (hooks.json), their load issues, automations.json agent-event entries and the migration
+  server.handle(RPC_CHANNELS.hooks.LIST, async (_ctx, workspaceId: string, workingDirectory?: string): Promise<HooksListResult> => {
+    return listHooks(workspaceId, workingDirectory)
+  })
+
+  // MSH-20: Retry after a failed migration of the hook files
+  server.handle(RPC_CHANNELS.hooks.RETRY_MIGRATION, async (_ctx, workspaceId: string, workingDirectory?: string): Promise<HooksListResult> => {
+    const { workspace, projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
+    for (const scope of ['global', 'project'] as const) {
+      const report = migrateHookFiles(scope, projectRoot, { workspaceRootPaths: [workspace.rootPath] })
+      if (report) log?.info(`HOOKS_MIGRATE: ${scope} ${report.status}${report.error ? `: ${report.error}` : ''}`)
+    }
+    ensureHooksMigrated(projectRoot, { workspaceRootPath: workspace.rootPath })
+    pushHooksChanged(server, workspaceId)
+    return listHooks(workspaceId, workingDirectory)
   })
 
   server.handle(RPC_CHANNELS.hooks.GET, async (_ctx, workspaceId: string, scope: string, id: string, workingDirectory?: string): Promise<HookDetailResult | null> => {
@@ -208,12 +284,12 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
     const { projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
     const scope = requireFileScope(payload.scope)
     const id = payload.id ?? createHookId(projectRoot, scope, payload.hook.name)
-    if (payload.createOnly && existsSync(getHookFilePath(scope, projectRoot, id))) {
+    if (payload.createOnly && hookIdExists(projectRoot, scope, id)) {
       throw new Error(`A hook named "${id}" already exists`)
     }
     const saved = saveHookFile(projectRoot, scope, id, payload.hook)
     // A project hook the user writes in the app is theirs: approve it as saved (MSH-15)
-    if (scope === 'project') approveProjectHooks(projectRoot, [saved])
+    if (scope === 'project') approveSavedProjectHook(projectRoot, saved)
     log?.info(`HOOKS_SAVE: ${saved.filePath}`)
     changed(workspaceId, projectRoot)
     return saved
@@ -223,7 +299,7 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
     const { projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
     const fileScope = requireFileScope(scope)
     const deleted = deleteHookFile(projectRoot, fileScope, id)
-    if (fileScope === 'project') forgetProjectHookApproval(projectRoot, id)
+    if (fileScope === 'project') forgetProjectHookApproval(projectRoot, hooksJsonApprovalId(id))
     log?.info(`HOOKS_DELETE: ${scope}/${id}${deleted ? '' : ' (not found)'}`)
     changed(workspaceId, projectRoot)
   })
@@ -249,7 +325,7 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
     if (hook.scope === 'project') {
       if (!isFolderTrusted(projectRoot)) throw new Error('Trust this folder before running its hooks.')
       if (!areProjectHooksAllowedByPolicy()) throw new Error('Project hooks are switched off by your machine-wide policy ("allowProjectHooks" in your global hooks.json).')
-      const state = getHookApprovalState(projectRoot, hook)
+      const state = hook.entry ? getHooksJsonApprovalState(projectRoot, { scope: 'project', hook: hook.entry }) : 'pending'
       if (state !== 'approved') {
         throw new Error(state === 'never'
           ? 'Hooks of this folder are set to Never. Review hooks to approve them.'

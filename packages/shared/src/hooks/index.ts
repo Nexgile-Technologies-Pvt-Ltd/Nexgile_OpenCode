@@ -24,3 +24,7 @@ export * from './skill-hooks.ts';
 export * from './list.ts';
 export * from './settings.ts';
 export * from './starter.ts';
+// One-time migration of the older hook files into hooks.json (MSH-20)
+export * from './migration.ts';
+export * from './legacy-convert.ts';
+export * from './jsonc-edit.ts';

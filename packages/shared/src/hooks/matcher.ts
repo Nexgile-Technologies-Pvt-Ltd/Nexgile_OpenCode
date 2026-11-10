@@ -34,7 +34,7 @@ type ConcreteToolCategory = Exclude<HookToolCategory, '*'>;
  * Pi's lowercase names (read, bash, web_fetch, …) are mapped to these through
  * PI_TOOL_NAME_MAP before lookup.
  */
-const CATEGORY_TOOLS: Record<Exclude<ConcreteToolCategory, 'spec'>, ReadonlySet<string>> = {
+export const CATEGORY_TOOLS: Record<Exclude<ConcreteToolCategory, 'spec'>, ReadonlySet<string>> = {
   read: new Set(['Read', 'Glob', 'Grep', 'LS', 'Ls', 'Find', 'NotebookRead']),
   write: new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']),
   shell: new Set(['Bash', 'BashOutput', 'KillShell', 'KillBash', 'PowerShell']),
