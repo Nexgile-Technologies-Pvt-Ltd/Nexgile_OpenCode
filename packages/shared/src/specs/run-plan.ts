@@ -6,6 +6,7 @@
  * independent tasks in parallel waves bounded by `max_parallel`. The node
  * prompt carries the task, its details and the spec documents to read. Pure.
  */
+import { posix, win32 } from 'path';
 import type { TaskSpec, TaskNode } from '../tasks/schema.ts';
 import {
   computeWaves,
@@ -53,15 +54,38 @@ export function specRunSlug(specName: string): string {
   return `spec-${s || 'x'}`.slice(0, 64).replace(/-+$/, '');
 }
 
+/** A Windows path (`C:\…`, `C:/…` or `\\server\…`), whatever platform builds the prompt. */
+function isWindowsPath(path: string): boolean {
+  return /^[a-zA-Z]:[\\/]/.test(path) || path.startsWith('\\\\');
+}
+
+/**
+ * How a prompt names a spec document: relative to the project root (the task session's working
+ * directory) with `/` separators, e.g. `.nexgile/specs/sign-in/tasks.md`. A spec outside the
+ * project keeps its absolute path, with `/` separators on Windows too.
+ *
+ * Never a raw Windows path: chat bubbles render prompts as Markdown, where `\.` is an escape,
+ * so `C:\p\.nexgile\specs` was shown (and copied) as `C:\p.nexgile\specs` (QA 2026-11-10).
+ */
+export function specDocPath(projectRoot: string, specDir: string, file: string): string {
+  const p = isWindowsPath(projectRoot) || isWindowsPath(specDir) ? win32 : posix;
+  const full = p.join(specDir, file);
+  const rel = p.relative(projectRoot, full);
+  if (rel && !rel.startsWith('..') && !p.isAbsolute(rel)) return rel.split(p.sep).join('/');
+  return p === win32 ? full.split('\\').join('/') : full;
+}
+
 function nodePrompt(input: SpecRunPlanInput, task: SpecTask): string {
   const first = input.firstDocFile ?? 'requirements.md';
+  const doc = (file: string) => `\`${specDocPath(input.projectRoot, input.specDir, file)}\``;
+  const relative = !specDocPath(input.projectRoot, input.specDir, 'tasks.md').startsWith('/') && !isWindowsPath(specDocPath(input.projectRoot, input.specDir, 'tasks.md'));
   const lines = [
     `Implement task ${taskLabel(task)} of the spec "${input.specName}".`,
     '',
-    `Spec documents (read them before you start): ${input.specDir}/${first}, ${input.specDir}/design.md and ${input.specDir}/tasks.md.`,
+    `Spec documents (read them before you start): ${doc(first)}, ${doc('design.md')} and ${doc('tasks.md')}${relative ? ' (relative to your working directory, the project root)' : ''}.`,
   ];
   if (task.details.length) lines.push('', 'Task details:', ...task.details.map((d) => `- ${d}`));
-  if (task.requirements.length) lines.push('', `Acceptance criteria it covers: ${task.requirements.join(', ')} in ${first}.`);
+  if (task.requirements.length) lines.push('', `Acceptance criteria it covers: ${task.requirements.join(', ')} in ${doc(first)}.`);
   if (task.files.length) lines.push('', `Files: ${task.files.join(', ')}`);
   lines.push(
     '',
@@ -103,11 +127,12 @@ export function buildSpecRunPlan(input: SpecRunPlanInput): SpecRunPlan {
     } as TaskNode;
   });
   const title = input.taskId ? `${input.specName}: task ${input.taskId}` : `${input.specName}: all tasks`;
+  const doc = (file: string) => specDocPath(input.projectRoot, input.specDir, file);
   const spec: TaskSpec = {
     id: specRunSlug(input.specName),
     title,
-    goal: `Implement ${input.taskId ? `task ${input.taskId}` : 'the tasks'} of the spec "${input.specName}" (${input.specDir}/tasks.md).`,
-    acceptance_criteria: `Every task run here is implemented as described in ${input.specDir}/tasks.md, meets the acceptance criteria it references in ${input.specDir}/${input.firstDocFile ?? 'requirements.md'}, follows ${input.specDir}/design.md, and its tests pass.`,
+    goal: `Implement ${input.taskId ? `task ${input.taskId}` : 'the tasks'} of the spec "${input.specName}" (\`${doc('tasks.md')}\`).`,
+    acceptance_criteria: `Every task run here is implemented as described in \`${doc('tasks.md')}\`, meets the acceptance criteria it references in \`${doc(input.firstDocFile ?? 'requirements.md')}\`, follows \`${doc('design.md')}\`, and its tests pass.`,
     cwd: input.projectRoot,
     runner: 'conduct',
     max_parallel: Math.max(1, Math.min(input.maxParallel ?? 3, 8)),
