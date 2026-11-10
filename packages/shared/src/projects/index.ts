@@ -116,6 +116,7 @@ export {
   removeProjectLibraryItem,
   saveSessionOutputToLibrary,
   listProjectLibraryFilesForPrompt,
+  copyProjectLibrary,
 } from './library.ts';
 export type {
   LibraryItem,

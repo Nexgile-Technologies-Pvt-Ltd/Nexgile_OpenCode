@@ -112,8 +112,9 @@ function ProjectDeleteDialog({
 
   React.useEffect(() => {
     let cancelled = false
-    window.electronAPI.listProjectAssets(workspaceId, project.config.slug)
-      .then((list) => { if (!cancelled) setFileCount(Array.isArray(list) ? list.length : 0) })
+    // Every file of the Library, the files inside its folders included (PRJ-05)
+    window.electronAPI.listProjectLibrary(workspaceId, project.config.slug)
+      .then((list) => { if (!cancelled) setFileCount(Array.isArray(list) ? list.reduce((sum, entry) => sum + (entry.fileCount ?? 1), 0) : 0) })
       .catch(() => { if (!cancelled) setFileCount(0) })
     return () => { cancelled = true }
   }, [workspaceId, project.config.slug])
@@ -141,6 +142,8 @@ function ProjectDeleteDialog({
     { label: t('projectDelete.files'), count: summary.files },
     { label: t('projectDelete.links'), count: summary.links },
     { label: t('projectDelete.scheduledTasks'), count: summary.scheduledTasks },
+    // Its environment secrets leave the credential store with it (PRJ-07)
+    ...(summary.secrets > 0 ? [{ label: t('projectDelete.secrets'), count: summary.secrets }] : []),
     { label: t('projectDelete.memory') },
   ]
   const kept: { label: string; count?: number }[] = [

@@ -9,7 +9,8 @@
  * - days: `daily` / `every day`, `weekdays` / `every weekday`, `weekends`,
  *   `monday`, `mon and wed`, `tue, thu`, `monthly` / `every month on the 1st`
  * - times: `at 9`, `at 9am`, `at 9:30 pm`, `at 21:00`, `at noon`, `at midnight`,
- *   `every morning` (9:00), `every evening` (18:00)
+ *   `every morning` (9:00), `every evening` (18:00); a time may also come before the
+ *   days (`at 9pm every day`, `at 9 on weekdays`)
  *
  * A day without a time runs at 9:00. Pure, so the renderer can use it.
  */
@@ -126,15 +127,19 @@ export function parseScheduleText(input: string): ParsedScheduleText | null {
       days = numbers.join(',');
     }],
   ];
-  for (const [pattern, apply] of dayPatterns) {
-    const match = pattern.exec(text);
-    if (match) {
-      apply(match);
-      consumed = match[0].length;
-      if (/morning/i.test(match[0])) defaultTime = { hour: 9, minute: 0 };
-      break;
+  /** Reads the days at the start of `part`; returns how many characters they took (0 = none). */
+  const readDays = (part: string): number => {
+    for (const [pattern, apply] of dayPatterns) {
+      const match = pattern.exec(part);
+      if (match) {
+        apply(match);
+        if (/morning/i.test(match[0])) defaultTime = { hour: 9, minute: 0 };
+        return match[0].length;
+      }
     }
-  }
+    return 0;
+  };
+  consumed = readDays(text);
 
   // "at 9" alone (no day) means every day.
   const timeMatch = new RegExp(String.raw`^\s*(?:in\s+the\s+(morning|evening)\s+)?(?:at\s+)(${TIME_PATTERN})(?=[\s,.;:]|$)`, 'i').exec(text.slice(consumed));
@@ -144,7 +149,14 @@ export function parseScheduleText(input: string): ParsedScheduleText | null {
     if (!parsed) return null;
     time = parsed;
     consumed += timeMatch[0].length;
-    if (days === null) days = '*';
+    if (days === null) {
+      // The time can come first: "at 9pm every day", "at 9 on weekdays".
+      const rest = text.slice(consumed);
+      const gap = rest.length - rest.trimStart().length;
+      const taken = readDays(rest.trimStart());
+      if (taken > 0) consumed += gap + taken;
+      else days = '*';
+    }
   }
   if (days === null) return null;
   return result(`${time.minute} ${time.hour} ${dayOfMonth} * ${days}`, text, consumed);

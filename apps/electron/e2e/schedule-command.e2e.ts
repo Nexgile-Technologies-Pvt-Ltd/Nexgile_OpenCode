@@ -65,6 +65,7 @@ test('/schedule fills the schedule and the prompt, and the task runs on time (CO
   await expect(dialog).toBeVisible()
   await expect(dialog.getByPlaceholder('Summarize what changed', { exact: false })).toHaveValue('summarise new issues')
   await expect(dialog.getByPlaceholder('* * * * *', { exact: true })).toHaveValue('* * * * *')
+  await expect(dialog.getByTestId('schedule-default-note')).toBeHidden()
   await shot(window, '02-schedule-form')
   await dialog.getByRole('button', { name: 'Create task' }).click()
   await expect(dialog).toBeHidden()
@@ -119,6 +120,27 @@ test('/schedule in a project takes the prompt from the conversation and belongs 
   await expect(dialog.getByPlaceholder('Summarize what changed', { exact: false })).toHaveValue('Draft the release notes for v2')
   await expect(dialog.getByPlaceholder('* * * * *', { exact: true })).toHaveValue('0 16 * * 5')
   await shot(window, '04-project-schedule-form')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+
+  // A time the form cannot read: it says the task starts on the default schedule.
+  await composer(window).click()
+  await window.keyboard.type('/schedule tomorrow at 10 send the notes')
+  await window.keyboard.press('Escape')
+  await window.getByRole('button', { name: 'Send message' }).click()
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByTestId('schedule-default-note')).toHaveText(/No schedule was read after \/schedule, so it starts on every weekday at 09:00/)
+  await expect(dialog.getByPlaceholder('* * * * *', { exact: true })).toHaveValue('0 9 * * 1-5')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+
+  // Back to the readable one, and create it.
+  await composer(window).click()
+  await window.keyboard.type('/schedule every friday at 4pm')
+  await window.keyboard.press('Escape')
+  await window.getByRole('button', { name: 'Send message' }).click()
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByPlaceholder('* * * * *', { exact: true })).toHaveValue('0 16 * * 5')
   await dialog.getByRole('button', { name: 'Create task' }).click()
   await expect(dialog).toBeHidden()
 

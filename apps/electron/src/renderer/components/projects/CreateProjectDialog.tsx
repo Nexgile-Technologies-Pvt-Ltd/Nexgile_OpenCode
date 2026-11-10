@@ -547,8 +547,9 @@ function ImportSummary({ workspaceId, source, onChange }: { workspaceId: string 
     setFileCount(null)
     if (!workspaceId || !source) return
     let cancelled = false
-    window.electronAPI.listProjectAssets(workspaceId, source.config.slug)
-      .then(list => { if (!cancelled) setFileCount(Array.isArray(list) ? list.length : 0) })
+    // Every file of its Library, the files inside its folders included (PRJ-05)
+    window.electronAPI.listProjectLibrary(workspaceId, source.config.slug)
+      .then(list => { if (!cancelled) setFileCount(Array.isArray(list) ? list.reduce((sum, entry) => sum + (entry.fileCount ?? 1), 0) : 0) })
       .catch(() => { if (!cancelled) setFileCount(0) })
     return () => { cancelled = true }
   }, [workspaceId, source])

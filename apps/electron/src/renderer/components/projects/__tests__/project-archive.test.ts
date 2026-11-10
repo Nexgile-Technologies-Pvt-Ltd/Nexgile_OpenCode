@@ -28,7 +28,12 @@ describe('project archive rules (PRJ-04)', () => {
       automations: [{ projectId: 'p' }, { projectId: 'other' }, {}],
       sessions: [{ projectId: 'p' }, { projectId: 'p' }, { projectId: 'x' }, {}],
     })
-    expect(summary).toEqual({ files: 3, links: 2, scheduledTasks: 1, sessions: 2 })
+    expect(summary).toEqual({ files: 3, links: 2, scheduledTasks: 1, secrets: 0, sessions: 2 })
+  })
+
+  it('counts the environment secrets a delete removes (PRJ-07)', () => {
+    const p = project('p', { environment: { secretNames: ['API_TOKEN', 'DB_PASSWORD'] } })
+    expect(summarizeProjectDelete(p, { fileCount: 0, automations: [], sessions: [] }).secrets).toBe(2)
   })
 
   it('keeps the file count unknown while it loads', () => {
