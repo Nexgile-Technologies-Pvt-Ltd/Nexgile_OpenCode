@@ -61,6 +61,14 @@ export interface WorkspaceConfig {
     colorTheme?: string; // Color theme override for this workspace (preset ID). Undefined = inherit from app default.
   };
 
+  /**
+   * Profile per mode (MSH-04): mode slug → slug of the configuration profile (LLM connection) the
+   * mode last ran on in this workspace. Switching a session's mode moves it to that profile.
+   */
+  modeProfiles?: Record<string, string>;
+  /** Keep a session's profile when its mode changes (MSH-04, "Lock profile across modes"). Default: off. */
+  lockProfileAcrossModes?: boolean;
+
   /** This workspace's skill choices by slug (Settings → Skills, SKL-05); they win over this machine's. */
   skillOverrides?: Record<string, import('../skills/overrides.ts').SkillOverrideState>;
   /** Day (YYYY-MM-DD) each choice's skill was first seen missing; forgotten after 90 days. */

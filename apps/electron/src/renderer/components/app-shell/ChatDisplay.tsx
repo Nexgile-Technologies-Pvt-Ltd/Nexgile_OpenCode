@@ -70,6 +70,7 @@ import { navigate, routes } from "@/lib/navigate"
 import { CHAT_LAYOUT } from "@/config/layout"
 import { collectFileChangesFromActivities, collectReviewToolCallIds, getFirstFileChangeIdForActivity } from "@/lib/file-changes"
 import { formatHunkQuestion, useTurnReview } from "@/hooks/useTurnReview"
+import { modeNameForSlug } from "./input/mode-text"
 import { OPEN_SUPERVISED_REVIEW_EVENT, type OpenSupervisedReviewDetail } from "./input/structured/SupervisedReviewRequest"
 import { MarkdownReviewOverlay } from "@/components/markdown-review/MarkdownReviewOverlay"
 import { isMarkdownReviewPath } from "@/lib/markdown-review"
@@ -981,7 +982,15 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const handleModeChange = useCallback(async (modeSlug: string) => {
     if (!session) return
     try {
-      await window.electronAPI.sessionCommand(session.id, { type: 'setMode', modeSlug })
+      const outcome = await window.electronAPI.sessionCommand(session.id, { type: 'setMode', modeSlug })
+      // Profile per mode (MSH-04): a started conversation cannot move to another provider
+      if (outcome?.kind === 'incompatible') {
+        toast.info(t('modes.profile.keptOtherProvider', {
+          mode: modeNameForSlug(modeSlug),
+          profile: outcome.connectionName ?? outcome.connection,
+          current: outcome.currentName ?? outcome.current,
+        }))
+      }
     } catch (error) {
       toast.error(t('modes.picker.changeFailed'), {
         description: error instanceof Error ? error.message : String(error),

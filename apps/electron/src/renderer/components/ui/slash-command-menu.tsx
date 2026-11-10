@@ -1,7 +1,8 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from 'cmdk'
-import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Compass, Download, FilePlus2, FileSearch, FileText, Gauge, Layers, MessageCircleQuestion, Minimize2, Puzzle, Rocket, ShieldCheck, Sparkles, SquareSlash, Target, WandSparkles, Workflow } from 'lucide-react'
+import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Compass, Download, FilePlus2, FileSearch, FileText, Gauge, Layers, MessageCircleQuestion, Minimize2, Puzzle, Rocket, Shapes, ShieldCheck, Sparkles, SquareSlash, Target, WandSparkles, Workflow } from 'lucide-react'
+import { matchModesForSlash } from '@nexgile/shared/modes'
 import { Icon_Folder } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import {
@@ -43,11 +44,26 @@ export type PromptSlashCommandId = `prompt:${PromptCommandId}`
 /** Command files (`file:<name>`) and MCP prompts (`mcp:<source>:<prompt>`), MSH-10: type `/name ` for arguments */
 export type CustomSlashCommandId = `file:${string}` | `mcp:${string}`
 
-export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run' | 'schedule' | AgentSlashCommandId | TypedSlashCommandId | EditorSlashCommandId | PromptSlashCommandId | CustomSlashCommandId
+/** `mode:<slug>` switches the session's mode (MSH-04: `/slug` commands) */
+export type ModeSlashCommandId = `mode:${string}`
+
+export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run' | 'schedule' | AgentSlashCommandId | ModeSlashCommandId | TypedSlashCommandId | EditorSlashCommandId | PromptSlashCommandId | CustomSlashCommandId
 
 /** The agent id of an `agent:<id>` command, or null for other commands. */
 export function agentIdFromSlashCommand(commandId: SlashCommandId): string | null {
   return commandId.startsWith('agent:') ? commandId.slice('agent:'.length) : null
+}
+
+/** The mode slug of a `mode:<slug>` command, or null for other commands. */
+export function modeSlugFromSlashCommand(commandId: SlashCommandId): string | null {
+  return commandId.startsWith('mode:') ? commandId.slice('mode:'.length) : null
+}
+
+/** A mode offered in the `/` menu as `/slug` (MSH-04). */
+export interface SlashModeItem {
+  slug: string
+  name: string
+  description?: string
 }
 
 /** A steering file offered in the `/` menu. */
@@ -101,6 +117,8 @@ export interface SlashSection {
   id: string
   label: string
   items: (SlashCommand | SlashFolderItem)[]
+  /** The items matching a typed filter, best first (default: substring match in list order) */
+  filterItems?: (filter: string) => (SlashCommand | SlashFolderItem)[]
 }
 
 export interface CommandGroup {
@@ -221,7 +239,7 @@ export function filterSections(sections: SlashSection[], filter: string): SlashS
   return sections
     .map(section => ({
       ...section,
-      items: section.items.filter(item =>
+      items: section.filterItems ? section.filterItems(filter) : section.items.filter(item =>
         item.label.toLowerCase().includes(lowerFilter) ||
         (('match' in item && item.match) ? item.match : item.id).toLowerCase().includes(lowerFilter) ||
         item.description?.toLowerCase().includes(lowerFilter)
@@ -670,6 +688,8 @@ export interface UseInlineSlashCommandOptions {
   editorCommands?: boolean
   /** The session's MCP prompts, by source (MSH-10) */
   mcpPrompts?: McpPromptGroup[]
+  /** The session's modes, offered as `/slug` (MSH-04) */
+  sessionModes?: readonly SlashModeItem[]
 }
 
 export interface UseInlineSlashCommandReturn {
@@ -689,6 +709,8 @@ export interface UseInlineSlashCommandReturn {
 /** What the inline `/` menu offers. */
 export interface SlashSectionsInput {
   modes: readonly PermissionMode[]
+  /** The session's modes (MSH-04), offered as `/slug` under "Modes" */
+  sessionModes?: readonly SlashModeItem[]
   recentFolders: string[]
   homeDir?: string
   workflowsEnabled: boolean
@@ -819,7 +841,7 @@ function customCommandSections(invocations: SlashInvocation[], mcpPrompts: McpPr
  * commands and recent folders (empty sections are left out). Exported for tests.
  */
 export function buildSlashSections(
-  { modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering: allSteering, subagents, editorCommands = false, mcpPrompts = [] }: SlashSectionsInput,
+  { modes, sessionModes = [], recentFolders, homeDir, workflowsEnabled, agents, invocations, steering: allSteering, subagents, editorCommands = false, mcpPrompts = [] }: SlashSectionsInput,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): SlashSection[] {
   const result: SlashSection[] = []
@@ -834,6 +856,26 @@ export function buildSlashSections(
     label: t('slash.section.permissions'),
     items: permissionModeCommandsFor(modes),
   })
+
+  // Modes section (MSH-04): `/slug` switches the session's mode; typed text is matched on slug
+  // and name, an exact slug first (Coding Agent `context-mentions.ts`)
+  if (sessionModes.length > 0) {
+    const modeItem = (mode: SlashModeItem): SlashCommand => ({
+      id: `mode:${mode.slug}`,
+      label: `/${mode.slug}`,
+      description: mode.description ?? '',
+      hint: mode.name,
+      match: `${mode.slug} ${mode.name}`,
+      icon: <Shapes className={MENU_ICON_SIZE} />,
+      showDescriptionLine: !!mode.description,
+    })
+    result.push({
+      id: 'session-modes',
+      label: t('slash.section.modes'),
+      items: sessionModes.map(modeItem),
+      filterItems: filter => matchModesForSlash(sessionModes, filter).map(modeItem),
+    })
+  }
 
   // Agents section: each custom agent is a `/agent-id` command
   if (agents.length > 0) {
@@ -990,6 +1032,7 @@ export function buildSlashSections(
 const EMPTY_INVOCATIONS: SlashInvocation[] = []
 const EMPTY_MCP_PROMPTS: McpPromptGroup[] = []
 const EMPTY_STEERING: SlashSteeringItem[] = []
+const EMPTY_SESSION_MODES: SlashModeItem[] = []
 
 export function useInlineSlashCommand({
   inputRef,
@@ -1006,6 +1049,7 @@ export function useInlineSlashCommand({
   subagents = true,
   editorCommands = false,
   mcpPrompts = EMPTY_MCP_PROMPTS,
+  sessionModes = EMPTY_SESSION_MODES,
 }: UseInlineSlashCommandOptions): UseInlineSlashCommandReturn {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = React.useState(false)
@@ -1020,8 +1064,8 @@ export function useInlineSlashCommand({
 
   // Build sections from commands and folders
   const sections = React.useMemo(
-    () => buildSlashSections({ modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents, editorCommands, mcpPrompts }, t),
-    [modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents, editorCommands, mcpPrompts, t],
+    () => buildSlashSections({ modes, sessionModes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents, editorCommands, mcpPrompts }, t),
+    [modes, sessionModes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents, editorCommands, mcpPrompts, t],
   )
 
   const handleInputChange = React.useCallback((value: string, cursorPosition: number) => {

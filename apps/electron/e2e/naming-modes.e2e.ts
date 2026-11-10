@@ -49,7 +49,10 @@ test('NAM-01: Mode is the role picker, Permissions is the permission control, Sh
   const menu = window.getByRole('listbox', { name: 'Slash commands' })
   await expect(menu).toBeVisible()
   await expect(menu.getByText('Permissions', { exact: true })).toBeVisible()
-  await expect(menu.getByText('Modes', { exact: true })).toHaveCount(0)
+  // "Modes" heads the roles as `/slug` rows (MSH-04), never the permission levels
+  await expect(menu.getByText('Modes', { exact: true })).toHaveCount(1)
+  await expect(menu.locator('[data-slash-command="mode:code"]')).toContainText('/code')
+  await expect(menu.locator('[data-slash-command^="mode:"]').filter({ hasText: 'Explore' })).toHaveCount(0)
   await expect(menu.getByRole('option', { name: 'Explore', exact: true })).toBeVisible()
   await window.keyboard.press('Escape')
 

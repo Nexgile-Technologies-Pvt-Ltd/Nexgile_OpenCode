@@ -18,6 +18,8 @@ import {
   InlineSlashCommand,
   useInlineSlashCommand,
   agentIdFromSlashCommand,
+  modeSlugFromSlashCommand,
+  type SlashModeItem,
   type SlashAgentItem,
   type SlashCommandId,
 } from '@/components/ui/slash-command-menu'
@@ -108,6 +110,8 @@ import { ComposerSourcesChip } from './ComposerSourcesChip'
 import { ComposerCodingChip } from './ComposerCodingChip'
 import { ComposerAgentChip } from './ComposerAgentChip'
 import { ComposerSessionModeChip } from './ComposerSessionModeChip'
+import { useModeText } from './mode-text'
+import { getAllModes, listedModes, normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import type { SpecType } from '@nexgile/shared/specs/types'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
@@ -953,8 +957,10 @@ export function FreeFormInput({
     const active: SlashCommandId[] = []
     // Add the currently active permission mode
     if (permissionMode) active.push(permissionMode)
+    // …and the session's mode (MSH-04)
+    if (onModeChange) active.push(`mode:${normalizeSessionModeSlug(modeSlug)}`)
     return active
-  }, [permissionMode])
+  }, [permissionMode, onModeChange, modeSlug])
 
   // Handle slash command selection (mode/feature commands)
   // Custom agents (E9-7): the agent picker's User / Workspace groups and the `/agent-id` commands
@@ -997,10 +1003,12 @@ export function FreeFormInput({
 
   const handleSlashCommand = React.useCallback((commandId: SlashCommandId) => {
     const slashAgentId = agentIdFromSlashCommand(commandId)
-    if (slashAgentId) onAgentChange?.(slashAgentId)
+    const slashModeSlug = modeSlugFromSlashCommand(commandId)
+    if (slashModeSlug) onModeChange?.(slashModeSlug)
+    else if (slashAgentId) onAgentChange?.(slashAgentId)
     else if (isPermissionMode(commandId)) onPermissionModeChange?.(commandId)
     else if (commandId === 'compact' && !isProcessing) onSubmit('/compact', undefined)
-  }, [onPermissionModeChange, isProcessing, onSubmit, onAgentChange])
+  }, [onPermissionModeChange, isProcessing, onSubmit, onAgentChange, onModeChange])
 
   // Handle folder selection from slash command menu
   const handleSlashFolderSelect = React.useCallback((path: string) => {
@@ -1071,9 +1079,18 @@ export function FreeFormInput({
   )
   // The session's MCP prompts (MSH-10), read when the `/` menu opens: sources connect with the agent
   const [mcpPrompts, setMcpPrompts] = React.useState<McpPromptGroup[]>([])
+  // The session's modes as `/slug` commands (MSH-04), where the composer can switch them
+  const modeText = useModeText()
+  const slashSessionModes = React.useMemo<SlashModeItem[]>(
+    () => (onModeChange ? listedModes(getAllModes()).map(mode => ({ slug: mode.slug, name: modeText.name(mode), description: modeText.description(mode) })) : []),
+    // modeText is rebuilt each render; its output only changes with the language
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [onModeChange, t],
+  )
   const inlineSlash = useInlineSlashCommand({
     inputRef: richInputRef,
     modes: availableModes,
+    sessionModes: slashSessionModes,
     onSelectCommand: handleSlashCommand,
     onSelectFolder: handleSlashFolderSelect,
     activeCommands,

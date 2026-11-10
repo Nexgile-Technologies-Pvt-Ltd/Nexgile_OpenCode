@@ -25,6 +25,7 @@ import { clearActiveCheckpointTurn } from '@nexgile/shared/checkpoints'
 import { normalizeAgentId } from '@nexgile/shared/agents'
 import { getModeBySlug, listedModes, getAllModes, normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { sessionLog } from './runtime'
+import { applyModeProfile, rememberModeProfile, type ModeProfileOutcome } from './mode-profiles'
 import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
 import { buildServersFromSources, sourcesForSession } from './source-servers'
 import { hasConversationStarted, resolveSupportsBranching } from './managed-session'
@@ -147,6 +148,8 @@ export async function setSessionConnection(this: SessionManager, sessionId: stri
   }
 
   managed.llmConnection = connectionSlug
+  // Picking a profile binds it to the session's mode (MSH-04)
+  rememberModeProfile.call(this, managed, connectionSlug)
   // A profile carries its reasoning effort (PRV-03): choosing it sets the session's level,
   // which the session's thinking picker can still change afterwards.
   const { getProfileReasoningEffort } = await import('@nexgile/shared/config/profile-settings')
@@ -372,6 +375,10 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
     if (connection && !managed.connectionLocked) {
       managed.llmConnection = connection
     }
+    // Picking a model of the session's profile binds that profile to the session's mode (MSH-04)
+    if (connection && managed.llmConnection === connection) {
+      rememberModeProfile.call(this, managed, connection)
+    }
     // Persist to disk (include connection if it was updated)
     const updates: { model?: string; llmConnection?: string } = { model: model ?? undefined }
     if (connection && !managed.connectionLocked) {
@@ -585,16 +592,17 @@ export function setSessionMemoryEnabled(this: SessionManager, sessionId: string,
  * new mode's role and instructions (see send-message.ts, `pendingModeSwitch`). Independent of
  * the permission level. Hidden modes can be set by code (delegation, Threads), not by the picker.
  */
-export function setSessionMode(this: SessionManager, sessionId: string, modeSlug: string, options?: { allowHidden?: boolean }): void {
+export function setSessionMode(this: SessionManager, sessionId: string, modeSlug: string, options?: { allowHidden?: boolean }): Promise<ModeProfileOutcome | undefined> {
   const managed = this.sessions.get(sessionId)
-  if (!managed) return
+  if (!managed) return Promise.resolve(undefined)
   const next = normalizeSessionModeSlug(modeSlug)
   const mode = getModeBySlug(next)
   if (!mode) throw new Error(`Unknown mode: ${modeSlug}`)
   // Hidden modes (Explore, Coordinator, Greenfield) are only started by the app (MSH-02)
   if (mode.hidden && !options?.allowHidden) throw new Error(`The ${mode.name} mode cannot be switched to`)
-  if (managed.modeSlug === next) return
+  if (managed.modeSlug === next) return Promise.resolve(undefined)
 
+  const previous = managed.modeSlug
   managed.modeSlug = next
   managed.agent?.setModeSlug(next)
   if (hasConversationStarted(managed)) managed.pendingModeSwitch = true
@@ -602,6 +610,12 @@ export function setSessionMode(this: SessionManager, sessionId: string, modeSlug
   sessionLog.info(`Session ${sessionId}: mode set to ${next}`)
   this.persistSession(managed)
   this.sendEvent({ type: 'mode_changed', sessionId, modeSlug: next }, managed.workspace.id)
+
+  // Profile per mode (MSH-04): the mode's last profile follows, unless the workspace locks it
+  return applyModeProfile.call(this, managed, next, previous).catch((error) => {
+    sessionLog.warn(`Session ${sessionId}: could not apply the ${next} mode's profile:`, error)
+    return undefined
+  })
 }
 
 /**
@@ -622,7 +636,7 @@ export function switchSessionModeFromAgent(
     return { ok: false, error: `The ${mode.name} mode ("${mode.slug}") is hidden and cannot be switched to. Modes you can switch to: ${listed}.` }
   }
   if (managed.modeSlug === mode.slug) return { ok: true, slug: mode.slug, name: mode.name, unchanged: true }
-  setSessionMode.call(this, sessionId, mode.slug)
+  void setSessionMode.call(this, sessionId, mode.slug)
   if (managed.isProcessing) managed.pendingModeContinuation = { slug: mode.slug, name: mode.name }
   return { ok: true, slug: mode.slug, name: mode.name }
 }

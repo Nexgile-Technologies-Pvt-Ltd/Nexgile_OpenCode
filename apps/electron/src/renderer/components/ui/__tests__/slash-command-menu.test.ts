@@ -149,3 +149,37 @@ describe('slash menu sections (E8-6)', () => {
     expect(mcp.items[0]).toMatchObject({ label: '/mcp__gh__summarize', hint: '<pr>', insertText: '/mcp__gh__summarize ', description: 'Summarize a PR' })
   })
 })
+
+describe('modes as /slug commands (MSH-04)', () => {
+  let sessionModes: SlashSectionsInput['sessionModes']
+  beforeAll(async () => {
+    const { getAllModes, listedModes } = await import('@nexgile/shared/modes')
+    sessionModes = listedModes(getAllModes()).map(mode => ({ slug: mode.slug, name: mode.name, description: mode.description }))
+  })
+
+  it('lists the modes under "Modes" as /slug rows, after the permissions', () => {
+    const sections = buildSlashSections(input({ sessionModes }), t)
+    expect(sections.map(s => s.id).slice(0, 3)).toEqual(['modes', 'session-modes', 'agents'])
+    const section = sections.find(s => s.id === 'session-modes')!
+    expect(section.label).toBe('slash.section.modes')
+    expect(items('session-modes', sections)[0]).toMatchObject({ id: 'mode:plan', label: '/plan', hint: 'Plan' })
+    expect(items('session-modes', sections).some(item => item.id === 'mode:explore')).toBe(false)
+  })
+
+  it('typing /deb shows Debug first in the whole menu', () => {
+    const sections = buildSlashSections(input({ sessionModes, editorCommands: true }), t)
+    const filtered = filterSections(sections, 'deb').flatMap(s => s.items.map(i => i.id))
+    expect(filtered[0]).toBe('mode:debug')
+  })
+
+  it('matches slug and name with the exact slug first', () => {
+    const sections = buildSlashSections(input({ sessionModes }), t)
+    const code = filterSections(sections, 'code').find(s => s.id === 'session-modes')!.items.map(i => i.id)
+    expect(code[0]).toBe('mode:code')
+    expect(code).toContain('mode:code-reviewer')
+  })
+
+  it('leaves the section out where the composer cannot switch modes', () => {
+    expect(buildSlashSections(input(), t).some(s => s.id === 'session-modes')).toBe(false)
+  })
+})

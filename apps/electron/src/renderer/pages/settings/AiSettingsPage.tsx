@@ -54,6 +54,7 @@ import { RtkUpdateDialog, type RtkStatusInfo } from '@/components/RtkUpdateDialo
 import { useWorkspaceIcon } from '@/hooks/useWorkspaceIcon'
 import { OnboardingWizard, type ApiSetupMethod } from '@/components/onboarding'
 import { RenameDialog } from '@/components/ui/rename-dialog'
+import { ModeProfilesSection } from './ModeProfilesSection'
 import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-text-input'
 import { InlineMentionMenu, useInlineMention, type MentionItem } from '@/components/ui/mention-menu'
@@ -1803,6 +1804,11 @@ export default function AiSettingsPage() {
           workspaceId={activeWorkspaceId}
           onSettingsChange={handleWorkspaceSettingsChange}
         />
+      )}
+
+      {/* Profile per mode (MSH-04) — per workspace */}
+      {workspaces.length > 0 && activeWorkspaceId && (
+        <ModeProfilesSection workspaceId={activeWorkspaceId} connections={llmConnections} />
       )}
 
       {/* Connections Management */}

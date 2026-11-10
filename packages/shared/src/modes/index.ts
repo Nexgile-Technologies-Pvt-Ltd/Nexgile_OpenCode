@@ -10,3 +10,4 @@ export { SPECIALIST_MODES } from './specialist-modes.ts';
 export { TRANSLATE_MODE, TRANSLATE_INSTRUCTIONS, TRANSLATE_ROLE_DEFINITION } from './translate-mode.ts';
 export * from './tool-groups.ts';
 export * from './prompt.ts';
+export * from './mode-profiles.ts';

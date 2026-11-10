@@ -53,6 +53,7 @@ import { AutomationSystem, type PendingPrompt, type ScheduleSummary } from '@nex
 import type { BranchParent } from './turn-usage'
 import { sanitizeForTitle } from '@nexgile/server-core/domain'
 import { sessionLog } from './session-manager/runtime'
+import type { ModeProfileOutcome } from '@nexgile/shared/modes'
 import { HANDOFF_SUMMARY_WAIT_MS } from './session-manager/constants'
 import type { AgentInstance, RunningBackgroundTask, ManagedSession } from './session-manager/managed-session'
 import type { PendingDelta, SessionCompletionEvent } from './session-manager/turn-helpers'
@@ -1129,7 +1130,7 @@ export class SessionManager implements ISessionManager {
   setSessionMemoryEnabled(sessionId: string, enabled: boolean): void {
     return sessionState.setSessionMemoryEnabled.call(this, sessionId, enabled)
   }
-  setSessionMode(sessionId: string, modeSlug: string, options?: { allowHidden?: boolean }): void {
+  setSessionMode(sessionId: string, modeSlug: string, options?: { allowHidden?: boolean }): Promise<ModeProfileOutcome | undefined> {
     return sessionState.setSessionMode.call(this, sessionId, modeSlug, options)
   }
 

@@ -412,7 +412,8 @@ export async function sendMessage(
     if (commandFile && parsed) {
       if (commandFile.mode) {
         try {
-          this.setSessionMode(sessionId, commandFile.mode)
+          // The mode's profile (MSH-04) is in place before the agent is set up for this message
+          await this.setSessionMode(sessionId, commandFile.mode)
         } catch (e) {
           sessionLog.warn(`/${commandFile.name}: cannot switch to mode "${commandFile.mode}":`, e)
         }

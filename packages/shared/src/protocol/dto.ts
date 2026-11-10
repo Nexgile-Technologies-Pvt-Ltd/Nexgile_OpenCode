@@ -1132,6 +1132,10 @@ export interface WorkspaceSettings {
   chatStarters?: Array<{ label: string; prompt: string }>
   /** "Use workflows": the Workflows view, /workflow-run and starting workflow runs (default on). */
   workflowsEnabled?: boolean
+  /** Profile per mode (MSH-04): mode slug → profile (connection slug) the mode last ran on */
+  modeProfiles?: Record<string, string>
+  /** Keep a session's profile when its mode changes (MSH-04) */
+  lockProfileAcrossModes?: boolean
 }
 
 // ---------------------------------------------------------------------------

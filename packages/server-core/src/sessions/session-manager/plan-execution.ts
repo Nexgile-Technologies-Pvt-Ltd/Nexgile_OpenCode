@@ -143,7 +143,7 @@ export function choosePlanExit(this: SessionManager, sessionId: string, messageI
 
   message.planDecision = choice
   if (choice === 'implement') {
-    this.setSessionMode(sessionId, 'code')
+    void this.setSessionMode(sessionId, 'code')
   }
   sessionLog.info(`Session ${sessionId}: plan ${messageId} answered ${choice}`)
   this.persistSession(managed)
