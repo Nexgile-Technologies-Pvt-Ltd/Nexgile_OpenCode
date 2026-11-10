@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { useStore } from 'jotai'
 import { removeBrowserInstanceAtom, setBrowserInstancesAtom, updateBrowserInstanceAtom } from '@/atoms/browser-pane'
-import { browserDockTabsAtom, EMPTY_DOCK_TABS, toggleBrowserDockAtom } from '@/atoms/browser-dock'
+import { bringTabBack, browserDockTabsAtom, EMPTY_DOCK_TABS, isTabInWindow, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
 import type { BrowserInstanceInfo, BrowserSettingsState } from '../../shared/types'
 
@@ -27,6 +27,8 @@ export function useBrowserPaneSync(enabled: boolean): void {
     const controlled = new Set<string>()
     // Each instance's last `panelRequest`: the main process asks for the pane when the agent opens it
     const panelRequests = new Map<string, number>()
+    // Each instance's last `bringBackRequest` (BRW-13): Bring back picked in its own window
+    const bringBackRequests = new Map<string, number>()
     // Settings > Browser: off, the agent's sessions open in their own window, not this pane
     let openInWindow = false
     const settingsApi = window.electronAPI.browserSettings
@@ -45,6 +47,15 @@ export function useBrowserPaneSync(enabled: boolean): void {
       store.set(toggleBrowserDockAtom, { sessionId, open: true })
     }
 
+    // Bring back (BRW-13): into the panel that sent it to its window, else its chat's
+    const bringBack = (info: BrowserInstanceInfo) => {
+      const docks = store.get(browserDockTabsAtom)
+      const sessionId = Object.keys(docks).find(id => isTabInWindow(docks[id], info.id)) ?? info.boundSessionId ?? info.ownerSessionId
+      if (!sessionId) return
+      store.set(browserDockTabsAtom, (prev) => ({ ...prev, [sessionId]: bringTabBack(prev[sessionId] ?? EMPTY_DOCK_TABS, info.id) }))
+      store.set(toggleBrowserDockAtom, { sessionId, open: true })
+    }
+
     const offState = api.onStateChanged((info) => {
       store.set(updateBrowserInstanceAtom, info)
       const started = info.agentControlActive && !controlled.has(info.id)
@@ -54,10 +65,15 @@ export function useBrowserPaneSync(enabled: boolean): void {
       const requested = request > (panelRequests.get(info.id) ?? 0)
       panelRequests.set(info.id, request)
       if (requested || (started && !openInWindow)) showAgentBrowser(info)
+      const bringBackRequest = info.bringBackRequest ?? 0
+      const bringBackAsked = bringBackRequest > (bringBackRequests.get(info.id) ?? 0)
+      bringBackRequests.set(info.id, bringBackRequest)
+      if (bringBackAsked) bringBack(info)
     })
     const offRemoved = api.onRemoved((id) => {
       controlled.delete(id)
       panelRequests.delete(id)
+      bringBackRequests.delete(id)
       store.set(removeBrowserInstanceAtom, id)
     })
     // Under control already when this window opens (reopened mid-turn): their panes are left as they are
@@ -68,6 +84,7 @@ export function useBrowserPaneSync(enabled: boolean): void {
         for (const item of items) {
           if (item.agentControlActive) controlled.add(item.id)
           panelRequests.set(item.id, item.panelRequest ?? 0)
+          bringBackRequests.set(item.id, item.bringBackRequest ?? 0)
         }
       })
       .catch((error: unknown) => {

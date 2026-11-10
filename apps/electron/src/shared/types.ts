@@ -184,6 +184,7 @@ export const BROWSER_TOOLBAR_CHANNELS = {
   STOP: 'browser-toolbar:stop',
   OPEN_MENU: 'browser-toolbar:open-menu',
   HIDE: 'browser-toolbar:hide',
+  BRING_BACK: 'browser-toolbar:bring-back',
   DESTROY: 'browser-toolbar:destroy',
   STATE_UPDATE: 'browser-toolbar:state-update',
   THEME_COLOR: 'browser-toolbar:theme-color',

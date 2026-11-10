@@ -403,6 +403,9 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
     themeColor: instance.themeColor,
     workspaceId: instance.workspaceId,
     panelRequest: instance.panelRequest,
+    // BRW-13: shown in a Browser panel now, and Bring back picked in its own window
+    docked: !!instance.dock,
+    bringBackRequest: instance.bringBackRequest,
     browserSession: instance.browserSession,
     // The issues list (BRW-06) reads the issues again when this changes
     diagnosticsRevision: instance.diagnosticsRevision,

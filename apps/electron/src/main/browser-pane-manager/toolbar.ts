@@ -119,6 +119,8 @@ export function pushToolbarState(this: BrowserPaneManager, instance: BrowserInst
     canGoForward: instance.canGoForward,
     themeColor: instance.themeColor,
     docked: !!instance.dock,
+    // The window's menu offers Bring back once the session has a Browser panel to go to (BRW-13)
+    canBringBack: instance.everDocked || !!instance.boundSessionId || !!instance.ownerSessionId,
   }
   instance.toolbarView.webContents.send(TOOLBAR_CHANNELS.STATE_UPDATE, state)
 }
@@ -189,6 +191,12 @@ export function registerToolbarIpc(this: BrowserPaneManager): void {
     const inst = findInstance(instanceId)
     mainLog.info(`[browser-pane] toolbar ipc hide requested instanceId=${instanceId} resolved=${inst?.id ?? 'none'}`)
     if (inst) this.hide(inst.id)
+  })
+
+  ipcMain.handle(TOOLBAR_CHANNELS.BRING_BACK, async (_event, instanceId: string) => {
+    const inst = findInstance(instanceId)
+    mainLog.info(`[browser-pane] toolbar ipc bring back requested instanceId=${instanceId} resolved=${inst?.id ?? 'none'}`)
+    if (inst) this.bringBack(inst.id)
   })
 
   ipcMain.handle(TOOLBAR_CHANNELS.DESTROY, async (_event, instanceId: string) => {

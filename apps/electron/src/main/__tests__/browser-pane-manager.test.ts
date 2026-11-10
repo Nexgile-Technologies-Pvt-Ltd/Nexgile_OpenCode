@@ -953,6 +953,7 @@ describe('BrowserPaneManager', () => {
         canGoForward: false,
         themeColor: '#123456',
         docked: false,
+        canBringBack: false,
       },
     ])
   })
@@ -985,6 +986,7 @@ describe('BrowserPaneManager', () => {
         canGoForward: true,
         themeColor: '#654321',
         docked: false,
+        canBringBack: false,
       },
     ])
   })
@@ -2556,6 +2558,60 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Brow
     writeAppConfig()
     manager.clearAgentControl('sess-show')
     expect(await manager.showAgentAction(instance, { point: { x: 1, y: 1 } })).toBe(false)
+  })
+
+  it('BRW-13: with "Show what the agent does" on, every click draws the pointer and a ripple; off, none does', async () => {
+    writeAppConfig()
+    manager.createInstance('show-clicks')
+    manager.bindSession('show-clicks', 'sess-clicks')
+    manager.setAgentControl('sess-clicks', { displayName: 'Click' })
+    const instance = (manager as any).instances.get('show-clicks')
+    instance.nativeOverlayReady = true
+    const overlay = instance.nativeOverlayView.webContents.executeJavaScript
+    const scripts = () => overlay.mock.calls.map((c: any[]) => String(c[0])).filter((script: string) => script.includes('agent-pointer'))
+    const ripples = () => scripts().filter((script: string) => script.includes('"click":true')).length
+
+    await manager.clickElement('show-clicks', '@e1')
+    await manager.clickElement('show-clicks', '@e2')
+    await manager.clickAtCoordinates('show-clicks', 40, 50)
+    // One pointer and one ripple per click; a click on an element also outlines it
+    expect(ripples()).toBe(3)
+    expect(scripts().filter((script: string) => script.includes('"box"')).length).toBe(2)
+    expect(instance.lastActionVisual).toMatchObject({ point: { x: 40, y: 50 }, click: true })
+
+    // A fill outlines and points, without a ripple
+    await manager.fillElement('show-clicks', '@e3', 'x')
+    expect(ripples()).toBe(3)
+    expect(scripts().length).toBe(4)
+
+    writeAppConfig({ browserSettings: { showActions: false } })
+    await manager.clickElement('show-clicks', '@e1')
+    await manager.clickAtCoordinates('show-clicks', 1, 1)
+    expect(scripts().length).toBe(4)
+    writeAppConfig()
+  })
+
+  it('BRW-13: the panel learns whether a session is docked, and Bring back in its window asks the panel to take it back', () => {
+    writeAppConfig()
+    const events: any[] = []
+    manager.onStateChange((info) => events.push(info))
+    const id = manager.createForSession('sess-bring')
+    const instance = (manager as any).instances.get(id)
+    const info = () => manager.listInstances().find(i => i.id === id)
+    expect(info()?.docked).toBe(false)
+    // In a Browser panel (the views are moved by dock(), not exercised by these window mocks)
+    instance.dock = { host: createdWindows[0], rect: { x: 0, y: 0, width: 800, height: 600 } }
+    expect(info()?.docked).toBe(true)
+    // Nothing to bring back while it is in the panel
+    manager.bringBack(id)
+    expect(info()?.bringBackRequest).toBe(0)
+
+    // Open window put it in its own window; Bring back from the window's menu hides the window and asks the renderer
+    instance.dock = null
+    instance.everDocked = true
+    manager.bringBack(id)
+    expect(info()?.bringBackRequest).toBe(1)
+    expect(events.filter(e => e.id === id).at(-1)?.bringBackRequest).toBe(1)
   })
 
   describe('take over and give back (BRW-03)', () => {

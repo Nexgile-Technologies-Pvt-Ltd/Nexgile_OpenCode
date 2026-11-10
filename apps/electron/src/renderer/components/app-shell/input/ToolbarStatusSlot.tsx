@@ -193,7 +193,10 @@ function BrowserStatusBar({
         )}
       </span>
       <span className="relative text-label font-medium truncate max-w-[200px]">
-        {t('chat.usingConnection', { name: hostname })}
+        {/* BRW-13: the agent works in the session's own browser window */}
+        {instance.docked === false && instance.isVisible
+          ? t('chat.usingConnectionInWindow', { name: hostname })
+          : t('chat.usingConnection', { name: hostname })}
       </span>
     </motion.button>
   )

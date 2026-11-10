@@ -1427,6 +1427,10 @@ export interface BrowserInstanceInfo {
    * in the Browser panel: the renderer then shows it there instead of in its own window.
    */
   panelRequest?: number
+  /** Shown in a Browser panel now (BRW-13); false: in its own window, or hidden. */
+  docked?: boolean
+  /** Goes up when the user picks Bring back in the browser's own window (BRW-13): the renderer puts it back in the Browser panel. */
+  bringBackRequest?: number
   /**
    * Which of the agent's browser sessions this is (BRW-02): "main", or the name a call gave.
    * Missing on older main processes, which read as "main".

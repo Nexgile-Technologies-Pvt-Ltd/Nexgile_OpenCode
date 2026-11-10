@@ -19,7 +19,7 @@ import * as React from 'react'
 import { useAtom, useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Circle, Cookie, FlaskConical, Globe, ListOrdered, Square, Link, Maximize2, Minimize2, MoreHorizontal, MousePointerClick, PenLine, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
+import { AppWindow, Circle, Cookie, FlaskConical, Globe, ListOrdered, Square, Link, Maximize2, Minimize2, MoreHorizontal, MousePointerClick, PenLine, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { navigate, routes } from '@/lib/navigate'
@@ -29,7 +29,7 @@ import {
   StyledDropdownMenuContent,
   StyledDropdownMenuItem,
 } from '@/components/ui/styled-dropdown'
-import { browserDockTabsAtom, EMPTY_DOCK_TABS, type BrowserDockTabs } from '@/atoms/browser-dock'
+import { bringTabBack, browserDockTabsAtom, EMPTY_DOCK_TABS, isTabInWindow, moveTabToWindow, type BrowserDockTabs } from '@/atoms/browser-dock'
 import type { BrowserInstanceInfo, RecordedStep, RecordingMode, WorkflowRecordingStatus } from '../../../shared/types'
 import { WorkflowSaveDialog } from './WorkflowSaveDialog'
 import { JourneySaveDialog } from './JourneySaveDialog'
@@ -50,6 +50,7 @@ import {
   annotationsFull,
   formatBrowserAnnotations,
   formatBrowserFeedback,
+  DEFAULT_BROWSER_SESSION,
   type BrowserAnnotateCapture,
   type BrowserAnnotation,
   type BrowserDiagnostic,
@@ -157,6 +158,8 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         if (cancelled) return
         setBoundId(id)
         updateDock(d => {
+          // Moved to its own window (BRW-13): it stays there until Bring back
+          if (isTabInWindow(d, id)) return d
           const tabs = d.tabs.includes(id) ? d.tabs : [id, ...d.tabs]
           return { ...d, tabs, active: d.active && tabs.includes(d.active) ? d.active : id }
         })
@@ -195,12 +198,13 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     return () => { cancelled = true; offState(); offRemoved() }
   }, [updateDock])
 
-  // No tabs left: the pane closes
+  // No tabs left and nothing in its own window (BRW-13): the pane closes
   const hadBrowserRef = React.useRef(false)
   if (boundId) hadBrowserRef.current = true
+  const windowedAlive = (dock.windowed ?? []).filter(id => !!infos[id]).length
   React.useEffect(() => {
-    if (hadBrowserRef.current && dock.tabs.length === 0) onCloseRef.current()
-  }, [boundId, dock.tabs.length])
+    if (hadBrowserRef.current && dock.tabs.length === 0 && windowedAlive === 0) onCloseRef.current()
+  }, [boundId, dock.tabs.length, windowedAlive])
 
   // Keep the active tab's native views on the browser area; hand them back when it changes
   React.useLayoutEffect(() => {
@@ -343,13 +347,18 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
 
   const { state: browserSettings } = useBrowserSettings()
 
+  // Open window (BRW-13): the session moves to its own window, cookies and sign-ins included; the
+  // panel keeps it as "In a browser window" with Show window and Bring back
   const popOut = async () => {
     const id = dock.active
     if (!id) return
-    updateDock(d => withoutTab(d, id))
+    updateDock(d => moveTabToWindow(d, id))
     await window.electronAPI.browserPane.undock(id)
     await window.electronAPI.browserPane.focus(id)
   }
+  const showWindow = (id: string) => { void window.electronAPI.browserPane.focus(id) }
+  // Docking the active tab takes the views out of the window and hides it
+  const bringBack = (id: string) => updateDock(d => bringTabBack(d, id))
 
   const multipleTabs = dock.tabs.length > 1
 
@@ -359,6 +368,22 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   const panelSessions = listBrowserPanelSessions({ sessionId, tabs: dock.tabs, boundId, infos })
   const currentSession = currentBrowserPanelSession(panelSessions, dock.active)
 
+  // In a browser window (BRW-13): what this panel sent to its own window, and the chat's agent
+  // sessions showing in a window of their own (Settings > Browser can open them there)
+  const inWindow = React.useMemo(() => {
+    const ids = new Set<string>()
+    for (const id of dock.windowed ?? []) if (infos[id]) ids.add(id)
+    for (const session of panelSessions) {
+      const info = session.instanceId ? infos[session.instanceId] : undefined
+      if (session.name !== null && info && info.docked === false && info.isVisible) ids.add(info.id)
+    }
+    return [...ids].filter(id => !dock.tabs.includes(id)).map(id => {
+      const session = panelSessions.find(s => s.instanceId === id && s.name !== null)
+      return { id, label: session?.name && session.name !== DEFAULT_BROWSER_SESSION ? session.name : tabLabel(id) }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dock.windowed, dock.tabs, infos, panelSessions])
+
   const selectSession = (session: BrowserPanelSession) => {
     const id = session.instanceId
     if (!id) {
@@ -366,7 +391,8 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
       void newTab()
       return
     }
-    updateDock(d => ({ ...d, tabs: d.tabs.includes(id) ? d.tabs : [...d.tabs, id], active: id }))
+    // A session in its own window comes back into the panel (BRW-13)
+    updateDock(d => bringTabBack(d, id))
   }
 
   const takeoverAction = (session: BrowserPanelSession, action: 'take-over' | 'give-back' | 'done' | 'skip' | 'pause' | 'step' | 'resume') => {
@@ -759,6 +785,22 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         onStep={(session) => takeoverAction(session, 'step')}
         onResume={(session) => takeoverAction(session, 'resume')}
       />
+
+      {inWindow.map(({ id, label }) => (
+        <div key={id} role="status" data-browser-in-window={id} className="flex h-8 shrink-0 items-center gap-2 border-b border-border-subtle bg-background px-3 text-[13px]">
+          <AppWindow className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate">
+            <span className="text-foreground">{label}</span>
+            <span className="text-secondary"> · {t('browser.inBrowserWindow')}</span>
+          </span>
+          <button type="button" title={t('browser.showWindowHint')} onClick={() => showWindow(id)} className="flex h-6 shrink-0 items-center rounded px-2 text-secondary hover:bg-fill-hover hover:text-foreground">
+            {t('browser.showWindow')}
+          </button>
+          <button type="button" title={t('browser.bringBackHint')} onClick={() => bringBack(id)} className="flex h-6 shrink-0 items-center rounded px-2 text-secondary hover:bg-fill-hover hover:text-foreground">
+            {t('browser.bringBack')}
+          </button>
+        </div>
+      ))}
 
       {currentSession && currentTakeover && currentTakeover.kind !== 'user' && (
         <BrowserTakeoverBanner

@@ -340,6 +340,8 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       lastAction: null,
       lastActionVisual: null,
       panelRequest: 0,
+      bringBackRequest: 0,
+      everDocked: false,
       agentControl: null,
       lockState: {
         active: false,
@@ -1268,10 +1270,13 @@ export class BrowserPaneManager implements IBrowserPaneManager {
         host.addBrowserView(view)
       }
       instance.dock = { host, rect }
+      instance.everDocked = true
       if (!instance.window.isDestroyed() && instance.window.isVisible()) instance.window.hide()
       this.watchDockHost(host)
       this.pushToolbarState(instance)
       mainLog.info(`[browser-pane] docked id=${id}`)
+      // The Browser panel's "In a browser window" line reads `docked` (BRW-13)
+      this.emitStateChange(instance)
     } else {
       instance.dock.rect = rect
     }
@@ -1302,8 +1307,22 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
     if (instance.isVisible && !(!instance.window.isDestroyed() && instance.window.isVisible())) {
       instance.isVisible = false
-      this.emitStateChange(instance)
     }
+    this.emitStateChange(instance)
+  }
+
+  /**
+   * Bring back (BRW-13), from the browser's own window: the window goes away and the renderer
+   * shows the session in the Browser panel again (`bringBackRequest`), with its cookies and
+   * sign-ins, since the page and its partition stay as they are.
+   */
+  bringBack(id: string): void {
+    const instance = this.instances.get(id)
+    if (!instance || instance.dock) return
+    instance.bringBackRequest++
+    mainLog.info(`[browser-pane] bring back requested id=${id} request=${instance.bringBackRequest}`)
+    this.hide(id)
+    this.emitStateChange(instance)
   }
 
   private readonly watchedDockHosts = new WeakSet<BrowserWindow>()

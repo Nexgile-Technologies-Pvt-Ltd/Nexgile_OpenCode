@@ -76,6 +76,13 @@ export interface BrowserInstance {
   lastActionVisual: (import('./overlay').AgentActionVisual & { at: number }) | null
   /** Bumped when the agent opens this browser and Settings > Browser keeps it in the Browser panel. */
   panelRequest: number
+  /**
+   * Bumped when the user picks Bring back in the browser's own window (BRW-13): the renderer moves
+   * the session back into the Browser panel it came from (or its chat's).
+   */
+  bringBackRequest: number
+  /** The instance was shown in a Browser panel at least once, so Bring back has a place to go (BRW-13). */
+  everDocked: boolean
   agentControl: AgentControlState | null
   lockState: AgentControlLockState
   nativeOverlayReady: boolean
