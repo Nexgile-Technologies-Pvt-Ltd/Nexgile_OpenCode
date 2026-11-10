@@ -204,6 +204,21 @@ export function isThreadSession(sessionId: string | undefined): boolean {
   return !!sessionId && threadReportCallbacks.has(sessionId);
 }
 
+// THR-05: the environment every command of a thread's session runs with (its git hooks folder,
+// so each commit carries the thread's trailer). Read when the session's agent is made.
+const threadCommandEnvs = new Map<string, Record<string, string>>();
+
+/** Set (or, with undefined, clear) the extra environment of a thread session's commands. */
+export function setThreadCommandEnv(sessionId: string, env: Record<string, string> | undefined): void {
+  if (env) threadCommandEnvs.set(sessionId, env);
+  else threadCommandEnvs.delete(sessionId);
+}
+
+/** The extra environment of a thread session's commands; undefined for any other session. */
+export function getThreadCommandEnv(sessionId: string): Record<string, string> | undefined {
+  return threadCommandEnvs.get(sessionId);
+}
+
 // The desktop app's Office bridge is app-wide (one set of connected documents for every session).
 let officeToolCallbacks: import('@nexgile/session-tools-core').OfficeToolCallbacks | undefined;
 

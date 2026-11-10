@@ -82,6 +82,28 @@ export const threadSnoozeSchema = z.object({
   seen: z.array(nonEmpty).max(20).optional(),
 })
 export type ThreadSnooze = z.infer<typeof threadSnoozeSchema>
+/** THR-05: a worktree's setup command (the project's setup command, run once in each new worktree). Its output is kept for the card. */
+export const threadSetupSchema = z.object({
+  state: z.enum(['running', 'done', 'failed', 'timed_out', 'skipped']),
+  /** The command's output, the tail when long. */
+  output: z.string().optional(),
+  at: isoTime,
+})
+export type ThreadSetup = z.infer<typeof threadSetupSchema>
+
+/**
+ * THR-05: why a thread's worktree stayed when the thread was resolved: it is working, pinned,
+ * holds commits no remote has, is in the middle of a merge, has untracked files too large to
+ * save, or a step failed (`detail` says which, in git's words).
+ */
+export const threadWorktreeKeptSchema = z.object({
+  reason: z.enum(['working', 'pinned', 'unpushed', 'merging', 'too_large', 'failed']),
+  /** For `unpushed`: the commits on its branch that no remote has. */
+  unpushed: z.number().int().positive().optional(),
+  detail: z.string().optional(),
+  at: isoTime,
+})
+export type ThreadWorktreeKept = z.infer<typeof threadWorktreeKeptSchema>
 
 /** One thread of a project (the reference's `threadRecordSchema`, the fields OpenCode uses). */
 export const threadRecordSchema = z.object({
@@ -102,6 +124,22 @@ export const threadRecordSchema = z.object({
   /** The project folder it works in. */
   folder: z.string(),
   isolation: z.enum(THREAD_ISOLATIONS),
+  /** THR-05: `~/.nexgile/worktrees/thread-<repo>-<thread8>/`, absent until it is made (or when it works in the folder). */
+  worktree: nonEmpty.optional(),
+  /** THR-05: the folder its session works in inside the worktree (the project folder's place in the repository). */
+  workDir: nonEmpty.optional(),
+  /** THR-05: `nexgile/thread-<project8>/<slug>`. */
+  branch: nonEmpty.optional(),
+  /** THR-05: the branch it started from (`origin/main`, or a local branch). */
+  base: nonEmpty.optional(),
+  /** THR-05: its worktree's setup command. */
+  setup: threadSetupSchema.optional(),
+  /** THR-05: `refs/nexgile/snapshots/<thread8>`: its worktree's uncommitted state before removal. */
+  snapshotRef: nonEmpty.optional(),
+  /** THR-05: when its worktree was removed; **Reopen** brings it back and clears this. */
+  worktreeRemovedAt: isoTime.optional(),
+  /** THR-05: why its worktree stayed when it was resolved. */
+  worktreeKept: threadWorktreeKeptSchema.optional(),
   /** Threads of this project it waits for. */
   waitsFor: z.array(nonEmpty),
   /** How its result is checked, one line each. */
@@ -180,11 +218,15 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
   /**
    * THR-03: a line from the app the person sees (the page words it from `event`): the first look
    * (`first_look`, with its folder), or a coordinator turn that failed (`coordinator_failed`).
+   * THR-05: how **Update from base** went for a thread (`update_from_base`).
    */
   entry('event', {
-    event: z.enum(['first_look', 'coordinator_failed']),
+    event: z.enum(['first_look', 'coordinator_failed', 'update_from_base']),
     folder: z.string().optional(),
     detail: z.string().optional(),
+    /** THR-05 `update_from_base`: the thread it was for, and how it went. */
+    threadId: nonEmpty.optional(),
+    outcome: z.enum(['merged', 'up_to_date', 'conflict', 'refused', 'failed']).optional(),
   }),
 ])
 export type ProjectChatEntry = z.infer<typeof projectChatEntrySchema>

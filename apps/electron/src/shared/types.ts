@@ -1308,6 +1308,16 @@ export interface ElectronAPI {
     setThreadMarks(workspaceId: string, projectIdOrSlug: string, threadId: string, patch: import('@nexgile/shared/threads/types').ThreadMarksPatch): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-18: the person opened these threads, or chose Mark all as read. */
     markRead(workspaceId: string, projectIdOrSlug: string, threadIds: string[]): Promise<void>
+    /** THR-05: resolve a thread; its worktree is removed unless it must stay (`worktreeKept` says why). */
+    resolveThread(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-05: reopen a resolved thread; a removed worktree comes back with its saved changes. */
+    reopenThread(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-05: merge the thread's base into its branch in its worktree. */
+    updateFromBase(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<{ outcome: 'merged' | 'up_to_date' | 'conflict' | 'refused' | 'failed'; detail?: string }>
+    /** THR-05: run a failed worktree setup again. */
+    retrySetup(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void>
+    /** THR-05: start a thread whose setup failed without it. */
+    startAnyway(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void>
   }
 
   // Settings > Browser (BRW-01)

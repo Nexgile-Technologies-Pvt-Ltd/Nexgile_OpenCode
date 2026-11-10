@@ -35,16 +35,19 @@ export const THREAD_STATE_LABEL_KEYS: Record<ThreadState, string> = {
 /**
  * The state of a thread:
  * - Resolved once resolved, whatever came before;
- * - Needs you while it waits on the person (it does not take a place among Threads at once);
+ * - Needs you while it waits on the person (it does not take a place among Threads at once), or
+ *   while its worktree's failed setup waits on Retry setup or Start anyway (THR-05);
  * - Working while its turn runs;
  * - Stopped when it stopped without a report (cleared when it works again);
  * - its report's outcome (Finished, Blocked, Failed, Stopped) once it reported;
  * - Queued while it waits for a place (no session yet);
  * - else Working (started, its first turn about to run).
  */
-export function threadState(thread: Pick<ThreadRecord, 'resolvedAt' | 'needsYou' | 'running' | 'stopped' | 'lastReport' | 'sessionId'>): ThreadState {
+export function threadState(thread: Pick<ThreadRecord, 'resolvedAt' | 'needsYou' | 'running' | 'stopped' | 'lastReport' | 'sessionId' | 'setup'>): ThreadState {
   if (thread.resolvedAt) return 'resolved'
   if (thread.needsYou) return 'needs_you'
+  // THR-05: its worktree's setup failed or ran too long: it waits on Retry setup or Start anyway.
+  if (thread.setup?.state === 'failed' || thread.setup?.state === 'timed_out') return 'needs_you'
   if (thread.running) return 'working'
   if (thread.stopped) return 'stopped'
   if (thread.lastReport) return thread.lastReport.report.outcome

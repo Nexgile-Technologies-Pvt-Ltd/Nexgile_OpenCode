@@ -1026,6 +1026,12 @@ export const RPC_CHANNELS = {
     SET_THREAD_MARKS: 'threads:setThreadMarks',
     /** THR-18: a thread opened, or Mark all as read. */
     MARK_READ: 'threads:markRead',
+    /** THR-05: Resolve (its worktree goes unless it must stay), Reopen (it comes back), Update from base, and a failed setup's Retry setup / Start anyway. */
+    RESOLVE_THREAD: 'threads:resolveThread',
+    REOPEN_THREAD: 'threads:reopenThread',
+    UPDATE_FROM_BASE: 'threads:updateFromBase',
+    RETRY_SETUP: 'threads:retrySetup',
+    START_ANYWAY: 'threads:startAnyway',
   },
   pages: {
     GET: 'pages:get',

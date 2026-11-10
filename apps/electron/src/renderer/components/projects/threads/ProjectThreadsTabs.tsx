@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ArrowUp, FolderLock, FolderX, Loader2, MessagesSquare, Square, Telescope } from 'lucide-react'
+import { AlertTriangle, ArrowUp, CheckCircle2, FolderLock, FolderX, GitBranch, GitMerge, Loader2, MessagesSquare, RotateCcw, Square, Telescope } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge, Info_Section } from '@/components/info'
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,7 @@ import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChatEntry, ProjectThreadsState, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import { ProjectOverview, ThreadColorStripe } from './ProjectOverview'
+import { setupBlocksStart, worktreeKeptText } from '@nexgile/shared/threads/worktrees'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -155,8 +156,9 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
               <ChatEntry
                 key={entry.id}
                 entry={entry}
-                thread={'threadId' in entry ? threads.get(entry.threadId) : undefined}
+                thread={'threadId' in entry && entry.threadId ? threads.get(entry.threadId) : undefined}
                 onStop={(threadId) => stopThread(workspaceId, projectSlug, threadId, t)}
+                onAction={(action, threadId) => threadAction(action, workspaceId, projectSlug, threadId, t)}
               />
             ))}
           </ol>
@@ -219,6 +221,71 @@ function ChatComposer({ workspaceId, projectSlug }: { workspaceId: string; proje
   )
 }
 
+type ThreadAction = 'resolveThread' | 'reopenThread' | 'updateFromBase' | 'retrySetup' | 'startAnyway'
+
+/** THR-05: a thread's worktree actions (Resolve, Reopen, Update from base, Retry setup, Start anyway). */
+async function threadAction(action: ThreadAction, workspaceId: string, projectSlug: string, threadId: string, t: (key: string) => string): Promise<void> {
+  try {
+    await window.electronAPI.threads[action](workspaceId, projectSlug, threadId)
+  } catch (err) {
+    toast.error(t('threads.card.actionFailed'), { description: err instanceof Error ? err.message : String(err) })
+  }
+}
+
+/**
+ * THR-05: a thread's worktree setup on its card: running, or failed with Retry setup and Start
+ * anyway (and the end of its output).
+ */
+function ThreadSetupLine({ thread, onAction }: { thread: ThreadRecord; onAction: (action: ThreadAction) => void }) {
+  const { t } = useTranslation()
+  const setup = thread.setup
+  if (!setup || thread.resolvedAt) return null
+  if (setup.state === 'running') {
+    return (
+      <div className="flex items-center gap-2 px-3 pb-2 text-label-sm text-tertiary" data-testid="thread-setup-running" role="status">
+        <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+        <span>{t('threads.card.settingUp')}</span>
+      </div>
+    )
+  }
+  if (!setupBlocksStart(setup)) return null
+  return (
+    <div className="space-y-1.5 px-3 pb-2 text-label-sm" data-testid="thread-setup-failed">
+      <div className="flex items-center gap-2 text-secondary">
+        <AlertTriangle className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
+        <span>{t(setup.state === 'timed_out' ? 'threads.card.setupTimedOut' : 'threads.card.setupFailed')}</span>
+      </div>
+      {setup.output && (
+        <details>
+          <summary className="cursor-pointer text-tertiary">{t('threads.card.setupOutput')}</summary>
+          <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-fill-hover p-2 font-mono text-[11px]">{setup.output.slice(-4000)}</pre>
+        </details>
+      )}
+      <div className="flex gap-2">
+        <Button size="sm" variant="secondary" onClick={() => onAction('retrySetup')} data-testid="thread-retry-setup">{t('threads.card.retrySetup')}</Button>
+        <Button size="sm" variant="ghost" onClick={() => onAction('startAnyway')} data-testid="thread-start-anyway">{t('threads.card.startAnyway')}</Button>
+      </div>
+    </div>
+  )
+}
+
+/** THR-05: where a thread works: its branch (the worktree on hover), or why its worktree was kept or that it was removed. */
+function ThreadWorktreeLine({ thread }: { thread: ThreadRecord }) {
+  const { t } = useTranslation()
+  if (!thread.branch) return null
+  const kept = worktreeKeptText(thread)
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5 text-label-sm text-tertiary" data-testid="thread-worktree">
+      <span className="flex min-w-0 items-center gap-1" title={thread.worktree ? t('threads.worktree.where', { worktree: thread.worktree, branch: thread.branch }) : undefined}>
+        <GitBranch className="size-3 shrink-0" aria-hidden="true" />
+        <span className="truncate font-mono" data-thread-branch={thread.branch}>{thread.branch}</span>
+      </span>
+      {kept && <span className="text-secondary" data-testid="thread-worktree-kept" data-kept-reason={thread.worktreeKept?.reason}>{t(kept.key, kept.values)}</span>}
+      {!kept && thread.worktreeRemovedAt && <span data-testid="thread-worktree-removed">{t('threads.worktree.removed')}</span>}
+    </div>
+  )
+}
+
 /** Stop on a thread's card (THR-04). */
 async function stopThread(workspaceId: string, projectSlug: string, threadId: string, t: (key: string) => string): Promise<void> {
   try {
@@ -236,7 +303,7 @@ const OUTCOME_COLORS: Record<ThreadReport['outcome'], BadgeColor> = {
   stopped: 'default',
 }
 
-function ChatEntry({ entry, thread, onStop }: { entry: ProjectChatEntry; thread?: ThreadRecord; onStop: (threadId: string) => void }) {
+function ChatEntry({ entry, thread, onStop, onAction }: { entry: ProjectChatEntry; thread?: ThreadRecord; onStop: (threadId: string) => void; onAction: (action: ThreadAction, threadId: string) => void }) {
   const { t } = useTranslation()
   switch (entry.kind) {
     case 'user_message':
@@ -255,8 +322,9 @@ function ChatEntry({ entry, thread, onStop }: { entry: ProjectChatEntry; thread?
       )
     case 'thread_card':
       return (
-        <li className="relative flex items-center gap-2 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" data-chat-kind="thread-card" data-thread-id={entry.threadId} data-reply-to={entry.replyTo}>
+        <li className="relative rounded-md text-label inset-ring inset-ring-border" data-chat-kind="thread-card" data-thread-id={entry.threadId} data-reply-to={entry.replyTo}>
           <ThreadColorStripe color={thread?.color} />
+        <div className="flex items-center gap-2 px-3 py-2">
           <span className="min-w-0 truncate font-medium">{thread?.title ?? entry.title}</span>
           {thread && <ThreadStateBadge thread={thread} />}
           {thread?.mode && thread.mode !== 'code' && (
@@ -268,6 +336,8 @@ function ChatEntry({ entry, thread, onStop }: { entry: ProjectChatEntry; thread?
               {t('threads.card.stop')}
             </Button>
           )}
+        </div>
+        {thread && <ThreadSetupLine thread={thread} onAction={(action) => onAction(action, thread.id)} />}
         </li>
       )
     case 'thread_report':
@@ -280,6 +350,9 @@ function ChatEntry({ entry, thread, onStop }: { entry: ProjectChatEntry; thread?
         </li>
       )
     case 'event':
+      if (entry.event === 'update_from_base') {
+        return <UpdateFromBaseLine entry={entry} thread={thread} />
+      }
       if (entry.event === 'first_look') {
         return (
           <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="first-look">
@@ -313,13 +386,72 @@ export function ProjectThreadsTab({ workspaceId, projectSlug, projectId }: TabPr
           {threads.map(thread => (
             <li key={thread.id} className="relative flex min-h-11 items-center gap-2 px-3.5 py-2 text-label" data-thread-id={thread.id}>
               <ThreadColorStripe color={thread.color} />
-              <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate">{thread.title}</span>
+                <ThreadWorktreeLine thread={thread} />
+              </div>
               <ThreadStateBadge thread={thread} />
+              <ThreadRowActions thread={thread} onAction={(action) => threadAction(action, workspaceId, projectSlug, thread.id, t)} />
             </li>
           ))}
         </ul>
       )}
     </Info_Section>
+  )
+}
+
+/** THR-05: Update from base (a thread with its worktree), Resolve, and Reopen (a resolved thread). */
+function ThreadRowActions({ thread, onAction }: { thread: ThreadRecord; onAction: (action: ThreadAction) => void }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const run = (action: ThreadAction) => {
+    setBusy(true)
+    void Promise.resolve(onAction(action)).finally(() => setBusy(false))
+  }
+  const hasWorktree = !!thread.worktree && !thread.worktreeRemovedAt
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      {busy && <Loader2 className="size-3.5 animate-spin text-tertiary" aria-hidden="true" />}
+      {!thread.resolvedAt && hasWorktree && !thread.running && (
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => run('updateFromBase')} data-testid="thread-update-from-base" title={t('threads.row.updateFromBase')}>
+          <GitMerge className="size-3.5" aria-hidden="true" />
+          {t('threads.row.updateFromBase')}
+        </Button>
+      )}
+      {thread.resolvedAt ? (
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => run('reopenThread')} data-testid="thread-reopen">
+          <RotateCcw className="size-3.5" aria-hidden="true" />
+          {t('threads.row.reopen')}
+        </Button>
+      ) : thread.sessionId && (
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => run('resolveThread')} data-testid="thread-resolve">
+          <CheckCircle2 className="size-3.5" aria-hidden="true" />
+          {t('threads.row.resolve')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** THR-05: how Update from base went, in the project chat. */
+function UpdateFromBaseLine({ entry, thread }: { entry: Extract<ProjectChatEntry, { kind: 'event' }>; thread?: ThreadRecord }) {
+  const { t } = useTranslation()
+  const values = { title: thread?.title ?? '', base: thread?.base ?? '', detail: entry.detail ?? '' }
+  const text = (() => {
+    switch (entry.outcome) {
+      case 'merged': return t('threads.chat.updateFromBase.merged', values)
+      case 'up_to_date': return t('threads.chat.updateFromBase.upToDate', values)
+      case 'conflict': return t('threads.chat.updateFromBase.conflict', values)
+      case 'refused': return entry.detail === 'merging' ? t('threads.chat.updateFromBase.refusedMerging', values) : t('threads.chat.updateFromBase.refusedDirty', values)
+      default: return t('threads.chat.updateFromBase.failed', values)
+    }
+  })()
+  const warn = entry.outcome !== 'merged' && entry.outcome !== 'up_to_date'
+  return (
+    <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="update-from-base" data-outcome={entry.outcome}>
+      {warn ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" /> : <GitMerge className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
+      <span>{text}</span>
+    </li>
   )
 }
 

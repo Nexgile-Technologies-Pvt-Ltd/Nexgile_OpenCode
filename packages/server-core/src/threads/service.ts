@@ -27,6 +27,7 @@ import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
+import type { ThreadWorktrees } from './worktrees'
 
 export interface ThreadsServiceHost {
   /** The workspace's folder, or null when there is no such workspace. */
@@ -35,6 +36,8 @@ export interface ThreadsServiceHost {
   sessions?: CoordinatorSessions & ThreadRunnerSessions & Partial<Pick<ISessionManager, 'renameSession'>>
   /** The `threads.*` settings as they are now. */
   settings?: () => ThreadsSettings
+  /** THR-05: where thread worktrees go (tests); default `~/.nexgile/worktrees`. */
+  worktrees?: ThreadWorktrees
   /** A project's chat or threads changed: the page reloads them. */
   onChanged(event: ProjectThreadsChangedEvent): void
   log?: { info(message: string): void; warn(message: string): void }
@@ -84,6 +87,16 @@ export class ThreadsService {
           onReport: (workspaceId, project, thread, report) => {
             this.coordinatorIfStarted?.threadReported(workspaceId, project.config.id, thread, report)
           },
+          // THR-05: a worktree's setup command runs with the project's variables, secrets and PORT,
+          // as Run setup does on the project page.
+          setupEnv: async (workspaceId, project) => {
+            const { getProjectSecrets, projectRunEnv } = await import('@nexgile/shared/projects')
+            const { getCredentialManager } = await import('@nexgile/shared/credentials')
+            const needsSecrets = (project.config.environment?.secretNames?.length ?? 0) > 0
+            const secrets = needsSecrets ? await getProjectSecrets(getCredentialManager(), workspaceId, project.config.id) : {}
+            return projectRunEnv(project.config, secrets)
+          },
+          worktrees: this.host.worktrees,
           log: this.host.log,
         },
         (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),

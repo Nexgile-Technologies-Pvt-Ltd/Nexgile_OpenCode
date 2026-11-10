@@ -824,6 +824,11 @@ export const CHANNEL_MAP = {
   'threads.stopThread': invoke(RPC_CHANNELS.threads.STOP_THREAD),
   'threads.setThreadMarks': invoke(RPC_CHANNELS.threads.SET_THREAD_MARKS),
   'threads.markRead': invoke(RPC_CHANNELS.threads.MARK_READ),
+  'threads.resolveThread': invoke(RPC_CHANNELS.threads.RESOLVE_THREAD),
+  'threads.reopenThread': invoke(RPC_CHANNELS.threads.REOPEN_THREAD),
+  'threads.updateFromBase': invoke(RPC_CHANNELS.threads.UPDATE_FROM_BASE),
+  'threads.retrySetup': invoke(RPC_CHANNELS.threads.RETRY_SETUP),
+  'threads.startAnyway': invoke(RPC_CHANNELS.threads.START_ANYWAY),
 
   // Pages
   getPages: invoke(RPC_CHANNELS.pages.GET),

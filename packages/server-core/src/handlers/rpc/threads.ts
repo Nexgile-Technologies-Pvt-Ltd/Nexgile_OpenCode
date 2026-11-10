@@ -25,6 +25,11 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.STOP_THREAD,
   RPC_CHANNELS.threads.SET_THREAD_MARKS,
   RPC_CHANNELS.threads.MARK_READ,
+  RPC_CHANNELS.threads.RESOLVE_THREAD,
+  RPC_CHANNELS.threads.REOPEN_THREAD,
+  RPC_CHANNELS.threads.UPDATE_FROM_BASE,
+  RPC_CHANNELS.threads.RETRY_SETUP,
+  RPC_CHANNELS.threads.START_ANYWAY,
 ] as const
 
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -117,4 +122,20 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const ids = Array.isArray(threadIds) ? threadIds.filter((id): id is string => typeof id === 'string') : []
     getThreadsService().markThreadsRead(workspace.id, projectIdOrSlug, ids)
   })
+
+  // THR-05: a thread's worktree. Resolve removes it unless it must stay; Reopen brings it back;
+  // Update from base merges the base into its branch; a failed setup is retried or skipped.
+  const threadAction = <T>(channel: string, run: (workspaceId: string, projectIdOrSlug: string, threadId: string) => Promise<T>) => {
+    server.handle(channel, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
+      const workspace = getWorkspaceByNameOrId(workspaceId)
+      if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+      if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
+      return run(workspace.id, projectIdOrSlug, threadId)
+    })
+  }
+  threadAction(RPC_CHANNELS.threads.RESOLVE_THREAD, (ws, p, t) => getThreadsService().runner.resolveThread(ws, p, t, 'person'))
+  threadAction(RPC_CHANNELS.threads.REOPEN_THREAD, (ws, p, t) => getThreadsService().runner.reopenThread(ws, p, t))
+  threadAction(RPC_CHANNELS.threads.UPDATE_FROM_BASE, (ws, p, t) => getThreadsService().runner.updateFromBase(ws, p, t))
+  threadAction(RPC_CHANNELS.threads.RETRY_SETUP, (ws, p, t) => getThreadsService().runner.retrySetup(ws, p, t))
+  threadAction(RPC_CHANNELS.threads.START_ANYWAY, (ws, p, t) => getThreadsService().runner.startAnyway(ws, p, t))
 }

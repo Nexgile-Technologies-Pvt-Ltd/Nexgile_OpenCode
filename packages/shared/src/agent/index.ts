@@ -26,6 +26,8 @@ export {
   setThreadReportCallbacks,
   getThreadReportCallbacks,
   isThreadSession,
+  setThreadCommandEnv,
+  getThreadCommandEnv,
   // Types
   type SessionScopedToolCallbacks,
   type BrowserPaneFns,

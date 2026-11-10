@@ -78,6 +78,8 @@ export {
   setThreadReportCallbacks,
   getThreadReportCallbacks,
   isThreadSession,
+  setThreadCommandEnv,
+  getThreadCommandEnv,
 } from './session-scoped-tool-callback-registry.ts';
 
 // Local imports for use within this file's factory function

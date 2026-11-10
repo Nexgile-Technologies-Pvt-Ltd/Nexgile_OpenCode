@@ -24,6 +24,7 @@ import {
   hydratePreviousPermissionMode,
   getPermissionModeDiagnostics,
   mergeSessionScopedToolCallbacks,
+  getThreadCommandEnv,
   AbortReason,
   type BrowserPaneFns,
 } from '@nexgile/shared/agent'
@@ -206,8 +207,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       }
     }
     managed.projectEnv = projectEnv
+    // THR-05: a thread's commands run with its git hooks folder, so every commit it makes ends
+    // with its `Nexgile-Thread:` trailer (the repository's own hooks still run first).
+    const threadEnv = getThreadCommandEnv(managed.id) ?? {}
     const envOverrides: Record<string, string> = {
       ...projectEnv,
+      ...threadEnv,
       NEXGILE_WORKSPACE_PATH: managed.workspace.rootPath,
       // Pass mini model to SDK subprocess so built-in tools like WebFetch
       // use the correct model for summarization (instead of hardcoded Haiku)

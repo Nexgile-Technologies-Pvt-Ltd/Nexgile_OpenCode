@@ -13,11 +13,19 @@
  * Queued thread starts.
  *
  * A thread runs only in a trusted folder (#15): while the folder is missing or not trusted it
- * stays Queued. It works in the folder itself; a worktree per thread is THR-05.
+ * stays Queued.
+ *
+ * THR-05: a thread whose isolation is `worktree` (the `threads.defaultIsolation` setting) and
+ * that may change code works in a worktree and branch of its own (`ThreadWorktrees`), set up with
+ * the project's setup command before its chat starts; a failed setup waits on Retry setup or
+ * Start anyway. Max Worktrees (20 per repository) removes the worktrees of resolved, then idle,
+ * threads to make room. Resolving a thread removes its worktree unless it must stay; Reopen brings
+ * it back; Update from base merges the base into its branch.
  */
 
+import { existsSync } from 'node:fs'
 import { expandPath } from '@nexgile/shared/utils'
-import { setThreadReportCallbacks } from '@nexgile/shared/agent'
+import { setThreadCommandEnv, setThreadReportCallbacks } from '@nexgile/shared/agent'
 import { getModeBySlug, COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import {
@@ -33,10 +41,12 @@ import {
   type ThreadStopReason,
 } from '@nexgile/shared/threads'
 import { takesPlace, threadState } from '@nexgile/shared/threads/state'
+import { setupBlocksStart, threadTrailer, wantsWorktree } from '@nexgile/shared/threads/worktrees'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ReportToProjectToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
 
 /** What the runner needs of the session manager. */
 export type ThreadRunnerSessions = Pick<
@@ -52,6 +62,15 @@ export interface ThreadRunnerHost {
   /** A thread reported: the coordinator is told. */
   onReport?(workspaceId: string, project: LoadedProject, thread: ThreadRecord, report: ThreadReport): void
   log?: { info(message: string): void; warn(message: string): void }
+  /** THR-05: thread worktrees (default: under `~/.nexgile/worktrees`). */
+  worktrees?: ThreadWorktrees
+  /** THR-05: the variables and secrets (and PORT) a worktree's setup command runs with. */
+  setupEnv?(workspaceId: string, project: LoadedProject): Promise<Record<string, string>>
+}
+
+/** What `pinned` (THR-18) says, when the record has it. */
+function isPinned(thread: ThreadRecord): boolean {
+  return (thread as ThreadRecord & { pinned?: boolean }).pinned === true
 }
 
 /** A session that runs one of a project's threads. */
@@ -114,11 +133,27 @@ export class ThreadRunner {
   private readonly bySession = new Map<string, ThreadSession>()
   private readonly scheduling = new Map<string, Promise<void>>()
   private offComplete: (() => void) | null = null
+  /** THR-05: threads whose worktree's setup command runs now (`<projectId>/<threadId>`): each takes a place. */
+  private readonly settingUp = new Map<string, Promise<void>>()
+  readonly worktrees: ThreadWorktrees
 
   constructor(
     private readonly host: ThreadRunnerHost,
     private readonly resolve: (workspaceId: string, projectIdOrSlug: string) => LoadedProject,
-  ) {}
+  ) {
+    this.worktrees = host.worktrees ?? new ThreadWorktrees({ log: line => host.log?.info(line) })
+  }
+
+  /** Tests: waits until no setup command runs. */
+  async settled(): Promise<void> {
+    while (this.settingUp.size > 0) await Promise.all([...this.settingUp.values()])
+  }
+
+  private settingUpIn(projectId: string): number {
+    let n = 0
+    for (const key of this.settingUp.keys()) if (key.startsWith(`${projectId}/`)) n++
+    return n
+  }
 
   /** Whether a session runs a thread this process started. */
   isThreadSession(sessionId: string): boolean {
@@ -164,6 +199,163 @@ export class ThreadRunner {
     }
   }
 
+  // ─── Worktrees (THR-05) ───────────────────────────────────────────────────
+
+  private threadOf(project: LoadedProject, threadId: string): ThreadRecord {
+    const thread = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(th => th.id === threadId)
+    if (!thread) throw new Error(`Thread not found: ${threadId}`)
+    return thread
+  }
+
+  private patch(project: LoadedProject, threadId: string, change: (th: ThreadRecord) => void): ThreadRecord | undefined {
+    updateThreads(project.workspaceRootPath, project.config.slug, threads => {
+      const th = threads.find(t => t.id === threadId)
+      if (th) change(th)
+    })
+    return readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === threadId)
+  }
+
+  /**
+   * Resolves a thread (the person, from its row): its worktree is removed, its uncommitted changes
+   * saved for Reopen, unless it is working or pinned, a merge is in progress there, its branch has
+   * commits no remote has, or its untracked files weigh more than 100 MB: then `worktreeKept`
+   * says why. Its branch is never deleted.
+   */
+  async resolveThread(workspaceId: string, projectIdOrSlug: string, threadId: string, by: 'person' | 'coordinator' = 'person'): Promise<ThreadRecord> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    if (thread.resolvedAt) return thread
+    const at = new Date().toISOString()
+    let current = this.patch(project, threadId, th => {
+      th.resolvedAt = at
+      th.resolvedBy = by
+      th.worktreeKept = undefined
+    }) ?? thread
+    this.host.changed(workspaceId, project.config.id)
+    if (current.worktree && !current.worktreeRemovedAt) current = (await this.releaseWorktree(workspaceId, project, current)) ?? current
+    void this.schedule(workspaceId, project.config.id)
+    return current
+  }
+
+  /** Removes a thread's worktree, or records why it stayed. */
+  private async releaseWorktree(workspaceId: string, project: LoadedProject, thread: ThreadRecord): Promise<ThreadRecord | undefined> {
+    const { config } = project
+    const repoRoot = (await this.worktrees.repoRootOf(expandPath(thread.folder || config.workingDirectory || ''))) ?? undefined
+    const result = await this.worktrees.remove({ projectId: config.id, thread: { ...thread, pinned: isPinned(thread) }, why: 'resolved', repoRoot })
+    const at = new Date().toISOString()
+    const next = this.patch(project, thread.id, th => {
+      if (result.outcome === 'removed') {
+        th.worktreeRemovedAt = at
+        th.snapshotRef = result.snapshotRef
+        th.worktreeKept = undefined
+      } else {
+        th.worktreeKept = { ...result.kept, at }
+      }
+    })
+    this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} worktree ${result.outcome === 'removed' ? 'removed' : `kept (${result.kept.reason})`}`)
+    this.host.changed(workspaceId, config.id)
+    return next
+  }
+
+  /**
+   * **Reopen**: a resolved thread is open again; a removed worktree comes back on its branch with
+   * the changes saved when it went, and the setup command runs again.
+   */
+  async reopenThread(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<ThreadRecord> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { config } = project
+    const thread = this.threadOf(project, threadId)
+    let current = this.patch(project, threadId, th => {
+      th.resolvedAt = undefined
+      th.resolvedBy = undefined
+      th.worktreeKept = undefined
+      th.lastActivityAt = new Date().toISOString()
+    }) ?? thread
+    if (current.worktree && current.worktreeRemovedAt) {
+      await this.worktrees.reopen({ projectId: config.id, thread: current })
+      current = this.patch(project, threadId, th => {
+        th.worktreeRemovedAt = undefined
+        th.snapshotRef = undefined
+        th.setup = undefined
+      }) ?? current
+      const command = config.environment?.setupCommand?.trim()
+      if (command) this.startSetup(workspaceId, project, current, command, !current.sessionId)
+    }
+    this.host.changed(workspaceId, config.id)
+    if (!current.sessionId) void this.schedule(workspaceId, config.id)
+    return current
+  }
+
+  /** **Retry setup**: the failed setup command runs again; the thread starts once it passes. */
+  async retrySetup(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    if (!setupBlocksStart(thread.setup)) return
+    const command = project.config.environment?.setupCommand?.trim()
+    if (!command || !thread.worktree) {
+      await this.startAnyway(workspaceId, projectIdOrSlug, threadId)
+      return
+    }
+    this.startSetup(workspaceId, project, thread, command, !thread.sessionId)
+  }
+
+  /** **Start anyway**: the thread starts without its setup; the failed output stays on its card. */
+  async startAnyway(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    if (!setupBlocksStart(thread.setup)) return
+    this.patch(project, threadId, th => {
+      th.setup = { state: 'skipped', ...(th.setup?.output ? { output: th.setup.output } : {}), at: new Date().toISOString() }
+    })
+    this.host.changed(workspaceId, project.config.id)
+    void this.schedule(workspaceId, project.config.id)
+  }
+
+  /**
+   * **Update from base**: merges the thread's fetched base into its branch in its worktree (never
+   * a rebase). The project chat says how it went; on a conflict, a thread whose chat this app runs
+   * is told to resolve it, otherwise the conflict stays in the worktree for the person.
+   */
+  async updateFromBase(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<UpdateFromBaseResult> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const thread = this.threadOf(project, threadId)
+    if (!thread.worktree || thread.worktreeRemovedAt) throw new Error('This thread has no worktree: Reopen it first')
+    const result = await this.worktrees.updateFromBase(thread, this.worktrees.commandEnv(config.id, thread.id))
+    appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'event',
+      event: 'update_from_base',
+      threadId,
+      outcome: result.outcome,
+      ...(result.detail ? { detail: result.detail } : {}),
+    })
+    this.host.log?.info(`[threads] ${config.slug}: update from base of ${threadId}: ${result.outcome}`)
+    if (result.outcome === 'conflict' && thread.sessionId && this.bySession.has(thread.sessionId)) {
+      this.wake(workspaceId, project, thread, [
+        `Update from base merged \`${thread.base}\` into your branch \`${thread.branch}\`, and it conflicts in: ${result.detail || 'some files'}.`,
+        'Resolve each conflict, keeping what both sides meant, run the checks that apply, and commit the merge. Then report as before.',
+      ].join('\n'))
+    }
+    this.host.changed(workspaceId, config.id)
+    return result
+  }
+
+  /** Sends a thread's own chat a message: it works again and reports when the turn ends. */
+  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string): void {
+    const sessionId = thread.sessionId!
+    this.patch(project, thread.id, th => {
+      th.running = true
+      th.stopped = undefined
+      th.lastActivityAt = new Date().toISOString()
+    })
+    this.host.changed(workspaceId, project.config.id)
+    void Promise.resolve()
+      .then(() => this.host.sessions.sendMessage(sessionId, message))
+      .catch((error: unknown) => this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) }))
+  }
+
   // ─── Starting ─────────────────────────────────────────────────────────────
 
   private async fill(workspaceId: string, projectIdOrSlug: string): Promise<void> {
@@ -188,14 +380,14 @@ export class ThreadRunner {
     const max = Math.max(1, this.host.settings().maxAtOnce)
     for (;;) {
       const threads = readThreadsIndex(root, config.slug).threads
-      if (threads.filter(takesPlace).length >= max) return
+      if (threads.filter(takesPlace).length + this.settingUpIn(config.id) >= max) return
       const next = threads
-        .filter(th => threadState(th) === 'queued')
+        .filter(th => threadState(th) === 'queued' && !this.settingUp.has(`${config.id}/${th.id}`))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]
       if (!next) return
       const folder = this.workFolder(project, next)
       if (folder === null) return // no folder or not trusted: everything stays Queued
-      await this.launch(workspaceId, project, next, folder)
+      if (!(await this.launch(workspaceId, project, next, folder))) return
     }
   }
 
@@ -207,16 +399,150 @@ export class ThreadRunner {
     return this.host.isFolderTrusted(folder) ? folder : null
   }
 
-  private async launch(workspaceId: string, project: LoadedProject, thread: ThreadRecord, folder: string): Promise<void> {
+  /**
+   * THR-05: where a thread works: its worktree (made now, after Max Worktrees made room for it),
+   * or the folder itself (a Chat thread, `folder` isolation, or a folder outside git). Null: it
+   * cannot start now (no room for a worktree, or its setup command runs or failed).
+   */
+  private async workplace(workspaceId: string, project: LoadedProject, thread: ThreadRecord, folder: string): Promise<
+    | { kind: 'folder'; dir: string; git: boolean; plain: boolean }
+    | { kind: 'worktree'; dir: string; branch: string; base: string }
+    | { kind: 'wait' }
+    | { kind: 'failed'; detail: string }
+  > {
+    const { workspaceRootPath: root, config } = project
+    if (folder === 'none') return { kind: 'folder', dir: folder, git: false, plain: false }
+    const repoRoot = await this.worktrees.repoRootOf(folder)
+    if (!wantsWorktree(thread) || !repoRoot) {
+      return { kind: 'folder', dir: folder, git: !!repoRoot, plain: !repoRoot && wantsWorktree(thread) }
+    }
+    // A repository without a commit yet has nothing to branch from: the thread works in the folder.
+    if (!thread.worktree && !(await this.worktrees.hasCommits(repoRoot))) {
+      this.host.log?.info(`[threads] ${config.slug}: ${repoRoot} has no commit yet, so thread ${thread.id} works in the folder itself`)
+      return { kind: 'folder', dir: folder, git: true, plain: false }
+    }
+    let current = thread
+    if (!current.worktree || !existsSync(current.worktree)) {
+      // Max Worktrees: the worktrees of resolved, then idle, threads of this project go first.
+      const others = readThreadsIndex(root, config.slug).threads
+        .filter(th => th.id !== thread.id && th.worktree && !th.worktreeRemovedAt)
+        .map(th => ({ ...th, pinned: isPinned(th) }))
+      const room = await this.worktrees.makeRoom(repoRoot, config.id, others)
+      if (room.removed.length) {
+        const at = new Date().toISOString()
+        updateThreads(root, config.slug, threads => {
+          for (const { thread: gone, snapshotRef } of room.removed) {
+            const th = threads.find(t => t.id === gone.id)
+            if (!th) continue
+            th.worktreeRemovedAt = at
+            th.snapshotRef = snapshotRef
+          }
+        })
+        this.host.changed(workspaceId, config.id)
+      }
+      if (!room.room) {
+        this.host.log?.warn(`[threads] ${config.slug}: thread ${thread.id} waits: Max Worktrees reached for ${repoRoot} and no worktree can go`)
+        return { kind: 'wait' }
+      }
+      let made
+      try {
+        if (current.worktree && current.branch && current.worktreeRemovedAt) {
+          // Its worktree went to make room before it started: it comes back as it was.
+          await this.worktrees.reopen({ projectId: config.id, thread: current })
+          updateThreads(root, config.slug, threads => {
+            const th = threads.find(t => t.id === thread.id)
+            if (!th) return
+            th.worktreeRemovedAt = undefined
+            th.snapshotRef = undefined
+            th.setup = undefined
+          })
+          made = null
+        } else {
+          made = await this.worktrees.prepare({ projectId: config.id, threadId: thread.id, title: thread.title, folder })
+        }
+      } catch (error) {
+        return { kind: 'failed', detail: error instanceof Error ? error.message : String(error) }
+      }
+      if (made && made.kind === 'worktree') {
+        updateThreads(root, config.slug, threads => {
+          const th = threads.find(t => t.id === thread.id)
+          if (!th) return
+          th.worktree = made.worktree
+          th.workDir = made.workDir
+          th.branch = made.branch
+          th.base = made.base
+          th.setup = undefined
+        })
+        this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} works in ${made.worktree} on ${made.branch} (from ${made.base})`)
+        this.host.changed(workspaceId, config.id)
+      }
+      current = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id) ?? current
+    }
+    if (!current.worktree || !current.branch || !current.base) return { kind: 'failed', detail: 'Its worktree could not be made' }
+    const setupCommand = config.environment?.setupCommand?.trim()
+    if (setupCommand && (!current.setup || current.setup.state === 'running')) {
+      this.startSetup(workspaceId, project, current, setupCommand, true)
+      return { kind: 'wait' }
+    }
+    if (setupBlocksStart(current.setup)) return { kind: 'wait' }
+    return { kind: 'worktree', dir: current.workDir ?? current.worktree, branch: current.branch, base: current.base }
+  }
+
+  /**
+   * Runs the project's setup command in a thread's worktree, in the background; the thread takes a
+   * place meanwhile. Done: the thread starts (`thenStart`); failed or too long: it waits on the
+   * person with Retry setup and Start anyway.
+   */
+  private startSetup(workspaceId: string, project: LoadedProject, thread: ThreadRecord, command: string, thenStart: boolean): void {
+    const { workspaceRootPath: root, config } = project
+    const key = `${config.id}/${thread.id}`
+    if (this.settingUp.has(key)) return
+    const at = new Date().toISOString()
+    updateThreads(root, config.slug, threads => {
+      const th = threads.find(t => t.id === thread.id)
+      if (th) th.setup = { state: 'running', at }
+    })
+    this.host.changed(workspaceId, config.id)
+    const run = (async () => {
+      const env = await this.host.setupEnv?.(workspaceId, project).catch(() => ({})) ?? {}
+      const cwd = thread.workDir ?? thread.worktree!
+      this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} runs its setup command in ${cwd}`)
+      const setup = await this.worktrees.runSetup(command, cwd, { ...env, ...this.worktrees.commandEnv(config.id, thread.id) })
+      updateThreads(root, config.slug, threads => {
+        const th = threads.find(t => t.id === thread.id)
+        if (th) th.setup = setup
+      })
+      this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} setup ${setup.state}`)
+    })().catch((error: unknown) => {
+      this.host.log?.warn(`[threads] setup of ${thread.id} failed: ${error instanceof Error ? error.message : String(error)}`)
+    }).finally(() => {
+      this.settingUp.delete(key)
+      this.host.changed(workspaceId, config.id)
+      if (thenStart) void this.schedule(workspaceId, config.id)
+    })
+    this.settingUp.set(key, run)
+  }
+
+  /** Starts a thread. False: it cannot start now, and nothing after it should either. */
+  private async launch(workspaceId: string, project: LoadedProject, thread: ThreadRecord, folder: string): Promise<boolean> {
     const { workspaceRootPath: root, config } = project
     const modeSlug = threadModeSlug(thread.mode)
+    const place = await this.workplace(workspaceId, project, thread, folder)
+    if (place.kind === 'wait') return this.settingUp.has(`${config.id}/${thread.id}`)
+    if (place.kind === 'failed') {
+      this.host.log?.warn(`[threads] ${config.slug}: thread ${thread.id} could not get a worktree: ${place.detail}`)
+      this.finish(workspaceId, project, thread.id, {
+        outcome: 'failed', summary: `It could not get a worktree: ${place.detail}`, asked: cutText(thread.task, 300), did: '', assumed: [], couldNotReach: [], doneWhen: [],
+      })
+      return true
+    }
     let sessionId: string
     try {
       const session = await this.host.sessions.createSession(workspaceId, {
         name: thread.title,
         modeSlug,
         projectId: config.id,
-        workingDirectory: folder,
+        workingDirectory: place.dir,
       })
       sessionId = session.id
     } catch (error) {
@@ -225,8 +551,10 @@ export class ThreadRunner {
       this.finish(workspaceId, project, thread.id, {
         outcome: 'failed', summary: `It could not start: ${detail}`, asked: cutText(thread.task, 300), did: '', assumed: [], couldNotReach: [], doneWhen: [],
       })
-      return
+      return true
     }
+    // THR-05: in git, every commit it makes carries its trailer.
+    if (place.kind === 'worktree' || place.git) setThreadCommandEnv(sessionId, this.worktrees.commandEnv(config.id, thread.id))
 
     const live: ThreadSession = { workspaceId, projectId: config.id, threadId: thread.id }
     this.bySession.set(sessionId, live)
@@ -260,9 +588,12 @@ export class ThreadRunner {
       task: thread.task,
       personMessage: personMessage?.kind === 'user_message' ? personMessage.text : undefined,
       instructions: config.details,
-      folder: folder === 'none' ? '' : folder,
+      folder: place.dir === 'none' ? '' : place.dir,
       mode: modeSlug,
       doneWhen: thread.doneWhen,
+      ...(place.kind === 'worktree'
+        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) } }
+        : { plainFolder: place.plain }),
     })
     void Promise.resolve()
       .then(() => this.host.sessions.sendMessage(sessionId, message))
@@ -270,6 +601,7 @@ export class ThreadRunner {
         if (!this.bySession.has(sessionId)) return
         this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
       })
+    return true
   }
 
   // ─── Running ──────────────────────────────────────────────────────────────

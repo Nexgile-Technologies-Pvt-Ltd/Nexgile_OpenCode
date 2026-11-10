@@ -20,6 +20,10 @@ export interface ThreadFirstMessageInput {
   instructions?: string
   /** The folder it works in. */
   folder: string
+  /** THR-05: its own worktree and branch, when it works in one. */
+  worktree?: { branch: string; base: string; trailer: string }
+  /** THR-05: it would have had a worktree, but the folder is not in a git repository. */
+  plainFolder?: boolean
   /** The mode it runs in (absent: code). */
   mode?: string
   /** How its result is checked, one line each. */
@@ -66,9 +70,16 @@ export function buildThreadFirstMessage(input: ThreadFirstMessageInput): string 
   sections.push(
     '',
     '## Where you work',
-    input.folder
-      ? `You work in the project's folder itself: ${input.folder}. Other threads may work there too, so change only what your task needs.`
-      : 'The project has no folder: answer from what you can read and reach.',
+    ...(input.worktree && input.folder
+      ? [
+          `You work in a git worktree of your own: ${input.folder}, on the branch \`${input.worktree.branch}\`, made from \`${input.worktree.base}\`. Your changes stay there: they never touch the person's checkout or another thread's work. Work and commit only there, on that branch; do not switch branches.`,
+          `Each commit you make ends with a \`${input.worktree.trailer}\` line, which git adds for you: leave it in place.`,
+        ]
+      : [
+          input.folder
+            ? `You work in the project's folder itself: ${input.folder}. Other threads may work there too, so change only what your task needs.${input.plainFolder ? ' It is not a git repository, so you have no worktree or branch of your own.' : ''}`
+            : 'The project has no folder: answer from what you can read and reach.',
+        ]),
     ...(chat ? ['You run in Chat mode: answer or explore, and change no file.'] : []),
     '',
     threadReportRules(input.doneWhen ?? []),
