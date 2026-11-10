@@ -274,6 +274,8 @@ export class McpServersService {
     else status = 'not-started'
 
     const tools = live?.getTools(slug)
+    const toolNames = tools ? tools.map(tool => tool.name) : cache?.tools.map(tool => tool.name) ?? []
+    const disabledTools = new Set(source.config.mcpSettings?.disabledTools ?? [])
     const features = live?.getSourceFeatures(slug)
     const mcp = source.config.mcp
     const transport = mcp?.transport ?? (mcp?.url ? 'http' : 'stdio')
@@ -290,7 +292,8 @@ export class McpServersService {
       enabled: source.config.enabled,
       status,
       transport,
-      toolCount: tools ? tools.length : cache?.tools.length ?? 0,
+      toolCount: toolNames.length,
+      enabledToolCount: toolNames.filter(name => !disabledTools.has(name)).length,
       promptCount: features?.prompts?.count ?? cache?.promptCount ?? 0,
       ...(status === 'disconnected' && error ? { error } : {}),
       ...(signIn ? { signIn } : {}),

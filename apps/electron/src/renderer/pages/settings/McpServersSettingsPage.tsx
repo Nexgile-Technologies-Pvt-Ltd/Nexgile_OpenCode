@@ -16,7 +16,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
-import { ChevronDown, ChevronRight, Lock, Pencil, Play, Plus, RefreshCw, RotateCw, Server, Trash2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, Lock, Pencil, Play, Plus, RefreshCw, RotateCw, Server, Trash2 } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger, Spinner } from '@nexgile/ui'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button } from '@/components/ui/button'
@@ -41,6 +41,7 @@ import { summariseServerError } from '@nexgile/shared/mcp-config/server-error'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { countEnabledMcpTools, isOverMcpToolsThreshold, MAX_MCP_TOOLS_THRESHOLD } from '@nexgile/shared/mcp-config/servers'
 import type { McpServerRow, McpServerStatus, McpServersView } from '@nexgile/shared/mcp-config/servers'
 import type { McpToolSearchMode, McpToolSettings } from '@nexgile/shared/mcp-config/tool-settings'
 
@@ -376,6 +377,10 @@ export default function McpServersSettingsPage() {
   const addMcp = () => navigate(routes.view.settings('mcp-marketplace'))
   const servers = view?.servers ?? []
   const mcpEnabled = view?.enabled ?? true
+  // Too many tools enabled (the Coding Agent's useTooManyTools): not while a script or tool
+  // search keeps the tools out of each request
+  const toolCount = countEnabledMcpTools(servers)
+  const tooMany = !!view && isOverMcpToolsThreshold(toolCount, view.toolSettings)
 
   const configButton = (icon: React.ReactNode, label: string, onClick: () => void, testId: string) => (
     <Button variant="secondary" className="h-10 justify-start gap-2" onClick={onClick} data-testid={testId}>
@@ -488,11 +493,28 @@ export default function McpServersSettingsPage() {
                 <p className="px-6 py-4 text-label text-secondary" data-testid="mcp-servers-off">{t('mcpServers.off')}</p>
               </SettingsCard>
             ) : (
-              <SettingsCard>
-                {servers.map(row => (
-                  <ServerRow key={row.slug} row={row} workspaceId={activeWorkspaceId} onChanged={() => void load()} />
-                ))}
-              </SettingsCard>
+              <>
+                {tooMany && (
+                  <div className="mb-3 flex flex-col gap-1 rounded-md border border-warning/40 bg-warning/5 px-4 py-3" role="status" data-testid="mcp-too-many-tools">
+                    <span className="flex items-center gap-1.5 text-label font-medium text-warning">
+                      <AlertTriangle className="size-3.5" aria-hidden />
+                      {t('mcpServers.tooManyTools.title')}
+                    </span>
+                    <span className="text-caption text-secondary">
+                      {t('mcpServers.tooManyTools.message', {
+                        tools: t('mcpServers.tooManyTools.toolsPart', { count: toolCount.enabledToolCount }),
+                        servers: t('mcpServers.tooManyTools.serversPart', { count: toolCount.enabledServerCount }),
+                        threshold: MAX_MCP_TOOLS_THRESHOLD,
+                      })}
+                    </span>
+                  </div>
+                )}
+                <SettingsCard>
+                  {servers.map(row => (
+                    <ServerRow key={row.slug} row={row} workspaceId={activeWorkspaceId} onChanged={() => void load()} />
+                  ))}
+                </SettingsCard>
+              </>
             )}
           </SettingsSection>
 

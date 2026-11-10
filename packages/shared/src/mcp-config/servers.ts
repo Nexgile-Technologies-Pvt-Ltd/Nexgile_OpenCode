@@ -55,6 +55,8 @@ export interface McpServerRow {
   status: McpServerStatus
   transport: 'stdio' | 'http' | 'sse'
   toolCount: number
+  /** Tools offered to the model: `toolCount` less the ones left out of the prompt (MCP-05). */
+  enabledToolCount: number
   promptCount: number
   /** The failure behind `disconnected` (the transport's own words). */
   error?: string
@@ -83,6 +85,43 @@ export interface McpServersView {
   /** The project folder Edit Project MCP opens (`<folder>/.nexgile/mcp.json`). */
   projectRoot: string
   projectConfigPath: string
+}
+
+/**
+ * More enabled MCP tools than this and the page warns "Too many tools enabled" (the Coding
+ * Agent's `MAX_MCP_TOOLS_THRESHOLD`).
+ */
+export const MAX_MCP_TOOLS_THRESHOLD = 60
+
+export interface EnabledMcpToolsCount {
+  enabledToolCount: number
+  enabledServerCount: number
+}
+
+/**
+ * The tools the model is offered across the switched-on servers that run or start on first use
+ * (`connected` or `cached`), as the Coding Agent's `countEnabledMcpTools` counts them.
+ */
+export function countEnabledMcpTools(servers: readonly McpServerRow[]): EnabledMcpToolsCount {
+  let enabledServerCount = 0
+  let enabledToolCount = 0
+  for (const server of servers) {
+    if (!server.enabled) continue
+    if (server.status !== 'connected' && server.status !== 'cached') continue
+    enabledServerCount++
+    enabledToolCount += server.enabledToolCount
+  }
+  return { enabledToolCount, enabledServerCount }
+}
+
+/**
+ * Whether the page shows "Too many tools enabled": over the threshold, unless Call MCP tools as
+ * code (one script tool instead of the MCP tools) or Load tools when needed set to Always (the
+ * tools are named, not sent) keeps them from reaching the model.
+ */
+export function isOverMcpToolsThreshold(count: EnabledMcpToolsCount, settings: Pick<McpToolSettings, 'toolScripting' | 'toolSearch'>): boolean {
+  if (settings.toolScripting || settings.toolSearch === 'on') return false
+  return count.enabledToolCount > MAX_MCP_TOOLS_THRESHOLD
 }
 
 /** Outcome of a row or page action. */

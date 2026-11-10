@@ -15,6 +15,7 @@ import { isMcpServersEnabled, resetMcpServersEnabledCache } from '../servers-ena
 import { setServerDisabledInMcpConfig, parseMcpConfig, syncMcpJsonSources, updateServerEntryInMcpConfig } from '../index.ts'
 import { loadSourceConfig } from '../../sources/storage.ts'
 import { readMcpServerSettings } from '../server-settings.ts'
+import { countEnabledMcpTools, isOverMcpToolsThreshold, MAX_MCP_TOOLS_THRESHOLD, type McpServerRow } from '../servers.ts'
 import { clearMcpServerCache, getMcpServerCachePath, readMcpServerCache, writeMcpServerCache } from '../server-cache.ts'
 
 let root: string
@@ -149,5 +150,34 @@ describe('disabledTools and timeout in mcp.json (MCP-05)', () => {
     syncMcpJsonSources(workspace, { userConfigPath: join(root, 'none.json') })
     expect(loadSourceConfig(workspace, 'db')!.mcpSettings).toBeUndefined()
     expect(updateServerEntryInMcpConfig(file, 'missing', { timeout: 30 })).toBe(false)
+  })
+})
+
+describe('Too many tools enabled (MCP-04)', () => {
+  const row = (extra: Partial<McpServerRow>): McpServerRow => ({
+    slug: 's', name: 's', origin: 'workspace', readOnly: false, deletable: true, enabled: true, status: 'connected',
+    transport: 'stdio', toolCount: 0, enabledToolCount: 0, promptCount: 0, sessionCount: 0, ...extra,
+  })
+
+  it('counts the prompt-enabled tools of switched-on servers that run or start on first use', () => {
+    const count = countEnabledMcpTools([
+      row({ slug: 'a', toolCount: 40, enabledToolCount: 38 }),
+      row({ slug: 'b', status: 'cached', toolCount: 30, enabledToolCount: 30 }),
+      row({ slug: 'c', enabled: false, status: 'disabled', toolCount: 50, enabledToolCount: 50 }),
+      row({ slug: 'd', status: 'disconnected', toolCount: 20, enabledToolCount: 20 }),
+      row({ slug: 'e', status: 'not-started' }),
+    ])
+    expect(count).toEqual({ enabledToolCount: 68, enabledServerCount: 2 })
+  })
+
+  it('warns over the threshold, unless scripting or tool search Always keeps the tools out of requests', () => {
+    const over = { enabledToolCount: MAX_MCP_TOOLS_THRESHOLD + 1, enabledServerCount: 1 }
+    const at = { enabledToolCount: MAX_MCP_TOOLS_THRESHOLD, enabledServerCount: 1 }
+    expect(MAX_MCP_TOOLS_THRESHOLD).toBe(60)
+    expect(isOverMcpToolsThreshold(over, { toolScripting: false, toolSearch: 'auto' })).toBe(true)
+    expect(isOverMcpToolsThreshold(over, { toolScripting: false, toolSearch: 'off' })).toBe(true)
+    expect(isOverMcpToolsThreshold(at, { toolScripting: false, toolSearch: 'auto' })).toBe(false)
+    expect(isOverMcpToolsThreshold(over, { toolScripting: true, toolSearch: 'auto' })).toBe(false)
+    expect(isOverMcpToolsThreshold(over, { toolScripting: false, toolSearch: 'on' })).toBe(false)
   })
 })

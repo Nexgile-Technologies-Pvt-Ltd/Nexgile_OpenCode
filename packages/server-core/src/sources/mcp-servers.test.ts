@@ -69,7 +69,7 @@ describe('McpServersService', () => {
     expect(before.originDetail).toBe(getWorkspaceMcpConfigPath(workspace))
 
     expect(await service.start(workspace, 'docs')).toEqual({ ok: true })
-    expect(rowOf('docs')).toMatchObject({ status: 'connected', toolCount: 1, promptCount: 1, sessionCount: 0 })
+    expect(rowOf('docs')).toMatchObject({ status: 'connected', toolCount: 1, enabledToolCount: 1, promptCount: 1, sessionCount: 0 })
   }, 30_000)
 
   it('shows a server that ran before as cached ("starts on first use") with its counts', async () => {

@@ -14,6 +14,9 @@
  * Resources tab lists the server's resources, the Logs tab shows its stderr, and a 15 s timeout
  * fails a slower call with "This server took too long to respond."
  *
+ * Over 60 enabled tools the page warns "Too many tools enabled" (the reference's threshold); a tool
+ * left out of the prompt no longer counts, and Call MCP tools as code hides the warning.
+ *
  * MCP-06 (#171): a failed server says why in plain words with Show details (the raw error), and a
  * 401 offers Authenticate: the browser sign-in for an OAuth server, an access token for a bearer
  * server; the server then starts.
@@ -72,6 +75,7 @@ import { createInterface } from 'node:readline'
 appendFileSync(process.argv[2], 'started\\n')
 const tools = [{ name: 'query', description: 'Query the team database', inputSchema: { type: 'object', properties: { sql: { type: 'string', description: 'The SQL to run' } }, required: ['sql'] } }]
 if (process.argv[3] === 'slow') tools.push({ name: 'slow', description: 'Takes 20 seconds', inputSchema: { type: 'object', properties: {} } })
+if (process.argv[3] === 'many') for (let i = 1; i <= 60; i++) tools.push({ name: 'extra_' + i, description: 'Extra tool ' + i, inputSchema: { type: 'object', properties: {} } })
 const prompts = [{ name: 'report', description: 'Weekly report' }]
 const resources = [{ uri: 'db://tables/users', name: 'users', description: 'The users table', mimeType: 'application/json' }]
 process.stderr.write('team-db ready on stdio\\n')
@@ -268,6 +272,38 @@ test('Enable MCP Servers off removes MCP tools from the Claude backend', async (
   } finally {
     await anthropic.close()
   }
+})
+
+test('MCP-04: Too many tools enabled over 60 tools, gone when a tool is left out or tools are called as code', async ({ launch, profile }) => {
+  test.setTimeout(180_000)
+  const { window, pageErrors } = await launch()
+  await window.getByText('Setup later').click()
+  await expect(window.getByText('No sessions yet')).toBeVisible()
+  const root = workspaceRoot(profile.configDir)
+  const marker = join(profile.home, 'team-db.log')
+  writeWorkspaceMcp(root, { 'team-db': { command: process.execPath, args: [writeServer(profile.home), marker, 'many'], env: { ELECTRON_RUN_AS_NODE: '1' } } })
+
+  await openSettingsPage(window, 'MCP Servers')
+  const teamDb = row(window, 'team-db')
+  const warning = window.getByTestId('mcp-too-many-tools')
+  await expect(warning).toHaveCount(0)
+  await teamDb.getByRole('button', { name: 'Start' }).click()
+  await expect(teamDb.getByTestId('mcp-server-tool-count')).toHaveText('61 tools', { timeout: 30_000 })
+  await expect(warning).toContainText('Too many tools enabled')
+  await expect(warning).toContainText('You have 61 tools enabled via 1 MCP server. Such a high number can confuse the model and lead to errors. Try to keep it below 60.')
+  await screenshot(window, 'mcp04-too-many-tools')
+
+  // Call MCP tools as code sends one script tool instead: no warning while it is on
+  await window.getByTestId('mcp-tool-scripting').getByRole('switch').click()
+  await expect(warning).toHaveCount(0)
+  await window.getByTestId('mcp-tool-scripting').getByRole('switch').click()
+  await expect(warning).toBeVisible()
+
+  // A tool left out of the prompt is not counted: 60 is not over the threshold
+  await teamDb.getByRole('button', { name: 'Show tools, resources and logs of team-db' }).click()
+  await teamDb.locator('[data-testid="mcp-tool-row"][data-tool="extra_1"]').getByTestId('mcp-tool-prompt-toggle').click()
+  await expect(warning).toHaveCount(0, { timeout: 15_000 })
+  expect(pageErrors).toEqual([])
 })
 
 test('MCP-05: Tools, Resources and Logs tabs, Toggle inclusion in prompt, Always allow and Network Timeout', async ({ launch, profile }) => {
