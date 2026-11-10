@@ -74,7 +74,8 @@ describe('slash menu sections (E8-6)', () => {
     const sections = buildSlashSections(input(), t)
     const ids = (filter: string) => filterSections(sections, filter).flatMap(s => s.items.map(i => i.id))
     expect(ids('github-tools:')).toEqual(['command:github-tools:review'])
-    expect(ids('commit')).toEqual(['skill:commit'])
+    // A description counts too: /review and /security-review take "uncommitted" and "commit" scopes
+    expect(ids('commit')).toEqual(['skill:commit', 'prompt:review', 'prompt:security-review'])
     expect(ids('context')).toContain('subagent:context-gatherer')
     expect(ids('api-st')).toEqual(['steering:api-style'])
     // "skill" names no skill: the id prefix does not match every skill
@@ -114,7 +115,7 @@ describe('slash menu sections (E8-6)', () => {
     expect(commands.find(c => c.id === 'prompt:review')).toMatchObject({
       label: '/review',
       hint: '[uncommitted|staged|unpushed|branch|commit|pr] [guidance]',
-      description: 'Review code changes with reviewer sub-agents',
+      description: 'Review code changes [uncommitted, staged, unpushed, branch, commit, pr]',
       insertText: '/review ',
       showDescriptionLine: true,
     })
