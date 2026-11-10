@@ -1764,9 +1764,12 @@ export function FreeFormInput({
   // A suggestion picked in the argument picker replaces what was typed after the token
   const handleContextArgumentSelect = React.useCallback((argument: string) => {
     const { value, cursorPosition } = contextArgument.handleSelect(argument)
+    // Caret after the argument BEFORE the state update, so keys typed right after the pick follow it
+    richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
     setInput(value)
     syncToParent(value)
     setTimeout(() => {
+      if (document.activeElement?.getAttribute('contenteditable') === 'true') return
       richInputRef.current?.focus()
       richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
     }, 0)
