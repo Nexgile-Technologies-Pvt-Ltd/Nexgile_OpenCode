@@ -922,6 +922,14 @@ export class SessionManager implements ISessionManager {
     return turnLifecycle.onSessionComplete.call(this, listener)
   }
 
+  /** Whether the session waits for someone to answer a permission prompt (task step failure reasons). */
+  isWaitingForPerson(sessionId: string): boolean {
+    for (const request of this.pendingPermissionRequests.values()) {
+      if (request.sessionId === sessionId) return true
+    }
+    return false
+  }
+
   onSessionActivity(sessionId: string, listener: () => void): () => void {
     return turnLifecycle.onSessionActivity.call(this, sessionId, listener)
   }

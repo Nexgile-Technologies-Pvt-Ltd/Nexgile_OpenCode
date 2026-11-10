@@ -29,6 +29,7 @@ class Host implements ConductorSessionHost {
   readonly sent: { sessionId: string; message: string }[] = [];
   readonly statuses: { sessionId: string; status: string }[] = [];
   readonly cancelled: string[] = [];
+  readonly waitingForPerson = new Set<string>();
   private seq = 0;
 
   async createSession(_ws: string, options: CreateSessionOptions): Promise<{ id: string }> {
@@ -60,6 +61,9 @@ class Host implements ConductorSessionHost {
       if (set!.size === 0) this.activity.delete(sessionId);
     };
   }
+  isWaitingForPerson(sessionId: string): boolean {
+    return this.waitingForPerson.has(sessionId);
+  }
   getSessionWorkingDirectory(): string | undefined {
     return undefined;
   }
@@ -72,6 +76,10 @@ class Host implements ConductorSessionHost {
   }
   emitActivity(sessionId: string): void {
     for (const l of [...(this.activity.get(sessionId) ?? [])]) l();
+  }
+  completeWith(sessionId: string, opts: { finalText?: string; backgroundWorkRunning?: number }): void {
+    const evt: SessionCompletionEvent = { sessionId, workspaceId: 'ws', reason: 'complete', finalText: opts.finalText, backgroundWorkRunning: opts.backgroundWorkRunning };
+    for (const l of [...this.listeners]) l(evt);
   }
   complete(sessionId: string, opts: { finalText?: string; reason?: SessionCompletionEvent['reason']; fromUser?: boolean } = {}): void {
     const evt: SessionCompletionEvent = { sessionId, workspaceId: 'ws', reason: opts.reason ?? 'complete', finalText: opts.finalText, fromUser: opts.fromUser };
@@ -217,5 +225,110 @@ describe('TaskRunner stall watchdog', () => {
     const cancelledByStop = [...host.cancelled];
     await wait(STALL_MS * 2);
     expect(host.cancelled).toEqual(cancelledByStop);
+  });
+
+  it('says so when a stalled step was waiting for someone to answer a permission prompt', async () => {
+    saveTaskSpec(root, specOf({ id: 'ask', title: 'Ask', goal: 'g', nodes: [{ id: 'a', prompt: 'do a' }] }));
+    const r = runner();
+    r.run('ask', { runId: 'r1' });
+    await wait(5);
+    const [sid] = host.sessionsOf('a');
+    host.waitingForPerson.add(sid!);
+    await wait(STALL_MS * 2);
+    const finished = readRunLog(root, 'ask', 'r1').find((e) => e.kind === 'node-finished') as { reason?: string } | undefined;
+    expect(finished?.reason).toContain('stalled: waited');
+    expect(finished?.reason).toContain('for someone to answer a permission prompt');
+  });
+
+  describe('node timeout (seconds)', () => {
+    it('fails a step still running after its timeout, even while it shows activity', async () => {
+      saveTaskSpec(root, specOf({ id: 'to', title: 'To', goal: 'g', nodes: [{ id: 'a', prompt: 'do a', timeout: 0.15 }] }));
+      const r = runner(0); // the stall check is off: only the deadline applies
+      r.run('to', { runId: 'r1' });
+      await wait(5);
+      const [sid] = host.sessionsOf('a');
+      // A deadline does not watch activity
+      expect(host.activity.size).toBe(0);
+      for (let i = 0; i < 4; i++) {
+        await wait(25);
+        host.emitActivity(sid!);
+      }
+      expect(r.getRunState('to', 'r1')!.nodes[0]!.state).toBe('running');
+      await wait(150);
+      const snap = r.getRunState('to', 'r1')!;
+      expect(snap.nodes[0]!.state).toBe('failed');
+      expect(snap.status).toBe('failed');
+      expect(host.cancelled).toEqual([sid!]);
+      const finished = readRunLog(root, 'to', 'r1').find((e) => e.kind === 'node-finished') as { reason?: string } | undefined;
+      expect(finished?.reason).toBe("timed out: still running after 1 s (the step's timeout), so its turn was stopped");
+    });
+
+    it('replaces the stall check: a quiet step with a longer timeout keeps running', async () => {
+      saveTaskSpec(root, specOf({ id: 'long', title: 'Long', goal: 'g', nodes: [{ id: 'a', prompt: 'do a', timeout: 600 }] }));
+      const r = runner(); // stall limit 100 ms
+      r.run('long', { runId: 'r1' });
+      await wait(STALL_MS * 2);
+      expect(r.getRunState('long', 'r1')!.nodes[0]!.state).toBe('running');
+      const [sid] = host.sessionsOf('a');
+      host.complete(sid!, { finalText: 'done' });
+      await wait(5);
+      expect(r.getRunState('long', 'r1')!.status).toBe('completed');
+      expect(host.cancelled).toEqual([]);
+    });
+
+    it('covers the whole attempt, including a wait for background work', async () => {
+      saveTaskSpec(root, specOf({ id: 'bg', title: 'Bg', goal: 'g', nodes: [{ id: 'a', prompt: 'do a', timeout: 0.1 }] }));
+      const r = runner(0);
+      r.run('bg', { runId: 'r1' });
+      await wait(5);
+      const [sid] = host.sessionsOf('a');
+      host.completeWith(sid!, { finalText: 'started agents', backgroundWorkRunning: 2 });
+      await wait(150);
+      expect(r.getRunState('bg', 'r1')!.nodes[0]!.state).toBe('failed');
+    });
+
+    it('a finished step is not touched when its deadline passes', async () => {
+      saveTaskSpec(root, specOf({ id: 'ok', title: 'Ok', goal: 'g', nodes: [{ id: 'a', prompt: 'do a', timeout: 0.1 }, { id: 'b', prompt: 'do b', depends_on: ['a'] }] }));
+      const r = runner(0);
+      r.run('ok', { runId: 'r1' });
+      await wait(5);
+      host.complete(host.sessionsOf('a')[0]!, { finalText: 'a done' });
+      await wait(150);
+      expect(r.getRunState('ok', 'r1')!.nodes[0]!.state).toBe('done');
+      expect(r.getRunState('ok', 'r1')!.nodes[1]!.state).toBe('running');
+      expect(host.cancelled).toEqual([]);
+    });
+
+    it('retries a timed-out step with a fresh deadline, and says when it waited on a person', async () => {
+      saveTaskSpec(root, specOf({ id: 'rt', title: 'Rt', goal: 'g', nodes: [{ id: 'a', prompt: 'do a', timeout: 0.1, retry: { limit: 1 } }] }));
+      const r = runner(0);
+      r.run('rt', { runId: 'r1' });
+      await wait(5);
+      host.waitingForPerson.add(host.sessionsOf('a')[0]!);
+      await wait(130);
+      const [first, second] = host.sessionsOf('a');
+      expect(second).toBeDefined();
+      expect(host.sent.find((s) => s.sessionId === second)!.message).toContain('timed out: still waiting for someone to answer a permission prompt after 1 s');
+      expect(host.cancelled).toEqual([first!]);
+      await wait(130);
+      expect(r.getRunState('rt', 'r1')!.status).toBe('failed');
+      expect(host.cancelled).toEqual([first!, second!]);
+    });
+
+    it('a map item gets its own deadline', async () => {
+      saveTaskSpec(
+        root,
+        specOf({ id: 'mpt', title: 'Mpt', goal: 'g', nodes: [{ id: 'each', title: 'Item', kind: 'map', for_each: 'x, y', prompt: 'do ${item}', timeout: 0.1 }] }),
+      );
+      const r = runner(0);
+      r.run('mpt', { runId: 'r1' });
+      await wait(5);
+      const [one, two] = host.created.map((c) => c.id);
+      host.complete(one!, { finalText: 'x ok' });
+      await wait(150);
+      expect(host.cancelled).toEqual([two!]);
+      const item = readRunLog(root, 'mpt', 'r1').find((e) => e.kind === 'node-item-finished' && e.state === 'failed') as { reason?: string } | undefined;
+      expect(item?.reason).toContain('timed out');
+    });
   });
 });

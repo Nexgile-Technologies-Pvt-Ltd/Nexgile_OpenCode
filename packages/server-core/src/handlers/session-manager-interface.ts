@@ -184,6 +184,8 @@ export interface ISessionManager {
   setWorkflowCommandHandler?(handler: WorkflowCommandHandler): void
   /** Called for every event a session's agent emits; lets callers time out only a stalled turn. */
   onSessionActivity(sessionId: string, listener: () => void): () => void
+  /** Whether the session waits for someone to answer a permission prompt. */
+  isWaitingForPerson(sessionId: string): boolean
   addMessageAnnotation(sessionId: string, messageId: string, annotation: AnnotationV1): void
   removeMessageAnnotation(sessionId: string, messageId: string, annotationId: string): void
   /** Per-prompt checkpoints (KR-107/108), in transcript order. */

@@ -206,6 +206,11 @@ const TaskNodeObject = z.object({
   for_each: z.string().optional(),
   max_parallel: z.number().int().positive().optional(),
   retry: RetrySchema.optional(),
+  /**
+   * Session steps: seconds one attempt may run (each map item and loop iteration has its own).
+   * Past it the turn is stopped and the step fails ("timed out"), retrying within `retry`. Without
+   * it the Conductor's stall check applies (no agent activity for 15 minutes).
+   */
   timeout: z.number().positive().optional(),
   cache: z.enum(CACHE_MODES).optional(),
   approval: z.boolean().optional(),
