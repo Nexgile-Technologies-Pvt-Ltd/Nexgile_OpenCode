@@ -41,6 +41,7 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import {
   appendProjectChatEntry,
   buildThreadFirstMessage,
+  personMessageText,
   cutText,
   newThreadsId,
   readProjectChat,
@@ -774,7 +775,7 @@ export class ThreadRunner {
       projectName: config.name,
       title: thread.title,
       task: thread.task,
-      personMessage: personMessage?.kind === 'user_message' ? personMessage.text : undefined,
+      personMessage: personMessage?.kind === 'user_message' ? personMessageText(personMessage) : undefined,
       instructions: config.details,
       folder: place.dir === 'none' ? '' : place.dir,
       mode: modeSlug,
@@ -1214,7 +1215,7 @@ export class ThreadRunner {
           const found = await runSecondOpinion(ask, {
             asked: thread.task,
             doneWhen: thread.doneWhen,
-            ...(person?.kind === 'user_message' ? { personMessage: person.text } : {}),
+            ...(person?.kind === 'user_message' ? { personMessage: personMessageText(person) } : {}),
             files: changes.files,
             diff: changes.diff,
           }, base.folder)

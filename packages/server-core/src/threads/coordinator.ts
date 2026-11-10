@@ -18,6 +18,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { expandPath } from '@nexgile/shared/utils'
 import { loadProjectMemory, updateProject } from '@nexgile/shared/projects'
+import { buildCommandFileMessage, discoverCommandFiles, findCommandFile } from '@nexgile/shared/slash-commands/commands'
 import { PROJECT_INSTRUCTIONS_MAX } from '@nexgile/shared/projects/instructions'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
@@ -173,12 +174,14 @@ export class ProjectCoordinator {
     const { workspaceRootPath: root, config } = project
     const trimmed = text.trim()
     if (!trimmed) throw new Error('The message is empty')
+    const command = this.commandOf(project, trimmed)
     const entry = appendProjectChatEntry(root, config.slug, {
       id: newThreadsId('msg'),
       at: new Date().toISOString(),
       kind: 'user_message',
       text: trimmed,
       files,
+      ...(command ? { command } : {}),
     })
     // The person wrote first: the project takes no first look of its own.
     const index = readThreadsIndex(root, config.slug)
@@ -263,6 +266,26 @@ export class ProjectCoordinator {
     if (turn) {
       turn.restarted = true
       if (turn.sessionId) await this.host.sessions.cancelProcessing?.(turn.sessionId, true).catch(() => {})
+    }
+  }
+
+  /**
+   * THR-03: the command file a message starting `/name` runs, from the project's trusted folder
+   * (its `.nexgile/commands`, `.claude/commands`, …) or the global commands folder, filled in with
+   * what follows the name. Undefined: not a command, or no such file.
+   */
+  private commandOf(project: LoadedProject, text: string): { name: string; prompt: string } | undefined {
+    const match = /^\/([\w.-]+)(?:\s+([\s\S]*))?$/.exec(text)
+    if (!match) return undefined
+    const raw = project.config.workingDirectory?.trim()
+    const folder = raw ? expandPath(raw) : null
+    const projectRoot = folder && existsSync(folder) && this.host.isFolderTrusted(folder) ? folder : null
+    try {
+      const file = findCommandFile(discoverCommandFiles({ projectRoot, ...(projectRoot ? { projectTrusted: true } : {}) }), match[1]!)
+      return file ? { name: file.name, prompt: buildCommandFileMessage(file, match[2]?.trim() ?? '', { projectRoot }) } : undefined
+    } catch (error) {
+      this.host.log?.warn(`[threads] could not read the command files: ${error instanceof Error ? error.message : String(error)}`)
+      return undefined
     }
   }
 

@@ -13,11 +13,10 @@
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ArrowUp, CheckCircle2, Lightbulb, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, GitPullRequest, Loader2, MessagesSquare, RotateCcw, Square, Telescope } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileText, Lightbulb, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, GitPullRequest, Loader2, MessagesSquare, RotateCcw, Square, Telescope, Terminal } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge, Info_Section } from '@/components/info'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChatEntry, ProjectThreadsState, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import { ProjectOverview, ThreadColorStripe } from './ProjectOverview'
@@ -26,6 +25,7 @@ import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
 import { cardDecisions, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
 import { DecisionCardView, FolderRemovalCardView, InstructionsCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
 import { ThreadPane } from './ThreadPane'
+import { ProjectChatComposer, fileName } from './ProjectChatComposer'
 import { useAtom } from 'jotai'
 import { projectOpenThreadAtom, type OpenThreadPane } from '@/atoms/project-page'
 import { useOpenThreadPane } from './useOpenThreadPane'
@@ -209,54 +209,8 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
           </div>
         )}
       </Info_Section>
-      <ChatComposer workspaceId={workspaceId} projectSlug={projectSlug} />
+      <ProjectChatComposer workspaceId={workspaceId} projectSlug={projectSlug} folder={state.folder} folderTrusted={state.folderTrusted} />
     </div>
-  )
-}
-
-/** The message box: Enter sends, Shift+Enter starts a new line. */
-function ChatComposer({ workspaceId, projectSlug }: { workspaceId: string; projectSlug: string }) {
-  const { t } = useTranslation()
-  const [text, setText] = useState('')
-  const [sending, setSending] = useState(false)
-  const send = async () => {
-    const message = text.trim()
-    if (!message || sending) return
-    setSending(true)
-    try {
-      await window.electronAPI.threads.sendMessage(workspaceId, projectSlug, message)
-      setText('')
-    } catch (err) {
-      toast.error(t('threads.chat.sendFailed'), { description: err instanceof Error ? err.message : String(err) })
-    } finally {
-      setSending(false)
-    }
-  }
-  return (
-    <form
-      className="flex items-end gap-2"
-      onSubmit={(event) => { event.preventDefault(); void send() }}
-      data-testid="project-chat-composer"
-    >
-      <Textarea
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault()
-            void send()
-          }
-        }}
-        placeholder={t('threads.chat.placeholder')}
-        aria-label={t('threads.chat.placeholder')}
-        rows={2}
-        className="min-h-11 flex-1 resize-none"
-        data-testid="project-chat-input"
-      />
-      <Button type="submit" size="icon" disabled={!text.trim() || sending} aria-label={t('threads.chat.send')} title={t('threads.chat.send')} data-testid="project-chat-send">
-        <ArrowUp className="size-4" aria-hidden="true" />
-      </Button>
-    </form>
   )
 }
 
@@ -376,6 +330,22 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         <li className="ml-auto max-w-[85%] rounded-lg bg-fill-hover px-3 py-2 text-label" data-chat-kind="user" data-entry-id={entry.id}>
           <div className="text-label-sm text-tertiary">{t('threads.chat.you')}</div>
           <div className="whitespace-pre-wrap">{entry.deletedAt ? t('threads.chat.deleted') : entry.text}</div>
+          {!entry.deletedAt && entry.command && (
+            <div className="mt-1 flex items-center gap-1 text-label-sm text-secondary" data-testid="chat-message-command">
+              <Terminal className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{t('threads.chat.ranCommand', { name: entry.command.name })}</span>
+            </div>
+          )}
+          {!entry.deletedAt && entry.files.length > 0 && (
+            <ul className="mt-1 flex flex-wrap gap-1" aria-label={t('threads.chat.attachedFiles')} data-testid="chat-message-files">
+              {entry.files.map(file => (
+                <li key={file} className="flex max-w-60 items-center gap-1 rounded-md bg-background px-1.5 py-0.5 text-label-sm" title={file}>
+                  <FileText className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
+                  <span className="min-w-0 truncate">{fileName(file)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </li>
       )
     case 'coordinator_message':

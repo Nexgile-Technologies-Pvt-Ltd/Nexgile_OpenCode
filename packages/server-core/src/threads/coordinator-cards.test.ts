@@ -10,7 +10,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
@@ -487,5 +487,24 @@ describe('THR-07: the What went wrong? offer', () => {
     expect(ofKind(project.slug, 'decision')).toEqual([expect.objectContaining({ cardId: offer.id, action: 'dismiss' })])
     expect(() => coordinator.cardAction('ws', project.slug, offer.id, { action: 'dismiss' })).toThrow('dismissed already')
     expect(sessions.wakes).toEqual([])
+  })
+})
+
+describe('THR-03: the message box\'s / commands and attached files', () => {
+  it('runs a command file of the project\'s folder and passes the attached files on', async () => {
+    const project = newProject()
+    mkdirSync(join(dir, 'shop', '.nexgile', 'commands'), { recursive: true })
+    writeFileSync(join(dir, 'shop', '.nexgile', 'commands', 'audit.md'), '---\ndescription: Audit a change\n---\nAudit $ARGUMENTS carefully.\n')
+    sessions.script = async () => 'NO_REPLY'
+    const entry = coordinator.postMessage('ws', project.slug, '/audit the login form', [join(dir, 'shop', 'mock.png')])
+    await coordinator.idle('ws', project.id)
+    expect(entry).toMatchObject({ text: '/audit the login form', files: [join(dir, 'shop', 'mock.png')], command: { name: 'audit' } })
+    const wake = sessions.wakes.at(-1)!
+    expect(wake).toContain('/audit the login form')
+    expect(wake).toContain(`[Attached: ${join(dir, 'shop', 'mock.png')}]`)
+    expect(wake).toContain('[The person ran the /audit command. It reads:]')
+    expect(wake).toContain('Audit the login form carefully.')
+    // A slash that names no command file is just words.
+    expect(coordinator.postMessage('ws', project.slug, '/nothing here')).not.toHaveProperty('command')
   })
 })

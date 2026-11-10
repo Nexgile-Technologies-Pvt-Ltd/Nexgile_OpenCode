@@ -170,13 +170,23 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
   }
 }
 
+/**
+ * The person's message as the coordinator and a thread started for it read it: their words, the
+ * files they attached (THR-03 Attach files), and what a `/command` they ran says.
+ */
+export function personMessageText(entry: Pick<Extract<ProjectChatEntry, { kind: 'user_message' }>, 'text' | 'files' | 'command'>): string {
+  const parts = [entry.text]
+  if (entry.files.length > 0) parts.push(`[Attached: ${entry.files.map(oneLine).join(', ')}]`)
+  if (entry.command) parts.push(`[The person ran the /${entry.command.name} command. It reads:]\n${entry.command.prompt}`)
+  return parts.join('\n')
+}
+
 function eventSection(event: CoordinatorWakeEvent): string {
   if (event.kind === 'person') {
     const { entry } = event
     const attrs = [`source="person"`, `entry="${entry.id}"`, `at="${entry.at}"`]
     if (entry.editedAt) attrs.push('edited="true"')
-    const files = entry.files.length > 0 ? `\n[Attached: ${entry.files.map(oneLine).join(', ')}]` : ''
-    return `<${T.event} ${attrs.join(' ')}>\n${cutText(escapeWakeTags(entry.text), WAKE_LIMITS.event)}${files}\n</${T.event}>\n`
+    return `<${T.event} ${attrs.join(' ')}>\n${cutText(escapeWakeTags(personMessageText(entry)), WAKE_LIMITS.event)}\n</${T.event}>\n`
   }
   if (event.kind === 'thread') {
     return `<${T.event} source="thread" kind="${event.type}" thread="${event.threadId}" at="${event.at}">\n${cutText(escapeWakeTags(event.text), WAKE_LIMITS.event)}\n</${T.event}>\n`

@@ -359,6 +359,11 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     text: z.string(),
     /** Attached files, as paths. */
     files: z.array(nonEmpty),
+    /**
+     * THR-03: the command file (`/name args`) the message ran, as the project's folder has it,
+     * with its arguments filled in. `text` stays what the person typed.
+     */
+    command: z.object({ name: nonEmpty, prompt: z.string() }).optional(),
     editedAt: isoTime.optional(),
     deletedAt: isoTime.optional(),
   }),

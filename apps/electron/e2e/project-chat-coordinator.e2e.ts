@@ -6,6 +6,9 @@
  * - A new project's first open posts the first-look line when Threads: Explore on first open is
  *   on, and not when it is off.
  *
+ * - The message box attaches files, mentions a file of the folder with `@`, and runs a command
+ *   file of the folder from the `/` menu; the coordinator's wake carries all three.
+ *
  * The coordinator is a hidden Coordinator-mode chat; the fake model answers its wake, and calls
  * `start_thread` for the piece of work.
  */
@@ -16,6 +19,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { trustFolder } from './support/trust'
 
 const ANSWER = 'It is a small shop: a bun server and a React front end.'
 let llm: FakeLlmServer
@@ -170,5 +174,73 @@ test('a new project takes a first look when Explore on first open is on, and not
   await expect(window.locator('[data-chat-kind="first-look"]')).toHaveCount(0)
   expect(llm.requests.filter(r => offeredToolName(r.body, /start_thread$/)).length).toBe(wakes)
   await screenshot(window, 'thr03-5-no-first-look')
+  expect(pageErrors).toEqual([])
+})
+
+test('the message box attaches files, mentions a file with @ and runs a / command file (THR-03)', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const { app, window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await setExploreOnFirstOpen(window, false)
+  const shop = repo(profile.home, 'shop')
+  mkdirSync(join(shop, '.nexgile', 'commands'), { recursive: true })
+  writeFileSync(join(shop, '.nexgile', 'commands', 'audit.md'), '---\ndescription: Audit a part of the app\nargument-hint: <part>\n---\nAudit $ARGUMENTS for missing input checks.\n')
+  mkdirSync(join(shop, 'src'), { recursive: true })
+  writeFileSync(join(shop, 'src', 'login-form.tsx'), 'export {}\n')
+  const mock = join(profile.home, 'mock.png')
+  writeFileSync(mock, 'not really a png')
+  await trustFolder(window, shop)
+  await createProjectWithFolder(app, window, shop, 'shop')
+
+  const input = window.getByTestId('project-chat-input')
+  // Attach files: a chip per file, which can be taken off again.
+  await answerOpenDialog(app, [mock])
+  await window.getByTestId('project-chat-attach').click()
+  const chips = window.getByTestId('project-chat-files').locator('li')
+  await expect(chips).toHaveCount(1)
+  await expect(chips.first()).toHaveText('mock.png')
+  await window.getByRole('button', { name: 'Remove mock.png' }).click()
+  await expect(window.getByTestId('project-chat-files')).toHaveCount(0)
+  await window.getByTestId('project-chat-attach').click()
+  await expect(chips).toHaveCount(1)
+
+  // / lists the folder's command files; Enter picks one.
+  await input.click()
+  await input.pressSequentially('/au')
+  const menu = window.getByTestId('project-chat-commands')
+  await expect(menu.locator('[data-command]')).toHaveCount(1)
+  await expect(menu).toContainText('/audit')
+  await expect(menu).toContainText('Audit a part of the app')
+  await screenshot(window, 'thr03-6-commands')
+  await input.press('Enter')
+  await expect(input).toHaveValue('/audit ')
+  await expect(menu).toHaveCount(0)
+
+  // @ mentions a file of the folder.
+  await input.pressSequentially('the @login')
+  const mention = window.locator('[data-inline-menu]')
+  await expect(mention).toContainText('login-form.tsx')
+  await screenshot(window, 'thr03-7-mention')
+  await input.press('Enter')
+  await expect(input).toHaveValue('/audit the [file:src/login-form.tsx] ')
+
+  await input.press('Enter')
+  await expect(input).toHaveValue('')
+  await expect(window.getByTestId('project-chat-files')).toHaveCount(0)
+  const sent = window.locator('[data-chat-kind="user"]')
+  await expect(sent).toContainText('/audit the [file:src/login-form.tsx]')
+  await expect(sent.getByTestId('chat-message-command')).toHaveText('Ran /audit')
+  await expect(sent.getByTestId('chat-message-files')).toHaveText('mock.png')
+  await screenshot(window, 'thr03-8-sent')
+
+  // The coordinator's wake carries the files and the command's text.
+  await expect.poll(() => llm.requests.filter(r => wokenFor(r.body).includes('/audit the')).length).toBeGreaterThan(0)
+  const wake = wokenFor(llm.requests.find(r => wokenFor(r.body).includes('/audit the'))!.body)
+  expect(wake).toContain(`[Attached: ${mock}]`)
+  expect(wake).toContain('[The person ran the /audit command. It reads:]')
+  // The mention reaches the coordinator as the file's place in the folder.
+  const mentioned = `[Mentioned file: login-form.tsx (at ${join(shop, 'src', 'login-form.tsx')})]`
+  expect(wake).toContain(`/audit the ${mentioned}`)
+  expect(wake).toContain(`Audit the ${mentioned} for missing input checks.`)
   expect(pageErrors).toEqual([])
 })
