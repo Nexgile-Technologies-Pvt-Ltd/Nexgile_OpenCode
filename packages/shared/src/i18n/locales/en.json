@@ -6038,6 +6038,7 @@
   "threads.loadFailed": "Could not read this project's threads: {{error}}",
   "threads.message.coordinator": "{{from}} wrote to {{to}}",
   "threads.message.held": "{{from}} wrote to {{to}}, kept for its next turn",
+  "threads.message.loop": "Threads “{{a}}” and “{{b}}” keep messaging each other; the coordinator was told.",
   "threads.message.ran": "{{from}} wrote to {{to}}, which works again",
   "threads.message.steered": "{{from}} wrote to {{to}}",
   "threads.overview.actions": "Actions for {{title}}",

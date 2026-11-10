@@ -6038,6 +6038,7 @@
   "threads.loadFailed": "Nem sikerült beolvasni a projekt szálait: {{error}}",
   "threads.message.coordinator": "{{from}} írt ennek: {{to}}",
   "threads.message.held": "{{from}} írt ennek: {{to}}, a következő körére megőrizve",
+  "threads.message.loop": "A(z) „{{a}}” és „{{b}}” szálak folyamatosan egymásnak írnak; a koordinátor értesült róla.",
   "threads.message.ran": "{{from}} írt ennek: {{to}}, amely újra dolgozik",
   "threads.message.steered": "{{from}} írt ennek: {{to}}",
   "threads.overview.actions": "Műveletek: {{title}}",

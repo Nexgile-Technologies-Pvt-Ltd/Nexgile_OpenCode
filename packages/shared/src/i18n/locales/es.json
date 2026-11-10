@@ -6038,6 +6038,7 @@
   "threads.loadFailed": "No se pudieron leer los hilos de este proyecto: {{error}}",
   "threads.message.coordinator": "{{from}} escribió a {{to}}",
   "threads.message.held": "{{from}} escribió a {{to}}, guardado para su próximo turno",
+  "threads.message.loop": "Los hilos «{{a}}» y «{{b}}» no dejan de escribirse; se avisó al coordinador.",
   "threads.message.ran": "{{from}} escribió a {{to}}, que vuelve a trabajar",
   "threads.message.steered": "{{from}} escribió a {{to}}",
   "threads.overview.actions": "Acciones de {{title}}",

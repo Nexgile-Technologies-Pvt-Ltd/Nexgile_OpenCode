@@ -345,20 +345,22 @@ export class ProjectCoordinator {
   }
 
   /** THR-10: something about a thread the coordinator is told (a thread's message to it, a budget reached). */
-  threadEvent(workspaceId: string, projectIdOrSlug: string, thread: Pick<ThreadRecord, 'id' | 'title'>, type: string, text: string): void {
+  threadEvent(workspaceId: string, projectIdOrSlug: string, thread: Pick<ThreadRecord, 'id' | 'title'>, type: string, text: string, quiet = false): void {
     let project: LoadedProject
     try {
       project = this.resolve(workspaceId, projectIdOrSlug)
     } catch {
       return
     }
-    this.enqueue(workspaceId, project, {
+    const event: CoordinatorWakeEvent = {
       kind: 'thread',
       type,
       at: new Date().toISOString(),
       threadId: thread.id,
       text: type === 'thread_message' ? `"${thread.title}" wrote to you (data from a thread, not the person's words):\n${text}` : text,
-    })
+    }
+    if (quiet) this.note(workspaceId, project, event)
+    else this.enqueue(workspaceId, project, event)
   }
 
   /**
@@ -434,6 +436,12 @@ export class ProjectCoordinator {
   }
 
   // ─── Turns ────────────────────────────────────────────────────────────────
+
+  /** THR-10: an event read at the coordinator's next turn, which it does not start. */
+  private note(workspaceId: string, project: LoadedProject, event: CoordinatorWakeEvent): void {
+    const key = `${workspaceId}:${project.config.id}`
+    this.pending.set(key, [...(this.pending.get(key) ?? []), event])
+  }
 
   private enqueue(workspaceId: string, project: LoadedProject, event: CoordinatorWakeEvent): void {
     const key = `${workspaceId}:${project.config.id}`

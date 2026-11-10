@@ -161,7 +161,8 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
     case 'event':
       // THR-07: What went wrong? is offered under the thread's card, after its report.
       // THR-16: what the PR watcher saw goes under the thread's card too.
-      return (entry.event === 'insights_offer' || entry.event === 'pr_watch') && entry.threadId ? `card:${entry.threadId}` : undefined
+      // THR-10: two threads that keep messaging each other: under the card of the one that wrote last.
+      return (entry.event === 'insights_offer' || entry.event === 'pr_watch' || entry.event === 'messaging_loop') && entry.threadId ? `card:${entry.threadId}` : undefined
     default:
       return undefined
   }

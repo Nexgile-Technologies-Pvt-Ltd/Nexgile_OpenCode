@@ -500,6 +500,7 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
    * THR-03: the coordinator added the folder the person named (`folder_added`, with its `folder`).
    * THR-16: what the PR watcher saw on a thread's pull request (`pr_watch`, its `news` and PR
    * `number`), under the thread's card.
+   * THR-10: two threads keep messaging each other (`messaging_loop`, `threadId` and `otherThreadId`).
    */
   /**
    * THR-15: a thread's pull request, under its card, posted when the PR is first found (`by`:
@@ -522,7 +523,7 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     by: z.literal('person').optional(),
   }),
   entry('event', {
-    event: z.enum(['first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added', 'pr_watch']),
+    event: z.enum(['first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop']),
     folder: z.string().optional(),
     detail: z.string().optional(),
     /** THR-05 `update_from_base`: the thread it was for, and how it went. */
@@ -535,6 +536,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     number: z.number().int().positive().optional(),
     /** THR-16 `merged_when_ready`: how it was merged. */
     method: z.enum(THREAD_MERGE_METHODS).optional(),
+    /** THR-10 `messaging_loop`: the other thread of the pair (`threadId` wrote last). */
+    otherThreadId: nonEmpty.optional(),
   }),
 ])
 export type ProjectChatEntry = z.infer<typeof projectChatEntrySchema>

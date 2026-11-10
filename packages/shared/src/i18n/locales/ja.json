@@ -6046,6 +6046,7 @@
   "threads.loadFailed": "このプロジェクトのスレッドを読み込めませんでした: {{error}}",
   "threads.message.coordinator": "{{from}} が {{to}} に書きました",
   "threads.message.held": "{{from}} が {{to}} に書きました (次のターンまで保留)",
+  "threads.message.loop": "スレッド「{{a}}」と「{{b}}」が互いにメッセージを送り続けています。コーディネーターに伝えました。",
   "threads.message.ran": "{{from}} が {{to}} に書き、そのスレッドは再び作業しています",
   "threads.message.steered": "{{from}} が {{to}} に書きました",
   "threads.overview.actions": "{{title}} の操作",

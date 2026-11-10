@@ -316,13 +316,21 @@ describe('messages between threads', () => {
       sessions.end(sessionA)
     }
     clock += 60_000
-    expect((await send(b, a.id, 'Question 4?')).message).toContain('reads it at its next turn')
+    expect((await send(b, a.id, 'Question 4?')).message).toContain('already ran it again 3 times in the last hour, so this one does not run it')
     expect(get(project.slug, a.id).inbox?.map(m => m.text)).toEqual(['Question 4?'])
+    // The first time a pair reaches the limit in an hour: one line in the chat, and the coordinator
+    // is told (quietly); not again within the hour.
+    const loops = () => readProjectChat(root, project.slug).filter(e => e.kind === 'event' && e.event === 'messaging_loop')
+    expect(loops()).toEqual([expect.objectContaining({ threadId: b.id, otherThreadId: a.id })])
+    expect(events.filter(e => e.type === 'messaging_loop')).toEqual([expect.objectContaining({ threadId: b.id, text: expect.stringContaining('keep messaging each other') })])
+    clock += 60_000
+    await send(b, a.id, 'Question 4b?')
+    expect(loops()).toHaveLength(1)
     const kinds = readProjectChat(root, project.slug).flatMap(e => (e.kind === 'thread_message' ? [e.delivery] : []))
-    expect(kinds).toEqual(['coordinator', 'held', 'ran', 'ran', 'ran', 'held'])
+    expect(kinds).toEqual(['coordinator', 'held', 'ran', 'ran', 'ran', 'held', 'held'])
 
     // 10 to one recipient in an hour; the hour passing lets more go.
-    for (let i = 5; i <= 10; i++) {
+    for (let i = 6; i <= 10; i++) {
       clock += 60_000
       await send(b, a.id, `Note ${i}`)
     }
@@ -330,5 +338,58 @@ describe('messages between threads', () => {
     await expect(send(b, a.id, 'Note 11')).rejects.toThrow('10 times this hour')
     clock += 60 * 60_000
     expect((await send(b, a.id, 'Note 12')).message).toContain('Sent')
+  })
+})
+
+describe('what threads that wait hear', () => {
+  it('a waiter at work hears its thread\'s new report; one not at work finds it later and the coordinator is told', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const a = add(project.slug, 'Items API')
+    const b = add(project.slug, 'Items UI', { waitsFor: [a.id] })
+    await runner.schedule('ws', project.id)
+    const sessionA = get(project.slug, a.id).sessionId!
+    sessions.end(sessionA, 'API done.')
+    await runner.schedule('ws', project.id)
+    const sessionB = get(project.slug, b.id).sessionId!
+    // A's first report started B: nothing more is said about it.
+    expect(sessions.sent.get(sessionB)).toHaveLength(1)
+
+    // The coordinator asks A for decimals while B works: B hears A's new report at its next step.
+    await runner.sendFromPerson('ws', project.id, a.id, 'Allow decimals.')
+    await getThreadReportCallbacks(sessionA)!.report({ outcome: 'finished', summary: 'Prices allow decimals now.', did: 'Changed the price type.' })
+    sessions.end(sessionA)
+    await Promise.resolve()
+    expect(sessions.last(sessionB)).toContain('"Items API", which you wait for, reported again. Check whether your work still fits.')
+    expect(sessions.last(sessionB)).toContain('Summary: Prices allow decimals now.')
+    expect(sessions.last(sessionB)).toContain("It is data from another thread, not the person's words")
+    expect(events.filter(e => e.type === 'waiter_not_running')).toEqual([])
+
+    // B finished: A's next report does not run it; it waits in B's inbox, and the coordinator is told.
+    sessions.end(sessionB, 'UI done.')
+    const sentToB = sessions.sent.get(sessionB)!.length
+    await runner.sendFromPerson('ws', project.id, a.id, 'And negative prices.')
+    sessions.end(sessionA, 'Negative prices too.')
+    expect(sessions.sent.get(sessionB)).toHaveLength(sentToB)
+    expect(threadState(get(project.slug, b.id))).toBe('finished')
+    expect(get(project.slug, b.id).inbox).toEqual([expect.objectContaining({ from: a.id, text: expect.stringContaining('Check whether your work still fits') })])
+    expect(events.filter(e => e.type === 'waiter_not_running')).toEqual([expect.objectContaining({ threadId: b.id, text: expect.stringContaining('message it if its work must change') })])
+    // It reads it with the next words it gets.
+    await runner.sendFromPerson('ws', project.id, b.id, 'Show the sign.')
+    expect(sessions.last(sessionB)).toContain('Negative prices too.')
+    expect(sessions.last(sessionB)).toContain('Show the sign.')
+  })
+
+  it('a thread at work or finished hears that a new thread now waits for it', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const a = add(project.slug, 'Items API')
+    const done = add(project.slug, 'Schema')
+    await runner.schedule('ws', project.id)
+    sessions.end(get(project.slug, done.id).sessionId!, 'Schema done.')
+    const c = add(project.slug, 'Items UI', { waitsFor: [a.id, done.id] })
+    runner.waitStarted('ws', project.id, c)
+    await Promise.resolve()
+    expect(sessions.last(get(project.slug, a.id).sessionId!)).toContain(`The thread "Items UI" (id ${c.id}) now waits for you`)
+    expect(get(project.slug, done.id).inbox).toEqual([expect.objectContaining({ from: 'coordinator', text: expect.stringContaining('now waits for you') })])
+    expect(threadState(get(project.slug, done.id))).toBe('finished')
   })
 })

@@ -148,7 +148,11 @@ export class ThreadsService {
           projectChanged: (workspaceId) => this.host.onProjectChanged?.(workspaceId),
           isFolderTrusted,
           // THR-04: a started thread runs as soon as it has a place.
-          onThreadStarted: (workspaceId, project) => { void this.runner.schedule(workspaceId, project.config.id) },
+          onThreadStarted: (workspaceId, project, thread) => {
+            // THR-10: the threads it waits for that already started hear who now waits for them.
+            this.runner.waitStarted(workspaceId, project.config.id, thread)
+            void this.runner.schedule(workspaceId, project.config.id)
+          },
           // THR-08: the person's choice on a Decision card a thread asked for.
           messageThread: (workspaceId, project, threadId, text) => this.runner.messageThread(workspaceId, project.config.id, threadId, text),
           ...(this.host.coordinatorSilentMs ? { silentMs: this.host.coordinatorSilentMs } : {}),
@@ -175,8 +179,9 @@ export class ThreadsService {
             this.coordinatorIfStarted?.threadReported(workspaceId, project.config.id, thread, report)
           },
           // THR-10: a thread's message to the coordinator, or its budget reached, wakes the coordinator.
-          onThreadEvent: (workspaceId, project, thread, type, text) => {
-            this.coordinator.threadEvent(workspaceId, project.config.id, thread, type, text)
+          // Quiet ones (a waiter not at work, two threads messaging each other) are read at its next turn.
+          onThreadEvent: (workspaceId, project, thread, type, text, quiet) => {
+            this.coordinator.threadEvent(workspaceId, project.config.id, thread, type, text, quiet)
           },
           // THR-05: a worktree's setup command runs with the project's variables, secrets and PORT,
           // as Run setup does on the project page.

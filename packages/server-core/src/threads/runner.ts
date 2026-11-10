@@ -160,12 +160,18 @@ export interface ThreadRunnerHost {
    * THR-10: something the coordinator is told about a thread: a `thread_message` it wrote to the
    * coordinator, or `budget_reached`.
    */
-  onThreadEvent?(workspaceId: string, project: LoadedProject, thread: ThreadRecord, type: 'thread_message' | 'budget_reached', text: string): void
+  onThreadEvent?(workspaceId: string, project: LoadedProject, thread: ThreadRecord, type: ThreadEventType, text: string, quiet?: boolean): void
   /** THR-10: what a thread's session has spent, in USD (absent: its session's cost). */
   spentUsd?(sessionId: string): number | undefined
   /** Tests: the clock, for the messaging limits. */
   now?(): number
 }
+
+/**
+ * THR-10: what the coordinator is told about a thread. `waiter_not_running`, `messaging_loop` are
+ * quiet: read at its next turn, waking nothing (a report's own wake reads the first in the same turn).
+ */
+export type ThreadEventType = 'thread_message' | 'budget_reached' | 'waiter_not_running' | 'messaging_loop'
 
 /** THR-15: what a PR button did: **Review PR** gives the address the page opens. */
 export interface ThreadPrActionResult {
@@ -698,6 +704,69 @@ export class ThreadRunner {
   }
 
   /**
+   * A note for a thread from the app (a thread it waits for reported again, a thread now waits
+   * for it): one at work reads it at its next step; any other finds it in its inbox at its next
+   * run, which this never starts. True: it was at work.
+   */
+  private noteToThread(project: LoadedProject, thread: ThreadRecord, from: string, text: string): boolean {
+    const at = new Date().toISOString()
+    if (thread.running && thread.sessionId && this.bySession.has(thread.sessionId)) {
+      const target = thread.sessionId
+      const titles = new Map([[from, readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === from)?.title ?? from]])
+      void Promise.resolve().then(() => this.host.sessions.sendMessage(target, inboxText([{ from, text, at }], titles).join(''))).catch((error: unknown) => {
+        this.host.log?.warn(`[threads] could not tell thread ${thread.id}: ${error instanceof Error ? error.message : String(error)}`)
+      })
+      return true
+    }
+    this.patch(project, thread.id, th => {
+      th.inbox = [...(th.inbox ?? []), { from, text, at }].slice(-MESSAGE_LIMITS.inbox)
+    })
+    return false
+  }
+
+  /**
+   * THR-10: a thread reported again after threads that wait for it started: each hears the new
+   * report ("check whether your work still fits"). One not at work is not run for it; the
+   * coordinator is told, quietly, to message it if its work must change.
+   */
+  private tellWaiters(workspaceId: string, project: LoadedProject, thread: ThreadRecord, report: ThreadReport): void {
+    const waiters = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads
+      .filter(w => w.waitsFor.includes(thread.id) && w.sessionId && !w.resolvedAt)
+    if (waiters.length === 0) return
+    const text = [
+      `"${thread.title}", which you wait for, reported again. Check whether your work still fits.`,
+      `Outcome: ${report.outcome}`,
+      `Summary: ${report.summary}`,
+      ...(report.did.trim() ? [`Did: ${cutText(report.did.trim(), 1_500)}`] : []),
+      ...(report.couldNotReach.length ? [`Could not reach: ${report.couldNotReach.join('; ')}`] : []),
+      ...(thread.pr ? [`Pull request: #${thread.pr.number}${thread.pr.url ? ` ${thread.pr.url}` : ''}`] : []),
+    ].join('\n')
+    for (const waiter of waiters) {
+      if (this.noteToThread(project, waiter, thread.id, text)) continue
+      this.host.onThreadEvent?.(workspaceId, project, waiter, 'waiter_not_running',
+        `"${waiter.title}" (id ${waiter.id}) waits for "${thread.title}", which reported again. It is not at work, so it reads that report only when it next runs: message it if its work must change.`, true)
+    }
+    this.host.changed(workspaceId, project.config.id)
+  }
+
+  /**
+   * THR-10: a new thread waits for threads that already started: each one at work or finished
+   * hears who now waits for it.
+   */
+  waitStarted(workspaceId: string, projectIdOrSlug: string, waiter: Pick<ThreadRecord, 'id' | 'title' | 'waitsFor'>): void {
+    if (waiter.waitsFor.length === 0) return
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const threads = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads
+    for (const id of waiter.waitsFor) {
+      const target = threads.find(t => t.id === id)
+      if (!target?.sessionId || target.resolvedAt) continue
+      this.noteToThread(project, target, 'coordinator',
+        `The thread "${waiter.title}" (id ${waiter.id}) now waits for you: it starts once you finish, from your branch. You may write to it with message_project.`)
+    }
+    this.host.changed(workspaceId, project.config.id)
+  }
+
+  /**
    * `message_project`: a thread writes to the coordinator, or to a thread it waits for or that
    * waits for it. A working recipient reads it at its next step; a finished one runs again with it
    * (3 times an hour) or else finds it at its next turn, as one that has not started does.
@@ -742,6 +811,7 @@ export class ThreadRunner {
     const words = threadMessageText(sender.title, sender.id, text)
 
     let delivery: 'steered' | 'ran' | 'held'
+    let heldWhy: 'budget' | 'runs' | 'not_started' | 'not_running' = 'not_running'
     const working = !!recipient.running && !!recipient.sessionId && this.bySession.has(recipient.sessionId)
     if (working) {
       const target = recipient.sessionId!
@@ -753,7 +823,9 @@ export class ThreadRunner {
       delivery = 'ran'
     } else if (recipient.sessionId && allowance.mayRun) {
       delivery = 'held' // at its budget: the words wait for the person's Approve
+      heldWhy = 'budget'
     } else {
+      heldWhy = !recipient.sessionId ? 'not_started' : 'runs'
       if ((recipient.inbox?.length ?? 0) >= MESSAGE_LIMITS.inbox) throw new Error(`"${recipient.title}" already has ${MESSAGE_LIMITS.inbox} messages waiting. Write to the coordinator instead.`)
       this.patch(project, recipient.id, th => {
         th.inbox = [...(th.inbox ?? []), { from: sender.id, text, at }]
@@ -766,7 +838,19 @@ export class ThreadRunner {
     this.host.changed(live.workspaceId, config.id)
     if (delivery === 'steered') return { message: `Sent: "${recipient.title}" is working and reads it at its next step.` }
     if (delivery === 'ran') return { message: `Sent: "${recipient.title}" had stopped and works again with it.` }
-    return { message: `Kept for "${recipient.title}": it reads it at its next turn${recipient.sessionId ? ' (it cannot be run again now)' : ', once it starts'}.` }
+    if (heldWhy === 'budget') return { message: `Kept for "${recipient.title}", which waits on the person at its budget: it reads it only after they answer, so do not wait for it.` }
+    if (heldWhy === 'not_started') return { message: `Kept for "${recipient.title}": it reads it once it starts.` }
+    // Two threads cannot keep running each other: the first time a pair reaches the limit in an
+    // hour, the project chat says so and the coordinator is told (quietly).
+    const pair = (a?: string, b?: string) => (a === sender.id && b === recipient.id) || (a === recipient.id && b === sender.id)
+    const noted = readProjectChat(root, config.slug).some(e => e.kind === 'event' && e.event === 'messaging_loop' && pair(e.threadId, e.otherThreadId) && now - Date.parse(e.at) < 60 * 60_000)
+    if (!noted) {
+      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'messaging_loop', threadId: sender.id, otherThreadId: recipient.id })
+      this.host.onThreadEvent?.(live.workspaceId, project, sender, 'messaging_loop',
+        `Threads "${sender.title}" (id ${sender.id}) and "${recipient.title}" (id ${recipient.id}) keep messaging each other: their messages already ran one of them again ${MESSAGE_LIMITS.runsPerHour} times in the last hour, so further messages wait for its next run.`, true)
+      this.host.changed(live.workspaceId, config.id)
+    }
+    return { message: `Kept for "${recipient.title}": your messages already ran it again ${MESSAGE_LIMITS.runsPerHour} times in the last hour, so this one does not run it; it reads it when it next runs.` }
   }
 
   /**
@@ -1571,9 +1655,11 @@ export class ThreadRunner {
     if (reason) appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'insights_offer', threadId, reason })
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} reported ${report.outcome}`)
     this.host.changed(workspaceId, config.id)
-    // THR-10: the threads that wait for it start (finished), or wait on the person (failed, stopped).
+    // THR-10: the threads that wait for it start (finished), or wait on the person (failed, stopped);
+    // those already started hear its new report (before the coordinator's wake, so it reads both).
     this.refreshWaiters(workspaceId, project)
     const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
+    if (thread) this.tellWaiters(workspaceId, project, thread, report)
     if (thread) this.host.onReport?.(workspaceId, project, thread, report)
     // THR-15: the PR it may have opened from its branch, or its branch pushed.
     if (thread?.branch) void this.refreshPr(workspaceId, config.id, threadId)

@@ -6046,6 +6046,7 @@
   "threads.loadFailed": "无法读取此项目的线程：{{error}}",
   "threads.message.coordinator": "{{from}} 写信给 {{to}}",
   "threads.message.held": "{{from}} 写信给 {{to}}，留待其下一轮",
+  "threads.message.loop": "线程“{{a}}”和“{{b}}”一直在互相发消息；已告知协调者。",
   "threads.message.ran": "{{from}} 写信给 {{to}}，后者重新开始工作",
   "threads.message.steered": "{{from}} 写信给 {{to}}",
   "threads.overview.actions": "{{title}} 的操作",

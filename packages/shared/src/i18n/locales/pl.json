@@ -6090,6 +6090,7 @@
   "threads.loadFailed": "Nie udało się odczytać wątków tego projektu: {{error}}",
   "threads.message.coordinator": "{{from}} napisał do {{to}}",
   "threads.message.held": "{{from}} napisał do {{to}}, zachowane na jego następną turę",
+  "threads.message.loop": "Wątki „{{a}}” i „{{b}}” ciągle piszą do siebie nawzajem; koordynator został powiadomiony.",
   "threads.message.ran": "{{from}} napisał do {{to}}, który znów pracuje",
   "threads.message.steered": "{{from}} napisał do {{to}}",
   "threads.overview.actions": "Akcje dla {{title}}",

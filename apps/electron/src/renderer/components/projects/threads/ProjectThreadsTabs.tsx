@@ -466,6 +466,16 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       )
     case 'event':
       if (entry.event === 'pr_watch') return <PrWatchLine entry={entry} thread={thread} />
+      if (entry.event === 'messaging_loop') {
+        // THR-10: two threads keep messaging each other; the coordinator was told.
+        const title = (id?: string) => (id ? threads.get(id)?.title ?? id : '')
+        return (
+          <li className="ml-4 flex items-center gap-1.5 px-1 py-0.5 text-label-sm text-secondary" data-chat-kind="messaging-loop" data-thread-id={entry.threadId}>
+            <MessagesSquare className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{t('threads.message.loop', { a: title(entry.threadId), b: title(entry.otherThreadId) })}</span>
+          </li>
+        )
+      }
       if (entry.event === 'update_from_base') {
         return <UpdateFromBaseLine entry={entry} thread={thread} />
       }
