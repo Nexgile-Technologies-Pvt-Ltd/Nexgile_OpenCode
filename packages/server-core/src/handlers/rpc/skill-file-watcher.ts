@@ -1,0 +1,108 @@
+/**
+ * Live updates for skill folders (SKL-10): watches the global skill folders (`~/.agents/skills`,
+ * `~/.nexgile/skills`) and, for each folder whose skills were listed, its `.agents/skills` and
+ * `.nexgile/skills`, and tells that workspace's clients when a skill there changes, as the Coding
+ * Agent's SkillsManager does. The workspace's own `skills/` folder is watched by ConfigWatcher.
+ *
+ * A skills folder that does not exist yet is waited for in its parent (`.nexgile`, `.agents`);
+ * once it appears, the next listing watches it.
+ */
+
+import { existsSync, watch, type FSWatcher } from 'fs'
+import { basename, dirname } from 'path'
+
+const MAX_WATCHED_FOLDERS = 20
+const DEBOUNCE_MS = 200
+
+interface Target {
+  path: string
+  recursive: boolean
+  /** Whether a change to this name (relative to the watched path) matters */
+  matters(name: string): boolean
+}
+
+interface Entry {
+  key: string
+  watchers: FSWatcher[]
+  timer?: ReturnType<typeof setTimeout>
+}
+
+const watched = new Map<string, Entry>()
+
+function close(entry: Entry): void {
+  if (entry.timer) clearTimeout(entry.timer)
+  for (const watcher of entry.watchers) {
+    try {
+      watcher.close()
+    } catch {
+      // already closed
+    }
+  }
+}
+
+/** The skills folder itself (everything under it), else its parent for the folder appearing. */
+export function skillFolderTargets(skillsDirs: readonly string[]): Target[] {
+  const list: Target[] = []
+  for (const dir of skillsDirs) {
+    if (existsSync(dir)) {
+      list.push({ path: dir, recursive: true, matters: () => true })
+      continue
+    }
+    const parent = dirname(dir)
+    const name = basename(dir)
+    if (existsSync(parent)) list.push({ path: parent, recursive: false, matters: changed => changed === name })
+  }
+  return list
+}
+
+/**
+ * Watch the skill folders of a workspace's listing (`skillsDirs`: the global ones and the
+ * folder's). `notify` runs once per burst of changes. Called again with the same folders, it
+ * keeps the watchers it has.
+ */
+export function watchSkillFolders(workspaceId: string, projectRoot: string | null, skillsDirs: readonly string[], notify: () => void): void {
+  const list = skillFolderTargets(skillsDirs)
+  const key = list.map(target => `${target.path}:${target.recursive}`).join('\n')
+  const id = `${workspaceId}\u0000${projectRoot ?? ''}`
+  const current = watched.get(id)
+  if (current && current.key === key) {
+    // Most recently listed last
+    watched.delete(id)
+    watched.set(id, current)
+    return
+  }
+  if (current) close(current)
+  const entry: Entry = { key, watchers: [] }
+  const fire = () => {
+    if (entry.timer) clearTimeout(entry.timer)
+    entry.timer = setTimeout(() => {
+      entry.timer = undefined
+      notify()
+    }, DEBOUNCE_MS)
+  }
+  for (const target of list) {
+    try {
+      const watcher = watch(target.path, { recursive: target.recursive }, (_event, name) => {
+        // Without a name the platform could not say what changed: list the skills again
+        if (!name || target.matters(String(name))) fire()
+      })
+      watcher.on('error', () => {})
+      entry.watchers.push(watcher)
+    } catch {
+      // A folder that cannot be watched still updates when the chat's folder changes
+    }
+  }
+  watched.delete(id)
+  watched.set(id, entry)
+  while (watched.size > MAX_WATCHED_FOLDERS) {
+    const [oldestId, oldest] = watched.entries().next().value as [string, Entry]
+    close(oldest)
+    watched.delete(oldestId)
+  }
+}
+
+/** For tests */
+export function stopWatchingSkillFolders(): void {
+  for (const entry of watched.values()) close(entry)
+  watched.clear()
+}

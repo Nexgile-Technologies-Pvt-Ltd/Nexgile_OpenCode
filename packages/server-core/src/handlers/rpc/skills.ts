@@ -7,6 +7,7 @@ import type { MarketplaceInstallState, SkillDetailResult, SkillInstallRequest, S
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { watchSkillFolders } from './skill-file-watcher'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.skills.GET,
@@ -144,7 +145,15 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
     const effectiveWorkingDir = workingDirectory && existsSync(workingDirectory)
       ? workingDirectory
       : undefined
-    const { annotateSkillOverrides, loadAllSkills } = await import('@nexgile/shared/skills')
+    const { annotateSkillOverrides, globalSkillsDirs, loadAllSkills, projectSkillsDirs } = await import('@nexgile/shared/skills')
+    // Live reload (SKL-10): a skill added, changed or removed in the global or the folder's
+    // `.nexgile/skills` / `.agents/skills` makes the clients list the skills again
+    watchSkillFolders(workspace.id, effectiveWorkingDir ?? null, [
+      ...globalSkillsDirs(),
+      ...(effectiveWorkingDir ? projectSkillsDirs(effectiveWorkingDir) : []),
+    ], () => {
+      void pushSkillsChanged(server, workspace.id, workspace.rootPath)
+    })
     const skills = loadAllSkills(workspace.rootPath, effectiveWorkingDir)
     deps.platform.logger?.info(`SKILLS_GET: Loaded ${skills.length} skills from ${workspace.rootPath}`)
     // With each skill's Settings → Skills choice (SKL-05): the composer leaves Off skills out
