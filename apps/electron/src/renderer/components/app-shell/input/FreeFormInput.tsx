@@ -1115,7 +1115,14 @@ export function FreeFormInput({
   // The session's modes as `/slug` commands (MSH-04), where the composer can switch them
   const modeText = useModeText()
   // Custom modes and changed built-in texts (MSH-05): Global and this folder's .nexgilemodes
-  const { customModes } = useCustomModes(onModeChange ? workspaceId : null, workingDirectory)
+  const { customModes, listing: modesListing } = useCustomModes(onModeChange ? workspaceId : null, workingDirectory)
+  // Mode files with problems (MSH-06), paths shown relative to the folder
+  const modeIssues = React.useMemo(() => {
+    if (!modesListing) return []
+    const folder = modesListing.folder
+    const shorten = (text: string) => (folder ? text.split(`${folder}/`).join('').split(`${folder}\\`).join('') : text)
+    return [...modesListing.errors, ...(modesListing.warnings ?? [])].map(shorten)
+  }, [modesListing])
   const slashSessionModes = React.useMemo<SlashModeItem[]>(
     () => (onModeChange ? listedModes(getAllModes(customModes)).map(mode => ({ slug: mode.slug, name: modeText.name(mode), description: modeText.description(mode) })) : []),
     // modeText is rebuilt each render; its output only changes with the language
@@ -2309,6 +2316,7 @@ export function FreeFormInput({
               customModes={customModes}
               compact={compactMode}
               disabled={disabled}
+              issues={modeIssues}
             />
           )}
 

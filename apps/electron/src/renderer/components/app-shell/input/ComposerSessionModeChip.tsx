@@ -35,6 +35,8 @@ export interface ComposerSessionModeChipProps {
   customModes?: ModeConfig[]
   compact?: boolean
   disabled?: boolean
+  /** Mode files that could not be read and modes loaded with a warning (MSH-06), shown under the list */
+  issues?: string[]
 }
 
 /**
@@ -56,6 +58,7 @@ export function ComposerSessionModeChip({
   customModes,
   compact = false,
   disabled,
+  issues = [],
 }: ComposerSessionModeChipProps) {
   const { t } = useTranslation()
   const modeText = useModeText()
@@ -190,6 +193,13 @@ export function ComposerSessionModeChip({
               )
             })}
           </div>
+
+          {issues.length > 0 && (
+            <div className="space-y-0.5 border-t border-border/50 px-3 py-1.5 text-label-sm text-warning" data-mode-issues>
+              {issues.slice(0, 3).map(issue => <p key={issue} className="[overflow-wrap:anywhere]" title={issue}>{issue}</p>)}
+              {issues.length > 3 && <p className="text-tertiary">{t('modes.picker.moreIssues', { count: issues.length - 3 })}</p>}
+            </div>
+          )}
 
           <div className="flex items-center justify-between border-t border-border/50 px-2 py-1.5">
             <div className="flex items-center gap-1">

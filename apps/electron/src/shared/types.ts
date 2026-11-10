@@ -879,6 +879,8 @@ export interface ElectronAPI {
   setDefaultCustomAgent(workspaceId: string, agentId: string): Promise<void>
   // Settings → Modes (MSH-05). `workingDirectory` picks the folder whose .nexgilemodes is read.
   listModes(workspaceId: string, workingDirectory?: string): Promise<import('@nexgile/shared/modes').ModesListing>
+  /** A mode file or rules folder changed (MSH-06) */
+  onModesChanged(callback: (workspaceId: string) => void): () => void
   /** Create (`isNew`) or change a custom mode in its file (config.source: global or the folder) */
   saveCustomMode(workspaceId: string, workingDirectory: string | undefined, slug: string, config: import('@nexgile/shared/modes').ModeConfig, options?: { isNew?: boolean }): Promise<import('@nexgile/shared/modes').ModeConfig>
   checkDeleteCustomMode(workspaceId: string, workingDirectory: string | undefined, slug: string): Promise<import('@nexgile/shared/modes').ModeDeleteCheck>

@@ -12,6 +12,9 @@ import { getBrowserSettings, isBrowserToolAvailable } from '../config/storage/br
 import { getBugfixAgentPrompt, getQuickSpecAgentPrompt } from '../specs/spec-agent-prompt.ts';
 import { isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
 import { loadGlobalModeInstructions, loadSessionModes } from './custom-modes-store.ts';
+import { readModeRules } from './mode-sources.ts';
+import { resolveConfigDir } from '../config/paths.ts';
+import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getModePromptSection, getModeSwitchNotice, type ModePromptExtras } from './prompt.ts';
 import { browserCheckFor, getBrowserCheckSection } from './prompts/browser-check.ts';
 import { modeHasGroup, type ModeConfig } from './types.ts';
@@ -86,6 +89,26 @@ export function resolveSessionModeIn(modeSlug: string | null | undefined, ctx: M
   return resolveSessionMode(modeSlug, loadSessionModesFor(ctx));
 }
 
+/**
+ * The text of a mode's rules folders (MSH-06): `<config>/rules-<slug>/`, then the folder's
+ * `.nexgile/rules-<slug>/` once the folder is trusted ('' when there are none).
+ */
+export function modeRulesFor(mode: ModeConfig, ctx: ModePromptContext): string {
+  let projectRoot: string | undefined;
+  try {
+    projectRoot = modesProjectRoot(ctx);
+  } catch {
+    // an unreadable folder: global rules only
+  }
+  let projectTrusted = false;
+  try {
+    projectTrusted = !!projectRoot && isFolderTrusted(projectRoot);
+  } catch {
+    // the trusted-folders list could not be read: the folder's rules wait
+  }
+  return readModeRules(mode.slug, { projectRoot, configDir: resolveConfigDir(), projectTrusted });
+}
+
 /** This app's additions to a mode's instructions. */
 export function modePromptExtras(mode: ModeConfig, ctx: ModePromptContext): ModePromptExtras {
   const notes: string[] = [];
@@ -108,7 +131,7 @@ export function modePromptExtras(mode: ModeConfig, ctx: ModePromptContext): Mode
     });
     if (check) notes.push(getBrowserCheckSection(check));
   }
-  return { appNotes: notes, globalInstructions: loadGlobalModeInstructions() };
+  return { appNotes: notes, globalInstructions: loadGlobalModeInstructions(), modeRules: modeRulesFor(mode, ctx) };
 }
 
 /** The system-prompt section of a session's mode. */

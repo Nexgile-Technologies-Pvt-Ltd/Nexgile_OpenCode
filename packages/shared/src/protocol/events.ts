@@ -52,6 +52,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.plugins.CHANGED]: [workspaceId: string, plugins: LoadedPlugin[]]
   // A command file was added, changed or removed (MSH-10); the client lists the invocations again
   [RPC_CHANNELS.plugins.COMMAND_FILES_CHANGED]: [workspaceId: string]
+  // A mode file or rules folder changed (MSH-06); the client lists the modes again
+  [RPC_CHANNELS.modes.CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.mcpConfig.PROJECT_CHANGED]: [workspaceId: string]
   // An MCP server started, stopped, failed or changed (MCP-04): the MCP Servers page lists them again
   [RPC_CHANNELS.mcpConfig.SERVERS_CHANGED]: [workspaceId: string]

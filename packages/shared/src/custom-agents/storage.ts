@@ -65,6 +65,7 @@ export function loadCustomAgentsFromDir(dir: string, scope: CustomAgentScope): C
     }
 
     const result = parseCustomAgentFile(content, filePath, scope);
+    if (!result.ok && result.modeFile) continue;
     if (!result.ok) {
       issues.push({ filePath, scope, messages: result.errors });
       continue;

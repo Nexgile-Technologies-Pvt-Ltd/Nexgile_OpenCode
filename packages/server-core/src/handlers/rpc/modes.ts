@@ -9,7 +9,8 @@ import { existsSync } from 'fs'
 import { readFile } from 'fs/promises'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
-import { requestClientOpenFileDialog, type RpcServer } from '@nexgile/server-core/transport'
+import { pushTyped, requestClientOpenFileDialog, type RpcServer } from '@nexgile/server-core/transport'
+import { watchModeFiles } from './mode-file-watcher'
 import type { CustomModeSource, ModeConfig, ModePromptField, ModePromptOverride } from '@nexgile/shared/modes'
 import type { HandlerDeps } from '../handler-deps'
 
@@ -49,7 +50,12 @@ export function registerModesHandlers(server: RpcServer, deps: HandlerDeps): voi
   const log = (message: string) => deps.platform.logger?.info(message)
 
   server.handle(RPC_CHANNELS.modes.LIST, async (_ctx, workspaceId: string, workingDirectory?: string) => {
-    const { projectRoot } = await locate(workspaceId, workingDirectory)
+    const { workspace, projectRoot } = await locate(workspaceId, workingDirectory)
+    // Live reload (MSH-06): a change to a mode file or rules folder makes the clients list them again
+    const { resolveConfigDir } = await import('@nexgile/shared/config/paths')
+    watchModeFiles(workspace.id, projectRoot, resolveConfigDir(), () => {
+      pushTyped(server, RPC_CHANNELS.modes.CHANGED, { to: 'workspace', workspaceId: workspace.id }, workspace.id)
+    })
     return (await store()).listModes({ projectRoot })
   })
 

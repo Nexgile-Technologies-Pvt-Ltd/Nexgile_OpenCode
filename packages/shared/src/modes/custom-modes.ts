@@ -40,7 +40,7 @@ export interface ModesListing {
   customInstructions: string;
   /** The folder `.nexgilemodes` is read from and written to */
   folder: string;
-  /** Folder modes load only in a trusted folder */
+  /** In an untrusted folder, folder modes load without their model and rules, and replace no built-in or global mode */
   folderTrusted: boolean;
   /** `<config>/custom_modes.yaml` */
   globalModesPath: string;
@@ -48,6 +48,10 @@ export interface ModesListing {
   folderModesPath: string;
   /** Files that could not be read, with why */
   errors: string[];
+  /** Problems that leave a mode loaded or skip one mode (an unknown key, a `model:` ignored in an untrusted folder) (MSH-06) */
+  warnings: string[];
+  /** Slug → the file a custom mode is defined in, and what kind of file it is (MSH-06) */
+  definitions: Record<string, { file: string; kind: 'nexgilemodes' | 'custom_modes' | 'agent' | 'foreign' }>;
 }
 
 export interface ModeExportResult {

@@ -24,6 +24,8 @@ export interface ModePromptExtras {
   globalInstructions?: string;
   /** Extra lines after the mode's instructions, specific to this app and session. */
   appNotes?: readonly string[];
+  /** The text of the mode's `rules-<slug>/` folders (MSH-06), after its own instructions. */
+  modeRules?: string;
 }
 
 function escapeAttr(value: string): string {
@@ -63,6 +65,9 @@ function modeBody(mode: ModeConfig, extras?: ModePromptExtras): string {
   }
   if (mode.customInstructions?.trim()) {
     lines.push('', `Mode-specific Instructions:\n${mode.customInstructions.trim()}`);
+  }
+  if (extras?.modeRules?.trim()) {
+    lines.push('', `Rules:\n${extras.modeRules.trim()}`);
   }
   for (const note of extras?.appNotes ?? []) {
     if (note.trim()) lines.push('', note.trim());

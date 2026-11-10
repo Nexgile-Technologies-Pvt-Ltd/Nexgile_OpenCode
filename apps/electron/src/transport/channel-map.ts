@@ -420,6 +420,7 @@ export const CHANNEL_MAP = {
   createCustomAgent: invoke(RPC_CHANNELS.customAgents.CREATE),
   setDefaultCustomAgent: invoke(RPC_CHANNELS.customAgents.SET_DEFAULT),
   listModes: invoke(RPC_CHANNELS.modes.LIST),
+  onModesChanged: listener(RPC_CHANNELS.modes.CHANGED),
   saveCustomMode: invoke(RPC_CHANNELS.modes.SAVE),
   checkDeleteCustomMode: invoke(RPC_CHANNELS.modes.DELETE_CHECK),
   deleteCustomMode: invoke(RPC_CHANNELS.modes.DELETE),

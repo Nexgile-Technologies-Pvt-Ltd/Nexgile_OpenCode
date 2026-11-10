@@ -220,6 +220,11 @@ const CODING_AGENT_TOOL_NAMES: Readonly<Record<string, readonly string[]>> = {
   skill: ['Skill'],
 };
 
+/** This app's names for a Coding Agent tool name (`execute_command` → Bash, PowerShell), if it is one. */
+export function codingAgentToolAliases(name: string): readonly string[] | undefined {
+  return CODING_AGENT_TOOL_NAMES[name.trim().toLowerCase()];
+}
+
 function normalizeToolKey(name: string): string {
   return name.trim().toLowerCase();
 }

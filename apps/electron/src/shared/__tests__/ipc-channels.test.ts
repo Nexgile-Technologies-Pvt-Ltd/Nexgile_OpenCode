@@ -321,6 +321,7 @@ const EXPECTED_CHANNELS: string[] = [
   'menu:zoomIn',
   'menu:zoomOut',
   'menu:zoomReset',
+  'modes:changed',
   'modes:delete',
   'modes:deleteCheck',
   'modes:export',

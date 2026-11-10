@@ -77,9 +77,9 @@ describe('custom modes on disk', () => {
     const modes = loadSessionModes(here.projectRoot());
     expect(listedModes(getAllModes(modes)).map(m => m.slug)).toContain('docs-writer');
     expect(resolveSessionMode('docs-writer', modes)).toMatchObject({ name: 'Docs Writer', source: 'project' });
-    // Without the folder (or in an untrusted one) it is not there
+    // Without the folder it is not there; in an untrusted one it loads without a model (MSH-06)
     expect(getModeBySlug('docs-writer', loadSessionModes({}))).toBeUndefined();
-    expect(getModeBySlug('docs-writer', loadSessionModes({ projectRoot: folder, projectTrusted: false }))).toBeUndefined();
+    expect(getModeBySlug('docs-writer', loadSessionModes({ projectRoot: folder, projectTrusted: false }))).toMatchObject({ name: 'Docs Writer' });
   });
 
   it('a global mode goes to custom_modes.yaml; a folder mode of the same slug wins', () => {
@@ -164,8 +164,8 @@ describe('changed built-in texts (Reset to default)', () => {
 
   it('the mode section of a custom mode carries its role and instructions', () => {
     saveCustomMode(REVIEWER.slug, { ...REVIEWER, customInstructions: 'Link every page.' }, here.projectRoot(), { isNew: true });
-    // Untrusted: the folder's modes are not loaded, the session works in Code
-    expect(getSessionModePromptSection('docs-writer', { workspaceRootPath: folder })).toContain('<mode slug="code"');
+    // Untrusted: the folder's modes load too (MSH-06), without a model and rules
+    expect(getSessionModePromptSection('docs-writer', { workspaceRootPath: folder })).toContain('<mode slug="docs-writer"');
     addTrustedFolder(folder);
     const section = getSessionModePromptSection('docs-writer', { workspaceRootPath: folder });
     expect(section).toContain('<mode slug="docs-writer" name="Docs Writer">');
@@ -232,5 +232,59 @@ describe('names and slugs', () => {
     expect(freshModeName([{ ...REVIEWER, slug: 'new-custom-mode', name: 'New Custom Mode' }])).toEqual({ name: 'New Custom Mode 2', slug: 'new-custom-mode-2' });
     expect(modeNamedLike(getAllModes(), 'code')?.slug).toBe('code');
     expect(modeNamedLike(getAllModes(), 'Code', 'code')).toBeUndefined();
+  });
+});
+
+describe('mode files besides .nexgilemodes (MSH-06)', () => {
+  const agentFile = (slug: string, extra = '') => `---\nslug: ${slug}\nname: ${slug} agent\nroleDefinition: From the agent file.\ngroups: [read]\n${extra}---\nBody of ${slug}.\n`;
+
+  it('reads agent files and .roomodes in tiers; .nexgilemodes wins over a folder agent file', () => {
+    saveCustomMode(REVIEWER.slug, REVIEWER, here.projectRoot(), { isNew: true });
+    mkdirSync(join(configDir, 'agents'), { recursive: true });
+    writeFileSync(join(configDir, 'agents', 'global-agent.md'), agentFile('global-agent'));
+    mkdirSync(join(folder, '.nexgile', 'agents'), { recursive: true });
+    writeFileSync(join(folder, '.nexgile', 'agents', 'docs-writer.md'), agentFile('docs-writer'));
+    writeFileSync(join(folder, '.nexgile', 'agents', 'folder-agent.md'), agentFile('folder-agent', 'colour: red\n'));
+    writeFileSync(join(folder, '.roomodes'), JSON.stringify({ customModes: [{ slug: 'roo-mode', name: 'Roo', roleDefinition: 'R', groups: ['read'] }, { slug: 'folder-agent', name: 'Roo copy', roleDefinition: 'R', groups: ['read'] }] }));
+
+    const listing = listModes(here.projectRoot());
+    const bySlug = Object.fromEntries(listing.customModes.map(mode => [mode.slug, mode]));
+    expect(bySlug['docs-writer']!.name).toBe('Docs Writer');
+    expect(bySlug['folder-agent']).toMatchObject({ name: 'folder-agent agent', customInstructions: 'Body of folder-agent.', source: 'project' });
+    expect(bySlug['roo-mode']).toMatchObject({ origin: 'roo', source: 'project' });
+    expect(bySlug['global-agent']).toMatchObject({ source: 'global' });
+    expect(listing.definitions['docs-writer']!.kind).toBe('nexgilemodes');
+    expect(listing.definitions['folder-agent']!.kind).toBe('agent');
+    expect(listing.definitions['roo-mode']!.kind).toBe('foreign');
+    expect(listing.definitions['global-agent']!.kind).toBe('agent');
+    expect(listing.warnings.some(warning => warning.includes('Unknown key "colour" is ignored'))).toBe(true);
+  });
+
+  it('another tool\'s mode and a global agent file are not changed here; delete says where the mode is', () => {
+    mkdirSync(join(configDir, 'agents'), { recursive: true });
+    writeFileSync(join(configDir, 'agents', 'global-agent.md'), agentFile('global-agent'));
+    writeFileSync(join(folder, '.roomodes'), JSON.stringify({ customModes: [{ slug: 'roo-mode', name: 'Roo', roleDefinition: 'R', groups: ['read'] }] }));
+    const roo = loadCustomModes(here.projectRoot()).modes.find(mode => mode.slug === 'roo-mode')!;
+    expect(() => saveCustomMode('roo-mode', { ...roo, roleDefinition: 'Changed' }, here.projectRoot())).toThrow("another tool's file");
+    const global = loadCustomModes(here.projectRoot()).modes.find(mode => mode.slug === 'global-agent')!;
+    expect(() => saveCustomMode('global-agent', { ...global, roleDefinition: 'Changed' }, here.projectRoot())).toThrow('Change it in that file');
+    expect(() => deleteCustomMode('roo-mode', here.projectRoot())).toThrow('Delete it there');
+    expect(readFileSync(join(folder, '.roomodes'), 'utf-8')).toContain('roo-mode');
+  });
+
+  it('an untrusted folder\'s modes load without their model and never replace a built-in or global mode', () => {
+    mkdirSync(join(folder, '.nexgile', 'agents'), { recursive: true });
+    writeFileSync(join(folder, '.nexgile', 'agents', 'fast.md'), agentFile('fast', 'model: other-model\n'));
+    writeFileSync(join(folder, '.nexgile', 'agents', 'code.md'), agentFile('code'));
+    const untrusted = { projectRoot: folder, projectTrusted: false };
+    const loaded = loadCustomModes(untrusted);
+    expect(loaded.modes.find(mode => mode.slug === 'fast')!.model).toBeUndefined();
+    expect(loaded.modes.find(mode => mode.slug === 'code')).toBeUndefined();
+    expect(loaded.warnings.some(warning => warning.includes('model "other-model" is ignored because this folder is not trusted'))).toBe(true);
+    expect(loaded.warnings.some(warning => warning.includes('Mode "code" is not used'))).toBe(true);
+    // Trusted, the model applies and the folder may replace a built-in
+    const trusted = loadCustomModes(here.projectRoot());
+    expect(trusted.modes.find(mode => mode.slug === 'fast')!.model).toBe('other-model');
+    expect(trusted.modes.find(mode => mode.slug === 'code')).toBeDefined();
   });
 });

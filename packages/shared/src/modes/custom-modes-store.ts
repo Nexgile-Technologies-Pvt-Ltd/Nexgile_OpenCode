@@ -19,7 +19,8 @@ import { dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { resolveConfigDir } from '../config/paths.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
-import { DEFAULT_MODES, getAllModes, normalizeModeSlug } from './builtin.ts';
+import { DEFAULT_MODES, getAllModes, isBuiltinModeSlug, normalizeModeSlug } from './builtin.ts';
+import { loadForeignModesFiles, loadModeAgentsDir, type ModeFileWarning } from './mode-sources.ts';
 import {
   effectiveCustomModes,
   modeNamedLike,
@@ -147,23 +148,115 @@ function folderModesFile(location: ModesLocation): string | undefined {
   return trusted ? getFolderModesPath(location.projectRoot) : undefined;
 }
 
-/** Custom modes: the folder's first, then the global ones it does not replace. */
-export function loadCustomModes(location: ModesLocation = {}): { modes: ModeConfig[]; errors: string[] } {
-  const errors: string[] = [];
-  const global = readModesFile(getGlobalCustomModesPath(), 'global');
-  if (global.error) errors.push(global.error);
-  const folderFile = folderModesFile(location);
-  const folder = folderFile ? readModesFile(folderFile, 'project') : { modes: [], raw: [] };
-  if (folder.error) errors.push(folder.error);
+/** Where a loaded custom mode is defined (MSH-06): the file Settings → Modes edits, or a file read in place. */
+export interface ModeDefinition {
+  file: string;
+  /**
+   * `nexgilemodes` / `custom_modes`: this app's own modes files (edited in place).
+   * `agent`: a `.nexgile/agents/*.md` or `<config>/agents/*.md` file (an edit is saved to the
+   * modes file, whose mode then wins). `foreign`: `.roomodes` / `.kilocodemodes`, read only.
+   */
+  kind: 'nexgilemodes' | 'custom_modes' | 'agent' | 'foreign';
+}
 
-  const seen = new Set<string>();
-  const modes: ModeConfig[] = [];
-  for (const mode of [...folder.modes, ...global.modes]) {
-    if (seen.has(mode.slug)) continue;
-    seen.add(mode.slug);
-    modes.push(mode);
+export interface LoadedCustomModes {
+  modes: ModeConfig[];
+  /** Files that could not be read, with why */
+  errors: string[];
+  /** Problems that leave the mode loaded (unknown keys, an ignored `model:`) or skip one mode */
+  warnings: string[];
+  /** Slug → where the loaded mode is defined */
+  definitions: Map<string, ModeDefinition>;
+}
+
+const fileWarning = (warning: ModeFileWarning) => `${warning.file}: ${warning.message}`;
+
+/**
+ * Custom modes, the Coding Agent's tiers (`CustomModesManager.readCustomModes`), highest first:
+ *
+ * 1. The folder's own: `.nexgile/agents/*.md` mode files, with `.nexgilemodes` winning by slug.
+ * 2. Other tools' modes in the folder: `.roomodes`, then `.kilocodemodes` (read in place).
+ * 3. Global: `<config>/agents/*.md` mode files, then `<config>/custom_modes.yaml`.
+ *
+ * In a folder that is not trusted its modes still load, but a `model:` is ignored (with a
+ * warning), they never replace a built-in or global mode, and their rules folders are not read.
+ */
+export function loadCustomModesWithDetails(location: ModesLocation = {}): LoadedCustomModes {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const definitions = new Map<string, ModeDefinition>();
+  const configDir = resolveConfigDir();
+
+  // Global tier: agent files, then custom_modes.yaml (agent files win, as in the Coding Agent)
+  const globalFile = getGlobalCustomModesPath();
+  const global = readModesFile(globalFile, 'global');
+  if (global.error) errors.push(global.error);
+  const globalAgentsDir = join(configDir, 'agents');
+  const globalAgents = loadModeAgentsDir(globalAgentsDir);
+  warnings.push(...globalAgents.warnings.map(fileWarning));
+  const globalModes = new Map<string, ModeConfig>();
+  const globalDefinitions = new Map<string, ModeDefinition>();
+  for (const mode of globalAgents.modes) {
+    if (globalModes.has(mode.slug)) continue;
+    globalModes.set(mode.slug, { ...mode, source: 'global' });
+    globalDefinitions.set(mode.slug, { file: globalAgents.files[mode.slug] ?? globalAgentsDir, kind: 'agent' });
   }
-  return { modes, errors };
+  for (const mode of global.modes) {
+    if (globalModes.has(mode.slug)) continue;
+    globalModes.set(mode.slug, mode);
+    globalDefinitions.set(mode.slug, { file: globalFile, kind: 'custom_modes' });
+  }
+
+  // Folder tier
+  const projectModes = new Map<string, ModeConfig>();
+  if (location.projectRoot) {
+    const root = location.projectRoot;
+    const trusted = location.projectTrusted ?? isFolderTrusted(root);
+    const agentsDir = join(root, '.nexgile', 'agents');
+    const agents = loadModeAgentsDir(agentsDir);
+    warnings.push(...agents.warnings.map(fileWarning));
+    const nexgilemodesFile = getFolderModesPath(root);
+    const own = readModesFile(nexgilemodesFile, 'project');
+    if (own.error) errors.push(own.error);
+    const foreign = loadForeignModesFiles(root);
+    warnings.push(...foreign.warnings.map(fileWarning));
+
+    const add = (mode: ModeConfig, definition: ModeDefinition, replace: boolean) => {
+      if (!replace && projectModes.has(mode.slug)) return;
+      let next: ModeConfig = { ...mode, source: 'project' };
+      if (!trusted) {
+        // An untrusted folder's mode never takes the place of the built-in or the person's own mode
+        if (isBuiltinModeSlug(next.slug) || globalModes.has(next.slug)) {
+          warnings.push(`${definition.file}: Mode "${next.slug}" is not used: this folder is not trusted, so its modes cannot replace a built-in or global mode.`);
+          return;
+        }
+        if (next.model) {
+          warnings.push(`${definition.file}: Mode "${next.slug}": model "${next.model}" is ignored because this folder is not trusted. Trust the folder to use it.`);
+          const { model: _model, ...rest } = next;
+          next = rest;
+        }
+      }
+      projectModes.set(next.slug, next);
+      definitions.set(next.slug, definition);
+    };
+    for (const mode of agents.modes) add(mode, { file: agents.files[mode.slug] ?? agentsDir, kind: 'agent' }, false);
+    for (const mode of own.modes) add(mode, { file: nexgilemodesFile, kind: 'nexgilemodes' }, true);
+    for (const mode of foreign.modes) add(mode, { file: foreign.files[mode.slug] ?? root, kind: 'foreign' }, false);
+  }
+
+  const modes: ModeConfig[] = [...projectModes.values()];
+  for (const [slug, mode] of globalModes) {
+    if (projectModes.has(slug)) continue;
+    modes.push(mode);
+    definitions.set(slug, globalDefinitions.get(slug)!);
+  }
+  return { modes, errors, warnings, definitions };
+}
+
+/** Custom modes: the folder's first, then the global ones it does not replace (see `loadCustomModesWithDetails`). */
+export function loadCustomModes(location: ModesLocation = {}): { modes: ModeConfig[]; errors: string[]; warnings: string[] } {
+  const { modes, errors, warnings } = loadCustomModesWithDetails(location);
+  return { modes, errors, warnings };
 }
 
 interface ModePromptsFile {
@@ -215,7 +308,7 @@ export function loadGlobalModeInstructions(): string {
 
 /** Everything Settings → Modes shows. */
 export function listModes(location: ModesLocation & { projectRoot: string }): ModesListing {
-  const { modes, errors } = loadCustomModes(location);
+  const { modes, errors, warnings, definitions } = loadCustomModesWithDetails(location);
   const prompts = loadModePrompts();
   return {
     customModes: modes,
@@ -226,6 +319,8 @@ export function listModes(location: ModesLocation & { projectRoot: string }): Mo
     globalModesPath: getGlobalCustomModesPath(),
     folderModesPath: getFolderModesPath(location.projectRoot),
     errors,
+    warnings,
+    definitions: Object.fromEntries(definitions),
   };
 }
 
@@ -296,7 +391,17 @@ export function saveCustomMode(slug: string, config: ModeConfig, location: Modes
   if (first) throw new Error(`Invalid mode configuration: ${first[0]}: ${first[1]}`);
   modeConfigSchema.parse(mode);
 
-  const existing = loadCustomModes(location).modes;
+  const loaded = loadCustomModesWithDetails(location);
+  const existing = loaded.modes;
+  // Roo Code's and Kilo Code's files are read in place, never written (MSH-06)
+  const definition = loaded.definitions.get(mode.slug);
+  if (!options.isNew && !options.skipNameCheck && definition?.kind === 'foreign') {
+    throw new Error(`The mode "${mode.slug}" is read from ${definition.file}, another tool's file, and is not changed here. Change it in that file.`);
+  }
+  // A global agent file wins over custom_modes.yaml, so an edit saved there would not take effect
+  if (!options.isNew && !options.skipNameCheck && definition?.kind === 'agent' && source === 'global') {
+    throw new Error(`The mode "${mode.slug}" is read from ${definition.file}. Change it in that file.`);
+  }
   if (options.isNew) {
     const owner = getAllModes(existing).find(other => other.slug === mode.slug);
     if (owner) throw new Error(`The slug "${mode.slug}" is already used by the mode "${owner.name}". Choose another slug.`);
@@ -328,7 +433,14 @@ export function deleteCustomMode(slug: string, location: ModesLocation = {}): vo
   const folderFile = folderModesFile(location);
   const inGlobal = readModesFile(globalFile, 'global').raw.some(m => entrySlug(m) === slug);
   const inFolder = folderFile ? readModesFile(folderFile, 'project').raw.some(m => entrySlug(m) === slug) : false;
-  if (!inGlobal && !inFolder) throw new Error('Mode not found');
+  if (!inGlobal && !inFolder) {
+    // A mode read from an agent file or another tool's file is deleted there (MSH-06)
+    const definition = loadCustomModesWithDetails(location).definitions.get(slug);
+    if (definition && (definition.kind === 'agent' || definition.kind === 'foreign')) {
+      throw new Error(`The mode "${slug}" is defined in ${definition.file}. Delete it there.`);
+    }
+    throw new Error('Mode not found');
+  }
   const source: CustomModeSource = inFolder ? 'project' : 'global';
   if (inFolder && folderFile) updateModesInFile(folderFile, modes => modes.filter(m => entrySlug(m) !== slug));
   if (inGlobal) updateModesInFile(globalFile, modes => modes.filter(m => entrySlug(m) !== slug));

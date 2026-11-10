@@ -21,8 +21,8 @@ export interface UseCustomModesResult {
 
 /**
  * The custom modes of a workspace and folder (MSH-05): Global (`custom_modes.yaml`) and the
- * folder's `.nexgilemodes`. Re-read when the window regains focus (the files can be edited
- * outside the app) and when Settings → Modes saves a change.
+ * folder's `.nexgilemodes`, plus the agent files, `.roomodes` and `.kilocodemodes` (MSH-06). Re-read
+ * when a mode file changes on disk, when the window regains focus and when Settings → Modes saves a change.
  */
 export function useCustomModes(workspaceId: string | null | undefined, workingDirectory?: string): UseCustomModesResult {
   const [listing, setListing] = React.useState<ModesListing | null>(null)
@@ -47,11 +47,14 @@ export function useCustomModes(workspaceId: string | null | undefined, workingDi
     const onChange = () => { void refresh() }
     window.addEventListener('focus', onChange)
     window.addEventListener(MODES_CHANGED_EVENT, onChange)
+    // A mode file or rules folder changed on disk (MSH-06): the server watches them
+    const stopWatching = window.electronAPI?.onModesChanged?.((changed) => { if (changed === workspaceId) onChange() })
     return () => {
       window.removeEventListener('focus', onChange)
       window.removeEventListener(MODES_CHANGED_EVENT, onChange)
+      stopWatching?.()
     }
-  }, [refresh])
+  }, [refresh, workspaceId])
 
   const customModes = React.useMemo(
     () => (listing ? effectiveCustomModes(listing.customModes, listing.modePrompts) : []),

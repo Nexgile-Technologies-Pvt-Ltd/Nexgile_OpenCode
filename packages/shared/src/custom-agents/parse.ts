@@ -29,6 +29,7 @@ import { existsSync, readFileSync } from 'fs';
 import { basename, dirname, extname, isAbsolute, resolve } from 'path';
 import matter from 'gray-matter';
 import { parsePermissionMode, type PermissionMode } from '../agent/mode-types.ts';
+import { isCustomAgentFileData } from '../modes/mode-files.ts';
 import type { CustomAgentDefinition, CustomAgentHook, CustomAgentPermissions, CustomAgentScope } from './types.ts';
 
 export const CUSTOM_AGENT_FILE_EXTENSIONS = ['.md', '.json'] as const;
@@ -54,7 +55,9 @@ export function displayNameFromId(id: string): string {
 
 export type ParseResult =
   | { ok: true; agent: CustomAgentDefinition; warnings: string[] }
-  | { ok: false; errors: string[] };
+  | { ok: false; errors: string[]; modeFile?: never }
+  /** A Coding Agent mode file (MSH-06): read as a mode by `modes/mode-files.ts`, not an agent. */
+  | { ok: false; errors: []; modeFile: true };
 
 function asString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
@@ -232,7 +235,10 @@ export function parseCustomAgentFile(content: string, filePath: string, scope: C
     } catch (error) {
       return { ok: false, errors: [`front matter is not valid YAML: ${(error as Error).message}`] };
     }
-    return buildDefinition(parsed.data as Record<string, unknown>, parsed.content, { id, scope, filePath });
+    const data = parsed.data as Record<string, unknown>;
+    // A file with only the Coding Agent's mode keys is a mode, not an agent (MSH-06)
+    if (!isCustomAgentFileData(data)) return { ok: false, errors: [], modeFile: true };
+    return buildDefinition(data, parsed.content, { id, scope, filePath });
   }
 
   return { ok: false, errors: [`unsupported file type "${ext}" (use .md or .json)`] };

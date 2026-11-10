@@ -541,6 +541,8 @@ export const RPC_CHANNELS = {
     SYSTEM_PROMPT: 'modes:systemPrompt',
     RULES_HAS_CONTENT: 'modes:rulesHasContent',
     OPEN_CONFIG: 'modes:openConfig',
+    /** push (workspaceId): a mode file or rules folder changed (MSH-06); clients list the modes again */
+    CHANGED: 'modes:changed',
   },
   statuses: {
     LIST: 'statuses:list',

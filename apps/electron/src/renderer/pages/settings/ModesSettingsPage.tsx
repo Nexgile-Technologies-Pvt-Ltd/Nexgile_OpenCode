@@ -351,6 +351,8 @@ export default function ModesSettingsPage() {
 
   const sourceBadge = customMode ? t(customMode.source === 'project' ? 'prompts.modes.badge.folder' : 'prompts.modes.badge.global') : t('prompts.modes.badge.builtIn')
   const slug = current.slug
+  // Where a custom mode is defined (MSH-06): an agent file or another tool's modes file
+  const definition = customMode ? listing?.definitions?.[customMode.slug] : undefined
 
   return (
     <SettingsPage
@@ -366,6 +368,12 @@ export default function ModesSettingsPage() {
       {listing?.errors.map(error => (
         <p key={error} className="m-0 rounded-[8px] border border-destructive/30 bg-destructive/5 px-3 py-2 text-label-sm text-destructive" role="alert">
           {t('prompts.modes.loadError', { error })}
+        </p>
+      ))}
+      {/* Mode files read with a problem (MSH-06): an unknown key, a skipped mode, a model ignored in an untrusted folder */}
+      {(listing?.warnings ?? []).map(warning => (
+        <p key={warning} className="m-0 rounded-[8px] border border-warning/30 bg-warning/5 px-3 py-2 text-label-sm text-warning [overflow-wrap:anywhere]" data-testid="modes-warning">
+          {warning}
         </p>
       ))}
 
@@ -451,6 +459,11 @@ export default function ModesSettingsPage() {
           )}
         </div>
         {listing && <p className="m-0 mt-1.5 truncate text-caption text-tertiary" title={listing.folderModesPath}>{t('prompts.modes.folder', { path: listing.folderModesPath })}</p>}
+        {definition && (definition.kind === 'agent' || definition.kind === 'foreign') && (
+          <p className="m-0 mt-1 text-caption text-tertiary [overflow-wrap:anywhere]" title={definition.file} data-testid="mode-defined-in" data-kind={definition.kind}>
+            {t(definition.kind === 'foreign' ? 'prompts.modes.definedInForeign' : customMode?.source === 'project' ? 'prompts.modes.definedInAgentFile' : 'prompts.modes.definedInGlobalAgentFile', { path: definition.file })}
+          </p>
+        )}
       </SettingsSection>
 
       <div className="space-y-5" data-testid="mode-fields" data-mode={slug}>
