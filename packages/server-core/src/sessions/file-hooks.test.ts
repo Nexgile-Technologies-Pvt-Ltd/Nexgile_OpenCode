@@ -1,8 +1,13 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { FileHookWatchers, createFileHookIgnoreFilter } from './session-manager/file-hooks'
+import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
+
+// Project hook files load only from trusted folders (#15): trust the temp folders.
+beforeAll(() => { addTrustedFolder(tmpdir()) })
+afterAll(() => { removeTrustedFolder(tmpdir()) })
 
 const cleanups: Array<() => void> = []
 afterEach(() => {

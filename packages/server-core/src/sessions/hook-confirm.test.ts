@@ -1,12 +1,17 @@
 /**
  * Answering an Agent Stop hook's confirm card (E7-5, KR-90).
  */
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { HookConfirmState, Message } from '@nexgile/core/types'
 import { respondHookConfirm } from './session-manager/hook-confirm.ts'
+import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
+
+// Project hook files load only from trusted folders (#15): trust the temp folders.
+beforeAll(() => { addTrustedFolder(tmpdir()) })
+afterAll(() => { removeTrustedFolder(tmpdir()) })
 
 const dirs: string[] = []
 afterEach(() => {
