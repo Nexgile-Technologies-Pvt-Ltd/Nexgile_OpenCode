@@ -62,6 +62,7 @@ import { useAnnotationCancelRestore } from '../annotations/use-annotation-cancel
 import { DocumentFormattedMarkdownOverlay } from '../overlay'
 import { AcceptPlanDropdown } from './AcceptPlanDropdown'
 import { CompactAcceptPlanDrawer } from './CompactAcceptPlanDrawer'
+import { PlanExitChoices, type PlanExitChoice } from './PlanExitChoices'
 import { ResponseFooter } from './turn/ResponseFooter'
 import { ThinkingRow } from './turn/ThinkingRow'
 import { WorkLog } from './turn/WorkLog'
@@ -109,6 +110,10 @@ export interface ActivityItem {
   messageId?: string
   /** Optional persisted annotations (used by plan activities) */
   annotations?: AnnotationV1[]
+  /** Plan activities from plan_exit (MSH-02): the card asks Implement here / Keep refining / Start fresh */
+  planExit?: boolean
+  /** The answer to a plan_exit card */
+  planDecision?: PlanExitChoice
   displayName?: string  // LLM-generated human-friendly tool name (for MCP tools)
   toolDisplayMeta?: ToolDisplayMeta  // Embedded metadata with base64 icon (for viewer compatibility)
   timestamp: number
@@ -197,6 +202,8 @@ export interface TurnCardProps {
   onAcceptPlan?: () => void
   /** Callback when user accepts the plan with compaction (compact conversation first, then execute) */
   onAcceptPlanWithCompact?: () => void
+  /** Answer a plan_exit card (MSH-02) by its plan message id */
+  onPlanExitChoice?: (messageId: string, choice: PlanExitChoice) => void | Promise<void>
   /** Whether this is the last response in the session (shows Accept Plan button only for last response) */
   isLastResponse?: boolean
   /** Session folder path for stripping from file paths in tool display */
@@ -412,6 +419,12 @@ export interface ResponseCardProps {
   isLastResponse?: boolean
   /** Whether to show the Accept Plan button (default: true) */
   showAcceptPlan?: boolean
+  /** A plan from plan_exit (MSH-02): the footer offers its three choices instead of Accept */
+  planExit?: boolean
+  /** The answer to a plan_exit card, when given */
+  planDecision?: PlanExitChoice
+  /** Answer a plan_exit card */
+  onPlanExitChoice?: (choice: PlanExitChoice) => void | Promise<void>
   /** Compact-footer layout. Hides Copy / Markdown / Branch in the response footer;
    *  keeps the Accept Plan dropdown when a plan is the last response. */
   compactMode?: boolean
@@ -623,6 +636,9 @@ export function ResponseCard({
   onAcceptWithCompact,
   isLastResponse = true,
   showAcceptPlan = true,
+  planExit = false,
+  planDecision,
+  onPlanExitChoice,
   compactMode = false,
   onBranch,
   onAddAnnotation,
@@ -1391,7 +1407,11 @@ export function ResponseCard({
   const isSettled = isCompleted || isPlan
   const acceptLabel = hasActiveFollowUpAnnotations ? t('plan.acceptAndSendFollowups') : t('plan.acceptPlan')
   const acceptOptionLabel = hasActiveFollowUpAnnotations ? t('plan.acceptAndSendFollowups') : t('plan.accept')
-  const canAcceptPlan = isPlan && showAcceptPlan && !!onAccept && !!onAcceptWithCompact
+  const canAcceptPlan = isPlan && !planExit && showAcceptPlan && !!onAccept && !!onAcceptWithCompact
+  // plan_exit (MSH-02): Implement here / Keep refining / Start fresh, or the answer given
+  const planExitFooter = isPlan && planExit ? (
+    <PlanExitChoices decision={planDecision} active={isLastResponse} onChoose={onPlanExitChoice} />
+  ) : undefined
 
   // Answer body: plain copy on the transcript (no card, no inner scroll cap). The fullscreen
   // action moved into the footer, so the first mermaid block keeps its own expand button.
@@ -1427,7 +1447,7 @@ export function ResponseCard({
       onPopOut={onPopOut}
       onViewFullscreen={() => setIsFullscreen(true)}
       onBranch={onBranch}
-      trailing={canAcceptPlan ? (
+      trailing={planExitFooter ?? (canAcceptPlan ? (
         <div
           className={cn(
             'transition-[opacity,visibility] duration-fast ease-out',
@@ -1441,7 +1461,7 @@ export function ResponseCard({
             acceptOptionLabel={acceptOptionLabel}
           />
         </div>
-      ) : undefined}
+      ) : undefined)}
     />
   ) : null
 
@@ -1449,7 +1469,9 @@ export function ResponseCard({
   // Uses a bottom-sheet drawer to match the CompactPermissionModeSelector
   // / CompactModelSelector pattern. Guarded by isLastResponse so older
   // plans don't render an empty strip with a hidden-but-focusable button.
-  const compactFooter = isSettled && compactMode && canAcceptPlan && isLastResponse ? (
+  const compactFooter = isSettled && compactMode && planExitFooter ? (
+    <div className="flex items-center justify-end border-t border-subtle px-2 py-1.5">{planExitFooter}</div>
+  ) : isSettled && compactMode && canAcceptPlan && isLastResponse ? (
     <div className="flex items-center justify-end border-t border-subtle px-2 py-1.5">
       <CompactAcceptPlanDrawer
         onAccept={onAccept!}
@@ -1543,6 +1565,7 @@ export const TurnCard = React.memo(function TurnCard({
   renderActionsMenu,
   onAcceptPlan,
   onAcceptPlanWithCompact,
+  onPlanExitChoice,
   isLastResponse,
   sessionFolderPath,
   displayMode = 'detailed',
@@ -1820,6 +1843,11 @@ export const TurnCard = React.memo(function TurnCard({
             onSaveAndSendFollowUp={onSaveAndSendFollowUp}
             onAccept={onAcceptPlan}
             onAcceptWithCompact={onAcceptPlanWithCompact}
+            planExit={planActivity.planExit}
+            planDecision={planActivity.planDecision}
+            onPlanExitChoice={onPlanExitChoice && (planActivity.messageId ?? planActivity.id)
+              ? (choice) => onPlanExitChoice(planActivity.messageId ?? planActivity.id, choice)
+              : undefined}
             isLastResponse={isLastResponse && index === planActivities.length - 1}
             compactMode={compactMode}
             onBranch={onBranch ? (options?: { newPanel?: boolean }) => onBranch(planActivity.messageId ?? planActivity.id, options) : undefined}

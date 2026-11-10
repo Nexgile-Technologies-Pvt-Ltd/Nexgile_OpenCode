@@ -1,0 +1,868 @@
+{
+  "source": "Nexgile Coding Agent packages/types/src/mode.ts DEFAULT_MODES at f23a485",
+  "modes": [
+    {
+      "slug": "plan",
+      "name": "Plan",
+      "groups": [
+        "read",
+        [
+          "edit",
+          {
+            "fileRegex": "\\.(md|markdown|mdx)$",
+            "description": "Markdown files only"
+          }
+        ],
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "1a6c2056d679b81b2342f2d98ab5efe90d354eb7c9581b4ba98ba9968a36fc85",
+        "whenToUse": "a3b918a65adbadb3557431e4331aa108c05a22163096bd2f51a59a13c9191d28",
+        "description": "e7e9e89f15f7bc1ee858346f1f82afad036f3c5aacfd0d9b377ea1e17f60c5d0",
+        "customInstructions": "4efda5753280f3bb7628bd659d0c265e24156db0388c2786116bf696847fc52e"
+      }
+    },
+    {
+      "slug": "spec",
+      "name": "Spec",
+      "groups": [
+        "read",
+        [
+          "edit",
+          {
+            "fileRegex": "^\\.nexgile[\\\\/]specs[\\\\/][a-z0-9][a-z0-9-]{0,63}[\\\\/](?:requirements|bugfix|design|tasks)\\.md$",
+            "description": "Spec documents in .nexgile/specs/<name>/"
+          }
+        ],
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "a4df48e98ac840561f4fe21e19f7713257bc26add6c8564ee5e1cc69ac42c396",
+        "whenToUse": "3e8fbc21732354ddbfbb7b525ae1d5b0c6d4ad86807a15cf3b6461992b073da1",
+        "description": "ecef10de4ec00cdcd57800432e51f255ffd638bfd8360b43c5e208e8b3c2cf7d",
+        "customInstructions": "8cd4631fb004f52a74dd703d8f8e61fc25d2c7fb1e373e5fa377bfe7f794cc85"
+      }
+    },
+    {
+      "slug": "code",
+      "name": "Code",
+      "groups": [
+        "read",
+        "edit",
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "b278e1dc0ed492d4a6fede8ccb4fb7d4819e2ee86589d880d5655b24db3bc2d0",
+        "whenToUse": "b507f3792b9361a959e87cb8e1f84e8cb5c98b6e7e9126fb735abe0548656232",
+        "description": "10205b98adac512d1a4be376032431962ba1a6d4fcda17a2a362d119b150bec1",
+        "customInstructions": null
+      }
+    },
+    {
+      "slug": "chat",
+      "name": "Chat",
+      "groups": [
+        "read",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "9a0ffaeaa277fa62c2493db2cbb249e83834f9b77d240c070dd957659a4ba3db",
+        "whenToUse": "366e2a6b580b1196feb58e66b2040db14be33578b1965ca3de3039b98ae4d747",
+        "description": "29b27cd35d9fff6a13899b4e8b87987e074a1b47d0b657660d3a0ad729646567",
+        "customInstructions": "4d8afb3c22350a059e2108b7c3d29d5302d29f7d3b6969b52fcd0d62258511f0"
+      }
+    },
+    {
+      "slug": "debug",
+      "name": "Debug",
+      "groups": [
+        "read",
+        "edit",
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "b8536f2125a656937544a7568b45f599059fa9de8e58c2beceb44e871219f0e3",
+        "whenToUse": "ae1cb5ce279a16846218d4d85810ab8fa3b39e9800432a4e93406cd1083158ba",
+        "description": "8818d1d7a8c5810fe375d90e16424122d8a204006bead999f1d7b0529f881e58",
+        "customInstructions": "347ba8b3ec285566e2e14ecdb56c08af011a9816cb0158b898d2e455ea8c29c4"
+      }
+    },
+    {
+      "slug": "spec-bootstrap",
+      "name": "Spec Bootstrap",
+      "groups": [
+        "read",
+        [
+          "edit",
+          {
+            "fileRegex": "^(?!.*(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$))(?:\\.nexgilerules|docs[\\\\/](?:wiki[\\\\/].+|log|roadmap|sources[\\\\/](?:transcripts|external|decisions|archive)[\\\\/]\\d{4}-\\d{2}-\\d{2}-[^\\\\/]+)\\.md)$",
+            "description": "wiki pages (docs/wiki/**/*.md), docs/log.md, docs/roadmap.md, dated YYYY-MM-DD-*.md files in docs/sources/transcripts|external|decisions|archive/, and .nexgilerules at the project root"
+          }
+        ],
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "acdaccbccc950c400fe95173d91f98680ee380f8cf7ee271f43bf7801cecf5c6",
+        "whenToUse": "70aece77c05968b8a6377a115fccde3a5540aefd0b1b55e33750523cfa20187e",
+        "description": "3727feacc6d47b17c571077ab997dfaeb03e55cec04ad709989bfde08a9dce51",
+        "customInstructions": "89b0415a70f236fb265d647b0d9ff052cb3c3d3e084b22bc277344043291cac9"
+      }
+    },
+    {
+      "slug": "spec-sync",
+      "name": "Spec Sync",
+      "groups": [
+        "read",
+        [
+          "edit",
+          {
+            "fileRegex": "^(?!.*(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$))(?:\\.nexgilerules|docs[\\\\/](?:wiki[\\\\/].+|log|roadmap|sources[\\\\/](?:transcripts|external|decisions|archive)[\\\\/]\\d{4}-\\d{2}-\\d{2}-[^\\\\/]+)\\.md)$",
+            "description": "wiki pages (docs/wiki/**/*.md), docs/log.md, docs/roadmap.md, dated YYYY-MM-DD-*.md files in docs/sources/transcripts|external|decisions|archive/, and .nexgilerules at the project root"
+          }
+        ],
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "0dd5e6208765c75ab0aa88252539d14078fe5337936b05bfe4b50e58a83c16ad",
+        "whenToUse": "5cea202bd188f30767f34d75ccb5449b47efa557a7d264198671061848104f37",
+        "description": "4e6804a4bcaa41e68839e5e610ab361abafc34bfb44b663991a7a2aed3b70c73",
+        "customInstructions": "715e2226ac9f9c97affd9c4aa245cfa4f6867f2d2c988dc3dac66537baffcea7"
+      }
+    },
+    {
+      "slug": "orchestrator",
+      "name": "Orchestrator",
+      "groups": [],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "1a1f14d8dd445a6730db857e83474dd028192ba04a85a205f454c215a9dc9ca6",
+        "whenToUse": "f9453bb99bfe05ec31478ceffc3d4da29bb8bdee782589e53c890e65e254d873",
+        "description": "90f48b57ac9728c6e8b68c607ddb19ca72f205c5f2b7dbb40a9137e87ffbe0e2",
+        "customInstructions": "bc5d791eb981e5d3be6d535726b856a372fce76d54e1ddcdc61c12cf7134ce12"
+      }
+    },
+    {
+      "slug": "tester",
+      "name": "Tester",
+      "groups": [
+        "read",
+        [
+          "edit",
+          {
+            "fileRegex": "(^|/)e2e/",
+            "description": "End-to-end journeys in an e2e/ folder"
+          }
+        ],
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": [
+        "playwright"
+      ],
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "3941b99f8262fd77fcd6cbaacc7bbae35dc6198b04f436442e1dcfb902b09b45",
+        "whenToUse": "42ff9531de032df55ba236723be1ed26014953e26e37261463540a58334347f5",
+        "description": "82be01ce1eee54bd252e246cf911508dfff46779c6474f4b3dae1d1cc5d650d2",
+        "customInstructions": "5c01b1f2b56e7a3c7085a5b43bce5562687efa515db14e783e7f0d212a5fa72f"
+      }
+    },
+    {
+      "slug": "reviewer",
+      "name": "Reviewer",
+      "groups": [
+        "read",
+        "command"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "148e6fc15d1007307cb2d40a65302866df8c27f144c0a4f64d1e04c47883ccf0",
+        "whenToUse": "5a7bc29e7896268812bca63d787f8a1b79fa2a7951b3b6b4c5ac1b10487b737e",
+        "description": "6ec317253dd97bbb124183ecd383ef05617b62cd99869fd8fae7199fd2ebbe04",
+        "customInstructions": "1d59993c4aa9c6370a80540a36db8eab53dd95f4100d9ec49af572097af3cada"
+      }
+    },
+    {
+      "slug": "shipper",
+      "name": "Shipper",
+      "groups": [
+        "command"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "516ad744c7b3df518de63c6b1367406c11ccae17b1443ff6db3cc201998a9169",
+        "whenToUse": "b5d77b751a9a0a34829df5d340baf9ced5afb36d4e60e3635f0a8df97f8897d5",
+        "description": "d0c6e803121db881ed0d20426bba6f03c4938ae41d650cefcc580f2648c75985",
+        "customInstructions": "545bc2b8e8fee22034ee52b7e9e6a74a32482215cda956a9a4d02f1c862339cc"
+      }
+    },
+    {
+      "slug": "explore",
+      "name": "Explore",
+      "groups": [
+        "read"
+      ],
+      "hidden": true,
+      "allowedMcpServers": null,
+      "tools": [
+        "read_file",
+        "search_files",
+        "list_files",
+        "codebase_search",
+        "fast_context",
+        "nxgraph_explore",
+        "nxgraph_callers",
+        "nxgraph_callees",
+        "nxgraph_impact",
+        "lsp_symbol",
+        "notebook_read"
+      ],
+      "disallowedTools": [
+        "ask_followup_question",
+        "ask_questions"
+      ],
+      "maxTurns": 30,
+      "model": "inherit",
+      "sha256": {
+        "roleDefinition": "cb47c6d9e80271c3b17e0f38f06c61076e19a0e924679473310010b76ac4024b",
+        "whenToUse": "6904df61be32208c94c5ebfa1617a0eca4054a31c995ad965dbaa1800b64f11f",
+        "description": "410b8267f1e9b5eba3b93367729ff1358bd3e215a786f2b10306e91e878db577",
+        "customInstructions": "7387ddbe519079d851d046da52e25548000dc57041782074b319d023f615ebc5"
+      }
+    },
+    {
+      "slug": "coordinator",
+      "name": "Coordinator",
+      "groups": [
+        "read"
+      ],
+      "hidden": true,
+      "allowedMcpServers": null,
+      "tools": [
+        "read_file",
+        "list_files",
+        "search_files",
+        "nxgraph_explore",
+        "nxgraph_impact",
+        "nxgraph_callers",
+        "nxgraph_callees",
+        "memory",
+        "start_thread",
+        "message_thread",
+        "list_threads",
+        "resolve_thread",
+        "recommend_setup",
+        "plan_threads",
+        "start_attempts",
+        "propose_threads",
+        "ask_person",
+        "change_instructions",
+        "add_folder",
+        "remove_folder",
+        "schedule_task",
+        "stop_thread"
+      ],
+      "disallowedTools": [
+        "ask_followup_question",
+        "ask_questions"
+      ],
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "b9476585395714782744ae14b72754ecb60ffa9df612456d9ab0e9f74b51dda1",
+        "whenToUse": "ee51d045ae65ddb1167896203baa422dcb684140695d9394a13a1986551d1188",
+        "description": "d9172ce29fa02a8b2c083bbaead1296f94b6739dfb29531ed468e3f9d14dbaab",
+        "customInstructions": "fba68f5219751ce3b8027a8ba7d89794dd181d02e781bb5f0fd158b55f0f2019"
+      }
+    },
+    {
+      "slug": "greenfield",
+      "name": "Greenfield",
+      "groups": [
+        "read",
+        [
+          "edit",
+          {
+            "fileRegex": "^\\.nexgile[\\\\/]specs[\\\\/][a-z0-9][a-z0-9-]{0,63}[\\\\/](?:requirements|bugfix|design|tasks)\\.md$",
+            "description": "Spec documents in .nexgile/specs/<name>/"
+          }
+        ]
+      ],
+      "hidden": true,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "d67d6cb9d1cadebce3d212854d806a77c2e3333276163a271234d121bf4a2fa8",
+        "whenToUse": "ac054e57293816f8e89e18be5167f3fb27611cfafaa5b934d5e2e0d33e9965c4",
+        "description": "caa781b75f80235b124c180eff28e87657ff10f5e0e0787c0380a6068246688f",
+        "customInstructions": "5c5810ce2202562e7d1ef06fc824c675a83831da754379efbfc1dd266bbda4b0"
+      }
+    },
+    {
+      "slug": "refactor",
+      "name": "Refactor",
+      "groups": [
+        "read",
+        "edit",
+        "command"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "d878beecde8368337ed916713f523274fb18be33e16312f06ac93a6a25c8466e",
+        "whenToUse": "690dd0bc540167e068543289d386328fa117d77644e0c84db2f4075978138d86",
+        "description": "c6f4c229a2dcdd168f3eaca1f6759db10fd5a42f3f9f648b94132a41db1a8a16",
+        "customInstructions": "436e01c5c7372ad942179b9c9f3e0aeb4c51ad0211d702cd55b153d362078bcd"
+      }
+    },
+    {
+      "slug": "testgen",
+      "name": "Test Gen",
+      "groups": [
+        "read",
+        "edit",
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": [
+        "playwright"
+      ],
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "9aed54d7c9d145d0b0741780c7ece48d27072c3ad1449e8c8acd6dc922a62e46",
+        "whenToUse": "f3cee367338d5e0eabba29cfa4b3d73be3fbc5f88706dc34f772a11356ec73fc",
+        "description": "5ff8b7df937ed5f505a893945df2e2d45a725e3d89ba8588e8ce4f0468190b0c",
+        "customInstructions": "5b158a8e1bf0da47bf6fe985611bce22ed08fe6646caad2a8d66db94bc85e590"
+      }
+    },
+    {
+      "slug": "docgen",
+      "name": "Doc Gen",
+      "groups": [
+        "read",
+        "edit",
+        "command"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "9ecc3af6c226b44cbb4899dd497bc9f43bf444faf42f1d50491c1c8824274879",
+        "whenToUse": "3cba081d35a409144362d231e2ec0cc8b7db740e78795ea91668b9e6e8ca066c",
+        "description": "f457ca2c12bb58d59758a8cc3d201c22134286c7a81cfddcb6d64c4bd5852212",
+        "customInstructions": "07e5737ec126ab35741fb9f095567d6fec126128e37ecde635557f4506251337"
+      }
+    },
+    {
+      "slug": "security",
+      "name": "Security",
+      "groups": [
+        "read",
+        "edit",
+        "command"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "0a86a566f299b46cdfd9cd134636352e2b86e72d35d98b8e5287e2fd71d0a581",
+        "whenToUse": "7bdb60714d20d4a69fd002ad4562b2b2a18903591d817b960c261caa041892d2",
+        "description": "85cc6e0b4015f6bc94bebc952ca69e90374484540867c21c4b8a24e42d3dfbb9",
+        "customInstructions": "1bb05bd20027808fdb571be0be5ee2b9f34098e52f7c27e0b3fd2b97cf4d08b9"
+      }
+    },
+    {
+      "slug": "apimod",
+      "name": "API Mod",
+      "groups": [
+        "read",
+        "edit",
+        "command"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "17b885904ad7f03f150d94fa4c9295fafc389b4a4bc2386e296449778ff80352",
+        "whenToUse": "d13430bcff86957c82aa5ed47f5178672656b3dce7967c92327f01b3166590e1",
+        "description": "53ec7a150399372fb003377489bb6ce585628033e01cb939c3f0269c5f60e8fd",
+        "customInstructions": "ff055b7b2e8de873c71f20c778673b731f36f7353ba323f32c7302ba6de6e176"
+      }
+    },
+    {
+      "slug": "depupgrade",
+      "name": "Dep Upgrade",
+      "groups": [
+        "read",
+        "edit",
+        "command"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "32530b696551a560fbb7364c324db3cb22a7db23f18c6020ba1dd710343a4f90",
+        "whenToUse": "d8d483f873b55550a2310f46905313f016eac1e4eca6fefbfe3e8fb7518f6312",
+        "description": "ce7e3cbc6e16d1091246d93fb55793a3b1519c1d200aecac8aafa020d57193fc",
+        "customInstructions": "adbc5c3aad6d1727769b4fc907d0bf289032899189d7e1fd4c650f8547da4ed3"
+      }
+    },
+    {
+      "slug": "issue-fixer",
+      "name": "Issue Fixer",
+      "groups": [
+        "read",
+        "edit",
+        "command"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "0f122f3b3222a9c3d764dde33a9ef4aae41d9bb98e9d24e1318f3f1f2b65d636",
+        "whenToUse": "d91ed7ed626407e69090d1fce288cff417ca732374c2419ca42bf317dc607bd2",
+        "description": "77a8522bdb2613386b2eb3afa7ddd307f9eb330df9e0af83436dd686988b874f",
+        "customInstructions": "82027a2e7699b5aa8ea3cca1f1b513936c0cf44e5c71b08ff09ff22a0997a1e8"
+      }
+    },
+    {
+      "slug": "pr-fixer",
+      "name": "PR Fixer",
+      "groups": [
+        "read",
+        "edit",
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "10f260ab5949b9a6025674147f6289d1476436c85d4b6cfdbbbcc7a98c988cd2",
+        "whenToUse": "5e085705b8343f2e7e5628310f9d5f0a540757bad8d0fed12642938ee816051d",
+        "description": "0675ecfb2ef73e6423436133e9bd06a75f9eeed67c25fe3f4b104c0264f2082f",
+        "customInstructions": "baf55bc324e4cda6de9bd5b5bf82c47845abf9b04b76a7ce443be6a3cf13b87e"
+      }
+    },
+    {
+      "slug": "merge-resolver",
+      "name": "Merge Resolver",
+      "groups": [
+        "read",
+        "edit",
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "74768be6eb460a01cac16cd887eea41d051d330b0396deeac70db1d7e145a42b",
+        "whenToUse": "af0d67eedbd2e8afc3b3d9331b75966ff4b9f8f1d36a946ec5ec3bd319544040",
+        "description": "d00adfec1531114ffa0969c67fd597fbb880f226802fa8619a344f25768e43a0",
+        "customInstructions": "2040c09627bb86f80d2c6d78c206b8abf0bd1f5b7c47c2af59719fbca98a85ac"
+      }
+    },
+    {
+      "slug": "docs-extractor",
+      "name": "Docs Extractor",
+      "groups": [
+        "read",
+        [
+          "edit",
+          {
+            "fileRegex": "^agent_generated/docs-extraction/[A-Za-z0-9._-]+\\.(yaml|yml|json|md)$",
+            "description": "Extraction output files in agent_generated/docs-extraction/ only"
+          }
+        ],
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "f7246e12c467579f9dc0e59648d9d4f6e3c1a9359585db2d08a1dbfa6b9c910d",
+        "whenToUse": "40857648eed8f9eba0203b1c2b336df1db2c04602606e4fc8576572760e46b9e",
+        "description": "aa221433daaaaae3c4ac88afdec7058e3d9d61c3393c89c9299a71a63dd758ac",
+        "customInstructions": "597c9cc4e5a81c8ae5209eafe720114dda9cd3200a28ea28e0357160a2298157"
+      }
+    },
+    {
+      "slug": "issue-investigator",
+      "name": "Issue Investigator",
+      "groups": [
+        "read",
+        [
+          "edit",
+          {
+            "fileRegex": "^\\.nexgile-gh-[A-Za-z0-9._-]+\\.md$",
+            "description": "Temporary GitHub body files (.nexgile-gh-*.md) in the workspace root"
+          }
+        ],
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "840b2753ece8801e9a1300f73a47ebd93d4a547c4efe3b038b55890cf4afb65c",
+        "whenToUse": "f3412ec4733485ed07e027485dc1b1cf726f5d1b1ec599c9b354150f23cadb00",
+        "description": "7683d4a08232e5a1756c1bd66ac3ebeb245d441128b041283b82969607df2435",
+        "customInstructions": "e4ce8ad3cb5bd29ebc75ae893ae670ecdda92a2ea5ff66c5983c06ba0cb1638b"
+      }
+    },
+    {
+      "slug": "issue-writer",
+      "name": "Issue Writer",
+      "groups": [
+        "read",
+        [
+          "edit",
+          {
+            "fileRegex": "^\\.nexgile-gh-[A-Za-z0-9._-]+\\.md$",
+            "description": "Temporary GitHub body files (.nexgile-gh-*.md) in the workspace root"
+          }
+        ],
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "1e9c5d31ba454b9c494141f24ab62eb138172a8c403162fc42e0e8617410238f",
+        "whenToUse": "97166022186b442227b245062aae0bec3794d92a5412a32b88d6e4ca6724baf2",
+        "description": "450e9d2a95c574137d0a903a42f0518ef07317b371a2dccffb1be767dde801a3",
+        "customInstructions": "b6c9f7e8855856dbf4ac60f30de34c45561a0e04c5f3510c12559f054078ce76"
+      }
+    },
+    {
+      "slug": "db-migrator",
+      "name": "DB Migrator",
+      "groups": [
+        "read",
+        "edit",
+        "command"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "bfcf4bf5836aecba962ada8c12213e8609220d9db03d84c24014d5e38236016d",
+        "whenToUse": "984a938993000ec92268ba0e999fc059fe578a7b6ff873ff375e81cf343a5ddd",
+        "description": "1d592418b9b015a7da621d9673c5406e63865e5634ce9f7b879e07d1547f502a",
+        "customInstructions": "28d2fb197034e4ad16bdd71840c15eae6a9622503c59db7d72d1df72bb2a0322"
+      }
+    },
+    {
+      "slug": "db-architect",
+      "name": "DB Architect",
+      "groups": [
+        "read",
+        [
+          "edit",
+          {
+            "fileRegex": "agent_generated/.*",
+            "description": "Database architecture output files only"
+          }
+        ],
+        "command"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "842a2d4794cbde1de321109978dceaaae427da7cee562620e79d0960a20d5211",
+        "whenToUse": "6a9001c0e38e33b31277458b16cbe22928002f5005e81f861b94618d9abc8052",
+        "description": "59015869d8fdffb1abca3b45ce00625965ed0cf2e0d2953981a080bbf3d2113c",
+        "customInstructions": "b2701db4d51e7cd04bdf5bba53576e05e98b1d47200ac9f68b239e7fab554313"
+      }
+    },
+    {
+      "slug": "code-architect",
+      "name": "Code Architect",
+      "groups": [
+        "read",
+        [
+          "edit",
+          {
+            "fileRegex": "agent_generated/.*",
+            "description": "Architecture diagram output files only"
+          }
+        ],
+        "command"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "9725ec244d8f1f79747aa951a64654f1819cc9bebb07dbfaa280397ffbd0dc89",
+        "whenToUse": "8036da16b59ba7015977d3e1c0d663f740084b6482e2e9a2e14e72caaf388d67",
+        "description": "9dc9247169897e97b4bd186c7a0635d45646881332d9a24ff58f189f02f0b8ea",
+        "customInstructions": "2fed5dbb23aa5819be63a6be960b24bb91c7b9eb6a2c746f47b05422b4731397"
+      }
+    },
+    {
+      "slug": "devops",
+      "name": "DevOps",
+      "groups": [
+        "read",
+        "edit",
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": [
+        "playwright"
+      ],
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "44f18e2f426e3a10f33e172a20d68292fd5845a2cacde87969b1a635791774ef",
+        "whenToUse": "2d385ec94bcda58f0f13ee9fbed1508c57bca943007c1ff273e0991df3c70869",
+        "description": "0d36bfe92fc6439e05d3b27c587d9f5da466cb71918a5880f83051eaf3e8c4ed",
+        "customInstructions": "d0f571b72dbfc58e62cf36015c89b2f1c5a1aa1157e7900978d32ca128d88656"
+      }
+    },
+    {
+      "slug": "api-tester",
+      "name": "API Tester",
+      "groups": [
+        "read",
+        "edit",
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": [
+        "playwright"
+      ],
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "2bca0b0e6880ee740544db6bf38f43efe68fec74d2f87c79271b1ec11c520126",
+        "whenToUse": "7459b98a0465375533bb278eac77473f2eb160936f191dfdc8f306649e7e47d9",
+        "description": "485700c36faf393055d5e6b4cefada10029dd78820a83bf7032f20fd587bd538",
+        "customInstructions": "00b6265aecb7243b5894ba70b108ee266199cc92f5f5c0fdeee626afdcff2d2d"
+      }
+    },
+    {
+      "slug": "code-reviewer",
+      "name": "Code Reviewer",
+      "groups": [
+        "read",
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": [
+        "playwright"
+      ],
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "e7c27540a9f839365da4f4675d217297ac5e66cd9abb04a2301669f93e4627c1",
+        "whenToUse": "1eabb6b5bbcaefbe00e1a8facc84ae67f513275cdec91dedfc0978e025e9c590",
+        "description": "926e7541cfca1598b18994b8f7dcc536c3c6d49ef9b56dda1f73eb2e3a55f530",
+        "customInstructions": "cfd6ceb8ed71f167d740e5a1b22229d45cefac6c3b7a81f93c6bdee702123d77"
+      }
+    },
+    {
+      "slug": "translate",
+      "name": "Translate",
+      "groups": [
+        "read",
+        "edit",
+        "command"
+      ],
+      "hidden": false,
+      "allowedMcpServers": null,
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "bd697b58cfc2ad648205105483185a28fbb19c301bac64e28d24655b30920176",
+        "whenToUse": "f9ce29cd2974ace39f948c2e46ab02b0f4f8a49f7322bdb98e711921ff6a07ce",
+        "description": "af17d70df7493b553ca97f5d361b1078ebf3d17a720fcc009ce0bbb8b7cd80fd",
+        "customInstructions": "5c6b0237bc12a67b0bc40dd463e92ff09aa5e24ce2ea4223e51493e0ec873a13"
+      }
+    },
+    {
+      "slug": "ui-designer",
+      "name": "UI Designer",
+      "groups": [
+        "read",
+        [
+          "edit",
+          {
+            "fileRegex": "^agent_generated/ui-preview/[^/]+\\.html$",
+            "description": "UI preview HTML files under agent_generated/ui-preview/"
+          }
+        ],
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": [
+        "playwright"
+      ],
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "c953bf2a22b2c19f6752844eb62652093bcd9070a52edf6c566b874440134c96",
+        "whenToUse": "05c65d787ed913821c8fd1c08bba02b6e84cba64aeab998ab21b766307309494",
+        "description": "bf56a92b7acf815873ca27ed9fc387ad7c7576a5e5452ff216bcc1f5b1e212c7",
+        "customInstructions": "af131e626a999e37fa63d6ce82a8ffcc28ff3c8b908b65711477b4fa3c57fa8e"
+      }
+    },
+    {
+      "slug": "dev",
+      "name": "Dev",
+      "groups": [
+        "read",
+        "edit",
+        "command",
+        "mcp"
+      ],
+      "hidden": false,
+      "allowedMcpServers": [
+        "playwright"
+      ],
+      "tools": null,
+      "disallowedTools": null,
+      "maxTurns": null,
+      "model": null,
+      "sha256": {
+        "roleDefinition": "dcf544076d9710d03186977c05efea22ef7a2d63ca440e0802735b85f4cd88c6",
+        "whenToUse": "77882520735a7e8d18106b5c81cd0c85c084858965fdcbe64c7c39ba4869f8e1",
+        "description": "4f9710f253cf76a76628237a9f2942d94874ee6c0cfd7e6e9a9bbc0daae48306",
+        "customInstructions": "5802cbb77838f673af2970967b5c2099898036cc1b2557f2225403b094afa3ea"
+      }
+    }
+  ]
+}

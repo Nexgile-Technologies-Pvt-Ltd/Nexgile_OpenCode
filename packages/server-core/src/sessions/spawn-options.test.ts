@@ -53,4 +53,9 @@ describe('spawnedSessionOptions', () => {
     expect(spawnedSessionOptions({}, { ...parent, codingMode: undefined }).codingMode).toBe(false)
     expect(spawnedSessionOptions({}, { ...parent, codingMode: false }).codingMode).toBe(false)
   })
+
+  it('passes the delegated mode on (MSH-02)', () => {
+    expect(spawnedSessionOptions({ modeSlug: 'tester' }, parent).modeSlug).toBe('tester')
+    expect('modeSlug' in spawnedSessionOptions({}, parent)).toBe(false)
+  })
 })

@@ -6,6 +6,7 @@
  */
 
 import { createGoalHandler } from './editor-commands'
+import { EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { join } from 'path'
@@ -963,7 +964,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
 
         // Mark the SubmitPlan tool message as completed (it won't get a tool_result due to forceAbort)
         const submitPlanMsg = managed.messages.find(
-          m => m.toolName?.includes('SubmitPlan') && m.toolStatus === 'executing'
+          m => (m.toolName?.includes('SubmitPlan') || m.toolName?.includes('plan_exit')) && m.toolStatus === 'executing'
         )
         if (submitPlanMsg) {
           submitPlanMsg.toolStatus = 'completed'
@@ -978,6 +979,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           content: planContent,
           timestamp: this.monotonic(),
           planPath,
+          // A planning mode's plan (MSH-02 plan_exit) asks Implement here / Keep refining / Start fresh
+          ...(isPlanningModeSlug(managed.modeSlug) ? { planExit: true } : {}),
         }
 
         // Add to session messages
@@ -1099,6 +1102,14 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         sessionLog.warn(`Spawn session: lowered requested mode ${request.permissionMode} to ${permissionMode} (parent ${managed.id} runs in ${parentMode})`)
       }
 
+      // A delegated mode (MSH-02): any listed mode, or the Explore helper; never the
+      // coordinator or Greenfield, which only the app starts
+      if (request.modeSlug) {
+        const mode = getModeBySlug(request.modeSlug)
+        if (!mode) throw new Error(`Unknown mode: ${request.modeSlug}`)
+        if (mode.hidden && mode.slug !== EXPLORE_MODE_SLUG) throw new Error(`The ${mode.name} mode cannot be delegated to`)
+      }
+
       const session = await this.createSession(managed.workspace.id, {
         ...spawnedSessionOptions(request, managed),
         permissionMode,
@@ -1154,6 +1165,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       setSessionStatusFn: async (sessionId: string | undefined, status: string) => {
         await this.setSessionStatus(sessionId ?? managed.id, status as SessionStatus)
       },
+      // switch_mode (MSH-02): this session only; hidden modes are refused
+      switchModeFn: async (modeSlug: string) => this.switchSessionModeFromAgent(managed.id, modeSlug),
       // archive_session — archive/unarchive ANOTHER session by ID. Scoped to the
       // invoking session's workspace and blocked mid-turn (guard logic lives in
       // archive-guards.ts so it is unit-testable); delegates to the existing

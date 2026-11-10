@@ -16,6 +16,7 @@
 
 import { RPC_CHANNELS, type SendMessageOptions } from '@nexgile/shared/protocol'
 import { BUGFIX_AGENT_ID, QUICK_SPEC_AGENT_ID, isSpecWritingAgentId } from '@nexgile/shared/agents'
+import { specAgentIdForMode } from '@nexgile/shared/modes'
 import { NEXGILE_PROJECT_DIR_NAME, NEXGILE_SPECS_DIR_NAME, resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import {
   approveSpecPhase,
@@ -99,13 +100,15 @@ export function prepareSpecRequest(
   message: string,
   options: SendMessageOptions | undefined,
 ): string | null {
-  if (!isSpecWritingAgentId(managed.agentId) || options?.hidden) return null
+  // A spec-writing mode (Spec, Bug Fix, Quick Spec; MSH-02) shares its agent's workflow
+  const specAgentId = specAgentIdForMode(managed.modeSlug) ?? (isSpecWritingAgentId(managed.agentId) ? managed.agentId : undefined)
+  if (!specAgentId || options?.hidden) return null
 
   const projectRoot = sessionProjectRoot(managed)
   // The Bug Fix agent always starts a bugfix spec (E5-5); the Spec agent asks Feature or Bug
-  const type: SpecType = managed.agentId === BUGFIX_AGENT_ID || options?.specType === 'bugfix' ? 'bugfix' : 'feature'
+  const type: SpecType = specAgentId === BUGFIX_AGENT_ID || options?.specType === 'bugfix' ? 'bugfix' : 'feature'
   // The Quick Spec agent writes a feature spec in one pass, without gates (E5-6)
-  const quick = managed.agentId === QUICK_SPEC_AGENT_ID
+  const quick = specAgentId === QUICK_SPEC_AGENT_ID
 
   // A retry of the request turn (auth refresh, source activation) reuses the spec it created
   if (managed.specRequestName) {

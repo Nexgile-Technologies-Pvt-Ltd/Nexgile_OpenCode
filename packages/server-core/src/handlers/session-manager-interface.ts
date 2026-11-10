@@ -102,7 +102,7 @@ export interface ISessionManager {
   /** Turn memory on or off for one session (CW-44); applies from the session's next turn. */
   setSessionMemoryEnabled(sessionId: string, enabled: boolean): void
   setSessionAgent(sessionId: string, agentId: string | null): void
-  setSessionMode(sessionId: string, modeSlug: string): void
+  setSessionMode(sessionId: string, modeSlug: string, options?: { allowHidden?: boolean }): void
   setSessionSupervised(sessionId: string, enabled: boolean): void
   continueSessionInNewSession(sessionId: string, codingMode: boolean): Promise<{ sessionId: string }>
   /** Coding mode: PRs pinned to a session (chat-header PR carousel, in addedAt order). */
@@ -244,6 +244,7 @@ export interface ISessionManager {
    * Lets callers other than the plan card (e.g. automations) produce the same
    * server-side effect as the desktop accept button.
    */
+  choosePlanExit(sessionId: string, messageId: string, choice: 'implement' | 'refine' | 'fresh'): void
   acceptPlan(sessionId: string, planPath?: string): Promise<void>
 
   // ---------------------------------------------------------------------------

@@ -83,6 +83,7 @@ import {
 import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
 import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
 import { evaluateSessionModeToolUse } from '../../modes/policy.ts';
+import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 
 // ============================================================
 // TYPES
@@ -890,6 +891,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   const modeDecision = evaluateSessionModeToolUse(sessionId, toolName, expandToolPaths(toolName, input).input, {
     workingDirectory: workingDirectory ?? workspaceRootPath,
     plansFolderPath,
+    projectRoot: resolveNexgileProjectRoot({ workspaceRootPath, workingDirectory }),
   });
   if (modeDecision.type === 'block') {
     onDebug?.(`Mode: blocking ${toolName} — ${modeDecision.reason}`);

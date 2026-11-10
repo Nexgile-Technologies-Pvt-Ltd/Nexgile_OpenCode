@@ -375,6 +375,10 @@ export interface Message {
   }>;
   // Plan-specific fields (for role='plan')
   planPath?: string;  // Path to the plan markdown file
+  /** The plan came from plan_exit (Plan mode, MSH-02): its card offers Implement here / Keep refining / Start fresh */
+  planExit?: boolean;
+  /** The user's answer to a plan_exit card */
+  planDecision?: 'implement' | 'refine' | 'fresh';
   /** An Agent Stop hook asking the user before it runs (role 'info'; E7-5). */
   hookConfirm?: HookConfirmState;
   // Auth-request-specific fields (for role='auth-request')
@@ -460,6 +464,8 @@ export interface StoredMessage {
   }>;
   // Plan-specific fields (for role='plan')
   planPath?: string;
+  planExit?: boolean;
+  planDecision?: 'implement' | 'refine' | 'fresh';
   hookConfirm?: HookConfirmState;
   // Auth-request-specific fields (for role='auth-request')
   authRequestId?: string;

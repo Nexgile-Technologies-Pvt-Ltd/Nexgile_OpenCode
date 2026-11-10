@@ -1,5 +1,6 @@
-import { resolveSessionMode } from '../modes/builtin.ts';
-import { getModePromptSection } from '../modes/prompt.ts';
+import { specAgentIdForMode } from '../modes/builtin.ts';
+import { getSessionModePromptSection } from '../modes/session-prompt.ts';
+import { isSpecWritingAgentId } from '../agents/builtin.ts';
 import { formatPreferencesForPrompt, getCoAuthorPreference } from '../config/preferences.ts';
 import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
 import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
@@ -483,9 +484,11 @@ export function getSystemPrompt(
     ? getCodingAssistantPrompt(workspaceRootPath, backendName, resolvedIncludeCoAuthoredBy)
     : getCraftAssistantPrompt(workspaceRootPath, backendName, resolvedIncludeCoAuthoredBy);
   const memoryBlock = memoryPolicy ? formatMemoryPolicyForPrompt(memoryPolicy) : '';
-  const agentSection = getAgentPromptSection(agentId, { workspaceRootPath, workingDirectory });
+  // A spec-writing mode carries the spec workflow itself (MSH-02): a spec agent's section would repeat it
+  const modeWritesSpecs = !!specAgentIdForMode(modeSlug);
+  const agentSection = modeWritesSpecs && isSpecWritingAgentId(agentId) ? '' : getAgentPromptSection(agentId, { workspaceRootPath, workingDirectory });
   const shellSection = shellProfile ? `\n${shellProfileNote(shellProfile)}\n` : '';
-  const modeSection = modeSlug ? getModePromptSection(resolveSessionMode(modeSlug)) : '';
+  const modeSection = modeSlug ? getSessionModePromptSection(modeSlug, { workspaceRootPath, workingDirectory }) : '';
   const fullPrompt = `${basePrompt}${shellSection}${modeSection}${agentSection}${preferences}${memoryBlock}${projectBlock}${debugContext}${projectContextFiles}`;
 
   debug('[getSystemPrompt] full prompt length:', fullPrompt.length);

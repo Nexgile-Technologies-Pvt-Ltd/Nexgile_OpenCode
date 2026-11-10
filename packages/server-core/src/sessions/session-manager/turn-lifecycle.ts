@@ -364,6 +364,22 @@ export async function onProcessingStopped(
 
   // 6. Always persist
   this.persistSession(managed)
+
+  // 7. The agent switched mode with switch_mode (MSH-02): continue the task in the new mode,
+  // whose tools reach the model only with a new message. A stopped or failed turn does not.
+  const continuation = managed.pendingModeContinuation
+  managed.pendingModeContinuation = undefined
+  if (continuation && reason === 'complete' && managed.messageQueue.length === 0 && managed.modeSlug === continuation.slug) {
+    const messageCountAtSchedule = managed.messages.length
+    setTimeout(() => {
+      const current = this.sessions.get(sessionId)
+      // A message the user sent meanwhile goes first, and carries the switch notice itself
+      if (!current || current.isProcessing || current.messages.length > messageCountAtSchedule) return
+      this.sendMessage(sessionId, `Continue the task in ${continuation.name} mode.`, undefined, undefined, { hidden: true }).catch(err => {
+        sessionLog.error(`Mode continuation failed for ${sessionId}:`, err)
+      })
+    }, 100)
+  }
 }
 
 /**

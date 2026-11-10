@@ -16,6 +16,8 @@ export interface SpawnOverrides {
   labels?: string[]
   workingDirectory?: string
   projectId?: string
+  /** The child's mode (MSH-02); Code when omitted */
+  modeSlug?: string
 }
 
 /** The spawning session's fields a child inherits. */
@@ -50,6 +52,7 @@ export function spawnedSessionOptions(request: SpawnOverrides, parent: SpawnPare
     // another project: createSession then uses that project's folder.
     workingDirectory: request.workingDirectory ?? (projectId === parent.projectId ? parent.workingDirectory : undefined),
     projectId,
+    ...(request.modeSlug ? { modeSlug: request.modeSlug } : {}),
     // The parent's mode both ways, never the workspace default (branches do the same).
     codingMode: parent.codingMode === true,
     // Spawned sessions become subtasks of the spawning session.

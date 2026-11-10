@@ -1022,6 +1022,13 @@ export function handlePlanSubmitted(
   event: PlanSubmittedEvent
 ): ProcessResult {
   const { session, streaming } = state
+  // A plan_exit answer re-sends the plan message with its decision (MSH-02): replace it
+  const index = session.messages.findIndex(m => m.id === event.message.id)
+  if (index !== -1) {
+    const messages = session.messages.slice()
+    messages[index] = { ...messages[index]!, ...event.message }
+    return { state: { session: { ...session, messages }, streaming }, effects: [] }
+  }
 
   return {
     state: {

@@ -23,7 +23,7 @@ import { invalidateContextFileCache } from '@nexgile/shared/prompts/system'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { clearActiveCheckpointTurn } from '@nexgile/shared/checkpoints'
 import { normalizeAgentId } from '@nexgile/shared/agents'
-import { getModeBySlug, normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { getModeBySlug, listedModes, getAllModes, normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { sessionLog } from './runtime'
 import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
 import { buildServersFromSources, sourcesForSession } from './source-servers'
@@ -582,11 +582,14 @@ export function setSessionMemoryEnabled(this: SessionManager, sessionId: string,
  * new mode's role and instructions (see send-message.ts, `pendingModeSwitch`). Independent of
  * the permission level. Hidden modes can be set by code (delegation, Threads), not by the picker.
  */
-export function setSessionMode(this: SessionManager, sessionId: string, modeSlug: string): void {
+export function setSessionMode(this: SessionManager, sessionId: string, modeSlug: string, options?: { allowHidden?: boolean }): void {
   const managed = this.sessions.get(sessionId)
   if (!managed) return
   const next = normalizeSessionModeSlug(modeSlug)
-  if (!getModeBySlug(next)) throw new Error(`Unknown mode: ${modeSlug}`)
+  const mode = getModeBySlug(next)
+  if (!mode) throw new Error(`Unknown mode: ${modeSlug}`)
+  // Hidden modes (Explore, Coordinator, Greenfield) are only started by the app (MSH-02)
+  if (mode.hidden && !options?.allowHidden) throw new Error(`The ${mode.name} mode cannot be switched to`)
   if (managed.modeSlug === next) return
 
   managed.modeSlug = next
@@ -596,6 +599,29 @@ export function setSessionMode(this: SessionManager, sessionId: string, modeSlug
   sessionLog.info(`Session ${sessionId}: mode set to ${next}`)
   this.persistSession(managed)
   this.sendEvent({ type: 'mode_changed', sessionId, modeSlug: next }, managed.workspace.id)
+}
+
+/**
+ * The agent's `switch_mode` (MSH-02): refuses hidden and unknown modes, switches, and has
+ * the task continue in the new mode once the current turn completes.
+ */
+export function switchSessionModeFromAgent(
+  this: SessionManager,
+  sessionId: string,
+  modeSlug: string,
+): { ok: true; slug: string; name: string; unchanged?: boolean } | { ok: false; error: string } {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) return { ok: false, error: 'Session not found.' }
+  const listed = listedModes(getAllModes()).map(mode => mode.slug).join(', ')
+  const mode = getModeBySlug(normalizeSessionModeSlug(modeSlug))
+  if (!mode) return { ok: false, error: `Unknown mode "${modeSlug}". Modes you can switch to: ${listed}.` }
+  if (mode.hidden) {
+    return { ok: false, error: `The ${mode.name} mode ("${mode.slug}") is hidden and cannot be switched to. Modes you can switch to: ${listed}.` }
+  }
+  if (managed.modeSlug === mode.slug) return { ok: true, slug: mode.slug, name: mode.name, unchanged: true }
+  setSessionMode.call(this, sessionId, mode.slug)
+  if (managed.isProcessing) managed.pendingModeContinuation = { slug: mode.slug, name: mode.name }
+  return { ok: true, slug: mode.slug, name: mode.name }
 }
 
 /**

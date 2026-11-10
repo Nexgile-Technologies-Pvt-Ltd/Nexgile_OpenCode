@@ -55,6 +55,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'switchMode', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.switchModeFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'archiveSession', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.archiveSessionFn;

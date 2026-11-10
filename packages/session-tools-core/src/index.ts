@@ -153,6 +153,7 @@ export type {
   SessionListItem,
   ListSessionsOptions,
   ListSessionsResult,
+  SwitchModeResult,
   BackgroundTaskInfo,
   SendAgentMessageResult,
   ResolvedLabelsResult,
@@ -248,6 +249,10 @@ export type {
 
 // Handlers
 export {
+  // Modes
+  handleSwitchMode,
+  handlePlanExit,
+  PLAN_FILE_EXTENSIONS,
   // SubmitPlan
   handleSubmitPlan,
   // Config Validate
@@ -293,6 +298,8 @@ export {
 
 export type {
   SubmitPlanArgs,
+  SwitchModeArgs,
+  PlanExitArgs,
   ConfigValidateArgs,
   SkillValidateArgs,
   MermaidValidateArgs,
@@ -324,6 +331,8 @@ export type {
 export {
   // Individual Zod schemas
   SubmitPlanSchema,
+  SwitchModeSchema,
+  PlanExitSchema,
   ConfigValidateSchema,
   SkillValidateSchema,
   MermaidValidateSchema,

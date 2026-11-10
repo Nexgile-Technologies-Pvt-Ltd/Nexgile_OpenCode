@@ -16,7 +16,13 @@ import { modeGroupNames } from './tool-groups.ts';
  * Kept short: it only maps names, the instructions themselves are unchanged.
  */
 export const MODE_TOOL_NAMES_NOTE =
-  'Tool names in the mode instructions are those of the Nexgile Coding Agent. Here: read_file is Read, search_files is Grep, list_files is Glob, write_to_file is Write, apply_diff is Edit, execute_command is Bash, update_todo_list is TodoWrite, ask_followup_question is a question to the user in your reply, new_task is Task. Where an instruction names a tool this app does not have (for example switch_mode or attempt_completion), ask the user in your reply instead.';
+  'Tool names in the mode instructions are those of the Nexgile Coding Agent. Here: read_file is Read, search_files and codebase_search are Grep, list_files is Glob, write_to_file is Write, apply_diff is Edit, execute_command is Bash, update_todo_list is TodoWrite, ask_followup_question and ask_questions are a question to the user in your reply, new_task is spawn_session (with mode set to the mode to delegate to) or Task, and attempt_completion is ending your reply with the result. switch_mode and plan_exit are this app\'s switch_mode and plan_exit tools. Where an instruction names a tool this app does not have, do what it is for with the tools you have, or ask the user in your reply.';
+
+/** What the app adds to a mode's instructions (the specs folder, the plan file). */
+export interface ModePromptExtras {
+  /** Extra lines after the mode's instructions, specific to this app and session. */
+  appNotes?: readonly string[];
+}
 
 function escapeAttr(value: string): string {
   return value.replace(/[^\w .-]/g, '');
@@ -33,7 +39,7 @@ function toolGroupsLine(mode: ModeConfig): string {
   return `Tools in this mode: ${parts.join(', ')}.`;
 }
 
-function modeBody(mode: ModeConfig): string {
+function modeBody(mode: ModeConfig, extras?: ModePromptExtras): string {
   const lines = [mode.roleDefinition.trim(), '', toolGroupsLine(mode)];
   const editGroup = mode.groups.find(group => Array.isArray(group) && group[0] === 'edit');
   if (Array.isArray(editGroup) && editGroup[1]?.fileRegex) {
@@ -42,16 +48,19 @@ function modeBody(mode: ModeConfig): string {
   if (mode.customInstructions?.trim()) {
     lines.push('', `Mode-specific Instructions:\n${mode.customInstructions.trim()}`);
   }
+  for (const note of extras?.appNotes ?? []) {
+    if (note.trim()) lines.push('', note.trim());
+  }
   lines.push('', MODE_TOOL_NAMES_NOTE);
   return lines.join('\n');
 }
 
 /** The `<mode>` section appended to the system prompt. */
-export function getModePromptSection(mode: ModeConfig): string {
-  return `\n<mode slug="${escapeAttr(mode.slug)}" name="${escapeAttr(mode.name)}">\n${modeBody(mode)}\n</mode>\n`;
+export function getModePromptSection(mode: ModeConfig, extras?: ModePromptExtras): string {
+  return `\n<mode slug="${escapeAttr(mode.slug)}" name="${escapeAttr(mode.name)}">\n${modeBody(mode, extras)}\n</mode>\n`;
 }
 
 /** The one-time notice for the first message after the session's mode changed. */
-export function getModeSwitchNotice(mode: ModeConfig): string {
-  return `<mode_switch mode="${escapeAttr(mode.slug)}">\nThe user switched this session to ${mode.name} mode. From now on, work in this mode (it replaces the earlier mode's role, tools and instructions):\n${modeBody(mode)}\n</mode_switch>`;
+export function getModeSwitchNotice(mode: ModeConfig, extras?: ModePromptExtras): string {
+  return `<mode_switch mode="${escapeAttr(mode.slug)}">\nThis session switched to ${mode.name} mode. From now on, work in this mode (it replaces the earlier mode's role, tools and instructions):\n${modeBody(mode, extras)}\n</mode_switch>`;
 }

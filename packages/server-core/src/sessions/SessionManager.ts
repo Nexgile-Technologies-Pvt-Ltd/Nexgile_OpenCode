@@ -806,6 +806,10 @@ export class SessionManager implements ISessionManager {
     return planExecution.getPendingPlanExecution.call(this, sessionId)
   }
 
+  choosePlanExit(sessionId: string, messageId: string, choice: planExecution.PlanExitChoice): void {
+    return planExecution.choosePlanExit.call(this, sessionId, messageId, choice)
+  }
+
   acceptPlan(sessionId: string, _planPath?: string): Promise<void> {
     return planExecution.acceptPlan.call(this, sessionId, _planPath)
   }
@@ -1115,8 +1119,12 @@ export class SessionManager implements ISessionManager {
   setSessionMemoryEnabled(sessionId: string, enabled: boolean): void {
     return sessionState.setSessionMemoryEnabled.call(this, sessionId, enabled)
   }
-  setSessionMode(sessionId: string, modeSlug: string): void {
-    return sessionState.setSessionMode.call(this, sessionId, modeSlug)
+  setSessionMode(sessionId: string, modeSlug: string, options?: { allowHidden?: boolean }): void {
+    return sessionState.setSessionMode.call(this, sessionId, modeSlug, options)
+  }
+
+  switchSessionModeFromAgent(sessionId: string, modeSlug: string): ReturnType<typeof sessionState.switchSessionModeFromAgent> {
+    return sessionState.switchSessionModeFromAgent.call(this, sessionId, modeSlug)
   }
 
   setSessionAgent(sessionId: string, agentId: string | null): void {

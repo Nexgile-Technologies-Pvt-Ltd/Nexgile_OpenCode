@@ -73,6 +73,19 @@ describe('prepareSpecRequest (KR-66: "Spec" in chat)', () => {
     expect(run('Write the documents of [spec:existing]')).toBeNull()
   })
 
+  it('starts a spec from the first message in Spec, Bug Fix and Quick Spec modes too (MSH-02)', () => {
+    const spec = setup(undefined, 1)
+    spec.managed.modeSlug = 'spec'
+    expect(spec.run('Dark mode toggle')).toContain('<spec_request type="feature" name="dark-mode-toggle"')
+    expect(existsSync(join(spec.workspaceRoot, '.nexgile', 'specs', 'dark-mode-toggle', 'requirements.md'))).toBe(true)
+    const bugfix = setup(undefined, 1)
+    bugfix.managed.modeSlug = 'bugfix'
+    expect(bugfix.run('Login crashes')).toContain('type="bugfix"')
+    const code = setup(undefined, 1)
+    code.managed.modeSlug = 'code'
+    expect(code.run('Dark mode toggle')).toBeNull()
+  })
+
   it('formats the context for the agent', () => {
     const text = formatSpecRequestContext('a"b', 'feature', '/p/.nexgile/specs/ab')
     expect(text).toContain('name="a&quot;b"')

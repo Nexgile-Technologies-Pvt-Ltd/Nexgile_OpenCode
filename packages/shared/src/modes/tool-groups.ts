@@ -22,6 +22,7 @@
  */
 
 import { parseMcpToolName } from '../agent/tool-categories.ts';
+import { isPlanningModeSlug } from './builtin.ts';
 import { getGroupName, type ModeConfig, type ToolGroup } from './types.ts';
 
 /** What a tool is, for modes: one of the groups, always available, or not classified. */
@@ -44,6 +45,16 @@ const APP_MCP_TOOLS = new Set(['source_list_prompts', 'source_get_prompt', 'brow
 
 /** MCP servers built into the app (their tools are the app's own). */
 const APP_MCP_SERVERS = new Set(['session', 'workspace']);
+
+/** App tools offered only in planning modes (Plan), as in the Coding Agent. */
+const PLANNING_ONLY_APP_TOOLS = new Set(['plan_exit']);
+
+/** The bare name of an app tool (`mcp__session__plan_exit` → `plan_exit`), or the name itself. */
+function appToolName(toolName: string): string {
+  const mcp = parseMcpToolName(toolName);
+  if (mcp && APP_MCP_SERVERS.has(mcp.server)) return mcp.tool.replace(/^session__/, '').toLowerCase();
+  return toolName.toLowerCase();
+}
 
 /** Every Claude built-in a group gives, by group: the names to leave out of a mode without it. */
 export const CLAUDE_GROUP_TOOLS: Readonly<Record<Exclude<ToolGroup, 'modes'>, readonly string[]>> = {
@@ -137,6 +148,9 @@ const CODING_AGENT_TOOL_NAMES: Readonly<Record<string, readonly string[]>> = {
   search_replace: ['Edit'],
   apply_patch: ['Edit', 'MultiEdit'],
   notebook_edit: ['NotebookEdit'],
+  notebook_read: ['NotebookRead'],
+  lsp_symbol: ['LSP'],
+  ask_questions: ['AskUserQuestion'],
   execute_command: ['Bash', 'PowerShell'],
   read_command_output: ['BashOutput'],
   kill_process: ['KillShell', 'KillBash'],
@@ -155,9 +169,11 @@ function normalizeToolKey(name: string): string {
 export function toolInModeList(toolName: string, names: readonly string[]): boolean {
   const target = normalizeToolKey(toolName);
   const mcp = parseMcpToolName(toolName);
+  // App tools are named by their bare name in mode files (`switch_mode`, `plan_exit`)
+  const appName = mcp && APP_MCP_SERVERS.has(mcp.server) ? appToolName(toolName) : undefined;
   return names.some((raw) => {
     const name = normalizeToolKey(raw);
-    if (name === target) return true;
+    if (name === target || (appName !== undefined && name === appName)) return true;
     const aliases = CODING_AGENT_TOOL_NAMES[name];
     if (aliases?.some(alias => alias.toLowerCase() === target)) return true;
     // "mcp--server" / "mcp--server--tool" (Coding Agent) and "mcp__server" (all of a server)
@@ -177,6 +193,7 @@ export function toolInModeList(toolName: string, names: readonly string[]): bool
  */
 export function isToolOfferedInMode(mode: ModeConfig, toolName: string): boolean {
   if (mode.disallowedTools && toolInModeList(toolName, mode.disallowedTools)) return false;
+  if (PLANNING_ONLY_APP_TOOLS.has(appToolName(toolName))) return isPlanningModeSlug(mode.slug);
   const cls = classifyModeTool(toolName);
   if (cls === 'always') {
     // Delegation is kept only when named, if the mode names its tools
@@ -198,7 +215,7 @@ export function isToolOfferedInMode(mode: ModeConfig, toolName: string): boolean
 export function claudeDisallowedToolsForMode(mode: ModeConfig): string[] {
   const names = [
     ...Object.values(CLAUDE_GROUP_TOOLS).flat(),
-    ...Object.values(APP_GROUP_TOOLS).flat().map(name => `mcp__session__${name}`),
+    ...[...Object.values(APP_GROUP_TOOLS).flat(), ...PLANNING_ONLY_APP_TOOLS].map(name => `mcp__session__${name}`),
     'Task', 'Agent',
   ];
   return names.filter(name => !isToolOfferedInMode(mode, name));

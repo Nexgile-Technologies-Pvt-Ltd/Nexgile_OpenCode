@@ -121,3 +121,31 @@ export async function acceptPlan(this: SessionManager, sessionId: string, _planP
 
   await this.sendMessage(sessionId, PLAN_APPROVAL_MESSAGE)
 }
+
+// ============================================
+// plan_exit choices (MSH-02)
+// ============================================
+
+export type PlanExitChoice = 'implement' | 'refine' | 'fresh'
+
+/**
+ * The user's answer to a plan `plan_exit` showed: Implement here switches the session to
+ * Code (the renderer then sends the approval, as Accept does), Keep refining keeps Plan,
+ * Start fresh is recorded here and the renderer opens a new Code session with the plan.
+ * The answer is stamped on the plan message, so the card shows it after a reload.
+ */
+export function choosePlanExit(this: SessionManager, sessionId: string, messageId: string, choice: PlanExitChoice): void {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) throw new Error(`Session ${sessionId} not found`)
+  const message = managed.messages.find(m => m.id === messageId)
+  if (!message || message.role !== 'plan' || !message.planExit) throw new Error('That message is not a plan waiting for a choice')
+  if (message.planDecision) throw new Error('This plan already has an answer')
+
+  message.planDecision = choice
+  if (choice === 'implement') {
+    this.setSessionMode(sessionId, 'code')
+  }
+  sessionLog.info(`Session ${sessionId}: plan ${messageId} answered ${choice}`)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'plan_submitted', sessionId, message }, managed.workspace.id)
+}

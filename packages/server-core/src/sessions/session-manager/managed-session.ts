@@ -206,6 +206,12 @@ export interface ManagedSession {
   // Runtime: the mode changed after the conversation started; the next turn carries a one-time
   // notice with the new mode's role and instructions
   pendingModeSwitch?: boolean
+  /**
+   * The agent switched the mode with `switch_mode` (MSH-02): once this turn completes, the
+   * app continues the task in the new mode (a hidden message), since the new mode's tools
+   * reach the model only with a new message. Not persisted.
+   */
+  pendingModeContinuation?: { slug: string; name: string }
   // Runtime: the spec this Spec agent session's first message created (see spec-request.ts)
   specRequestName?: string
   specRequestType?: import('@nexgile/shared/specs').SpecType

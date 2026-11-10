@@ -153,6 +153,8 @@ export interface SpawnSessionRequest {
   workingDirectory?: string;
   /** Workspace project id to bind the spawned session to */
   projectId?: string;
+  /** Mode the spawned session works in (MSH-02: an orchestrator delegates to Tester, Reviewer, …) */
+  modeSlug?: string;
   attachments?: Array<{ path: string; name?: string }>;
 }
 
@@ -2107,6 +2109,7 @@ ${formattedMessages}
         ? expandPath(input.workingDirectory)
         : undefined,
       projectId: input.projectId as string | undefined,
+      modeSlug: typeof input.mode === 'string' && input.mode.trim() ? input.mode.trim() : undefined,
       attachments: input.attachments as SpawnSessionRequest['attachments'],
     };
 

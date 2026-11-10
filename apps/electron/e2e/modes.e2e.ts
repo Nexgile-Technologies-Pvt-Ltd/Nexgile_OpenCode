@@ -122,7 +122,7 @@ test('modes: Code by default, Chat offers no edit or command tools, Plan writes 
   const chatTools = offeredTools(chatTurn)
   expect(chatTools).toContain('read')
   for (const name of ['write', 'edit', 'bash', 'mcp__session__dev_server']) expect(chatTools).not.toContain(name)
-  expect(lastUserText(chatTurn.body)).toContain('switched this session to Chat mode')
+  expect(lastUserText(chatTurn.body)).toContain('This session switched to Chat mode')
 
   // Changing the permission level keeps the mode
   await setPermission(window, 'Ask')

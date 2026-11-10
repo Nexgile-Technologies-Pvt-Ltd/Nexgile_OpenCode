@@ -23,6 +23,7 @@ import { handleSkillValidate } from './handlers/skill-validate.ts';
 import { handlePluginValidate } from './handlers/plugin-validate.ts';
 import { handleMermaidValidate } from './handlers/mermaid-validate.ts';
 import { handleSourceTest } from './handlers/source-test.ts';
+import { handlePlanExit, handleSwitchMode } from './handlers/modes.ts';
 import {
   handleSourceOAuthTrigger,
   handleGoogleOAuthTrigger,
@@ -83,6 +84,15 @@ import {
 
 export const SubmitPlanSchema = z.object({
   planPath: z.string().describe('Absolute path to the plan markdown file you wrote'),
+});
+
+export const SwitchModeSchema = z.object({
+  mode_slug: z.string().describe('The slug of the mode to switch to (for example "code", "chat", "debug")'),
+  reason: z.string().optional().describe('Why the switch is needed, shown to the user'),
+});
+
+export const PlanExitSchema = z.object({
+  path: z.string().describe('Absolute path of the Markdown plan file you wrote (in plansFolderPath)'),
 });
 
 export const ConfigValidateSchema = z.object({
@@ -299,6 +309,7 @@ export const SpawnSessionSchema = z.object({
     .describe('Reasoning level for the new session. Silently ignored on non-reasoning models (e.g. gpt-4o, gemini-2.5-flash). Omit to inherit the workspace default.'),
   labels: z.array(z.string()).optional().describe('Labels for the new session'),
   workingDirectory: z.string().optional().describe('Working directory for the new session'),
+  mode: z.string().optional().describe('Mode the new session works in (a mode slug such as "code", "tester", "reviewer", "shipper", or "explore" for a read-only question). Omit for Code.'),
   attachments: z.array(z.object({
     path: z.string().describe('Absolute file path on disk'),
     name: z.string().optional().describe('Display name (defaults to file basename)'),
@@ -507,6 +518,14 @@ The plan will be displayed to the user in a special formatted view.
 - No further tool calls or text output will be processed after this tool returns
 - The conversation will resume when the user responds (accept, modify, or reject the plan)
 - Do NOT include any text or tool calls after SubmitPlan - they will not be executed`,
+
+  switch_mode: `Switch this session to another mode (a role with its own tools and instructions), for example to Code to make a change Chat cannot make, or to Debug to diagnose a problem.
+
+The new mode's role, tools and instructions take effect with the next message: after calling this tool, end your reply; the app continues the task in the new mode. Hidden modes (explore, coordinator, greenfield) cannot be switched to.`,
+
+  plan_exit: `End a planning turn (Plan mode only).
+
+Write the complete plan to a Markdown file first (in plansFolderPath), then call this tool with that path. It checks the file exists, shows the plan to the user and asks them whether to implement it here (the session switches to Code), keep refining it, or start fresh in a new session. End your reply after calling it; do not ask in chat whether the plan is finished.`,
 
   config_validate: `Validate Nexgile Code configuration files.
 
@@ -964,6 +983,9 @@ export type SessionToolDef = RegistrySessionToolDef | BackendSessionToolDef;
 
 export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'SubmitPlan', description: TOOL_DESCRIPTIONS.SubmitPlan, inputSchema: SubmitPlanSchema, executionMode: 'registry', safeMode: 'allow', handler: handleSubmitPlan },
+  // Modes (MSH-02): switch_mode is offered in every mode; plan_exit only in planning modes (the mode filter)
+  { name: 'switch_mode', description: TOOL_DESCRIPTIONS.switch_mode, inputSchema: SwitchModeSchema, executionMode: 'registry', safeMode: 'allow', handler: handleSwitchMode },
+  { name: 'plan_exit', description: TOOL_DESCRIPTIONS.plan_exit, inputSchema: PlanExitSchema, executionMode: 'registry', safeMode: 'allow', handler: handlePlanExit },
   { name: 'config_validate', description: TOOL_DESCRIPTIONS.config_validate, inputSchema: ConfigValidateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleConfigValidate },
   { name: 'skill_validate', description: TOOL_DESCRIPTIONS.skill_validate, inputSchema: SkillValidateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSkillValidate },
   { name: 'plugin_validate', description: TOOL_DESCRIPTIONS.plugin_validate, inputSchema: PluginValidateSchema, executionMode: 'registry', safeMode: 'block', handler: handlePluginValidate },
@@ -1048,6 +1070,8 @@ export type AgentProfile = 'default' | 'coding';
  */
 export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' | 'project'>> = {
   SubmitPlan: 'always',
+  switch_mode: 'always',
+  plan_exit: 'always',
   list_background_tasks: 'always',
   // Dev servers in named terminals: core to building and checking web apps
   dev_server: 'always',

@@ -352,6 +352,12 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
           throw new Error(`Invalid mode: ${String(command.modeSlug)}. Expected a mode slug`)
         }
         return sessionManager.setSessionMode(sessionId, command.modeSlug)
+      case 'planExitChoice':
+        if (typeof command.messageId !== 'string' || !command.messageId) throw new Error('planExitChoice needs the plan message id')
+        if (command.choice !== 'implement' && command.choice !== 'refine' && command.choice !== 'fresh') {
+          throw new Error(`Invalid plan choice: ${String(command.choice)}`)
+        }
+        return sessionManager.choosePlanExit(sessionId, command.messageId, command.choice)
       case 'setSupervised':
         if (typeof command.enabled !== 'boolean') {
           throw new Error(`Invalid supervised value: ${String(command.enabled)}. Expected a boolean`)

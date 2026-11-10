@@ -99,7 +99,7 @@ describe('tool groups for both backends (MSH-01)', () => {
   });
 
   it('offers Code every tool on both backends', () => {
-    expect(claudeDisallowedToolsForMode(mode('code'))).toEqual([]);
+    expect(claudeDisallowedToolsForMode(mode('code'))).toEqual(['mcp__session__plan_exit']);
     expect(piDisabledToolsForMode(mode('code'))).toEqual([]);
     expect(isToolOfferedInMode(mode('code'), 'SomeFutureTool')).toBe(true);
   });
@@ -271,7 +271,7 @@ describe('mode prompt (MSH-01)', () => {
   it('carries the new role in a one-time switch notice', () => {
     const notice = getModeSwitchNotice(mode('plan'));
     expect(notice).toContain('<mode_switch mode="plan">');
-    expect(notice).toContain('switched this session to Plan mode');
+    expect(notice).toContain('This session switched to Plan mode');
     expect(notice).toContain('Markdown files only');
     expect(getModePromptSection(mode('chat'))).toContain('no file edits, no commands');
   });

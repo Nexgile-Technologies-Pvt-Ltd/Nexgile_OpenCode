@@ -8,7 +8,8 @@
  */
 
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { resolveSessionMode } from './builtin.ts';
+import { isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
+import { currentGitBranch, protectedPushReason } from './git-push-guard.ts';
 import { classifyModeTool, isToolOfferedInMode } from './tool-groups.ts';
 import { getGroupName, getGroupOptions, type ModeConfig } from './types.ts';
 
@@ -32,13 +33,21 @@ export interface ModeToolCheckContext {
   workingDirectory?: string;
   /** The session's plans folder: planning modes may write their plans there too. */
   plansFolderPath?: string;
+  /**
+   * The project root (where `.nexgile/` lives), when it differs from the working
+   * directory: patterns such as Spec's `^\.nexgile/specs/…` match against it too.
+   */
+  projectRoot?: string;
 }
+
+/** Modes that never push to a protected branch (the Shipper). */
+const PROTECTED_PUSH_MODE_SLUGS = new Set(['shipper']);
+
+/** Input fields that hold a shell command. */
+const COMMAND_FIELDS = ['command'] as const;
 
 /** Input fields that name the file an edit tool changes. */
 const EDIT_PATH_FIELDS = ['file_path', 'path', 'notebook_path'] as const;
-
-/** Modes whose plan files may live in the session's plans folder. */
-const PLANNING_MODE_SLUGS = new Set(['plan']);
 
 function toPosix(path: string): string {
   return path.split(sep).join('/').replace(/\\/g, '/');
@@ -87,19 +96,35 @@ export function evaluateModeToolUse(
       reason: `Tool "${toolName}" is not allowed in ${mode.name} mode. Continue with the tools this mode has, or ask the user to switch modes.`,
     };
   }
-  if (classifyModeTool(toolName) !== 'edit') return { type: 'allow' };
+  const cls = classifyModeTool(toolName);
+  if (cls === 'command' && PROTECTED_PUSH_MODE_SLUGS.has(mode.slug)) {
+    for (const field of COMMAND_FIELDS) {
+      const command = input[field];
+      if (typeof command !== 'string') continue;
+      const reason = protectedPushReason(command, currentGitBranch(ctx.workingDirectory));
+      if (reason) {
+        return {
+          type: 'block',
+          reason: `${mode.name} mode never pushes to main, master or develop, never force-pushes and never deletes a remote branch: this command was refused because ${reason}. Push the feature branch instead (create one with git checkout -b if you are on a protected branch).`,
+        };
+      }
+    }
+  }
+  if (cls !== 'edit') return { type: 'allow' };
 
   const editGroup = mode.groups.find(group => getGroupName(group) === 'edit');
   const options = editGroup ? getGroupOptions(editGroup) : undefined;
   if (!options?.fileRegex) return { type: 'allow' };
 
-  const planning = PLANNING_MODE_SLUGS.has(mode.slug);
+  const planning = isPlanningModeSlug(mode.slug);
   for (const field of EDIT_PATH_FIELDS) {
     const value = input[field];
     if (typeof value !== 'string' || !value) continue;
     const inWorkspace = relativeInside(value, ctx.workingDirectory);
+    const inProject = ctx.projectRoot && ctx.projectRoot !== ctx.workingDirectory ? relativeInside(value, ctx.projectRoot) : undefined;
     const inPlans = planning && ctx.plansFolderPath ? relativeInside(value, ctx.plansFolderPath) : undefined;
     const ok = (inWorkspace !== undefined && matches(options.fileRegex, inWorkspace))
+      || (inProject !== undefined && matches(options.fileRegex, inProject))
       || (inPlans !== undefined && matches(options.fileRegex, inPlans));
     if (ok) continue;
     const detail = inWorkspace === undefined

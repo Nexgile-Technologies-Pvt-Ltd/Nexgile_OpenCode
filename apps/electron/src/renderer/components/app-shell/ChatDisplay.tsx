@@ -988,6 +988,37 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     }
   }, [session, t])
 
+  // plan_exit (MSH-02): Implement here switches to Code and sends the approval (as Accept does),
+  // Keep refining stays in Plan, Start fresh opens a new Code session with the plan
+  const handlePlanExitChoice = useCallback(async (messageId: string, choice: 'implement' | 'refine' | 'fresh') => {
+    if (!session) return
+    const plan = session.messages.find(m => m.id === messageId)
+    try {
+      await window.electronAPI.sessionCommand(session.id, { type: 'planExitChoice', messageId, choice })
+      if (choice === 'implement') {
+        window.dispatchEvent(new CustomEvent('craft:approve-plan', {
+          detail: { sessionId: session.id, planPath: plan?.planPath, includeDraftInput: true, source: 'plan-exit' },
+        }))
+      } else if (choice === 'fresh') {
+        const created = await appShellContext.onCreateSession(session.workspaceId, {
+          modeSlug: 'code',
+          llmConnection: session.llmConnection,
+          model: session.model,
+          permissionMode: session.permissionMode,
+          workingDirectory: session.workingDirectory,
+          enabledSourceSlugs: session.enabledSourceSlugs,
+          ...(session.projectId ? { projectId: session.projectId } : {}),
+        })
+        navigate(routes.view.allSessions(created.id))
+        appShellContext.onSendMessage(created.id, `${t('plan.exit.freshPrompt', { path: plan?.planPath ?? '' })}\n\n${plan?.content ?? ''}`)
+      }
+    } catch (error) {
+      toast.error(t('plan.exit.failed'), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [session, appShellContext, t])
+
   // Agent picker: switch the session's agent (applies from the next turn)
   const customAgentsForSession = useCustomAgents(session?.agentId ? session.workspaceId : null, session?.workingDirectory)
   const handleAgentChange = useCallback(async (agentId: string | null) => {
@@ -1830,6 +1861,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             },
                           }))
                         }}
+                        onPlanExitChoice={handlePlanExitChoice}
                         onAcceptPlanWithCompact={() => {
                           const planMessage = session?.messages.findLast(m => m.role === 'plan')
                           const planPath = planMessage?.planPath

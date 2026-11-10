@@ -158,6 +158,7 @@
     "./agents/prompt": "./src/agents/prompt.ts",
     "./modes": "./src/modes/index.ts",
     "./modes/policy": "./src/modes/policy.ts",
+    "./modes/session-prompt": "./src/modes/session-prompt.ts",
     "./slash-commands": "./src/slash-commands/index.ts",
     "./slash-commands/editor-commands": "./src/slash-commands/editor-commands.ts",
     "./slash-commands/goal": "./src/slash-commands/goal.ts",

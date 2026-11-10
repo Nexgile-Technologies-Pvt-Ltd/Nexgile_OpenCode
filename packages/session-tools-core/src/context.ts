@@ -327,6 +327,12 @@ export interface SessionToolContext {
   /** Set status on a session. Defaults to current session if no ID given. Injected by backend. */
   setSessionStatus?(sessionId: string | undefined, status: string): void | Promise<void>;
 
+  /**
+   * Switch the current session to another mode (MSH-02 `switch_mode`). Refuses hidden and
+   * unknown modes. Injected by backend (SessionManager).
+   */
+  switchMode?(modeSlug: string, reason?: string): Promise<SwitchModeResult>;
+
   /** Archive (archived=true) or unarchive (archived=false) another session by ID. Injected by backend. */
   archiveSession?(sessionId: string, archived: boolean): void | Promise<void>;
 
@@ -1308,3 +1314,8 @@ export interface OfficeToolCallbacks {
   /** Sends the action to the add-in and waits for its result */
   runAction(request: OfficeActionRequest): Promise<{ documentId: string; result: unknown }>;
 }
+
+/** What `switchMode` did: the mode's display name, or why it refused. */
+export type SwitchModeResult =
+  | { ok: true; slug: string; name: string; unchanged?: boolean }
+  | { ok: false; error: string };

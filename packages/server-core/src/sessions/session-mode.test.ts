@@ -72,4 +72,59 @@ describe('session mode (MSH-01)', () => {
     expect(() => sm.setSessionMode('s_bad', 'no-such-mode')).toThrow('Unknown mode')
     expect(managed.modeSlug).toBe('code')
   })
+
+  it('refuses the hidden modes from the picker, and lets the app start them', () => {
+    const { sm, managed } = managerWith({ id: 's_hidden' })
+    for (const slug of ['explore', 'coordinator', 'greenfield']) {
+      expect(() => sm.setSessionMode('s_hidden', slug)).toThrow('cannot be switched to')
+    }
+    expect(managed.modeSlug).toBe('code')
+    sm.setSessionMode('s_hidden', 'coordinator', { allowHidden: true })
+    expect(managed.modeSlug).toBe('coordinator')
+  })
 })
+
+describe('switch_mode and plan_exit (MSH-02)', () => {
+  it('switch_mode refuses hidden and unknown modes', () => {
+    const { sm, managed } = managerWith({ id: 's_sw', sdkSessionId: 'sdk-1' })
+    const explore = sm.switchSessionModeFromAgent('s_sw', 'explore')
+    expect(explore.ok).toBe(false)
+    expect(!explore.ok && explore.error).toContain('hidden and cannot be switched to')
+    expect(sm.switchSessionModeFromAgent('s_sw', 'greenfield').ok).toBe(false)
+    expect(sm.switchSessionModeFromAgent('s_sw', 'nope').ok).toBe(false)
+    expect(managed.modeSlug).toBe('code')
+  })
+
+  it('switch_mode switches, and continues the task in the new mode after a running turn', () => {
+    const { sm, managed, events } = managerWith({ id: 's_sw2', sdkSessionId: 'sdk-1' })
+    managed.agent = { setModeSlug: () => {} } as never
+    managed.isProcessing = true
+    expect(sm.switchSessionModeFromAgent('s_sw2', 'debug')).toEqual({ ok: true, slug: 'debug', name: 'Debug' })
+    expect(managed.modeSlug).toBe('debug')
+    expect(managed.pendingModeSwitch).toBe(true)
+    expect(managed.pendingModeContinuation).toEqual({ slug: 'debug', name: 'Debug' })
+    expect(events).toContainEqual({ type: 'mode_changed', sessionId: 's_sw2', modeSlug: 'debug' })
+    expect(sm.switchSessionModeFromAgent('s_sw2', 'debug')).toEqual({ ok: true, slug: 'debug', name: 'Debug', unchanged: true })
+  })
+
+  it('records the plan_exit answer and switches to Code on Implement here', () => {
+    const { sm, managed, events } = managerWith({ id: 's_plan', modeSlug: 'plan', sdkSessionId: 'sdk-1' })
+    managed.agent = { setModeSlug: () => {} } as never
+    managed.messages.push({ id: 'plan-1', role: 'plan', content: '# Plan', timestamp: 1, planPath: '/p/plan.md', planExit: true } as never)
+    sm.choosePlanExit('s_plan', 'plan-1', 'implement')
+    expect(managed.modeSlug).toBe('code')
+    expect(managed.messages.find(m => m.id === 'plan-1')?.planDecision).toBe('implement')
+    expect(events.some(e => (e as { type: string }).type === 'plan_submitted')).toBe(true)
+    expect(() => sm.choosePlanExit('s_plan', 'plan-1', 'refine')).toThrow('already has an answer')
+  })
+
+  it('keeps Plan on Keep refining, and refuses a plan that did not come from plan_exit', () => {
+    const { sm, managed } = managerWith({ id: 's_plan2', modeSlug: 'plan' })
+    managed.messages.push({ id: 'plan-2', role: 'plan', content: '# Plan', timestamp: 1, planExit: true } as never)
+    managed.messages.push({ id: 'plan-3', role: 'plan', content: '# Plan', timestamp: 2 } as never)
+    sm.choosePlanExit('s_plan2', 'plan-2', 'refine')
+    expect(managed.modeSlug).toBe('plan')
+    expect(() => sm.choosePlanExit('s_plan2', 'plan-3', 'implement')).toThrow('not a plan waiting for a choice')
+  })
+})
+

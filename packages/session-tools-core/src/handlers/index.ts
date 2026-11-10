@@ -5,6 +5,10 @@
  * These handlers are used by both Claude and Codex implementations.
  */
 
+// Modes (switch_mode, plan_exit)
+export { handleSwitchMode, handlePlanExit, PLAN_FILE_EXTENSIONS } from './modes.ts';
+export type { SwitchModeArgs, PlanExitArgs } from './modes.ts';
+
 // SubmitPlan
 export { handleSubmitPlan } from './submit-plan.ts';
 export type { SubmitPlanArgs } from './submit-plan.ts';
