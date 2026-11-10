@@ -16,6 +16,7 @@ import {
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
 import { DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER, isPermissionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
+import { permissionLevelLabelKey } from '../../lib/permission-labels'
 import { EDITOR_SLASH_COMMANDS, PROMPT_SLASH_COMMANDS, SUBAGENT_COMMANDS, isCommandNameSteeringCannotTake, type EditorCommandId, type PromptCommandId } from '@nexgile/shared/slash-commands'
 import type { SlashInvocation } from '@nexgile/shared/plugins/types'
 import { mcpPromptArgumentHint, mcpPromptCommandName } from '@nexgile/shared/slash-commands/mcp-prompts'
@@ -260,7 +261,8 @@ function flattenSections(sections: SlashSection[]): (SlashCommand | SlashFolderI
 function CommandItemContent({ command, isActive, showDescription = false }: { command: SlashCommand; isActive: boolean; showDescription?: boolean }) {
   const { t } = useTranslation()
   const isMode = isPermissionMode(command.id)
-  const label = isMode ? t(`mode.${command.id}`, command.label) : command.label
+  // COW-05: a permission level is shown by its full name (Explore, Ask to Edit, Guarded, Execute)
+  const label = isMode ? t(permissionLevelLabelKey(command.id), command.label) : command.label
   const description = showDescription && isMode && Object.hasOwn(MODE_DESCRIPTION_KEYS, command.id)
     ? t(MODE_DESCRIPTION_KEYS[command.id as PermissionMode])
     : null

@@ -24,6 +24,7 @@ import {
   Info_HeaderMenu,
 } from '@/components/info'
 import type { LoadedSkill } from '../../shared/types'
+import { PERMISSION_LEVEL_LABEL_KEYS } from '@/lib/permission-labels'
 
 interface SkillInfoPageProps {
   skillSlug: string
@@ -218,7 +219,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
             </Info_Table>
           </Info_Section>
 
-          {/* Permission Modes */}
+          {/* Permissions (COW-05): the levels by the names the Permissions control uses */}
           {skill.metadata.alwaysAllow && skill.metadata.alwaysAllow.length > 0 && (
             <Info_Section title={t('skillInfo.permissionModes')}>
               <div className="space-y-2 px-3.5 py-3">
@@ -229,28 +230,28 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
                   <table className="w-full text-label">
                     <tbody>
                       <tr className="border-b border-subtle">
-                        <td className="w-[140px] px-3 py-2 font-medium text-secondary">{t('skillInfo.explore')}</td>
+                        <td className="w-[140px] px-3 py-2 font-medium text-secondary">{t(PERMISSION_LEVEL_LABEL_KEYS.safe)}</td>
                         <td className="px-3 py-2 flex items-center gap-2">
                           <X className="size-3.5 shrink-0 text-destructive" aria-hidden />
                           <span className="text-foreground">{t('skillInfo.exploreDesc')}</span>
                         </td>
                       </tr>
                       <tr className="border-b border-subtle">
-                        <td className="px-3 py-2 font-medium text-secondary">{t('skillInfo.askToEdit')}</td>
+                        <td className="px-3 py-2 font-medium text-secondary">{t(PERMISSION_LEVEL_LABEL_KEYS.ask)}</td>
                         <td className="px-3 py-2 flex items-center gap-2">
                           <Check className="size-3.5 shrink-0 text-success" aria-hidden />
                           <span className="text-foreground">{t('skillInfo.askToEditDesc')}</span>
                         </td>
                       </tr>
                       <tr className="border-b border-subtle">
-                        <td className="px-3 py-2 font-medium text-secondary">{t('mode.guarded')}</td>
+                        <td className="px-3 py-2 font-medium text-secondary">{t(PERMISSION_LEVEL_LABEL_KEYS.guarded)}</td>
                         <td className="px-3 py-2 flex items-center gap-2">
                           <Minus className="size-3.5 shrink-0 text-tertiary" aria-hidden />
                           <span className="text-foreground">{t('skillInfo.guardedDesc')}</span>
                         </td>
                       </tr>
                       <tr>
-                        <td className="px-3 py-2 font-medium text-secondary">{t('skillInfo.auto')}</td>
+                        <td className="px-3 py-2 font-medium text-secondary">{t(PERMISSION_LEVEL_LABEL_KEYS['allow-all'])}</td>
                         <td className="px-3 py-2 flex items-center gap-2">
                           <Minus className="size-3.5 shrink-0 text-tertiary" aria-hidden />
                           <span className="text-foreground">{t('skillInfo.autoDesc')}</span>

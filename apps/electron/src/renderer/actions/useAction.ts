@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useActionRegistry } from './registry'
 import type { ActionId } from './definitions'
 
@@ -24,8 +24,10 @@ export function useAction(
   const handlerRef = useRef(handler)
   const optionsRef = useRef(options)
 
-  // Keep refs current
-  useEffect(() => {
+  // Keep refs current before the browser paints: a key pressed as soon as the screen shows
+  // the new state (Shift+Tab pressed again, COW-05) must reach the handler of that state,
+  // not the one of the render before
+  useLayoutEffect(() => {
     handlerRef.current = handler
     optionsRef.current = options
   }, [handler, options, ...deps])

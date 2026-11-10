@@ -30,7 +30,7 @@ test('new sessions start in Guarded mode, which runs safe commands and asks befo
   const modeButton = window.getByRole('button', { name: 'Permissions: Guarded' })
   await expect(modeButton).toBeVisible()
   await modeButton.click()
-  for (const mode of ['Explore', 'Ask', 'Guarded', 'Execute']) {
+  for (const mode of ['Explore', 'Ask to Edit', 'Guarded', 'Execute']) {
     await expect(window.getByRole('option', { name: new RegExp(`^${mode} —`) })).toBeVisible()
   }
   await window.keyboard.press('Escape')

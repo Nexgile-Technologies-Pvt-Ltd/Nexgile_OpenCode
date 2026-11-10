@@ -32,6 +32,7 @@ import { SkillSelectorPopover } from '@/components/ui/SkillSelectorPopover'
 import { WorkingDirectorySelector } from '../input/WorkingDirectorySelector'
 import type { LoadedSource, LoadedSkill } from '../../../../shared/types'
 import { useAllowedModels } from '@/hooks/useManagedSettings'
+import { permissionLevelLabelKey } from '@/lib/permission-labels'
 
 // Client-side fallback for async generate, for a result push that never arrives. The server
 // always pushes one, failing a stalled turn after 90 s without progress and capping each of its
@@ -1088,13 +1089,13 @@ export function TaskEditor({
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <SelectButton style={{ width: 168 }}>
-                    <span className="truncate">{t(`mode.${permissionMode}`)}</span>
+                    <span className="truncate">{t(permissionLevelLabelKey(permissionMode))}</span>
                   </SelectButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-[160px]">
                   {(['allow-all', 'ask', 'safe'] as const).map((m) => (
                     <DropdownMenuItem key={m} onSelect={() => setPermissionMode(m)}>
-                      <span className="truncate">{t(`mode.${m}`)}</span>
+                      <span className="truncate">{t(permissionLevelLabelKey(m))}</span>
                       {permissionMode === m && <Check className="ml-auto shrink-0" strokeWidth={2} />}
                     </DropdownMenuItem>
                   ))}

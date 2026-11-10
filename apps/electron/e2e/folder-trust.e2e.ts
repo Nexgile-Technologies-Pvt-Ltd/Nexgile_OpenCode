@@ -16,7 +16,8 @@ let llm: ToolCallLlmServer
 
 async function setMode(window: Page, mode: 'Explore' | 'Ask' | 'Guarded' | 'Execute'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: new RegExp(`^${mode} —`) }).click()
+  // The menu names each level in full (COW-05); the chip shortens Ask to Edit to Ask
+  await window.getByRole('option', { name: new RegExp(`^${mode === 'Ask' ? 'Ask to Edit' : mode} —`) }).click()
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${mode}`) })).toBeVisible()
 }
 

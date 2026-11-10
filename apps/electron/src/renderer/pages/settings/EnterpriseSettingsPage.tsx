@@ -24,6 +24,7 @@ import type {
 import type { AuditExportFormat, AuditExportResult, AuditVerifyResult } from '@nexgile/shared/audit/types'
 import { MANAGED_SETTING_KEYS, type ManagedSettingKey, type ManagedSettings } from '@nexgile/shared/managed-settings/types'
 import { refreshManagedSettings, useManagedSettings } from '@/hooks/useManagedSettings'
+import { permissionLevelLabelKey } from '@/lib/permission-labels'
 
 import {
   SettingsPage,
@@ -143,7 +144,7 @@ function ManagedSettingsSection() {
   const formatValue = (key: ManagedSettingKey, settings: ManagedSettings): string => {
     switch (key) {
       case 'defaultPermissionMode':
-        return t(`mode.${settings.defaultPermissionMode}`)
+        return t(permissionLevelLabelKey(settings.defaultPermissionMode))
       case 'allowedModels':
       case 'allowedMcpServers':
       case 'teamSteeringPaths': {

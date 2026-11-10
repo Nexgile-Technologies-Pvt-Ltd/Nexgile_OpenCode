@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useWindowsTitleBarOverlaySync } from '@/components/app-shell/TitleBar'
 import { useTheme } from '@/hooks/useTheme'
 import { useSetAtom, useStore, useAtomValue, useAtom } from 'jotai'
+import type { PermissionMode } from '@nexgile/shared/agent/modes'
 import type { Session, Workspace, SessionEvent, Message, FileAttachment, StoredAttachment, PermissionRequest, CredentialRequest, CredentialResponse, SetupNeeds, SessionStatus, NewChatActionParams, ContentBadge, LlmConnectionWithStatus, PermissionModeState, SendMessageOptions } from '../shared/types'
 import type { SessionDraft, DraftAttachmentRef } from '@nexgile/shared/config'
 import type { SessionOptions, SessionOptionUpdates } from './hooks/useSessionOptions'
@@ -449,11 +450,25 @@ export default function App() {
     sessionOptionsRef.current = sessionOptions
   }, [sessionOptions])
 
+  // Permission levels this window asked for that the server has not answered yet (COW-05).
+  // Shift+Tab pressed quickly sends several changes; the echo of an earlier one must not undo
+  // a later one, or the next press cycles on from the wrong level.
+  const pendingPermissionModesRef = useRef(new Map<string, { mode: PermissionMode; seq: number }>())
+  const permissionModeSeqRef = useRef(0)
+
   const applyPermissionModeState = useCallback((sessionId: string, state: PermissionModeState, source: 'event' | 'reconcile') => {
+    const pending = source === 'event' ? pendingPermissionModesRef.current.get(sessionId) : undefined
     setSessionOptions(prev => {
       const next = new Map(prev)
       const current = next.get(sessionId) ?? defaultSessionOptions
       const currentVersion = current.permissionModeVersion ?? -1
+
+      if (pending && pending.mode !== state.permissionMode) {
+        // The echo of an earlier change of ours: keep the level asked for since
+        if (state.modeVersion <= currentVersion) return prev
+        next.set(sessionId, { ...current, permissionModeVersion: state.modeVersion })
+        return next
+      }
 
       if (state.modeVersion < currentVersion) {
         window.electronAPI.debugLog(
@@ -1552,8 +1567,17 @@ export default function App() {
 
     // Handle persistence/backend for specific options
     if (updates.permissionMode !== undefined) {
-      // Sync permission mode change with backend
-      window.electronAPI.sessionCommand(sessionId, { type: 'setPermissionMode', mode: updates.permissionMode })
+      // Sync permission mode change with backend. Until it answers, events for earlier changes
+      // don't move the level back; once the last one is answered, the server's state wins.
+      const seq = ++permissionModeSeqRef.current
+      pendingPermissionModesRef.current.set(sessionId, { mode: updates.permissionMode, seq })
+      void Promise.resolve(window.electronAPI.sessionCommand(sessionId, { type: 'setPermissionMode', mode: updates.permissionMode }))
+        .catch(() => undefined)
+        .finally(() => {
+          if (pendingPermissionModesRef.current.get(sessionId)?.seq !== seq) return
+          pendingPermissionModesRef.current.delete(sessionId)
+          void reconcilePermissionModeState(sessionId)
+        })
     }
     if (updates.thinkingLevel !== undefined) {
       // Sync thinking level change with backend (session-level, persisted)
@@ -1574,7 +1598,7 @@ export default function App() {
         })
       })
     }
-  }, [sessionOptions, t])
+  }, [sessionOptions, t, reconcilePermissionModeState])
 
   // Handle input draft changes per session with debounced persistence
   const draftSaveTimeoutRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
