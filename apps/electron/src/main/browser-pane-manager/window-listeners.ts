@@ -15,6 +15,7 @@ import {
 } from './constants'
 import { originOf } from './sign-in-popups'
 import { noteUserInput } from './takeover'
+import { pauseStateOf } from './pause'
 import { PAGE_SPEED_SCRIPT, consoleDiagnostic, notePageSpeedSignal } from './diagnostics'
 import type { BrowserInstance, BrowserConsoleEntry } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
@@ -391,6 +392,8 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
     // The issues list (BRW-06) reads the issues again when this changes
     diagnosticsRevision: instance.diagnosticsRevision,
     issueCount: instance.diagnostics.length,
+    // Pause (BRW-04): the session bar's Step / Resume and the call that waits
+    ...(instance.pause.paused || instance.pause.waiters.length > 0 ? { pause: pauseStateOf(instance) } : {}),
     ...(instance.takeover
       ? { takeover: { kind: instance.takeover.kind, reason: instance.takeover.reason, since: instance.takeover.since, expiresAt: instance.takeover.expiresAt } }
       : {}),

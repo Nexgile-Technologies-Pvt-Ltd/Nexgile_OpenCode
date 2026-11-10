@@ -1349,6 +1349,8 @@ export interface BrowserInstanceInfo {
   mocked?: { routes: string[]; offline: boolean }
   /** The user has this browser (BRW-03): they took it over, the agent asked them to, or a security check needs them. */
   takeover?: { kind: 'user' | 'request' | 'challenge'; reason?: string; since: number; expiresAt?: number }
+  /** The user paused the agent's browser calls here (BRW-04), and the call that waits, if one does. */
+  pause?: { paused: boolean; held: { command: string; target?: string; since: number } | null }
   /** Bumped whenever the page's issues change (BRW-06): the Browser panel's list reads them again. */
   diagnosticsRevision?: number
   /** How many issues the page has recorded (BRW-06). */

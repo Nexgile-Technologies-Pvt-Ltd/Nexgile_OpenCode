@@ -2345,4 +2345,95 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Brow
       expect(manager.browserTakeover('sess-none', 'x', { op: 'status' })).toEqual({ exists: false, takeover: null, ended: null })
     })
   })
+
+  describe('Pause, Step and Resume (BRW-04)', () => {
+    const infoOf = (id: string) => manager.listInstances().find(i => i.id === id)
+    const gate = (sid: string, command: string, holdId?: string) =>
+      manager.browserTakeover(sid, undefined, { op: 'gate', call: { command, target: '@e5' }, ...(holdId ? { holdId } : {}) }).gate!
+
+    it('Pause holds the next call and names it; nothing is held until Pause', () => {
+      writeAppConfig()
+      const id = manager.createForSession('sess-p')
+      expect(gate('sess-p', 'click')).toEqual({ pass: true })
+      expect(infoOf(id)?.pause).toBeUndefined()
+
+      manager.takeoverPanelAction(id, 'pause')
+      expect(infoOf(id)?.pause).toEqual({ paused: true, held: null })
+      const held = gate('sess-p', 'click')
+      expect(held.pass).toBe(false)
+      expect(infoOf(id)?.pause).toMatchObject({ paused: true, held: { command: 'click', target: '@e5' } })
+      expect(manager.browserTakeover('sess-p', undefined, { op: 'status' }).pause).toMatchObject({ paused: true, held: { command: 'click' } })
+      // Asking again keeps it waiting
+      const holdId = (held as { holdId: string }).holdId
+      expect(gate('sess-p', 'click', holdId)).toEqual({ pass: false, holdId })
+    })
+
+    it('Step runs exactly the one call that waits and holds the next', () => {
+      writeAppConfig()
+      const id = manager.createForSession('sess-s')
+      manager.takeoverPanelAction(id, 'pause')
+      const first = gate('sess-s', 'click') as { holdId: string }
+      const second = gate('sess-s', 'fill') as { holdId: string }
+      expect(infoOf(id)?.pause?.held?.command).toBe('click')
+
+      manager.takeoverPanelAction(id, 'step')
+      expect(gate('sess-s', 'click', first.holdId)).toEqual({ pass: true, how: 'step' })
+      expect(gate('sess-s', 'fill', second.holdId)).toEqual({ pass: false, holdId: second.holdId })
+      expect(infoOf(id)?.pause).toMatchObject({ paused: true, held: { command: 'fill' } })
+
+      // Step with nothing waiting lets the next call through once
+      manager.takeoverPanelAction(id, 'step')
+      expect(gate('sess-s', 'fill', second.holdId)).toEqual({ pass: true, how: 'step' })
+      manager.takeoverPanelAction(id, 'step')
+      expect(gate('sess-s', 'snapshot')).toEqual({ pass: true, how: 'step' })
+      expect(gate('sess-s', 'snapshot').pass).toBe(false)
+    })
+
+    it('Resume releases every waiting call and ends the pause', () => {
+      writeAppConfig()
+      const id = manager.createForSession('sess-r')
+      manager.takeoverPanelAction(id, 'pause')
+      const a = gate('sess-r', 'click') as { holdId: string }
+      const b = gate('sess-r', 'navigate') as { holdId: string }
+      manager.takeoverPanelAction(id, 'resume')
+      expect(infoOf(id)?.pause).toBeUndefined()
+      expect(gate('sess-r', 'click', a.holdId)).toEqual({ pass: true, how: 'resume' })
+      expect(gate('sess-r', 'navigate', b.holdId)).toEqual({ pass: true, how: 'resume' })
+      expect(gate('sess-r', 'snapshot')).toEqual({ pass: true })
+      // Step and Resume do nothing when not paused
+      manager.takeoverPanelAction(id, 'step')
+      expect(gate('sess-r', 'snapshot')).toEqual({ pass: true })
+    })
+
+    it('a held call that gives up, or stops asking, is no longer listed; a closed session tells the waiting call', () => {
+      writeAppConfig()
+      const id = manager.createForSession('sess-u')
+      manager.takeoverPanelAction(id, 'pause')
+      const a = gate('sess-u', 'click') as { holdId: string }
+      manager.browserTakeover('sess-u', undefined, { op: 'unhold', holdId: a.holdId })
+      expect(infoOf(id)?.pause).toEqual({ paused: true, held: null })
+
+      const b = gate('sess-u', 'click') as { holdId: string }
+      const instance = manager.findBrowserSessionInstance('sess-u')!
+      instance.pause.waiters[0]!.seenAt = Date.now() - 60_000
+      // Another call asking drops the stale one
+      gate('sess-u', 'snapshot')
+      expect(instance.pause.waiters.map(w => w.call.command)).toEqual(['snapshot'])
+      expect(b.holdId).toBeTruthy()
+
+      manager.destroyInstance(id)
+      expect(manager.browserTakeover('sess-u', undefined, { op: 'gate', call: { command: 'click' }, holdId: 'hold-x' })).toMatchObject({ exists: false })
+    })
+
+    it('the user\'s own tabs have no agent calls to pause, and the remote path reaches Pause', async () => {
+      writeAppConfig()
+      const own = manager.createInstance(undefined, { show: false })
+      manager.takeoverPanelAction(own, 'pause')
+      expect(infoOf(own)?.pause).toBeUndefined()
+
+      const remote = (args: unknown[]) => manager.dispatchCapability({ v: 1, method: 'browserTakeover', args, sessionId: 'remote-p', workspaceId: 'ws-r' } as any) as Promise<any>
+      await remote(['s', undefined, { op: 'status' }])
+      expect((await remote(['s', undefined, { op: 'gate', call: { command: 'click' } }])).gate).toEqual({ pass: true })
+    })
+  })
 })

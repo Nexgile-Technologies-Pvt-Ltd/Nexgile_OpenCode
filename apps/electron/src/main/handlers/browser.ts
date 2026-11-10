@@ -64,7 +64,7 @@ export function registerBrowserHandlers(server: RpcServer, deps: HandlerDeps): v
   })
 
   server.handle(RPC_CHANNELS.browserPane.TAKEOVER, (_ctx, id: string, action: BrowserTakeoverPanelAction) => {
-    const allowed: BrowserTakeoverPanelAction[] = ['take-over', 'give-back', 'done', 'skip', 'panel-closed']
+    const allowed: BrowserTakeoverPanelAction[] = ['take-over', 'give-back', 'done', 'skip', 'panel-closed', 'pause', 'step', 'resume']
     if (!allowed.includes(action)) throw new Error(`Unknown takeover action: ${String(action)}`)
     browserPaneManager.takeoverPanelAction(id, action)
   })

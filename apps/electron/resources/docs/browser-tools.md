@@ -50,6 +50,8 @@ browser_tool({ command: "navigate https://app.example/login", session: "guest" }
 
 The user can take a session over (Take over in the Browser panel) to sign in, solve a check or look around. While they have it, your browser calls on that session wait until they press Give back or send you a message (up to 30 minutes); the next result starts with a note that the page may have changed, so take a fresh `snapshot` before you use earlier refs.
 
+The user can also **Pause** your browser actions on a session (Browser panel). The call under way finishes; your next call waits in front of the browser, and the panel names what it would do. **Step** runs exactly that one call and holds the next, **Resume** lets them all go. A call that waited starts with a note saying it ran because of Step or Resume. After 30 minutes without either it fails: ask the user in the chat to press Step or Resume. Do not try to work around a pause.
+
 When you need the user to do something only they can (sign in through SSO or an authenticator, enter a one-time code, solve a CAPTCHA, judge something), call `browser_request_takeover` with a `reason` (shown to them as written), an optional `timeoutMinutes` (1 to 30, default 10) and the `session`. The Browser panel shows your reason with **Done** and **Skip**:
 
 - **Done**: the result says so and includes a fresh snapshot and the page-health line (what went wrong while they had the page). Continue from that snapshot.

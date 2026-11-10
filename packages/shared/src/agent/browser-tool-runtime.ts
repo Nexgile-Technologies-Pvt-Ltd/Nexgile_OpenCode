@@ -22,6 +22,12 @@ import {
   browserTakeoverRequestResult,
   browserTakeoverWaitTimeoutError,
   normalizeBrowserTakeoverReason,
+  BROWSER_PAUSE_WAIT_MINUTES,
+  browserPauseClosedError,
+  browserPausePassNote,
+  browserPauseWaitTimeoutError,
+  describeBrowserHeldCommand,
+  type BrowserHeldCall,
   type BrowserTakeoverStatus,
 } from '../protocol/browser-takeover.ts';
 
@@ -791,8 +797,9 @@ export async function executeBrowserToolCommand(args: {
   }
 
   const ended = fns.takeSessionEnd ? await fns.takeSessionEnd({ consume: true }).catch(() => null) : null;
-  // While the user has the session (Take over, a request, a security check), the call waits (BRW-03)
-  const handedBack = isHelpCommand(args.command) ? undefined : await waitForUserControl(fns, name);
+  // While the user has the session (Take over, a request, a security check), the call waits (BRW-03);
+  // while they paused the agent's calls, it waits for Step or Resume (BRW-04)
+  const gateNotes = isHelpCommand(args.command) ? [] : await passBrowserGates(fns, name, heldCallOf(args.command));
   let result: BrowserCommandResult;
   try {
     result = await executeBrowserCommandIn({ ...args, fns });
@@ -805,7 +812,7 @@ export async function executeBrowserToolCommand(args: {
   }
   const notes = [
     ...(ended ? [browserSessionStartsOverNote(name, ended.reason)] : []),
-    ...(handedBack ? [handedBack] : []),
+    ...gateNotes,
   ];
   // Every result that reaches a page ends with what went wrong there since the last one (BRW-06)
   const health = fns.takePageHealth && reachesPage(args.command) ? await fns.takePageHealth().catch(() => null) : null;
@@ -865,6 +872,63 @@ async function waitForUserControl(fns: BrowserPaneFns, name: string): Promise<st
   return consumed.ended ? browserTakeoverHandBackNote(name, consumed.ended) : undefined;
 }
 
+/** How long a call waits at Pause (30 minutes; tests shorten it). */
+function pauseWaitMs(): number {
+  const env = Number(process.env.NEXGILE_BROWSER_PAUSE_WAIT_MS);
+  return Number.isFinite(env) && env > 0 ? env : BROWSER_PAUSE_WAIT_MINUTES * 60_000;
+}
+
+/** The call Pause would hold, from a browser_tool command (the first of a batch). */
+function heldCallOf(command: string | string[]): Omit<BrowserHeldCall, 'since'> {
+  if (Array.isArray(command)) return describeBrowserHeldCommand(command);
+  const first = splitBatchCommands(command.trim())[0] ?? '';
+  return describeBrowserHeldCommand(tokenizeCommand(first));
+}
+
+/**
+ * Pause (BRW-04): when the user paused the agent's calls on this session, the call waits in front of
+ * the browser until Step lets it through or Resume ends the pause, up to 30 minutes. Returns how it
+ * passed (undefined when nothing was paused). Fails when the user closed the session meanwhile, or
+ * kept it paused the whole time.
+ */
+async function waitAtPause(fns: BrowserPaneFns, name: string, call: Omit<BrowserHeldCall, 'since'>): Promise<'step' | 'resume' | undefined> {
+  if (!fns.takeover) return undefined;
+  // A browser from before Pause answers without a gate: nothing waits
+  const first = await fns.takeover({ op: 'gate', call }).catch(() => null);
+  if (!first?.gate) return undefined;
+  if (first.gate.pass) return first.gate.how;
+  const holdId = first.gate.holdId;
+  const waitMs = pauseWaitMs();
+  const deadline = Date.now() + waitMs;
+  while (Date.now() < deadline) {
+    await sleep(takeoverPollMs());
+    const status = await fns.takeover({ op: 'gate', call, holdId });
+    if (!status.exists) throw new Error(browserPauseClosedError(name));
+    if (!status.gate) return undefined;
+    if (status.gate.pass) return status.gate.how;
+  }
+  await fns.takeover({ op: 'unhold', holdId }).catch(() => undefined);
+  throw new Error(browserPauseWaitTimeoutError(name, Math.max(1, Math.round(waitMs / 60_000))));
+}
+
+/**
+ * Everything between a call and the browser, in order: the user having the session (BRW-03), then
+ * Pause (BRW-04). A call Pause let go waits again if the user took the session over meanwhile, but
+ * never at Pause twice. Returns the notes the result starts with.
+ */
+async function passBrowserGates(fns: BrowserPaneFns, name: string, call: Omit<BrowserHeldCall, 'since'>): Promise<string[]> {
+  const notes: string[] = [];
+  const handedBack = await waitForUserControl(fns, name);
+  if (handedBack) notes.push(handedBack);
+  const how = await waitAtPause(fns, name, call);
+  if (how) {
+    notes.push(browserPausePassNote(name, how));
+    const again = await waitForUserControl(fns, name);
+    if (again) notes.push(again);
+  }
+  return notes;
+}
+
 /**
  * `browser_request_takeover` (BRW-03): hands the session to the user with the agent's reason and
  * waits until they press Done or Skip, send a message, close the panel, or the time runs out. Done
@@ -891,6 +955,8 @@ export async function executeBrowserTakeoverRequest(args: {
     throw new Error('Nobody can take over this browser: the user cannot hand it back from here. Tell the user in the chat what you need instead.');
   }
 
+  // Pause holds this call too (BRW-04)
+  await waitAtPause(fns, name, { command: 'request_takeover' });
   const minutes = browserTakeoverMinutes(args.timeoutMinutes);
   const startedAt = Date.now();
   const expiresAt = startedAt + minutes * 60_000;

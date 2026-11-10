@@ -215,6 +215,8 @@ export class RemoteBrowserPaneManager implements IBrowserPaneManager {
     } catch (error) {
       // A desktop app from before Take over: the user cannot take over, so nothing waits
       if (action.op === 'status' || action.op === 'consume') return { exists: true, takeover: null, ended: null }
+      // ... nor pause its calls (BRW-04): every call passes
+      if (action.op === 'gate' || action.op === 'unhold') return { exists: true, takeover: null, ended: null, gate: { pass: true } }
       throw error
     }
   }

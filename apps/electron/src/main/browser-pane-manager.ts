@@ -66,6 +66,7 @@ import * as sessionObservers from './browser-pane-manager/session-observers'
 import * as windowListeners from './browser-pane-manager/window-listeners'
 import * as sitePolicy from './browser-pane-manager/site-policy'
 import * as takeoverModule from './browser-pane-manager/takeover'
+import { createPauseRecord } from './browser-pane-manager/pause'
 import * as diagnosticsModule from './browser-pane-manager/diagnostics'
 import type { BrowserSitePolicy, CompiledSitePolicy, SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
 import type { WebContents } from 'electron'
@@ -299,6 +300,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       partition,
       takeover: null,
       takeoverEnded: null,
+      pause: createPauseRecord(),
       workspaceId,
       isVisible: false,
       isHiding: false,
@@ -814,7 +816,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     return takeoverModule.findBrowserSessionInstance.call(this, sessionId, browserSession)
   }
 
-  /** Take over, Give back, Done, Skip or the panel closing, from the Browser panel (BRW-03). */
+  /** Take over, Give back, Done, Skip or the panel closing (BRW-03); Pause, Step, Resume (BRW-04). */
   takeoverPanelAction(id: string, action: BrowserTakeoverPanelAction): void {
     return takeoverModule.takeoverPanelAction.call(this, id, action)
   }

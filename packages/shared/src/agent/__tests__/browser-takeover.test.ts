@@ -87,6 +87,10 @@ function browser() {
           state.ended = null
           return result
         }
+        // Pause (BRW-04) is not pressed in these tests: every call passes
+        case 'gate':
+        case 'unhold':
+          return status()
         default:
           onPoll?.()
           return status()

@@ -9,12 +9,13 @@
  * the allowed sites, or whose requests the agent answers itself. Close this session ends one of
  * the agent's sessions: its next call starts it over, and is told so. Take over hands one of the
  * agent's sessions to the user (BRW-03): the agent's browser calls wait until Give back, or until
- * the user sends it a message.
+ * the user sends it a message. Pause holds the agent's next browser call in front of the browser and
+ * names it; Step runs that one call and holds the next; Resume lets them all go (BRW-04).
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { X } from 'lucide-react'
+import { Pause, Play, StepForward, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { DEFAULT_BROWSER_SESSION } from '@nexgile/shared/protocol'
 import type { BrowserInstanceInfo } from '../../../shared/types'
@@ -80,10 +81,23 @@ interface BrowserSessionBarProps {
   onClose: (session: BrowserPanelSession) => void
   onTakeOver: (session: BrowserPanelSession) => void
   onGiveBack: (session: BrowserPanelSession) => void
+  onPause: (session: BrowserPanelSession) => void
+  onStep: (session: BrowserPanelSession) => void
+  onResume: (session: BrowserPanelSession) => void
 }
 
-export function BrowserSessionBar({ sessions, current, infos, waitingForUser, onSelect, onClose, onTakeOver, onGiveBack }: BrowserSessionBarProps) {
+/** The call Pause holds, as the status line names it: "click in the browser (@e5)". */
+export function useHeldActionLabel() {
   const { t } = useTranslation()
+  return (held: { command: string; target?: string }): string => {
+    const action = t(`browser.actions.${held.command}`, { defaultValue: held.command })
+    return held.target ? `${action} (${held.target})` : action
+  }
+}
+
+export function BrowserSessionBar({ sessions, current, infos, waitingForUser, onSelect, onClose, onTakeOver, onGiveBack, onPause, onStep, onResume }: BrowserSessionBarProps) {
+  const { t } = useTranslation()
+  const heldLabel = useHeldActionLabel()
   if (!current) return null
 
   const label = (session: BrowserPanelSession) => {
@@ -96,7 +110,11 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
   const isTask = current.name !== null
   const takeover = isTask ? info?.takeover : undefined
   const driver = !isTask ? null : takeover ? 'user' : waitingForUser ? 'waiting' : info?.agentControlActive ? 'agent' : 'idle'
-  const status = driver === 'user'
+  const pause = isTask ? info?.pause : undefined
+  const paused = !!pause?.paused
+  const status = paused && !takeover
+    ? (pause?.held ? t('browser.sessions.pausedHolding', { action: heldLabel(pause.held) }) : t('browser.sessions.paused'))
+    : driver === 'user'
     ? (takeover?.kind === 'user' ? t('browser.sessions.youDrive') : t('browser.sessions.agentAsksYou'))
     : driver === 'waiting'
     ? t('browser.sessions.agentWaiting')
@@ -111,11 +129,15 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
     <div
       data-browser-session-bar=""
       data-driver={driver ?? 'yours'}
+      data-paused={paused ? 'true' : undefined}
       className={cn(
-        'flex h-9 shrink-0 items-center gap-2 border-b border-border-subtle px-3 text-[13px]',
+        'flex shrink-0 items-center gap-2 border-b border-border-subtle px-3 text-[13px]',
+        // Paused: the line naming the held call gets a row of its own under Step and Resume
+        paused && !takeover ? 'min-h-9 flex-wrap py-1' : 'h-9',
         driver === 'agent' && 'bg-accent-tint',
         driver === 'waiting' && 'bg-warning-tint',
         driver === 'user' && 'bg-success-tint',
+        paused && !takeover && 'bg-warning-tint',
       )}
     >
       {sessions.length > 1 ? (
@@ -153,7 +175,46 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
         </span>
       )}
 
-      <span role="status" className="min-w-0 flex-1 truncate text-secondary" title={status ?? undefined}>{status}</span>
+      <span
+        role="status"
+        className={cn('min-w-0 flex-1 truncate text-secondary', paused && !takeover && 'order-last basis-full pb-0.5 text-foreground')}
+        title={status ?? undefined}
+      >
+        {status}
+      </span>
+
+      {isTask && current.instanceId && (paused ? (
+        <>
+          <button
+            type="button"
+            title={t('browser.sessions.stepHint')}
+            onClick={() => onStep(current)}
+            className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
+          >
+            <StepForward className="size-3.5" aria-hidden="true" />
+            {t('browser.sessions.step')}
+          </button>
+          <button
+            type="button"
+            title={t('browser.sessions.resumeHint')}
+            onClick={() => onResume(current)}
+            className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
+          >
+            <Play className="size-3.5" aria-hidden="true" />
+            {t('browser.sessions.resume')}
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          title={t('browser.sessions.pauseHint')}
+          onClick={() => onPause(current)}
+          className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
+        >
+          <Pause className="size-3.5" aria-hidden="true" />
+          {t('browser.sessions.pause')}
+        </button>
+      ))}
 
       {isTask && current.instanceId && (takeover ? (
         <button

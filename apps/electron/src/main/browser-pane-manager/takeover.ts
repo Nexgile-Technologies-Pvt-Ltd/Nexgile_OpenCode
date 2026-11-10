@@ -24,6 +24,7 @@ import { getBrowserSettings } from '@nexgile/shared/config/storage'
 import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
 import { mainLog } from '../logger'
 import type { BrowserInstance } from './types'
+import { gateCall, pauseSession, pauseStateOf, resumeSession, stepSession, unholdCall } from './pause'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 
 /** The browser of a chat session's browser session: the one bound to it first, else the one it last owned. */
@@ -39,6 +40,7 @@ function statusOf(instance: BrowserInstance | undefined): BrowserTakeoverStatus 
     exists: true,
     takeover: instance.takeover ? { ...instance.takeover } : null,
     ended: instance.takeoverEnded ? { ...instance.takeoverEnded } : null,
+    pause: pauseStateOf(instance),
   }
 }
 
@@ -96,6 +98,16 @@ export function takeoverPanelAction(this: BrowserPaneManager, id: string, action
     case 'panel-closed':
       endTakeover(this, instance, 'done', 'panel-closed')
       return
+    // Pause, Step and Resume (BRW-04): only the agent's sessions have calls to hold
+    case 'pause':
+      if (instance.ownerType === 'session' && pauseSession(instance)) this.emitStateChange(instance)
+      return
+    case 'step':
+      if (stepSession(instance)) this.emitStateChange(instance)
+      return
+    case 'resume':
+      if (resumeSession(instance)) this.emitStateChange(instance)
+      return
   }
 }
 
@@ -118,6 +130,18 @@ export function browserTakeover(this: BrowserPaneManager, sessionId: string, bro
   }
 
   const instance = this.findBrowserSessionInstance(sessionId, browserSession)
+  if (action.op === 'gate') {
+    // No browser yet: nothing to pause, the call opens it. A held call whose browser went away
+    // (Close this session) learns it from `exists: false`.
+    if (!instance) return action.holdId ? statusOf(undefined) : { ...statusOf(undefined), gate: { pass: true } }
+    const { gate, changed } = gateCall(instance, action.call, action.holdId)
+    if (changed) this.emitStateChange(instance)
+    return { ...statusOf(instance), gate }
+  }
+  if (action.op === 'unhold') {
+    if (instance && unholdCall(instance, action.holdId)) this.emitStateChange(instance)
+    return statusOf(instance)
+  }
   if (action.op === 'expire' && instance?.takeover?.kind === 'request') {
     if (action.keep) {
       // The user is still working in it: it stays theirs, as if they had pressed Take over

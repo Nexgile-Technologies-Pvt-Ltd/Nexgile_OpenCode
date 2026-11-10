@@ -296,15 +296,19 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     updateDock(d => ({ ...d, tabs: d.tabs.includes(id) ? d.tabs : [...d.tabs, id], active: id }))
   }
 
-  const takeoverAction = (session: BrowserPanelSession, action: 'take-over' | 'give-back' | 'done' | 'skip') => {
+  const takeoverAction = (session: BrowserPanelSession, action: 'take-over' | 'give-back' | 'done' | 'skip' | 'pause' | 'step' | 'resume') => {
     if (session.instanceId) void window.electronAPI.browserPane.takeover(session.instanceId, action)
   }
 
-  // Closing the panel hands back every session of this chat the user has (BRW-03)
+  // Closing the panel hands back every session of this chat the user has (BRW-03), and ends a
+  // pause (BRW-04): with the panel gone nobody could press Step or Resume
   const closePane = () => {
     for (const session of panelSessions) {
       if (session.instanceId && infos[session.instanceId]?.takeover) {
         void window.electronAPI.browserPane.takeover(session.instanceId, 'panel-closed')
+      }
+      if (session.instanceId && infos[session.instanceId]?.pause?.paused) {
+        void window.electronAPI.browserPane.takeover(session.instanceId, 'resume')
       }
     }
     onClose()
@@ -470,6 +474,9 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         onClose={(session) => { void closeSession(session) }}
         onTakeOver={(session) => takeoverAction(session, 'take-over')}
         onGiveBack={(session) => takeoverAction(session, 'give-back')}
+        onPause={(session) => takeoverAction(session, 'pause')}
+        onStep={(session) => takeoverAction(session, 'step')}
+        onResume={(session) => takeoverAction(session, 'resume')}
       />
 
       {currentSession && currentTakeover && currentTakeover.kind !== 'user' && (

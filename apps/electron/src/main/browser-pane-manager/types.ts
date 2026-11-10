@@ -52,6 +52,8 @@ export interface BrowserInstance {
   takeover: import('@nexgile/shared/protocol').BrowserTakeoverState | null
   /** How the last takeover ended, until the agent's next call reads it. */
   takeoverEnded: import('@nexgile/shared/protocol').BrowserTakeoverEnded | null
+  /** Pause, Step and Resume (BRW-04): whether the user holds the agent's calls, and which wait. */
+  pause: import('./pause').BrowserPauseRecord
   /**
    * Workspace this instance is associated with, or `null` for unbound manual
    * windows. Renderers in other workspaces filter such entries out of the tab

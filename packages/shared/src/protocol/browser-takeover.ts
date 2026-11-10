@@ -47,7 +47,36 @@ export interface BrowserTakeoverStatus {
   exists: boolean
   takeover: BrowserTakeoverState | null
   ended: BrowserTakeoverEnded | null
+  /** Pause (BRW-04): whether the user paused the agent's browser actions, and the call it holds. */
+  pause?: BrowserPauseState
+  /** The answer to a `gate` or `unhold`: the call may run (and why), or it waits as `holdId`. */
+  gate?: BrowserPauseGate
 }
+
+/**
+ * Pause, Step and Resume (BRW-04). Pause in the session bar holds the agent's next browser call in
+ * front of the browser (the call under way finishes first); the bar names what it would do. Step
+ * runs exactly that one call (or, with none waiting, the next to arrive) and holds the one after
+ * it; Resume lets every waiting call run and ends the pause.
+ */
+export interface BrowserHeldCall {
+  /** The browser_tool command that waits ("click", "navigate"…), or `request_takeover`. */
+  command: string
+  /** What it acts on, in the agent's words: the page it opens, the element it clicks. */
+  target?: string
+  since: number
+}
+
+export interface BrowserPauseState {
+  paused: boolean
+  /** The call Pause holds right now, oldest first; none when nothing waits. */
+  held: BrowserHeldCall | null
+}
+
+/** Whether a call passes Pause: it runs (Step let it through, or Resume), or it waits as `holdId`. */
+export type BrowserPauseGate =
+  | { pass: true; how?: 'step' | 'resume' }
+  | { pass: false; holdId: string }
 
 /** What the agent's side asks of a session's takeover state. */
 export type BrowserTakeoverAction =
@@ -60,9 +89,77 @@ export type BrowserTakeoverAction =
   | { op: 'challenge'; reason: string }
   /** The agent's wait for a request ran out: it ends, or (`keep`) stays the user's as if they took it. */
   | { op: 'expire'; keep: boolean }
+  /**
+   * A call asks to pass Pause (BRW-04): it runs at once when nothing is paused, else it waits as
+   * the `holdId` the answer gives; the call asks again with that id until Step or Resume lets it go.
+   */
+  | { op: 'gate'; call: Omit<BrowserHeldCall, 'since'>; holdId?: string }
+  /** A held call gave up (it waited too long, or the turn stopped): it stops waiting at Pause. */
+  | { op: 'unhold'; holdId: string }
 
 /** What the Browser panel does: Take over, Give back, Done, Skip, or the panel closing on it. */
-export type BrowserTakeoverPanelAction = 'take-over' | 'give-back' | 'done' | 'skip' | 'panel-closed'
+export type BrowserTakeoverPanelAction = 'take-over' | 'give-back' | 'done' | 'skip' | 'panel-closed' | 'pause' | 'step' | 'resume'
+
+/** How long an agent call waits at Pause for Step or Resume before it fails and says so. */
+export const BROWSER_PAUSE_WAIT_MINUTES = 30
+
+/**
+ * A waiting call asks again every few hundred milliseconds; one that has not asked for this long
+ * went away (its turn was stopped), and Pause no longer lists it.
+ */
+export const BROWSER_PAUSE_HOLD_STALE_MS = 15_000
+
+/** The note on a call that ran because the user pressed Step, or waited for Resume. */
+export function browserPausePassNote(name: string, how: 'step' | 'resume'): string {
+  return how === 'step'
+    ? `The user is stepping through your browser actions on session "${name}" in the Browser panel: this call ran when they pressed Step, and the next one waits for them too.`
+    : `The user had paused your browser actions on session "${name}" in the Browser panel and pressed Resume: this call waited for that.`
+}
+
+/** The error of a call that waited at Pause the whole time. */
+export function browserPauseWaitTimeoutError(name: string, minutes: number): string {
+  return `The user paused your browser actions on session "${name}" in the Browser panel and has not pressed Step or Resume for ${minutesText(minutes)}, so this call did not run. Ask them in the chat to press Step or Resume, then try again.`
+}
+
+/** The error of a call that waited at Pause while the user closed its session. */
+export function browserPauseClosedError(name: string): string {
+  return `The user closed browser session "${name}" in the Browser panel while this call waited at Pause, so nothing ran. Call the tool again to start a new session.`
+}
+
+/** How far the target of a held call is shown. */
+const HELD_TARGET_MAX_CHARS = 80
+
+/**
+ * The call Pause holds, from a browser_tool command (the first of a batch): its command and what it
+ * acts on ("click" @e5, "navigate" localhost:3000/). Values typed into fields are never shown: a
+ * field may be a password.
+ */
+export function describeBrowserHeldCommand(parts: string[]): Omit<BrowserHeldCall, 'since'> {
+  const command = (parts[0] ?? '').toLowerCase()
+  const args = parts.slice(1).filter(part => !part.startsWith('--'))
+  let target: string | undefined
+  switch (command) {
+    case 'navigate':
+    case 'open':
+      target = args[0] ? displayUrl(args[0]) : undefined
+      break
+    case 'fill':
+    case 'type':
+    case 'clipboard':
+    case 'evaluate':
+      // The element only: what is typed or run may be a secret
+      target = command === 'fill' ? args[0] : undefined
+      break
+    default:
+      target = args.length > 0 ? args.join(' ') : undefined
+  }
+  if (target && target.length > HELD_TARGET_MAX_CHARS) target = `${target.slice(0, HELD_TARGET_MAX_CHARS - 1)}…`
+  return { command: command || 'help', ...(target ? { target } : {}) }
+}
+
+function displayUrl(raw: string): string {
+  return raw.replace(/^https?:\/\//i, '').replace(/^www\./i, '')
+}
 
 /** Longest reason shown on the banner; the model wrote it. */
 export const BROWSER_TAKEOVER_REASON_MAX_CHARS = 300
