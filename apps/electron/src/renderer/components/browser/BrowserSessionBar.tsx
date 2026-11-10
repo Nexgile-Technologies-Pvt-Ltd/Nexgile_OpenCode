@@ -131,9 +131,8 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
       data-driver={driver ?? 'yours'}
       data-paused={paused ? 'true' : undefined}
       className={cn(
-        'flex shrink-0 items-center gap-2 border-b border-border-subtle px-3 text-[13px]',
-        // Paused: the line naming the held call gets a row of its own under Step and Resume
-        paused && !takeover ? 'min-h-9 flex-wrap py-1' : 'h-9',
+        // In a narrow panel the buttons wrap under the status rather than squeezing it out
+        'flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border-subtle px-3 py-1 text-[13px]',
         driver === 'agent' && 'bg-accent-tint',
         driver === 'waiting' && 'bg-warning-tint',
         driver === 'user' && 'bg-success-tint',
@@ -177,7 +176,11 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
 
       <span
         role="status"
-        className={cn('min-w-0 flex-1 truncate text-secondary', paused && !takeover && 'order-last basis-full pb-0.5 text-foreground')}
+        className={cn(
+          'min-w-[12rem] flex-1 truncate text-secondary',
+          // Paused: the line naming the held call gets a row of its own under Step and Resume
+          paused && !takeover && 'order-last basis-full pb-0.5 text-foreground',
+        )}
         title={status ?? undefined}
       >
         {status}
