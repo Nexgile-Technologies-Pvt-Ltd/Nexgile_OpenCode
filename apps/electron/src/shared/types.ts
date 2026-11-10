@@ -29,6 +29,7 @@ export { PERMISSION_MODE_CONFIG } from '@nexgile/shared/agent/modes';
 
 // Thinking level types
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels';
+import type { ProfileErrorCode } from '@nexgile/shared/config/profile-settings';
 export type { ThinkingLevel };
 export { THINKING_LEVELS, DEFAULT_THINKING_LEVEL } from '@nexgile/shared/agent/thinking-levels';
 
@@ -1218,8 +1219,10 @@ export interface ElectronAPI {
   listLlmConnectionsWithStatus(): Promise<LlmConnectionWithStatus[]>
   getLlmConnection(slug: string): Promise<LlmConnection | null>
   getLlmConnectionApiKey(slug: string): Promise<string | null>
-  saveLlmConnection(connection: LlmConnection): Promise<{ success: boolean; error?: string }>
-  deleteLlmConnection(slug: string): Promise<{ success: boolean; error?: string }>
+  saveLlmConnection(connection: LlmConnection): Promise<{ success: boolean; error?: string; code?: ProfileErrorCode }>
+  deleteLlmConnection(slug: string): Promise<{ success: boolean; error?: string; code?: ProfileErrorCode }>
+  /** Add a profile: a copy of `sourceSlug` named `name`, using its sign-in (PRV-03) */
+  duplicateLlmConnection(sourceSlug: string, name: string): Promise<{ success: boolean; slug?: string; error?: string; code?: ProfileErrorCode }>
   testLlmConnection(slug: string): Promise<{ success: boolean; error?: string }>
   setDefaultLlmConnection(slug: string): Promise<{ success: boolean; error?: string }>
   getDefaultThinkingLevel(): Promise<ThinkingLevel>

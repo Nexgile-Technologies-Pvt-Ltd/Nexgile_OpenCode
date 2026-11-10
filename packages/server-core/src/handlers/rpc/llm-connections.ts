@@ -1,5 +1,5 @@
 import { RPC_CHANNELS, type LlmConnectionSetup } from '@nexgile/shared/protocol'
-import { getLlmConnections, getLlmConnection, addLlmConnection, updateLlmConnection, deleteLlmConnection, getDefaultLlmConnection, setDefaultLlmConnection, touchLlmConnection, isCompatProvider, isAnthropicProvider, getDefaultModelsForConnection, getDefaultModelForConnection, type LlmConnection, type LlmConnectionWithStatus, toBedrockNativeId, deriveBedrockRegionPrefix } from '@nexgile/shared/config'
+import { getLlmConnections, getLlmConnection, addLlmConnection, updateLlmConnection, deleteLlmProfile, duplicateLlmConnection, detachLlmProfileCredentials, validateProfileName, ProfileError, PROFILE_ERROR_MESSAGES, type ProfileErrorCode, getDefaultLlmConnection, setDefaultLlmConnection, touchLlmConnection, isCompatProvider, isAnthropicProvider, getDefaultModelsForConnection, getDefaultModelForConnection, type LlmConnection, type LlmConnectionWithStatus, toBedrockNativeId, deriveBedrockRegionPrefix } from '@nexgile/shared/config'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { setSetupDeferred } from '@nexgile/shared/config/storage'
 import {
@@ -29,6 +29,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.llmConnections.SET_DEFAULT,
   RPC_CHANNELS.llmConnections.SET_WORKSPACE_DEFAULT,
   RPC_CHANNELS.llmConnections.REFRESH_MODELS,
+  RPC_CHANNELS.llmConnections.DUPLICATE,
   RPC_CHANNELS.chatgpt.START_OAUTH,
   RPC_CHANNELS.chatgpt.COMPLETE_OAUTH,
   RPC_CHANNELS.chatgpt.CANCEL_OAUTH,
@@ -268,6 +269,13 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
 
       // Store credential if provided (skip masked placeholders from GET_API_KEY)
       const isMasked = isMaskedApiKey(setup.credential)
+      // A profile that uses another profile's sign-in (PRV-03) gets its own copy before a new
+      // API key or IAM keys are written, so editing it never changes the profile it came from.
+      // OAuth re-auth keeps the shared sign-in: one refresh token, never two copies of it.
+      if (!isNewConnection && connection.credentialsFrom && pendingConnection.authType !== 'oauth'
+        && ((setup.credential && !isMasked) || setup.iamCredentials)) {
+        await detachLlmProfileCredentials(setup.slug)
+      }
       if (setup.credential && !isMasked) {
         const authType = pendingConnection.authType
         if (authType === 'oauth') {
@@ -462,11 +470,17 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
 
   // Save (create or update) an LLM connection
   // If connection.slug exists and is found, updates it; otherwise creates new
-  server.handle(RPC_CHANNELS.llmConnections.SAVE, async (_ctx, connection: LlmConnection): Promise<{ success: boolean; error?: string }> => {
+  server.handle(RPC_CHANNELS.llmConnections.SAVE, async (_ctx, connection: LlmConnection): Promise<{ success: boolean; error?: string; code?: ProfileErrorCode }> => {
     try {
       // Check if this is an update or create
       const existing = getLlmConnection(connection.slug)
       if (existing) {
+        // A rename must keep names non-empty and unique (PRV-03)
+        if (connection.name !== existing.name) {
+          const nameError = validateProfileName(connection.name ?? '', getLlmConnections(), connection.slug)
+          if (nameError) return { success: false, error: PROFILE_ERROR_MESSAGES[nameError], code: nameError }
+          connection = { ...connection, name: connection.name.trim() }
+        }
         // Update existing connection (can't change slug)
         const { slug: _slug, ...updates } = connection
         const success = updateLlmConnection(connection.slug, updates)
@@ -505,15 +519,19 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     }
   })
 
-  // Delete an LLM connection (at least one connection must remain)
-  server.handle(RPC_CHANNELS.llmConnections.DELETE, async (_ctx, slug: string): Promise<{ success: boolean; error?: string }> => {
+  // Delete an LLM connection (profile). The only profile is never deleted (PRV-03).
+  server.handle(RPC_CHANNELS.llmConnections.DELETE, async (_ctx, slug: string): Promise<{ success: boolean; error?: string; code?: ProfileErrorCode }> => {
     try {
       const connection = getLlmConnection(slug)
       if (!connection) {
-        return { success: false, error: 'Connection not found' }
+        return { success: false, error: 'Connection not found', code: 'profileNotFound' }
       }
-      // deleteLlmConnection handles the "at least one must remain" check
-      const success = deleteLlmConnection(slug)
+      // deleteLlmProfile refuses the only profile and hands a shared sign-in to the profiles using it
+      const result = await deleteLlmProfile(slug)
+      if (!result.success) {
+        return { success: false, error: PROFILE_ERROR_MESSAGES[result.code], code: result.code }
+      }
+      const success = true
       if (success) {
         // Stop any periodic model refresh timer for this connection
         getModelRefreshService().stopConnection(slug)
@@ -525,6 +543,19 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       return { success }
     } catch (error) {
       deps.platform.logger?.error('Failed to delete LLM connection:', error)
+      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' }
+    }
+  })
+
+  // Add a profile (PRV-03): a copy of an existing one with a new name, using its sign-in
+  server.handle(RPC_CHANNELS.llmConnections.DUPLICATE, async (_ctx, sourceSlug: string, name: string): Promise<{ success: boolean; slug?: string; error?: string; code?: ProfileErrorCode }> => {
+    try {
+      const profile = duplicateLlmConnection(sourceSlug, name)
+      deps.platform.logger?.info(`LLM profile added: ${profile.slug} (from ${sourceSlug})`)
+      return { success: true, slug: profile.slug }
+    } catch (error) {
+      if (error instanceof ProfileError) return { success: false, error: error.message, code: error.code }
+      deps.platform.logger?.error('Failed to add LLM profile:', error)
       return { success: false, error: error instanceof Error ? error.message : 'Unknown error' }
     }
   })

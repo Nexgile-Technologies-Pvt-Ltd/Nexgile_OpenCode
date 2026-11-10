@@ -20,6 +20,10 @@ interface RenameDialogProps {
   onValueChange: (value: string) => void
   onSubmit: () => void
   placeholder?: string
+  /** Shown under the field when the name was refused (e.g. empty or already used) */
+  error?: string
+  /** Label of the submit button (default: Save) */
+  submitLabel?: string
 }
 
 export function RenameDialog({
@@ -30,6 +34,8 @@ export function RenameDialog({
   onValueChange,
   onSubmit,
   placeholder,
+  error,
+  submitLabel,
 }: RenameDialogProps) {
   const { t } = useTranslation()
   const effectivePlaceholder = placeholder ?? t("common.enterName")
@@ -65,19 +71,23 @@ export function RenameDialog({
           value={value}
           onChange={(e) => onValueChange(e.target.value)}
           placeholder={effectivePlaceholder}
+          aria-invalid={error ? true : undefined}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               handleSubmit()
             }
           }}
         />
+        {error && (
+          <p role="alert" className="text-label-sm text-destructive">{error}</p>
+        )}
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>
           {/* Enter in the field submits (see onKeyDown); the keycap shows it */}
           <Button variant="primary" onClick={handleSubmit} disabled={!value.trim()}>
-            {t("common.save")}
+            {submitLabel ?? t("common.save")}
             <Kbd aria-hidden>↵</Kbd>
           </Button>
         </DialogFooter>

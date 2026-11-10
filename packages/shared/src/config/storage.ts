@@ -181,6 +181,11 @@ export {
   getDefaultThinkingLevel,
   setDefaultThinkingLevel,
   touchLlmConnection,
+  resolveLlmCredentialSlug,
+  duplicateLlmConnection,
+  renameLlmConnection,
+  deleteLlmProfile,
+  detachLlmProfileCredentials,
 } from './storage/llm-connections.ts';
 export { getNetworkProxySettings, setNetworkProxySettings } from './storage/network-proxy.ts';
 export { getOpenTelemetrySettings, setOpenTelemetrySettings } from './storage/open-telemetry.ts';

@@ -11,6 +11,36 @@ import type { LlmAuthType, LlmProviderType } from '../config/llm-connections.ts'
 import { SecureStorageBackend, type CredentialProtectionStatus } from './backends/secure-storage.ts';
 import { debug } from '../utils/debug.ts';
 
+/**
+ * Maps an LLM connection slug to the slug whose credentials it uses (PRV-03:
+ * a profile made with "Add Profile" uses the sign-in of the profile it was copied
+ * from). Registered by config storage, which knows the connections; identity
+ * until then.
+ */
+type LlmCredentialSlugResolver = (connectionSlug: string) => string;
+let llmCredentialSlugResolver: LlmCredentialSlugResolver = slug => slug;
+
+export function registerLlmCredentialSlugResolver(resolver: LlmCredentialSlugResolver): void {
+  llmCredentialSlugResolver = resolver;
+}
+
+const LLM_CREDENTIAL_TYPES = new Set<CredentialType>(['llm_api_key', 'llm_oauth', 'llm_iam', 'llm_service_account']);
+
+/**
+ * The credential id a read or write of `id` really uses. Deletes are never
+ * redirected: deleting a profile must not delete the sign-in another profile owns.
+ */
+export function resolveLlmCredentialId(id: CredentialId): CredentialId {
+  if (!LLM_CREDENTIAL_TYPES.has(id.type) || !id.connectionSlug) return id;
+  let target = id.connectionSlug;
+  try {
+    target = llmCredentialSlugResolver(id.connectionSlug) || id.connectionSlug;
+  } catch (err) {
+    debug('[CredentialManager] credential slug resolver failed:', err);
+  }
+  return target === id.connectionSlug ? id : { ...id, connectionSlug: target };
+}
+
 export class CredentialManager {
   private backends: CredentialBackend[] = [];
   private writeBackend: CredentialBackend | null = null;
@@ -117,6 +147,7 @@ export class CredentialManager {
    */
   async get(id: CredentialId): Promise<StoredCredential | null> {
     await this.ensureInitialized();
+    id = resolveLlmCredentialId(id);
 
     for (const backend of this.backends) {
       try {
@@ -139,6 +170,7 @@ export class CredentialManager {
    */
   async set(id: CredentialId, credential: StoredCredential): Promise<void> {
     await this.ensureInitialized();
+    id = resolveLlmCredentialId(id);
 
     if (!this.writeBackend) {
       throw new Error('No writable credential backend available');

@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { Button, IconButton } from '@/components/ui/button'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
-import { X, MoreHorizontal, Pencil, Trash2, Star, ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, RefreshCcw, Settings2, MessageSquareMore, Zap, Clock, Check, Plus } from 'lucide-react'
+import { X, MoreHorizontal, Pencil, Trash2, Star, ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, RefreshCcw, Settings2, MessageSquareMore, Zap, Clock, Check, Plus, Copy, Brain } from 'lucide-react'
 import type { CredentialHealthStatus, CredentialHealthIssue } from '../../../shared/types'
 import { Spinner, FullscreenOverlayBase, Tooltip, TooltipTrigger, TooltipContent, AnimatedCollapsibleContent } from '@nexgile/ui'
 import { useSetAtom } from 'jotai'
@@ -63,6 +63,7 @@ import type { LoadedSkill, LoadedSource } from '../../../shared/types'
 import { getModelShortName, type ModelDefinition } from '@config/models'
 import { getModelsForProviderType, resolveMidStreamBehavior, type CustomEndpointApi, type MidStreamBehavior } from '@config/llm-connections'
 import { toast } from 'sonner'
+import { validateProfileName, isProfileErrorCode, type ProfileErrorCode } from '@nexgile/shared/config/profile-settings'
 import { Skeleton } from '@/components/ui/skeleton'
 import { loadAiSettings } from './ai-settings-loader'
 import { TerminalCommandTimeoutSection } from './TerminalCommandTimeoutSection'
@@ -235,13 +236,19 @@ interface ConnectionRowProps {
   onReauthenticate: () => void
   onEdit: () => void
   onSetMidStreamBehavior: (behavior: MidStreamBehavior) => void
+  /** Add Profile: a copy of this profile using its sign-in (PRV-03) */
+  onAddProfile: () => void
+  /** Reasoning effort new sessions on this profile start with; undefined = session default */
+  onSetReasoningEffort: (level: ThinkingLevel | undefined) => void
+  /** Name of the profile whose sign-in this one uses */
+  sharesSignInWith?: string
   validationState: ValidationState
   validationError?: string
   /** True when another OAuth connection resolves to the same Anthropic account (issue #838) */
   isDuplicateAccount?: boolean
 }
 
-function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, onSetDefault, onValidate, onReauthenticate, onEdit, onSetMidStreamBehavior, validationState, validationError, isDuplicateAccount }: ConnectionRowProps) {
+function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, onSetDefault, onValidate, onReauthenticate, onEdit, onSetMidStreamBehavior, onAddProfile, onSetReasoningEffort, sharesSignInWith, validationState, validationError, isDuplicateAccount }: ConnectionRowProps) {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [piBaseUrl, setPiBaseUrl] = useState<string | undefined>(undefined)
@@ -316,6 +323,11 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
       }
     }
 
+    // Profile settings (PRV-03): the reasoning effort sessions start with
+    const effort = connection.modelSettings?.reasoningEffort
+    const effortLevel = effort ? THINKING_LEVELS.find(l => l.id === effort) : undefined
+    if (effortLevel) parts.push(t("settings.ai.profiles.reasoningEffortValue", { level: t(effortLevel.nameKey) }))
+
     // Auth status
     if (!connection.isAuthenticated) parts.push(t("settings.ai.notAuthenticated"))
 
@@ -355,6 +367,11 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
           {oauthIdentityLine && (
             <span className="truncate text-label-sm font-normal text-tertiary">{oauthIdentityLine}</span>
           )}
+          {sharesSignInWith && (
+            <span className="truncate text-label-sm font-normal text-tertiary">
+              {t("settings.ai.profiles.sharesSignIn", { name: sharesSignInWith })}
+            </span>
+          )}
         </div>
       )}
       description={getDescription()}
@@ -367,10 +384,14 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
             icon={<MoreHorizontal className="size-4" />}
           />
         </DropdownMenuTrigger>
-        <StyledDropdownMenuContent align="end">
+        <StyledDropdownMenuContent align="end" className="z-floating-menu">
           <StyledDropdownMenuItem onClick={() => runAfterMenuClose(onRenameClick)}>
             <Pencil className="h-3.5 w-3.5" />
             <span>{t("common.rename")}</span>
+          </StyledDropdownMenuItem>
+          <StyledDropdownMenuItem onClick={() => runAfterMenuClose(onAddProfile)}>
+            <Copy className="h-3.5 w-3.5" />
+            <span>{t("settings.ai.profiles.addProfile")}</span>
           </StyledDropdownMenuItem>
           {!connection.isDefault && (
             <StyledDropdownMenuItem onClick={onSetDefault}>
@@ -404,7 +425,7 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
                   <MessageSquareMore className="h-3.5 w-3.5" />
                   <span>{t("settings.ai.midStream.title")}</span>
                 </StyledDropdownMenuSubTrigger>
-                <StyledDropdownMenuSubContent>
+                <StyledDropdownMenuSubContent className="z-floating-menu">
                   <StyledDropdownMenuItem onClick={() => onSetMidStreamBehavior('steer')}>
                     <Zap className="h-3.5 w-3.5" />
                     <span className="flex-1">{t("settings.ai.midStream.steer")}</span>
@@ -419,6 +440,24 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
               </DropdownMenuSub>
             )
           })()}
+          <DropdownMenuSub>
+            <StyledDropdownMenuSubTrigger>
+              <Brain className="h-3.5 w-3.5" />
+              <span>{t("settings.ai.profiles.reasoningEffort")}</span>
+            </StyledDropdownMenuSubTrigger>
+            <StyledDropdownMenuSubContent className="z-floating-menu">
+              <StyledDropdownMenuItem onClick={() => onSetReasoningEffort(undefined)}>
+                <span className="flex-1">{t("settings.ai.profiles.reasoningEffortDefault")}</span>
+                {!connection.modelSettings?.reasoningEffort && <Check className="h-3.5 w-3.5" />}
+              </StyledDropdownMenuItem>
+              {THINKING_LEVELS.map(level => (
+                <StyledDropdownMenuItem key={level.id} onClick={() => onSetReasoningEffort(level.id)}>
+                  <span className="flex-1">{t(level.nameKey)}</span>
+                  {connection.modelSettings?.reasoningEffort === level.id && <Check className="h-3.5 w-3.5" />}
+                </StyledDropdownMenuItem>
+              ))}
+            </StyledDropdownMenuSubContent>
+          </DropdownMenuSub>
           <StyledDropdownMenuSeparator />
           <StyledDropdownMenuItem
             onClick={onDelete}
@@ -951,6 +990,12 @@ export default function AiSettingsPage() {
   const [renameDialogOpen, setRenameDialogOpen] = useState(false)
   const [renamingConnection, setRenamingConnection] = useState<{ slug: string; name: string } | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [renameError, setRenameError] = useState<string | undefined>(undefined)
+
+  // Add Profile dialog state (PRV-03)
+  const [addProfileSource, setAddProfileSource] = useState<string | null>(null)
+  const [addProfileName, setAddProfileName] = useState('')
+  const [addProfileError, setAddProfileError] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     let cancelled = false
@@ -1043,9 +1088,14 @@ export default function AiSettingsPage() {
   }, [llmConnections, openApiSetup])
 
   // Connection action handlers
+  const profileErrorMessage = useCallback((code: ProfileErrorCode | undefined, fallback?: string) => (
+    code && isProfileErrorCode(code) ? t(`settings.ai.profiles.${code}`) : (fallback || t("settings.ai.profiles.updateFailed"))
+  ), [t])
+
   const handleRenameClick = useCallback((connection: LlmConnectionWithStatus) => {
     setRenamingConnection({ slug: connection.slug, name: connection.name })
     setRenameValue(connection.name)
+    setRenameError(undefined)
     // Defer dialog open to next frame to let dropdown fully unmount first
     requestAnimationFrame(() => {
       setRenameDialogOpen(true)
@@ -1055,8 +1105,14 @@ export default function AiSettingsPage() {
   const handleRenameSubmit = useCallback(async () => {
     if (!renamingConnection || !window.electronAPI) return
     const trimmedName = renameValue.trim()
-    if (!trimmedName || trimmedName === renamingConnection.name) {
+    if (trimmedName === renamingConnection.name) {
       setRenameDialogOpen(false)
+      return
+    }
+    // Names are non-empty and unique (PRV-03); the server checks the same rule
+    const nameError = validateProfileName(trimmedName, llmConnections, renamingConnection.slug)
+    if (nameError) {
+      setRenameError(profileErrorMessage(nameError))
       return
     }
     try {
@@ -1068,6 +1124,8 @@ export default function AiSettingsPage() {
           refreshLlmConnections?.()
         } else {
           console.error('Failed to rename connection:', result.error)
+          setRenameError(profileErrorMessage(result.code, result.error))
+          return
         }
       }
     } catch (error) {
@@ -1076,7 +1134,58 @@ export default function AiSettingsPage() {
     setRenameDialogOpen(false)
     setRenamingConnection(null)
     setRenameValue('')
-  }, [renamingConnection, renameValue, refreshLlmConnections])
+  }, [renamingConnection, renameValue, refreshLlmConnections, llmConnections, profileErrorMessage])
+
+  const handleAddProfileClick = useCallback((connection: LlmConnectionWithStatus) => {
+    setAddProfileSource(connection.slug)
+    setAddProfileName('')
+    setAddProfileError(undefined)
+  }, [])
+
+  const handleAddProfileSubmit = useCallback(async () => {
+    if (!addProfileSource || !window.electronAPI) return
+    const nameError = validateProfileName(addProfileName, llmConnections)
+    if (nameError) {
+      setAddProfileError(profileErrorMessage(nameError))
+      return
+    }
+    try {
+      const result = await window.electronAPI.duplicateLlmConnection(addProfileSource, addProfileName.trim())
+      if (!result.success) {
+        setAddProfileError(profileErrorMessage(result.code, result.error))
+        return
+      }
+      refreshLlmConnections?.()
+      setAddProfileSource(null)
+    } catch (error) {
+      console.error('Failed to add profile:', error)
+      setAddProfileError(t("settings.ai.profiles.addFailed"))
+    }
+  }, [addProfileSource, addProfileName, llmConnections, profileErrorMessage, refreshLlmConnections, t])
+
+  const handleSetReasoningEffort = useCallback(async (
+    connection: LlmConnectionWithStatus,
+    level: ThinkingLevel | undefined,
+  ) => {
+    if (!window.electronAPI) return
+    if (connection.modelSettings?.reasoningEffort === level) return
+    try {
+      const { isAuthenticated: _a, authError: _b, isDefault: _c, ...connectionData } = connection
+      const { reasoningEffort: _old, ...otherSettings } = connection.modelSettings ?? {}
+      const result = await window.electronAPI.saveLlmConnection({
+        ...connectionData,
+        modelSettings: level ? { ...otherSettings, reasoningEffort: level } : otherSettings,
+      } as import('../../../shared/types').LlmConnection)
+      if (result.success) {
+        refreshLlmConnections?.()
+      } else {
+        toast.error(profileErrorMessage(result.code, result.error))
+      }
+    } catch (error) {
+      console.error('Failed to update reasoning effort:', error)
+      toast.error(t("settings.ai.profiles.updateFailed"))
+    }
+  }, [refreshLlmConnections, profileErrorMessage, t])
 
   const handleReauthenticateConnection = useCallback((connection: LlmConnectionWithStatus) => {
     openApiSetup(connection.slug)
@@ -1134,12 +1243,14 @@ export default function AiSettingsPage() {
       if (result.success) {
         refreshLlmConnections?.()
       } else {
+        // e.g. "Cannot delete the only profile" (PRV-03)
         console.error('Failed to delete connection:', result.error)
+        toast.error(profileErrorMessage(result.code, result.error))
       }
     } catch (error) {
       console.error('Failed to delete connection:', error)
     }
-  }, [refreshLlmConnections])
+  }, [refreshLlmConnections, profileErrorMessage])
 
   const handleValidateConnection = useCallback(async (slug: string) => {
     if (!window.electronAPI) return
@@ -1705,6 +1816,9 @@ export default function AiSettingsPage() {
                 onReauthenticate={() => handleReauthenticateConnection(conn)}
                 onEdit={() => handleEditConnection(conn)}
                 onSetMidStreamBehavior={(behavior) => handleSetMidStreamBehavior(conn, behavior)}
+                onAddProfile={() => handleAddProfileClick(conn)}
+                onSetReasoningEffort={(level) => handleSetReasoningEffort(conn, level)}
+                sharesSignInWith={conn.credentialsFrom ? llmConnections.find(c => c.slug === conn.credentialsFrom)?.name : undefined}
                 validationState={validationStates[conn.slug]?.state || 'idle'}
                 validationError={validationStates[conn.slug]?.error}
                 isDuplicateAccount={!!conn.oauthAccountUuid && duplicateAccountUuids.has(conn.oauthAccountUuid)}
@@ -2089,9 +2203,23 @@ export default function AiSettingsPage() {
         onOpenChange={setRenameDialogOpen}
         title={t("settings.ai.renameConnection")}
         value={renameValue}
-        onValueChange={setRenameValue}
+        onValueChange={(value) => { setRenameValue(value); setRenameError(undefined) }}
         onSubmit={handleRenameSubmit}
         placeholder={t("settings.ai.enterConnectionName")}
+        error={renameError}
+      />
+
+      {/* Add Profile Dialog (PRV-03) */}
+      <RenameDialog
+        open={addProfileSource !== null}
+        onOpenChange={(open) => { if (!open) setAddProfileSource(null) }}
+        title={t("settings.ai.profiles.newProfile")}
+        value={addProfileName}
+        onValueChange={(value) => { setAddProfileName(value); setAddProfileError(undefined) }}
+        onSubmit={handleAddProfileSubmit}
+        placeholder={t("settings.ai.profiles.enterProfileName")}
+        error={addProfileError}
+        submitLabel={t("settings.ai.profiles.createProfile")}
       />
     </SettingsPage>
   )

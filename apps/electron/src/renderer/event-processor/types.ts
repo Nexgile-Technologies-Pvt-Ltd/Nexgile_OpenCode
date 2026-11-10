@@ -6,6 +6,7 @@
  */
 
 import type { Session, SessionEvent, Message, PermissionRequest, CredentialRequest, TypedError, PermissionMode, SessionStatus, AuthRequest, ToolDisplayMeta } from '../../shared/types'
+import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 
 /** Explicit SDK retry boundaries; keep their transport shape authoritative. */
 export type TextDiscardEvent = Extract<SessionEvent, { type: 'text_discard' }>
@@ -381,6 +382,8 @@ export interface LLMConnectionChangedEvent {
   sessionId: string
   connectionSlug: string
   supportsBranching?: boolean
+  /** Set when the chosen profile carries a reasoning effort, which became the session's level (PRV-03) */
+  thinkingLevel?: ThinkingLevel
 }
 
 /**
@@ -638,6 +641,7 @@ export type Effect =
   | { type: 'generate_title'; sessionId: string; userMessage: string }
   | { type: 'permission_mode_changed'; sessionId: string; permissionMode: PermissionMode; previousPermissionMode?: PermissionMode; transitionDisplay?: string; modeVersion?: number; changedAt?: string; changedBy?: 'user' | 'system' | 'restore' | 'automation' | 'unknown' }
   | { type: 'coding_mode_changed'; sessionId: string; codingMode: boolean }
+  | { type: 'thinking_level_changed'; sessionId: string; thinkingLevel: ThinkingLevel }
   | { type: 'restore_input'; text: string }
   | { type: 'toast_error'; message: string }
 

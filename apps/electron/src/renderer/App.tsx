@@ -903,6 +903,15 @@ export default function App() {
             })
             break
           }
+          case 'thinking_level_changed': {
+            // The session's profile set its level (PRV-03); keep the thinking picker in step
+            setSessionOptions(prevOpts => {
+              const next = new Map(prevOpts)
+              next.set(effect.sessionId, mergeSessionOptions(next.get(effect.sessionId), { thinkingLevel: effect.thinkingLevel }))
+              return next
+            })
+            break
+          }
           case 'credential_request': {
             setPendingCredentials(prevCreds => {
               const next = new Map(prevCreds)

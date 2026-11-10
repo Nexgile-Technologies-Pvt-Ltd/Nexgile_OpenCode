@@ -17,6 +17,7 @@ import {
   normalizeDeprecatedModelId,
 } from './models';
 import type { CredentialManager } from '../credentials/manager.ts';
+import type { ProfileModelSettings } from './profile-settings.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isModelAllowed } from '../managed-settings/match.ts';
 
@@ -196,6 +197,24 @@ export interface LlmConnection {
    * default ({@link defaultMidStreamBehavior}).
    */
   midStreamBehavior?: MidStreamBehavior;
+
+  // --- Configuration profile (PRV-03) ---
+
+  /**
+   * Model settings this profile carries (reasoning effort, verbosity, temperature,
+   * rate limit, mistake limit, custom model info). Absent on connections saved
+   * before profiles existed, which then behave exactly as before.
+   */
+  modelSettings?: ProfileModelSettings;
+
+  /**
+   * Slug of the profile whose sign-in this one uses. Set by "Add Profile", which
+   * copies a profile without copying its secrets: the credential manager reads and
+   * writes that profile's API key / OAuth tokens instead (one refresh token, so
+   * rotating it never breaks the other profile). Cleared when the profile gets its
+   * own credentials.
+   */
+  credentialsFrom?: string;
 
   // --- Resolved Anthropic OAuth identity (issue #838) ---
   // Captured from the token-exchange response; lets the UI flag two Claude

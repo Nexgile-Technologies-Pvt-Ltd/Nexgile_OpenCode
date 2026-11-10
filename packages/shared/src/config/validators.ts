@@ -84,6 +84,25 @@ const CustomEndpointSchema = z.object({
   maxTokens: z.number().int().positive().optional(),
 });
 
+const ProfileModelSettingsSchema = z.object({
+  reasoningEffort: z.enum(THINKING_LEVEL_IDS as unknown as [string, ...string[]]).optional(),
+  verbosity: z.enum(['low', 'medium', 'high']).optional(),
+  temperature: z.number().min(0).max(2).optional(),
+  rateLimitSeconds: z.number().min(0).optional(),
+  consecutiveMistakeLimit: z.number().int().min(0).optional(),
+  customModelInfo: z.object({
+    maxTokens: z.number().int().positive().optional(),
+    contextWindow: z.number().int().positive().optional(),
+    supportsImages: z.boolean().optional(),
+    supportsComputerUse: z.boolean().optional(),
+    supportsPromptCache: z.boolean().optional(),
+    inputPrice: z.number().min(0).optional(),
+    outputPrice: z.number().min(0).optional(),
+    cacheReadsPrice: z.number().min(0).optional(),
+    cacheWritesPrice: z.number().min(0).optional(),
+  }).optional(),
+});
+
 const LlmConnectionSchema = z.object({
   slug: z.string().min(1),
   name: z.string().min(1),
@@ -94,6 +113,8 @@ const LlmConnectionSchema = z.object({
   defaultModel: z.string().optional(),
   modelSelectionMode: z.enum(['automaticallySyncedFromProvider', 'userDefined3Tier']).optional(),
   customEndpoint: CustomEndpointSchema.optional(),
+  modelSettings: ProfileModelSettingsSchema.optional(),
+  credentialsFrom: z.string().min(1).optional(),
   createdAt: z.number(),
   // Allow additional fields (codexPath, awsRegion, gcpProjectId, etc.)
 }).passthrough();

@@ -13,6 +13,7 @@ function flattenValues(obj: Record<string, unknown>): string[] {
 const EXPECTED_CHANNELS: string[] = [
   'LLM_Connection:changed',
   'LLM_Connection:delete',
+  'LLM_Connection:duplicate',
   'LLM_Connection:get',
   'LLM_Connection:getApiKey',
   'LLM_Connection:list',

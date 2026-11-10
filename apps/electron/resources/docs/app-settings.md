@@ -6,7 +6,7 @@ App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in
 
 | Field | Meaning |
 |---|---|
-| `llmConnections` | Configured model providers (Anthropic, OpenAI-compatible, local models and others) |
+| `llmConnections` | Configuration profiles: model providers (Anthropic, OpenAI-compatible, local models and others) with their models and model settings (`modelSettings.reasoningEffort` sets the thinking level new sessions start with; `credentialsFrom` marks a profile that uses another profile's sign-in) |
 | `defaultLlmConnection` | Slug of the connection new sessions use |
 | `defaultThinkingLevel` | Default thinking level for new sessions |
 | `workspaces`, `activeWorkspaceId` | Workspace list and the one shown on launch (see [Workspaces](./workspaces.md)) |

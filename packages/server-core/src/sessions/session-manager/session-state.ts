@@ -145,6 +145,14 @@ export async function setSessionConnection(this: SessionManager, sessionId: stri
   }
 
   managed.llmConnection = connectionSlug
+  // A profile carries its reasoning effort (PRV-03): choosing it sets the session's level,
+  // which the session's thinking picker can still change afterwards.
+  const { getProfileReasoningEffort } = await import('@nexgile/shared/config/profile-settings')
+  const profileThinkingLevel = getProfileReasoningEffort(connection)
+  if (profileThinkingLevel) {
+    managed.thinkingLevel = profileThinkingLevel
+    managed.agent?.setThinkingLevel(profileThinkingLevel)
+  }
   // Persist in-memory state directly to avoid race with pending queue writes
   this.persistSession(managed)
   await this.flushSession(managed.id)
@@ -156,6 +164,7 @@ export async function setSessionConnection(this: SessionManager, sessionId: stri
     sessionId,
     connectionSlug,
     supportsBranching: resolveSupportsBranching(managed),
+    ...(profileThinkingLevel ? { thinkingLevel: profileThinkingLevel } : {}),
   }, managed.workspace.id)
 }
 

@@ -7,7 +7,7 @@
 
 import { setPermissionMode, parsePermissionMode, hydratePreviousPermissionMode } from '@nexgile/shared/agent'
 import { resolveSessionConnection, resolveBackendContext } from '@nexgile/shared/agent/backend'
-import { getDefaultThinkingLevel } from '@nexgile/shared/config'
+import { getDefaultThinkingLevel, resolveNewSessionThinkingLevel } from '@nexgile/shared/config'
 import { getWorkspaceByNameOrId, loadConfigDefaults } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import {
@@ -23,7 +23,6 @@ import {
 import type { Session } from '@nexgile/shared/protocol'
 import { normalizePath } from '@nexgile/shared/utils'
 import { getMiniModel } from '@nexgile/shared/config'
-import { normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { normalizeAgentId } from '@nexgile/shared/agents'
 import { rollbackFailedBranchCreation } from '@nexgile/server-core/domain'
 import { sessionLog } from './runtime'
@@ -68,12 +67,14 @@ export async function createSession(
 
   const userDefaultWorkingDir = wsConfig?.defaults?.workingDirectory || undefined
   // Resolve thinking level with caller-first precedence, matching permissionMode above:
-  //   caller override → workspace default → global default.
-  // normalizeThinkingLevel() tolerates undefined/unknown inputs.
-  const defaultThinkingLevel =
-    normalizeThinkingLevel(options?.thinkingLevel)
-    ?? normalizeThinkingLevel(wsConfig?.defaults?.thinkingLevel)
-    ?? getDefaultThinkingLevel()
+  //   caller override → the profile's reasoning effort (PRV-03) → workspace default → global default.
+  // Unknown inputs are ignored.
+  const defaultThinkingLevel = resolveNewSessionThinkingLevel({
+    requested: options?.thinkingLevel,
+    profile: resolveSessionConnection(options?.llmConnection, wsConfig?.defaults?.defaultLlmConnection),
+    workspaceDefault: wsConfig?.defaults?.thinkingLevel,
+    appDefault: getDefaultThinkingLevel(),
+  })
   // Get default model from workspace config (used when no session-specific model is set)
   const defaultModel = wsConfig?.defaults?.model
   // Get default enabled sources from workspace config

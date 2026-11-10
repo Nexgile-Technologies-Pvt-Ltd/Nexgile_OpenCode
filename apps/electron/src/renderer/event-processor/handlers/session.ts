@@ -538,10 +538,14 @@ export function handleConnectionChanged(
         ...session,
         llmConnection: event.connectionSlug,
         ...(event.supportsBranching !== undefined && { supportsBranching: event.supportsBranching }),
+        ...(event.thinkingLevel && { thinkingLevel: event.thinkingLevel }),
       },
       streaming,
     },
-    effects: [],
+    // The chosen profile's reasoning effort became the session's level (PRV-03)
+    effects: event.thinkingLevel
+      ? [{ type: 'thinking_level_changed', sessionId: event.sessionId, thinkingLevel: event.thinkingLevel }]
+      : [],
   }
 }
 
