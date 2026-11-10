@@ -287,3 +287,18 @@ describe('isFilePathTarget', () => {
     expect(isFilePathTarget('not a link at all')).toBe(false)
   })
 })
+
+describe('Windows file links in chat replies (QA run F12)', () => {
+  it('links bare drive paths with either separator', () => {
+    expect(preprocessLinks('Open C:/NexgileQA/project/server.js now')).toBe('Open [C:/NexgileQA/project/server.js](C:/NexgileQA/project/server.js) now')
+    expect(preprocessLinks('Open C:\\NexgileQA\\project\\README.md.')).toBe('Open [C:\\NexgileQA\\project\\README.md](C:\\NexgileQA\\project\\README.md).')
+  })
+
+  it('treats a bare file name as a file, not a country domain', () => {
+    expect(preprocessLinks('Read spec.md first')).toBe('Read [spec.md](spec.md) first')
+    expect(preprocessLinks('Run deploy.sh now')).toBe('Run [deploy.sh](deploy.sh) now')
+    // Real web addresses are unchanged
+    expect(preprocessLinks('Visit example.com')).toBe('Visit [example.com](http://example.com)')
+    expect(preprocessLinks('Visit www.site.md')).toBe('Visit [www.site.md](http://www.site.md)')
+  })
+})

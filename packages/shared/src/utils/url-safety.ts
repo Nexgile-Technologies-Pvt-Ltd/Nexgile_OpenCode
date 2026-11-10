@@ -46,6 +46,12 @@ export function classifyExternalUrl(rawUrl: string): UrlClassification {
 
   const protocol = parsed.protocol.toLowerCase()
 
+  // `C:\proj\app.exe` parses as a URL with the scheme `c:`; handing it to the OS
+  // would open (or run) a local file. Windows QA run, F12.
+  if (/^[a-z]:$/.test(protocol)) {
+    return { kind: 'dangerous', scheme: protocol, reason: 'This is a Windows file path, not a web address. Open the file from the chat\'s file links or your file manager.' }
+  }
+
   const blockedReason = DANGEROUS_SCHEMES.get(protocol)
   if (blockedReason) {
     return { kind: 'dangerous', scheme: protocol, reason: blockedReason }

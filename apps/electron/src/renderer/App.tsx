@@ -2322,6 +2322,21 @@ function FilePreviewRenderer({
       )
 
     case 'markdown': {
+      // A file that could not be read shows why, not an empty document (Windows QA run, F12)
+      if ((!state.content || !state.content.trim()) && state.error) {
+        return (
+          <CodePreviewOverlay
+            isOpen
+            onClose={onClose}
+            filePath={state.filePath}
+            content={state.content ?? ''}
+            language="markdown"
+            mode="read"
+            theme={theme}
+            error={state.error}
+          />
+        )
+      }
       // Markdown documents and specs open in Review mode (#25): comment on passages,
       // send the comments to the agent, or have the agent edit a passage in place.
       if (isMarkdownReviewPath(state.filePath) && !state.error) {

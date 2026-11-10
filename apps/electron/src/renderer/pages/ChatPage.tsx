@@ -390,7 +390,12 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
           try {
             const matches = await window.electronAPI.searchFiles(parentDir, fileName)
             const files = matches.filter((m) => m.type === 'file' && m.name === fileName)
-            const exact = files.find((m) => m.path === resolved)
+            // `C:/a/notes.md` from a file:// link is the same file as `C:\a\notes.md` (Windows QA run, F12)
+            const comparable = (p: string) => {
+              const forward = p.replace(/\\/g, '/')
+              return /^[A-Za-z]:\//.test(forward) ? forward.toLowerCase() : forward
+            }
+            const exact = files.find((m) => m.path === resolved || comparable(m.path) === comparable(resolved))
             if (exact) {
               onOpenFile(exact.path)
               return
