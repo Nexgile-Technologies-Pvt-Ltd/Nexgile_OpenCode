@@ -14,10 +14,16 @@
  * Resources tab lists the server's resources, the Logs tab shows its stderr, and a 15 s timeout
  * fails a slower call with "This server took too long to respond."
  *
+ * MCP-06 (#171): a failed server says why in plain words with Show details (the raw error), and a
+ * 401 offers Authenticate: the browser sign-in for an OAuth server, an access token for a bearer
+ * server; the server then starts.
+ *
  * Pi runs against the fake OpenAI-compatible model and Claude against the fake Anthropic API; what
  * the agent was offered is read from the requests they recorded.
  */
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { createServer, type IncomingMessage, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -333,4 +339,173 @@ test('MCP-05: Tools, Resources and Logs tabs, Toggle inclusion in prompt, Always
   expect(mcpTools(offeredTools(await agentRequest('EXCLUDED_TURN')))).toEqual([TOOL])
 
   expect(pageErrors).toEqual([])
+})
+
+async function readBody(req: IncomingMessage): Promise<string> {
+  let body = ''
+  for await (const chunk of req) body += chunk
+  return body
+}
+
+interface FakeRemoteMcp {
+  url: string
+  /** Authorization headers the MCP endpoints received. */
+  authorizations: string[]
+  close(): Promise<void>
+}
+
+/**
+ * Two remote MCP servers on one port that answer 401 without their token: `/docs` (OAuth, with
+ * discovery, registration, authorize and token, the way oauth.e2e plays the provider) and
+ * `/wiki` (bearer token `wiki-token`). Each offers one tool.
+ */
+async function startFakeRemoteMcp(): Promise<FakeRemoteMcp> {
+  const authorizations: string[] = []
+  let base = ''
+  const mcp = async (req: IncomingMessage, res: import('node:http').ServerResponse, token: string, tool: string) => {
+    authorizations.push(req.headers.authorization ?? '')
+    if (req.headers.authorization !== `Bearer ${token}`) {
+      res.statusCode = 401
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify({ error: 'invalid_token', error_description: 'Missing Authorization header' }))
+      return
+    }
+    if (req.method !== 'POST') { res.statusCode = 405; res.end(); return }
+    const msg = JSON.parse(await readBody(req)) as { id?: number; method: string; params?: { protocolVersion?: string } }
+    if (msg.id === undefined) { res.statusCode = 202; res.end(); return }
+    const result = msg.method === 'initialize'
+      ? { protocolVersion: msg.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: tool, version: '1.0.0' } }
+      : msg.method === 'tools/list'
+        ? { tools: [{ name: tool, description: `The ${tool} tool`, inputSchema: { type: 'object', properties: {} } }] }
+        : {}
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }))
+  }
+  const server: Server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', base)
+    if (url.pathname === '/docs') return mcp(req, res, 'fake-access-token', 'search')
+    if (url.pathname === '/wiki') return mcp(req, res, 'wiki-token', 'pages')
+    if (url.pathname === '/.well-known/oauth-authorization-server') {
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify({
+        issuer: base,
+        authorization_endpoint: `${base}/authorize`,
+        token_endpoint: `${base}/token`,
+        registration_endpoint: `${base}/register`,
+        code_challenge_methods_supported: ['S256'],
+      }))
+      return
+    }
+    if (url.pathname === '/register' && req.method === 'POST') {
+      const body = JSON.parse(await readBody(req)) as { redirect_uris: string[] }
+      res.setHeader('content-type', 'application/json')
+      res.statusCode = 201
+      res.end(JSON.stringify({ client_id: 'fake-client', redirect_uris: body.redirect_uris }))
+      return
+    }
+    if (url.pathname === '/authorize') {
+      const target = new URL(url.searchParams.get('redirect_uri')!)
+      target.searchParams.set('code', 'fake-auth-code')
+      target.searchParams.set('state', url.searchParams.get('state')!)
+      res.statusCode = 302
+      res.setHeader('location', target.toString())
+      res.end()
+      return
+    }
+    if (url.pathname === '/token' && req.method === 'POST') {
+      await readBody(req)
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify({ access_token: 'fake-access-token', refresh_token: 'fake-refresh-token', token_type: 'Bearer', expires_in: 3600 }))
+      return
+    }
+    res.statusCode = 404
+    res.end('not found')
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  return { url: base, authorizations, close: () => new Promise(resolve => server.close(() => resolve())) }
+}
+
+function writeRemoteSource(root: string, slug: string, name: string, url: string, authType: 'oauth' | 'bearer'): void {
+  const dir = join(root, 'sources', slug)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'config.json'), JSON.stringify({
+    id: `${slug}_1`, slug, name, type: 'mcp', provider: 'fake', enabled: true,
+    mcp: { transport: 'http', url, authType },
+  }, null, 2))
+}
+
+test('MCP-06: plain-language errors with Show details, and Authenticate for OAuth and bearer servers', async ({ launch, profile }) => {
+  test.skip(process.platform !== 'linux', 'uses a fake xdg-open to play the browser')
+  test.setTimeout(180_000)
+  const remote = await startFakeRemoteMcp()
+  // A fake browser: follow the authorize URL (and its redirect to the app's callback server).
+  const bin = join(profile.home, 'fake-bin')
+  mkdirSync(bin, { recursive: true })
+  const openedLog = join(profile.home, 'opened-urls.log')
+  writeFileSync(join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" >> "${openedLog}"\ncurl -s -L -o /dev/null "$1" &\n`)
+  chmodSync(join(bin, 'xdg-open'), 0o755)
+  try {
+    const { window, pageErrors } = await launch({ env: { PATH: `${bin}:${process.env.PATH}` } })
+    await window.getByText('Setup later').click()
+    await expect(window.getByText('No sessions yet')).toBeVisible()
+    const root = workspaceRoot(profile.configDir)
+    writeWorkspaceMcp(root, { broken: { command: 'nexgile-no-such-mcp-command' } })
+    writeRemoteSource(root, 'team-docs', 'Team Docs', `${remote.url}/docs`, 'oauth')
+    writeRemoteSource(root, 'team-wiki', 'Team Wiki', `${remote.url}/wiki`, 'bearer')
+
+    await openSettingsPage(window, 'MCP Servers')
+    const settings = window.getByRole('dialog')
+    await settings.getByTestId('mcp-refresh-all').click()
+
+    // ENOENT on the command: the plain sentence, the raw error one click away.
+    const broken = row(window, 'broken')
+    await expect(broken).toBeVisible({ timeout: 30_000 })
+    await broken.getByRole('button', { name: 'Start' }).click()
+    await expect(broken.getByTestId('mcp-server-status')).toHaveText('Disconnected', { timeout: 30_000 })
+    await expect(broken.getByTestId('mcp-server-error')).toHaveText('The command for this server could not be run. Check that it is installed.')
+    await expect(broken.getByTestId('mcp-server-authenticate')).toHaveCount(0)
+    await expect(broken.getByTestId('mcp-server-error-detail')).toHaveCount(0)
+    const toggle = broken.getByRole('button', { name: 'Show details' })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await toggle.click()
+    await expect(broken.getByRole('button', { name: 'Hide details' })).toHaveAttribute('aria-expanded', 'true')
+    await expect(broken.getByTestId('mcp-server-error-detail')).toContainText('nexgile-no-such-mcp-command')
+    await expect(broken.getByTestId('mcp-server-error-detail')).toContainText(/ENOENT|not found/)
+    await screenshot(window, 'mcp06-command-missing')
+    await broken.getByRole('button', { name: 'Hide details' }).click()
+    await expect(broken.getByTestId('mcp-server-error-detail')).toHaveCount(0)
+
+    // A 401: the sign-in sentence and Authenticate (OAuth: the browser sign-in, then the server starts).
+    const docs = row(window, 'team-docs')
+    await expect(docs.getByTestId('mcp-server-status')).toHaveText('Disconnected', { timeout: 30_000 })
+    await expect(docs.getByTestId('mcp-server-error')).toHaveText('This server needs you to sign in before it can be used.')
+    await expect(docs.getByTestId('mcp-server-authenticate')).toHaveText('Authenticate')
+    await docs.getByRole('button', { name: 'Show details' }).click()
+    await expect(docs.getByTestId('mcp-server-error-detail')).toContainText('401')
+    await screenshot(window, 'mcp06-needs-sign-in')
+    await docs.getByRole('button', { name: 'Sign in to Team Docs' }).click()
+    await expect(docs.getByTestId('mcp-server-status')).toHaveText('Connected', { timeout: 60_000 })
+    await expect(docs.getByTestId('mcp-server-tool-count')).toHaveText('1 tool')
+    await expect(docs.getByTestId('mcp-server-error')).toHaveCount(0)
+    await expect(docs.getByTestId('mcp-server-authenticate')).toHaveCount(0)
+    expect(readFileSync(openedLog, 'utf-8').trim().split('\n')).toHaveLength(1)
+    expect(remote.authorizations).toContain('Bearer fake-access-token')
+
+    // Bearer: Authenticate asks for the access token, then the server starts with it.
+    const wiki = row(window, 'team-wiki')
+    await expect(wiki.getByTestId('mcp-server-error')).toHaveText('This server needs you to sign in before it can be used.')
+    await wiki.getByRole('button', { name: 'Sign in to Team Wiki' }).click()
+    await wiki.getByLabel('Access token').fill('wiki-token')
+    await screenshot(window, 'mcp06-token')
+    await wiki.getByRole('button', { name: 'Submit' }).click()
+    await expect(wiki.getByTestId('mcp-server-status')).toHaveText('Connected', { timeout: 60_000 })
+    await expect(wiki.getByTestId('mcp-server-tool-count')).toHaveText('1 tool')
+    expect(remote.authorizations).toContain('Bearer wiki-token')
+    await screenshot(window, 'mcp06-signed-in')
+
+    expect(pageErrors).toEqual([])
+  } finally {
+    await remote.close()
+  }
 })

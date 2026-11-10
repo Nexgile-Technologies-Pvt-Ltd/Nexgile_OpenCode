@@ -1,0 +1,76 @@
+/**
+ * MCP-06 (#171): plain-language server errors, ported from the Coding Agent's
+ * serverErrorMessage.spec.ts, plus the OpenCode wordings (Bun, the pool's own 401).
+ */
+import { describe, expect, it } from 'bun:test'
+import { isSignInError, summariseServerError } from '../server-error.ts'
+// server-core's refusal for an OAuth or bearer server without a credential (MCP_AUTH_REQUIRED_ERROR)
+const MCP_AUTH_REQUIRED_ERROR = 'HTTP 401 Unauthorized: authentication required. Sign in to use this server.'
+
+describe('summariseServerError', () => {
+  it('says nothing when the server reported nothing', () => {
+    // A server can be disconnected without having said why; claiming to know the cause
+    // would be worse than staying quiet.
+    expect(summariseServerError(undefined)).toBeUndefined()
+    expect(summariseServerError('')).toBeUndefined()
+    expect(summariseServerError('   ')).toBeUndefined()
+  })
+
+  it('recognises the 401 the user was actually shown', () => {
+    const raw = 'Error POSTing to endpoint (HTTP 401): {"error":"invalid_token","error_description":"Missing Authorization header"}'
+    expect(summariseServerError(raw)?.key).toBe('unauthorized')
+  })
+
+  it("keeps the transport's own words for the details toggle", () => {
+    const raw = 'Error POSTing to endpoint (HTTP 401): {"error":"invalid_token"}'
+    // The raw text is hidden, never discarded.
+    expect(summariseServerError(raw)?.detail).toBe(raw)
+  })
+
+  it.each([
+    ['HTTP 403 Forbidden', 'forbidden'],
+    ['HTTP 429: too many requests', 'rateLimited'],
+    ['Error POSTing to endpoint (HTTP 404)', 'notFound'],
+    ['getaddrinfo ENOTFOUND api.example.com', 'unreachable'],
+    ['connect ECONNREFUSED 127.0.0.1:3000', 'refused'],
+    ['Request timed out after 60000ms', 'timedOut'],
+    ['unable to verify the first certificate', 'certificate'],
+    ['spawn npx ENOENT', 'commandMissing'],
+    ['HTTP 502 Bad Gateway', 'serverProblem'],
+  ])('maps %j to %j', (raw, key) => {
+    expect(summariseServerError(raw)?.key).toBe(key as never)
+  })
+
+  it('prefers the authentication cause when a body carries both', () => {
+    // A 401 body routinely contains the word "error", and DNS failures mention ports; the
+    // most actionable cause has to win.
+    const raw = 'HTTP 401 {"error":"invalid_token","error_description":"timeout not found"}'
+    expect(summariseServerError(raw)?.key).toBe('unauthorized')
+  })
+
+  it('still gives a plain sentence for a failure it does not recognise', () => {
+    const summary = summariseServerError('something went sideways')
+    expect(summary?.key).toBe('unknown')
+    expect(summary?.detail).toBe('something went sideways')
+  })
+
+  it('reads the OpenCode wordings', () => {
+    // Bun's missing command is not an address that could not be found
+    expect(summariseServerError('Executable not found in $PATH: "team-db-missing"')?.key).toBe('commandMissing')
+    // Electron (Node) words it the reference's way
+    expect(summariseServerError('spawn team-db-missing ENOENT')?.key).toBe('commandMissing')
+    // The page's own refusal for an OAuth or bearer server without a credential
+    expect(summariseServerError(MCP_AUTH_REQUIRED_ERROR)?.key).toBe('unauthorized')
+  })
+})
+
+describe('isSignInError', () => {
+  it('offers sign-in only for a 401-shaped failure', () => {
+    expect(isSignInError('Error POSTing to endpoint (HTTP 401): {"error":"invalid_token"}')).toBe(true)
+    expect(isSignInError('Streamable HTTP error: Unauthorized')).toBe(true)
+    expect(isSignInError(MCP_AUTH_REQUIRED_ERROR)).toBe(true)
+    expect(isSignInError('spawn npx ENOENT')).toBe(false)
+    expect(isSignInError('HTTP 403 Forbidden')).toBe(false)
+    expect(isSignInError(undefined)).toBe(false)
+  })
+})

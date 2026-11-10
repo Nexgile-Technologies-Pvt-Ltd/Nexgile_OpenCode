@@ -84,6 +84,7 @@
     "./mcp-config/servers-enabled": "./src/mcp-config/servers-enabled.ts",
     "./mcp-config/server-cache": "./src/mcp-config/server-cache.ts",
     "./mcp-config/server-settings": "./src/mcp-config/server-settings.ts",
+    "./mcp-config/server-error": "./src/mcp-config/server-error.ts",
     "./sources/types": "./src/sources/types.ts",
     "./sources/managed-mcp": "./src/sources/managed-mcp.ts",
     "./skills": "./src/skills/index.ts",

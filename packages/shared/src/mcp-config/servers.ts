@@ -57,11 +57,19 @@ export interface McpServerRow {
   promptCount: number
   /** The failure behind `disconnected` (the transport's own words). */
   error?: string
+  /**
+   * How Authenticate signs in to this server when it fails with a 401 (MCP-06): `oauth` runs
+   * the source's sign-in in the browser, `token` asks for its access token. Absent for stdio
+   * servers and `authType: none`, where signing in cannot help.
+   */
+  signIn?: McpServerSignIn
   /** Sessions running it now (0 when only the page started it). */
   sessionCount: number
   /** When the tool list was cached (epoch ms). */
   cachedAt?: number
 }
+
+export type McpServerSignIn = 'oauth' | 'token'
 
 export interface McpServersView {
   /** Enable MCP Servers (config.json `mcpEnabled`). */

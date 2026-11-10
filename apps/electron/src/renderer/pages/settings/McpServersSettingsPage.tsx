@@ -6,7 +6,8 @@
  * with Open Folder MCP Config), one row per server (status, tool and prompt counts, Start /
  * Retry, switch, Delete with a confirmation dialog) and Edit Global MCP / Edit Folder MCP /
  * Refresh MCP Servers. A server that ran opens its Tools, Resources and Logs tabs and Network
- * Timeout (MCP-05, components/mcp/McpServerDetails.tsx). Servers come from the workspace's MCP sources (see
+ * Timeout (MCP-05, components/mcp/McpServerDetails.tsx); a failed one says why in plain words,
+ * with Show details and Authenticate (MCP-06, components/mcp/McpServerError.tsx). Servers come from the workspace's MCP sources (see
  * server-core/sources/mcp-servers.ts); Add MCP opens the MCP Marketplace.
  */
 
@@ -34,6 +35,8 @@ import { activeSessionIdAtom } from '@/atoms/sessions'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { requestProjectMcpReview } from '@/atoms/project-mcp'
 import { McpServerDetails } from '@/components/mcp/McpServerDetails'
+import { McpServerAuthButton, McpServerErrorPanel, serverErrorSentenceKey, useMcpServerAuth } from '@/components/mcp/McpServerError'
+import { summariseServerError } from '@nexgile/shared/mcp-config/server-error'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
@@ -109,7 +112,11 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
     setBusy(true)
     try {
       const result = await action()
-      if (!result.ok) toast.error(t(failureKey, { name: row.name }), { description: result.error })
+      if (!result.ok) {
+        // A server that failed to start says why in plain words (MCP-06); the row keeps the raw text
+        const summary = failureKey === 'mcpServers.startFailed' ? summariseServerError(result.error) : undefined
+        toast.error(t(failureKey, { name: row.name }), { description: summary ? t(serverErrorSentenceKey(row, summary)) : result.error })
+      }
     } catch (error) {
       toast.error(t(failureKey, { name: row.name }), { description: error instanceof Error ? error.message : String(error) })
     } finally {
@@ -119,6 +126,8 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
   }
 
   const start = () => run(() => window.electronAPI.startMcpServer(workspaceId, row.slug), 'mcpServers.startFailed')
+  // Authenticate (MCP-06): once signed in, the server starts again with the new credential
+  const auth = useMcpServerAuth(row, workspaceId, start)
   const toggle = (enabled: boolean) => {
     // A folder's server waiting for review: switching it on opens the review (nothing starts before Approve)
     if (enabled && row.status === 'pending-approval' && row.projectRoot) {
@@ -165,6 +174,7 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
           <div className="flex min-w-0 flex-col gap-0.5">
             <div className="flex min-w-0 items-center gap-2">
               <span className={cn(settingsUI.label, 'truncate')}>{row.name}</span>
+              <McpServerAuthButton row={row} auth={auth} />
               <span
                 className="shrink-0 truncate rounded border border-border/60 px-1.5 py-px text-caption uppercase tracking-wide text-tertiary"
                 title={row.originDetail}
@@ -245,9 +255,7 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
           </IconTip>
         </div>
       </div>
-      {row.status === 'disconnected' && row.error && (
-        <p className="ml-[42px] break-words text-caption text-destructive" data-testid="mcp-server-error">{row.error}</p>
-      )}
+      <McpServerErrorPanel row={row} auth={auth} />
       {open && (
         <McpServerDetails
           workspaceId={workspaceId}

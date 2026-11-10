@@ -49,6 +49,7 @@ import {
   type McpServerOrigin,
   type McpServerResource,
   type McpServerRow,
+  type McpServerSignIn,
   type McpServerStatus,
   type McpServersView,
 } from '@nexgile/shared/mcp-config/servers'
@@ -80,6 +81,16 @@ const key = (root: string, slug: string) => `${root}\u0000${slug}`
 
 /** The error a server needing sign-in reports before it even connects (read by MCP-06 as a 401). */
 export const MCP_AUTH_REQUIRED_ERROR = 'HTTP 401 Unauthorized: authentication required. Sign in to use this server.'
+
+/**
+ * How Authenticate signs in to a server (MCP-06): a bearer server asks for its token; any other
+ * remote server runs the source's OAuth sign-in (discovered from the server when not declared).
+ * A stdio server or `authType: none` has nothing to sign in to.
+ */
+export function signInOf(transport: 'stdio' | 'http' | 'sse', authType: string | undefined): McpServerSignIn | undefined {
+  if (transport === 'stdio' || authType === 'none') return undefined
+  return authType === 'bearer' ? 'token' : 'oauth'
+}
 
 function samePath(a: string, b: string): boolean {
   return process.platform === 'win32' || process.platform === 'darwin' ? a.toLowerCase() === b.toLowerCase() : a === b
@@ -263,6 +274,8 @@ export class McpServersService {
     const tools = live?.getTools(slug)
     const features = live?.getSourceFeatures(slug)
     const mcp = source.config.mcp
+    const transport = mcp?.transport ?? (mcp?.url ? 'http' : 'stdio')
+    const signIn = signInOf(transport, mcp?.authType)
     return {
       slug,
       name,
@@ -274,10 +287,11 @@ export class McpServersService {
       deletable: origin.deletable,
       enabled: source.config.enabled,
       status,
-      transport: mcp?.transport ?? (mcp?.url ? 'http' : 'stdio'),
+      transport,
       toolCount: tools ? tools.length : cache?.tools.length ?? 0,
       promptCount: features?.prompts?.count ?? cache?.promptCount ?? 0,
       ...(status === 'disconnected' && error ? { error } : {}),
+      ...(signIn ? { signIn } : {}),
       sessionCount: this.sessionCount(root, slug),
       ...(cache ? { cachedAt: cache.cachedAt } : {}),
     }

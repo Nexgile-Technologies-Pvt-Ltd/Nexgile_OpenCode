@@ -14,7 +14,8 @@ import { resetMcpServersEnabledCache, MCP_SERVERS_DISABLED_MESSAGE } from '@nexg
 import { McpClientPool } from '@nexgile/shared/mcp'
 import { loadSource, loadSourceConfig, saveSourceConfig } from '@nexgile/shared/sources'
 import { loadRawSourcePermissions } from '@nexgile/shared/agent'
-import { McpServersService } from './mcp-servers'
+import { summariseServerError, isSignInError } from '@nexgile/shared/mcp-config/server-error'
+import { McpServersService, signInOf } from './mcp-servers'
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../../shared/src/mcp/__tests__/fixtures')
 const CONFIG_FILE = join(CONFIG_DIR, 'config.json')
@@ -93,6 +94,9 @@ describe('McpServersService', () => {
     const row = rowOf('broken')
     expect(row.status).toBe('disconnected')
     expect(row.error).toMatch(/ENOENT|not found|spawn/i)
+    // MCP-06: read as a command that could not be run, with no sign-in offered
+    expect(summariseServerError(row.error)?.key).toBe('commandMissing')
+    expect(row.signIn).toBeUndefined()
 
     writeWorkspaceMcp({ broken: docsServer })
     expect(await service.start(workspace, 'broken')).toEqual({ ok: true })
@@ -108,6 +112,23 @@ describe('McpServersService', () => {
     expect(row.status).toBe('disconnected')
     expect(row.error).toContain('401')
     expect(row.transport).toBe('http')
+    // MCP-06: the sign-in sentence, and Authenticate runs the OAuth sign-in
+    expect(summariseServerError(row.error)?.key).toBe('unauthorized')
+    expect(isSignInError(row.error)).toBe(true)
+    expect(row.signIn).toBe('oauth')
+
+    // A bearer server asks for its token
+    saveSourceConfig(workspace, { ...source.config, mcp: { ...source.config.mcp!, authType: 'bearer' }, isAuthenticated: false })
+    expect(rowOf('remote').signIn).toBe('token')
+    expect(summariseServerError(rowOf('remote').error)?.key).toBe('unauthorized')
+  })
+
+  it('offers sign-in only where it can help (MCP-06)', () => {
+    expect(signInOf('http', 'oauth')).toBe('oauth')
+    expect(signInOf('sse', undefined)).toBe('oauth')
+    expect(signInOf('http', 'bearer')).toBe('token')
+    expect(signInOf('http', 'none')).toBeUndefined()
+    expect(signInOf('stdio', 'oauth')).toBeUndefined()
   })
 
   it('the switch writes "disabled" to the file, stops the server and reloads sessions; on clears it', async () => {
