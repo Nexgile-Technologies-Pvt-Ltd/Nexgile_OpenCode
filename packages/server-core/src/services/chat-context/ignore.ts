@@ -15,12 +15,14 @@
  */
 
 import { realpathSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { dirname, isAbsolute, resolve } from 'node:path'
 import {
   getAgentIgnoreChecker,
   type AgentIgnoreChecker,
   type AgentIgnoreMatch,
 } from '@nexgile/shared/ignore'
+import { formatIgnoredContextMessage } from '@nexgile/shared/protocol'
+import { gitTopLevel } from './files'
 
 export interface ContextIgnore {
   /** False when no ignore file has a pattern: nothing is ever excluded. */
@@ -121,10 +123,28 @@ export function createContextIgnore(input: ContextIgnoreInput): ContextIgnore {
 
 /** The message shown when a `#token` names something the ignore files exclude. */
 export function ignoredTargetMessage(what: string, match: AgentIgnoreMatch): string {
-  return `${what} is excluded by ${match.source} (pattern ${match.pattern}), so it was not added. Files the agent ignore files exclude are never sent to the model.`
+  return formatIgnoredContextMessage(what, match)
 }
 
 /** The note added under a listing when ignored files were left out. */
 export function ignoredFilesNote(count: number): string {
   return `[${count} ${count === 1 ? 'path' : 'paths'} left out: excluded by the agent ignore files]`
+}
+
+/**
+ * For each file (absolute path), the rule that excludes it or null. Each file is also checked
+ * against the ignore files of its own git repository, so a file opened from another project
+ * follows that project's rules. A path that is not absolute is refused (it cannot be checked).
+ */
+export async function checkContextFiles(
+  paths: readonly string[],
+  ignore: ContextIgnore,
+  repositoryOf: (dir: string) => Promise<string | null> = gitTopLevel,
+): Promise<Array<{ source: string; pattern: string } | null>> {
+  return Promise.all(paths.map(async (path) => {
+    if (!isAbsolute(path)) return { source: 'the agent ignore check', pattern: 'a full path is needed' }
+    const top = await repositoryOf(dirname(path)).catch(() => null)
+    const match = (top ? ignore.withRoot(top) : ignore).checkRead(path, false)
+    return match ? { source: match.source, pattern: match.pattern } : null
+  }))
 }

@@ -1023,6 +1023,7 @@ export interface ElectronAPI {
   resolveChatContext(request: import('@nexgile/shared/protocol').ChatContextResolveRequest): Promise<import('@nexgile/shared/protocol').ChatContextResolveResult>
   chatContextStatus(request: import('@nexgile/shared/protocol').ChatContextStatusRequest): Promise<import('@nexgile/shared/protocol').ChatContextStatus | null>
   suggestChatContextArguments(request: import('@nexgile/shared/protocol').ChatContextSuggestRequest): Promise<import('@nexgile/shared/protocol').ChatContextArgumentSuggestion[]>
+  checkChatContextFiles(request: import('@nexgile/shared/protocol').ChatContextCheckFilesRequest): Promise<import('@nexgile/shared/protocol').ChatContextIgnoredFile[]>
   workbenchReadTextFile(path: string): Promise<import('@nexgile/shared/protocol').WorkbenchTextFile>
   workbenchWriteTextFile(path: string, content: string, eol?: 'LF' | 'CRLF', options?: import('@nexgile/shared/protocol').WorkbenchWriteOptions): Promise<import('@nexgile/shared/protocol').WorkbenchWriteResult>
   /** Replace the set of files this window watches (its open editor tabs) */

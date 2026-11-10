@@ -60,6 +60,24 @@ export interface ChatContextSuggestRequest {
   limit?: number
 }
 
+/**
+ * Editor content the renderer adds itself (`#current`, `#code`, Cmd/Ctrl+L): the main process
+ * says which of these files the agent ignore files exclude, so they are not sent either.
+ */
+export interface ChatContextCheckFilesRequest {
+  sessionId?: string
+  /** Absolute paths of the files the items come from */
+  paths: string[]
+}
+
+/** The rule that excludes one checked file, or null when it may be sent (same order as `paths`). */
+export type ChatContextIgnoredFile = { source: string; pattern: string } | null
+
+/** The message for a `#token` whose file or folder the agent ignore files exclude. */
+export function formatIgnoredContextMessage(what: string, match: { source: string; pattern: string }): string {
+  return `${what} is excluded by ${match.source} (pattern ${match.pattern}), so it was not added. Files the agent ignore files exclude are never sent to the model.`
+}
+
 export interface ChatContextArgumentSuggestion {
   /** Inserted after the token */
   value: string

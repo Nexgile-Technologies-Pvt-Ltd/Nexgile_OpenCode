@@ -28,7 +28,7 @@ export { resolveRepositoryContext } from './repository'
 export { resolveUrlContext, htmlToMarkdown } from './url'
 export { resolveDocsContext, parseDocsSpec } from './docs'
 export { resolveCodebaseContext, codebaseStatus, suggestCodebaseArguments, codebaseFolder, codebaseQueryFromMessage } from './codebase'
-export { createContextIgnore, type ContextIgnore, type ContextIgnoreInput } from './ignore'
+export { checkContextFiles, createContextIgnore, type ContextIgnore, type ContextIgnoreInput } from './ignore'
 
 export interface ChatContextEnvironment {
   /** The session's working directory, if it has one */

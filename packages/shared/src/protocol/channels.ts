@@ -631,6 +631,8 @@ export const RPC_CHANNELS = {
     STATUS: 'chatContext:status',
     /** Argument suggestions while typing after a token (`#codebase` symbols) */
     SUGGEST: 'chatContext:suggest',
+    /** Which files the agent ignore files exclude (`#current`, `#code`, Cmd/Ctrl+L editor content) */
+    CHECK_FILES: 'chatContext:checkFiles',
   },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {

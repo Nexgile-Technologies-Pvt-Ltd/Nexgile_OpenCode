@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { disposeAllCodebaseIndexes } from '@nexgile/shared/codebase-index'
 import {
+  checkContextFiles,
   createContextIgnore,
   resolveChatContext,
   resolveCodebaseContext,
@@ -85,11 +86,11 @@ const ignoreFor = (dir = project) => createContextIgnore({ workingDirectory: dir
 
 describe('#folder with agent ignore files', () => {
   it('refuses a folder whose content is all ignored (the QA repro: #folder secret with secret/**)', async () => {
-    await expect(resolveFolderContext('secret', project, { ignore: ignoreFor() })).rejects.toThrow('Everything in #folder secret is excluded by the agent ignore files')
+    await expect(resolveFolderContext('secret', project, { ignore: ignoreFor() })).rejects.toThrow('Everything in secret is excluded by the agent ignore files')
   })
 
   it('refuses a folder the ignore file names itself', async () => {
-    await expect(resolveFolderContext('deep/a/b/private', project, { ignore: ignoreFor() })).rejects.toThrow(/#folder deep\/a\/b\/private is excluded by \.nexgileignore \(pattern deep\/\*\*\/private\/\)/)
+    await expect(resolveFolderContext('deep/a/b/private', project, { ignore: ignoreFor() })).rejects.toThrow(/^deep\/a\/b\/private is excluded by \.nexgileignore \(pattern deep\/\*\*\/private\/\)/)
   })
 
   it('refuses a folder nested inside an ignored folder', async () => {
@@ -269,6 +270,42 @@ describe('#codebase with rules the index does not know (global file, agentIgnore
     await expect(resolveCodebaseContext('startApp', undefined, project, { ignore })).rejects.toThrow('No code')
     expect((await suggestCodebaseArguments(project, 'startApp', 20)).length).toBeGreaterThan(0)
     expect(await suggestCodebaseArguments(project, 'startApp', 20, ignore)).toEqual([])
+  })
+})
+
+describe('checkContextFiles (#current, #code and Cmd/Ctrl+L editor content)', () => {
+  it('names the rule for excluded files and allows the rest', async () => {
+    const verdicts = await checkContextFiles([
+      join(project, 'secret', 'key.txt'),
+      join(project, 'secret', 'nested', 'more', 'token.ts'),
+      join(project, 'src', 'keys', 'client.pem'),
+      join(project, 'src', 'app.ts'),
+      join(project, 'src', 'innocent.txt'), // a link to secret/key.txt
+    ], ignoreFor())
+    expect(verdicts).toEqual([
+      { source: '.nexgileignore', pattern: 'secret/**' },
+      { source: '.nexgileignore', pattern: 'secret/**' },
+      { source: '.nexgileignore', pattern: '*.pem' },
+      null,
+      { source: '.nexgileignore', pattern: 'secret/**' },
+    ])
+  })
+
+  it('applies the ignore file of the repository an editor file comes from', async () => {
+    const elsewhere = mkdtempSync(join(tmpdir(), 'chat-context-other-repo-'))
+    try {
+      write(join(elsewhere, '.nexgileignore'), '*.env\n')
+      write(join(elsewhere, 'prod.env'), `TOKEN=${SECRET}\n`)
+      gitIn(elsewhere, 'init', '-q', '-b', 'main')
+      const verdicts = await checkContextFiles([join(elsewhere, 'prod.env')], ignoreFor())
+      expect(verdicts).toEqual([{ source: '.nexgileignore', pattern: '*.env' }])
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses a relative path, which cannot be checked', async () => {
+    expect((await checkContextFiles(['secret/key.txt'], ignoreFor()))[0]).not.toBeNull()
   })
 })
 

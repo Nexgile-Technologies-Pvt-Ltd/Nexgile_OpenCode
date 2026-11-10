@@ -9,6 +9,7 @@ import {
   getPendingContexts,
   registerContextProvider,
   removePendingContext,
+  withoutIgnoredFiles,
   type ChatContextItem,
 } from '../chat-context'
 
@@ -99,6 +100,37 @@ describe('chat context', () => {
       expect(result.failed).toEqual([{ token: '#testurl bad.dev', error: 'answered 404' }])
       expect(result.empty).toEqual(['testurl'])
       offUrl()
+    })
+  })
+
+  describe('editor content and the agent ignore files (QA 2026-11-10 F2)', () => {
+    const secret = item({ id: 's', provider: 'current', label: 'key.txt', body: 'QA-SECRET-VALUE-12345', attrs: { file: '/w/secret/key.txt' } })
+    const code = item({ id: 'c', provider: 'code', label: 'app.ts:1', attrs: { file: '/w/src/app.ts', lines: '1' } })
+    const terminal = item({ id: 't', provider: 'terminal', label: 'Terminal', attrs: {} })
+
+    it('drops #current / #code items whose file is excluded, naming the rule', async () => {
+      const asked: string[][] = []
+      const result = await withoutIgnoredFiles('s1', [secret, code, terminal], async ({ paths }) => {
+        asked.push(paths)
+        return paths.map(p => (p.includes('/secret/') ? { source: '.nexgileignore', pattern: 'secret/**' } : null))
+      })
+      expect(asked).toEqual([['/w/secret/key.txt', '/w/src/app.ts']])
+      expect(result.items.map(i => i.id)).toEqual(['c', 't'])
+      expect(result.failed).toEqual([{ token: '#current', error: 'key.txt is excluded by .nexgileignore (pattern secret/**), so it was not added. Files the agent ignore files exclude are never sent to the model.' }])
+    })
+
+    it('drops file items when the check fails (a file that was not checked is not sent)', async () => {
+      const result = await withoutIgnoredFiles('s1', [secret, terminal], async () => { throw new Error('Connection lost') })
+      expect(result.items.map(i => i.id)).toEqual(['t'])
+      expect(result.failed[0]!.error).toContain('could not be checked (Connection lost)')
+    })
+
+    it('expandChatContext leaves an excluded pending selection out of the message', async () => {
+      addPendingContext('s-ignore', secret)
+      const result = await expandChatContext('s-ignore', 'What is this?', async ({ paths }) => paths.map(() => ({ source: '.nexgileignore', pattern: 'secret/**' })))
+      expect(result.message).toBe('What is this?')
+      expect(result.message).not.toContain('QA-SECRET')
+      expect(result.failed).toHaveLength(1)
     })
   })
 })

@@ -15,6 +15,53 @@
 
 import { useSyncExternalStore } from 'react'
 import type { ContentBadge } from '@nexgile/core/types'
+import { formatIgnoredContextMessage, type ChatContextIgnoredFile } from '@nexgile/shared/protocol'
+
+/** Asks the main process which files the agent ignore files exclude; null where it cannot be asked. */
+export type ContextFileChecker = (request: { sessionId: string; paths: string[] }) => Promise<ChatContextIgnoredFile[]>
+
+function defaultFileChecker(): ContextFileChecker | null {
+  const api = typeof window !== 'undefined' ? window.electronAPI : undefined
+  return api?.checkChatContextFiles ? (request) => api.checkChatContextFiles(request) : null
+}
+
+/**
+ * Items carrying a file's content the renderer read itself (`#current`, `#code`, Cmd/Ctrl+L
+ * selections: `attrs.file`) are checked against the agent ignore files before sending; excluded
+ * ones are dropped with the rule that excludes them. When the check fails, they are dropped too:
+ * a file that could not be checked is not sent.
+ */
+export async function withoutIgnoredFiles(
+  sessionId: string,
+  items: ChatContextItem[],
+  checker: ContextFileChecker | null = defaultFileChecker(),
+): Promise<{ items: ChatContextItem[]; failed: { token: string; error: string }[] }> {
+  const fileItems = items.filter(item => typeof item.attrs?.file === 'string' && item.attrs.file)
+  if (fileItems.length === 0 || !checker) return { items, failed: [] }
+  const paths = [...new Set(fileItems.map(item => item.attrs!.file!))]
+  let verdicts: ChatContextIgnoredFile[] | null = null
+  let checkError: string | null = null
+  try {
+    verdicts = await checker({ sessionId, paths })
+  } catch (error) {
+    checkError = error instanceof Error ? error.message : String(error)
+  }
+  const failed: { token: string; error: string }[] = []
+  const kept = items.filter(item => {
+    const file = item.attrs?.file
+    if (!file) return true
+    const match = verdicts?.[paths.indexOf(file)] ?? null
+    if (verdicts && !match) return true
+    failed.push({
+      token: `#${item.provider}`,
+      error: match
+        ? formatIgnoredContextMessage(item.label, match)
+        : `the agent ignore files could not be checked (${checkError ?? 'no answer'}), so it was not added`,
+    })
+    return false
+  })
+  return { items: kept, failed }
+}
 
 export interface ChatContextItem {
   id: string
@@ -261,7 +308,7 @@ export function buildMessageWithContext(message: string, items: ChatContextItem[
  * (e.g. `#code` with no selection, `#url` with no link) and tokens that failed in `failed`
  * with the reason, so the caller can tell the user.
  */
-export async function expandChatContext(sessionId: string, message: string): Promise<{
+export async function expandChatContext(sessionId: string, message: string, fileChecker?: ContextFileChecker | null): Promise<{
   message: string
   badges: ContentBadge[]
   empty: string[]
@@ -287,7 +334,9 @@ export async function expandChatContext(sessionId: string, message: string): Pro
     else if ('error' in result && result.error) failed.push({ token: formatTokenUse(result.use), error: result.error })
     else empty.push(result.use.argument ? formatTokenUse(result.use).slice(1) : result.use.id)
   }
-  return { ...buildMessageWithContext(message, items), empty, failed }
+  const checked = await withoutIgnoredFiles(sessionId, items, fileChecker === undefined ? defaultFileChecker() : fileChecker)
+  failed.push(...checked.failed)
+  return { ...buildMessageWithContext(message, checked.items), empty, failed }
 }
 
 let idCounter = 0

@@ -114,7 +114,7 @@ Test scenarios for issues #45 to #48. See [README.md](README.md) for how to run 
 | 48.2 | Corner: negation (!), directory-only, anchored, **, character classes, escaped # and ! | gitignore semantics | unit ignore/matcher.test.ts |
 | 48.3 | Corner: cannot re-include a file whose parent folder is excluded | Same as git | unit ignore/matcher.test.ts |
 | 48.4 | Corner: agent reaches an ignored file through a shell command or search | Results filtered / refused | unit ignore-guard + ignore-result-filter |
-| 48.5 | Corner (QA 2026-11-10 item 1): `#folder`, `#repository`, `#git diff`, `#codebase` and the git status block on ignored files, incl. nested folders, links, renames and multi-root | Refused or left out with a "left out" note; nothing reaches the model | unit chat-context/ignore.test.ts + developer-context.test.ts, e2e context-providers |
+| 48.5 | Corner (QA 2026-11-10 item 1): `#folder`, `#repository`, `#git diff`, `#codebase`, `#current`, `#code`, Ctrl/Cmd+L and the git status block on ignored files, incl. nested folders, links, renames and multi-root | Refused or left out with a "left out" note; nothing reaches the model | unit chat-context/ignore.test.ts + developer-context.test.ts, e2e context-providers |
 | 48.6 | Corner: Windows paths (backslash, mixed separators, drive-letter case, `\\?\` and UNC prefixes, sibling folder sharing the prefix) and macOS case | Same decision as the POSIX path | unit ignore/checker.test.ts (path.win32) |
 
 **End-to-end tests (real app)**

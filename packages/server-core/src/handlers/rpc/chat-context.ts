@@ -8,6 +8,8 @@ import {
   RPC_CHANNELS,
   CHAT_CONTEXT_PROVIDER_IDS,
   type ChatContextArgumentSuggestion,
+  type ChatContextCheckFilesRequest,
+  type ChatContextIgnoredFile,
   type ChatContextResolveRequest,
   type ChatContextResolveResult,
   type ChatContextStatus,
@@ -17,13 +19,14 @@ import {
 import { configureCodebaseIndexes } from '@nexgile/shared/codebase-index'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import type { RpcServer } from '@nexgile/server-core/transport'
-import { chatContextStatus, createContextIgnore, resolveChatContext, suggestChatContextArguments, type ContextIgnore } from '../../services/chat-context'
+import { chatContextStatus, checkContextFiles, createContextIgnore, resolveChatContext, suggestChatContextArguments, type ContextIgnore } from '../../services/chat-context'
 import type { HandlerDeps } from '../handler-deps'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.chatContext.RESOLVE,
   RPC_CHANNELS.chatContext.STATUS,
   RPC_CHANNELS.chatContext.SUGGEST,
+  RPC_CHANNELS.chatContext.CHECK_FILES,
 ] as const
 
 function isKnownProvider(provider: unknown): boolean {
@@ -84,5 +87,15 @@ export function registerChatContextHandlers(server: RpcServer, deps: HandlerDeps
     } catch {
       return []
     }
+  })
+
+  // `#current`, `#code` and Cmd/Ctrl+L carry editor content the renderer reads itself: it asks here
+  // before sending, so an open editor tab cannot send a file the ignore files exclude.
+  server.handle(RPC_CHANNELS.chatContext.CHECK_FILES, async (_ctx, request: ChatContextCheckFilesRequest): Promise<ChatContextIgnoredFile[]> => {
+    const paths = Array.isArray(request?.paths) ? request.paths.filter((p): p is string => typeof p === 'string') : []
+    if (paths.length === 0) return []
+    const workingDirectory = sessionDirectory(request.sessionId)
+    const additionalDirectories = request.sessionId ? deps.sessionManager.getSessionSnapshot(request.sessionId)?.additionalDirectories : undefined
+    return checkContextFiles(paths, contextIgnore(request.sessionId, workingDirectory, additionalDirectories))
   })
 }

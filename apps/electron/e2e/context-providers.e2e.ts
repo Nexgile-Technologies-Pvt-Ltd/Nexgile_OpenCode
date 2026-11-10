@@ -172,3 +172,54 @@ test('#folder, #repository and #git diff never send files .nexgileignore exclude
 
   expect(running.pageErrors).toEqual([])
 })
+
+test('#current, #code and Ctrl/Cmd+L never send an open file .nexgileignore excludes (QA 2026-11-10 item 1)', async ({ launch }) => {
+  const SECRET = 'QA-SECRET-VALUE-12345'
+  const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
+  writeFileSync(join(repo, '.nexgileignore'), 'secret/**\n')
+  mkdirSync(join(repo, 'secret'), { recursive: true })
+  writeFileSync(join(repo, 'secret', 'key.txt'), `${SECRET}\nsecond line\n`)
+
+  const running = await launch()
+  const { window } = running
+  await completeOnboardingWithFakeLlm(window, llm)
+  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByRole('button', { name: 'Create', exact: true }).click()
+  await window.getByRole('button', { name: 'Settings', exact: true }).last().click()
+  await window.getByPlaceholder('/absolute/path/to/folder').fill(repo)
+  await window.getByRole('button', { name: 'Save', exact: true }).click()
+  await window.getByRole('button', { name: 'Sessions', exact: true }).click()
+  await window.getByRole('button', { name: `New session in ${PROJECT}` }).click()
+
+  // Open the ignored file in the editor (the user may look at it; the model may not).
+  await window.keyboard.press(`${MOD}+P`)
+  await window.keyboard.type('key.txt')
+  await window.getByRole('listbox', { name: 'Files' }).getByRole('option').first().click()
+  const workbench = window.getByTestId('workbench')
+  await expect(workbench.getByRole('tab', { name: /key\.txt/ })).toHaveAttribute('aria-selected', 'true')
+
+  // #current and #code (with a selection) are refused, naming the rule; the message still goes.
+  await workbench.locator('.view-line').first().click()
+  await window.keyboard.press('Home')
+  await window.keyboard.press('Shift+End')
+  await composer(window).click()
+  await window.keyboard.type('Summarize #current and #code please')
+  await window.getByRole('button', { name: 'Send message' }).click()
+  await expect(window.getByText('key.txt is excluded by .nexgileignore (pattern secret/**)', { exact: false }).first()).toBeVisible({ timeout: 30_000 })
+  await expect.poll(() => chatRequests().some(r => lastUserText(r.body).includes('Summarize #current and #code please')), { timeout: 90_000 }).toBe(true)
+
+  // Ctrl/Cmd+L adds the selection as a chip; it is dropped when sending.
+  await workbench.locator('.view-line').first().click()
+  await window.keyboard.press('Home')
+  await window.keyboard.press('Shift+End')
+  await window.keyboard.press(`${MOD}+l`)
+  await expect(window.getByTestId('chat-context-chip')).toHaveText(/key\.txt:1/)
+  await window.keyboard.type('What is this line?')
+  await window.getByRole('button', { name: 'Send message' }).click()
+  await expect.poll(() => chatRequests().some(r => lastUserText(r.body).includes('What is this line?')), { timeout: 90_000 }).toBe(true)
+
+  expect(JSON.stringify(llm.requests)).not.toContain(SECRET)
+  expect(running.pageErrors).toEqual([])
+})

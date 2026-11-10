@@ -36,7 +36,7 @@ export async function resolveFolderContext(
   const top = options.ignore ? await gitTopLevel(dir) : null
   const ignore = options.ignore && top ? options.ignore.withRoot(top) : options.ignore
   const folderMatch = ignore?.checkRead(dir, true)
-  if (folderMatch) throw new Error(ignoredTargetMessage(`#folder ${argument.trim()}`, folderMatch))
+  if (folderMatch) throw new Error(ignoredTargetMessage(argument.trim(), folderMatch))
 
   // A folder reached through a link is checked at its real place too (`linked-secret` -> `secret`).
   const realDir = ignore ? realPathOr(dir) : dir
@@ -47,7 +47,7 @@ export async function resolveFolderContext(
   const listing = await listFiles(dir, maxFiles, excluded)
   if (listing.files.length === 0 && listing.excluded > 0) {
     // `secret/**` excludes everything inside the folder but not the folder itself.
-    throw new Error(`Everything in #folder ${argument.trim()} is excluded by the agent ignore files, so nothing was added. Files they exclude are never sent to the model.`)
+    throw new Error(`Everything in ${argument.trim()} is excluded by the agent ignore files, so nothing was added. Files they exclude are never sent to the model.`)
   }
   const lines: string[] = []
   lines.push(`Folder: ${dir}`)

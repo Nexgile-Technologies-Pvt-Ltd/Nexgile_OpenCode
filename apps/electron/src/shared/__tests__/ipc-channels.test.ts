@@ -91,6 +91,7 @@ const EXPECTED_CHANNELS: string[] = [
   'catalog:list',
   'catalog:removeRegistry',
   'catalog:setRegistryEnabled',
+  'chatContext:checkFiles',
   'chatContext:resolve',
   'chatContext:status',
   'chatContext:suggest',
