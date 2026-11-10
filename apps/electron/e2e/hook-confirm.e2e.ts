@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
+import { trustFolder } from './support/trust'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt, transcriptMessage } from './support/setup'
 
@@ -43,6 +44,8 @@ test('KR-90: Agent Stop hooks ask with options before they run', async ({ launch
 
   // The project (the workspace's default working directory) with two Agent Stop hooks that ask first
   const project = join(profile.home, 'project')
+  // Project hook files load only from trusted folders (#15)
+  await trustFolder(window, project)
   const hooksDir = join(project, '.nexgile', 'hooks')
   mkdirSync(hooksDir, { recursive: true })
   const ranFile = join(project, 'confirm-ran.txt')

@@ -14,6 +14,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { trustFolder } from './support/trust'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer, type RecordedRequest } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt } from './support/setup'
 
@@ -52,6 +53,8 @@ test('steering files include the files and folders they reference', async ({ lau
 
   // The project: the workspace's default working directory
   const project = join(profile.home, 'project')
+  // Project steering files load only from trusted folders (#15)
+  await trustFolder(window, project)
   write(join(project, 'api', 'openapi.yaml'), 'openapi: 3.1.0\ninfo:\n  title: REF-API-SPEC-61a\n')
   write(join(project, 'src', 'components', 'Button.tsx'), 'export function Button() { return null } // REF-BUTTON-2c9\n')
   write(join(project, 'src', 'components', 'forms', 'Field.tsx'), 'export function Field() { return null } // REF-FIELD-8d4\n')

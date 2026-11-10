@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
+import { trustFolder } from './support/trust'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry } from './support/setup'
 
@@ -38,6 +39,8 @@ test('File Create, Save and Delete hooks run for files matching their globs', as
 
   // The project: the workspace's default working directory
   const project = join(profile.home, 'project')
+  // Project hook files load only from trusted folders (#15)
+  await trustFolder(window, project)
   mkdirSync(join(project, 'src'), { recursive: true })
   mkdirSync(join(project, 'docs'), { recursive: true })
   writeFileSync(join(project, 'src', 'existing.ts'), 'export const a = 1\n')

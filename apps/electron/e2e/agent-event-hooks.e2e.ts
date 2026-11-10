@@ -22,6 +22,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
+import { trustFolder } from './support/trust'
 import {
   lastMessageRole,
   lastUserText,
@@ -87,6 +88,8 @@ test('agent-event hooks run their actions, add output to the context and block p
 
   // The project: the workspace's default working directory, with hook files and their scripts.
   const project = join(profile.home, 'project')
+  // Project hook files load only from trusted folders (#15)
+  await trustFolder(window, project)
   const scripts = join(project, 'hook-scripts')
   const hooksDir = join(project, '.nexgile', 'hooks')
   mkdirSync(scripts, { recursive: true })

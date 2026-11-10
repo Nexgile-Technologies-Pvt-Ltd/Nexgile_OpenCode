@@ -10,6 +10,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
+import { trustFolder } from './support/trust'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry } from './support/setup'
 
@@ -31,6 +32,8 @@ test('KR-93: starter hooks are added from the gallery and run', async ({ launch,
 
   // The project: the workspace's default working directory
   const project = join(profile.home, 'project')
+  // Project hook files load only from trusted folders (#15)
+  await trustFolder(window, project)
   mkdirSync(join(project, 'locales'), { recursive: true })
   writeFileSync(join(project, 'locales', 'en.json'), JSON.stringify({ hello: 'Hello' }, null, 2))
   writeFileSync(join(project, 'locales', 'de.json'), JSON.stringify({ hello: 'Hallo' }, null, 2))

@@ -13,6 +13,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
+import { trustFolder } from './support/trust'
 import { lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt } from './support/setup'
 
@@ -51,6 +52,8 @@ test('Generate steering docs writes product, tech and structure docs and the age
 
   // A small project: the workspace's default working directory
   const project = join(profile.home, 'todo-app')
+  // Project steering files load only from trusted folders (#15)
+  await trustFolder(window, project)
   write(join(project, 'package.json'), JSON.stringify({
     name: 'todo-app',
     description: 'GEN-DESC-3f2 Shared todo lists for small teams',
