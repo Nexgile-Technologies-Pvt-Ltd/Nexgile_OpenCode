@@ -30,6 +30,8 @@ import { deriveSessionMessagesLoadState, formatSessionLoadFailure } from '@/lib/
 import { ensureSessionMessagesLoadedAtom, forceSessionMessagesReloadAtom, loadedSessionsAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { getSessionTitle } from '@/utils/session'
 import { usePrWatch } from '@/hooks/usePrWatch'
+import { useSessionProjectTools } from '@/hooks/useSessionProjectTools'
+import { filterProjectTools } from '@nexgile/shared/projects/tools'
 // Model resolution: connection.defaultModel (no hardcoded defaults)
 import { resolveEffectiveConnectionSlug, isSessionConnectionUnavailable } from '@config/llm-connections'
 import { TaskUpdateStatusBar } from '@/components/app-shell/update-status/TaskUpdateStatusBar'
@@ -63,8 +65,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     hydrateDraftAttachments,
     onInputChange,
     onAttachmentsChange,
-    enabledSources,
-    skills,
+    enabledSources: workspaceSources,
+    skills: workspaceSkills,
     chatStarters,
     labels,
     onSessionLabelsChange,
@@ -79,6 +81,17 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     onChatMatchInfoChange,
     isFocusedPanel,
   } = useAppShellContext()
+
+  // Project tools (PRJ-08): a session in a project is offered only the sources and skills it has on
+  const projectTools = useSessionProjectTools(sessionId)
+  const enabledSources = React.useMemo(
+    () => workspaceSources && filterProjectTools(projectTools, 'sources', workspaceSources, s => s.config.slug),
+    [projectTools, workspaceSources],
+  )
+  const skills = React.useMemo(
+    () => workspaceSkills && filterProjectTools(projectTools, 'skills', workspaceSkills, s => s.slug),
+    [projectTools, workspaceSkills],
+  )
 
   // The session's browser, docked beside the transcript (desktop only)
   const browserDockOpen = useAtomValue(browserDockSessionsAtom).has(sessionId) && !isCompactMode

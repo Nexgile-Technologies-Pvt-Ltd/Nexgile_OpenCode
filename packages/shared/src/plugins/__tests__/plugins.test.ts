@@ -338,4 +338,13 @@ describe('slash invocations', () => {
     expect(quiet.activated).toEqual([]);
     expect(quiet.buildContext([])).toEqual([]);
   });
+
+  it('does not run `/skill` for a skill switched off for the session\'s project (PRJ-08)', async () => {
+    await installPluginFromFolder(workspaceRoot, makeClaudeCodePlugin(tempDir));
+    expect(planPluginTurn(workspaceRoot, '/review-pr now').skillSlugs).toEqual(['review-pr']);
+    const off = planPluginTurn(workspaceRoot, '/review-pr now', undefined, { isSkillAllowed: slug => slug !== 'review-pr' });
+    expect(off.skillSlugs).toEqual([]);
+    expect(off.invocation).toBeUndefined();
+    expect(off.agentMessage).toBeUndefined();
+  });
 });

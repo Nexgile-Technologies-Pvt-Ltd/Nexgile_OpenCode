@@ -38,13 +38,20 @@ const EMPTY_PLAN: PluginTurnPlan = {
   buildContext: () => [],
 };
 
-export function planPluginTurn(workspaceRoot: string, message: string, projectRoot?: string): PluginTurnPlan {
+export function planPluginTurn(
+  workspaceRoot: string,
+  message: string,
+  projectRoot?: string,
+  options: { isSkillAllowed?: (slug: string) => boolean } = {},
+): PluginTurnPlan {
   const plugins = loadEnabledPlugins(workspaceRoot);
   const trimmed = message.trim();
 
   let invocation: SlashInvocationResolution | null = null;
   if (trimmed.startsWith('/')) {
-    const skills = loadAllSkills(workspaceRoot, projectRoot);
+    // A skill switched off for the session's project (PRJ-08) is not run by `/name`
+    const skills = loadAllSkills(workspaceRoot, projectRoot)
+      .filter(skill => options.isSkillAllowed?.(skill.slug) ?? true);
     invocation = resolveSlashInvocation(trimmed, plugins, skills);
   }
 

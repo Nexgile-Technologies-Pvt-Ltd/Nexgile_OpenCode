@@ -182,6 +182,12 @@ export interface CoreBackendConfig {
   /** Skip agent-level config file watching (server already owns a workspace-level watcher) */
   skipConfigWatcher?: boolean;
 
+  /**
+   * Project tools (PRJ-08): false for a skill switched off for the session's project.
+   * Such a skill is not resolved from `[skill:slug]` mentions and its Skill tool call is refused.
+   */
+  isSkillAllowed?: (slug: string) => boolean;
+
   /** Debug mode configuration */
   debugMode?: {
     enabled: boolean;

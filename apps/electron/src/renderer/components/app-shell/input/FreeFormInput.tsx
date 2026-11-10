@@ -23,6 +23,8 @@ import {
 } from '@/components/ui/slash-command-menu'
 import { useCustomAgents } from '@/hooks/useCustomAgents'
 import { useSlashMenuSources } from '@/hooks/useSlashMenuSources'
+import { useSessionProjectTools } from '@/hooks/useSessionProjectTools'
+import { isProjectToolOn } from '@nexgile/shared/projects/tools'
 import { NewCustomAgentDialog } from './NewCustomAgentDialog'
 import { RESERVED_AGENT_IDS, type AgentDefinition } from '@nexgile/shared/agents'
 import {
@@ -1057,6 +1059,12 @@ export function FreeFormInput({
   const workflowsEnabled = useAtomValue(workflowsEnabledAtom)
   // Skills, plugin commands and steering files for the `/` menu (E8-6)
   const slashSources = useSlashMenuSources(workspaceId, workingDirectory)
+  // Project tools (PRJ-08): skills switched off for the session's project are not offered
+  const projectTools = useSessionProjectTools(sessionId)
+  const slashInvocations = React.useMemo(
+    () => slashSources.invocations.filter(inv => inv.kind !== 'skill' || isProjectToolOn(projectTools, 'skills', inv.skillSlug ?? inv.name)),
+    [slashSources.invocations, projectTools],
+  )
   const inlineSlash = useInlineSlashCommand({
     inputRef: richInputRef,
     modes: availableModes,
@@ -1067,7 +1075,7 @@ export function FreeFormInput({
     homeDir,
     workflowsEnabled,
     agents: slashAgents,
-    invocations: slashSources.invocations,
+    invocations: slashInvocations,
     steering: slashSources.steering,
     // Editor commands (MSH-09) run in a session's chat page
     editorCommands: !!sessionId,

@@ -46,6 +46,7 @@ import { listCustomAgentCommandIds, parseCustomAgentCommand } from '@nexgile/sha
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { resolveBuiltinSlashCommand, type BuiltinSlashResolution } from '@nexgile/shared/slash-commands'
 import { loadEffectiveSteeringFiles } from '@nexgile/shared/steering'
+import { sourcesOnForSession, sourceSlugsOnForSession, skillCheckForSession } from './project-tools'
 
 /** `/agent-id …` naming a user or workspace agent of the session's project, or null. */
 function parseSessionAgentCommand(managed: { workspace: { rootPath: string }; workingDirectory?: string }, message: string): { agentId: string; rest: string } | null {
@@ -365,7 +366,7 @@ export async function sendMessage(
   let pluginPlan: PluginTurnPlan | null = null
   if (!options?.hidden && !isCompactCommand) {
     try {
-      pluginPlan = planPluginTurn(managed.workspace.rootPath, message, managed.workingDirectory)
+      pluginPlan = planPluginTurn(managed.workspace.rootPath, message, managed.workingDirectory, { isSkillAllowed: skillCheckForSession(managed) })
       if (pluginPlan.activated.length > 0) {
         sessionLog.info(`Plugins active for this turn: ${pluginPlan.activated.map(a => a.keyword ? `${a.pluginName} ("${a.keyword}")` : a.pluginName).join(', ')}`)
       }
@@ -385,7 +386,9 @@ export async function sendMessage(
       sessionLog.warn(`Failed to resolve a / command for session ${sessionId}:`, e)
     }
   }
-  const turnSkillSlugs = [...(options?.skillSlugs ?? []), ...(pluginPlan?.skillSlugs ?? [])]
+  // Project tools (PRJ-08): skills switched off for the session's project are not run
+  const isSkillOn = skillCheckForSession(managed)
+  const turnSkillSlugs = [...(options?.skillSlugs ?? []), ...(pluginPlan?.skillSlugs ?? [])].filter(isSkillOn)
 
   // Pre-enable sources required by invoked skills (Issue #249) and by active plugins (#62).
   // This eliminates the two-turn penalty where the agent discovers missing sources at runtime.
@@ -408,7 +411,8 @@ export async function sendMessage(
         const currentSlugs = new Set(managed.enabledSourceSlugs || [])
         const toEnable: string[] = []
         const skipped: string[] = []
-        const candidateSlugs = Array.from(requiredSources)
+        // Not sources switched off for the session's project (PRJ-08)
+        const candidateSlugs = sourceSlugsOnForSession(managed, Array.from(requiredSources))
         const loadedSources = getSourcesBySlugs(workspaceRoot, candidateSlugs)
         const usableSources = new Set(
           loadedSources
@@ -456,6 +460,17 @@ export async function sendMessage(
   const sendSpan = perf.span('session.sendMessage', { sessionId })
 
   const workspaceRootPath = managed.workspace.rootPath
+  // Project tools (PRJ-08): a source switched off for the session's project since it was
+  // turned on is turned off before the turn, and the agent is not told it exists.
+  if (managed.enabledSourceSlugs?.length) {
+    const onSlugs = sourceSlugsOnForSession(managed, managed.enabledSourceSlugs)
+    if (onSlugs.length !== managed.enabledSourceSlugs.length) {
+      sessionLog.info(`Turned off sources switched off for the project: ${managed.enabledSourceSlugs.filter(s => !onSlugs.includes(s)).join(', ')}`)
+      managed.enabledSourceSlugs = onSlugs
+      this.persistSession(managed)
+      this.sendEvent({ type: 'sources_changed', sessionId, enabledSourceSlugs: onSlugs }, managed.workspace.id)
+    }
+  }
   const enabledSlugs = managed.enabledSourceSlugs ?? []
   const hasSources = enabledSlugs.length > 0
 
@@ -484,7 +499,7 @@ export async function sendMessage(
   sendSpan.mark('agent.ready')
 
   // Always set all sources for context (even if none are enabled), including built-ins
-  const allSources = loadAllSources(workspaceRootPath)
+  const allSources = sourcesOnForSession(managed, loadAllSources(workspaceRootPath))
   agent.setAllSources(allSources)
   sendSpan.mark('sources.loaded')
 

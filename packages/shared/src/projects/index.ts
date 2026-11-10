@@ -44,6 +44,16 @@ export {
 } from './environment.ts';
 export type { ProjectSecretStore } from './environment.ts';
 
+export type { ProjectTools, ProjectToolList, ProjectToolKind } from './tools.ts';
+export {
+  isProjectToolOn,
+  filterProjectTools,
+  projectToolsAreOpen,
+  setProjectToolSwitch,
+  setProjectToolsOnlySwitchedOn,
+  skillSwitchKey,
+} from './tools.ts';
+
 export {
   // Path utilities
   ensureProjectsDir,

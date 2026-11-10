@@ -22,6 +22,7 @@ import { sessionLog } from './runtime'
 import { buildServersFromSources, sourcesForSession } from './source-servers'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+import { sourcesOnForSession } from './project-tools'
 
 /**
  * Apply external session header metadata to in-memory state and emit UI events.
@@ -403,7 +404,7 @@ export async function reloadSessionSources(this: SessionManager, managed: Manage
   sessionLog.info(`Reloading sources for session ${managed.id}`)
 
   // Reload all sources from disk
-  const allSources = loadAllSources(workspaceRootPath)
+  const allSources = sourcesOnForSession(managed, loadAllSources(workspaceRootPath))
   managed.agent.setAllSources(allSources)
 
   // Rebuild MCP and API servers for session's enabled sources

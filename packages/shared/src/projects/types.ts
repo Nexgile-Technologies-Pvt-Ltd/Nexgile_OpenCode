@@ -10,6 +10,8 @@
  *   └── assets/       - Uploaded files (PDFs, images, text)
  */
 
+import type { ProjectTools } from './tools.ts';
+
 /**
  * A web page saved as project context, next to the files in `assets/`.
  * Stored in config.json; listed in the system prompt of every session bound
@@ -106,6 +108,11 @@ export interface ProjectConfig {
    * namespace.
    */
   environment?: ProjectEnvironment;
+  /**
+   * The workspace sources and skills offered to sessions in this project (PRJ-08,
+   * see `./tools.ts`). Absent = all of them.
+   */
+  tools?: ProjectTools;
 }
 
 /** A plain (non-secret) environment variable of a project. */

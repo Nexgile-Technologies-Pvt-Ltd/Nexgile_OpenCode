@@ -64,6 +64,7 @@ import { AGENT_FLAGS, DEFAULT_TOKEN_USAGE } from './constants'
 import { buildServersFromSources, sourcesForSession } from './source-servers'
 import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupportsBranching } from './managed-session'
 import type { SessionManager } from '../SessionManager'
+import { sourcesOnForSession, isSourceOnForSession, skillCheckForSession } from './project-tools'
 
 /**
  * Get or create agent for a session (lazy loading)
@@ -140,7 +141,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
 
     const sessionPath = getSessionStoragePath(managed.workspace.rootPath, managed.id)
     const enabledSlugs = managed.enabledSourceSlugs || []
-    const allSources = loadAllSources(managed.workspace.rootPath)
+    // Project tools (PRJ-08): the agent is told only of sources the project has on
+    const allSources = sourcesOnForSession(managed, loadAllSources(managed.workspace.rootPath))
     const enabledSources = sourcesForSession(managed, allSources.filter(s =>
       enabledSlugs.includes(s.config.slug) && isSourceUsable(s)
     ))
@@ -361,6 +363,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       agentProfile: managed.codingMode ? 'coding' : undefined,
       agentId: managed.agentId,
       modeSlug: managed.modeSlug,
+      // Project tools (PRJ-08): skills switched off for the session's project, read live
+      isSkillAllowed: skillCheckForSession(managed),
       debugMode: _platform?.isDebugMode ? { enabled: true, logFilePath: _platform.getLogFilePath?.() } : undefined,
       enable1MContext: await (async () => { const { getEnable1MContext } = await import('@nexgile/shared/config/storage'); return getEnable1MContext(); })(),
       autoCompactWindow: await (async () => { const { getAutoCompactWindow } = await import('@nexgile/shared/config/storage'); return getAutoCompactWindow(); })(),
@@ -1592,6 +1596,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       if (managed.enabledSourceSlugs?.includes(sourceSlug)) {
         sessionLog.info(`Source ${sourceSlug} already in enabledSourceSlugs, checking server status`)
         // Source is in the list but server might not be active (e.g., build failed previously)
+      }
+
+      // A source switched off for the session's project is not turned on (PRJ-08)
+      if (!isSourceOnForSession(managed, sourceSlug)) {
+        sessionLog.warn(`Source ${sourceSlug} is switched off for this session's project`)
+        return false
       }
 
       // Load the source to check if it exists and is ready

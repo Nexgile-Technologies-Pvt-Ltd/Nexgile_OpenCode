@@ -32,6 +32,7 @@ import type { SessionManager } from '../SessionManager'
 import { isAutoModel, withoutAutoModel } from '@nexgile/shared/agent/model-router'
 import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
 import { normalizeAdditionalDirectories } from '@nexgile/shared/protocol'
+import { sourcesOnForSession, sourceSlugsOnForSession } from './project-tools'
 
 export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
   const managed = this.sessions.get(sessionId)
@@ -186,6 +187,8 @@ export async function setSessionSources(this: SessionManager, sessionId: string,
 
   const workspaceRootPath = managed.workspace.rootPath
   sessionLog.info(`Setting sources for session ${sessionId}:`, sourceSlugs)
+  // Project tools (PRJ-08): a source switched off for the session's project stays off
+  sourceSlugs = sourceSlugsOnForSession(managed, sourceSlugs)
 
   // Clean up credential cache for sources being disabled (security)
   // This removes decrypted tokens from disk when sources are no longer active
@@ -214,7 +217,7 @@ export async function setSessionSources(this: SessionManager, sessionId: string,
     }
 
     // Set all sources for context (agent sees full list with descriptions, including built-ins)
-    const allSources = loadAllSources(workspaceRootPath)
+    const allSources = sourcesOnForSession(managed, loadAllSources(workspaceRootPath))
     managed.agent.setAllSources(allSources)
 
     // Set active source servers (tools are only available from these)

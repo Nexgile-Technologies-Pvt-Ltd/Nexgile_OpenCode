@@ -32,6 +32,7 @@ import { ProjectMemorySection } from '@/components/projects/ProjectMemory'
 import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
 import { ProjectEnvironmentSection, ProjectRunBar } from '@/components/projects/ProjectEnvironment'
 import { ProjectInstructionsSection } from '@/components/projects/ProjectInstructions'
+import { ProjectToolsSection } from '@/components/projects/ProjectTools'
 import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
 import type { LoadedProject, ProjectContextUrl } from '@nexgile/shared/projects/types'
@@ -462,8 +463,9 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             />
           )}
 
-          {/* Settings tab */}
+          {/* Settings tab: the project's settings, then its Tools (PRJ-08) */}
           {tab === 'settings' && (
+            <>
             <Info_Section title={t('projectInfo.tabSettings')}>
               <div className="space-y-4 px-3.5 py-3.5">
                 <Field label={t('projectInfo.title')}>
@@ -529,6 +531,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                 </div>
               </div>
             </Info_Section>
+            {workspaceId && <ProjectToolsSection workspaceId={workspaceId} project={project} />}
+            </>
           )}
 
           {/* Settings tab: Environment (PRJ-07) */}

@@ -1391,7 +1391,9 @@ ${formattedMessages}
   } {
     const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
     const projectRoot = this.config.session?.workingDirectory;
-    const skills = loadAllSkills(workspaceRoot, projectRoot);
+    // Skills switched off for the session's project (PRJ-08) are left as plain text
+    const isSkillAllowed = this.config.isSkillAllowed;
+    const skills = loadAllSkills(workspaceRoot, projectRoot).filter(s => isSkillAllowed?.(s.slug) ?? true);
     const skillSlugs = skills.map(s => s.slug);
 
     this.debug(`[extractSkillPaths] Available skills: ${skillSlugs.join(', ')}`);

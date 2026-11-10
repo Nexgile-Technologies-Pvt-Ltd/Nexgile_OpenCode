@@ -84,6 +84,7 @@ import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
 import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
 import { evaluateSessionModeToolUse } from '../../modes/policy.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
+import { skillSwitchKey } from '../../projects/tools.ts';
 
 // ============================================================
 // TYPES
@@ -673,6 +674,8 @@ export interface PreToolUseInput {
   allSourceSlugs: string[];
   /** Whether the agent supports source activation (has onSourceActivationRequest callback) */
   hasSourceActivation: boolean;
+  /** Project tools (PRJ-08): false for a skill switched off for the session's project */
+  isSkillAllowed?: (slug: string) => boolean;
   /** PermissionManager for session-scoped whitelists */
   permissionManager: PermissionManagerLike;
   /** PrerequisiteManager for guide.md checking */
@@ -747,6 +750,11 @@ function withPermissionModeContext(reason: string, sessionId: string, effectiveM
     `Effective mode: ${modeDisplayName}`,
     `Last mode change: ${diagnostics.lastChangedBy} at ${diagnostics.lastChangedAt} (modeVersion=${diagnostics.modeVersion})`,
   ].join('\n');
+}
+
+/** Why a skill call is refused in a project that has the skill switched off (PRJ-08). */
+export function projectSkillOffReason(slug: string): string {
+  return `The skill "${slug}" is switched off for this project. It can be switched on in the project's Settings, under Tools.`;
 }
 
 export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
@@ -999,7 +1007,15 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     }
   }
 
-  // 5e. Skill qualification
+  // 5e. Skill qualification. A skill switched off for the session's project (PRJ-08) is refused,
+  // even when the agent names it from memory.
+  if (toolName === 'Skill' && ctx.isSkillAllowed && typeof currentInput.skill === 'string') {
+    const slug = skillSwitchKey(currentInput.skill);
+    if (slug && !ctx.isSkillAllowed(slug)) {
+      onDebug?.(`Skill "${slug}" is switched off for this project`);
+      return { type: 'block', reason: projectSkillOffReason(slug) };
+    }
+  }
   if (toolName === 'Skill') {
     const skillResult = qualifySkillName(
       currentInput,

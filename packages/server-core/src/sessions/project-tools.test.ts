@@ -1,0 +1,85 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { mkdtempSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { createProject, updateProject } from '@nexgile/shared/projects'
+import { setProjectToolSwitch, setProjectToolsOnlySwitchedOn } from '@nexgile/shared/projects/tools'
+import type { LoadedSource } from '@nexgile/shared/sources'
+import { SessionManager, createManagedSession } from './SessionManager.ts'
+import {
+  isSkillOnForSession,
+  isSourceOnForSession,
+  skillCheckForSession,
+  sourceSlugsOnForSession,
+  sourcesOnForSession,
+} from './session-manager/project-tools.ts'
+
+const source = (slug: string) => ({ config: { slug, name: slug } }) as unknown as LoadedSource
+
+describe('project tools on the server (PRJ-08)', () => {
+  let root: string
+  let projectId: string
+  let projectSlug: string
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'prj08-'))
+    const project = createProject(root, { name: 'Release' })
+    projectId = project.id
+    projectSlug = project.slug
+  })
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  const inProject = () => ({ workspace: { rootPath: root }, projectId })
+  const outside = () => ({ workspace: { rootPath: root } })
+
+  it('offers every source and skill while the project narrows nothing', () => {
+    expect(sourceSlugsOnForSession(inProject(), ['alpha', 'beta'])).toEqual(['alpha', 'beta'])
+    expect(isSkillOnForSession(inProject(), 'commit')).toBe(true)
+  })
+
+  it('a source switched off for the project is not offered in its sessions, and still is outside it', () => {
+    updateProject(root, projectSlug, { tools: setProjectToolSwitch(undefined, 'sources', 'beta', false) })
+    expect(isSourceOnForSession(inProject(), 'beta')).toBe(false)
+    expect(sourceSlugsOnForSession(inProject(), ['alpha', 'beta'])).toEqual(['alpha'])
+    expect(sourcesOnForSession(inProject(), [source('alpha'), source('beta')]).map(s => s.config.slug)).toEqual(['alpha'])
+    // Outside the project
+    expect(isSourceOnForSession(outside(), 'beta')).toBe(true)
+    expect(sourceSlugsOnForSession(outside(), ['alpha', 'beta'])).toEqual(['alpha', 'beta'])
+  })
+
+  it('with "Only the ones I switched on", a newly added skill is off for the project; the check reads the project live', () => {
+    const check = skillCheckForSession(inProject())
+    expect(check('weekly-report')).toBe(true)
+    updateProject(root, projectSlug, { tools: setProjectToolsOnlySwitchedOn(undefined, 'skills', true, ['commit']) })
+    expect(check('commit')).toBe(true)
+    expect(check('weekly-report')).toBe(false)
+    expect(isSkillOnForSession(outside(), 'weekly-report')).toBe(true)
+  })
+
+  it('setSessionSources keeps a source switched off for the project off', async () => {
+    updateProject(root, projectSlug, { tools: setProjectToolSwitch(undefined, 'sources', 'beta', false) })
+    const sm = new SessionManager()
+    const internals = sm as unknown as {
+      sessions: Map<string, unknown>
+      persistSession: (m: unknown) => void
+      sendEvent: (e: unknown, ws: string) => void
+    }
+    internals.persistSession = () => {}
+    const events: unknown[] = []
+    internals.sendEvent = (e) => { events.push(e) }
+    const workspace = { id: 'ws_test', name: 'Test', rootPath: root, createdAt: Date.now() }
+    const inside = createManagedSession({ id: 's-in', name: 'in', projectId }, workspace as never, { messagesLoaded: true })
+    const plain = createManagedSession({ id: 's-out', name: 'out' }, workspace as never, { messagesLoaded: true })
+    internals.sessions.set('s-in', inside)
+    internals.sessions.set('s-out', plain)
+
+    await sm.setSessionSources('s-in', ['alpha', 'beta'])
+    await sm.setSessionSources('s-out', ['alpha', 'beta'])
+    expect(inside.enabledSourceSlugs).toEqual(['alpha'])
+    expect(plain.enabledSourceSlugs).toEqual(['alpha', 'beta'])
+    expect(events[0]).toMatchObject({ type: 'sources_changed', sessionId: 's-in', enabledSourceSlugs: ['alpha'] })
+  })
+})

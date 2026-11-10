@@ -35,6 +35,7 @@ import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { getAllowedConnectionModel as getUtilityModelFallback } from '@nexgile/shared/config'
+import { sourceSlugsOnForSession } from './project-tools'
 
 export async function createSession(
   this: SessionManager,
@@ -505,6 +506,10 @@ export async function createSession(
   }
   // Project MCP files (MCP-03): watch the session's folder; its approved servers join a new session.
   this.watchSessionProjectMcp(managed, { enableApproved: !options?.enabledSourceSlugs && !validatedBranch })
+  // Project tools (PRJ-08): a source switched off for the project is not turned on in its sessions
+  if (resolvedProjectId && managed.enabledSourceSlugs?.length) {
+    managed.enabledSourceSlugs = sourceSlugsOnForSession({ workspace: { rootPath: workspaceRootPath }, projectId: resolvedProjectId }, managed.enabledSourceSlugs)
+  }
 
   // Eagerly load messages for branched sessions so the renderer gets the full
   // conversation immediately (needed for scroll-to-bottom on panel open)
