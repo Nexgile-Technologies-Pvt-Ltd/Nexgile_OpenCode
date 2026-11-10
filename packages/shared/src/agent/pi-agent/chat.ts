@@ -53,6 +53,8 @@ export async function* chatImpl(
       onPlanSubmitted: (planPath) => this.onPlanSubmitted?.(planPath),
       onAuthRequest: (request) => this.onAuthRequest?.(request),
       queryFn: (request) => this.queryLlm(request),
+      browserModelVision: () => this.browserModelVision(),
+      onBrowserTextOnly: (model) => this.onBrowserTextOnly?.(model),
     });
   }
 
@@ -146,6 +148,7 @@ export async function* chatImpl(
       this._agentId,
       this.shellProfile,
       this._modeSlug,
+      this.modeBrowserContext(),
     );
 
     // Build context from sources

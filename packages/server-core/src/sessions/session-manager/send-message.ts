@@ -24,7 +24,7 @@ import { planPluginTurn, type PluginTurnPlan } from '@nexgile/shared/plugins'
 import { evaluateAutoLabels } from '@nexgile/shared/labels/auto'
 import { listLabels } from '@nexgile/shared/labels/storage'
 import { getAgentSwitchNotice } from '@nexgile/shared/agents/prompt'
-import { getSessionModeSwitchNotice } from '@nexgile/shared/modes/session-prompt'
+import { currentSessionBrowserContext, getSessionModeSwitchNotice } from '@nexgile/shared/modes/session-prompt'
 import { filterAttachmentsForModelInput } from '../runtime-config'
 import { sanitizeForTitle } from '@nexgile/server-core/domain'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
@@ -650,7 +650,12 @@ export async function sendMessage(
       }
       // The mode changed mid-conversation (MSH-01): its role and instructions travel with this turn
       if (managed.pendingModeSwitch) {
-        turnContext.push(getSessionModeSwitchNotice(managed.modeSlug, { workspaceRootPath, workingDirectory: managed.workingDirectory }))
+        turnContext.push(getSessionModeSwitchNotice(managed.modeSlug, {
+          workspaceRootPath,
+          workingDirectory: managed.workingDirectory,
+          // The mode's "Check UI changes in the browser" section (BRW-15)
+          browser: currentSessionBrowserContext(managed.codingMode ? 'coding' : undefined, managed.agent?.modelSeesImages?.() ?? true),
+        }))
         managed.pendingModeSwitch = false
       }
       // Spec agent: the first message is the spec request (creates the spec folder)

@@ -21,6 +21,7 @@ import type { BrowserStepAction } from '../protocol/browser-steps.ts';
 import type { BrowserPageCardAction, BrowserPageCardStatus } from '../protocol/browser-page-cards.ts';
 import type { BrowserRecordingAction, BrowserRecordingResult } from '../protocol/browser-recording.ts';
 import type { BrowserEmulationAction, BrowserEmulationResult } from '../protocol/browser-devices.ts';
+import { browserScreenshotResult, type BrowserModelVision } from './browser-screenshot-result.ts';
 
 // Tool result type - matches MCP CallToolResult content blocks
 type ToolResult = {
@@ -235,6 +236,12 @@ export interface BrowserToolsOptions {
    * Called at execution time to get the current callback from the session registry.
    */
   getBrowserPaneFns: () => BrowserPaneFns | undefined;
+  /** Whether the session's model sees images (BRW-15). Missing: it does. */
+  getModelVision?: () => BrowserModelVision | undefined;
+  /** The session's folder, where a screenshot a text-only model took is saved for the person. */
+  sessionPath?: string;
+  /** A screenshot was kept from a model that cannot see images. */
+  onTextOnly?: (model: string) => void;
 }
 
 // ============================================================================
@@ -337,10 +344,14 @@ export function createBrowserTools(options: BrowserToolsOptions) {
             : result.output;
 
           if (result.image) {
+            // A model that cannot see images gets the saved file's name instead of the picture (BRW-15)
+            const vision = options.getModelVision?.();
+            const shot = browserScreenshotResult({ text, image: result.image, vision, sessionPath: options.sessionPath });
+            if (shot.textOnly && vision) options.onTextOnly?.(vision.model);
             return {
               content: [
-                { type: 'text' as const, text },
-                { type: 'image' as const, data: result.image.data, mimeType: result.image.mimeType },
+                { type: 'text' as const, text: shot.text },
+                ...(shot.image ? [{ type: 'image' as const, data: shot.image.data, mimeType: shot.image.mimeType }] : []),
               ],
             };
           }

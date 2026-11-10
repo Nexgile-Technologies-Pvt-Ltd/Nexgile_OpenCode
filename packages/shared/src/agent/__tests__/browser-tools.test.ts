@@ -6,6 +6,9 @@
  */
 
 import { describe, it, expect, beforeEach } from 'bun:test'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createBrowserTools, type BrowserPaneFns } from '../browser-tools'
 
 // ============================================================================
@@ -1379,5 +1382,47 @@ describe('createBrowserTools', () => {
       expect(result.isError).toBe(true)
       expect(result.content[0].text).toContain('Network error')
     })
+  })
+})
+
+// BRW-15: a model that cannot see images gets the saved file's name, never the picture
+describe('browser_tool screenshots for a text-only model (BRW-15)', () => {
+  it('saves the screenshot for the person, leaves out the picture and says so once per call', async () => {
+    const sessionPath = mkdtempSync(join(tmpdir(), 'brw15-'))
+    const notices: string[] = []
+    try {
+      const tools = createBrowserTools({
+        sessionId: 'text-only',
+        getBrowserPaneFns: () => createMockFns(),
+        getModelVision: () => ({ seesImages: false, model: 'deepseek-v4-pro' }),
+        sessionPath,
+        onTextOnly: model => notices.push(model),
+      })
+      const result = await executeTool(tools, 'browser_tool', { command: 'screenshot' })
+      expect(result.content).toHaveLength(1)
+      expect(result.content.some((part: any) => part.type === 'image')).toBe(false)
+      const text = result.content[0].text as string
+      expect(text).toContain('Your model cannot see images: this screenshot was saved for the person, not shown to you.')
+      const saved = /Saved screenshot: (\S+)/.exec(text)?.[1]
+      expect(saved && existsSync(saved)).toBe(true)
+      expect(text).toContain('```image-preview')
+      expect(notices).toEqual(['deepseek-v4-pro'])
+    } finally {
+      rmSync(sessionPath, { recursive: true, force: true })
+    }
+  })
+
+  it('sends the picture to a model that sees images, as before', async () => {
+    const notices: string[] = []
+    const tools = createBrowserTools({
+      sessionId: 'vision',
+      getBrowserPaneFns: () => createMockFns(),
+      getModelVision: () => ({ seesImages: true, model: 'claude-opus-5-5' }),
+      onTextOnly: model => notices.push(model),
+    })
+    const result = await executeTool(tools, 'browser_tool', { command: 'screenshot' })
+    expect(result.content[1].type).toBe('image')
+    expect(result.content[0].text).not.toContain('cannot see images')
+    expect(notices).toEqual([])
   })
 })

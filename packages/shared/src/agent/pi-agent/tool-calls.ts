@@ -24,7 +24,7 @@ import { commandTimeoutContext } from '../core/command-timeout.ts'
 import type { RtkContext } from '../core/rtk-rewrite.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { executeBrowserDialogAnswer, executeBrowserTakeoverRequest, executeBrowserToolCommand } from '../browser-tool-runtime.ts'
-import { saveBinaryResponse } from '../../utils/binary-detection.ts'
+import { browserScreenshotResult } from '../browser-screenshot-result.ts'
 import { runComputerUseTool } from '../../computer-use/tool.ts'
 import { runDevServerTool } from '../../dev-servers/tool.ts'
 import { mapBrowserToolErrorCode } from './helpers.ts'
@@ -587,28 +587,20 @@ export async function executeSessionTool(
           browserSession: typeof args.session === 'string' ? args.session : undefined,
         });
 
-        let content = result.output;
+        const content = result.output;
         if (result.image) {
-          const sessionPath = getSessionPath(this.config.workspace.rootPath, this._sessionId);
-          const imageBuffer = Buffer.from(result.image.data, 'base64');
-          const ext = result.image.mimeType === 'image/jpeg' ? 'jpg' : 'png';
-          const saved = saveBinaryResponse(sessionPath, `browser-screenshot.${ext}`, imageBuffer, result.image.mimeType);
-
-          if (saved.type === 'file_download') {
-            content += [
-              '',
-              `Saved screenshot: ${saved.path}`,
-              '',
-              '```image-preview',
-              JSON.stringify({
-                src: saved.path,
-                title: 'Browser Screenshot',
-              }, null, 2),
-              '```',
-            ].join('\n');
-          } else {
-            content += `\n\n[Screenshot captured (${Math.round(result.image.sizeBytes / 1024)}KB ${result.image.mimeType}) but failed to save: ${saved.error}]`;
-          }
+          // The transcript shows the screenshot through the saved file's image-preview block. A model
+          // that sees images gets the picture too; a text-only one is told it was not shown (BRW-15).
+          const vision = callbacks?.browserModelVision?.();
+          const shot = browserScreenshotResult({
+            text: content,
+            image: result.image,
+            vision,
+            sessionPath: getSessionPath(this.config.workspace.rootPath, this._sessionId),
+            save: true,
+          });
+          if (shot.textOnly && vision) callbacks?.onBrowserTextOnly?.(vision.model);
+          return { content: shot.text, isError: false, ...(shot.image ? { images: [shot.image] } : {}) };
         }
 
         return { content, isError: false };

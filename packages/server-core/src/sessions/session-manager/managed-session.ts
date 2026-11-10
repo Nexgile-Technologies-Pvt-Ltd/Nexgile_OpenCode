@@ -167,6 +167,8 @@ export interface ManagedSession {
   taskDraft?: boolean
   // Tasks Conductor: fingerprint of the task context last sent to this task session's agent
   taskContextFingerprint?: string
+  /** A browser screenshot was kept from this model because it cannot see images (BRW-15): said once, never cleared */
+  browserTextOnly?: { model: string }
   // Working directory for this session (used by agent for bash commands)
   workingDirectory?: string
   /** More folders the session works in besides workingDirectory (multi-root, E2-10) */

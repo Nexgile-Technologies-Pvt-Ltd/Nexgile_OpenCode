@@ -261,6 +261,11 @@ Convenience command: writes text to clipboard then triggers Ctrl+V (or Cmd+V on 
 ### `screenshot` / `screenshot --annotated` / `screenshot-region ...`
 Capture full-window or targeted screenshots. `--annotated` overlays `@eN` labels on interactive elements for easier ref debugging.
 
+A model that cannot see images (a custom endpoint's model with image input off) never gets the picture: the screenshot is saved in the session's folder for the person (the result names the file), and the result says it was not shown to you. Judge the page from `snapshot` and its page-health line then, and never say what a screenshot shows. The chat says once that screens are checked as text only.
+
+### Checking a page you changed (Code, Debug, Dev and UI Designer modes)
+With **Settings → Browser → Check UI changes in the browser** on, these modes open each page they changed before they finish: they reuse a running dev server (else the `local` environment of `.nexgile/browser.json`, else the project's dev script), read each result's page-health line, look at a viewport screenshot of each changed page (as a phone too when it has a phone layout) when the model sees images, fix what a screenshot shows and look again, and end the completion with a "Checked in the browser:" list of the pages they opened and what they saw.
+
 ### `console`, `network`, `wait`, `downloads`
 Debug runtime issues, requests, synchronization points, and download progress.
 

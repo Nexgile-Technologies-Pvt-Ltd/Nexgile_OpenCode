@@ -463,6 +463,7 @@
   "browser.takeover.timeLeft_one": "代理还会等待约 {{count}} 分钟",
   "browser.takeover.timeLeft_other": "代理还会等待约 {{count}} 分钟",
   "browser.takeover.title": "代理请你接管此浏览器",
+  "browser.textOnly.notice": "仅以文本方式检查屏幕：{{model}} 无法查看图片。请选择使用能查看图片的模型的配置文件，以便查看屏幕。",
   "browser.togglePane": "浏览器",
   "browser.toolbar.annotate": "标注：在页面图片上标出问题并发送到聊天",
   "browser.toolbar.record": "将此会话录制为 GIF",

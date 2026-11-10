@@ -463,6 +463,7 @@
   "browser.takeover.timeLeft_one": "エージェントはあと約 {{count}} 分待ちます",
   "browser.takeover.timeLeft_other": "エージェントはあと約 {{count}} 分待ちます",
   "browser.takeover.title": "エージェントがこのブラウザーの操作を引き継ぐよう求めています",
+  "browser.textOnly.notice": "画面はテキストのみで確認されます: {{model}} は画像を見られません。画面を見て確認するには、画像を扱えるモデルのプロファイルを選んでください。",
   "browser.togglePane": "ブラウザー",
   "browser.toolbar.annotate": "注釈: ページの画像に問題箇所を書き込んでチャットに送る",
   "browser.toolbar.record": "このセッションを GIF で録画",

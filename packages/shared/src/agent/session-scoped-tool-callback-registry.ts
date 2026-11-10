@@ -15,6 +15,7 @@ import type { SpawnSessionFn } from './spawn-session-tool.ts';
 import type { BrowserPaneFns } from './browser-tools.ts';
 import type { ComputerUseFns } from '../computer-use/types.ts';
 import type { DevServerFns } from '../dev-servers/types.ts';
+import type { BrowserModelVision } from './browser-screenshot-result.ts';
 import type { AuthRequest } from '@nexgile/session-tools-core';
 import { debug } from '../utils/debug.ts';
 
@@ -52,6 +53,18 @@ export interface SessionScopedToolCallbacks {
    * with the session's bound browser instance.
    */
   browserPaneFns?: BrowserPaneFns;
+
+  /**
+   * Whether the session's model sees images, and its id (BRW-15): a browser screenshot is sent to
+   * the model only when it does. Set by each agent backend.
+   */
+  browserModelVision?: () => BrowserModelVision;
+
+  /**
+   * A browser screenshot was kept from a model that cannot see images (BRW-15). The session says
+   * "Screens are checked as text only" once.
+   */
+  onBrowserTextOnly?: (model: string) => void;
 
   /**
    * Computer use for the `computer_use` tool. Set by the session manager when the

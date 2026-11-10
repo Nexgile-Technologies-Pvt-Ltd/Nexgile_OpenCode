@@ -463,6 +463,7 @@
   "browser.takeover.timeLeft_one": "The agent waits about {{count}} more minute",
   "browser.takeover.timeLeft_other": "The agent waits about {{count}} more minutes",
   "browser.takeover.title": "The agent asks you to take over this browser",
+  "browser.textOnly.notice": "Screens are checked as text only: {{model}} cannot see pictures. Choose a profile with a model that sees images to have screens looked at.",
   "browser.togglePane": "Browser",
   "browser.toolbar.annotate": "Annotate: mark what is wrong on a picture of the page and send it to chat",
   "browser.toolbar.record": "Record a GIF of this session",

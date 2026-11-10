@@ -69,6 +69,7 @@ import { buildServersFromSources, sourcesForSession } from './source-servers'
 import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupportsBranching } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 import { sourcesOnForSession, isSourceOnForSession, skillCheckForSession } from './project-tools'
+import { noteBrowserTextOnly } from './browser-text-only'
 
 /**
  * Get or create agent for a session (lazy loading)
@@ -990,6 +991,11 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         previousPermissionMode: diagnostics.previousPermissionMode,
         transitionDisplay: diagnostics.transitionDisplay,
       }, managed.workspace.id)
+    }
+
+    // A browser screenshot the model could not see (BRW-15): the chat says so once
+    managed.agent.onBrowserTextOnly = (model) => {
+      noteBrowserTextOnly.call(this, managed, model)
     }
 
     // Wire up onPlanSubmitted to add plan message to conversation

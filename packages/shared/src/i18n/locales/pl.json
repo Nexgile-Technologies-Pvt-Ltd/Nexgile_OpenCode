@@ -469,6 +469,7 @@
   "browser.takeover.timeLeft_one": "Agent czeka jeszcze około {{count}} minuty",
   "browser.takeover.timeLeft_other": "Agent czeka jeszcze około {{count}} minuty",
   "browser.takeover.title": "Agent prosi Cię o przejęcie tej przeglądarki",
+  "browser.textOnly.notice": "Ekrany są sprawdzane tylko jako tekst: {{model}} nie widzi obrazów. Wybierz profil z modelem, który widzi obrazy, aby ekrany były oglądane.",
   "browser.togglePane": "Przeglądarka",
   "browser.toolbar.annotate": "Adnotuj: zaznacz na obrazie strony, co jest nie tak, i wyślij do czatu",
   "browser.toolbar.record": "Nagraj GIF tej sesji",

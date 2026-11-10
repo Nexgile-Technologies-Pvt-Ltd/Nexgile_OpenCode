@@ -83,6 +83,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'taskNodeCount',
   'taskDraft',
   'taskContextFingerprint',
+  // Browser (BRW-15): screens checked as text only, by this model
+  'browserTextOnly',
 ] as const;
 
 export type SessionPersistentField = typeof SESSION_PERSISTENT_FIELDS[number];
@@ -275,6 +277,8 @@ export interface SessionConfig {
   taskDraft?: boolean;
   /** Tasks Conductor: fingerprint of the task spec context last sent to this task session's agent (sent again when the spec changes). */
   taskContextFingerprint?: string;
+  /** A browser screenshot was kept from this model because it cannot see images (BRW-15): the chat said so once. Never cleared. */
+  browserTextOnly?: { model: string };
 }
 
 /**
@@ -410,6 +414,8 @@ export interface SessionHeader {
   taskDraft?: boolean;
   /** Tasks Conductor: fingerprint of the task spec context last sent to this task session's agent (sent again when the spec changes). */
   taskContextFingerprint?: string;
+  /** A browser screenshot was kept from this model because it cannot see images (BRW-15): the chat said so once. Never cleared. */
+  browserTextOnly?: { model: string };
   // Pre-computed fields for fast list loading
   /** Number of messages in session */
   messageCount: number;
@@ -526,4 +532,6 @@ export interface SessionMetadata {
   taskDraft?: boolean;
   /** Tasks Conductor: fingerprint of the task spec context last sent to this task session's agent (sent again when the spec changes). */
   taskContextFingerprint?: string;
+  /** A browser screenshot was kept from this model because it cannot see images (BRW-15): the chat said so once. Never cleared. */
+  browserTextOnly?: { model: string };
 }

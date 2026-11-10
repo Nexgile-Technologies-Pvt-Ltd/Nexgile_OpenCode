@@ -8,16 +8,42 @@
  */
 
 import { getProjectSpecsDir, resolveNexgileProjectRoot } from '../nexgile-project/paths.ts';
+import { getBrowserSettings, isBrowserToolAvailable } from '../config/storage/browser-settings.ts';
 import { getBugfixAgentPrompt, getQuickSpecAgentPrompt } from '../specs/spec-agent-prompt.ts';
 import { isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
 import { getModePromptSection, getModeSwitchNotice, type ModePromptExtras } from './prompt.ts';
-import type { ModeConfig } from './types.ts';
+import { browserCheckFor, getBrowserCheckSection } from './prompts/browser-check.ts';
+import { modeHasGroup, type ModeConfig } from './types.ts';
 
 export interface ModePromptContext {
   /** Workspace folder */
   workspaceRootPath?: string;
   /** Session working directory, when there is one */
   workingDirectory?: string;
+  /**
+   * What the "Check UI changes in the browser" section depends on (BRW-15). Missing: no section
+   * (callers outside a session).
+   */
+  browser?: SessionBrowserContext;
+}
+
+/** The session's browser, as the mode's browser check sees it. */
+export interface SessionBrowserContext {
+  /** Settings > Browser > Check UI changes in the browser. */
+  checkUiChanges: boolean;
+  /** The session is offered browser_tool. */
+  browserAvailable: boolean;
+  /** The session's model sees images. */
+  seesImages: boolean;
+}
+
+/** The browser context of a session with this agent profile and model, from the current settings. */
+export function currentSessionBrowserContext(agentProfile: string | undefined, seesImages: boolean): SessionBrowserContext {
+  return {
+    checkUiChanges: getBrowserSettings().checkUiChanges,
+    browserAvailable: isBrowserToolAvailable(agentProfile),
+    seesImages,
+  };
 }
 
 function specsDirFor(ctx: ModePromptContext): string | undefined {
@@ -48,6 +74,16 @@ export function modePromptExtras(mode: ModeConfig, ctx: ModePromptContext): Mode
       else if (mode.slug === 'bugfix') notes.push(getBugfixAgentPrompt({ specsDir }));
       else notes.push(getQuickSpecAgentPrompt({ specsDir }));
     }
+  }
+  if (ctx.browser) {
+    const check = browserCheckFor({
+      setting: ctx.browser.checkUiChanges,
+      browserAvailable: ctx.browser.browserAvailable,
+      mode: mode.slug,
+      modeUsesBrowser: modeHasGroup(mode, 'mcp'),
+      seesImages: ctx.browser.seesImages,
+    });
+    if (check) notes.push(getBrowserCheckSection(check));
   }
   return { appNotes: notes };
 }

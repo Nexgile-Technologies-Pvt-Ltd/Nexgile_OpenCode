@@ -463,6 +463,7 @@
   "browser.takeover.timeLeft_one": "Der Agent wartet noch etwa {{count}} Minute",
   "browser.takeover.timeLeft_other": "Der Agent wartet noch etwa {{count}} Minuten",
   "browser.takeover.title": "Der Agent bittet Sie, diesen Browser zu übernehmen",
+  "browser.textOnly.notice": "Bildschirme werden nur als Text geprüft: {{model}} kann keine Bilder sehen. Wählen Sie ein Profil mit einem Modell, das Bilder sieht, damit Bildschirme angesehen werden.",
   "browser.togglePane": "Browser",
   "browser.toolbar.annotate": "Markieren: auf einem Bild der Seite kennzeichnen, was nicht stimmt, und an den Chat senden",
   "browser.toolbar.record": "GIF dieser Sitzung aufnehmen",

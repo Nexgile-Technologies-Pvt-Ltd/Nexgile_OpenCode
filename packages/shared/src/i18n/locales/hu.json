@@ -463,6 +463,7 @@
   "browser.takeover.timeLeft_one": "Az ügynök még kb. {{count}} percet vár",
   "browser.takeover.timeLeft_other": "Az ügynök még kb. {{count}} percet vár",
   "browser.takeover.title": "Az ügynök arra kér, hogy vedd át ezt a böngészőt",
+  "browser.textOnly.notice": "A képernyőket csak szövegként ellenőrizzük: a(z) {{model}} nem lát képeket. Válasszon egy képeket látó modellel rendelkező profilt, hogy a képernyőket meg is nézze.",
   "browser.togglePane": "Böngésző",
   "browser.toolbar.annotate": "Jelölés: jelöld meg az oldal képén, mi a hiba, és küldd el a csevegésbe",
   "browser.toolbar.record": "GIF rögzítése erről a munkamenetről",

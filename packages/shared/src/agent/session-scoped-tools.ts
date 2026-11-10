@@ -342,6 +342,9 @@ export function getSessionScopedTools(
             const callbacks = getSessionScopedToolCallbacks(sessionId);
             return callbacks?.browserPaneFns;
           },
+          getModelVision: () => getSessionScopedToolCallbacks(sessionId)?.browserModelVision?.(),
+          sessionPath: getSessionPath(workspaceRootPath, sessionId),
+          onTextOnly: (model) => getSessionScopedToolCallbacks(sessionId)?.onBrowserTextOnly?.(model),
         }).filter(t => visible.has(t.name)),
       );
     }

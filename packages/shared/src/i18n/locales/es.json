@@ -463,6 +463,7 @@
   "browser.takeover.timeLeft_one": "El agente espera unos {{count}} minuto más",
   "browser.takeover.timeLeft_other": "El agente espera unos {{count}} minutos más",
   "browser.takeover.title": "El agente te pide que tomes el control de este navegador",
+  "browser.textOnly.notice": "Las pantallas se revisan solo como texto: {{model}} no puede ver imágenes. Elige un perfil con un modelo que vea imágenes para que se revisen las pantallas.",
   "browser.togglePane": "Navegador",
   "browser.toolbar.annotate": "Anotar: marca lo que está mal en una imagen de la página y envíala al chat",
   "browser.toolbar.record": "Grabar un GIF de esta sesión",

@@ -452,6 +452,8 @@ export class ClaudeAgent extends BaseAgent {
       },
       queryFn: (request) => this.queryLlm(request),
       spawnSessionFn: (input) => this.preExecuteSpawnSession(input),
+      browserModelVision: () => this.browserModelVision(),
+      onBrowserTextOnly: (model) => this.onBrowserTextOnly?.(model),
     });
 
     // Start config watcher for hot-reloading source changes

@@ -101,6 +101,10 @@ import { setSessionAgentToolPolicy, toolPolicyFromAgent } from '../custom-agents
 import { normalizeSessionModeSlug, resolveSessionMode } from '../modes/builtin.ts';
 import { setSessionMode } from '../modes/policy.ts';
 import type { ModeConfig } from '../modes/types.ts';
+import { currentSessionBrowserContext, type SessionBrowserContext } from '../modes/session-prompt.ts';
+import { getLlmConnection } from '../config/storage.ts';
+import { modelSupportsImages } from '../config/llm-connections.ts';
+import type { BrowserModelVision } from './browser-screenshot-result.ts';
 import type { CustomAgentDefinition } from '../custom-agents/types.ts';
 import { hookMatchesEvent, runAgentHooks, type AgentHookEvent, type AgentHookOutcome, type AgentHookTrigger } from '../agent-hooks/runtime.ts';
 import { createAgentHookShellRunner, loadSessionAgentHooks, recordAgentHookRuns } from '../agent-hooks/sources.ts';
@@ -362,6 +366,11 @@ export abstract class BaseAgent implements AgentBackend {
   /** Subagent model choice (decision model, Claude only): picks a cheaper model for an Agent call. */
   subagentModelPicker: SubagentModelPicker | null = null;
   onPlanSubmitted: PlanCallback | null = null;
+  /**
+   * A browser screenshot was kept from this session's model because it cannot see images (BRW-15).
+   * The session manager says "Screens are checked as text only" once.
+   */
+  onBrowserTextOnly: ((model: string) => void) | null = null;
   onAuthRequest: AuthCallback | null = null;
   onSourceChange: SourceChangeCallback | null = null;
   onSourcesListChange: ((sources: LoadedSource[]) => void) | null = null;
@@ -531,6 +540,38 @@ export abstract class BaseAgent implements AgentBackend {
 
   getModel(): string {
     return this._model;
+  }
+
+  /**
+   * Whether the session's model sees images (BRW-15): a custom endpoint's model can have image
+   * input off; every other provider's models are taken to see them.
+   */
+  modelSeesImages(): boolean {
+    try {
+      const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
+      if (!connection) return true;
+      const id = this._model;
+      const bare = id.startsWith('pi/') ? id.slice(3) : id;
+      const listed = (model: string) => connection.models?.some(entry => (typeof entry === 'string' ? entry : entry.id) === model);
+      return modelSupportsImages(connection, listed(id) ? id : bare);
+    } catch {
+      return true;
+    }
+  }
+
+  /** The model, as a browser screenshot's result sees it (BRW-15). */
+  browserModelVision(): BrowserModelVision {
+    const id = this._model;
+    return { seesImages: this.modelSeesImages(), model: id.startsWith('pi/') ? id.slice(3) : id };
+  }
+
+  /** The session's browser, for the mode's "Check UI changes in the browser" section (BRW-15). */
+  modeBrowserContext(): SessionBrowserContext | undefined {
+    try {
+      return currentSessionBrowserContext(this._agentProfile, this.modelSeesImages());
+    } catch {
+      return undefined;
+    }
   }
 
   setModel(model: string): void {

@@ -1,5 +1,5 @@
 import { specAgentIdForMode } from '../modes/builtin.ts';
-import { getSessionModePromptSection } from '../modes/session-prompt.ts';
+import { getSessionModePromptSection, type SessionBrowserContext } from '../modes/session-prompt.ts';
 import { isSpecWritingAgentId } from '../agents/builtin.ts';
 import { formatPreferencesForPrompt, getCoAuthorPreference } from '../config/preferences.ts';
 import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
@@ -441,6 +441,8 @@ Use config_validate to verify changes match the expected schema.
  *   adds a section naming the shell and its syntax. Null/undefined for Automatic (bash).
  * @param modeSlug - The session's mode (MSH-01, modes/builtin.ts): appends the mode's role
  *   definition and instructions. Undefined adds no mode section (callers outside a session).
+ * @param modeBrowser - The session's browser (BRW-15): the Code, Debug, Dev and UI Designer modes
+ *   get the "Check UI changes in the browser" section from it. Undefined adds none.
  */
 export function getSystemPrompt(
   pinnedPreferencesPrompt?: string,
@@ -456,6 +458,7 @@ export function getSystemPrompt(
   agentId?: string,
   shellProfile?: TerminalProfile | null,
   modeSlug?: string,
+  modeBrowser?: SessionBrowserContext,
 ): string {
   // Use mini agent prompt for quick edits (pass workspace root for config paths)
   if (preset === 'mini') {
@@ -488,7 +491,7 @@ export function getSystemPrompt(
   const modeWritesSpecs = !!specAgentIdForMode(modeSlug);
   const agentSection = modeWritesSpecs && isSpecWritingAgentId(agentId) ? '' : getAgentPromptSection(agentId, { workspaceRootPath, workingDirectory });
   const shellSection = shellProfile ? `\n${shellProfileNote(shellProfile)}\n` : '';
-  const modeSection = modeSlug ? getSessionModePromptSection(modeSlug, { workspaceRootPath, workingDirectory }) : '';
+  const modeSection = modeSlug ? getSessionModePromptSection(modeSlug, { workspaceRootPath, workingDirectory, browser: modeBrowser }) : '';
   const fullPrompt = `${basePrompt}${shellSection}${modeSection}${agentSection}${preferences}${memoryBlock}${projectBlock}${debugContext}${projectContextFiles}`;
 
   debug('[getSystemPrompt] full prompt length:', fullPrompt.length);

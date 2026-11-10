@@ -740,6 +740,12 @@ export interface AgentBackend {
   /** Called when agent submits a plan */
   onPlanSubmitted: PlanCallback | null;
 
+  /** A browser screenshot was kept from the model because it cannot see images (BRW-15) */
+  onBrowserTextOnly?: ((model: string) => void) | null;
+
+  /** Whether the session's model sees images (BRW-15); missing: it does */
+  modelSeesImages?(): boolean;
+
   /** Called when a source requires authentication */
   onAuthRequest: AuthCallback | null;
 
