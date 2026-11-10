@@ -6,8 +6,9 @@
  * separate window, expand over the panel, close the pane. The record button records what the user
  * does in the active tab as a workflow the agent can repeat (issue #76). Under it, the active tab's native views
  * (address bar, page) are placed by the main process over this pane's browser area. The area
- * reports its position as it moves or resizes and steps aside (zero size) while a modal or one of
- * the tab row's menus is open — native views always draw above the page's own content.
+ * reports its position as it moves or resizes and steps aside (zero size) while a modal, a
+ * full-screen view or one of the tab row's menus is open — native views always draw above the
+ * page's own content.
  */
 
 import * as React from 'react'
@@ -29,6 +30,27 @@ import { WorkflowSaveDialog } from './WorkflowSaveDialog'
 
 /** A modal backdrop (dialogs, sheets) that is open or opening */
 const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
+
+/** Open dialogs (full-screen views among them) and menus — Radix marks them from their first render */
+const OPEN_LAYER_SELECTOR = '[role="dialog"][data-state="open"], [role="menu"][data-state="open"]'
+
+/**
+ * An open layer drawn over the middle of the browser area — a full-screen view (tool and document
+ * views, setup screens: modal, but without a backdrop) or a menu. Found by geometry, not
+ * hit-testing: a modal layer turns its own pointer events on only a render after it mounts.
+ */
+function isAreaCovered(area: HTMLElement): boolean {
+  const r = area.getBoundingClientRect()
+  if (r.width === 0 || r.height === 0) return false
+  const x = r.x + r.width / 2
+  const y = r.y + r.height / 2
+  for (const layer of Array.from(document.querySelectorAll(OPEN_LAYER_SELECTOR))) {
+    if (layer.contains(area)) continue
+    const l = layer.getBoundingClientRect()
+    if (x >= l.left && x <= l.right && y >= l.top && y <= l.bottom) return true
+  }
+  return false
+}
 
 interface BrowserDockProps {
   sessionId: string
@@ -122,7 +144,7 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     let frame = 0
     const sync = () => {
       frame = 0
-      const covered = suspendedRef.current || !!document.querySelector(OPEN_SCRIM_SELECTOR)
+      const covered = suspendedRef.current || !!document.querySelector(OPEN_SCRIM_SELECTOR) || isAreaCovered(area)
       const r = area.getBoundingClientRect()
       const rect = covered
         ? { x: Math.round(r.x), y: Math.round(r.y), width: 0, height: 0 }

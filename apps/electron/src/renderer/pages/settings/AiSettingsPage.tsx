@@ -2056,8 +2056,9 @@ export default function AiSettingsPage() {
           className="h-full"
         />
         <div
-          className="fixed top-0 right-0 h-[50px] flex items-center pr-5 [-webkit-app-region:no-drag]"
-          style={{ zIndex: 'var(--z-fullscreen, 350)' }}
+          className="fixed top-0 h-[50px] flex items-center pr-5 [-webkit-app-region:no-drag]"
+          // Left of the window's caption buttons (Windows)
+          style={{ right: 'var(--titlebar-caption-inset, 0px)', zIndex: 'var(--z-fullscreen, 350)' }}
         >
           <Button
             variant="secondary"

@@ -154,8 +154,11 @@ export function WorkspaceCreationScreen({
           />
         </motion.div>
 
-        {/* Header with drag region and close button */}
-        <header className="titlebar-drag-region relative h-[50px] shrink-0 flex items-center justify-end px-6">
+        {/* Header with drag region and close button (left of the window's caption buttons on Windows) */}
+        <header
+          className="titlebar-drag-region relative h-[50px] shrink-0 flex items-center justify-end px-6"
+          style={{ paddingRight: 'calc(var(--titlebar-caption-inset, 0px) + 1.5rem)' }}
+        >
           {/* Close button - explicitly no-drag */}
           <motion.button
             initial={{ opacity: 0 }}

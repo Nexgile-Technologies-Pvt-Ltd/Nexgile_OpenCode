@@ -43,10 +43,11 @@ function ScrollBar({
       className={cn(
         // z-scrollbar: sticky content in the viewport (list group headers) must not paint over the thumb
         "z-scrollbar flex touch-none select-none",
+        // Thin, like the native scrollbars (base.css): a 4px thumb, 6px under the pointer
         orientation === "vertical" &&
-          "h-full w-2 border-l border-l-transparent p-[1px]",
+          "h-full w-1.5 p-px hover:px-0",
         orientation === "horizontal" &&
-          "h-2.5 flex-col border-t border-t-transparent p-[1px]",
+          "h-1.5 flex-col p-px hover:py-0",
         className
       )}
       {...props}

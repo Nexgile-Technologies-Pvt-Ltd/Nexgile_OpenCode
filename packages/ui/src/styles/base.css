@@ -48,19 +48,25 @@
     outline: none;
   }
 
+  /* Thin scrollbars: a 4px thumb in a 6px gutter, widening to the full 6px under the pointer.
+     The ScrollArea component (apps/electron …/ui/scroll-area.tsx) matches these sizes. */
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
   }
-  ::-webkit-scrollbar-track {
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: var(--border-strong);
-    border-radius: 4px;
+    background-color: var(--border-strong);
+    background-clip: padding-box;
+    border: 1px solid transparent;
+    border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--border-control);
+    background-color: var(--border-control);
+    border-width: 0;
   }
 }
 
@@ -93,6 +99,7 @@ html[data-font="inter"] {
   }
   .scrollbar-hover::-webkit-scrollbar-thumb {
     background: transparent;
+    border: 0;
     border-radius: 4px;
   }
   .group:hover .scrollbar-hover::-webkit-scrollbar-thumb {

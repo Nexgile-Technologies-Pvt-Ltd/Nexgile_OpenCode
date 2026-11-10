@@ -109,6 +109,7 @@ import { SessionFilterMenu } from "./SessionFilterMenu"
 import { ShellResizeHandle } from "./ShellResizeHandle"
 import { useSession } from "@/hooks/useSession"
 import { useTerminalListSync } from "@/hooks/useTerminalListSync"
+import { useBrowserPaneSync } from "@/hooks/useBrowserPaneSync"
 import { ensureSessionMessagesLoadedAtom } from "@/atoms/sessions"
 import { AppShellProvider, WORKSPACE_SETTINGS_CHANGED_EVENT, type AppShellContextType } from "@/context/AppShellContext"
 import { EscapeInterruptProvider, useEscapeInterrupt } from "@/context/EscapeInterruptContext"
@@ -429,6 +430,8 @@ function AppShellContent({
   const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
   // Dev servers the agent starts open the session's terminal panel on their tab (issue #30)
   useTerminalListSync()
+  // Desktop: browser state for the composer's status, and the agent's browser opens the session's pane
+  useBrowserPaneSync(!isAutoCompact)
   const [statusBarVisible, setStatusBarVisible] = useAtom(statusBarVisibleAtom)
   const showTitleBarActions = isSessionsNavigation(navState) && navState.viewMode !== "board" && !!navState.details
 

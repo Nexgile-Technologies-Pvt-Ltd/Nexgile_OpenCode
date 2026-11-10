@@ -218,16 +218,49 @@ function captionBackgroundLayers(paper: string): string[] {
   return layers.reverse()
 }
 
+/** A CSS color's alpha (0–255), resolved like cssColorToHex */
+function cssColorAlpha(ctx: CanvasRenderingContext2D, color: string): number {
+  ctx.clearRect(0, 0, 1, 1)
+  ctx.fillStyle = "#000"
+  ctx.fillStyle = color
+  ctx.fillRect(0, 0, 1, 1)
+  return ctx.getImageData(0, 0, 1, 1).data[3]
+}
+
+/**
+ * Full-screen views without a backdrop (tool, document and setup views, the slide presenter) over
+ * the caption buttons: their backgrounds, bottom first, or null when none is open. Found by
+ * geometry, not hit-testing: such a modal layer turns its own pointer events on only a render
+ * after it mounts (the page's are off by then).
+ */
+function captionCoverLayers(ctx: CanvasRenderingContext2D): string[] | null {
+  const x = window.innerWidth - 24
+  const y = 8
+  let layers: string[] = []
+  for (const layer of Array.from(document.querySelectorAll('[role="dialog"][data-state="open"]'))) {
+    const r = layer.getBoundingClientRect()
+    if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue
+    const bg = getComputedStyle(layer).backgroundColor
+    if (!bg || isTransparent(bg)) continue
+    // Later portals stack above earlier ones; an opaque one hides what is below it
+    layers = cssColorAlpha(ctx, bg) === 255 ? [bg] : [...layers, bg]
+  }
+  return layers.length > 0 ? layers : null
+}
+
 /**
  * Windows: keep the native caption buttons (drawn over the hidden title bar) on the colors of
  * whatever is drawn beneath them — the content panel, the onboarding canvas, a modal's dimmed
  * backdrop — as themes and screens change. Themes restyle :root (class, data-* and injected CSS),
  * screens and modals mount in body portals; any change there re-reads the colors, and the main
  * process is only told when they differ. Mounted once at the app root, so every screen syncs.
+ * Also publishes the buttons' width as --titlebar-caption-inset on :root, for full-screen views
+ * (portalled outside the shell) to keep their top-right controls clear of them.
  */
 export function useWindowsTitleBarOverlaySync() {
   React.useEffect(() => {
     if (!isWindows) return
+    document.documentElement.style.setProperty("--titlebar-caption-inset", `${TITLE_BAR_CAPTION_INSET}px`)
     const probe = document.createElement("div")
     probe.setAttribute("aria-hidden", "true")
     probe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;background-color:var(--surface-paper);color:var(--text-secondary);border-top:0 solid var(--scrim)"
@@ -247,11 +280,16 @@ export function useWindowsTitleBarOverlaySync() {
       const modalOpen = !!document.querySelector(OPEN_SCRIM_SELECTOR)
       // Modal layers (dialogs, modal menus) turn pointer events off on the page: hit-testing would miss it
       const pageHitTestable = getComputedStyle(document.body).pointerEvents !== "none"
-      if ((!modalOpen && pageHitTestable) || !screenLayers) {
+      // A full-screen view covering the page: its own colors (over the page's, if see-through).
+      // The page under it isn't re-read meanwhile — hit-testing would find the view.
+      const cover = modalOpen ? null : captionCoverLayers(ctx)
+      if (!cover && ((!modalOpen && pageHitTestable) || !screenLayers)) {
         const layers = captionBackgroundLayers(cs.backgroundColor)
         screenLayers = layers.length > 0 ? layers : [cs.backgroundColor]
       }
-      const base = modalOpen ? [...screenLayers, cs.borderTopColor] : screenLayers
+      const page = screenLayers ?? [cs.backgroundColor]
+      const screen = !cover ? page : cssColorAlpha(ctx, cover[0]) === 255 ? cover : [...page, ...cover]
+      const base = modalOpen ? [...page, cs.borderTopColor] : screen
       // Translucent layers above the opaque base (a modal's backdrop) dim the glyphs too
       const above = base.slice(1)
       const color = cssColorToHex(ctx, ...base)
@@ -274,6 +312,7 @@ export function useWindowsTitleBarOverlaySync() {
       window.removeEventListener("resize", schedule)
       if (frame) cancelAnimationFrame(frame)
       probe.remove()
+      document.documentElement.style.removeProperty("--titlebar-caption-inset")
     }
   }, [])
 }
