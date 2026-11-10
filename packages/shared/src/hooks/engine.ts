@@ -33,6 +33,8 @@ import {
   type HookEventName,
 } from './events.ts';
 import type { LoadedHooksJsonHook } from './hooks-file.ts';
+import { escapeHookAgentText } from './contract.ts';
+import { normalizeModeSlug } from '../modes/builtin.ts';
 
 /** Exit code that means "block" (Claude Code's and the Coding Agent's). */
 export const HOOK_BLOCK_EXIT_CODE = 2;
@@ -71,12 +73,80 @@ export interface HookEventContext {
 // Matching
 // ============================================================================
 
-/** Whether one entry of a hook's `tools` / `excludeTools` names the tool (either backend's spelling). */
+/**
+ * The Coding Agent's tool names, as the app's tools (Claude spelling): a
+ * hooks.json written for it matches here unchanged.
+ */
+export const CODING_AGENT_TOOL_NAMES: Readonly<Record<string, readonly string[]>> = {
+  read_file: ['Read', 'NotebookRead'],
+  write_to_file: ['Write'],
+  apply_diff: ['Edit', 'MultiEdit'],
+  apply_patch: ['Edit', 'MultiEdit', 'Write'],
+  edit: ['Edit', 'MultiEdit'],
+  edit_file: ['Edit', 'MultiEdit'],
+  search_and_replace: ['Edit', 'MultiEdit'],
+  insert_content: ['Edit'],
+  execute_command: ['Bash', 'PowerShell'],
+  monitor: ['Monitor'],
+  list_files: ['Glob', 'LS', 'Ls'],
+  search_files: ['Grep'],
+  codebase_search: ['Grep'],
+  web_fetch: ['WebFetch'],
+  fetch: ['WebFetch'],
+  web_search: ['WebSearch'],
+  new_task: ['Task', 'Agent'],
+  new_parallel_tasks: ['Task', 'Agent'],
+  ask_followup_question: ['AskUserQuestion'],
+  update_todo_list: ['TodoWrite'],
+  browser_action: ['browser_tool', 'mcp__session__browser_tool'],
+};
+
+/** `*` and `?` wildcards of a matcher entry. */
+function wildcard(pattern: string): RegExp {
+  return new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
+}
+
+/** The MCP server and tool of a call (`mcp__<server>__<tool>`), session tools excluded. */
+function mcpParts(toolName: string): { server: string; tool: string } | null {
+  if (!toolName.startsWith('mcp__') || toolName.startsWith('mcp__session__')) return null;
+  const rest = toolName.slice('mcp__'.length);
+  const separator = rest.indexOf('__');
+  return separator === -1 ? null : { server: rest.slice(0, separator), tool: rest.slice(separator + 2) };
+}
+
+/** A session tool's own name (`mcp__session__x`, `session__x`), or null. */
+function sessionToolName(toolName: string): string | null {
+  const match = /^(?:mcp__session__|session__)(.+)$/.exec(toolName);
+  return match ? match[1]! : null;
+}
+
+/**
+ * Whether one entry of a hook's `tools` / `excludeTools` names the tool:
+ * `*`, the tool's name in either backend's spelling, the Coding Agent's name
+ * for it (`write_to_file`, `execute_command`, …), `mcp:<server>/<tool>` with
+ * wildcards (`mcp:github/*`), or `custom:<name>` for one of the app's own
+ * session tools.
+ */
 export function matchesHookToolEntry(entry: string, toolName: string): boolean {
   const pattern = entry.trim();
   if (!pattern) return false;
   if (pattern === '*') return true;
-  return pattern === toolName || canonicalToolName(pattern) === canonicalToolName(toolName);
+  if (pattern === toolName || canonicalToolName(pattern) === canonicalToolName(toolName)) return true;
+  if (pattern.startsWith('mcp:')) {
+    const parts = mcpParts(toolName);
+    if (!parts) return false;
+    const [server, tool = '*'] = pattern.slice(4).split('/');
+    // Server slugs are sanitized into tool names (dots become underscores)
+    const clean = (value: string) => value.replace(/[^a-zA-Z0-9_*?-]/g, '_');
+    return wildcard(clean(server ?? '')).test(parts.server) && wildcard(clean(tool)).test(parts.tool);
+  }
+  if (pattern.startsWith('custom:')) {
+    const own = sessionToolName(toolName);
+    return own !== null && wildcard(pattern.slice(7)).test(own);
+  }
+  const mapped = CODING_AGENT_TOOL_NAMES[pattern];
+  if (mapped) return mapped.includes(canonicalToolName(toolName)) || mapped.includes(toolName);
+  return pattern.includes('*') && wildcard(pattern).test(toolName);
 }
 
 function relativeTo(projectRoot: string, path: string): string {
@@ -126,9 +196,10 @@ export function matchesHooksJsonMatcher(hook: LoadedHooksJsonHook, ctx: HookEven
   return true;
 }
 
-/** `modes` (MSH-14): the session's mode must be listed. */
+/** `modes` (MSH-14): the session's mode must be listed (older slugs such as `ask` read as their mode). */
 export function matchesHookModes(modes: readonly string[], mode: string | undefined): boolean {
-  return modes.includes(mode ?? 'default');
+  const current = normalizeModeSlug(mode ?? 'code');
+  return modes.some(entry => entry === mode || normalizeModeSlug(entry) === current);
 }
 
 /** The enabled hooks of `event` whose matcher matches, in order (global first, then project). */
@@ -329,7 +400,7 @@ export function capHookOutput(text: string): string {
 
 /** One block of hook context for the agent. */
 export function formatHookContext(loaded: LoadedHooksJsonHook, event: HookEventName, text: string): string {
-  return `<hook_context hook="${escapeAttr(loaded.hook.id)}" scope="${loaded.scope}" event="${event}">\n${escapeHookText(capHookOutput(text))}\n</hook_context>`;
+  return `<hook_context hook="${escapeAttr(loaded.hook.id)}" scope="${loaded.scope}" event="${event}">\n${escapeHookAgentText(capHookOutput(text))}\n</hook_context>`;
 }
 
 function escapeAttr(value: string): string {
@@ -428,10 +499,6 @@ function brokenReason(result: HookCommandResult): string {
   return `exited ${result.exitCode ?? 'without a code'}${stderr ? `: ${stderr.split('\n').slice(-5).join('\n')}` : ''}`;
 }
 
-/**
- * Run the given hooks (already selected for the event) in order. On an event
- * that can block, the first refusal ends the run: a refused call is refused.
- */
 /** Payloads over this size are shrunk (docs: "Reading the payload"). */
 export const HOOK_PAYLOAD_MAX_BYTES = 256 * 1024;
 /** Values a guard reads, kept when a payload is shrunk. */
@@ -470,6 +537,10 @@ export function serializeHookPayload(payload: Record<string, unknown>, maxBytes 
   return JSON.stringify(copy);
 }
 
+/**
+ * Run the given hooks (already selected for the event) in order. On an event
+ * that can block, the first refusal ends the run: a refused call is refused.
+ */
 export async function runHooksJsonHooks(
   hooks: readonly LoadedHooksJsonHook[],
   ctx: HookEventContext,

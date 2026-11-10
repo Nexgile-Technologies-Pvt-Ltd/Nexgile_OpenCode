@@ -768,6 +768,26 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
   return denyRule ? { ...result, denyRule } : result;
 }
 
+/**
+ * A hooks.json PreToolUse hook answered `ask` (MSH-14): a call the checks
+ * allowed shows the approval card instead, in every permission mode. A block
+ * stays a block, a prompt stays a prompt. Never remembered.
+ */
+export function forceHookPermissionPrompt(result: PreToolUseCheckResult, toolName: string, input: Record<string, unknown>, reason: string): PreToolUseCheckResult {
+  if (result.type !== 'allow' && result.type !== 'modify') return result;
+  const name = toolName;
+  const finalInput = result.type === 'modify' ? result.input : input;
+  const detail = ruleCallDetail(name, finalInput);
+  return {
+    type: 'prompt',
+    promptType: rulePromptType(name),
+    description: `${detail} (${reason})`,
+    command: detail,
+    reason,
+    ...(result.type === 'modify' ? { modifiedInput: result.input } : {}),
+  };
+}
+
 /** Prompt type for a rule's "needs approval" prompt. */
 function rulePromptType(toolName: string): 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' {
   if (toolName === 'Bash' || toolName === 'Monitor') return 'bash';

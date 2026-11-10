@@ -587,6 +587,9 @@ export class ClaudeAgent extends BaseAgent {
     return turnControl.guardLargeMcpToolOutput.call(this, input)
   }
 
+  /** hooks.json PreToolUse `ask` answers by tool call id, read by the permission pipeline (MSH-14). */
+  readonly hooksJsonAsks = new Map<string, string>()
+
   /** The SDK asks before an automatic condense; its PreCompact callback runs the hooks.json hooks. */
   protected override firesAutoPreCompactItself(): boolean {
     return true

@@ -25,6 +25,14 @@ const str = (value: unknown): string | undefined => (typeof value === 'string' ?
 const context = (outcome: HookEventOutcomeWithExtras): string | undefined =>
   outcome.agentContext.length ? outcome.agentContext.join('\n') : undefined
 
+/** An Elicitation hook's answer to the MCP server: a refusal declines; `action` (MSH-14) answers for the user. */
+function elicitationAnswer(hookEventName: 'Elicitation' | 'ElicitationResult', outcome: HookEventOutcomeWithExtras): Answer {
+  if (outcome.blocked) return { continue: true, hookSpecificOutput: { hookEventName, action: 'decline' } }
+  const answer = outcome.extras.map(entry => entry.extra as { action?: string; content?: unknown }).find(extra => extra.action)
+  if (!answer) return { continue: true }
+  return { continue: true, hookSpecificOutput: { hookEventName, action: answer.action, ...(answer.content !== undefined ? { content: answer.content } : {}) } }
+}
+
 function callback(handle: (input: Input, signal?: AbortSignal) => Promise<Answer>): SdkAutomationCallback {
   return (async (input: unknown, _toolUseId: string, options: { signal?: AbortSignal }) => {
     try {
@@ -154,7 +162,7 @@ export function buildHooksJsonSdkHooks(host: HooksJsonSdkHost): Record<string, S
       },
       ...(signal ? { signal } : {}),
     })
-    return outcome.blocked ? { continue: true, hookSpecificOutput: { hookEventName: 'Elicitation', action: 'decline' } } : { continue: true }
+    return elicitationAnswer('Elicitation', outcome)
   })
 
   add('ElicitationResult', 'ElicitationResult', async (input, signal) => {
@@ -172,7 +180,7 @@ export function buildHooksJsonSdkHooks(host: HooksJsonSdkHost): Record<string, S
       },
       ...(signal ? { signal } : {}),
     })
-    return outcome.blocked ? { continue: true, hookSpecificOutput: { hookEventName: 'ElicitationResult', action: 'decline' } } : { continue: true }
+    return elicitationAnswer('ElicitationResult', outcome)
   })
 
   // An automatic condense: the SDK asks before it summarizes (a manual /compact is BaseAgent's)

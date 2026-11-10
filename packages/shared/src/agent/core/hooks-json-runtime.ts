@@ -24,6 +24,7 @@ import { HookSession, type HookEmitInput, type HookSessionOptions } from '../../
 import type { HookEventName } from '../../hooks/events.ts';
 import type { HookEventOutcomeWithExtras, HookToolContext } from '../../hooks/engine.ts';
 import { hookRelativePath } from '../../hooks/matcher.ts';
+import { escapeHookAgentText, type HookAnswerExtra } from '../../hooks/contract.ts';
 
 export interface AgentHooksRuntimeDeps {
   getProjectRoot: () => string;
@@ -43,10 +44,21 @@ export interface AgentHooksRuntimeDeps {
 
 /** What a PreToolUse run decided. */
 export interface HooksJsonPreToolUseResult {
+  /** The refusal, escaped for the agent (null: the call may go on). */
   blockReason: string | null;
   context: string | null;
+  /**
+   * The call's new arguments (`hookSpecificOutput.updatedInput`): the first
+   * hook's that wrote one (global hooks run first). The permission pipeline
+   * judges the rewritten call as the model's own.
+   */
+  updatedInput: Record<string, unknown> | null;
+  /** A hook answered `ask`: the call shows the approval card, whatever the permission mode. */
+  ask: { reason: string } | null;
   outcome: HookEventOutcomeWithExtras | null;
 }
+
+const NO_PRE_TOOL_DECISION: HooksJsonPreToolUseResult = { blockReason: null, context: null, updatedInput: null, ask: null, outcome: null };
 
 const MAX_PENDING_FILE_STATES = 200;
 
@@ -128,17 +140,36 @@ export class AgentHooksRuntime {
           }
         }
       }
-      if (!session.hasHooksForEvent('PreToolUse')) return { blockReason: null, context: null, outcome: null };
+      if (!session.hasHooksForEvent('PreToolUse')) return NO_PRE_TOOL_DECISION;
       const tool = this.toolContext(toolName, input, toolUseId);
       const outcome = await session.emit('PreToolUse', { tool, fields: { tool: this.toolPayload(tool) }, ...(signal ? { signal } : {}) });
+      if (outcome.blocked) {
+        return { ...NO_PRE_TOOL_DECISION, blockReason: escapeHookAgentText(outcome.reason || `A PreToolUse hook ("${outcome.blockedBy ?? '?'}") refused this call`), outcome };
+      }
+      let updatedInput: Record<string, unknown> | null = null;
+      let ask: { reason: string } | null = null;
+      for (const { hook, extra } of outcome.extras) {
+        const answer = extra as HookAnswerExtra;
+        if (answer.updatedInput) {
+          if (!updatedInput) {
+            updatedInput = answer.updatedInput;
+            this.deps.debug?.(`[hooks.json] PreToolUse hook "${hook.hook.id}" rewrote the ${toolName} call`);
+          } else {
+            this.deps.debug?.(`[hooks.json] updatedInput of "${hook.hook.id}" was ignored: an earlier hook's rewrite applies`);
+          }
+        }
+        if (answer.decision === 'ask' && !ask) ask = { reason: `A PreToolUse hook ("${hook.hook.id}") asks you to confirm this call.` };
+      }
       return {
-        blockReason: outcome.blocked ? (outcome.reason || `A PreToolUse hook ("${outcome.blockedBy ?? '?'}") refused this call`) : null,
+        blockReason: null,
         context: outcome.agentContext.length ? outcome.agentContext.join('\n') : null,
+        updatedInput,
+        ask,
         outcome,
       };
     } catch (error) {
       this.deps.debug?.(`[hooks.json] PreToolUse failed: ${error instanceof Error ? error.message : String(error)}`);
-      return { blockReason: null, context: null, outcome: null };
+      return NO_PRE_TOOL_DECISION;
     }
   }
 

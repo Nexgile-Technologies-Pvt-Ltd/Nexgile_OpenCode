@@ -46,6 +46,7 @@ import {
   type HooksJsonIssue,
   type LoadedHooksJsonHook,
 } from './hooks-file.ts';
+import { buildHookEnv, interpretHookAnswer, type HookAnswerExtra } from './contract.ts';
 
 /** The hooks a session runs, and why some did not load. */
 export interface HooksJsonSnapshot {
@@ -145,28 +146,27 @@ export function hookIdentityEnv(
     NEXGILE_HOOK_ID: loaded.hook.id,
     NEXGILE_HOOK_SCOPE: loaded.scope,
     NEXGILE_HOOK_TASK_ID: identity.sessionId,
-    NEXGILE_HOOK_DEPTH: identity.isSubtask ? '1' : '0',
+    // The hook's nesting depth: a process started by a hook runs no hooks of its own
+    NEXGILE_HOOK_DEPTH: '1',
     NEXGILE_WORKSPACE_ROOT: projectRoot,
     CLAUDE_PROJECT_DIR: projectRoot,
   };
 }
 
 /**
- * The environment a hook runs with. MSH-12 passes the app's environment on;
- * contract.ts (MSH-14) replaces this with the sanitized one.
+ * The environment a hook runs with (MSH-14): built from an allowlist, never
+ * inherited, so the app's API keys and tokens never reach a hook
+ * (contract.ts `buildHookEnv`).
  */
 export type HookEnvBuilder = (base: Record<string, string>, loaded: LoadedHooksJsonHook) => Record<string, string>;
 
-const defaultEnvBuilder: HookEnvBuilder = (base, loaded) => {
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
-  return { ...env, ...base, ...loaded.hook.env };
-};
+const defaultEnvBuilder: HookEnvBuilder = (base, loaded) =>
+  buildHookEnv(base, loaded, { projectRoot: base.NEXGILE_WORKSPACE_ROOT ?? process.cwd() });
 
 let envBuilder: HookEnvBuilder = defaultEnvBuilder;
-let answerInterpreter: HookAnswerInterpreter | undefined;
+let answerInterpreter: HookAnswerInterpreter = interpretHookAnswer;
 
-/** Install the hook contract (MSH-14): environment and JSON answers. */
+/** Replace the hook contract (tests, hosts): environment and the reading of answers. */
 export function installHookContract(contract: { env?: HookEnvBuilder; interpret?: HookAnswerInterpreter }): void {
   if (contract.env) envBuilder = contract.env;
   if (contract.interpret) answerInterpreter = contract.interpret;
@@ -274,6 +274,8 @@ export class HookSession {
   /** Run an event's hooks. Never throws. */
   async emit(event: HookEventName, input: HookEmitInput = {}): Promise<HookEventOutcomeWithExtras> {
     if (this.disposed) return { ...emptyHookOutcome(event), extras: [] };
+    // A hook never starts hooks: an app run from inside a hook (NEXGILE_HOOK_DEPTH set) runs none
+    if (Number(process.env.NEXGILE_HOOK_DEPTH ?? 0) >= 1) return { ...emptyHookOutcome(event), extras: [] };
     let hooks: LoadedHooksJsonHook[];
     try {
       hooks = this.hooksFor(event, input);
@@ -297,7 +299,7 @@ export class HookSession {
         ...(input.filePath ? { filePathArg: isAbsolute(input.filePath) ? input.filePath : resolve(projectRoot, input.filePath) } : {}),
         ...(input.signal ? { signal: input.signal } : {}),
         ...(this.options.runCommand ? { runCommand: this.options.runCommand } : {}),
-        ...(answerInterpreter ? { interpret: answerInterpreter } : {}),
+        interpret: answerInterpreter,
         // Trust is read at each run: revoking it stops project hooks at their next run
         // and so is approval (MSH-15): a project hook runs only as the user approved it
         mayRun: loaded => loaded.scope !== 'project' || (this.isTrusted() && this.isApproved(loaded)),
@@ -313,6 +315,10 @@ export class HookSession {
       const message = error instanceof Error ? error.message : String(error);
       return { ...emptyHookOutcome(event), notices: [`${event} hooks failed: ${message}`], extras: [] };
     }
+
+    // hookSpecificOutput.watchPaths: the latest list replaces the one before (an empty one clears it)
+    const watch = [...outcome.extras].reverse().find(entry => Array.isArray((entry.extra as HookAnswerExtra).watchPaths));
+    if (watch) this.setExtraWatchPaths((watch.extra as HookAnswerExtra).watchPaths!);
 
     if (COMPLETION_HOOK_EVENTS.has(event)) {
       if (outcome.blocked) {

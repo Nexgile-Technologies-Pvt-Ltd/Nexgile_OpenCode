@@ -20,6 +20,7 @@ import { CONFIG_DIR } from '../config/paths.ts';
 import { stripJsonComments } from '../keybindings/format.ts';
 import { getProjectNexgileDir } from '../nexgile-project/paths.ts';
 import { FILE_HOOK_EVENTS, POST_TOOL_HOOK_EVENTS, resolveHookEventName, type HookEventName } from './events.ts';
+import { isReservedHookEnvKey } from './contract.ts';
 
 /** Events an agent hook (an instruction to the running agent) may run on. */
 const AGENT_HOOK_EVENTS: ReadonlySet<HookEventName> = new Set([...FILE_HOOK_EVENTS, ...POST_TOOL_HOOK_EVENTS]);
@@ -214,6 +215,7 @@ export function parseHooksJsonHook(
     else {
       for (const [key, value] of Object.entries(raw.env)) {
         if (typeof value !== 'string') errors.push(`"env.${key}" must be a string`);
+        else if (isReservedHookEnvKey(key)) errors.push(`"env.${key}" cannot be set by a hook`);
         else env[key] = value;
       }
     }

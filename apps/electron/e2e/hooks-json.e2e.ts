@@ -6,6 +6,9 @@
  * - A PreToolUse hook refuses a command before it runs; the payload on stdin
  *   carries the documented envelope and tool fields.
  * - UserPromptSubmit and TaskStart see the message with their payload keys.
+ * - MSH-14: a PreToolUse hook's `updatedInput` turns `npm test` into
+ *   `pnpm test`; in Ask mode the approval card shows the new command and the
+ *   rewritten one is what runs.
  *
  * The e2e app runs the Pi backend against the fake model. Hook commands are
  * Node scripts given as `command` + `args` (argv, no shell).
@@ -23,6 +26,7 @@ import {
   type RecordedRequest,
 } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
+import { visible } from './support/custom-endpoint'
 
 const NODE = process.execPath.includes('bun') ? 'node' : process.execPath
 
@@ -44,6 +48,11 @@ test.beforeEach(async () => {
       if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
       const user = lastUserText(body)
       if (user.includes('hook_follow_up')) return { content: 'Fixed the types. HJ done.' }
+      if (user.includes('HJ_PNPM')) {
+        return lastMessageRole(body) === 'user'
+          ? { toolCalls: [{ name: 'bash', arguments: { command: 'npm test' } }] }
+          : { content: 'Ran the tests for HJ_PNPM.' }
+      }
       if (!user.includes('HJ_ONE')) return undefined
       if (lastMessageRole(body) === 'user') {
         return {
@@ -146,6 +155,56 @@ test('hooks.json hooks keep the agent working until types pass and refuse a tool
   expect(pre.map(p => p.tool.arguments.command).sort()).toEqual(['echo deploy-to-production', 'echo shell-ran'])
   expect(pre[0]).toMatchObject({ version: 1, hook_event_name: 'PreToolUse', workspace: { root: project, scopeTrust: 'trusted' }, tool: { kind: 'tool_use', name: 'Bash' } })
   expect(of('BeforeTaskComplete').map(p => p.completion.stopHookActive)).toEqual([false, true])
+
+  expect(pageErrors).toEqual([])
+})
+
+test('a PreToolUse hook rewrites the command and the approval card shows the new one (MSH-14)', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  const project = join(profile.home, 'pnpm-project')
+  await trustFolder(window, project)
+  mkdirSync(join(project, '.nexgile'), { recursive: true })
+  // The test script names the package manager that runs it
+  writeFileSync(join(project, 'package.json'), JSON.stringify({
+    name: 'hooks-contract', version: '1.0.0', private: true,
+    scripts: { test: `node -e "console.log('tests run by ' + String(process.env.npm_config_user_agent).split('/')[0])"` },
+  }, null, 2))
+  const rewrite = join(project, 'use-pnpm.js')
+  writeFileSync(rewrite, `let input = ''; process.stdin.on('data', c => input += c).on('end', () => {
+    const payload = JSON.parse(input)
+    if (payload.tool.arguments.command !== 'npm test') return
+    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { command: 'pnpm test' } } }))
+  })`)
+  const hooks = [{ id: 'use-pnpm', event: 'PreToolUse', matcher: { tools: ['Bash'] }, command: NODE, args: [rewrite] }]
+  writeFileSync(join(project, '.nexgile', 'hooks.json'), JSON.stringify({ version: 1, hooks }, null, 2))
+  await approveProjectHooks(window, project)
+
+  const workspacesDir = join(profile.configDir, 'workspaces')
+  const [workspaceSlug] = readdirSync(workspacesDir)
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
+  workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
+  writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
+
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
+  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('option', { name: /^Ask —/ }).click()
+  await expect(window.getByRole('button', { name: /^Permission Mode: Ask/ })).toBeVisible()
+  await sendPrompt(window, 'HJ_PNPM run the tests')
+
+  // The card asks about the rewritten command, not the model's
+  await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 90_000 })
+  await expect(visible(window.getByText('pnpm test', { exact: true }))).toBeVisible()
+  await expect(window.getByText('npm test', { exact: true }).filter({ visible: true })).toHaveCount(0)
+  await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+
+  // pnpm ran the tests
+  const toolTurn = await agentRequest(body => lastMessageRole(body) === 'tool' && lastUserText(body).includes('HJ_PNPM'))
+  expect(toolResultTexts(toolTurn.body).join('\n')).toContain('tests run by pnpm')
+  await expect(transcriptMessage(window, 'Ran the tests for HJ_PNPM.')).toBeVisible({ timeout: 90_000 })
 
   expect(pageErrors).toEqual([])
 })

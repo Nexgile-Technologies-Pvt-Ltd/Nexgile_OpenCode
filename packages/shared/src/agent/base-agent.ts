@@ -100,11 +100,12 @@ import type { CustomAgentDefinition } from '../custom-agents/types.ts';
 import { hookMatchesEvent, runAgentHooks, type AgentHookEvent, type AgentHookOutcome, type AgentHookTrigger } from '../agent-hooks/runtime.ts';
 import { createAgentHookShellRunner, loadSessionAgentHooks, recordAgentHookRuns } from '../agent-hooks/sources.ts';
 import { GoalTurnRecorder, runGoalCheck, type SessionGoalHandler } from './goal-check.ts';
-import { AgentHooksRuntime } from './core/hooks-json-runtime.ts';
+import { AgentHooksRuntime, type HooksJsonPreToolUseResult } from './core/hooks-json-runtime.ts';
 import type { HookEventName } from '../hooks/events.ts';
 import type { HookEmitInput } from '../hooks/session.ts';
 import type { HookEventOutcomeWithExtras } from '../hooks/engine.ts';
 import { classifyStopFailure } from '../hooks/payload-helpers.ts';
+import { canHookApproveToolCall } from '../hooks/trust.ts';
 
 /** Follow-up turns Agent Stop hooks may start after one user message. */
 const MAX_AGENT_STOP_FOLLOW_UPS = 3;
@@ -728,7 +729,7 @@ export abstract class BaseAgent implements AgentBackend {
     input: Record<string, unknown>,
     toolUseId?: string,
     signal?: AbortSignal,
-  ): Promise<{ blockReason: string | null; context: string | null; outcome: HookEventOutcomeWithExtras | null }> {
+  ): Promise<HooksJsonPreToolUseResult> {
     const result = await this.hooksJson.preToolUse(toolName, input, toolUseId, signal);
     if (result.outcome) this.queueHookNotices(result.outcome.notices);
     return result;
@@ -748,9 +749,19 @@ export abstract class BaseAgent implements AgentBackend {
         tool,
         fields: { permission: { ask: request.type ?? 'tool', tool: { kind: 'tool_use', name: request.toolName, arguments: tool.input ?? {} } } },
       }).then(outcome => {
-        if (outcome.blocked && isPending()) {
+        if (!isPending()) return;
+        if (outcome.blocked) {
           this.debug(`[hooks.json] PermissionRequest hook "${outcome.blockedBy}" refused ${request.toolName}`);
           this.respondToPermission(request.requestId, false);
+          return;
+        }
+        // A global hook's allow approves the card (a project hook's allow never counts)
+        const approval = outcome.extras.find(entry => (entry.extra as { decision?: string }).decision === 'allow');
+        if (approval && canHookApproveToolCall(approval.hook.scope) && approval.hook.origin.format === 'nexgile') {
+          this.debug(`[hooks.json] PermissionRequest hook "${approval.hook.hook.id}" approved ${request.toolName}`);
+          this.respondToPermission(request.requestId, true);
+        } else if (approval) {
+          this.debug(`[hooks.json] allow of PermissionRequest hook "${approval.hook.hook.id}" was ignored: only a global hook may approve a card`);
         }
       }).catch(() => {});
     }
@@ -1651,9 +1662,10 @@ ${formattedMessages}
             this.lastContextUsage = event.contextUsage;
           } else if (event.type === 'text_complete' && !event.parentToolUseId) {
             if (!event.isIntermediate) lastAssistantText = event.text;
-            // hooks.json MessageDisplay (MSH-12): the reply's completed lines as the chat shows them
+            // hooks.json MessageDisplay (MSH-12): the reply's completed lines as the chat shows them;
+            // `displayContent` (MSH-14) replaces what the chat shows (the model keeps its own words)
             if (this.hooksJson.hasHooks('MessageDisplay')) {
-              void this.emitHookEvent('MessageDisplay', {
+              const display = await this.emitHookEvent('MessageDisplay', {
                 fields: {
                   display: {
                     turnId: event.turnId ?? '',
@@ -1664,6 +1676,8 @@ ${formattedMessages}
                   },
                 },
               });
+              const shown = display.extras.map(entry => (entry.extra as { displayContent?: string }).displayContent).find(text => typeof text === 'string');
+              if (shown !== undefined) (event as { text: string }).text = shown;
             }
           } else if (event.type === 'error') {
             turnError = event.message;

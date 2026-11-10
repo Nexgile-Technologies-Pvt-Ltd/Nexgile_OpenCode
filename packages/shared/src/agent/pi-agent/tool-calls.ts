@@ -12,7 +12,7 @@ import { SESSION_TOOL_REGISTRY, type ToolResult as SessionToolResult } from '@ne
 import { createClaudeContext, type SessionToolContext } from '../claude-context.ts'
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
-import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { runSupervisedReview, SUPERVISED_REVIEW_PERMISSION_TYPE, SUPERVISED_REVIEW_TOOL_NAME, type SupervisedReviewPrompt } from '../core/supervised-review.ts'
@@ -46,7 +46,8 @@ export async function handlePreToolUseRequest(
   input: Record<string, unknown>;
 },
 ): Promise<void> {
-  const { requestId, toolName, toolCallId, input } = req;
+  const { requestId, toolName, toolCallId } = req;
+  let input = req.input;
   const turnSignal = this.turnAbort.signal;
   const debugSessionId = this.config.session?.id || this._sessionId;
   this.debug(`PreToolUse request from subprocess: ${toolName} (${requestId}, sessionId=${debugSessionId})`);
@@ -74,6 +75,10 @@ export async function handlePreToolUseRequest(
   // hooks.json PreToolUse (MSH-12), before the permission pipeline: a refusal stops the call
   // before any approval. A proxy tool's second approval (same call id) does not run them again.
   let hooksJsonContext: string | null = null;
+  // MSH-14: a hook's `updatedInput` replaces the arguments, and the pipeline below judges the
+  // rewritten call; `ask` shows the approval card in every mode.
+  let hooksJsonRewrote = false;
+  let hooksJsonAsk: { reason: string } | null = null;
   const hooksJsonEarlier = toolCallId ? hooksJsonPreToolRuns.get(this)?.get(toolCallId) : undefined;
   if (hooksJsonEarlier === undefined) {
     const hooksJson = await this.runHooksJsonPreToolUse(toolName, input, toolCallId, turnSignal);
@@ -82,6 +87,11 @@ export async function handlePreToolUseRequest(
       return;
     }
     hooksJsonContext = hooksJson.context;
+    hooksJsonAsk = hooksJson.ask;
+    if (hooksJson.updatedInput) {
+      input = hooksJson.updatedInput;
+      hooksJsonRewrote = true;
+    }
     if (toolCallId) {
       let runs = hooksJsonPreToolRuns.get(this);
       if (!runs) hooksJsonPreToolRuns.set(this, (runs = new Map()));
@@ -269,11 +279,18 @@ export async function handlePreToolUseRequest(
     return true;
   };
 
+  if (hooksJsonAsk) checkResult = forceHookPermissionPrompt(checkResult, toolName, input, hooksJsonAsk.reason);
+
+  // The subprocess still holds the model's arguments: a rewritten call goes back as `modify`
+  const allowAs = (finalInput: Record<string, unknown>) => (hooksJsonRewrote
+    ? { type: 'pre_tool_use_response' as const, requestId, action: 'modify' as const, input: finalInput, ...ignoreFilterFor(finalInput), ...hookFields }
+    : { type: 'pre_tool_use_response' as const, requestId, action: 'allow' as const, ...ignoreFilterFor(finalInput), ...hookFields });
+
   switch (checkResult.type) {
     case 'allow':
       if (!await passesUserHooks(input)) return;
       await captureCheckpoint(input);
-      this.send({ type: 'pre_tool_use_response', requestId, action: 'allow', ...ignoreFilterFor(input), ...hookFields });
+      this.send(allowAs(input));
       return;
 
     case 'modify':
@@ -359,7 +376,7 @@ export async function handlePreToolUseRequest(
       if (checkResult.modifiedInput) {
         this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.modifiedInput, ...ignoreFilterFor(checkResult.modifiedInput), ...hookFields });
       } else {
-        this.send({ type: 'pre_tool_use_response', requestId, action: 'allow', ...ignoreFilterFor(input), ...hookFields });
+        this.send(allowAs(input));
       }
       return;
     }

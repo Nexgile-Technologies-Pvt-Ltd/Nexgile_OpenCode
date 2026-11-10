@@ -54,11 +54,55 @@ as the Nexgile Coding Agent:
   `TaskCreated`, `TaskCompleted` are read as the matching event.
 - **Contract:** each hook gets the event's JSON payload on stdin (`version`,
   `event`, `hook_event_name`, `session`, `workspace`, plus the event's own key).
-  Exit 0 is fine; exit 2 blocks on an event that can block and its stderr is the
-  reason the agent gets (on PostToolUse it goes to the agent with the result);
-  any other exit is a broken hook, handled by `failureMode`. Variables:
-  `NEXGILE_HOOK_EVENT`, `NEXGILE_HOOK_ID`, `NEXGILE_HOOK_SCOPE`,
-  `NEXGILE_HOOK_TASK_ID`, `NEXGILE_WORKSPACE_ROOT`, `CLAUDE_PROJECT_DIR`.
+  - Exit 0: stdout that starts with `{` is read as a JSON answer (below); plain
+    text is ignored, except on Claude Code hooks for UserPromptSubmit and
+    SessionStart, where it goes to the agent.
+  - Exit 2: blocks on an event that can block. The reason is stderr, or stdout
+    when stderr is empty, so `sh -c "pnpm lint || exit 2"` blocks with the lint
+    output. On PostToolUse and PostToolUseFailure the reason goes to the agent
+    with the result; on file events it is shown as a notice.
+  - Any other exit (1 included) never blocks: it is reported as a broken hook
+    and handled by `failureMode` (`warn` by default).
+- **JSON answers:** both vocabularies are read.
+  - Nexgile: `decision` (`allow`, `ask`, `deny`; `approve` and `block` are
+    read as `allow` and `deny`), `reason`, `agentContext`.
+  - Claude Code: `continue`, `stopReason`, `suppressOutput`, `systemMessage`
+    (shown as a notice) and `hookSpecificOutput` with `hookEventName` (it must
+    name the running event), `permissionDecision` +
+    `permissionDecisionReason`, `additionalContext`, `updatedInput`,
+    `decision.behavior` (PermissionRequest), `displayContent`
+    (MessageDisplay), `watchPaths` (TaskStart, CwdChanged, FileChanged) and
+    `action` + `content` (Elicitation).
+  - `permissionDecision` wins over `decision.behavior`, which wins over
+    `decision`. `continue: false` blocks with `stopReason`.
+  - **`updatedInput`** (PreToolUse) replaces the tool's arguments: the
+    permission check judges the rewritten call and the approval card shows it.
+    `{"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":{"command":"pnpm test"}}}`
+    runs `pnpm test` instead of `npm test`. When two hooks rewrite a call, the
+    first one wins.
+  - **`ask`** shows the approval card for the call in every permission mode,
+    Execute included.
+  - An answer with an unknown top-level key, or that is not valid JSON, counts
+    as a broken hook.
+- **Environment:** a hook does not inherit the app's environment. It gets
+  `PATH` (without relative entries or entries inside the project), `HOME`,
+  `TMPDIR`, `SHELL`, `USER`, `LANG`, `LC_ALL`, the display variables and, on
+  Windows, `SystemRoot`, `COMSPEC`, `PATHEXT`, `WINDIR`, `SystemDrive` and
+  `USERPROFILE`. On top
+  come `NEXGILE_HOOK_EVENT`, `NEXGILE_HOOK_ID`, `NEXGILE_HOOK_SCOPE`,
+  `NEXGILE_HOOK_TASK_ID`, `NEXGILE_HOOK_DEPTH`, `NEXGILE_WORKSPACE_ROOT`,
+  `CLAUDE_PROJECT_DIR` and the hook's own `env`. API keys and tokens
+  (`GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, …) reach a hook only when its `env`
+  sets them. `env` cannot set `PATH`, `NODE_OPTIONS`, `LD_PRELOAD`,
+  `LD_LIBRARY_PATH`, `DYLD_*`, `SHELL`, `IFS` or `NEXGILE_*`. A hook started
+  by a hook runs no hooks of its own.
+- **Matchers:** `tools` takes the app's tool names, the Coding Agent's names
+  (`execute_command`, `read_file`, `write_to_file`, `apply_diff`, …),
+  `mcp:<server>/<tool>` (with `*` wildcards) and `custom:<name>`;
+  `excludeTools` takes the same. `modes` takes `code`, `chat` and `plan`
+  (`ask` and `architect` are read as `chat` and `plan`). `paths` takes globs
+  relative to the project, and `subjects` the event's subject (for example the
+  file for FileChanged or the source for ConfigChange).
 - **Blocking:** TaskStart, UserPromptSubmit, UserPromptExpansion, PreToolUse
   (before any approval card), PermissionRequest, PreCompact, ConfigChange,
   Elicitation and the completion events. A BeforeTaskComplete, Stop or

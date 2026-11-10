@@ -23,7 +23,7 @@ import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from
 import { getSessionDataPath, getSessionPlansPath, getSessionPath } from '../../sessions/storage.ts'
 import { planClaudeSdkSandbox } from '../../sandbox/claude-sdk.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
-import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { claudeDisallowedToolsForMode, isMcpServerAllowedInMode } from '../../modes/tool-groups.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { runSupervisedReview } from '../core/supervised-review.ts'
@@ -294,25 +294,38 @@ export async function* chatTurn(
 
     // hooks.json PreToolUse (MSH-12): runs BEFORE the permission pipeline, so a refusal stops
     // the call before any approval card; its context joins the call's additional context.
+    // MSH-14: a hook's `updatedInput` replaces the arguments and the pipeline judges the rewritten
+    // call (mode, guards, approval card); `ask` shows the card whatever the permission mode.
     const withHooksJsonPreToolUse = (inner: SdkAutomationCallback): SdkAutomationCallback =>
       async (hookInput, toolUseId, hookOptions) => {
         if (hookInput.hook_event_name !== 'PreToolUse' || !hookInput.tool_name) return inner(hookInput, toolUseId, hookOptions);
+        const callId = (hookInput as { tool_use_id?: string }).tool_use_id;
         const hooksJson = await this.runHooksJsonPreToolUse(
           hookInput.tool_name,
           (hookInput.tool_input as Record<string, unknown> | undefined) ?? {},
-          (hookInput as { tool_use_id?: string }).tool_use_id,
+          callId,
           hookOptions?.signal,
         );
         if (hooksJson.blockReason) return blockWithReason(hooksJson.blockReason);
-        const result = await inner(hookInput, toolUseId, hookOptions);
-        if (!hooksJson.context || (result as { continue?: boolean })?.continue !== true) return result;
-        const specific = (result as { hookSpecificOutput?: Record<string, unknown> & { additionalContext?: string } }).hookSpecificOutput;
+        if (hooksJson.ask && callId) this.hooksJsonAsks.set(callId, hooksJson.ask.reason);
+        const judged = hooksJson.updatedInput ? ({ ...hookInput, tool_input: hooksJson.updatedInput } as typeof hookInput) : hookInput;
+        let result: Awaited<ReturnType<SdkAutomationCallback>>;
+        try {
+          result = await inner(judged, toolUseId, hookOptions);
+        } finally {
+          if (callId) this.hooksJsonAsks.delete(callId);
+        }
+        if ((result as { continue?: boolean })?.continue !== true) return result;
+        const specific = (result as { hookSpecificOutput?: Record<string, unknown> & { additionalContext?: string; updatedInput?: Record<string, unknown> } }).hookSpecificOutput;
+        if (!hooksJson.context && !(hooksJson.updatedInput && !specific?.updatedInput)) return result;
         return {
           ...result,
           hookSpecificOutput: {
             ...(specific ?? {}),
             hookEventName: 'PreToolUse' as const,
-            additionalContext: [specific?.additionalContext, hooksJson.context].filter(Boolean).join('\n'),
+            // The SDK still holds the model's arguments: the rewrite goes back unless the pipeline changed it further
+            ...(hooksJson.updatedInput && !specific?.updatedInput ? { updatedInput: hooksJson.updatedInput } : {}),
+            ...(hooksJson.context ? { additionalContext: [specific?.additionalContext, hooksJson.context].filter(Boolean).join('\n') } : {}),
           },
         } as Awaited<ReturnType<SdkAutomationCallback>>;
       };
@@ -565,7 +578,10 @@ export async function* chatTurn(
               shellProfile: this.shellProfile ? { profile: this.shellProfile, wrapBash: true } : undefined,
               onDebug: (msg) => this.onDebug?.(msg),
             };
-            const baseResult = runPreToolUseChecks(preToolUseInput);
+            let baseResult = runPreToolUseChecks(preToolUseInput);
+            // A hooks.json PreToolUse hook answered `ask` (MSH-14): the call shows the approval card
+            const hookAsk = this.hooksJsonAsks.get(input.tool_use_id);
+            if (hookAsk) baseResult = forceHookPermissionPrompt(baseResult, input.tool_name, toolInput, hookAsk);
             // Guarded-mode risk check (decision model): skipped without any await outside Guarded mode.
             let checkResult = baseResult;
             if (needsGuardedModeCheck(baseResult, preToolUseInput, this.guardedModeCheck)) {
