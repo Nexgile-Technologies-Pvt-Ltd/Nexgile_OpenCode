@@ -12,12 +12,13 @@
  * Pure: the coordinator (server-core `threads/coordinator.ts`) gathers the input.
  */
 
-import { COORDINATOR_NO_REPLY, COORDINATOR_SETUP_EVENTS, COORDINATOR_WAKE_TAGS as T } from '../modes/prompts/coordinator-prompt.ts'
+import { COORDINATOR_CARD_DECIDED_EVENT, COORDINATOR_NO_REPLY, COORDINATOR_SETUP_EVENTS, COORDINATOR_WAKE_TAGS as T } from '../modes/prompts/coordinator-prompt.ts'
 
 /** The coordinator's reply that posts nothing in the chat. */
 export { COORDINATOR_NO_REPLY }
 import { threadState, THREAD_STATE_LABEL_KEYS } from './state.ts'
 import type { ProjectChatEntry, ThreadRecord, ThreadReport } from './types.ts'
+import { cardChatLine, cardDecisions, type CardDecision } from './cards.ts'
 
 /** How much of each part a wake carries at most (characters). */
 export const WAKE_LIMITS = {
@@ -42,6 +43,8 @@ export interface CoordinatorWakeProject {
   openPullRequests: boolean
   /** Threads at once (`threads.maxAtOnce`). */
   maxAtOnce: number
+  /** THR-08: Start threads (Project settings): without asking, or propose first. */
+  startPolicy?: 'start' | 'propose'
 }
 
 /** What woke the coordinator. */
@@ -95,7 +98,7 @@ function projectSection(p: CoordinatorWakeProject): string {
       lines.push('The folder is not trusted yet: no thread can start there until the person clicks Trust folder on the project\'s Chat.')
     }
   }
-  lines.push('Start policy: start without asking')
+  lines.push(p.startPolicy === 'propose' ? 'Start policy: propose first' : 'Start policy: start without asking')
   lines.push(`Threads at once: ${p.maxAtOnce}`)
   lines.push(p.openPullRequests
     ? 'Pull requests: threads may open them on their own (needs gh).'
@@ -122,7 +125,7 @@ function threadTable(threads: readonly ThreadRecord[]): string {
   return section(T.threads, rows.join('\n'))
 }
 
-function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>): string | null {
+function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, decisions: ReadonlyMap<string, CardDecision[]>): string | null {
   const at = entry.at
   switch (entry.kind) {
     case 'user_message':
@@ -134,6 +137,13 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>):
       return `[${at}] thread started: “${oneLine(titles.get(entry.threadId) ?? entry.title)}” (id=${entry.threadId})`
     case 'thread_report':
       return `[${at}] thread “${oneLine(titles.get(entry.threadId) ?? entry.threadId)}” reported ${entry.report.outcome}: ${oneLine(cutText(entry.report.summary, 300))}`
+    // THR-08: a card says what the person did on it; their decisions are no lines of their own.
+    case 'suggested_threads':
+    case 'plan_card':
+    case 'decision_card':
+      return `[${at}] ${oneLine(cardChatLine(entry, decisions.get(entry.id)))}`
+    case 'decision':
+      return null
     case 'event':
       if (entry.event === 'first_look') return `[${at}] app: taking a first look at ${oneLine(entry.folder ?? '')}`
       // THR-21: the person restarted the coordinator; what the stopped reply answered comes again.
@@ -171,11 +181,12 @@ export function threadReportEventText(thread: Pick<ThreadRecord, 'id' | 'title'>
 /** The wake message of one coordinator turn. */
 export function buildCoordinatorWake(input: CoordinatorWakeInput): string {
   const titles = new Map(input.threads.map(th => [th.id, th.title]))
+  const decisions = cardDecisions(input.chat)
   const shown = new Set(input.events.flatMap(e => (e.kind === 'person' ? [e.entry.id] : [])))
   const chat = input.chat
     .filter(entry => !shown.has(entry.id))
     .slice(-WAKE_LIMITS.chatEntries)
-    .map(entry => chatLine(entry, titles))
+    .map(entry => chatLine(entry, titles, decisions))
     .filter((line): line is string => !!line)
   return [
     `<${T.wake}>\n`,
@@ -201,3 +212,6 @@ export function firstOpenEventText(folder: string): string {
 }
 
 export const FIRST_OPEN_EVENT = COORDINATOR_SETUP_EVENTS.firstOpen
+
+/** THR-08: the person chose on, or dismissed, a Decision card. */
+export const CARD_DECIDED_EVENT = COORDINATOR_CARD_DECIDED_EVENT

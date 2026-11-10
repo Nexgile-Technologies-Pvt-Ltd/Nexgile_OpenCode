@@ -177,6 +177,17 @@ export function reportFromTool(thread: Pick<ThreadRecord, 'task'>, input: Report
   }
 }
 
+/**
+ * THR-08: whether each thread a Queued thread waits for has finished (a plan's waits). One that
+ * waits for a thread that failed or was stopped stays Queued.
+ */
+export function waitsMet(thread: Pick<ThreadRecord, 'waitsFor'>, threads: readonly ThreadRecord[]): boolean {
+  return thread.waitsFor.every(id => {
+    const other = threads.find(th => th.id === id)
+    return !other || other.lastReport?.report.outcome === 'finished'
+  })
+}
+
 export class ThreadRunner {
   private readonly bySession = new Map<string, ThreadSession>()
   /** THR-21: the working thread sessions of projects that keep the computer awake. */
@@ -397,6 +408,45 @@ export class ThreadRunner {
     return result
   }
 
+  /**
+   * THR-08: the person's choice on a Decision card a thread asked for goes to that thread. A thread
+   * whose turn runs reads it at its next step; one that waits runs again with it; a Queued one
+   * that never started finds it at the end of its task.
+   */
+  messageThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): void {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    if (!thread.sessionId) {
+      this.patch(project, threadId, th => { th.task = `${th.task}\n\n${text}` })
+      this.host.changed(workspaceId, project.config.id)
+      return
+    }
+    const sessionId = thread.sessionId
+    if (thread.running) {
+      void Promise.resolve().then(() => this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
+        this.host.log?.warn(`[threads] could not message thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
+      })
+      return
+    }
+    this.track(workspaceId, project, thread, sessionId)
+    this.wake(workspaceId, project, thread, text)
+  }
+
+  /** A thread's session this process did not start (it ran before a restart): its turns report again. */
+  private track(workspaceId: string, project: LoadedProject, thread: ThreadRecord, sessionId: string): void {
+    if (this.bySession.has(sessionId)) return
+    this.ensureListening()
+    const live: ThreadSession = { workspaceId, projectId: project.config.id, threadId: thread.id }
+    this.bySession.set(sessionId, live)
+    setThreadReportCallbacks(sessionId, {
+      report: async (input) => {
+        live.report = reportFromTool(thread, input)
+        return { message: `Report recorded (${live.report.outcome}). It shows under your thread's card when your turn ends. End your turn now.` }
+      },
+    })
+    live.offActivity = this.host.sessions.onSessionActivity(sessionId, () => this.activity(sessionId))
+  }
+
   /** Sends a thread's own chat a message: it works again and reports when the turn ends. */
   private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string): void {
     const sessionId = thread.sessionId!
@@ -438,7 +488,8 @@ export class ThreadRunner {
       const threads = readThreadsIndex(root, config.slug).threads
       if (threads.filter(takesPlace).length + this.settingUpIn(config.id) >= max) return
       const next = threads
-        .filter(th => threadState(th) === 'queued' && !this.settingUp.has(`${config.id}/${th.id}`))
+        // THR-08: a thread of a plan starts once each thread it waits for has finished.
+        .filter(th => threadState(th) === 'queued' && !this.settingUp.has(`${config.id}/${th.id}`) && waitsMet(th, threads))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]
       if (!next) return
       const folder = this.workFolder(project, next)

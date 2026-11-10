@@ -1,0 +1,297 @@
+/**
+ * THR-08 (#149): Suggested threads, the Plan for a big ask and Decision cards.
+ *
+ * - With Start threads = Propose first, a request shows a Suggested threads card and nothing
+ *   starts until the person starts a row (its arrow, Start all, or in words).
+ * - A request for five threads, or threads that wait for each other, is a Plan card with
+ *   "Waits for"; Start starts it as the person edited it, once, in the order it can.
+ * - Choosing a Decision option is recorded on the card with its time, sent to the thread it was
+ *   asked for, and heard by the coordinator.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
+import { orderProjectChat, readProjectChat, readThreadsIndex, type ProjectChatEntry } from '@nexgile/shared/threads'
+import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
+import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import type { ThreadsToolCallbacks } from '@nexgile/session-tools-core'
+import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
+import { waitsMet } from './runner'
+
+type Script = (tools: ThreadsToolCallbacks, wake: string) => Promise<string>
+
+class FakeSessions {
+  readonly wakes: string[] = []
+  private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  private n = 0
+  script: Script = async () => 'ok'
+  coordinator!: ProjectCoordinator
+
+  readonly api = {
+    createSession: async (_ws: string, _options?: CreateSessionOptions) => ({ id: `coord-${++this.n}` }) as never,
+    getSession: async (id: string) => ({ id }) as never,
+    sendMessage: async (sessionId: string, message: string) => {
+      this.wakes.push(message)
+      let text = ''
+      let reason: SessionCompletionEvent['reason'] = 'complete'
+      try {
+        text = await this.script(this.coordinator.toolCallbacksFor(sessionId)!, message)
+      } catch (error) {
+        text = String(error)
+        reason = 'error'
+      }
+      for (const listener of [...this.complete]) listener({ sessionId, workspaceId: 'ws', reason, finalText: text })
+    },
+    onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
+      this.complete.add(listener)
+      return () => { this.complete.delete(listener) }
+    },
+    onSessionActivity: () => () => {},
+  } as unknown as CoordinatorSessions
+}
+
+let dir: string
+let root: string
+let sessions: FakeSessions
+let coordinator: ProjectCoordinator
+const started: string[] = []
+const messaged: Array<{ threadId: string; text: string }> = []
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'coordinator-cards-'))
+  root = join(dir, 'workspace')
+  mkdirSync(join(dir, 'shop'), { recursive: true })
+  sessions = new FakeSessions()
+  started.length = 0
+  messaged.length = 0
+  coordinator = new ProjectCoordinator(
+    {
+      sessions: sessions.api,
+      settings: () => DEFAULT_THREADS_SETTINGS,
+      changed: () => {},
+      isFolderTrusted: () => true,
+      onThreadStarted: (_ws, _project, thread) => { started.push(thread.title) },
+      messageThread: (_ws, _project, threadId, text) => { messaged.push({ threadId, text }) },
+    },
+    (_ws, idOrSlug) => {
+      const project = loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)
+      if (!project) throw new Error(`Project not found: ${idOrSlug}`)
+      return project
+    },
+  )
+  sessions.coordinator = coordinator
+})
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+})
+
+function newProject(startPolicy?: 'propose') {
+  const project = createProject(root, { name: 'Shop', workingDirectory: join(dir, 'shop') })
+  return startPolicy ? updateProject(root, project.slug, { threadSettings: { startPolicy } }) : project
+}
+
+const chat = (slug: string) => readProjectChat(root, slug)
+const ofKind = <K extends ProjectChatEntry['kind']>(slug: string, kind: K) =>
+  chat(slug).filter((e): e is Extract<ProjectChatEntry, { kind: K }> => e.kind === kind)
+const threadsOf = (slug: string): ThreadRecord[] => readThreadsIndex(root, slug).threads
+
+describe('Suggested threads (Start threads = Propose first)', () => {
+  it('shows the card and starts nothing until the person starts a row', async () => {
+    const project = newProject('propose')
+    let refused = ''
+    sessions.script = async (tools, wake) => {
+      expect(wake).toContain('Start policy: propose first')
+      // start_thread is refused while the person starts each thread.
+      await tools.startThread({ title: 'Login page', task: 'Build it' }).catch((e: Error) => { refused = e.message })
+      await tools.proposeThreads!({
+        operation: 'post',
+        threads: [
+          { key: 'login', title: 'Login page', task: 'Build the login page' },
+          { key: 'reset', title: 'Password reset', task: 'Add password reset' },
+        ],
+      })
+      return 'Two threads are ready to start.'
+    }
+    const message = coordinator.postMessage('ws', project.slug, 'Add login and password reset')
+    await coordinator.idle('ws', project.id)
+
+    expect(refused).toContain('Propose first')
+    const [card] = ofKind(project.slug, 'suggested_threads')
+    expect(card).toMatchObject({ replyTo: message.id, threads: [{ key: 'login' }, { key: 'reset' }] })
+    expect(threadsOf(project.slug)).toEqual([])
+    expect(started).toEqual([])
+
+    // The row's arrow starts that thread, once; its card sits under the person's message.
+    const one = coordinator.cardAction('ws', project.slug, card!.id, { action: 'start', key: 'login' })
+    expect(one).toMatchObject([{ title: 'Login page', state: 'queued' }])
+    expect(() => coordinator.cardAction('ws', project.slug, card!.id, { action: 'start', key: 'login' })).toThrow('started already')
+    expect(threadsOf(project.slug).map(t => t.title)).toEqual(['Login page'])
+    expect(ofKind(project.slug, 'thread_card')[0]).toMatchObject({ replyTo: message.id })
+    expect(ofKind(project.slug, 'decision')[0]).toMatchObject({ cardId: card!.id, action: 'start', itemKey: 'login', threadIds: [one[0]!.threadId] })
+
+    // Start all starts the ones left; then nothing is left.
+    expect(coordinator.cardAction('ws', project.slug, card!.id, { action: 'start_all' }).map(t => t.title)).toEqual(['Password reset'])
+    expect(() => coordinator.cardAction('ws', project.slug, card!.id, { action: 'dismiss' })).toThrow('started or dismissed')
+    expect(started).toEqual(['Login page', 'Password reset'])
+  })
+
+  it('starts the suggestions the person named in their own words, after the card', async () => {
+    const project = newProject('propose')
+    let cardId = ''
+    sessions.script = async (tools) => {
+      if (!cardId) {
+        cardId = (await tools.proposeThreads!({ operation: 'post', threads: [{ key: '1', title: 'One', task: 'a' }, { key: '2', title: 'Two', task: 'b' }] })).cardId!
+        return 'Ready.'
+      }
+      const last = ofKind(project.slug, 'user_message').at(-1)!
+      // The card's own message cannot start it: only the person's words written after it.
+      const first = ofKind(project.slug, 'user_message')[0]!
+      await expect(tools.proposeThreads!({ operation: 'start', card_id: cardId, message_id: first.id })).rejects.toThrow('written after card')
+      const result = await tools.proposeThreads!({ operation: 'start', card_id: cardId, message_id: last.id, keys: ['2'] })
+      return result.message
+    }
+    coordinator.postMessage('ws', project.slug, 'Do one and two')
+    await coordinator.idle('ws', project.id)
+    coordinator.postMessage('ws', project.slug, 'start the second one')
+    await coordinator.idle('ws', project.id)
+    expect(threadsOf(project.slug).map(t => t.title)).toEqual(['Two'])
+    expect(ofKind(project.slug, 'decision')[0]).toMatchObject({ itemKey: '2', text: 'start the second one' })
+
+    // Dismiss starts nothing more.
+    coordinator.cardAction('ws', project.slug, cardId, { action: 'dismiss' })
+    expect(() => coordinator.cardAction('ws', project.slug, cardId, { action: 'start', key: '1' })).toThrow('dismissed')
+  })
+})
+
+describe('A plan for a big ask', () => {
+  const five = [
+    { key: 'api', title: 'API', task: 'Add the endpoints', done_when: ['GET /items returns 200'] },
+    { key: 'ui', title: 'UI', task: 'Build the screens', waits_for: ['api'] },
+    { key: 'docs', title: 'Docs', task: 'Write the docs', waits_for: ['api', 'ui'] },
+    { key: 'ci', title: 'CI', task: 'Add a CI job' },
+    { key: 'lint', title: 'Lint', task: 'Fix lint warnings' },
+  ]
+
+  it('a 5-thread request shows a Plan card with its waits; start_thread stops after three', async () => {
+    const project = newProject()
+    let refused = ''
+    sessions.script = async (tools) => {
+      for (const n of [1, 2, 3, 4]) {
+        await tools.startThread({ title: `T${n}`, task: 'x' }).catch((e: Error) => { refused = e.message })
+      }
+      await tools.planThreads!({ operation: 'post', summary: 'Items feature, end to end', threads: five })
+      return 'The plan is ready to edit and Start.'
+    }
+    const message = coordinator.postMessage('ws', project.slug, 'Build the items feature: API, UI, docs, CI and lint')
+    await coordinator.idle('ws', project.id)
+    expect(refused).toContain('are a plan')
+    expect(threadsOf(project.slug).map(t => t.title)).toEqual(['T1', 'T2', 'T3'])
+
+    const [plan] = ofKind(project.slug, 'plan_card')
+    expect(plan).toMatchObject({ summary: 'Items feature, end to end', replyTo: message.id })
+    expect(plan!.threads.find(t => t.key === 'docs')).toMatchObject({ waitsFor: ['api', 'ui'] })
+    expect(plan!.threads[0]).toMatchObject({ doneWhen: ['GET /items returns 200'] })
+    // The plan, its card and the threads it starts sit under the person's message.
+    expect(orderProjectChat(chat(project.slug)).map(e => e.kind).slice(0, 2)).toEqual(['user_message', 'thread_card'])
+  })
+
+  it('Start starts the plan as the person edited it, once, each thread waiting for its own', async () => {
+    const project = newProject()
+    sessions.script = async (tools) => {
+      await tools.planThreads!({ operation: 'post', summary: 'Items', threads: five })
+      return 'Plan ready.'
+    }
+    coordinator.postMessage('ws', project.slug, 'Build the items feature')
+    await coordinator.idle('ws', project.id)
+    const [plan] = ofKind(project.slug, 'plan_card')
+    // The person took UI off the plan and renamed the API thread: the waits on UI go too.
+    const edited = plan!.threads.filter(t => t.key !== 'ui').map(t => (t.key === 'api' ? { ...t, title: 'Items API' } : t))
+    const result = coordinator.cardAction('ws', project.slug, plan!.id, { action: 'start_plan', threads: edited })
+    expect(result.map(t => t.title)).toEqual(['Items API', 'Docs', 'CI', 'Lint'])
+    const threads = threadsOf(project.slug)
+    const api = threads.find(t => t.title === 'Items API')!
+    expect(threads.find(t => t.title === 'Docs')!.waitsFor).toEqual([api.id])
+    expect(ofKind(project.slug, 'decision')[0]).toMatchObject({ cardId: plan!.id, action: 'start_plan', threadIds: result.map(t => t.threadId) })
+    expect(() => coordinator.cardAction('ws', project.slug, plan!.id, { action: 'start_plan' })).toThrow('already')
+
+    // The runner starts Docs only once the API thread finished.
+    const docs = threads.find(t => t.title === 'Docs')!
+    expect(waitsMet(docs, threads)).toBe(false)
+    const finished = threads.map(t => (t.id === api.id ? { ...t, lastReport: { at: t.createdAt, report: { outcome: 'finished' as const, summary: '', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] } } } : t))
+    expect(waitsMet(docs, finished)).toBe(true)
+  })
+
+  it('refuses a plan whose waits go in a circle', async () => {
+    const project = newProject()
+    let refused = ''
+    sessions.script = async (tools) => {
+      await tools.planThreads!({ operation: 'post', threads: [{ key: 'a', title: 'A', task: 'a', waits_for: ['b'] }, { key: 'b', title: 'B', task: 'b', waits_for: ['a'] }] })
+        .catch((e: Error) => { refused = e.message })
+      return 'x'
+    }
+    coordinator.postMessage('ws', project.slug, 'A and B')
+    await coordinator.idle('ws', project.id)
+    expect(refused).toContain('circle')
+    expect(ofKind(project.slug, 'plan_card')).toEqual([])
+  })
+})
+
+describe('Decision cards', () => {
+  it('records the choice with its time, sends it to the thread and wakes the coordinator', async () => {
+    const project = newProject()
+    let threadId = ''
+    sessions.script = async (tools, wake) => {
+      if (wake.includes('kind="card_decided"')) return 'Going with CSV.'
+      threadId = (await tools.startThread({ title: 'Export', task: 'Add an export' })).threadId
+      await expect(tools.askPerson!({ question: 'CSV or Excel?', options: [{ label: 'CSV', consequence: 'x' }, { label: 'Excel', consequence: 'y' }], recommended: 2 })).rejects.toThrow('recommended')
+      await tools.askPerson!({
+        question: 'CSV or Excel?',
+        context: 'The export thread asks which format.',
+        options: [{ label: 'CSV (recommended)', consequence: 'Plain text, opens anywhere.' }, { label: 'Excel', consequence: 'Formatted sheets.' }],
+        recommended: 0,
+        thread_id: threadId,
+      })
+      return 'I asked you on a card.'
+    }
+    coordinator.postMessage('ws', project.slug, 'Add an export')
+    await coordinator.idle('ws', project.id)
+    const [card] = ofKind(project.slug, 'decision_card')
+    expect(card).toMatchObject({ question: 'CSV or Excel?', recommended: 0, threadId, options: [{ label: 'CSV' }, { label: 'Excel' }] })
+
+    const before = Date.now()
+    coordinator.cardAction('ws', project.slug, card!.id, { action: 'choose', option: 1 })
+    await coordinator.idle('ws', project.id)
+    const [chosen] = ofKind(project.slug, 'decision')
+    expect(chosen).toMatchObject({ cardId: card!.id, action: 'choose', option: 1 })
+    expect(Date.parse(chosen!.at)).toBeGreaterThanOrEqual(before - 1000)
+    expect(messaged).toEqual([{ threadId, text: 'The person answered the question put to them for you, "CSV or Excel?": "Excel". Formatted sheets.' }])
+    const wake = sessions.wakes.at(-1)!
+    expect(wake).toContain('kind="card_decided"')
+    expect(wake).toContain('The person chose option 2: "Excel".')
+    expect(ofKind(project.slug, 'coordinator_message').at(-1)!.text).toBe('Going with CSV.')
+    // A question is answered once.
+    expect(() => coordinator.cardAction('ws', project.slug, card!.id, { action: 'choose', option: 0 })).toThrow('answered already')
+  })
+
+  it('Dismiss tells the coordinator and sends the thread nothing', async () => {
+    const project = newProject()
+    sessions.script = async (tools, wake) => {
+      if (wake.includes('card_decided')) return 'OK.'
+      await tools.askPerson!({ question: 'Drop Safari?', options: [{ label: 'Yes', consequence: '' }, { label: 'No', consequence: '' }], recommended: 1 })
+      return 'Asked.'
+    }
+    coordinator.postMessage('ws', project.slug, 'Should we keep Safari?')
+    await coordinator.idle('ws', project.id)
+    const [card] = ofKind(project.slug, 'decision_card')
+    coordinator.cardAction('ws', project.slug, card!.id, { action: 'dismiss' })
+    await coordinator.idle('ws', project.id)
+    expect(messaged).toEqual([])
+    expect(sessions.wakes.at(-1)).toContain('dismissed it without choosing')
+  })
+})

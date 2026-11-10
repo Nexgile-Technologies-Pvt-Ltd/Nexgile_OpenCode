@@ -22,6 +22,7 @@ import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import {
   appendProjectChatEntry,
   buildCoordinatorWake,
+  CARD_DECIDED_EVENT,
   COORDINATOR_NO_REPLY,
   FIRST_OPEN_EVENT,
   firstOpenEventText,
@@ -39,8 +40,36 @@ import {
   type ThreadReport,
 } from '@nexgile/shared/threads'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
+import {
+  cardDecidedEventText,
+  cardDecisions,
+  cardOutcome,
+  cardThreadsProblem,
+  PLAN_THREADS_OVER,
+  planOrder,
+  startablePlan,
+  suggestionsStatus,
+  threadDecisionText,
+  unmarkedOptionLabel,
+  type CardAction,
+  type CardDecision,
+  type DecisionCard,
+  type PlanCard,
+  type SuggestedThreadsCard,
+} from '@nexgile/shared/threads/cards'
+import type { PlannedThread } from '@nexgile/shared/threads/types'
 import { projectThreadSettings, projectThreadsAtOnce } from '@nexgile/shared/threads/project-settings'
-import type { StartThreadToolInput, StartThreadToolResult, ThreadListToolRow, ThreadsToolCallbacks } from '@nexgile/session-tools-core'
+import type {
+  AskPersonToolInput,
+  CardThreadToolInput,
+  CardToolResult,
+  PlanThreadsToolInput,
+  ProposeThreadsToolInput,
+  StartThreadToolInput,
+  StartThreadToolResult,
+  ThreadListToolRow,
+  ThreadsToolCallbacks,
+} from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { findGitRoot } from '../services/project-folder-check'
 import { threadModeSlug } from './runner'
@@ -59,11 +88,20 @@ export interface CoordinatorHost {
   isFolderTrusted(folder: string): boolean
   /** A thread was started (THR-04 runs it). */
   onThreadStarted?(workspaceId: string, project: LoadedProject, thread: ThreadRecord): void
+  /** THR-08: the person's choice on a Decision card a thread asked for goes to that thread. */
+  messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string): void
   log?: { info(message: string): void; warn(message: string): void }
   /** No progress for this long fails the turn (default 5 min). */
   idleMs?: number
   /** A turn runs at most this long (default 30 min). */
   maxMs?: number
+}
+
+/** THR-08: a thread a card started, as its tool or the page reads it. */
+interface StartedThread {
+  threadId: string
+  title: string
+  state: string
 }
 
 /** What a coordinator session is answering, for its tools. */
@@ -222,6 +260,9 @@ export class ProjectCoordinator {
     return {
       startThread: async (input) => this.startThread(binding, input),
       listThreads: async () => this.listThreads(binding),
+      proposeThreads: async (input) => this.proposeThreads(binding, input),
+      planThreads: async (input) => this.planThreads(binding, input),
+      askPerson: async (input) => this.askPerson(binding, input),
     }
   }
 
@@ -279,6 +320,7 @@ export class ProjectCoordinator {
           folderTrusted: folder ? this.host.isFolderTrusted(folder) : null,
           openPullRequests: config.threadsOpenPullRequests !== false,
           maxAtOnce: projectThreadsAtOnce(config, settings.maxAtOnce),
+          startPolicy: projectThreadSettings(config).startPolicy,
         },
         instructions: config.details ?? '',
         memory: loadProjectMemory(root, config.slug, 1500) ?? '',
@@ -393,17 +435,45 @@ export class ProjectCoordinator {
   private startThread(binding: Binding, input: StartThreadToolInput): StartThreadToolResult {
     const project = this.resolve(binding.workspaceId, binding.projectId)
     const { workspaceRootPath: root, config } = project
-    const title = input.title?.replace(/\s+/g, ' ').trim().slice(0, THREADS_TITLE_MAX)
-    const task = input.task?.trim()
-    if (!title) throw new Error('A thread needs a title')
-    if (!task) throw new Error('A thread needs a task')
-    if (input.mode && threadModeSlug(input.mode) !== input.mode) throw new Error(`There is no mode "${input.mode}" a thread can run in`)
     const chat = readProjectChat(root, config.slug)
     const persons = new Set(chat.filter(e => e.kind === 'user_message').map(e => e.id))
     // Its card sits under the person's message: the one named, else the one this turn answers.
     const fromEntryId = input.message_id && persons.has(input.message_id) ? input.message_id : binding.replyTo
+    if (fromEntryId) {
+      // THR-08: with Start threads = Propose first, the person starts each thread from a card.
+      if (projectThreadSettings(config).startPolicy === 'propose') {
+        throw new Error('This project\'s Start threads is Propose first: post the threads with propose_threads (operation "post"); the person starts them.')
+      }
+      // THR-08: more than three threads for one message are a plan the person starts.
+      const already = chat.filter(e => e.kind === 'thread_card' && e.replyTo === fromEntryId).length
+      if (already >= PLAN_THREADS_OVER) {
+        throw new Error(`More than ${PLAN_THREADS_OVER} threads for one message are a plan: post them with plan_threads (operation "post") and let the person Start it.`)
+      }
+    }
+    return this.createThread(binding.workspaceId, project, {
+      title: input.title,
+      task: input.task,
+      mode: input.mode,
+      doneWhen: input.done_when,
+      waitsFor: input.waits_for,
+    }, fromEntryId)
+  }
+
+  /** A new Queued thread and its card under `fromEntryId`; it runs as soon as it has a place. */
+  private createThread(
+    workspaceId: string,
+    project: LoadedProject,
+    fields: { title: string; task: string; mode?: string; doneWhen?: readonly string[]; waitsFor?: readonly string[] },
+    fromEntryId?: string,
+  ): StartThreadToolResult {
+    const { workspaceRootPath: root, config } = project
+    const title = fields.title?.replace(/\s+/g, ' ').trim().slice(0, THREADS_TITLE_MAX)
+    const task = fields.task?.trim()
+    if (!title) throw new Error('A thread needs a title')
+    if (!task) throw new Error('A thread needs a task')
+    if (fields.mode && threadModeSlug(fields.mode) !== fields.mode) throw new Error(`There is no mode "${fields.mode}" a thread can run in`)
     const existing = new Set(readThreadsIndex(root, config.slug).threads.map(th => th.id))
-    const waitsFor = (input.waits_for ?? []).filter(id => existing.has(id))
+    const waitsFor = (fields.waitsFor ?? []).filter(id => existing.has(id))
     const at = new Date().toISOString()
     const folder = config.workingDirectory?.trim() ?? ''
     const record: ThreadRecord = {
@@ -413,11 +483,11 @@ export class ProjectCoordinator {
       ...(fromEntryId ? { fromEntryId } : {}),
       createdAt: at,
       lastActivityAt: at,
-      ...(input.mode && input.mode !== 'code' ? { mode: input.mode } : {}),
+      ...(fields.mode && fields.mode !== 'code' ? { mode: fields.mode } : {}),
       folder,
       isolation: this.host.settings().defaultIsolation,
       waitsFor,
-      doneWhen: (input.done_when ?? []).map(line => line.trim()).filter(Boolean),
+      doneWhen: (fields.doneWhen ?? []).map(line => line.trim()).filter(Boolean),
       labels: [],
     }
     updateThreads(root, config.slug, threads => { threads.push(record) })
@@ -430,8 +500,8 @@ export class ProjectCoordinator {
       ...(fromEntryId ? { replyTo: fromEntryId } : {}),
     })
     this.host.log?.info(`[threads] ${config.slug}: started thread ${record.id} "${title}"`)
-    this.host.changed(binding.workspaceId, config.id)
-    this.host.onThreadStarted?.(binding.workspaceId, project, record)
+    this.host.changed(workspaceId, config.id)
+    this.host.onThreadStarted?.(workspaceId, project, record)
     const now = readThreadsIndex(root, config.slug).threads.find(th => th.id === record.id) ?? record
     const state = threadState(now)
     return {
@@ -441,6 +511,240 @@ export class ProjectCoordinator {
         ? `Thread "${title}" is Queued: it starts by itself when it gets a place.`
         : `Thread "${title}" started.`,
     }
+  }
+
+  // ─── Cards (THR-08) ───────────────────────────────────────────────────────
+
+  /**
+   * What the person did on a card from the project page: a suggestion's arrow, Start all, a plan's
+   * Start (as they edited it), an option of a Decision card, or Dismiss. Returns the threads it started.
+   */
+  cardAction(workspaceId: string, projectIdOrSlug: string, cardId: string, action: CardAction): StartedThread[] {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const card = this.cardOf(project, cardId)
+    switch (card.kind) {
+      case 'suggested_threads':
+        if (action.action === 'start') return this.startSuggestions(workspaceId, project, card, [action.key])
+        if (action.action === 'start_all') return this.startSuggestions(workspaceId, project, card, undefined)
+        if (action.action === 'dismiss') {
+          if (suggestionsStatus(card, this.decisionsOf(project, card.id)).left.length === 0) throw new Error('Every suggestion on this card was started or dismissed already.')
+          this.recordDecision(workspaceId, project, { cardId, action: 'dismiss' })
+          return []
+        }
+        break
+      case 'plan_card':
+        if (action.action === 'start_plan') return this.startPlan(workspaceId, project, card, action.threads ?? card.threads)
+        if (action.action === 'dismiss') {
+          this.refuseDecided(project, card.id, 'This plan was started or dismissed already.')
+          this.recordDecision(workspaceId, project, { cardId, action: 'dismiss' })
+          return []
+        }
+        break
+      case 'decision_card':
+        if (action.action === 'choose' || action.action === 'dismiss') {
+          this.decide(workspaceId, project, card, action.action === 'choose' ? action.option : undefined)
+          return []
+        }
+        break
+    }
+    throw new Error(`"${action.action}" is not an action of this card`)
+  }
+
+  private cardOf(project: LoadedProject, cardId: string): SuggestedThreadsCard | PlanCard | DecisionCard {
+    const card = readProjectChat(project.workspaceRootPath, project.config.slug).find(e => e.id === cardId)
+    if (!card || (card.kind !== 'suggested_threads' && card.kind !== 'plan_card' && card.kind !== 'decision_card')) {
+      throw new Error(`There is no card ${cardId} in this project's chat`)
+    }
+    return card
+  }
+
+  private decisionsOf(project: LoadedProject, cardId: string): CardDecision[] {
+    return cardDecisions(readProjectChat(project.workspaceRootPath, project.config.slug)).get(cardId) ?? []
+  }
+
+  private refuseDecided(project: LoadedProject, cardId: string, why: string): void {
+    if (cardOutcome(this.decisionsOf(project, cardId))) throw new Error(why)
+  }
+
+  private recordDecision(workspaceId: string, project: LoadedProject, decision: Omit<CardDecision, 'id' | 'at' | 'kind'>): CardDecision {
+    const entry = appendProjectChatEntry(project.workspaceRootPath, project.config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'decision',
+      ...decision,
+    }) as CardDecision
+    this.host.changed(workspaceId, project.config.id)
+    return entry
+  }
+
+  /** The person's own message that tells the coordinator to act on a card: written after it, not deleted. */
+  private personsWords(project: LoadedProject, card: { id: string; at: string }, messageId: string | undefined): string {
+    const message = messageId ? readProjectChat(project.workspaceRootPath, project.config.slug).find(e => e.id === messageId) : undefined
+    if (message?.kind !== 'user_message' || message.deletedAt || message.at < card.at) {
+      throw new Error(`message_id must be the person's own message written after card ${card.id}`)
+    }
+    return message.text
+  }
+
+  /** Starts suggestions (all that are left when `keys` is undefined), each recorded as started once its thread exists. */
+  private startSuggestions(workspaceId: string, project: LoadedProject, card: SuggestedThreadsCard, keys: readonly string[] | undefined, text?: string): StartedThread[] {
+    const status = suggestionsStatus(card, this.decisionsOf(project, card.id))
+    if (status.dismissed) throw new Error('The person dismissed these suggestions.')
+    const unknown = (keys ?? []).filter(key => !card.threads.some(th => th.key === key))
+    if (unknown.length > 0) throw new Error(`There is no suggestion ${unknown.join(', ')} on this card.`)
+    const wanted = (keys ?? status.left).filter(key => status.left.includes(key))
+    if (wanted.length === 0) throw new Error('Those suggestions were started already.')
+    const started: StartedThread[] = []
+    const failed: string[] = []
+    for (const key of wanted) {
+      const suggestion = card.threads.find(th => th.key === key)!
+      try {
+        const one = this.createThread(workspaceId, project, suggestion, card.replyTo ?? card.id)
+        this.recordDecision(workspaceId, project, { cardId: card.id, action: 'start', itemKey: key, threadIds: [one.threadId], ...(text ? { text } : {}) })
+        started.push({ threadId: one.threadId, title: suggestion.title, state: one.state })
+      } catch (error) {
+        failed.push(`“${suggestion.title}”: ${(error instanceof Error ? error.message : String(error)).replace(/\.$/, '')}`)
+      }
+    }
+    if (failed.length > 0) throw new Error(`${started.length} of ${wanted.length} started; not started: ${failed.join('; ')}.`)
+    return started
+  }
+
+  /** Starts a plan as the person left it, once: each thread waits for the ones it names, by id. */
+  private startPlan(workspaceId: string, project: LoadedProject, card: PlanCard, threads: readonly PlannedThread[], text?: string): StartedThread[] {
+    this.refuseDecided(project, card.id, 'This plan was started or dismissed already.')
+    const plan = startablePlan(threads)
+    if (!plan) throw new Error('Each thread of the plan needs a title and a task.')
+    const ordered = planOrder(plan)
+    const ids = new Map<string, string>()
+    const started: StartedThread[] = []
+    for (const th of ordered) {
+      const one = this.createThread(workspaceId, project, { ...th, waitsFor: (th.waitsFor ?? []).map(key => ids.get(key)!) }, card.replyTo ?? card.id)
+      ids.set(th.key, one.threadId)
+      started.push({ threadId: one.threadId, title: th.title, state: one.state })
+    }
+    this.recordDecision(workspaceId, project, { cardId: card.id, action: 'start_plan', threadIds: started.map(th => th.threadId), ...(text ? { text } : {}) })
+    return started
+  }
+
+  /** The person chose an option of a Decision card (or dismissed it): it goes to the thread it was asked for, and the coordinator hears it. */
+  private decide(workspaceId: string, project: LoadedProject, card: DecisionCard, option: number | undefined): void {
+    this.refuseDecided(project, card.id, 'This question was answered already.')
+    const chosen = option === undefined ? undefined : card.options[option]
+    if (option !== undefined && !chosen) throw new Error('There is no such option on this card.')
+    const decision = this.recordDecision(workspaceId, project, chosen ? { cardId: card.id, action: 'choose', option } : { cardId: card.id, action: 'dismiss' })
+    let relayed = false
+    if (chosen && card.threadId && this.host.messageThread) {
+      try {
+        this.host.messageThread(workspaceId, project, card.threadId, threadDecisionText(card, chosen))
+        relayed = true
+      } catch (error) {
+        this.host.log?.warn(`[threads] could not send the choice to thread ${card.threadId}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    this.enqueue(workspaceId, project, {
+      kind: 'system',
+      type: CARD_DECIDED_EVENT,
+      at: decision.at,
+      text: cardDecidedEventText(card, decision, relayed),
+    })
+  }
+
+  private cardThreads(input: readonly CardThreadToolInput[] | undefined, plan: boolean): PlannedThread[] {
+    const threads = (input ?? []).map((th): PlannedThread => ({
+      key: String(th.key ?? '').trim(),
+      title: String(th.title ?? '').replace(/\s+/g, ' ').trim().slice(0, THREADS_TITLE_MAX),
+      task: String(th.task ?? '').trim(),
+      ...(plan && th.waits_for?.length ? { waitsFor: th.waits_for } : {}),
+      ...(th.done_when?.length ? { doneWhen: th.done_when.map(line => line.trim()).filter(Boolean) } : {}),
+      ...(th.mode && th.mode !== 'code' ? { mode: th.mode } : {}),
+    }))
+    for (const th of threads) {
+      if (!th.key || !th.title || !th.task) throw new Error('Each thread needs a key, a title and a task')
+      if (th.mode && threadModeSlug(th.mode) !== th.mode) throw new Error(`There is no mode "${th.mode}" a thread can run in`)
+    }
+    const problem = cardThreadsProblem(threads)
+    if (problem) throw new Error(problem)
+    if (plan) planOrder(threads)
+    return threads
+  }
+
+  /** The person's message a card answers: the one named, else the one this turn answers. */
+  private cardReplyTo(project: LoadedProject, binding: Binding, messageId: string | undefined): string | undefined {
+    const chat = readProjectChat(project.workspaceRootPath, project.config.slug)
+    return messageId && chat.some(e => e.id === messageId && e.kind === 'user_message') ? messageId : binding.replyTo
+  }
+
+  private proposeThreads(binding: Binding, input: ProposeThreadsToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    if (input.operation === 'start') {
+      const card = this.cardOf(project, input.card_id ?? '')
+      if (card.kind !== 'suggested_threads') throw new Error(`Card ${card.id} is no Suggested threads card`)
+      const text = this.personsWords(project, card, input.message_id)
+      const started = this.startSuggestions(binding.workspaceId, project, card, input.keys?.length ? input.keys : undefined, text)
+      return { cardId: card.id, started, message: `Started ${started.length}: ${started.map(th => `"${th.title}" (${th.state})`).join(', ')}.` }
+    }
+    const threads = this.cardThreads(input.threads, false)
+    const replyTo = this.cardReplyTo(project, binding, input.message_id)
+    const card = appendProjectChatEntry(project.workspaceRootPath, project.config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'suggested_threads',
+      threads,
+      ...(replyTo ? { replyTo } : {}),
+    })
+    this.host.changed(binding.workspaceId, project.config.id)
+    return { cardId: card.id, message: `Suggested threads card ${card.id} posted with ${threads.length} threads. Nothing starts until the person starts them: say in your reply that they are ready to start.` }
+  }
+
+  private planThreads(binding: Binding, input: PlanThreadsToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    if (input.operation === 'start') {
+      const card = this.cardOf(project, input.card_id ?? '')
+      if (card.kind !== 'plan_card') throw new Error(`Card ${card.id} is no plan card`)
+      const text = this.personsWords(project, card, input.message_id)
+      const started = this.startPlan(binding.workspaceId, project, card, card.threads, text)
+      return { cardId: card.id, started, message: `The plan started: ${started.map(th => `"${th.title}" (${th.state})`).join(', ')}.` }
+    }
+    const threads = this.cardThreads(input.threads, true)
+    const replyTo = this.cardReplyTo(project, binding, input.message_id)
+    const card = appendProjectChatEntry(project.workspaceRootPath, project.config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'plan_card',
+      summary: (input.summary ?? '').replace(/\s+/g, ' ').trim(),
+      threads,
+      ...(replyTo ? { replyTo } : {}),
+    })
+    this.host.changed(binding.workspaceId, project.config.id)
+    return { cardId: card.id, message: `Plan card ${card.id} posted with ${threads.length} threads. Nothing starts until the person Starts it: say in your reply that the plan is ready to edit and Start.` }
+  }
+
+  private askPerson(binding: Binding, input: AskPersonToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const { workspaceRootPath: root, config } = project
+    const question = input.question?.trim()
+    if (!question) throw new Error('A decision card needs a question')
+    const options = (input.options ?? []).map(o => ({ label: unmarkedOptionLabel(String(o.label ?? '').trim()), consequence: String(o.consequence ?? '').trim() }))
+    if (options.length < 2 || options.length > 4 || options.some(o => !o.label)) throw new Error('A decision card has two to four options, each with a label')
+    if (!Number.isInteger(input.recommended) || input.recommended < 0 || input.recommended >= options.length) {
+      throw new Error(`recommended must be the index of one of the ${options.length} options, from 0`)
+    }
+    if (input.thread_id && !readThreadsIndex(root, config.slug).threads.some(th => th.id === input.thread_id)) {
+      throw new Error(`There is no thread ${input.thread_id} in this project`)
+    }
+    const card = appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'decision_card',
+      question,
+      ...(input.context?.trim() ? { context: input.context.trim() } : {}),
+      options,
+      recommended: input.recommended,
+      ...(input.thread_id ? { threadId: input.thread_id } : {}),
+    })
+    this.host.changed(binding.workspaceId, config.id)
+    return { cardId: card.id, message: `Decision card ${card.id} posted. Do not ask the same question in your reply, and do not wait: the person's choice arrives as a ${CARD_DECIDED_EVENT} event.` }
   }
 
   private listThreads(binding: Binding): ThreadListToolRow[] {

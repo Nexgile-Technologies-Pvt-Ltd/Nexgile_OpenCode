@@ -54,7 +54,7 @@ const PLANNING_ONLY_APP_TOOLS = new Set(['plan_exit']);
  * The project tools of a Threads coordinator (THR-03): offered only in Coordinator mode, the
  * hidden mode a project's coordinator chat runs in, so no other session ever starts a thread.
  */
-export const COORDINATOR_ONLY_APP_TOOLS = new Set(['start_thread', 'list_threads']);
+export const COORDINATOR_ONLY_APP_TOOLS = new Set(['start_thread', 'list_threads', 'propose_threads', 'plan_threads', 'ask_person']);
 
 /** The bare name of an app tool (`mcp__session__plan_exit` → `plan_exit`), or the name itself. */
 function appToolName(toolName: string): string {

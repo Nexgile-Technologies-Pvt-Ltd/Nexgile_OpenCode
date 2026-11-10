@@ -5,7 +5,15 @@
  * this package stays free of @nexgile/shared, as for pages.
  */
 
-import type { ReportToProjectToolInput, SessionToolContext, StartThreadToolInput } from '../context.ts';
+import type {
+  AskPersonToolInput,
+  CardToolResult,
+  PlanThreadsToolInput,
+  ProposeThreadsToolInput,
+  ReportToProjectToolInput,
+  SessionToolContext,
+  StartThreadToolInput,
+} from '../context.ts';
 import type { ToolResult } from '../types.ts';
 import { errorResponse, successResponse } from '../response.ts';
 
@@ -43,4 +51,31 @@ export async function handleReportToProject(ctx: SessionToolContext, args: Repor
   } catch (error) {
     return errorResponse(`report_to_project refused: ${toError(error)}`);
   }
+}
+
+async function cardTool(name: string, run: (() => Promise<CardToolResult>) | undefined): Promise<ToolResult> {
+  if (!run) return errorResponse(THREADS_UNAVAILABLE);
+  try {
+    return successResponse(JSON.stringify(await run(), null, 2));
+  } catch (error) {
+    return errorResponse(`${name} refused: ${toError(error)}`);
+  }
+}
+
+/** THR-08: `propose_threads`: post a Suggested threads card, or start the rows the person named in words. */
+export async function handleProposeThreads(ctx: SessionToolContext, args: ProposeThreadsToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('propose_threads', tools?.proposeThreads ? () => tools.proposeThreads!(args) : undefined);
+}
+
+/** THR-08: `plan_threads`: post a Plan card, or start it when the person says go. */
+export async function handlePlanThreads(ctx: SessionToolContext, args: PlanThreadsToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('plan_threads', tools?.planThreads ? () => tools.planThreads!(args) : undefined);
+}
+
+/** THR-08: `ask_person`: a Decision card. */
+export async function handleAskPerson(ctx: SessionToolContext, args: AskPersonToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('ask_person', tools?.askPerson ? () => tools.askPerson!(args) : undefined);
 }

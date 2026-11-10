@@ -1396,6 +1396,10 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       threads: {
         startThread: async (input) => (await coordinatorToolsFor(managed.id)).startThread(input),
         listThreads: async () => (await coordinatorToolsFor(managed.id)).listThreads(),
+        // THR-08: Suggested threads, the Plan for a big ask, and Decision cards.
+        proposeThreads: async (input) => (await coordinatorToolsFor(managed.id)).proposeThreads!(input),
+        planThreads: async (input) => (await coordinatorToolsFor(managed.id)).planThreads!(input),
+        askPerson: async (input) => (await coordinatorToolsFor(managed.id)).askPerson!(input),
       },
       // Plugins (plugin_validate) — the "create plugin" flow (#62): validate the folder the agent
       // wrote under {workspace}/plugins/{name}, register it (create its sources) and tell the UI.

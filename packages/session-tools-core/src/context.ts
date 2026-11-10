@@ -872,9 +872,62 @@ export interface ThreadListToolRow {
   lastReport?: { outcome: string; summary: string };
 }
 
+/** THR-08: a thread on a Suggested threads or Plan card, by its key on the card. */
+export interface CardThreadToolInput {
+  key: string;
+  title: string;
+  task: string;
+  /** Keys of threads on the same card it waits for (a plan only). */
+  waits_for?: string[];
+  done_when?: string[];
+  mode?: string;
+}
+
+/** THR-08: what `propose_threads` is asked: post a Suggested threads card, or start its rows the person named in words. */
+export interface ProposeThreadsToolInput {
+  operation: 'post' | 'start';
+  threads?: CardThreadToolInput[];
+  /** post: the person's message it answers. start: the person's message that said to start. */
+  message_id?: string;
+  card_id?: string;
+  /** start: the suggestions the person named; none: all that are left. */
+  keys?: string[];
+}
+
+/** THR-08: what `plan_threads` is asked: post a Plan card, or start it on the person's words. */
+export interface PlanThreadsToolInput {
+  operation: 'post' | 'start';
+  summary?: string;
+  threads?: CardThreadToolInput[];
+  message_id?: string;
+  card_id?: string;
+}
+
+/** THR-08: what `ask_person` is asked: one Decision card. */
+export interface AskPersonToolInput {
+  question: string;
+  context?: string;
+  options: Array<{ label: string; consequence: string }>;
+  /** The index of the recommended option, from 0. */
+  recommended: number;
+  /** The thread that put the choice to the person: the chosen option goes to it too. */
+  thread_id?: string;
+}
+
+/** THR-08: what a card tool answers. */
+export interface CardToolResult {
+  cardId?: string;
+  message: string;
+  started?: Array<{ threadId: string; title: string; state: string }>;
+}
+
 export interface ThreadsToolCallbacks {
   startThread(input: StartThreadToolInput): Promise<StartThreadToolResult>;
   listThreads(): Promise<ThreadListToolRow[]>;
+  /** THR-08 */
+  proposeThreads?(input: ProposeThreadsToolInput): Promise<CardToolResult>;
+  planThreads?(input: PlanThreadsToolInput): Promise<CardToolResult>;
+  askPerson?(input: AskPersonToolInput): Promise<CardToolResult>;
 }
 
 /** What `report_to_project` is given (the Coding Agent's report fields used here). */

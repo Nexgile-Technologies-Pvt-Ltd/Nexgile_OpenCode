@@ -23,6 +23,8 @@ import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadStat
 import { ProjectOverview, ThreadColorStripe } from './ProjectOverview'
 import { setupBlocksStart, worktreeKeptText } from '@nexgile/shared/threads/worktrees'
 import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
+import { cardDecisions, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
+import { DecisionCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -134,10 +136,12 @@ interface TabProps {
 export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps) {
   const { t } = useTranslation()
   const { state, error, reload } = useProjectThreads(workspaceId, projectSlug, projectId)
+  const onCardAction = useProjectCardAction(workspaceId, projectSlug)
   if (error) return <LoadError error={error} />
   if (!state) return null
   const threads = new Map(state.threads.map(th => [th.id, th]))
   const chat = orderProjectChat(state.chat)
+  const decisions = cardDecisions(state.chat)
   return (
     <div className="space-y-3" data-testid="project-chat">
       <ThreadFolderNotice state={state} onTrusted={() => {
@@ -162,6 +166,9 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
                 projectSlug={projectSlug}
                 onStop={(threadId) => stopThread(workspaceId, projectSlug, threadId, t)}
                 onAction={(action, threadId) => threadAction(action, workspaceId, projectSlug, threadId, t)}
+                threads={threads}
+                decisions={decisions}
+                onCardAction={onCardAction}
               />
             ))}
           </ol>
@@ -306,16 +313,28 @@ const OUTCOME_COLORS: Record<ThreadReport['outcome'], BadgeColor> = {
   stopped: 'default',
 }
 
-function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction }: {
+function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, threads, decisions, onCardAction }: {
   entry: ProjectChatEntry
   thread?: ThreadRecord
   workspaceId: string
   projectSlug: string
   onStop: (threadId: string) => void
   onAction: (action: ThreadAction, threadId: string) => void
+  threads: ReadonlyMap<string, ThreadRecord>
+  decisions: ReadonlyMap<string, CardDecision[]>
+  onCardAction: (cardId: string, action: CardAction) => Promise<boolean>
 }) {
   const { t } = useTranslation()
   switch (entry.kind) {
+    // THR-08: the coordinator's cards; what the person did on one shows on it, not as a line.
+    case 'suggested_threads':
+      return <SuggestedThreadsCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
+    case 'plan_card':
+      return <PlanCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
+    case 'decision_card':
+      return <DecisionCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
+    case 'decision':
+      return null
     case 'user_message':
       return (
         <li className="ml-auto max-w-[85%] rounded-lg bg-fill-hover px-3 py-2 text-label" data-chat-kind="user" data-entry-id={entry.id}>

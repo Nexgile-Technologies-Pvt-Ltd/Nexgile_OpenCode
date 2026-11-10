@@ -1039,6 +1039,8 @@ export const RPC_CHANNELS = {
     MEASURE_WORKTREES: 'threads:measureWorktrees',
     /** THR-06: Edit / Add on a thread's card: its "Done when" lines. */
     SET_DONE_WHEN: 'threads:setDoneWhen',
+    /** THR-08: the person's action on a card: a suggestion's arrow, Start all, a plan's Start, a Decision option, or Dismiss. */
+    CARD_ACTION: 'threads:cardAction',
   },
   pages: {
     GET: 'pages:get',

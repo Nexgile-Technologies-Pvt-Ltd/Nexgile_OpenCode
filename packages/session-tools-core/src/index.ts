@@ -176,6 +176,11 @@ export type {
   ThreadReportToolCallbacks,
   ReportToProjectToolInput,
   StartThreadToolInput,
+  CardThreadToolInput,
+  ProposeThreadsToolInput,
+  PlanThreadsToolInput,
+  AskPersonToolInput,
+  CardToolResult,
   StartThreadToolResult,
   ThreadListToolRow,
   // Pages types

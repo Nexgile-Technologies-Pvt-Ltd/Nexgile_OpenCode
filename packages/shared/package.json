@@ -75,6 +75,7 @@
     "./threads/worktrees": "./src/threads/worktrees.ts",
     "./threads/project-settings": "./src/threads/project-settings.ts",
     "./threads/verify": "./src/threads/verify.ts",
+    "./threads/cards": "./src/threads/cards.ts",
     "./memory": "./src/memory/index.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",

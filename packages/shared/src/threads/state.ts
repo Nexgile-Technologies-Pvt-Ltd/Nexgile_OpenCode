@@ -139,7 +139,12 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
   switch (entry.kind) {
     case 'coordinator_message':
     case 'thread_card':
+    // THR-08: Suggested threads and a plan sit under the message they answer; a decision under its card.
+    case 'suggested_threads':
+    case 'plan_card':
       return entry.replyTo
+    case 'decision':
+      return entry.cardId
     case 'thread_report':
       return `card:${entry.threadId}`
     default:

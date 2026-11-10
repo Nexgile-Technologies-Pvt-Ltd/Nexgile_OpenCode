@@ -55,7 +55,7 @@ import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleListThreads, handleReportToProject, handleStartThread } from './handlers/threads.ts';
+import { handleAskPerson, handleListThreads, handlePlanThreads, handleProposeThreads, handleReportToProject, handleStartThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -439,6 +439,43 @@ export const StartThreadSchema = z.object({
 });
 
 export const ListThreadsSchema = z.object({});
+
+// THR-08: the coordinator's cards: Suggested threads, the Plan for a big ask, and Decision cards.
+const CardThreadSchema = z.object({
+  key: z.string().min(1).max(40).describe('A short key, unique on the card (such as "api" or "1")'),
+  title: z.string().min(1).max(80).describe('A few words saying the thread\'s goal (at most 80 characters)'),
+  task: z.string().min(1).describe('The thread\'s brief in your words: what to do, where, and how to know it is done'),
+  waits_for: z.array(z.string()).max(10).optional().describe('plan_threads only: keys of threads on the same card it waits for'),
+  done_when: z.array(z.string().min(1).max(200)).max(10).optional().describe('How its result is checked, one short line each, only from the person\'s words'),
+  mode: z.string().optional().describe('The mode it runs in. Absent: code. "chat" answers or explores without changing any file.'),
+});
+
+export const ProposeThreadsSchema = z.object({
+  operation: z.enum(['post', 'start']).describe('post: a Suggested threads card. start: start the suggestions the person named in their own message, after the card.'),
+  threads: z.array(CardThreadSchema).min(1).max(12).optional().describe('post: the threads to suggest. None of them waits for another.'),
+  message_id: z.string().optional().describe('post: the person\'s message it answers (entry="…"). start: the person\'s message that said to start them.'),
+  card_id: z.string().optional().describe('start: the Suggested threads card\'s id'),
+  keys: z.array(z.string()).optional().describe('start: the keys of the suggestions the person named; leave it out for all that are left'),
+});
+
+export const PlanThreadsSchema = z.object({
+  operation: z.enum(['post', 'start']).describe('post: a Plan card. start: start the plan when the person said go in their own message, after the card.'),
+  summary: z.string().max(300).optional().describe('post: the plan in one line'),
+  threads: z.array(CardThreadSchema).min(1).max(12).optional().describe('post: the threads in the order they should start, each with the keys it waits for and its Done when lines'),
+  message_id: z.string().optional().describe('post: the person\'s message it answers (entry="…"). start: the person\'s message that said go.'),
+  card_id: z.string().optional().describe('start: the Plan card\'s id'),
+});
+
+export const AskPersonSchema = z.object({
+  question: z.string().min(1).max(300).describe('One question, for a choice that changes the goal'),
+  context: z.string().max(1000).optional().describe('What the person needs to know to choose, in a sentence or two'),
+  options: z.array(z.object({
+    label: z.string().min(1).max(80).describe('The option, in a few words'),
+    consequence: z.string().max(200).describe('What happens if the person picks it, in one sentence'),
+  })).min(2).max(4).describe('Two to four options'),
+  recommended: z.number().int().min(0).describe('The index of the option you recommend, from 0'),
+  thread_id: z.string().optional().describe('The thread that asked you to put this choice to the person: their choice is sent to it too'),
+});
 
 // THR-04: a thread reports back to its project (the Coding Agent's report_to_project).
 export const ReportToProjectSchema = z.object({
@@ -981,6 +1018,12 @@ Slide numbers are 1-based.`,
 Call it when what you were asked for is done ("finished"), when you cannot go on without something the person or another thread can give, such as access, a key, a file or a decision ("blocked"), or when the task cannot be done whatever anyone gives you ("failed"). Then end your turn. Ending your turn without it reports "finished" with your last message, so call it first when you have more to say than the result, and always when you are blocked or failed.
 
 Lead with the result. Keep each field short and concrete; state only what you checked, and say how.`,
+  propose_threads: `Suggested threads (when the project's Start threads is Propose first, or the person asked you to propose first). operation "post": a Suggested threads card under the person's message, one row per thread (key, title, task); nothing starts until the person starts a row with its arrow or Start all. operation "start": the person said in their own message, after the card, to start some or all of them: pass the card's id, that message's id and the keys they named (none: all that are left). A suggestion starts once.`,
+
+  plan_threads: `A plan for a big ask: more than three threads for one message, or threads that wait for each other. operation "post": a Plan card with a one-line summary and the threads in the order they start, each with its key, title, task, the keys it waits for and its Done when lines. The person can edit it, then Start or Dismiss. operation "start": the person said go in their own message after the card: pass the card's id and that message's id. A plan starts once.`,
+
+  ask_person: `Put a choice that changes the goal to the person on a Decision card: one question, two to four options (each with what it leads to) and the one you recommend. Returns at once: their choice arrives later as a card_decided event. Pass thread_id when a thread asked you to put the choice to the person: the option they choose is sent to that thread too.`,
+
   list_threads: `List this project's threads, newest first: id, title, state (working, queued, needs_you, finished, blocked, failed, stopped, resolved), folder, mode and the last report's outcome and summary.`,
 
   list_pages: `List the workspace's Pages — persistent, agent-authored HTML mini dashboards/documents rendered in the app's Pages section (sidebar) and exportable by the user as an offline HTML file or a PDF.
@@ -1160,6 +1203,9 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'start_thread', description: TOOL_DESCRIPTIONS.start_thread, inputSchema: StartThreadSchema, executionMode: 'registry', safeMode: 'block', handler: handleStartThread },
   { name: 'report_to_project', description: TOOL_DESCRIPTIONS.report_to_project, inputSchema: ReportToProjectSchema, executionMode: 'registry', safeMode: 'allow', handler: handleReportToProject },
   { name: 'list_threads', description: TOOL_DESCRIPTIONS.list_threads, inputSchema: ListThreadsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListThreads },
+  { name: 'propose_threads', description: TOOL_DESCRIPTIONS.propose_threads, inputSchema: ProposeThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handleProposeThreads },
+  { name: 'plan_threads', description: TOOL_DESCRIPTIONS.plan_threads, inputSchema: PlanThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handlePlanThreads },
+  { name: 'ask_person', description: TOOL_DESCRIPTIONS.ask_person, inputSchema: AskPersonSchema, executionMode: 'registry', safeMode: 'block', handler: handleAskPerson },
   // Pages tools (registry — use the grouped ctx.pages callbacks from SessionManager)
   { name: 'list_pages', description: TOOL_DESCRIPTIONS.list_pages, inputSchema: ListPagesSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListPages },
   { name: 'get_page', description: TOOL_DESCRIPTIONS.get_page, inputSchema: GetPageSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleGetPage },
@@ -1240,6 +1286,9 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   // Threads (THR-03/04): a coordinator's and a thread's tools, each gated further by its session
   start_thread: 'project',
   list_threads: 'project',
+  propose_threads: 'project',
+  plan_threads: 'project',
+  ask_person: 'project',
   report_to_project: 'project',
   project_library_save: 'project',
   memory_read: 'always',

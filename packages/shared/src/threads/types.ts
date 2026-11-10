@@ -244,6 +244,28 @@ export type ThreadsIndex = z.infer<typeof threadsIndexSchema>
 
 // ─── The project chat ───────────────────────────────────────────────────────
 
+/**
+ * THR-08: a thread on a coordinator's card (Suggested threads or a Plan), by its `key` on the card
+ * (the reference's `plannedThreadSchema`). `waitsFor` names other threads of the same card by key.
+ */
+export const plannedThreadSchema = z.object({
+  key: nonEmpty,
+  title: nonEmpty,
+  task: nonEmpty,
+  waitsFor: z.array(nonEmpty).optional(),
+  doneWhen: z.array(nonEmpty).optional(),
+  mode: z.string().optional(),
+})
+export type PlannedThread = z.infer<typeof plannedThreadSchema>
+
+/** THR-08: one option of a Decision card: what it is, and what choosing it leads to. */
+export const decisionOptionSchema = z.object({ label: nonEmpty, consequence: z.string() })
+export type DecisionOption = z.infer<typeof decisionOptionSchema>
+
+/** THR-08: what the person did on a card (the reference's decision actions). */
+export const CARD_DECISION_ACTIONS = ['start', 'start_plan', 'choose', 'dismiss'] as const
+export type CardDecisionAction = (typeof CARD_DECISION_ACTIONS)[number]
+
 const entry = <K extends string, S extends z.ZodRawShape>(kind: K, shape: S) =>
   z.object({ id: nonEmpty, at: isoTime, kind: z.literal(kind), ...shape })
 
@@ -274,6 +296,48 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
   }),
   /** A thread's report, under its card. */
   entry('thread_report', { threadId: nonEmpty, report: threadReportSchema }),
+  /**
+   * THR-08: the coordinator's **Suggested threads** card (Start threads = Propose first): one row
+   * per thread, each started by the person (its arrow, Start all, or in words). Under `replyTo`.
+   */
+  entry('suggested_threads', {
+    threads: z.array(plannedThreadSchema).min(1),
+    replyTo: nonEmpty.optional(),
+  }),
+  /**
+   * THR-08: the coordinator's **Plan** card for a big ask (more than three threads, or threads that
+   * wait for each other): the threads in the order they start, each one's waits and Done when lines.
+   */
+  entry('plan_card', {
+    summary: z.string(),
+    threads: z.array(plannedThreadSchema).min(1),
+    replyTo: nonEmpty.optional(),
+  }),
+  /**
+   * THR-08: a **Decision** card: one question, two to four options, one recommended. `threadId`: a
+   * thread put the choice to the person through the coordinator; the chosen option goes to it too.
+   */
+  entry('decision_card', {
+    question: nonEmpty,
+    context: z.string().optional(),
+    options: z.array(decisionOptionSchema).min(2).max(4),
+    recommended: z.number().int().min(0),
+    threadId: nonEmpty.optional(),
+  }),
+  /**
+   * THR-08: what the person did on a card, recorded when they did it (`at`): a suggestion started
+   * (`start`, its `itemKey`), a plan started (`start_plan`), an option chosen (`choose`, its index),
+   * or the card dismissed. `text`: their own message, when they said it in words. `threadIds`: the
+   * threads it started. Shown on its card, never as a line of its own.
+   */
+  entry('decision', {
+    cardId: nonEmpty,
+    action: z.enum(CARD_DECISION_ACTIONS),
+    itemKey: nonEmpty.optional(),
+    option: z.number().int().min(0).optional(),
+    text: z.string().optional(),
+    threadIds: z.array(nonEmpty).optional(),
+  }),
   /**
    * THR-03: a line from the app the person sees (the page words it from `event`): the first look
    * (`first_look`, with its folder), or a coordinator turn that failed (`coordinator_failed`).

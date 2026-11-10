@@ -1,0 +1,310 @@
+/**
+ * THR-08 (issue #149): the coordinator's cards in the project chat, as the Coding Agent's
+ * `SuggestedThreadsCard`, `PlanCard` and `DecisionCard`:
+ *
+ * - **Suggested threads** (Start threads = Propose first): a row per thread with its task; the
+ *   start arrow starts that thread and the row then says Started; **Start all** starts the ones
+ *   left; **Dismiss** starts nothing. A start that fails says why, and the arrows stay.
+ * - **Plan** for a big ask: the threads in the order they start, "Waits for …" and each one's Done
+ *   when lines. **Edit** changes titles, tasks and Done when lines or takes a thread off the plan
+ *   (the waits on it go too), **Done editing** ends; **Start** starts the plan as shown; **Dismiss**.
+ * - **Decision**: one question, two to four options, one **Recommended**. The card then shows what
+ *   the person chose and when; an option chosen for a thread also goes to that thread.
+ *
+ * What the person does is recorded on the server (`threads:cardAction`); the cards read it back
+ * from the chat's `decision` entries.
+ */
+
+import * as React from 'react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ArrowRight, Check, ClipboardList, HelpCircle, ListChecks, Pencil, Trash2, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { Info_Badge } from '@/components/info'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
+import {
+  cardOutcome,
+  startablePlan,
+  suggestionsStatus,
+  type CardAction,
+  type CardDecision,
+  type DecisionCard,
+  type PlanCard,
+  type SuggestedThreadsCard,
+} from '@nexgile/shared/threads/cards'
+import type { PlannedThread, ThreadRecord } from '@nexgile/shared/threads/types'
+
+interface CardProps<C> {
+  card: C
+  decisions: readonly CardDecision[]
+  threads: ReadonlyMap<string, ThreadRecord>
+  onAction: (cardId: string, action: CardAction) => Promise<boolean>
+}
+
+/** When the person acted, in their language. */
+function useWhen(): (at: string) => string {
+  const { i18n } = useTranslation()
+  return (at) => {
+    try {
+      return new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))
+    } catch {
+      return at
+    }
+  }
+}
+
+/** Runs a card action, at most one at a time per card, with the error it ended with (shown on the card). */
+function useCardAction(cardId: string, onAction: CardProps<unknown>['onAction']) {
+  const [busy, setBusy] = useState(false)
+  const run = async (action: CardAction): Promise<boolean> => {
+    if (busy) return false
+    setBusy(true)
+    try {
+      return await onAction(cardId, action)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { busy, run }
+}
+
+function CardFrame({ kind, icon, title, children, testId }: { kind: string; icon: React.ReactNode; title: string; children: React.ReactNode; testId: string }) {
+  return (
+    <li className="space-y-2 rounded-md px-3 py-2.5 text-label inset-ring inset-ring-border" data-chat-kind={kind} data-testid={testId}>
+      <div className="flex items-center gap-2 text-label-sm font-medium text-secondary">
+        {icon}
+        <span>{title}</span>
+      </div>
+      {children}
+    </li>
+  )
+}
+
+/** **Suggested threads**: each row starts with its arrow; Start all; Dismiss. */
+export function SuggestedThreadsCardView({ card, decisions, onAction }: CardProps<SuggestedThreadsCard>) {
+  const { t } = useTranslation()
+  const when = useWhen()
+  const { busy, run } = useCardAction(card.id, onAction)
+  const status = suggestionsStatus(card, decisions)
+  return (
+    <CardFrame kind="suggested-threads" icon={<ListChecks className="size-3.5" aria-hidden="true" />} title={t('threads.cards.suggested.title')} testId="suggested-threads-card">
+      <ul className="divide-y divide-separator rounded-sm bg-fill-hover/40" aria-label={t('threads.cards.suggested.title')}>
+        {card.threads.map(thread => {
+          const started = status.started.get(thread.key)
+          return (
+            <li key={thread.key} className="flex items-start gap-2 px-2.5 py-2" data-suggestion-key={thread.key} data-started={started ? 'true' : undefined}>
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">{thread.title}</div>
+                <div className="line-clamp-3 whitespace-pre-wrap text-label-sm text-secondary">{thread.task}</div>
+              </div>
+              {started ? (
+                <Info_Badge color="success" dot>{t('threads.cards.suggested.started')}</Info_Badge>
+              ) : !status.dismissed && (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  disabled={busy}
+                  aria-label={t('threads.cards.suggested.start', { title: thread.title })}
+                  title={t('threads.cards.suggested.start', { title: thread.title })}
+                  onClick={() => { void run({ action: 'start', key: thread.key }) }}
+                >
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {status.dismissed ? (
+        <div className="text-label-sm text-tertiary" data-testid="card-dismissed">{t('threads.cards.dismissed', { time: when(status.dismissed.at) })}</div>
+      ) : status.left.length > 0 && (
+        <div className="flex gap-2">
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run({ action: 'start_all' }) }}>{t('threads.cards.suggested.startAll')}</Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>{t('threads.cards.dismiss')}</Button>
+        </div>
+      )}
+    </CardFrame>
+  )
+}
+
+/** **Plan**: the threads in order with their waits and Done when lines; Edit, Start, Dismiss. */
+export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>) {
+  const { t } = useTranslation()
+  const when = useWhen()
+  const { busy, run } = useCardAction(card.id, onAction)
+  const [draft, setDraft] = useState<PlannedThread[] | null>(null)
+  const [editing, setEditing] = useState(false)
+  const outcome = cardOutcome(decisions)
+  const shown = draft ?? card.threads
+  const startable = startablePlan(shown)
+  const titles = new Map(shown.map(th => [th.key, th.title]))
+
+  const change = (key: string, patch: Partial<PlannedThread>) => {
+    setDraft(shown.map(th => (th.key === key ? { ...th, ...patch } : th)))
+  }
+  const remove = (key: string) => {
+    // A thread taken off the plan takes the waits on it with it.
+    setDraft(shown.filter(th => th.key !== key).map(th => ({ ...th, waitsFor: (th.waitsFor ?? []).filter(k => k !== key) })))
+  }
+
+  return (
+    <CardFrame kind="plan-card" icon={<ClipboardList className="size-3.5" aria-hidden="true" />} title={t('threads.cards.plan.title')} testId="plan-card">
+      {card.summary && <div className="whitespace-pre-wrap">{card.summary}</div>}
+      <ol className="space-y-2" aria-label={t('threads.cards.plan.title')}>
+        {shown.map((thread, index) => {
+          const waits = (thread.waitsFor ?? []).map(key => titles.get(key)).filter((title): title is string => !!title)
+          return (
+            <li key={thread.key} className="flex gap-2 rounded-sm bg-fill-hover/40 px-2.5 py-2" data-plan-key={thread.key}>
+              <span className="w-5 shrink-0 text-right text-label-sm text-tertiary">{index + 1}.</span>
+              {editing ? (
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Input
+                    value={thread.title}
+                    aria-label={t('threads.cards.plan.titleLabel')}
+                    onChange={(event) => change(thread.key, { title: event.target.value })}
+                  />
+                  <Textarea
+                    value={thread.task}
+                    rows={3}
+                    aria-label={t('threads.cards.plan.taskLabel')}
+                    onChange={(event) => change(thread.key, { task: event.target.value })}
+                  />
+                  <Textarea
+                    value={(thread.doneWhen ?? []).join('\n')}
+                    rows={2}
+                    aria-label={t('threads.cards.plan.doneWhenLabel')}
+                    placeholder={t('threads.cards.plan.doneWhenLabel')}
+                    onChange={(event) => change(thread.key, { doneWhen: event.target.value.split('\n') })}
+                  />
+                  {waits.length > 0 && <div className="text-label-sm text-secondary">{t('threads.cards.plan.waitsFor', { titles: waits.map(w => `“${w}”`).join(', ') })}</div>}
+                  <Button size="sm" variant="ghost" onClick={() => remove(thread.key)} aria-label={t('threads.cards.plan.remove', { title: thread.title })}>
+                    <Trash2 className="size-3.5" aria-hidden="true" />
+                    {t('threads.cards.plan.removeShort')}
+                  </Button>
+                </div>
+              ) : (
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="font-medium">{thread.title}</div>
+                  <div className="line-clamp-3 whitespace-pre-wrap text-label-sm text-secondary">{thread.task}</div>
+                  {waits.length > 0 && (
+                    <div className="text-label-sm text-secondary" data-testid="plan-waits-for">{t('threads.cards.plan.waitsFor', { titles: waits.map(w => `“${w}”`).join(', ') })}</div>
+                  )}
+                  {(thread.doneWhen?.length ?? 0) > 0 && (
+                    <div className="text-label-sm text-tertiary">
+                      <span>{t('threads.cards.plan.doneWhen')}</span>
+                      <ul className="ml-4 list-disc">
+                        {thread.doneWhen!.map((line, i) => <li key={i}>{line}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+      {outcome ? (
+        <div className="text-label-sm text-tertiary" data-testid={outcome.action === 'dismiss' ? 'card-dismissed' : 'plan-started'}>
+          {outcome.action === 'dismiss'
+            ? t('threads.cards.dismissed', { time: when(outcome.at) })
+            : t('threads.cards.plan.started', { count: outcome.threadIds?.length ?? 0, time: when(outcome.at) })}
+        </div>
+      ) : (
+        <div className="space-y-1">
+          {!startable && <div className="text-label-sm text-destructive" role="alert">{t('threads.cards.plan.notStartable')}</div>}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" disabled={busy || !startable || editing} onClick={() => { if (startable) void run({ action: 'start_plan', threads: startable }) }}>
+              {t('threads.cards.plan.start')}
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(!editing)}>
+              {editing ? <Check className="size-3.5" aria-hidden="true" /> : <Pencil className="size-3.5" aria-hidden="true" />}
+              {editing ? t('threads.cards.plan.doneEditing') : t('threads.cards.plan.edit')}
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>{t('threads.cards.dismiss')}</Button>
+          </div>
+        </div>
+      )}
+    </CardFrame>
+  )
+}
+
+/** **Decision**: one question, its options (one Recommended), then what was chosen and when. */
+export function DecisionCardView({ card, decisions, threads, onAction }: CardProps<DecisionCard>) {
+  const { t } = useTranslation()
+  const when = useWhen()
+  const { busy, run } = useCardAction(card.id, onAction)
+  const outcome = cardOutcome(decisions)
+  const chosen = outcome?.action === 'choose' ? outcome.option : undefined
+  const thread = card.threadId ? threads.get(card.threadId) : undefined
+  return (
+    <CardFrame kind="decision-card" icon={<HelpCircle className="size-3.5" aria-hidden="true" />} title={t('threads.cards.decision.title')} testId="decision-card">
+      <div className="font-medium">{card.question}</div>
+      {card.context && <div className="whitespace-pre-wrap text-label-sm text-secondary">{card.context}</div>}
+      {card.threadId && <div className="text-label-sm text-tertiary">{t('threads.cards.decision.forThread', { title: thread?.title ?? card.threadId })}</div>}
+      <div className="grid gap-1.5" role="group" aria-label={card.question}>
+        {card.options.map((option, index) => {
+          const isChosen = chosen === index
+          return (
+            <button
+              key={index}
+              type="button"
+              disabled={busy || !!outcome}
+              aria-pressed={outcome ? isChosen : undefined}
+              onClick={() => { void run({ action: 'choose', option: index }) }}
+              className={cn(
+                'flex w-full flex-col items-start gap-0.5 rounded-sm px-2.5 py-2 text-left inset-ring inset-ring-border',
+                !outcome && 'hover:bg-fill-hover',
+                isChosen && 'bg-accent/10 inset-ring-accent',
+                outcome && !isChosen && 'opacity-60',
+              )}
+              data-option-index={index}
+            >
+              <span className="flex items-center gap-2 font-medium">
+                {option.label}
+                {index === card.recommended && <Info_Badge color="default">{t('threads.cards.decision.recommended')}</Info_Badge>}
+                {isChosen && <Check className="size-3.5 text-accent" aria-hidden="true" />}
+              </span>
+              {option.consequence && <span className="text-label-sm text-secondary">{option.consequence}</span>}
+            </button>
+          )
+        })}
+      </div>
+      {outcome ? (
+        <div className="text-label-sm text-tertiary" data-testid={chosen !== undefined ? 'decision-chosen' : 'card-dismissed'}>
+          {chosen !== undefined
+            ? t(card.threadId ? 'threads.cards.decision.choseForThread' : 'threads.cards.decision.chose', {
+                label: card.options[chosen]?.label ?? '',
+                time: when(outcome.at),
+                title: thread?.title ?? card.threadId ?? '',
+              })
+            : t('threads.cards.dismissed', { time: when(outcome.at) })}
+        </div>
+      ) : (
+        <div>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>
+            <X className="size-3.5" aria-hidden="true" />
+            {t('threads.cards.dismiss')}
+          </Button>
+        </div>
+      )}
+    </CardFrame>
+  )
+}
+
+/** Sends a card action; a refusal shows as a toast with why (the card keeps its buttons to try again). */
+export function useProjectCardAction(workspaceId: string, projectSlug: string) {
+  const { t } = useTranslation()
+  return React.useCallback(async (cardId: string, action: CardAction): Promise<boolean> => {
+    try {
+      await window.electronAPI.threads.cardAction(workspaceId, projectSlug, cardId, action)
+      return true
+    } catch (err) {
+      const message = (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+      toast.error(t('threads.cards.actionFailed'), { description: message })
+      return false
+    }
+  }, [workspaceId, projectSlug, t])
+}

@@ -10,6 +10,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getThreadsSettings, getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ThreadMarksPatch } from '@nexgile/shared/threads/types'
+import type { CardAction } from '@nexgile/shared/threads/cards'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { configureThreadsService, getThreadsService } from '../../threads/service'
@@ -37,6 +38,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.RESTART_COORDINATOR,
   RPC_CHANNELS.threads.MEASURE_WORKTREES,
   RPC_CHANNELS.threads.SET_DONE_WHEN,
+  RPC_CHANNELS.threads.CARD_ACTION,
 ] as const
 
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -111,6 +113,15 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   })
 
   registerThreadsProjectSettingsHandlers(server)
+
+  // THR-08: the person's action on a card in the project chat. Only the page sends these: a card's
+  // decision is the person's, never the coordinator's.
+  server.handle(RPC_CHANNELS.threads.CARD_ACTION, async (_ctx, workspaceId: string, projectIdOrSlug: string, cardId: string, action: CardAction) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (!action || typeof action !== 'object' || typeof action.action !== 'string') throw new Error('Nothing to do')
+    return getThreadsService().coordinator.cardAction(workspace.id, projectIdOrSlug, cardId, action)
+  })
 
   // THR-04: Stop on a thread's card. A Working thread is interrupted; a Queued one leaves the queue.
   server.handle(RPC_CHANNELS.threads.STOP_THREAD, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {

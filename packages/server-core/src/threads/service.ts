@@ -83,6 +83,8 @@ export class ThreadsService {
           isFolderTrusted,
           // THR-04: a started thread runs as soon as it has a place.
           onThreadStarted: (workspaceId, project) => { void this.runner.schedule(workspaceId, project.config.id) },
+          // THR-08: the person's choice on a Decision card a thread asked for.
+          messageThread: (workspaceId, project, threadId, text) => this.runner.messageThread(workspaceId, project.config.id, threadId, text),
           log: this.host.log,
         },
         (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),

@@ -1,7 +1,7 @@
 /** THR-03 (#144): the coordinator's start_thread and list_threads handlers. */
 
 import { describe, expect, it } from 'bun:test';
-import { handleListThreads, handleReportToProject, handleStartThread } from './threads.ts';
+import { handleAskPerson, handleListThreads, handlePlanThreads, handleProposeThreads, handleReportToProject, handleStartThread } from './threads.ts';
 import type { SessionToolContext, StartThreadToolInput, ThreadsToolCallbacks } from '../context.ts';
 import { getSessionToolDefs, SESSION_TOOL_DEFS } from '../tool-defs.ts';
 
@@ -77,5 +77,30 @@ describe('threads handlers', () => {
     const schema = SESSION_TOOL_DEFS.find(d => d.name === 'report_to_project')!.inputSchema;
     expect(schema.safeParse({ outcome: 'finished', summary: 'Done.', did: 'x' }).success).toBe(true);
     expect(schema.safeParse({ outcome: 'stopped', summary: 'Done.', did: 'x' }).success).toBe(false);
+  });
+
+  it('THR-08: propose_threads, plan_threads and ask_person pass their input to the coordinator', async () => {
+    const seen: unknown[] = [];
+    const ctx = {
+      threads: {
+        proposeThreads: async (input: unknown) => { seen.push(['propose', input]); return { cardId: 'c1', message: 'posted' }; },
+        planThreads: async () => { throw new Error('These threads wait for each other in a circle'); },
+        askPerson: async (input: unknown) => { seen.push(['ask', input]); return { cardId: 'q1', message: 'asked' }; },
+      },
+    } as unknown as SessionToolContext;
+    const posted = await handleProposeThreads(ctx, { operation: 'post', threads: [{ key: 'a', title: 'A', task: 'a' }] });
+    expect(JSON.parse(posted.content[0]!.text)).toEqual({ cardId: 'c1', message: 'posted' });
+    const refused = await handlePlanThreads(ctx, { operation: 'post', threads: [] });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]!.text).toContain('plan_threads refused: These threads wait');
+    await handleAskPerson(ctx, { question: 'Q?', options: [{ label: 'A', consequence: '' }, { label: 'B', consequence: '' }], recommended: 0 });
+    expect(seen.map(s => (s as unknown[])[0])).toEqual(['propose', 'ask']);
+    expect((await handleAskPerson({} as SessionToolContext, { question: 'Q', options: [], recommended: 0 })).isError).toBe(true);
+
+    const ask = SESSION_TOOL_DEFS.find(d => d.name === 'ask_person')!;
+    expect(ask.safeMode).toBe('block');
+    expect(ask.inputSchema.safeParse({ question: 'Q?', options: [{ label: 'A', consequence: '' }], recommended: 0 }).success).toBe(false);
+    const plan = SESSION_TOOL_DEFS.find(d => d.name === 'plan_threads')!;
+    expect(plan.inputSchema.safeParse({ operation: 'post', summary: 's', threads: [{ key: 'a', title: 'A', task: 't', waits_for: ['b'] }] }).success).toBe(true);
   });
 });

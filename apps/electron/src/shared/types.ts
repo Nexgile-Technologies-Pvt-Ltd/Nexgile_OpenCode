@@ -1328,6 +1328,8 @@ export interface ElectronAPI {
     measureWorktrees(workspaceId: string, projectIdOrSlug: string): Promise<{ bytes: number; worktrees: number }>
     /** THR-06: Edit / Add on a thread's card: its "Done when" lines, one per line. */
     setDoneWhen(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-08: the person's action on a card (Suggested threads, Plan, Decision); returns the threads it started. */
+    cardAction(workspaceId: string, projectIdOrSlug: string, cardId: string, action: import('@nexgile/shared/threads/cards').CardAction): Promise<Array<{ threadId: string; title: string; state: string }>>
   }
 
   // Settings > Browser (BRW-01)
