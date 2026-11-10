@@ -15,6 +15,7 @@
  */
 
 import { parseBash } from '../bash-parse.ts';
+import { shellPathToNative } from './shell-commands.ts';
 import { existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
@@ -87,6 +88,8 @@ export function getBashPathArguments(command: string, cwd: string): string[] {
       word = word.slice(eq + 1);
     }
     word = word.replace(/^(?:\$HOME|\$\{HOME\})(?=\/|$)/, homedir());
+    // Git Bash on Windows: `/c/x` is C:\x
+    word = shellPathToNative(word);
     if (!word || word.includes('$') || word.includes('`') || word.includes('://')) continue;
     const looksLikePath = !/\s/.test(word) && (/[/.*?[]/.test(word) || word.startsWith('~'));
     if (!looksLikePath) {

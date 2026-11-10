@@ -26,7 +26,7 @@
 import { homedir } from 'node:os';
 import { basename, isAbsolute, relative, resolve } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
-import { collectShellCommands, commandBaseName, unwrapCommand, type ShellCommand } from './shell-commands.ts';
+import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
 
 export type AlwaysAskKind = 'deletion' | 'protected_path';
 
@@ -76,6 +76,11 @@ function toAbsolute(path: string, ctx: AlwaysAskContext): string | null {
   const expanded = expandHome(path);
   if (isAbsolute(expanded)) return resolve(expanded);
   return resolve(ctx.workingDirectory ?? ctx.workspaceRootPath ?? process.cwd(), expanded);
+}
+
+/** A path word of a shell command (Git Bash `/c/x` on Windows), or null for a device such as `/dev/null`. */
+function shellWordToAbsolute(word: string, ctx: AlwaysAskContext): string | null {
+  return isDeviceTarget(word) ? null : toAbsolute(shellPathToNative(word), ctx);
 }
 
 function isInside(base: string, target: string): boolean {
@@ -159,7 +164,7 @@ function deletionInCommand(cmd: ShellCommand, targets: string[]): boolean {
 function protectedWriteInCommand(cmd: ShellCommand, ctx: AlwaysAskContext, found: Array<{ path: string; reason: string }>): void {
   for (const redirect of cmd.redirects) {
     if (!redirect.op.includes('>') || /^\d+$/.test(redirect.target)) continue;
-    const abs = toAbsolute(redirect.target, ctx);
+    const abs = shellWordToAbsolute(redirect.target, ctx);
     const reason = abs ? protectedPathReason(abs, ctx) : null;
     if (abs && reason) found.push({ path: abs, reason });
   }
@@ -169,7 +174,7 @@ function protectedWriteInCommand(cmd: ShellCommand, ctx: AlwaysAskContext, found
   if (READ_ONLY_COMMANDS.has(name) && !(name === 'find' && argv.some(a => a === '-delete' || a === '-exec'))) return;
   // `git` writes .git itself as part of normal work; only an explicit .git path argument counts.
   for (const word of argv.slice(1)) {
-    const abs = toAbsolute(word.startsWith('of=') ? word.slice(3) : word, ctx);
+    const abs = shellWordToAbsolute(word.startsWith('of=') ? word.slice(3) : word, ctx);
     const reason = abs ? protectedPathReason(abs, ctx) : null;
     if (abs && reason && /[\\/.]/.test(word)) found.push({ path: abs, reason });
   }
@@ -205,7 +210,7 @@ export function getAlwaysAskMatch(toolName: string, input: Record<string, unknow
         if (deletionInCommand(cmd, deleted)) deletes = true;
       }
       if (deletes) {
-        const targets = deleted.map(t => toAbsolute(t, ctx) ?? t);
+        const targets = deleted.map(t => shellWordToAbsolute(t, ctx) ?? t);
         return {
           kind: 'deletion',
           description: targets.length > 0 ? `Permanently deletes ${describeTargets(targets)}` : 'Permanently deletes files',

@@ -24,12 +24,12 @@
  */
 
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { dirname, isAbsolute, posix, resolve, win32 } from 'node:path';
 import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from '../../config/paths.ts';
 import { isPathInside, listTrustedFolders, normalizeFolderPath } from '../../config/trusted-folders.ts';
 import { matchesAllowedWritePath } from '../mode-manager.ts';
 import { READ_ONLY_COMMANDS } from './always-ask.ts';
-import { collectShellCommands, commandBaseName, unwrapCommand } from './shell-commands.ts';
+import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand } from './shell-commands.ts';
 
 export type ScopeAccess = 'read' | 'write';
 
@@ -68,10 +68,10 @@ const FILE_READ_TOOLS: Record<string, { field: string; isFolder: boolean }> = {
 /** Device files and the like that commands write to as a matter of course. */
 const HARMLESS_TARGETS = new Set(['/dev/null', '/dev/stdout', '/dev/stderr', '/dev/tty', 'nul', 'NUL']);
 
-function expandHome(path: string): string {
+function expandHome(path: string, resolvePath: (...parts: string[]) => string = resolve): string {
   if (path === '~') return homedir();
-  if (path.startsWith('~/') || path.startsWith('~\\')) return resolve(homedir(), path.slice(2));
-  if (path.startsWith('$HOME/')) return resolve(homedir(), path.slice(6));
+  if (path.startsWith('~/') || path.startsWith('~\\')) return resolvePath(homedir(), path.slice(2));
+  if (path.startsWith('$HOME/')) return resolvePath(homedir(), path.slice(6));
   return path;
 }
 
@@ -79,6 +79,20 @@ function toAbsolute(word: string, base: string): string | null {
   if (!word || word.startsWith('-') || /^[a-z][a-z0-9+.-]*:\/\//i.test(word) || word.includes('$(') || word.includes('`')) return null;
   const expanded = expandHome(word);
   return isAbsolute(expanded) ? resolve(expanded) : resolve(base, expanded);
+}
+
+/**
+ * A word of a shell command as an absolute path, or null when it is no path or a
+ * device (`/dev/null`, `nul`). On Windows, Git Bash paths (`/c/x`, `/tmp`) are
+ * converted first: `2>/dev/null` used to be read as a write to `C:\dev\null` and
+ * `cd /c/x` as `C:\c\x` (Windows QA run, items 4 and 5). `platform` is for tests.
+ */
+export function shellWordToPath(word: string, base: string, platform: NodeJS.Platform = process.platform): string | null {
+  if (!word || isDeviceTarget(word)) return null;
+  if (word.startsWith('-') || /^[a-z][a-z0-9+.-]*:\/\//i.test(word) || word.includes('$(') || word.includes('`')) return null;
+  const pathApi = platform === 'win32' ? win32 : posix;
+  const expanded = expandHome(shellPathToNative(word, platform), pathApi.resolve);
+  return pathApi.isAbsolute(expanded) ? pathApi.resolve(expanded) : pathApi.resolve(base, expanded);
 }
 
 /** The connected folders of a session, normalized. */
@@ -112,13 +126,13 @@ export function isInFolderScope(absPath: string, access: ScopeAccess, ctx: Folde
   return readable.some(folder => isPathInside(normalizeFolderPath(folder), target));
 }
 
-/** Paths a shell line touches: redirect targets (writes) and path-like arguments. */
-function shellPaths(command: string, base: string): Array<{ path: string; access: ScopeAccess }> {
+/** Paths a shell line touches: redirect targets (writes) and path-like arguments. Exported for tests. */
+export function shellPaths(command: string, base: string, platform: NodeJS.Platform = process.platform): Array<{ path: string; access: ScopeAccess }> {
   const found: Array<{ path: string; access: ScopeAccess }> = [];
   for (const cmd of collectShellCommands(command)) {
     for (const redirect of cmd.redirects) {
       if (/^\d+$/.test(redirect.target) || redirect.target.startsWith('&')) continue;
-      const abs = toAbsolute(redirect.target, base);
+      const abs = shellWordToPath(redirect.target, base, platform);
       if (abs) found.push({ path: abs, access: redirect.op.includes('>') ? 'write' : 'read' });
     }
     const { argv } = unwrapCommand(cmd.argv);
@@ -131,7 +145,7 @@ function shellPaths(command: string, base: string): Array<{ path: string; access
       // Only words that look like paths: `src/a.ts`, `~/x`, `/etc/hosts`, `../y`
       const candidate = word.startsWith('of=') || word.startsWith('if=') ? word.slice(3) : word;
       if (!/^(?:~|\/|\.{1,2}\/|[A-Za-z]:[\\/])|[\\/]/.test(candidate) || /\s/.test(candidate)) continue;
-      const abs = toAbsolute(candidate, base);
+      const abs = shellWordToPath(candidate, base, platform);
       if (abs) found.push({ path: abs, access: readOnly ? 'read' : 'write' });
     }
   }

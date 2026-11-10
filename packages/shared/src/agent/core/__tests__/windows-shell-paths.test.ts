@@ -1,5 +1,7 @@
 /**
- * Windows QA run (10 Nov 2026), item 8:
+ * Windows QA run (10 Nov 2026), items 4, 5 and 8:
+ * - `2>/dev/null` was read as a write to `C:\dev\null` outside the connected folders,
+ * - Git Bash drive paths (`/c/NexgileQA/project`) were read as `C:\c\NexgileQA\project`,
  * - `rm "C:\NexgileQA\project\test.js"` was shown as deleting `C:\NexgileQA\project<tab>est.js`.
  *
  * The Windows path logic takes the platform as a parameter, so it runs here on any OS.
@@ -7,8 +9,9 @@
 import { describe, expect, it } from 'bun:test';
 import { bashQuoteRemoval, parseBash } from '../../bash-parse.ts';
 import { getAlwaysAskMatch } from '../always-ask.ts';
+import { shellPaths, shellWordToPath } from '../folder-scope.ts';
 import { getBashPathArguments } from '../ignore-guard.ts';
-import { collectShellCommands } from '../shell-commands.ts';
+import { collectShellCommands, isDeviceTarget, shellPathToNative } from '../shell-commands.ts';
 
 const argvOf = (command: string) => collectShellCommands(command).map(c => c.argv);
 
@@ -59,5 +62,50 @@ describe('shell words keep their backslashes (item 8)', () => {
   it('.nexgileignore checks see the real path, not one with a tab in it', () => {
     // On Windows `secret\token.txt` is secret/token.txt; the old parsing made it `secret<tab>oken.txt`
     expect(getBashPathArguments(String.raw`cat "secret\token.txt"`, '/w')).toEqual([String.raw`secret\token.txt`]);
+  });
+});
+
+describe('device targets are never folders (item 4)', () => {
+  it('knows the usual devices', () => {
+    for (const word of ['/dev/null', '/dev/stderr', '/dev/stdout', '/dev/tty', '/dev/fd/3', 'nul', 'NUL']) expect(isDeviceTarget(word)).toBe(true);
+    expect(isDeviceTarget('/dev/sda')).toBe(false);
+    expect(isDeviceTarget('null')).toBe(false);
+  });
+
+  it('`2>/dev/null` on Windows is not a write to C:\\dev\\null', () => {
+    const paths = shellPaths(String.raw`ls C:/NexgileQA/project 2>/dev/null; cat C:/NexgileQA/project/a.txt 2>/dev/null`, String.raw`C:\NexgileQA\project`, 'win32');
+    expect(paths.map(p => p.path)).toEqual([String.raw`C:\NexgileQA\project`, String.raw`C:\NexgileQA\project\a.txt`]);
+    expect(paths.some(p => p.access === 'write')).toBe(false);
+    expect(shellWordToPath('/dev/null', String.raw`C:\x`, 'win32')).toBeNull();
+    expect(shellWordToPath('NUL', String.raw`C:\x`, 'win32')).toBeNull();
+  });
+});
+
+describe('Git Bash paths on Windows (item 5)', () => {
+  it('converts drive and /tmp paths', () => {
+    expect(shellPathToNative('/c/NexgileQA/project', 'win32')).toBe(String.raw`C:\NexgileQA\project`);
+    expect(shellPathToNative('/d', 'win32')).toBe('D:\\');
+    expect(shellPathToNative('/cygdrive/e/x/y', 'win32')).toBe(String.raw`E:\x\y`);
+    expect(shellPathToNative('/tmp/build.log', 'win32', String.raw`C:\Users\q\AppData\Local\Temp`)).toBe(String.raw`C:\Users\q\AppData\Local\Temp\build.log`);
+    // Not drive paths: longer first segments, and every path on other systems
+    expect(shellPathToNative('/cd/x', 'win32')).toBe('/cd/x');
+    expect(shellPathToNative('/c/x', 'linux')).toBe('/c/x');
+    expect(shellPathToNative('/c/x', 'darwin')).toBe('/c/x');
+  });
+
+  it('`cd /c/NexgileQA/project && find .` stays inside the project', () => {
+    const paths = shellPaths('cd /c/NexgileQA/project && find . -name "*.ts"', String.raw`C:\NexgileQA\project`, 'win32');
+    expect(paths.map(p => p.path)).toEqual([String.raw`C:\NexgileQA\project`]);
+    expect(shellWordToPath('/c/Windows/System32', String.raw`C:\NexgileQA\project`, 'win32')).toBe(String.raw`C:\Windows\System32`);
+  });
+
+  it('a deletion prompt shows the Windows path', () => {
+    if (process.platform !== 'win32') return; // always-ask resolves with the host's path rules
+    const match = getAlwaysAskMatch('Bash', { command: 'rm /c/NexgileQA/project/test.js' }, { workingDirectory: String.raw`C:\NexgileQA\project`, workspaceRootPath: String.raw`C:\ws` });
+    expect(match?.description).toBe(String.raw`Permanently deletes C:\NexgileQA\project\test.js`);
+  });
+
+  it('POSIX paths are unchanged on Linux and macOS', () => {
+    expect(shellPaths('ls /c/x 2>/dev/null', '/home/u/p', 'linux').map(p => p.path)).toEqual(['/c/x']);
   });
 });
