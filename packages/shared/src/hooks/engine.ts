@@ -569,7 +569,12 @@ export async function runHooksJsonHooks(
 
     const payload = exec.payloadFor(loaded);
     // A Claude Code exec-form hook (MSH-16): the literal ${CLAUDE_PROJECT_DIR} is the workspace root
-    const projectDir = (value: string) => (loaded.origin.format === 'claude' && !loaded.origin.shellForm ? value.split('${CLAUDE_PROJECT_DIR}').join(exec.projectRoot) : value);
+    // and a plugin's ${CLAUDE_PLUGIN_ROOT} its folder (COW-01)
+    const projectDir = (value: string) => {
+      if (loaded.origin.format !== 'claude' || loaded.origin.shellForm) return value;
+      const withRoot = value.split('${CLAUDE_PROJECT_DIR}').join(exec.projectRoot);
+      return loaded.origin.pluginRoot ? withRoot.split('${CLAUDE_PLUGIN_ROOT}').join(loaded.origin.pluginRoot) : withRoot;
+    };
     const result = await runCommand({
       command: projectDir(hook.command ?? ''),
       args: substituteFilePath(hook.args, exec.filePathArg).map(projectDir),

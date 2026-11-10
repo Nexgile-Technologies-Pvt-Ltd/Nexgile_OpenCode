@@ -74,3 +74,5 @@ export {
   findPluginRoot,
   findSkillRoot,
 } from './archive.ts';
+
+export * from './hooks.ts';

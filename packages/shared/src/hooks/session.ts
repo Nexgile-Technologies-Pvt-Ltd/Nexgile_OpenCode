@@ -48,6 +48,7 @@ import {
 } from './hooks-file.ts';
 import { buildHookEnv, interpretHookAnswer, type HookAnswerExtra } from './contract.ts';
 import { buildClaudeHookDocument, loadClaudeSettingsHookSource } from './claude-format.ts';
+import { loadPluginHooks } from '../plugins/hooks.ts';
 
 /** The hooks a session runs, and why some did not load. */
 export interface HooksJsonSnapshot {
@@ -57,7 +58,7 @@ export interface HooksJsonSnapshot {
 }
 
 /** Extra hook sources (Claude Code settings, skills, plugins: MSH-16, COW-01) register here. */
-export type HookSourceLoader = (projectRoot: string, options: { projectTrusted: boolean }) => { hooks: LoadedHooksJsonHook[]; issues: HooksJsonIssue[] };
+export type HookSourceLoader = (projectRoot: string, options: { projectTrusted: boolean; workspaceRoot?: string }) => { hooks: LoadedHooksJsonHook[]; issues: HooksJsonIssue[] };
 const extraSources: Array<{ name: string; load: HookSourceLoader }> = [];
 
 /** Add a source of hooks to every snapshot (idempotent by name). */
@@ -69,13 +70,15 @@ export function registerHookSource(name: string, load: HookSourceLoader): void {
 
 // Claude Code's settings files (MSH-16): ~/.claude/settings.json, .claude/settings.json and .claude/settings.local.json
 registerHookSource('claude-settings', loadClaudeSettingsHookSource);
+// Installed, enabled plugins of the workspace (COW-01)
+registerHookSource('plugins', (_projectRoot, { workspaceRoot }) => (workspaceRoot ? loadPluginHooks(workspaceRoot) : { hooks: [], issues: [] }));
 
 /**
  * The global then the project hooks.json, plus the registered sources. Project
  * hooks of a folder the user has not trusted are listed with `untrusted`, and
  * never run.
  */
-export function loadHooksJsonSnapshot(projectRoot: string, options: { projectTrusted?: boolean } = {}): HooksJsonSnapshot {
+export function loadHooksJsonSnapshot(projectRoot: string, options: { projectTrusted?: boolean; workspaceRoot?: string } = {}): HooksJsonSnapshot {
   const projectTrusted = options.projectTrusted ?? isFolderTrusted(projectRoot);
   const globalPath = getGlobalHooksJsonPath();
   const projectPath = getProjectHooksJsonPath(projectRoot);
@@ -88,7 +91,7 @@ export function loadHooksJsonSnapshot(projectRoot: string, options: { projectTru
   const issues = [...global.issues, ...project.issues];
   for (const source of extraSources) {
     try {
-      const extra = source.load(projectRoot, { projectTrusted });
+      const extra = source.load(projectRoot, { projectTrusted, ...(options.workspaceRoot ? { workspaceRoot: options.workspaceRoot } : {}) });
       hooks.push(...extra.hooks);
       issues.push(...extra.issues);
     } catch (error) {
@@ -159,6 +162,7 @@ export function hookIdentityEnv(
     NEXGILE_HOOK_DEPTH: '1',
     NEXGILE_WORKSPACE_ROOT: projectRoot,
     CLAUDE_PROJECT_DIR: projectRoot,
+    ...(loaded.origin.pluginRoot ? { CLAUDE_PLUGIN_ROOT: loaded.origin.pluginRoot } : {}),
   };
 }
 
@@ -197,6 +201,8 @@ export interface HookEmitInput {
 
 export interface HookSessionOptions extends HookSessionIdentity {
   projectRoot: string;
+  /** The workspace (its plugins' hooks, COW-01). */
+  workspaceRoot?: string;
   /** The session's mode at the time of an event (its agent). */
   getMode?: () => string | undefined;
   /** Test seams. */
@@ -211,6 +217,14 @@ export interface HookSessionOptions extends HookSessionIdentity {
   onNotice?: (notice: string) => void;
   /** Interval of the FileChanged watcher (ms). */
   fileWatchIntervalMs?: number;
+}
+
+function isStillActive(loaded: LoadedHooksJsonHook): boolean {
+  try {
+    return loaded.isActive?.() !== false;
+  } catch {
+    return false;
+  }
 }
 
 export class HookSession {
@@ -230,7 +244,7 @@ export class HookSession {
   /** The hooks this session runs (read on first use, then kept). */
   getSnapshot(): HooksJsonSnapshot {
     if (!this.snapshot) {
-      this.snapshot = (this.options.loadSnapshot ?? ((root: string) => loadHooksJsonSnapshot(root, { projectTrusted: this.isTrusted() })))(this.options.projectRoot);
+      this.snapshot = (this.options.loadSnapshot ?? ((root: string) => loadHooksJsonSnapshot(root, { projectTrusted: this.isTrusted(), ...(this.options.workspaceRoot ? { workspaceRoot: this.options.workspaceRoot } : {}) })))(this.options.projectRoot);
       this.syncFileWatches();
     }
     return this.snapshot;
@@ -344,7 +358,8 @@ export class HookSession {
         interpret: answerInterpreter,
         // Trust is read at each run: revoking it stops project hooks at their next run
         // and so is approval (MSH-15): a project hook runs only as the user approved it
-        mayRun: loaded => loaded.scope !== 'project' || (this.isTrusted() && this.isApproved(loaded)),
+        // and a plugin's hook only while the plugin is enabled (COW-01)
+        mayRun: loaded => isStillActive(loaded) && (loaded.scope !== 'project' || (this.isTrusted() && this.isApproved(loaded))),
         onRun: (report, loaded) => {
           if (loaded?.hook.once && report.status === 'ok') this.dropOnceHook(loaded);
           try {

@@ -137,7 +137,7 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
     const automations = listAutomationHookEntries(workspace.rootPath, projectRoot)
     let hooksJson: ReturnType<typeof listHooksJsonEntries> = []
     try {
-      hooksJson = listHooksJsonEntries(projectRoot)
+      hooksJson = listHooksJsonEntries(projectRoot, workspace.rootPath)
     } catch (error) {
       log?.warn?.(`HOOKS_LIST: hooks.json hooks could not be listed: ${error instanceof Error ? error.message : String(error)}`)
     }

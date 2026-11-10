@@ -30,6 +30,8 @@ import { escapeHookAgentText, type HookAnswerExtra } from '../../hooks/contract.
 
 export interface AgentHooksRuntimeDeps {
   getProjectRoot: () => string;
+  /** The workspace folder (its plugins' hooks, COW-01). */
+  getWorkspaceRoot?: () => string | undefined;
   getSessionId: () => string;
   /** The session's mode (its mode slug: code, chat, plan or a custom mode). */
   getMode: () => string;
@@ -97,6 +99,7 @@ export class AgentHooksRuntime {
       this.session = new HookSession({
         sessionId: this.deps.getSessionId(),
         projectRoot: this.deps.getProjectRoot(),
+        ...(this.deps.getWorkspaceRoot?.() ? { workspaceRoot: this.deps.getWorkspaceRoot()! } : {}),
         getMode: this.deps.getMode,
         ...(this.deps.parentSessionId ? { parentSessionId: this.deps.parentSessionId } : {}),
         ...(this.deps.isSubtask ? { isSubtask: true } : {}),

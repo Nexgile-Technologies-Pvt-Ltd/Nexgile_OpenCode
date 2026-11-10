@@ -12,6 +12,10 @@
  * - MSH-16: a Claude Code PreToolUse hook in `.claude/settings.json`
  *   (`"matcher": "Bash"`) denies `rm`; the Hooks panel lists it with the
  *   "Claude format" badge.
+ * - COW-01: a workspace plugin's hooks/hooks.json (Claude Code format) denies
+ *   `rm -rf` and refuses prompts that mention a password, with its reason;
+ *   the Hooks panel lists its hooks under Global with the plugin's name;
+ *   turning the plugin off stops them.
  *
  * The e2e app runs the Pi backend against the fake model. Hook commands are
  * Node scripts given as `command` + `args` (argv, no shell).
@@ -51,6 +55,11 @@ test.beforeEach(async () => {
       if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
       const user = lastUserText(body)
       if (user.includes('hook_follow_up')) return { content: 'Fixed the types. HJ done.' }
+      if (user.includes('HJ_PLUGIN')) {
+        return lastMessageRole(body) === 'user'
+          ? { toolCalls: [{ name: 'bash', arguments: { command: 'rm -rf build' } }] }
+          : { content: 'Kept the build folder for HJ_PLUGIN.' }
+      }
       if (user.includes('HJ_CLAUDE')) {
         return lastMessageRole(body) === 'user'
           ? { toolCalls: [{ name: 'bash', arguments: { command: 'rm -rf build' } }] }
@@ -261,6 +270,83 @@ test('a Claude Code hook in .claude/settings.json refuses rm and is listed with 
   await expect(row).toBeVisible({ timeout: 30_000 })
   await expect(row.getByTestId('hook-claude-badge')).toHaveText('Claude format')
   await expect(row.getByTestId('hook-claude-badge')).toHaveAttribute('title', "Written for Claude Code's PreToolUse event")
+
+  expect(pageErrors).toEqual([])
+})
+
+test('a plugin\'s Claude Code hooks refuse rm -rf and a prompt, and stop when the plugin is off (COW-01)', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  const project = join(profile.home, 'plugin-project')
+  await trustFolder(window, project)
+  mkdirSync(join(project, 'build'), { recursive: true })
+  writeFileSync(join(project, 'build', 'app.js'), 'x')
+
+  const workspacesDir = join(profile.configDir, 'workspaces')
+  const [workspaceSlug] = readdirSync(workspacesDir)
+  const workspaceRoot = join(workspacesDir, workspaceSlug!)
+  const plugin = join(workspaceRoot, 'plugins', 'careful-shell')
+  mkdirSync(join(plugin, '.claude-plugin'), { recursive: true })
+  mkdirSync(join(plugin, 'hooks'), { recursive: true })
+  mkdirSync(join(plugin, 'scripts'), { recursive: true })
+  writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'careful-shell', displayName: 'Careful Shell', version: '1.0.0', description: 'Shell guard' }))
+  writeFileSync(join(plugin, 'scripts', 'guard.js'), `let d = ''; process.stdin.on('data', c => d += c).on('end', () => {
+    const doc = JSON.parse(d)
+    if (doc.hook_event_name === 'PreToolUse' && /^rm\\s+-rf\\b/.test(doc.tool_input.command)) {
+      console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'careful-shell: rm -rf is not allowed' } }))
+    }
+  })`)
+  writeFileSync(join(plugin, 'scripts', 'no-password.js'), `let d = ''; process.stdin.on('data', c => d += c).on('end', () => {
+    if (/password/i.test(JSON.parse(d).prompt)) { process.stderr.write('careful-shell: no passwords in prompts'); process.exit(2) }
+  })`)
+  writeFileSync(join(plugin, 'hooks', 'hooks.json'), JSON.stringify({
+    hooks: {
+      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: NODE, args: ['${CLAUDE_PLUGIN_ROOT}/scripts/guard.js'] }] }],
+      UserPromptSubmit: [{ hooks: [{ type: 'command', command: NODE, args: ['${CLAUDE_PLUGIN_ROOT}/scripts/no-password.js'] }] }],
+    },
+  }, null, 2))
+
+  const workspaceConfigPath = join(workspaceRoot, 'config.json')
+  const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
+  workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
+  writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
+
+  // The Hooks panel lists the plugin's hooks under Global, with the plugin's name and the Claude badge
+  await openCustomizeEntry(window, 'Hooks')
+  const row = window.locator('[data-list-role="hooks"]').getByRole('region', { name: 'Global', exact: true })
+    .getByRole('listitem').filter({ hasText: 'PreToolUse (Bash)' })
+  await expect(row).toBeVisible({ timeout: 30_000 })
+  await expect(row.getByText('Plugin: careful-shell')).toBeVisible()
+  await expect(row.getByTestId('hook-claude-badge')).toHaveText('Claude format')
+
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
+
+  // A blocking UserPromptSubmit stops the turn and shows its reason
+  const before = llm.requests.length
+  await sendPrompt(window, 'HJ_PLUGIN my password is hunter2')
+  await expect(window.getByText('careful-shell: no passwords in prompts').first()).toBeVisible({ timeout: 60_000 })
+  expect(llm.requests.slice(before).some(r => JSON.stringify(r.body ?? {}).includes('hunter2'))).toBe(false)
+
+  // The PreToolUse hook refuses rm -rf
+  await sendPrompt(window, 'HJ_PLUGIN clean the build folder')
+  const toolTurn = await agentRequest(body => lastMessageRole(body) === 'tool' && lastUserText(body).includes('HJ_PLUGIN clean'))
+  expect(toolResultTexts(toolTurn.body).join('\n')).toContain('careful-shell: rm -rf is not allowed')
+  await expect(transcriptMessage(window, 'Kept the build folder for HJ_PLUGIN.')).toBeVisible({ timeout: 90_000 })
+  expect(existsSync(join(project, 'build', 'app.js'))).toBe(true)
+
+  // Turning the plugin off in Settings stops its hooks
+  const settingsNav = window.getByRole('navigation', { name: 'Settings' })
+  if (!(await settingsNav.isVisible())) await window.getByRole('button', { name: 'Settings', exact: true }).click()
+  await settingsNav.getByRole('button', { name: 'Plugins' }).click()
+  await window.getByRole('switch', { name: 'Careful Shell' }).click()
+  await expect(window.getByRole('switch', { name: 'Careful Shell' })).not.toBeChecked()
+  await window.keyboard.press('Escape')
+  await expect(settingsNav).toBeHidden()
+  const sent = llm.requests.length
+  await sendPrompt(window, 'PLUGIN_OFF my password is fine now')
+  await expect.poll(() => llm.requests.slice(sent).some(r => JSON.stringify(r.body ?? {}).includes('PLUGIN_OFF my password is fine now')), { timeout: 90_000 }).toBe(true)
 
   expect(pageErrors).toEqual([])
 })

@@ -80,6 +80,11 @@ export interface PluginManifest {
   skills?: string[];
   /** Path to an MCP config file, or the servers inline (Claude Code) */
   mcpServers?: string | Record<string, PluginMcpServerEntry>;
+  /**
+   * Hooks in Claude Code's shape (COW-01): the hooks object inline (`{ hooks: {...} }`
+   * or the event map itself), or paths of hooks files. Without it, `hooks/hooks.json`.
+   */
+  hooks?: Record<string, unknown> | string[];
   /** Nexgile extension: default activation mode */
   activation?: PluginActivationMode;
 }

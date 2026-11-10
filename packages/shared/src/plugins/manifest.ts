@@ -172,8 +172,23 @@ export function readPluginManifest(pluginRoot: string): ReadManifestResult {
     mcpServers = raw.mcpServers as Record<string, PluginMcpServerEntry>;
   }
 
+  // Hooks in Claude Code's shape (COW-01): inline, or path(s) to hooks files inside the plugin
+  let hooks: PluginManifest['hooks'];
   if (raw.hooks !== undefined) {
-    issues.push({ severity: 'warning', file: manifestFile ?? PLUGIN_MANIFEST_FILES[0], message: 'Plugin hooks are not supported and are ignored' });
+    if (raw.hooks && typeof raw.hooks === 'object' && !Array.isArray(raw.hooks)) {
+      hooks = raw.hooks as Record<string, unknown>;
+    } else {
+      const list = typeof raw.hooks === 'string' ? [raw.hooks] : asStringList(raw.hooks);
+      if (!list) {
+        issues.push({ severity: 'error', file: manifestFile ?? PLUGIN_MANIFEST_FILES[0], message: '"hooks" must be a hooks object or the path of a hooks file' });
+      } else {
+        const inside = list.filter(p => isInsidePlugin(pluginRoot, p));
+        if (inside.length !== list.length) {
+          issues.push({ severity: 'error', file: manifestFile ?? PLUGIN_MANIFEST_FILES[0], message: '"hooks" paths must stay inside the plugin folder' });
+        }
+        if (inside.length > 0) hooks = inside;
+      }
+    }
   }
 
   const manifest: PluginManifest = {
@@ -191,6 +206,7 @@ export function readPluginManifest(pluginRoot: string): ReadManifestResult {
     agents: pathList('agents'),
     skills: pathList('skills'),
     mcpServers,
+    ...(hooks !== undefined ? { hooks } : {}),
     activation,
   };
 

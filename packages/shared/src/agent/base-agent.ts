@@ -657,6 +657,7 @@ export abstract class BaseAgent implements AgentBackend {
     if (!this._hooksJson) {
       this._hooksJson = new AgentHooksRuntime({
         getProjectRoot: () => this.getNexgileProjectRoot(),
+        getWorkspaceRoot: () => this.config.workspace?.rootPath,
         getSessionId: () => this._sessionId,
         getMode: () => this._modeSlug,
         getCwd: () => this.config.session?.workingDirectory ?? this.workingDirectory,

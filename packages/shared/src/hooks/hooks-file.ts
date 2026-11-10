@@ -92,6 +92,8 @@ export interface HookOrigin {
   skill?: string;
   /** A Claude Code command without `args`, run through a shell as written (MSH-16). */
   shellForm?: boolean;
+  /** The plugin's folder: `${CLAUDE_PLUGIN_ROOT}` (COW-01). */
+  pluginRoot?: string;
 }
 
 export interface LoadedHooksJsonHook {
@@ -101,6 +103,8 @@ export interface LoadedHooksJsonHook {
   origin: HookOrigin;
   /** A project hook of a folder the user has not trusted: listed, never run. */
   untrusted?: boolean;
+  /** Read before each run: false stops the hook (a plugin the user disabled, COW-01). */
+  isActive?: () => boolean;
 }
 
 export interface HooksJsonIssue {

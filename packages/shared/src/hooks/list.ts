@@ -19,10 +19,10 @@ function matcherText(matcher: HooksJsonMatcher): string | undefined {
   return parts.length ? parts.join(' · ') : undefined;
 }
 
-export function listHooksJsonEntries(projectRoot: string): HooksJsonListEntry[] {
+export function listHooksJsonEntries(projectRoot: string, workspaceRoot?: string): HooksJsonListEntry[] {
   const trusted = isFolderTrusted(projectRoot);
   const never = trusted && areProjectHooksNever(projectRoot);
-  return loadHooksJsonSnapshot(projectRoot, { projectTrusted: trusted }).hooks.map(loaded => {
+  return loadHooksJsonSnapshot(projectRoot, { projectTrusted: trusted, ...(workspaceRoot ? { workspaceRoot } : {}) }).hooks.map(loaded => {
     const { hook, origin, scope } = loaded;
     const matcher = matcherText(hook.matcher);
     const command = hook.type === 'agent' ? hook.prompt : [hook.command, ...hook.args].filter(Boolean).join(' ');

@@ -43,8 +43,36 @@ Install state (on/off, where the plugin came from, the user's customizations) is
 | `icon` | no | Emoji or URL |
 | `commands`, `agents`, `skills` | no | Extra files or folders, relative to the plugin folder (must stay inside it) |
 | `mcpServers` | no | Path to an MCP config file, or the servers inline |
+| `hooks` | no | Hooks in Claude Code's shape, inline, or the path of a hooks file (default `hooks/hooks.json`) |
 
-Hooks (`hooks` in Claude Code plugins) are not supported and are ignored.
+## Hooks
+
+A plugin's hooks run in every session of the workspace while the plugin is
+enabled, in Claude and Pi sessions alike, with Claude Code's events, payload,
+exit codes and JSON answers (see the Hooks guide, "Claude Code hooks"). They
+come from `hooks/hooks.json` in the plugin folder, or from the manifest's
+`hooks`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh" }] }
+    ]
+  }
+}
+```
+
+- `${CLAUDE_PLUGIN_ROOT}` is the plugin's folder: replaced in a command with
+  `args`, and set in the environment of a shell command.
+- Each hook is named `<plugin>/claude-<event>-<group>-<handler>` and is listed
+  in the Hooks panel with the plugin's name and the **Claude format** badge.
+- A blocking `UserPromptSubmit` hook stops the turn and shows its reason; a
+  `PreToolUse` hook can refuse a tool call before any approval card.
+- You installed the plugin, so its hooks need no separate approval, but they
+  can only refuse: a plugin hook's `allow` never approves a tool call.
+- Disabling or removing the plugin stops its hooks at once, in running sessions
+  too.
 
 ## Keyword activation
 
