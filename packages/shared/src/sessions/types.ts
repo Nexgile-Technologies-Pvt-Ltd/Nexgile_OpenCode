@@ -46,6 +46,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'memoryReadOnly',
   // Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent; undefined = default)
   'agentId',
+  // Mode (MSH-01): the role the session works in (modes/builtin.ts; 'code' when unset)
+  'modeSlug',
   // Supervised mode (#35): pause after each step that edits files (stored only when on)
   'supervised',
   // Coding mode: PRs pinned to this session (chat-header PR carousel; see protocol/pr-watch BoundPr)
@@ -189,6 +191,8 @@ export interface SessionConfig {
   memoryReadOnly?: boolean;
   /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */
   agentId?: string;
+  /** Mode (MSH-01): the role the session works in (modes/builtin.ts). Sessions saved without one open in `code`; legacy slugs are normalized (`ask` → `chat`). */
+  modeSlug?: string;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */
@@ -347,6 +351,8 @@ export interface SessionHeader {
   memoryReadOnly?: boolean;
   /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */
   agentId?: string;
+  /** Mode (MSH-01): the role the session works in (modes/builtin.ts). Sessions saved without one open in `code`; legacy slugs are normalized (`ask` → `chat`). */
+  modeSlug?: string;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */
@@ -476,6 +482,8 @@ export interface SessionMetadata {
   memoryReadOnly?: boolean;
   /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */
   agentId?: string;
+  /** Mode (MSH-01): the role the session works in (modes/builtin.ts). Sessions saved without one open in `code`; legacy slugs are normalized (`ask` → `chat`). */
+  modeSlug?: string;
   /** Coding mode: PRs pinned to this session, shown in the chat-header PR carousel (pr_bind / pr_unbind). */
   boundPrs?: BoundPr[];
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id `host/owner/repo#number`. */

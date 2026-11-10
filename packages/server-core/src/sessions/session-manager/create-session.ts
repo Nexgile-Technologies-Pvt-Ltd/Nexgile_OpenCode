@@ -24,6 +24,7 @@ import type { Session } from '@nexgile/shared/protocol'
 import { normalizePath } from '@nexgile/shared/utils'
 import { getMiniModel } from '@nexgile/shared/config'
 import { normalizeAgentId } from '@nexgile/shared/agents'
+import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { rollbackFailedBranchCreation } from '@nexgile/server-core/domain'
 import { sessionLog } from './runtime'
 import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
@@ -174,6 +175,7 @@ export async function createSession(
   // A branch keeps its parent's coding mode: an SDK fork carries the parent's pinned system prompt.
   let branchSourceCodingMode: boolean | undefined
   let branchSourceAgentId: string | undefined
+  let branchSourceModeSlug: string | undefined
   let validatedBranch: {
     sourceSessionId: string
     sourceMessageId: string
@@ -217,6 +219,7 @@ export async function createSession(
     const sourceSession = loadStoredSession(workspaceRootPath, options.branchFromSessionId)
     branchSourceCodingMode = sourceManaged?.codingMode ?? sourceSession?.codingMode
     branchSourceAgentId = sourceManaged?.agentId ?? sourceSession?.agentId
+    branchSourceModeSlug = sourceManaged?.modeSlug ?? sourceSession?.modeSlug
     if (!sourceSession) {
       sessionLog.warn('Branch validation failed: source session not found on disk', {
         workspaceId,
@@ -480,6 +483,8 @@ export async function createSession(
     codingMode: (validatedBranch ? branchSourceCodingMode : options?.codingMode ?? wsConfig?.defaults?.codingMode) || undefined,
     // Agent (e.g. the Spec agent or a custom agent). Stored only when not the default agent.
     agentId,
+    // Mode (MSH-01): branch source → caller → Code
+    modeSlug: normalizeSessionModeSlug(validatedBranch ? branchSourceModeSlug : options?.modeSlug),
     systemPromptPreset: options?.systemPromptPreset,
     enabledSourceSlugs: defaultEnabledSourceSlugs,
     branchFromMessageId: validatedBranch?.sourceMessageId,

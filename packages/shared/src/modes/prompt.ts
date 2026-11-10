@@ -1,0 +1,57 @@
+/**
+ * The system-prompt section of a session's mode (MSH-01): the mode's role definition
+ * and its custom instructions, as the Coding Agent composes them
+ * (`src/core/prompts/system.ts`: role first, then "Mode-specific Instructions").
+ *
+ * Claude records the system prompt once per SDK session, so a mode picked after the
+ * conversation started reaches the model as a one-time notice on the next message
+ * (`getModeSwitchNotice`), like an agent switch.
+ */
+
+import type { ModeConfig } from './types.ts';
+import { modeGroupNames } from './tool-groups.ts';
+
+/**
+ * The modes' instructions name the Coding Agent's tools; these are this app's.
+ * Kept short: it only maps names, the instructions themselves are unchanged.
+ */
+export const MODE_TOOL_NAMES_NOTE =
+  'Tool names in the mode instructions are those of the Nexgile Coding Agent. Here: read_file is Read, search_files is Grep, list_files is Glob, write_to_file is Write, apply_diff is Edit, execute_command is Bash, update_todo_list is TodoWrite, ask_followup_question is a question to the user in your reply, new_task is Task. Where an instruction names a tool this app does not have (for example switch_mode or attempt_completion), ask the user in your reply instead.';
+
+function escapeAttr(value: string): string {
+  return value.replace(/[^\w .-]/g, '');
+}
+
+/** What the mode may do, in one line (so the model knows before it tries a refused tool). */
+function toolGroupsLine(mode: ModeConfig): string {
+  const groups = modeGroupNames(mode);
+  const parts: string[] = [];
+  parts.push(groups.has('read') ? 'read files' : 'no file reading');
+  parts.push(groups.has('edit') ? 'edit files' : 'no file edits');
+  parts.push(groups.has('command') ? 'run commands' : 'no commands');
+  parts.push(groups.has('mcp') ? 'use MCP sources and the browser' : 'no MCP sources');
+  return `Tools in this mode: ${parts.join(', ')}.`;
+}
+
+function modeBody(mode: ModeConfig): string {
+  const lines = [mode.roleDefinition.trim(), '', toolGroupsLine(mode)];
+  const editGroup = mode.groups.find(group => Array.isArray(group) && group[0] === 'edit');
+  if (Array.isArray(editGroup) && editGroup[1]?.fileRegex) {
+    lines.push(`File edits are limited to: ${editGroup[1].description ?? editGroup[1].fileRegex} (pattern ${editGroup[1].fileRegex}).`);
+  }
+  if (mode.customInstructions?.trim()) {
+    lines.push('', `Mode-specific Instructions:\n${mode.customInstructions.trim()}`);
+  }
+  lines.push('', MODE_TOOL_NAMES_NOTE);
+  return lines.join('\n');
+}
+
+/** The `<mode>` section appended to the system prompt. */
+export function getModePromptSection(mode: ModeConfig): string {
+  return `\n<mode slug="${escapeAttr(mode.slug)}" name="${escapeAttr(mode.name)}">\n${modeBody(mode)}\n</mode>\n`;
+}
+
+/** The one-time notice for the first message after the session's mode changed. */
+export function getModeSwitchNotice(mode: ModeConfig): string {
+  return `<mode_switch mode="${escapeAttr(mode.slug)}">\nThe user switched this session to ${mode.name} mode. From now on, work in this mode (it replaces the earlier mode's role, tools and instructions):\n${modeBody(mode)}\n</mode_switch>`;
+}

@@ -93,6 +93,9 @@ import {
 import { getCustomAgent } from '../custom-agents/storage.ts';
 import { formatCustomAgentContext } from '../custom-agents/context.ts';
 import { setSessionAgentToolPolicy, toolPolicyFromAgent } from '../custom-agents/tool-policy.ts';
+import { normalizeSessionModeSlug, resolveSessionMode } from '../modes/builtin.ts';
+import { setSessionMode } from '../modes/policy.ts';
+import type { ModeConfig } from '../modes/types.ts';
 import type { CustomAgentDefinition } from '../custom-agents/types.ts';
 import { hookMatchesEvent, runAgentHooks, type AgentHookEvent, type AgentHookOutcome, type AgentHookTrigger } from '../agent-hooks/runtime.ts';
 import { createAgentHookShellRunner, loadSessionAgentHooks, recordAgentHookRuns } from '../agent-hooks/sources.ts';
@@ -229,6 +232,8 @@ export abstract class BaseAgent implements AgentBackend {
   protected _thinkingLevel: ThinkingLevel;
   protected _agentProfile: AgentProfile;
   protected _agentId: string | undefined;
+  /** The session's mode (MSH-01): role prompt, offered tools and the PreToolUse mode check */
+  protected _modeSlug: string = 'code';
   /** Hook output waiting for the next message (Agent Stop, compaction hooks; E7-2). */
   private pendingHookContext: string[] = [];
   /** Session Start hooks run once, on the first message of a new session. */
@@ -345,6 +350,7 @@ export abstract class BaseAgent implements AgentBackend {
     this._thinkingLevel = normalizeThinkingLevel(config.thinkingLevel) ?? DEFAULT_THINKING_LEVEL;
     this._agentProfile = config.agentProfile ?? 'default';
     this._agentId = normalizeAgentId(config.agentId);
+    this._modeSlug = normalizeSessionModeSlug(config.modeSlug);
 
     // Initialize core modules
     // PermissionManager: handles permission evaluation, mode management, and command whitelisting
@@ -373,6 +379,7 @@ export abstract class BaseAgent implements AgentBackend {
     });
     this.promptBuilder.setCustomAgentContextProvider(() => this.getCustomAgentContext());
     this.resolveCustomAgent();
+    setSessionMode(this._sessionId, this.getMode());
 
     // PathProcessor: expands ~ and normalizes paths
     this.pathProcessor = new PathProcessor();
@@ -516,6 +523,25 @@ export abstract class BaseAgent implements AgentBackend {
     this._agentId = normalizeAgentId(agentId);
     this.resolveCustomAgent();
     this.debug(`Agent set to: ${this._agentId ?? 'default'}`);
+  }
+
+  // ============================================================
+  // Modes (MSH-01)
+  // ============================================================
+
+  getModeSlug(): string {
+    return this._modeSlug;
+  }
+
+  setModeSlug(modeSlug: string | undefined): void {
+    this._modeSlug = normalizeSessionModeSlug(modeSlug);
+    setSessionMode(this._sessionId, this.getMode());
+    this.debug(`Mode set to: ${this._modeSlug}`);
+  }
+
+  /** The session's mode (Code when its slug names no mode). */
+  getMode(): ModeConfig {
+    return resolveSessionMode(this._modeSlug);
   }
 
   // ============================================================
@@ -754,8 +780,10 @@ export abstract class BaseAgent implements AgentBackend {
 
   setSessionId(sessionId: string | null): void {
     setSessionAgentToolPolicy(this._sessionId, null);
+    setSessionMode(this._sessionId, null);
     this._sessionId = sessionId || `agent-${Date.now()}`;
     this.resolveCustomAgent();
+    setSessionMode(this._sessionId, this.getMode());
   }
 
   /**
@@ -1126,6 +1154,7 @@ ${formattedMessages}
    */
   destroy(): void {
     setSessionAgentToolPolicy(this._sessionId, null);
+    setSessionMode(this._sessionId, null);
     this.stopConfigWatcher();
     this.permissionManager.clearWhitelists();
     this.sourceManager.resetSeenSources();

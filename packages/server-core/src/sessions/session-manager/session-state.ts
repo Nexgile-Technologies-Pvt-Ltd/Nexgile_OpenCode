@@ -23,6 +23,7 @@ import { invalidateContextFileCache } from '@nexgile/shared/prompts/system'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { clearActiveCheckpointTurn } from '@nexgile/shared/checkpoints'
 import { normalizeAgentId } from '@nexgile/shared/agents'
+import { getModeBySlug, normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { sessionLog } from './runtime'
 import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
 import { buildServersFromSources } from './source-servers'
@@ -570,6 +571,29 @@ export function setSessionMemoryEnabled(this: SessionManager, sessionId: string,
   sessionLog.info(`Session ${sessionId}: memory ${enabled ? 'on' : 'off'}`)
   this.persistSession(managed)
   this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { memoryEnabled: enabled } }, managed.workspace.id)
+}
+
+/**
+ * Switch the session's mode (MSH-01). Tool calls are checked against it at once; the tools the
+ * model is offered and the role prompt follow from the next request. Once the conversation
+ * started the system prompt is pinned, so the next turn carries a one-time notice with the
+ * new mode's role and instructions (see send-message.ts, `pendingModeSwitch`). Independent of
+ * the permission level. Hidden modes can be set by code (delegation, Threads), not by the picker.
+ */
+export function setSessionMode(this: SessionManager, sessionId: string, modeSlug: string): void {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) return
+  const next = normalizeSessionModeSlug(modeSlug)
+  if (!getModeBySlug(next)) throw new Error(`Unknown mode: ${modeSlug}`)
+  if (managed.modeSlug === next) return
+
+  managed.modeSlug = next
+  managed.agent?.setModeSlug(next)
+  if (hasConversationStarted(managed)) managed.pendingModeSwitch = true
+
+  sessionLog.info(`Session ${sessionId}: mode set to ${next}`)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'mode_changed', sessionId, modeSlug: next }, managed.workspace.id)
 }
 
 /**

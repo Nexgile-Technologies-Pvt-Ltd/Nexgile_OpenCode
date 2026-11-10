@@ -89,6 +89,8 @@ export interface Session {
   memoryReadOnly?: boolean
   /** Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent). Undefined = default. */
   agentId?: string
+  /** Mode (MSH-01): the role the session works in ('code' when unset) */
+  modeSlug?: string
   /** Coding mode: PRs pinned to this session (chat-header PR carousel; see pr_bind / pr_unbind) */
   boundPrs?: BoundPr[]
   /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id */
@@ -175,6 +177,8 @@ export interface CreateSessionOptions {
   memoryReadOnly?: boolean
   /** Agent the session runs as (agents/builtin.ts, e.g. 'spec'). Omitted/'default' = the default agent. */
   agentId?: string
+  /** Mode the session starts in (MSH-01, modes/builtin.ts). Omitted = Code. */
+  modeSlug?: string
   sessionStatus?: SessionStatus
   labels?: string[]
   isFlagged?: boolean
@@ -596,6 +600,7 @@ export type SessionEvent =
   | { type: 'sources_changed'; sessionId: string; enabledSourceSlugs: string[] }
   | { type: 'coding_mode_changed'; sessionId: string; codingMode: boolean }
   | { type: 'agent_changed'; sessionId: string; agentId: string | null }
+  | { type: 'mode_changed'; sessionId: string; modeSlug: string }
   | { type: 'labels_changed'; sessionId: string; labels: string[] }
   | { type: 'project_id_changed'; sessionId: string; projectId: string | null }
   | { type: 'connection_changed'; sessionId: string; connectionSlug: string; supportsBranching?: boolean; thinkingLevel?: ThinkingLevel }
@@ -681,6 +686,7 @@ export type SessionCommand =
   | { type: 'setMemoryEnabled'; enabled: boolean }
   /** Switch the session's agent ('default' or null = default agent). Applies from the next turn. */
   | { type: 'setAgent'; agentId: string | null }
+  | { type: 'setMode'; modeSlug: string }
   | { type: 'setSupervised'; enabled: boolean }
   /** Answer an Agent Stop hook's confirm card (E7-5): the chosen option's value, or null to skip. */
   | { type: 'respondHookConfirm'; messageId: string; value: string | null }

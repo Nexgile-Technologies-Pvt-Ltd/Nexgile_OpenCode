@@ -175,7 +175,7 @@ type InboundMessage =
   | InitMessage
   | { type: 'prompt'; id: string; message: string; systemPrompt: string; images?: Array<{ type: 'image'; data: string; mimeType: string }> }
   /** The whole proxy tool set: it replaces the previous one. */
-  | { type: 'register_tools'; tools: ProxyToolDef[] }
+  | { type: 'register_tools'; tools: ProxyToolDef[]; disabledTools?: string[] }
   | { type: 'tool_execute_response'; requestId: string; result: ProxyToolExecResult }
   | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; hookContext?: string; postToolHooks?: boolean }
   /** Post Tool Use hooks' output for a call (E7-2), appended to its result. */
@@ -354,6 +354,8 @@ function isPrefetchableTool(toolName: string): boolean {
 
 // Flag: proxy tools changed since last session creation — session needs recreation
 let toolsChanged = false;
+/** Pi's own tools the session's mode leaves out (MSH-01), sent with register_tools. */
+let disabledToolNames: string[] = [];
 
 // Callback server for call_llm
 let callbackServer: http.Server | null = null;
@@ -716,7 +718,8 @@ async function ensureSession(): Promise<AgentSession> {
     createLsToolDefinition(cwd),
   ];
   const proxyTools = buildProxyTools();
-  const wrappedAll = wrapToolsWithHooks([...builtinDefs, ...webTools, ...proxyTools]);
+  const disabled = new Set(disabledToolNames);
+  const wrappedAll = wrapToolsWithHooks([...builtinDefs, ...webTools, ...proxyTools].filter(tool => !disabled.has(tool.name)));
   const toolAllowlist = wrappedAll.map(t => t.name);
   debugLog(`Session tools: ${builtinDefs.length} builtin + ${webTools.length} web + ${proxyTools.length} proxy = ${wrappedAll.length} total`);
 
@@ -1644,8 +1647,11 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
 
 function handleRegisterTools(msg: Extract<InboundMessage, { type: 'register_tools' }>): void {
   // The main process sends the whole set: a tool it leaves out (a source turned off) is dropped
-  const changed = JSON.stringify(msg.tools) !== JSON.stringify(proxyToolDefs);
+  const nextDisabled = [...(msg.disabledTools ?? [])].sort();
+  const changed = JSON.stringify(msg.tools) !== JSON.stringify(proxyToolDefs)
+    || JSON.stringify(nextDisabled) !== JSON.stringify(disabledToolNames);
   proxyToolDefs = msg.tools;
+  disabledToolNames = nextDisabled;
   debugLog(`Registered ${msg.tools.length} proxy tools${changed ? '' : ' (unchanged)'}: ${msg.tools.map(t => t.name).join(', ')}`);
 
   // If session exists, mark for recreation on next prompt.

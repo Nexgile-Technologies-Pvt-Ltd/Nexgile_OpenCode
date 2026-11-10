@@ -38,6 +38,8 @@ import {
 } from "@/components/ui/styled-dropdown"
 import { ContextMenuProvider, DropdownMenuProvider, useMenuComponents } from "@/components/ui/menu-context"
 import type { SessionMeta } from "@/atoms/sessions"
+import { DEFAULT_MODE_SLUG, normalizeSessionModeSlug } from "@nexgile/shared/modes"
+import { modeNameForSlug } from "./input/mode-text"
 import type { SessionStatus, SessionStatusId } from "@/config/session-status-config"
 import type { LabelConfig } from "@nexgile/shared/labels"
 import type { LoadedProject } from "@nexgile/shared/projects/types"
@@ -537,6 +539,8 @@ function HistorySessionRow({
     />
   )
 
+  const sessionModeSlug = normalizeSessionModeSlug(item.modeSlug)
+
   const handleClick = (e: React.MouseEvent) => {
     if (e.metaKey || e.ctrlKey) {
       // Cmd/Ctrl-click: open beside the current panel
@@ -572,6 +576,16 @@ function HistorySessionRow({
             >
               {title}
             </span>
+            {/* Mode (MSH-01): named when it is not the default, Code */}
+            {sessionModeSlug !== DEFAULT_MODE_SLUG && (
+              <span
+                className="shrink-0 rounded-sm bg-fill-hover px-1 text-label-sm text-tertiary whitespace-nowrap"
+                data-history-mode={sessionModeSlug}
+                title={t("modes.picker.label")}
+              >
+                {modeNameForSlug(sessionModeSlug)}
+              </span>
+            )}
             {subSessionCount > 0 && (
               <span
                 role="button"

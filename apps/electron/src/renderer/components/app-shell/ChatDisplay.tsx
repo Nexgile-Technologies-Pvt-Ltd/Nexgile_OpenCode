@@ -975,6 +975,19 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     }
   }, [session, navigate, t])
 
+  // Mode picker (MSH-01): switch the session's mode (tool calls follow it at once, the role prompt
+  // from the next message)
+  const handleModeChange = useCallback(async (modeSlug: string) => {
+    if (!session) return
+    try {
+      await window.electronAPI.sessionCommand(session.id, { type: 'setMode', modeSlug })
+    } catch (error) {
+      toast.error(t('modes.picker.changeFailed'), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [session, t])
+
   // Agent picker: switch the session's agent (applies from the next turn)
   const customAgentsForSession = useCustomAgents(session?.agentId ? session.workspaceId : null, session?.workingDirectory)
   const handleAgentChange = useCallback(async (agentId: string | null) => {
@@ -1964,6 +1977,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               codingMode,
               onCodingModeChange,
               onContinueWithCodingMode: handleContinueWithCodingMode,
+              modeSlug: session.modeSlug,
+              onModeChange: handleModeChange,
               agentId: session.agentId,
               onAgentChange: handleAgentChange,
               specType: sessionSpecType,

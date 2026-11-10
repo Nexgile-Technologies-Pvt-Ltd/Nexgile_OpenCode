@@ -169,6 +169,15 @@ export interface AgentChangedEvent {
 }
 
 /**
+ * Mode changed event (MSH-01: the role the session works in)
+ */
+export interface ModeChangedEvent {
+  type: 'mode_changed'
+  sessionId: string
+  modeSlug: string
+}
+
+/**
  * Labels changed event
  */
 export interface LabelsChangedEvent {
@@ -593,6 +602,7 @@ export type AgentEvent =
   | SourcesChangedEvent
   | CodingModeChangedEvent
   | AgentChangedEvent
+  | ModeChangedEvent
   | LabelsChangedEvent
   | ProjectIdChangedEvent
   | SessionStatusChangedEvent

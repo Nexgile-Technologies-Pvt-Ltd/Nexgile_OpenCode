@@ -1078,6 +1078,10 @@ export class SessionManager implements ISessionManager {
   setSessionMemoryEnabled(sessionId: string, enabled: boolean): void {
     return sessionState.setSessionMemoryEnabled.call(this, sessionId, enabled)
   }
+  setSessionMode(sessionId: string, modeSlug: string): void {
+    return sessionState.setSessionMode.call(this, sessionId, modeSlug)
+  }
+
   setSessionAgent(sessionId: string, agentId: string | null): void {
     return sessionState.setSessionAgent.call(this, sessionId, agentId)
   }

@@ -102,6 +102,7 @@ import { useModelVisionToggle } from './useModelVisionToggle'
 import { ComposerSourcesChip } from './ComposerSourcesChip'
 import { ComposerCodingChip } from './ComposerCodingChip'
 import { ComposerAgentChip } from './ComposerAgentChip'
+import { ComposerSessionModeChip } from './ComposerSessionModeChip'
 import type { SpecType } from '@nexgile/shared/specs/types'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
@@ -230,6 +231,11 @@ export interface FreeFormInputProps {
   onCodingModeChange?: (enabled: boolean) => void
   /** Continue a started session in a new one with coding mode set to `enabled` */
   onContinueWithCodingMode?: (enabled: boolean) => void
+  // Mode (MSH-01, session-level: the role prompt and the tools offered)
+  /** The session's mode slug (undefined = Code) */
+  modeSlug?: string
+  /** Switch the session's mode. Shows the mode picker when set. */
+  onModeChange?: (modeSlug: string) => void
   // Agent (session-level; applies from the next turn)
   /** The session's agent (undefined = default; 'spec' = Spec agent) */
   agentId?: string
@@ -330,6 +336,8 @@ export function FreeFormInput({
   codingMode = false,
   onCodingModeChange,
   onContinueWithCodingMode,
+  modeSlug,
+  onModeChange,
   agentId,
   onAgentChange,
   specType = 'feature',
@@ -2154,6 +2162,16 @@ export function FreeFormInput({
               onToggle={handleCodingModeToggle}
               onContinueInNewSession={onContinueWithCodingMode}
               workspaceSetup={codingWorkspaceSetup}
+            />
+          )}
+
+          {/* Mode picker (MSH-01) — the role the session works in, separate from permissions */}
+          {onModeChange && (
+            <ComposerSessionModeChip
+              modeSlug={modeSlug}
+              onModeChange={onModeChange}
+              compact={compactMode}
+              disabled={disabled}
             />
           )}
 

@@ -22,6 +22,7 @@ import {
   handleSourcesChanged,
   handleCodingModeChanged,
   handleAgentChanged,
+  handleModeChanged,
   handleLabelsChanged,
   handleProjectIdChanged,
   handleSessionStatusChanged,
@@ -184,6 +185,9 @@ export function processEvent(
 
     case 'agent_changed':
       return handleAgentChanged(state, event)
+
+    case 'mode_changed':
+      return handleModeChanged(state, event)
 
     case 'labels_changed':
       return handleLabelsChanged(state, event)

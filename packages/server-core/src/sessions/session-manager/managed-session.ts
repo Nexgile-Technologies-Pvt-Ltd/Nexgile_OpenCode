@@ -4,6 +4,7 @@
  * Split out of SessionManager.ts (issue #90); SessionManager.ts re-exports the public names.
  */
 
+import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { basename } from 'path'
 import type { PermissionMode, AuthRequest } from '@nexgile/shared/agent'
 import type { AgentBackend } from '@nexgile/shared/agent/backend'
@@ -198,6 +199,11 @@ export interface ManagedSession {
   // Runtime: the agent changed after the conversation started; the next turn carries a one-time
   // notice with the new agent's instructions (the system prompt is pinned per session)
   pendingAgentSwitch?: boolean
+  // Mode the session works in (MSH-01, modes/builtin.ts). Always set once loaded ('code' by default).
+  modeSlug?: string
+  // Runtime: the mode changed after the conversation started; the next turn carries a one-time
+  // notice with the new mode's role and instructions
+  pendingModeSwitch?: boolean
   // Runtime: the spec this Spec agent session's first message created (see spec-request.ts)
   specRequestName?: string
   specRequestType?: import('@nexgile/shared/specs').SpecType
@@ -423,6 +429,10 @@ export function createManagedSession(
       delete sourceFields.thinkingLevel
     }
   }
+
+  // Modes (MSH-01): sessions saved before modes existed open in Code; legacy slugs (`ask`) get
+  // their new name
+  sourceFields.modeSlug = normalizeSessionModeSlug(sourceFields.modeSlug)
 
   const managed = {
     // Spread all session-like fields from source (id, name, permissionMode, labels, model, etc.)

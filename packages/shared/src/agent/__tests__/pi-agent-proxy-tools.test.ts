@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'bun:test'
+import { beforeAll, describe, expect, it } from 'bun:test'
+import { ensureConfigDir } from '../../config/storage/config-file.ts'
 import { PiAgent } from '../pi-agent.ts'
 import type { BackendConfig } from '../backend/types.ts'
 import type { ProxyToolDef } from '../../mcp/mcp-pool.ts'
@@ -29,11 +30,14 @@ function createAgent(agentProfile?: 'coding') {
     agent,
     sync: () => (agent as any).syncProxyTools(),
     sets: () => sent.filter(message => message.type === 'register_tools').map(message => (message.tools as ProxyToolDef[]).map(t => t.name)),
+    disabled: () => sent.filter(message => message.type === 'register_tools').map(message => message.disabledTools as string[]),
     turnOff: () => { poolTools = []; enabledSources = new Set() },
   }
 }
 
 describe('PiAgent proxy tools', () => {
+  beforeAll(() => ensureConfigDir())
+
   it('sends the session tools and the sources\' tools as one set, once', () => {
     const { sync, sets } = createAgent()
     sync()
@@ -70,5 +74,20 @@ describe('PiAgent proxy tools', () => {
     ;(agent as any).subprocess = { stdin: { writable: true } }
     sync()
     expect(sets()).toHaveLength(1)
+  })
+
+  it('offers only the mode\'s tools (MSH-01): Chat leaves out write, edit, bash and dev servers', () => {
+    const { agent, sync, sets, disabled } = createAgent()
+    sync()
+    expect(disabled()[0]).toEqual([])
+    agent.setModeSlug('chat')
+    sync()
+    expect(disabled()[1]?.sort()).toEqual(['bash', 'edit', 'write'])
+    expect(sets()[1]).not.toContain('mcp__session__dev_server')
+    expect(sets()[1]).toContain('mcp__linear__list_issues')
+    expect(sets()[1]).toContain('mcp__session__SubmitPlan')
+    agent.setModeSlug('code')
+    sync()
+    expect(disabled()[2]).toEqual([])
   })
 })

@@ -24,6 +24,7 @@ import { planPluginTurn, type PluginTurnPlan } from '@nexgile/shared/plugins'
 import { evaluateAutoLabels } from '@nexgile/shared/labels/auto'
 import { listLabels } from '@nexgile/shared/labels/storage'
 import { getAgentSwitchNotice } from '@nexgile/shared/agents/prompt'
+import { getModeSwitchNotice, resolveSessionMode } from '@nexgile/shared/modes'
 import { filterAttachmentsForModelInput } from '../runtime-config'
 import { sanitizeForTitle } from '@nexgile/server-core/domain'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
@@ -546,6 +547,11 @@ export async function sendMessage(
       if (managed.pendingAgentSwitch) {
         turnContext.push(getAgentSwitchNotice(managed.agentId, { workspaceRootPath, workingDirectory: managed.workingDirectory }))
         managed.pendingAgentSwitch = false
+      }
+      // The mode changed mid-conversation (MSH-01): its role and instructions travel with this turn
+      if (managed.pendingModeSwitch) {
+        turnContext.push(getModeSwitchNotice(resolveSessionMode(managed.modeSlug)))
+        managed.pendingModeSwitch = false
       }
       // Spec agent: the first message is the spec request (creates the spec folder)
       const specRequest = this.prepareSpecRequest(managed, message, options)

@@ -5,6 +5,7 @@
  * `this: PiAgent` are the bodies of PiAgent methods; the class delegates to them.
  */
 
+import { isToolOfferedInMode, piDisabledToolsForMode } from '../../modes/tool-groups.ts'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { getProxyEnvVars } from '../../config/proxy-env.ts'
@@ -286,7 +287,10 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
     }
   }
 
-  return [...sessionToolDefs, ...(this.mcpPool?.getProxyToolDefs() ?? [])];
+  // The session's mode (MSH-01) offers only its groups' tools
+  const mode = this.getMode();
+  return [...sessionToolDefs, ...(this.mcpPool?.getProxyToolDefs() ?? [])]
+    .filter(def => isToolOfferedInMode(mode, def.name));
 }
 
 /**
@@ -299,9 +303,11 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
 export function syncProxyTools(this: PiAgent): void {
   if (!this.subprocess?.stdin?.writable) return;
   const tools = this.buildProxyToolDefs();
-  const json = JSON.stringify(tools);
+  // Pi's own tools the session's mode leaves out (MSH-01)
+  const disabledTools = piDisabledToolsForMode(this.getMode());
+  const json = JSON.stringify([tools, disabledTools]);
   if (json === this.sentProxyTools) return;
-  this.send({ type: 'register_tools', tools });
+  this.send({ type: 'register_tools', tools, disabledTools });
   this.sentProxyTools = json;
   this.debug(`Sent ${tools.length} proxy tools to the subprocess`);
 }

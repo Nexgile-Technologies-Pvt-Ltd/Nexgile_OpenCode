@@ -202,6 +202,12 @@ export interface CoreBackendConfig {
    */
   agentId?: string;
 
+  /**
+   * The session's mode (MSH-01, modes/builtin.ts): its role section in the system prompt and
+   * the tools it is offered. Undefined = Code. Legacy slugs (`ask`) are read as their new name.
+   */
+  modeSlug?: string;
+
   /** Workspace-level automation system for user-defined automations (automations.json) */
   automationSystem?: AutomationSystem;
 
@@ -548,6 +554,16 @@ export interface AgentBackend {
    * started the prompt is pinned, so SessionManager also sends a one-time switch notice.
    */
   setAgentId(agentId: string | undefined): void;
+
+  /** Get the session's mode slug (MSH-01; 'code' unless set) */
+  getModeSlug(): string;
+
+  /**
+   * Set the session's mode. Tool calls are checked against it at once; the tools offered and the
+   * role prompt follow from the next request (SessionManager sends a one-time switch notice once
+   * the conversation started, as for agents).
+   */
+  setModeSlug(modeSlug: string | undefined): void;
 
   // ============================================================
   // Permission Mode

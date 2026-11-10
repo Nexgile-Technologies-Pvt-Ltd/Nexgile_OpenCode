@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { SessionSandbox } from '../session-sandbox.ts'
 import { planClaudeSdkSandbox } from '../claude-sdk.ts'
 import { normalizeSandboxSettings } from '../settings.ts'
-import { persistentFoldersKey } from '../../agent/claude-agent/persistent-query.ts'
+import { persistentFoldersKey, persistentToolsKey } from '../../agent/claude-agent/persistent-query.ts'
 
 let base: string
 let work: string
@@ -52,5 +52,11 @@ describe('session sandbox with extra folders', () => {
     expect(persistentFoldersKey({ additionalDirectories: [extra] })).toBe(a)
     expect(persistentFoldersKey({})).not.toBe(a)
     expect(persistentFoldersKey({ additionalDirectories: [extra], sandbox: { enabled: true, filesystem: { allowWrite: [work] } } })).not.toBe(a)
+  })
+
+  it('restarts the Claude query when the mode offers other tools (MSH-01)', () => {
+    const code = persistentToolsKey({ disallowedTools: ['Skill', 'AskUserQuestion'] })
+    expect(persistentToolsKey({ disallowedTools: ['AskUserQuestion', 'Skill'] })).toBe(code)
+    expect(persistentToolsKey({ disallowedTools: ['Skill', 'AskUserQuestion', 'Write', 'Bash'] })).not.toBe(code)
   })
 })

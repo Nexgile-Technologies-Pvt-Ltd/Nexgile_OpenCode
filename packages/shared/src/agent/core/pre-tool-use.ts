@@ -82,6 +82,7 @@ import {
 } from './folder-scope.ts';
 import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
 import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
+import { evaluateSessionModeToolUse } from '../../modes/policy.ts';
 
 // ============================================================
 // TYPES
@@ -880,6 +881,19 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (agentToolDecision.type === 'block') {
     onDebug?.(`Custom agent: blocking ${toolName} — ${agentToolDecision.reason}`);
     return { type: 'block', reason: agentToolDecision.reason };
+  }
+
+  // ============================================================
+  // 1c. MODE (MSH-01): the tool's group must be one of the session mode's groups, and an
+  // edit must match the mode's fileRegex. Independent of the permission level above.
+  // ============================================================
+  const modeDecision = evaluateSessionModeToolUse(sessionId, toolName, expandToolPaths(toolName, input).input, {
+    workingDirectory: workingDirectory ?? workspaceRootPath,
+    plansFolderPath,
+  });
+  if (modeDecision.type === 'block') {
+    onDebug?.(`Mode: blocking ${toolName} — ${modeDecision.reason}`);
+    return { type: 'block', reason: modeDecision.reason };
   }
 
   // ============================================================

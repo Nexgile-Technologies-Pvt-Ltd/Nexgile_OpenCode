@@ -40,6 +40,7 @@ export async function continueSessionInNewSession(this: SessionManager, sessionI
     projectId: managed.projectId,
     codingMode,
     agentId: managed.agentId,
+    modeSlug: managed.modeSlug,
   })
 
   const created = this.sessions.get(session.id)

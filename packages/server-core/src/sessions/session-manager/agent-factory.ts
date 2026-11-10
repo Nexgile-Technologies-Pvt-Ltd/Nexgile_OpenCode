@@ -331,6 +331,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       systemPromptPreset: managed.systemPromptPreset,
       agentProfile: managed.codingMode ? 'coding' : undefined,
       agentId: managed.agentId,
+      modeSlug: managed.modeSlug,
       debugMode: _platform?.isDebugMode ? { enabled: true, logFilePath: _platform.getLogFilePath?.() } : undefined,
       enable1MContext: await (async () => { const { getEnable1MContext } = await import('@nexgile/shared/config/storage'); return getEnable1MContext(); })(),
       autoCompactWindow: await (async () => { const { getAutoCompactWindow } = await import('@nexgile/shared/config/storage'); return getAutoCompactWindow(); })(),

@@ -14,6 +14,7 @@ import type {
   SourcesChangedEvent,
   CodingModeChangedEvent,
   AgentChangedEvent,
+  ModeChangedEvent,
   LabelsChangedEvent,
   ProjectIdChangedEvent,
   SessionStatusChangedEvent,
@@ -752,6 +753,26 @@ export function handleAgentChanged(
       session: {
         ...session,
         agentId: event.agentId ?? undefined,
+      },
+      streaming,
+    },
+    effects: [],
+  }
+}
+
+/**
+ * Handle mode_changed - the session's mode (MSH-01: composer mode picker, session list, header)
+ */
+export function handleModeChanged(
+  state: SessionState,
+  event: ModeChangedEvent
+): ProcessResult {
+  const { session, streaming } = state
+  return {
+    state: {
+      session: {
+        ...session,
+        modeSlug: event.modeSlug,
       },
       streaming,
     },

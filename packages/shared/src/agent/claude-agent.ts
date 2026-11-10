@@ -243,6 +243,8 @@ export class ClaudeAgent extends BaseAgent {
   persistentMcpServers: LiveMcpServers | null = null;
   /** The folders the live query was started with (persistentFoldersKey); null before one starts. */
   persistentFoldersKey: string | null = null;
+  /** The tools the live query was started without (persistentToolsKey); null before one starts. */
+  persistentToolsKey: string | null = null;
 
   /** True while the single always-on consumer loop is running. */
   /** The iterator the running consumer drains; a consumer only ever serves its own query. */

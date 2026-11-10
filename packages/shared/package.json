@@ -150,6 +150,8 @@
     "./agents": "./src/agents/index.ts",
     "./agents/builtin": "./src/agents/builtin.ts",
     "./agents/prompt": "./src/agents/prompt.ts",
+    "./modes": "./src/modes/index.ts",
+    "./modes/policy": "./src/modes/policy.ts",
     "./slash-commands": "./src/slash-commands/index.ts",
     "./steering": "./src/steering/index.ts",
     "./steering/types": "./src/steering/types.ts",

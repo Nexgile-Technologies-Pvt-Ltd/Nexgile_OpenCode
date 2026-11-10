@@ -39,6 +39,8 @@ export interface SessionMeta {
   memoryReadOnly?: boolean
   /** Agent the session runs as (e.g. 'spec' for the Spec agent); undefined = default agent */
   agentId?: string
+  /** Mode the session works in (MSH-01, e.g. 'code', 'chat', 'plan'); 'code' when unset */
+  modeSlug?: string
   /** Shared viewer URL (if shared via viewer) */
   sharedUrl?: string
   /** Shared session ID in viewer (for revoke) */

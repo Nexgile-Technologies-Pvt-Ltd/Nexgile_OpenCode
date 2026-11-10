@@ -1,3 +1,5 @@
+import { resolveSessionMode } from '../modes/builtin.ts';
+import { getModePromptSection } from '../modes/prompt.ts';
 import { formatPreferencesForPrompt, getCoAuthorPreference } from '../config/preferences.ts';
 import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
 import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
@@ -436,6 +438,8 @@ Use config_validate to verify changes match the expected schema.
  *   section (e.g. the Spec agent's workflow, with the project's absolute specs path).
  * @param shellProfile - The default terminal profile (#32) the agent's shell commands run in;
  *   adds a section naming the shell and its syntax. Null/undefined for Automatic (bash).
+ * @param modeSlug - The session's mode (MSH-01, modes/builtin.ts): appends the mode's role
+ *   definition and instructions. Undefined adds no mode section (callers outside a session).
  */
 export function getSystemPrompt(
   pinnedPreferencesPrompt?: string,
@@ -450,6 +454,7 @@ export function getSystemPrompt(
   memoryPolicy?: SessionMemoryPolicy,
   agentId?: string,
   shellProfile?: TerminalProfile | null,
+  modeSlug?: string,
 ): string {
   // Use mini agent prompt for quick edits (pass workspace root for config paths)
   if (preset === 'mini') {
@@ -480,7 +485,8 @@ export function getSystemPrompt(
   const memoryBlock = memoryPolicy ? formatMemoryPolicyForPrompt(memoryPolicy) : '';
   const agentSection = getAgentPromptSection(agentId, { workspaceRootPath, workingDirectory });
   const shellSection = shellProfile ? `\n${shellProfileNote(shellProfile)}\n` : '';
-  const fullPrompt = `${basePrompt}${shellSection}${agentSection}${preferences}${memoryBlock}${projectBlock}${debugContext}${projectContextFiles}`;
+  const modeSection = modeSlug ? getModePromptSection(resolveSessionMode(modeSlug)) : '';
+  const fullPrompt = `${basePrompt}${shellSection}${modeSection}${agentSection}${preferences}${memoryBlock}${projectBlock}${debugContext}${projectContextFiles}`;
 
   debug('[getSystemPrompt] full prompt length:', fullPrompt.length);
 

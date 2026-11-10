@@ -24,6 +24,7 @@ import { getSessionDataPath, getSessionPlansPath, getSessionPath } from '../../s
 import { planClaudeSdkSandbox } from '../../sandbox/claude-sdk.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { claudeDisallowedToolsForMode, isMcpServerAllowedInMode } from '../../modes/tool-groups.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { runSupervisedReview } from '../core/supervised-review.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
@@ -139,13 +140,25 @@ export async function* chatTurn(
     // - AskUserQuestion: Requires interactive UI to show question options to user
     // Note: Mini agents use a minimal tool list directly, so no additional blocking needed
     const disallowedTools: string[] = ['EnterPlanMode', 'ExitPlanMode', 'AskUserQuestion', 'Skill'];
+    // The session's mode (MSH-01) offers only its groups' tools: the others are left out of the
+    // query (the PreToolUse mode check refuses a call the model makes anyway).
+    const sessionMode = this.getMode();
+    if (!miniConfig.enabled) {
+      for (const name of claudeDisallowedToolsForMode(sessionMode)) {
+        if (!disallowedTools.includes(name)) disallowedTools.push(name);
+      }
+    }
 
     // Build MCP servers config
     // Mini agents: only session tools (config_validate) to minimize token usage
     // Regular agents: full set including preferences, docs, and user sources
 
     // Build per-source proxy servers from centralized MCP pool (if available)
-    const sourceProxies = this.config.mcpPool ? createSourceProxyServers(this.config.mcpPool) : {};
+    // A mode without the mcp group gets no source servers; one with `allowedMcpServers` only those.
+    const sourceProxies = Object.fromEntries(
+      Object.entries(this.config.mcpPool ? createSourceProxyServers(this.config.mcpPool) : {})
+        .filter(([slug]) => isMcpServerAllowedInMode(sessionMode, slug)),
+    );
     const sourceProxyCount = Object.keys(sourceProxies).length;
     if (sourceProxyCount > 0) {
       debug('[chat] Source proxy servers created for', sourceProxyCount, 'sources');
@@ -354,6 +367,7 @@ export async function* chatTurn(
               this.pinnedMemoryPolicy ?? undefined,
               this._agentId,
               this.shellProfile,
+              this._modeSlug,
             ),
           },
       // Use sdkCwd for SDK session storage - this is set once at session creation and never changes.
