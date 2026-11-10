@@ -287,15 +287,18 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
   })
 
   // Add a scheduled task that belongs to a project (issue #78): a SchedulerTick matcher with
-  // `projectId`, whose prompt runs in a new session bound to that project.
+  // `projectId`, whose prompt runs in a new session bound to that project. Without a projectId
+  // (`/schedule` outside a project, COW-02) it is a workspace scheduled task.
   server.handle(RPC_CHANNELS.automations.CREATE_SCHEDULE, async (_ctx, input: import('@nexgile/shared/protocol').CreateProjectScheduleInput) => {
     const workspace = getWorkspaceByNameOrId(input?.workspaceId)
     if (!workspace) throw new Error('Workspace not found')
-    const { buildProjectScheduleMatcher } = await import('@nexgile/shared/automations/project-schedules')
+    const { buildScheduleMatcher } = await import('@nexgile/shared/automations/project-schedules')
     const { loadProjectById } = await import('@nexgile/shared/projects')
-    const project = typeof input.projectId === 'string' ? loadProjectById(workspace.rootPath, input.projectId) : null
-    if (!project) throw new Error('Project not found')
-    if (project.config.archivedAt) throw new Error('Unarchive the project to add scheduled tasks')
+    const project = input.projectId !== undefined && input.projectId !== null
+      ? (typeof input.projectId === 'string' ? loadProjectById(workspace.rootPath, input.projectId) : null)
+      : undefined
+    if (project === null) throw new Error('Project not found')
+    if (project?.config.archivedAt) throw new Error('Unarchive the project to add scheduled tasks')
 
     return withConfigMutex(workspace.rootPath, async () => {
       const { resolveAutomationsConfigPath, generateShortId } = await import('@nexgile/shared/automations/resolve-config-path')
@@ -309,12 +312,18 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
           throw new Error(`automations.json could not be read, so the schedule was not added: ${error instanceof Error ? error.message : String(error)}`)
         }
       }
-      const matcher = buildProjectScheduleMatcher({ ...input, projectId: project.config.id }, generateShortId())
+      const matcher = buildScheduleMatcher({
+        name: input.name,
+        prompt: input.prompt,
+        cron: input.cron,
+        timezone: input.timezone,
+        ...(project ? { projectId: project.config.id } : {}),
+      }, generateShortId())
       const eventMap = (config.automations ??= {})
       const scheduled = (eventMap.SchedulerTick ??= [])
       scheduled.push(matcher as unknown as Record<string, unknown>)
       await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
-      log.info(`[Automations] Added scheduled task ${matcher.id} to project ${project.config.slug}`)
+      log.info(`[Automations] Added scheduled task ${matcher.id} to ${project ? `project ${project.config.slug}` : 'the workspace'}`)
       return { id: matcher.id, matcherIndex: scheduled.length - 1 }
     })
   })

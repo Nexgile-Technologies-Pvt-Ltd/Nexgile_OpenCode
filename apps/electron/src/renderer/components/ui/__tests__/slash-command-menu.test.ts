@@ -45,7 +45,7 @@ describe('slash menu sections (E8-6)', () => {
   it('lists modes, agents, sub-agents, skills, plugin commands, steering, commands and folders', () => {
     const sections = buildSlashSections(input(), t)
     expect(sections.map(s => s.id)).toEqual(['modes', 'agents', 'subagents', 'skills', 'plugin-commands', 'steering', 'commands', 'folders'])
-    expect(items('commands').map(c => c.id)).toEqual(['compact'])
+    expect(items('commands').map(c => c.id)).toEqual(['compact', 'schedule'])
     expect(items('modes').length).toBe(DEFAULT_PERMISSION_MODES.length)
   })
 
@@ -56,6 +56,13 @@ describe('slash menu sections (E8-6)', () => {
     expect(items('subagents').map(c => c.insertText)).toEqual(['/context-gatherer ', '/general-task-execution '])
     expect(items('agents')[0]).toMatchObject({ id: 'agent:reviewer', hint: '/reviewer' })
     expect(items('agents')[0]!.insertText).toBeUndefined()
+  })
+
+  it('offers /schedule with a description, typed for the user to add a schedule and task (COW-02)', () => {
+    const schedule = items('commands').find(c => c.id === 'schedule')
+    expect(schedule).toMatchObject({ hint: '/schedule', insertText: '/schedule ', label: 'slash.schedule.label', description: 'slash.schedule.description' })
+    const sections = buildSlashSections(input(), t)
+    expect(filterSections(sections, 'sched').flatMap(s => s.items.map(i => i.id))).toEqual(['schedule'])
   })
 
   it('leaves out empty sections', () => {

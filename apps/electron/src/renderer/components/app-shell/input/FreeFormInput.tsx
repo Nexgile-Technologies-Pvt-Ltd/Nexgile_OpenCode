@@ -42,7 +42,12 @@ import {
   useContextArgumentMenu,
   useContextProviderStatuses,
 } from '@/components/ui/context-provider-menu'
-import { useAtomValue } from 'jotai'
+import { useAtomValue, useStore } from 'jotai'
+import { sessionAtomFamily, sessionMetaMapAtom } from '@/atoms/sessions'
+import { projectsAtom } from '@/atoms/projects'
+import { buildScheduleDraft, type ScheduleDraft } from '@nexgile/shared/automations/schedule-text'
+import { parseSlashCommandText } from '@nexgile/shared/slash-commands'
+import { ScheduleTaskDialog } from '@/components/automations/ScheduleTaskDialog'
 import { specsAtom } from '@/atoms/specs'
 import { useSteeringList } from '@/components/app-shell/SteeringListPanel'
 import type { LabelConfig } from '@nexgile/shared/labels'
@@ -1396,6 +1401,11 @@ export function FreeFormInput({
   }
 
   // Submit message - backend handles queueing and interruption
+  // `/schedule …` (COW-02) opens the new scheduled task form instead of sending a message
+  const jotaiStore = useStore()
+  const [scheduleDraft, setScheduleDraft] = React.useState<ScheduleDraft | null>(null)
+  const [scheduleProject, setScheduleProject] = React.useState<{ id: string; name: string } | undefined>(undefined)
+
   const submitMessage = React.useCallback(() => {
     const hasContent = input.trim() || attachments.length > 0 || followUpItems.length > 0 || (!!sessionId && getPendingContexts(sessionId).length > 0)
     if (!hasContent || disabled) return false
@@ -1408,6 +1418,23 @@ export function FreeFormInput({
     if (sizeProblem) {
       showAttachmentSizeProblem(sizeProblem)
       return false
+    }
+
+    // `/schedule [when] [what]` (COW-02): the new scheduled task form, filled from the text and
+    // the conversation; inside a project the task belongs to it. Nothing is sent to the agent.
+    const scheduleCommand = attachments.length === 0 && workspaceId ? parseSlashCommandText(input.trim()) : null
+    if (scheduleCommand && scheduleCommand.name.toLowerCase() === 'schedule') {
+      const meta = sessionId ? jotaiStore.get(sessionMetaMapAtom).get(sessionId) : undefined
+      const session = sessionId ? jotaiStore.get(sessionAtomFamily(sessionId)) : null
+      const userMessages = (session?.messages ?? []).filter(m => m.role === 'user').map(m => m.content)
+      const project = meta?.projectId ? jotaiStore.get(projectsAtom).find(p => p.config.id === meta.projectId) : undefined
+      setScheduleProject(project && !project.config.archivedAt ? { id: project.config.id, name: project.config.name } : undefined)
+      setScheduleDraft(buildScheduleDraft(scheduleCommand.args, { title: meta?.name, userMessages }))
+      setInput('')
+      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+      onInputChange?.('')
+      prevInputValueRef.current = ''
+      return true
     }
 
     // `/agent-id` on its own selects that agent (KR-49); with a message after it the server
@@ -1457,7 +1484,7 @@ export function FreeFormInput({
     })
 
     return true
-  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, homeDir, showAttachmentSizeProblem, onAgentChange, customAgentList])
+  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, homeDir, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore])
 
   // Listen for craft:submit-input events (simulate pressing the Send button)
   React.useEffect(() => {
@@ -2145,6 +2172,14 @@ export function FreeFormInput({
               canChooseSpecType={isEmptySession && !!onSpecTypeChange}
               compact={compactMode}
               disabled={disabled}
+            />
+          )}
+          {workspaceId && (
+            <ScheduleTaskDialog
+              draft={scheduleDraft}
+              onClose={() => setScheduleDraft(null)}
+              workspaceId={workspaceId}
+              project={scheduleProject}
             />
           )}
           {onAgentChange && workspaceId && (

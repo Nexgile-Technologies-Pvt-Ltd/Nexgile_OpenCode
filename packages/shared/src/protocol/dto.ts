@@ -1130,10 +1130,13 @@ export interface TestAutomationPayload {
   projectId?: string
 }
 
-/** A new scheduled task for a project (issue #78), written to automations.json as a SchedulerTick matcher. */
+/**
+ * A new scheduled task for a project (issue #78), written to automations.json as a SchedulerTick matcher.
+ * Without `projectId` (`/schedule` outside a project, COW-02) it is a workspace scheduled task.
+ */
 export interface CreateProjectScheduleInput {
   workspaceId: string
-  projectId: string
+  projectId?: string
   /** Display name; derived from the prompt when empty */
   name?: string
   /** What the agent is asked to do on each run */

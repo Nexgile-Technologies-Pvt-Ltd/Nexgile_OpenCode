@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { buildProjectScheduleMatcher, validateProjectScheduleInput } from './project-schedules.ts'
+import { buildProjectScheduleMatcher, buildScheduleMatcher, validateProjectScheduleInput } from './project-schedules.ts'
 import { AutomationMatcherSchema } from './schemas.ts'
 import { PromptHandler } from './handlers/prompt-handler.ts'
 import type { PendingPrompt } from './types.ts'
@@ -52,5 +52,19 @@ describe('project schedules at run time', () => {
       { prompt: 'Summarize', projectId: 'proj_1' },
       { prompt: 'Workspace task', projectId: undefined },
     ])
+  })
+})
+
+describe('buildScheduleMatcher (COW-02)', () => {
+  it('builds a workspace scheduled task when there is no project', () => {
+    const matcher = buildScheduleMatcher({ prompt: 'Summarise new issues', cron: '0 9 * * 1-5' }, 'ws0001')
+    expect(matcher).toEqual({ id: 'ws0001', cron: '0 9 * * 1-5', actions: [{ type: 'prompt', prompt: 'Summarise new issues' }] })
+    expect(AutomationMatcherSchema.safeParse(matcher).success).toBe(true)
+  })
+
+  it('keeps the project when one is given and still validates the schedule', () => {
+    expect(buildScheduleMatcher({ projectId: 'proj_1', prompt: 'x', cron: '0 9 * * *' }, 'p1').projectId).toBe('proj_1')
+    expect(() => buildScheduleMatcher({ prompt: 'x', cron: '61 9 * * *' }, 'bad')).toThrow('Invalid schedule')
+    expect(() => buildScheduleMatcher({ prompt: '  ', cron: '0 9 * * *' }, 'bad')).toThrow('Describe what the task should do')
   })
 })

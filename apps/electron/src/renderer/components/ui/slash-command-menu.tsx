@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from 'cmdk'
-import { Bot, Check, Compass, Minimize2, Puzzle, Rocket, Sparkles, SquareSlash, Workflow } from 'lucide-react'
+import { Bot, CalendarClock, Check, Compass, Minimize2, Puzzle, Rocket, Sparkles, SquareSlash, Workflow } from 'lucide-react'
 import { Icon_Folder } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import {
@@ -32,7 +32,7 @@ export type AgentSlashCommandId = `agent:${string}`
  */
 export type TypedSlashCommandId = `skill:${string}` | `command:${string}` | `steering:${string}` | `subagent:${string}`
 
-export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run' | AgentSlashCommandId | TypedSlashCommandId
+export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run' | 'schedule' | AgentSlashCommandId | TypedSlashCommandId
 
 /** The agent id of an `agent:<id>` command, or null for other commands. */
 export function agentIdFromSlashCommand(commandId: SlashCommandId): string | null {
@@ -774,10 +774,21 @@ export function buildSlashSections(
     icon: <Workflow className={MENU_ICON_SIZE} />,
     insertText: '/workflow-run ',
   }
+  // "/schedule" (COW-02) types `/schedule ` for an optional schedule and task; sending it opens
+  // the new scheduled task form filled from the text and the conversation (nothing goes to the agent).
+  const scheduleCommand: SlashCommand = {
+    id: 'schedule',
+    label: t('slash.schedule.label'),
+    description: t('slash.schedule.description'),
+    hint: '/schedule',
+    match: 'schedule',
+    icon: <CalendarClock className={MENU_ICON_SIZE} />,
+    insertText: '/schedule ',
+  }
   result.push({
     id: 'commands',
     label: 'Commands',
-    items: workflowsEnabled ? [compactCommand, workflowRunCommand] : [compactCommand],
+    items: workflowsEnabled ? [compactCommand, scheduleCommand, workflowRunCommand] : [compactCommand, scheduleCommand],
   })
 
   // Recent folders section - sorted alphabetically by folder name, show all
