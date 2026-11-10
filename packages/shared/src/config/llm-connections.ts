@@ -18,6 +18,7 @@ import {
 } from './models';
 import type { CredentialManager } from '../credentials/manager.ts';
 import type { ProfileModelSettings } from './profile-settings.ts';
+import type { VertexConnectionConfig } from './provider-catalog.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isModelAllowed } from '../managed-settings/match.ts';
 
@@ -119,6 +120,49 @@ export interface CustomEndpointConfig {
    * to compact. Must not exceed what the server accepts.
    */
   maxTokens?: number;
+  /**
+   * Extra HTTP headers on every request (PRV-01 provider presets, e.g. Requesty's
+   * `HTTP-Referer`/`X-Title` or Unbound's `X-Unbound-Metadata`).
+   */
+  headers?: Record<string, string>;
+}
+
+/**
+ * A custom endpoint model as the Pi backend registers it: a bare id, or an id with
+ * the capabilities and prices it is known to have (PRV-01 catalog models).
+ */
+export type CustomEndpointModel = string | {
+  id: string;
+  contextWindow?: number;
+  supportsImages?: boolean;
+  maxTokens?: number;
+  /** USD per million tokens. */
+  cost?: { input: number; output: number; cacheRead?: number; cacheWrite?: number };
+};
+
+/**
+ * The one mapping from a connection model to what the Pi backend registers for a
+ * custom endpoint. Used when a session starts and when its connection changes, so
+ * both send the same fields (explicit `supportsImages: false` included).
+ */
+export function toCustomEndpointModel(model: ModelDefinition | string): CustomEndpointModel {
+  if (typeof model === 'string') return model;
+  const supportsImages = typeof model.supportsImages === 'boolean' ? model.supportsImages : undefined;
+  const entry = {
+    id: model.id,
+    ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
+    ...(supportsImages !== undefined ? { supportsImages } : {}),
+    ...(model.maxOutputTokens ? { maxTokens: model.maxOutputTokens } : {}),
+    ...(model.pricing ? {
+      cost: {
+        input: model.pricing.input,
+        output: model.pricing.output,
+        ...(model.pricing.cacheRead !== undefined ? { cacheRead: model.pricing.cacheRead } : {}),
+        ...(model.pricing.cacheWrite !== undefined ? { cacheWrite: model.pricing.cacheWrite } : {}),
+      },
+    } : {}),
+  };
+  return Object.keys(entry).length > 1 ? entry : model.id;
 }
 
 /**
@@ -215,6 +259,23 @@ export interface LlmConnection {
    * own credentials.
    */
   credentialsFrom?: string;
+
+  /**
+   * Provider chosen in the setup form when it is one of the PRV-01 catalog providers
+   * (`provider-catalog.ts`, e.g. 'sambanova', 'lmstudio', 'vertex'). Lets the form
+   * show that provider again when the connection is edited; routing itself still
+   * comes from providerType, piAuthProvider, baseUrl and customEndpoint.
+   */
+  providerPreset?: string;
+
+  /** GCP Vertex AI settings (PRV-01). A pasted credentials JSON is in the credential store. */
+  vertex?: VertexConnectionConfig;
+
+  /**
+   * OAuth credentials file the connection reads its token from (Qwen Code:
+   * `~/.qwen/oauth_creds.json`, written by the official Qwen client and refreshed here).
+   */
+  credentialsPath?: string;
 
   // --- Resolved Anthropic OAuth identity (issue #838) ---
   // Captured from the token-exchange response; lets the UI flag two Claude
@@ -1097,10 +1158,19 @@ const CLAUDE_BEDROCK_ROUTING_ENV_KEY_SET = new Set<string>(
   CLAUDE_BEDROCK_ROUTING_ENV_KEYS,
 )
 
+/** Env the Claude Agent SDK reads for Claude on Vertex AI (PRV-01). */
+const CLAUDE_VERTEX_ENV_KEYS = [
+  'CLAUDE_CODE_USE_VERTEX',
+  'ANTHROPIC_VERTEX_PROJECT_ID',
+  'CLOUD_ML_REGION',
+  'GOOGLE_APPLICATION_CREDENTIALS',
+] as const
+
 const MANAGED_ANTHROPIC_AUTH_ENV_KEYS = [
   'ANTHROPIC_API_KEY',
   'CLAUDE_CODE_OAUTH_TOKEN',
   'ANTHROPIC_BASE_URL',
+  ...CLAUDE_VERTEX_ENV_KEYS,
   ...CLAUDE_BEDROCK_ROUTING_ENV_KEYS,
   'AWS_REGION',
   'AWS_ACCESS_KEY_ID',
@@ -1130,6 +1200,20 @@ export function clearClaudeBedrockRoutingEnvVars(
 ): void {
   for (const key of CLAUDE_BEDROCK_ROUTING_ENV_KEYS) {
     delete targetEnv[key]
+  }
+}
+
+/**
+ * Put the Claude-on-Vertex env (PRV-01) back to what the app started with, so a
+ * Vertex connection never routes a later Claude session of another connection.
+ */
+export function resetClaudeVertexEnvVars(
+  targetEnv: Record<string, string | undefined> = process.env,
+): void {
+  for (const key of CLAUDE_VERTEX_ENV_KEYS) {
+    const original = MANAGED_ANTHROPIC_AUTH_ENV_BASELINE[key]
+    if (original === undefined) delete targetEnv[key]
+    else targetEnv[key] = original
   }
 }
 
@@ -1191,6 +1275,28 @@ export async function resolveAuthEnvVars(
     return { envVars, success: true };
   }
 
+  // Claude on Vertex AI (PRV-01): the SDK signs requests with Google credentials —
+  // a pasted key (credential store), a key file, or application default credentials.
+  if (connection.vertex) {
+    const vertex = connection.vertex;
+    if (!vertex.projectId?.trim()) {
+      return { envVars: {}, success: false, warning: `No Google Cloud project id for: ${connectionSlug}` };
+    }
+    const vertexEnv: Record<string, string> = {
+      CLAUDE_CODE_USE_VERTEX: '1',
+      ANTHROPIC_VERTEX_PROJECT_ID: vertex.projectId.trim(),
+      CLOUD_ML_REGION: vertex.region?.trim() || 'us-east5',
+    };
+    // A pasted key is used only while the connection is set to it (a key file or ADC otherwise).
+    const serviceAccount = connection.authType === 'service_account_file'
+      ? await credentialManager.getLlmServiceAccount(connectionSlug)
+      : null;
+    const json = serviceAccount?.serviceAccountJson?.trim();
+    const keyFile = json ? vertexCredentialsFileWriter?.(json) : vertex.keyFile?.trim() || undefined;
+    if (keyFile) vertexEnv.GOOGLE_APPLICATION_CREDENTIALS = keyFile;
+    return { envVars: vertexEnv, success: true };
+  }
+
   // Set base URL if configured
   if (connection.baseUrl) {
     envVars.ANTHROPIC_BASE_URL = connection.baseUrl;
@@ -1232,6 +1338,17 @@ export async function resolveAuthEnvVars(
   }
 
   return { envVars, success: true };
+}
+
+let vertexCredentialsFileWriter: ((credentialsJson: string) => string) | null = null;
+
+/**
+ * Register how a pasted Vertex credentials JSON becomes a key file path (the Google
+ * auth library reads only paths). Node-only, so it is injected like the Pi model
+ * resolver: `provider-credentials.ts` registers `writeVertexCredentialsFile`.
+ */
+export function registerVertexCredentialsFileWriter(writer: (credentialsJson: string) => string): void {
+  vertexCredentialsFileWriter = writer;
 }
 
 /**

@@ -729,6 +729,7 @@ export const CHANNEL_MAP = {
   saveLlmConnection: invoke(RPC_CHANNELS.llmConnections.SAVE),
   deleteLlmConnection: invoke(RPC_CHANNELS.llmConnections.DELETE),
   duplicateLlmConnection: invoke(RPC_CHANNELS.llmConnections.DUPLICATE),
+  listProviderModels: invoke(RPC_CHANNELS.llmConnections.LIST_PROVIDER_MODELS),
   testLlmConnection: invoke(RPC_CHANNELS.llmConnections.TEST),
   setDefaultLlmConnection: invoke(RPC_CHANNELS.llmConnections.SET_DEFAULT),
   setWorkspaceDefaultLlmConnection: invoke(RPC_CHANNELS.llmConnections.SET_WORKSPACE_DEFAULT),

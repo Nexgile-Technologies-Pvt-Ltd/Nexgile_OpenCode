@@ -5,6 +5,8 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
+// Registers the Vertex credentials-file writer resolveAuthEnvVars uses (PRV-01).
+import '@nexgile/shared/config/provider-credentials'
 import { basename } from 'path'
 import type { AuthRequest, AuthResult, CredentialAuthRequest } from '@nexgile/shared/agent'
 import { getLlmConnection, getDefaultLlmConnection, resetManagedAnthropicAuthEnvVars } from '@nexgile/shared/config'

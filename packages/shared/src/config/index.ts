@@ -18,3 +18,4 @@ export {
 } from './watcher.ts';
 export * from './notification-types.ts';
 export * from './trusted-folders.ts';
+export * from './provider-catalog.ts';

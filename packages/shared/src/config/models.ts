@@ -149,6 +149,18 @@ export interface ModelDefinition {
    * steered with `effort` only; see isAdaptiveThinkingAlwaysOnModel().
    */
   thinkingAlwaysOn?: boolean;
+  /** Output-token cap, when known (PRV-01 catalog models). */
+  maxOutputTokens?: number;
+  /** USD per million tokens, when known (PRV-01 catalog models). */
+  pricing?: ModelPricing;
+}
+
+/** USD per million tokens. */
+export interface ModelPricing {
+  input: number;
+  output: number;
+  cacheRead?: number;
+  cacheWrite?: number;
 }
 
 // ============================================

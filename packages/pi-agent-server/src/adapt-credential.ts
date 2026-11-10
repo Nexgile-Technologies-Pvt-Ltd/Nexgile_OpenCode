@@ -22,7 +22,13 @@ import type { Credential as PiSdkCredential } from '@earendil-works/pi-ai';
 export type PiCredential =
   | { type: 'api_key'; key: string }
   | { type: 'oauth'; access: string; refresh: string; expires: number }
-  | { type: 'iam'; accessKeyId: string; secretAccessKey: string; region?: string; sessionToken?: string };
+  | { type: 'iam'; accessKeyId: string; secretAccessKey: string; region?: string; sessionToken?: string }
+  /**
+   * Nothing to store: the provider resolves from env the main process injects at
+   * spawn (Gemini on Vertex AI: GOOGLE_CLOUD_PROJECT / _LOCATION / GOOGLE_APPLICATION_CREDENTIALS).
+   * Sent so the subprocess still knows which provider the connection uses.
+   */
+  | { type: 'ambient' };
 
 let oauthOnlyProviderIdsCache: Set<string> | null = null;
 
@@ -56,7 +62,7 @@ export function adaptCredentialForPiSdk(provider: string, credential: PiCredenti
   if (credential.type === 'api_key' && oauthOnlyProviderIds().has(provider)) {
     return { type: 'oauth', access: credential.key, refresh: '', expires: Number.MAX_SAFE_INTEGER };
   }
-  if (credential.type === 'iam') {
+  if (credential.type === 'iam' || credential.type === 'ambient') {
     return null;
   }
   return credential as unknown as PiSdkCredential;

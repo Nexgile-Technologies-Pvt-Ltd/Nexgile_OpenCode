@@ -8,6 +8,7 @@ import { CompletionStep } from "./CompletionStep"
 import { GitBashWarning, type GitBashStatus } from "./GitBashWarning"
 import type { ApiKeySubmitData } from "../apisetup"
 import type { CustomEndpointApi } from '@config/llm-connections'
+import type { VertexConnectionConfig } from '@config/provider-catalog'
 
 export type OnboardingStep =
   | 'welcome'
@@ -74,6 +75,10 @@ interface OnboardingWizardProps {
     activePreset?: string
     models?: string[]
     customApi?: CustomEndpointApi
+    vertex?: VertexConnectionConfig
+    hasVertexCredentials?: boolean
+    credentialsPath?: string
+    connectionSlug?: string
   }
 
   className?: string

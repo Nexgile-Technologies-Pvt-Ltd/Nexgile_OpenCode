@@ -15,6 +15,8 @@ export interface CustomEndpointConfig {
   api: CustomEndpointApi
   supportsImages?: boolean
   maxTokens?: number
+  /** Extra headers on every request (provider presets such as Requesty or Unbound). */
+  headers?: Record<string, string>
 }
 
 export interface CustomEndpointModelDefaults {
@@ -22,20 +24,28 @@ export interface CustomEndpointModelDefaults {
   maxTokens?: number
 }
 
+/** USD per million tokens, as the Pi SDK counts cost. */
+export interface CustomEndpointModelCost {
+  input: number
+  output: number
+  cacheRead?: number
+  cacheWrite?: number
+}
+
 export interface CustomEndpointModelOverrides {
   contextWindow?: number
   supportsImages?: boolean
+  /** Output cap of this model (a catalog model's own limit); the endpoint's `maxTokens`, when set, wins. */
+  maxTokens?: number
+  cost?: CustomEndpointModelCost
+  reasoning?: boolean
 }
 
 export interface CustomEndpointModelEntry extends CustomEndpointModelOverrides {
   id: string
 }
 
-export type CustomEndpointModelConfig = string | {
-  id: string
-  contextWindow?: number
-  supportsImages?: boolean
-}
+export type CustomEndpointModelConfig = string | ({ id: string } & CustomEndpointModelOverrides)
 
 /** Strip bare model IDs (remove pi/ prefix if present). */
 export function stripPiPrefix(id: string): string {
@@ -58,6 +68,9 @@ export function normalizeCustomEndpointModelEntry(model: CustomEndpointModelConf
     id: stripPiPrefix(model.id),
     ...(model.contextWindow !== undefined ? { contextWindow: model.contextWindow } : {}),
     ...(model.supportsImages !== undefined ? { supportsImages: model.supportsImages } : {}),
+    ...(model.maxTokens !== undefined ? { maxTokens: model.maxTokens } : {}),
+    ...(model.cost ? { cost: model.cost } : {}),
+    ...(model.reasoning !== undefined ? { reasoning: model.reasoning } : {}),
   }
 }
 
@@ -97,14 +110,32 @@ export function buildCustomEndpointModelDef(
   const supportsImages = overrides?.supportsImages ?? defaults?.supportsImages ?? false
   const input: CustomEndpointInput[] = supportsImages ? ['text', 'image'] : ['text']
 
+  const cost = overrides?.cost
   return {
     id,
     name: id,
-    reasoning: false,
+    reasoning: overrides?.reasoning ?? false,
     input,
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    cost: {
+      input: cost?.input ?? 0,
+      output: cost?.output ?? 0,
+      cacheRead: cost?.cacheRead ?? 0,
+      cacheWrite: cost?.cacheWrite ?? 0,
+    },
     contextWindow: overrides?.contextWindow ?? 131_072,
-    maxTokens: resolveMaxTokens(defaults?.maxTokens),
+    maxTokens: resolveMaxTokens(defaults?.maxTokens ?? overrides?.maxTokens),
     ...(api === 'openai-completions' ? { compat: { supportsStore: false } } : {}),
   }
+}
+
+/**
+ * Headers sent with every request to the custom endpoint (PRV-01: Requesty and Unbound
+ * ask for the app's name). Only string values; undefined when there are none.
+ */
+export function customEndpointProviderHeaders(
+  customEndpoint: Pick<CustomEndpointConfig, 'headers'> | undefined,
+): Record<string, string> | undefined {
+  const entries = Object.entries(customEndpoint?.headers ?? {})
+    .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[0].trim() !== '')
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined
 }

@@ -85,8 +85,10 @@ import {
   stripPiPrefix,
   type CustomEndpointApi,
   type CustomEndpointConfig,
+  type CustomEndpointModelConfig,
   type CustomEndpointModelEntry,
   type CustomEndpointModelOverrides,
+  customEndpointProviderHeaders,
 } from './custom-endpoint-models.ts';
 
 // Direct source imports from shared (bundled by bun build)
@@ -148,7 +150,7 @@ interface InitMessage {
   branchFromSessionPath?: string;
   branchFromSdkTurnId?: string;
   customEndpoint?: CustomEndpointConfig;
-  customModels?: Array<string | { id: string; contextWindow?: number; supportsImages?: boolean }>;
+  customModels?: CustomEndpointModelConfig[];
   /** Compact once context reaches this many tokens (config.json `autoCompactWindow`). */
   autoCompactWindow?: number;
   piAuth?: { provider: string; credential: PiCredential };
@@ -164,7 +166,7 @@ interface RuntimeConfigUpdateMessage {
   authType?: string;
   baseUrl?: string;
   customEndpoint?: CustomEndpointConfig;
-  customModels?: Array<string | { id: string; contextWindow?: number; supportsImages?: boolean }>;
+  customModels?: CustomEndpointModelConfig[];
 }
 
 /** Messages from main process (stdin) */
@@ -536,19 +538,17 @@ function registerCustomEndpointModels(
 ): void {
   for (const m of models) {
     customEndpointModelIds.add(m.id);
-    if (m.contextWindow || m.supportsImages !== undefined) {
-      customModelOverrides.set(m.id, {
-        ...(m.contextWindow ? { contextWindow: m.contextWindow } : {}),
-        ...(m.supportsImages !== undefined ? { supportsImages: m.supportsImages } : {}),
-      });
-    }
+    const { id: _id, ...overrides } = m;
+    if (Object.keys(overrides).length > 0) customModelOverrides.set(m.id, overrides);
   }
   const allIds = [...customEndpointModelIds];
+  const headers = customEndpointProviderHeaders(initConfig?.customEndpoint);
   registry.registerProvider('custom-endpoint', {
     baseUrl,
     apiKey: resolveCustomEndpointApiKey(),
     api,
     authHeader: true,
+    ...(headers ? { headers } : {}),
     models: allIds.map(id => buildCustomEndpointModelDef(
       id,
       {

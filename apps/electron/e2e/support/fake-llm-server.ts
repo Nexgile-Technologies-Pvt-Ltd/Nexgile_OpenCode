@@ -50,6 +50,8 @@ export interface FakeLlmOptions {
   model?: string
   /** Models `GET /models` lists (default: just `model`), e.g. a large and a small one. */
   models?: string[]
+  /** `GET /models` answers an empty list (a server with no model loaded). */
+  emptyModelList?: boolean
   /**
    * Decide the answer per request (streaming chat requests only). Return undefined to fall back
    * to `reply`. Use it to script tool calls: answer with `toolCalls` while the last message is the
@@ -65,7 +67,7 @@ export type FakeLlmServerOptions = FakeLlmOptions
 export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeLlmServer> {
   const requests: RecordedRequest[] = []
   const defaultModel = options.model ?? options.models?.[0] ?? 'fake-model'
-  const advertised = options.models?.length ? options.models : [defaultModel]
+  const advertised = options.emptyModelList ? [] : options.models?.length ? options.models : [defaultModel]
 
   const server: Server = createServer((req, res) => {
     let raw = ''

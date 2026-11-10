@@ -500,6 +500,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.llmConnections.SET_DEFAULT,
   RPC_CHANNELS.llmConnections.SET_WORKSPACE_DEFAULT,
   RPC_CHANNELS.llmConnections.REFRESH_MODELS,
+  RPC_CHANNELS.llmConnections.LIST_PROVIDER_MODELS,
   RPC_CHANNELS.llmConnections.DUPLICATE,
   RPC_CHANNELS.llmConnections.CHANGED,
 

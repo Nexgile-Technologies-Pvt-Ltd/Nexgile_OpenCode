@@ -82,6 +82,7 @@ const CustomEndpointSchema = z.object({
   api: z.enum(['openai-completions', 'anthropic-messages']),
   supportsImages: z.boolean().optional(),
   maxTokens: z.number().int().positive().optional(),
+  headers: z.record(z.string(), z.string()).optional(),
 });
 
 const ProfileModelSettingsSchema = z.object({
@@ -115,6 +116,14 @@ const LlmConnectionSchema = z.object({
   customEndpoint: CustomEndpointSchema.optional(),
   modelSettings: ProfileModelSettingsSchema.optional(),
   credentialsFrom: z.string().min(1).optional(),
+  providerPreset: z.string().min(1).optional(),
+  vertex: z.object({
+    family: z.enum(['gemini', 'claude']),
+    projectId: z.string(),
+    region: z.string(),
+    keyFile: z.string().optional(),
+  }).optional(),
+  credentialsPath: z.string().min(1).optional(),
   createdAt: z.number(),
   // Allow additional fields (codexPath, awsRegion, gcpProjectId, etc.)
 }).passthrough();

@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'bun:test'
+import {
+  CATALOG_APP_HEADERS,
+  PROVIDER_CATALOG,
+  catalogBaseUrl,
+  catalogModelsUrl,
+  catalogPickerModels,
+  catalogRequestHeaders,
+  fetchCatalogProviderModels,
+  findCatalogModel,
+  getCatalogProvider,
+  isCatalogProviderId,
+  parseProviderModelList,
+} from '../provider-catalog.ts'
+import { toCustomEndpointModel } from '../llm-connections.ts'
+
+function provider(id: string) {
+  const found = getCatalogProvider(id)
+  if (!found) throw new Error(`missing provider ${id}`)
+  return found
+}
+
+describe('PRV-01 provider catalog', () => {
+  it('lists the ten providers with the reference labels', () => {
+    expect(PROVIDER_CATALOG.map(p => [p.id, p.label])).toEqual([
+      ['baseten', 'Baseten'],
+      ['fireworks', 'Fireworks AI'],
+      ['vertex', 'GCP Vertex AI'],
+      ['litellm', 'LiteLLM'],
+      ['lmstudio', 'LM Studio'],
+      ['poe', 'Poe'],
+      ['qwen-code', 'Qwen Code'],
+      ['requesty', 'Requesty'],
+      ['sambanova', 'SambaNova'],
+      ['unbound', 'Unbound'],
+    ])
+    expect(isCatalogProviderId('requesty')).toBe(true)
+    expect(isCatalogProviderId('openrouter')).toBe(false)
+    expect(isCatalogProviderId(undefined)).toBe(false)
+  })
+
+  it('gives every provider that needs a key a "Get … API Key" link', () => {
+    for (const p of PROVIDER_CATALOG.filter(p => p.apiKey === 'required')) {
+      expect(p.getApiKey?.url).toMatch(/^https:\/\//)
+    }
+    expect(provider('requesty').getApiKey?.labelKey).toBe('apiSetup.provider.getRequestyApiKey')
+  })
+
+  it('routes Fireworks and Baseten through their Pi SDK providers', () => {
+    expect(provider('fireworks')).toMatchObject({ route: 'pi', piAuthProvider: 'fireworks', models: { kind: 'pi' } })
+    expect(provider('baseten')).toMatchObject({ route: 'pi', piAuthProvider: 'baseten', models: { kind: 'pi' } })
+  })
+
+  it('builds the base URL each provider is called at', () => {
+    expect(catalogBaseUrl(provider('lmstudio'))).toBe('http://localhost:1234/v1')
+    expect(catalogBaseUrl(provider('lmstudio'), 'http://10.0.0.5:1234/')).toBe('http://10.0.0.5:1234/v1')
+    expect(catalogBaseUrl(provider('lmstudio'), 'http://127.0.0.1:1234/v1')).toBe('http://127.0.0.1:1234/v1')
+    expect(catalogBaseUrl(provider('litellm'))).toBe('http://localhost:4000/v1')
+    expect(catalogBaseUrl(provider('poe'))).toBe('https://api.poe.com/v1')
+    expect(catalogBaseUrl(provider('requesty'))).toBe('https://router.requesty.ai/v1')
+    expect(catalogBaseUrl(provider('requesty'), 'https://eu.router.requesty.ai/v1/')).toBe('https://eu.router.requesty.ai/v1')
+    // Fixed endpoints ignore whatever was typed
+    expect(catalogBaseUrl(provider('sambanova'), 'https://elsewhere.example')).toBe('https://api.sambanova.ai/v1')
+    expect(catalogBaseUrl(provider('unbound'))).toBe('https://api.getunbound.ai/v1')
+    expect(catalogModelsUrl(provider('lmstudio'))).toBe('http://localhost:1234/v1/models')
+  })
+
+  it('sends the app headers to Requesty and Unbound', () => {
+    expect(catalogRequestHeaders(provider('requesty'), 'rk-1')).toEqual({
+      ...CATALOG_APP_HEADERS,
+      Authorization: 'Bearer rk-1',
+    })
+    const unbound = catalogRequestHeaders(provider('unbound'), ' ub-2 ')
+    expect(unbound.Authorization).toBe('Bearer ub-2')
+    expect(unbound['X-Title']).toBe('Nexgile Code')
+    expect(JSON.parse(unbound['X-Unbound-Metadata'] ?? '')).toEqual({ labels: [{ key: 'app', value: 'nexgile-code' }] })
+    expect(catalogRequestHeaders(provider('lmstudio'))).toEqual({})
+  })
+
+  it('has static registries with prices, limits and a listed default', () => {
+    for (const id of ['sambanova', 'qwen-code', 'vertex']) {
+      const source = provider(id).models
+      if (source.kind !== 'static') throw new Error(`${id} should be static`)
+      expect(source.models.length).toBeGreaterThan(0)
+      expect(source.models.some(m => m.id === source.defaultModelId)).toBe(true)
+      for (const m of source.models) {
+        expect(m.contextWindow).toBeGreaterThan(0)
+        expect(m.maxTokens).toBeGreaterThan(0)
+        expect(m.inputPrice).toBeGreaterThanOrEqual(0)
+      }
+    }
+    expect(findCatalogModel('vertex', 'claude-opus-5')).toMatchObject({ contextWindow: 1_000_000, inputPrice: 5, outputPrice: 25 })
+    expect(findCatalogModel('sambanova', 'pi/MiniMax-M3')?.id).toBe('MiniMax-M3')
+    expect(findCatalogModel('lmstudio', 'anything')).toBeUndefined()
+  })
+
+  it('hides deprecated models in pickers unless all are deprecated', () => {
+    const sambanova = provider('sambanova').models
+    if (sambanova.kind !== 'static') throw new Error('static')
+    const picker = catalogPickerModels(sambanova.models)
+    expect(picker.some(m => m.deprecated)).toBe(false)
+    expect(picker.length).toBeLessThan(sambanova.models.length)
+    // Qwen Code: every model is deprecated (free tier discontinued), so they all stay
+    const qwen = provider('qwen-code').models
+    if (qwen.kind !== 'static') throw new Error('static')
+    expect(catalogPickerModels(qwen.models).map(m => m.id)).toEqual(['qwen3-coder-plus', 'qwen3-coder-flash'])
+  })
+})
+
+describe('parseProviderModelList', () => {
+  it('reads OpenAI-style lists with context windows, sorted and deduplicated', () => {
+    expect(parseProviderModelList({
+      data: [
+        { id: 'b-model', context_length: 32_000 },
+        { id: 'a-model', context_window: 128_000 },
+        { id: 'a-model' },
+        { id: 'c-model', max_context_length: 8192 },
+        { name: 'no id' },
+        { id: '' },
+      ],
+    })).toEqual([
+      { id: 'a-model', contextWindow: 128_000 },
+      { id: 'b-model', contextWindow: 32_000 },
+      { id: 'c-model', contextWindow: 8192 },
+    ])
+  })
+
+  it('returns an empty list for bodies without models', () => {
+    expect(parseProviderModelList({ data: [] })).toEqual([])
+    expect(parseProviderModelList(null)).toEqual([])
+    expect(parseProviderModelList('nope')).toEqual([])
+  })
+})
+
+describe('fetchCatalogProviderModels', () => {
+  it('calls <base>/models with the provider headers and the key', async () => {
+    const calls: Array<{ url: string; headers: Record<string, string> }> = []
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      calls.push({ url, headers: init?.headers as Record<string, string> })
+      return new Response(JSON.stringify({ data: [{ id: 'anthropic/claude-sonnet-5' }] }), { status: 200 })
+    }) as unknown as typeof fetch
+    const models = await fetchCatalogProviderModels(provider('requesty'), { apiKey: 'rk-1', fetchImpl })
+    expect(models).toEqual([{ id: 'anthropic/claude-sonnet-5' }])
+    expect(calls[0]!.url).toBe('https://router.requesty.ai/v1/models')
+    expect(calls[0]!.headers.Authorization).toBe('Bearer rk-1')
+    expect(calls[0]!.headers['X-Title']).toBe('Nexgile Code')
+  })
+
+  it('uses the entered base URL for local servers', async () => {
+    let seen = ''
+    const fetchImpl = (async (url: string) => {
+      seen = url
+      return new Response(JSON.stringify({ data: [] }), { status: 200 })
+    }) as unknown as typeof fetch
+    expect(await fetchCatalogProviderModels(provider('lmstudio'), { baseUrl: 'http://127.0.0.1:9999', fetchImpl })).toEqual([])
+    expect(seen).toBe('http://127.0.0.1:9999/v1/models')
+  })
+
+  it('throws with the status when the provider refuses', async () => {
+    const fetchImpl = (async () => new Response('bad key', { status: 401, statusText: 'Unauthorized' })) as unknown as typeof fetch
+    await expect(fetchCatalogProviderModels(provider('poe'), { apiKey: 'x', fetchImpl })).rejects.toThrow(/401/)
+  })
+})
+
+describe('toCustomEndpointModel', () => {
+  it('keeps prices, output limit, context window and image support', () => {
+    expect(toCustomEndpointModel({
+      id: 'MiniMax-M3',
+      name: 'MiniMax-M3',
+      shortName: 'MiniMax-M3',
+      description: '',
+      provider: 'pi',
+      contextWindow: 1_048_576,
+      supportsImages: false,
+      maxOutputTokens: 32_768,
+      pricing: { input: 0.6, output: 2.4, cacheRead: 0.06 },
+    })).toEqual({
+      id: 'MiniMax-M3',
+      contextWindow: 1_048_576,
+      supportsImages: false,
+      maxTokens: 32_768,
+      cost: { input: 0.6, output: 2.4, cacheRead: 0.06 },
+    })
+  })
+
+  it('leaves plain ids and bare definitions as ids', () => {
+    expect(toCustomEndpointModel('qwen3-coder')).toBe('qwen3-coder')
+    expect(toCustomEndpointModel({ id: 'm', name: 'm', shortName: 'm', description: '', provider: 'pi', contextWindow: 0 })).toBe('m')
+  })
+})

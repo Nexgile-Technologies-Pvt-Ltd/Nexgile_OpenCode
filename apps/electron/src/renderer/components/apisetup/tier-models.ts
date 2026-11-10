@@ -31,3 +31,26 @@ export function resolveTierModels(models: PiModelInfo[], savedModels?: string[])
 
   return { best, default_, cheap }
 }
+
+/**
+ * Tier defaults for a PRV-01 catalog provider: the provider's recommended model for
+ * Best and Balanced (as the reference preselects it), the cheapest model for Fast.
+ * `sameForAllTiers` (fetched lists, which carry no prices) uses the recommended model
+ * for every tier. Falls back to {@link pickTierDefaults} when the model is not listed.
+ */
+export function catalogTierDefaults(
+  models: PiModelInfo[],
+  preferredId: string | undefined,
+  options: { sameForAllTiers?: boolean } = {},
+): { best: string; default_: string; cheap: string } {
+  const preferred = preferredId ? models.find(m => m.id === preferredId || m.id === `pi/${preferredId}`) : undefined
+  if (!preferred) {
+    if (options.sameForAllTiers && models.length > 0) {
+      return { best: models[0].id, default_: models[0].id, cheap: models[0].id }
+    }
+    return pickTierDefaults(models)
+  }
+  if (options.sameForAllTiers) return { best: preferred.id, default_: preferred.id, cheap: preferred.id }
+  const cheapest = [...models].sort((a, b) => a.costOutput - b.costOutput || a.costInput - b.costInput)[0]
+  return { best: preferred.id, default_: preferred.id, cheap: cheapest?.id ?? preferred.id }
+}

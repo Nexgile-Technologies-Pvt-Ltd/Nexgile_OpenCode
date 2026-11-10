@@ -142,6 +142,10 @@ export function updateLlmConnection(slug: string, updates: Partial<Omit<LlmConne
     // Configuration profile (PRV-03). `in` so a caller can clear them; a missing key keeps them.
     modelSettings: 'modelSettings' in updates ? normalizeProfileModelSettings(updates.modelSettings) : existing.modelSettings,
     credentialsFrom: 'credentialsFrom' in updates ? (updates.credentialsFrom || undefined) : existing.credentialsFrom,
+    // Provider preset (PRV-01) and its settings. `in` so switching provider can clear them.
+    providerPreset: 'providerPreset' in updates ? (updates.providerPreset || undefined) : existing.providerPreset,
+    vertex: 'vertex' in updates ? updates.vertex : existing.vertex,
+    credentialsPath: 'credentialsPath' in updates ? (updates.credentialsPath || undefined) : existing.credentialsPath,
     // Resolved Anthropic OAuth identity (issue #838) — preserved across unrelated saves
     oauthAccountUuid: updates.oauthAccountUuid !== undefined ? updates.oauthAccountUuid : existing.oauthAccountUuid,
     oauthAccountEmail: updates.oauthAccountEmail !== undefined ? updates.oauthAccountEmail : existing.oauthAccountEmail,

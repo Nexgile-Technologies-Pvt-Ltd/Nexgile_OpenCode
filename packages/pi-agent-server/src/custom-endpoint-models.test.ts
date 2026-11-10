@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import {
   DEFAULT_CUSTOM_ENDPOINT_MAX_TOKENS,
   buildCustomEndpointModelDef,
+  customEndpointProviderHeaders,
   normalizeCustomEndpointModelEntry,
   stripPiPrefix,
 } from './custom-endpoint-models.ts'
@@ -98,5 +99,59 @@ describe('buildCustomEndpointModelDef', () => {
   it('does not set store compat when the api is unspecified', () => {
     const model = buildCustomEndpointModelDef('some-model')
     expect((model as { compat?: unknown }).compat).toBeUndefined()
+  })
+})
+
+describe('PRV-01 catalog model metadata', () => {
+  it('keeps prices, output limit and reasoning of a catalog model', () => {
+    expect(normalizeCustomEndpointModelEntry({
+      id: 'pi/MiniMax-M3',
+      contextWindow: 1_048_576,
+      maxTokens: 32_768,
+      cost: { input: 0.6, output: 2.4, cacheRead: 0.06 },
+      reasoning: true,
+    })).toEqual({
+      id: 'MiniMax-M3',
+      contextWindow: 1_048_576,
+      maxTokens: 32_768,
+      cost: { input: 0.6, output: 2.4, cacheRead: 0.06 },
+      reasoning: true,
+    })
+  })
+
+  it('builds the model with its prices and output limit', () => {
+    const def = buildCustomEndpointModelDef('MiniMax-M3', undefined, {
+      contextWindow: 1_048_576,
+      maxTokens: 32_768,
+      cost: { input: 0.6, output: 2.4, cacheRead: 0.06 },
+    }, 'openai-completions')
+    expect(def.cost).toEqual({ input: 0.6, output: 2.4, cacheRead: 0.06, cacheWrite: 0 })
+    expect(def.maxTokens).toBe(32_768)
+    expect(def.contextWindow).toBe(1_048_576)
+    expect(def.reasoning).toBe(false)
+  })
+
+  it('lets the endpoint-wide output cap win over the model limit', () => {
+    expect(buildCustomEndpointModelDef('m', { maxTokens: 4096 }, { maxTokens: 32_768 }).maxTokens).toBe(4096)
+  })
+
+  it('keeps models without metadata free and at the default cap', () => {
+    const def = buildCustomEndpointModelDef('m')
+    expect(def.cost).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 })
+    expect(def.maxTokens).toBe(DEFAULT_CUSTOM_ENDPOINT_MAX_TOKENS)
+  })
+})
+
+describe('customEndpointProviderHeaders', () => {
+  it('passes the endpoint headers on to the provider', () => {
+    expect(customEndpointProviderHeaders({ headers: { 'HTTP-Referer': 'https://code.nexgile.com', 'X-Title': 'Nexgile Code' } }))
+      .toEqual({ 'HTTP-Referer': 'https://code.nexgile.com', 'X-Title': 'Nexgile Code' })
+  })
+
+  it('returns undefined without headers', () => {
+    expect(customEndpointProviderHeaders(undefined)).toBeUndefined()
+    expect(customEndpointProviderHeaders({})).toBeUndefined()
+    expect(customEndpointProviderHeaders({ headers: {} })).toBeUndefined()
+    expect(customEndpointProviderHeaders({ headers: { X: 1 as unknown as string } })).toBeUndefined()
   })
 })

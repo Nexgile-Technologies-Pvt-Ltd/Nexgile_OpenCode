@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/styled-dropdown"
 import { cn } from "@/lib/utils"
 import { Check, ChevronDown, Eye, EyeOff, Loader2 } from "lucide-react"
-import { pickTierDefaults, resolveTierModels, type PiModelInfo } from "./tier-models"
+import { catalogTierDefaults, resolveTierModels, type PiModelInfo } from "./tier-models"
 import {
   resolveCustomEndpointPayload,
   resolvePiAuthProviderForSubmit,
@@ -33,6 +33,25 @@ import {
 
 import type { CustomEndpointApi, CustomEndpointConfig } from '@config/llm-connections'
 import { CLOUDFLARE_AI_GATEWAY_PROVIDER, CLOUDFLARE_AI_GATEWAY_URL_EXAMPLE, parseCloudflareGatewayUrl } from '@config/cloudflare-gateway'
+import {
+  PROVIDER_CATALOG,
+  QWEN_CODE_DEFAULT_CREDENTIALS_PATH,
+  VERTEX_DEFAULT_REGION,
+  VERTEX_GEMINI_PI_PROVIDER,
+  catalogBaseUrl,
+  getCatalogProvider,
+  type CatalogProvider,
+  type VertexConnectionConfig,
+} from '@config/provider-catalog'
+import {
+  CatalogKeyHelp,
+  LmStudioHelp,
+  QwenCodeFields,
+  RefreshModelsControl,
+  VertexFields,
+  type RefreshModelsState,
+  type VertexFieldValues,
+} from "./CatalogProviderFields"
 
 export type ApiKeyStatus = 'idle' | 'validating' | 'success' | 'error'
 
@@ -57,6 +76,14 @@ export interface ApiKeySubmitData {
   awsRegion?: string
   /** Bedrock authentication method — determines auth type for Pi+Bedrock connections */
   bedrockAuthMethod?: 'iam_credentials' | 'environment'
+  /** PRV-01 catalog provider id (provider-catalog.ts); the server routes the connection from it. */
+  providerPreset?: string
+  /** GCP Vertex AI settings */
+  vertex?: VertexConnectionConfig
+  /** Pasted service-account / ADC JSON for Vertex (kept in the credential store) */
+  vertexCredentialsJson?: string
+  /** Qwen Code OAuth credentials file */
+  credentialsPath?: string
 }
 
 export interface ApiKeyInputProps {
@@ -81,6 +108,14 @@ export interface ApiKeyInputProps {
     models?: string[]
     /** Pre-fill the protocol toggle for custom endpoints */
     customApi?: CustomEndpointApi
+    /** GCP Vertex AI settings of the connection being edited */
+    vertex?: VertexConnectionConfig
+    /** The connection already has a Vertex credentials JSON stored */
+    hasVertexCredentials?: boolean
+    /** Qwen Code OAuth credentials file */
+    credentialsPath?: string
+    /** Slug of the connection being edited: lets Refresh models use its stored key. */
+    connectionSlug?: string
   }
 }
 
@@ -93,7 +128,19 @@ interface Preset {
   piOnly?: boolean
   /** Hint for the base URL field when the user must enter a tenant-specific endpoint. */
   urlPlaceholder?: string
+  /** PRV-01 catalog provider (provider-catalog.ts) */
+  catalog?: CatalogProvider
 }
+
+/** PRV-01 providers, from the shared catalog so the labels and URLs match the server. */
+const CATALOG_PRESETS: Preset[] = PROVIDER_CATALOG.map(provider => ({
+  key: provider.id,
+  label: provider.label,
+  url: provider.defaultBaseUrl ?? '',
+  placeholder: provider.keyPlaceholder ?? 'Paste your key here...',
+  piOnly: true,
+  catalog: provider,
+}))
 
 // Anthropic provider presets - for Claude Code backend
 // Also used by Pi API key flow (same providers, routed via Pi SDK)
@@ -123,6 +170,7 @@ const ANTHROPIC_PRESETS: Preset[] = [
   { key: CLOUDFLARE_AI_GATEWAY_PROVIDER, label: 'Cloudflare AI Gateway', url: '', placeholder: 'Cloudflare API token', urlPlaceholder: CLOUDFLARE_AI_GATEWAY_URL_EXAMPLE, piOnly: true },
   { key: 'manifest', label: 'Manifest', url: 'https://app.manifest.build/v1', placeholder: 'mnfst_...' },
   { key: 'opencode-go', label: 'OpenCode Go', url: 'https://opencode.ai/zen/go/v1', placeholder: 'Paste your key here...' },
+  ...CATALOG_PRESETS,
   { key: 'custom', label: 'Custom', url: '', placeholder: 'Paste your key here...' },
 ]
 
@@ -167,7 +215,9 @@ function getPresetsForProvider(providerType: 'anthropic' | 'openai' | 'pi' | 'go
 }
 
 function getPresetForUrl(url: string, presets: Preset[]): PresetKey {
-  const match = presets.find(p => p.key !== 'custom' && p.url === url)
+  // Catalog providers are picked from the list, never guessed from a URL (LM Studio's
+  // localhost URL would otherwise claim every local server).
+  const match = presets.find(p => p.key !== 'custom' && !p.catalog && p.url === url)
   return match?.key ?? 'custom'
 }
 
@@ -191,6 +241,7 @@ export function ApiKeyInput({
   providerType = 'anthropic',
   initialValues,
 }: ApiKeyInputProps) {
+  const connectionSlug = initialValues?.connectionSlug
   // Get presets based on provider type
   const presets = getPresetsForProvider(providerType)
   const defaultPreset = presets[0]
@@ -230,10 +281,39 @@ export function ApiKeyInput({
   const tierFilterInputRef = useRef<HTMLInputElement>(null)
   const hydratedTierProviderRef = useRef<string | null>(null)
 
+  // PRV-01 catalog provider state
+  const initialCatalog = getCatalogProvider(initialPreset)
+  const [useCustomBaseUrl, setUseCustomBaseUrl] = useState(
+    initialCatalog?.baseUrlMode === 'custom-toggle'
+      && !!initialValues?.baseUrl
+      && catalogBaseUrl(initialCatalog, initialValues.baseUrl) !== catalogBaseUrl(initialCatalog),
+  )
+  const [qwenPath, setQwenPath] = useState(initialValues?.credentialsPath || QWEN_CODE_DEFAULT_CREDENTIALS_PATH)
+  const [vertexValues, setVertexValues] = useState<VertexFieldValues>({
+    family: initialValues?.vertex?.family ?? 'claude',
+    credentialsJson: '',
+    keyFile: initialValues?.vertex?.keyFile ?? '',
+    projectId: initialValues?.vertex?.projectId ?? '',
+    region: initialValues?.vertex?.region ?? VERTEX_DEFAULT_REGION,
+  })
+  const [refreshState, setRefreshState] = useState<RefreshModelsState>({ status: 'idle' })
+  const refreshRequestRef = useRef(0)
+
   const isDisabled = disabled || status === 'validating'
 
   const isPiApiKeyFlow = providerType === 'pi_api_key'
   const isBedrock = activePreset === 'amazon-bedrock'
+  const catalog = getCatalogProvider(activePreset)
+  const showsApiKey = !isBedrock && catalog?.apiKey !== 'none'
+  const showsBaseUrlField = !catalog
+    || catalog.baseUrlMode === 'editable'
+    || (catalog.baseUrlMode === 'custom-toggle' && useCustomBaseUrl)
+  /** Where the model pickers read from: the Pi catalog id, a static catalog id, or none (fetched). */
+  const modelListKey = catalog
+    ? catalog.route === 'vertex'
+      ? (vertexValues.family === 'gemini' ? VERTEX_GEMINI_PI_PROVIDER : catalog.id)
+      : catalog.models.kind === 'fetch' ? '' : (catalog.piAuthProvider ?? catalog.id)
+    : activePreset
   // Hide endpoint/model fields for providers with well-known endpoints handled by the SDK
   const DEFAULT_ENDPOINT_PROVIDERS = new Set(['anthropic', 'openai', 'pi', 'google'])
   const isDefaultProviderPreset = DEFAULT_ENDPOINT_PROVIDERS.has(activePreset)
@@ -248,7 +328,7 @@ export function ApiKeyInput({
 
   // Fetch Pi SDK models when a provider is selected in pi_api_key flow.
   // Returns all models sorted by cost (expensive-first) for the searchable tier dropdowns.
-  const loadPiModels = useCallback(async (provider: string) => {
+  const loadPiModels = useCallback(async (provider: string, preset: string) => {
     if (!isPiApiKeyFlow || !provider || provider === 'custom' || DEFAULT_ENDPOINT_PROVIDERS.has(provider) || OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(provider)) {
       setPiModels([])
       return
@@ -259,7 +339,14 @@ export function ApiKeyInput({
       setPiModels(result.models)
 
       if (hydratedTierProviderRef.current !== provider) {
-        const tiers = resolveTierModels(result.models, provider === initialPreset ? initialValues?.models : undefined)
+        const saved = preset === initialPreset ? initialValues?.models : undefined
+        const presetCatalog = getCatalogProvider(preset)
+        const preferred = presetCatalog?.models.kind === 'static' && provider === presetCatalog.id
+          ? presetCatalog.models.defaultModelId
+          : undefined
+        const tiers = saved?.length || !preferred
+          ? resolveTierModels(result.models, saved)
+          : catalogTierDefaults(result.models, preferred)
         setBestModel(tiers.best)
         setDefaultModel(tiers.default_)
         setCheapModel(tiers.cheap)
@@ -274,13 +361,68 @@ export function ApiKeyInput({
   }, [isPiApiKeyFlow])
 
   useEffect(() => {
-    loadPiModels(activePreset)
-  }, [activePreset, loadPiModels])
+    loadPiModels(modelListKey, activePreset)
+  }, [modelListKey, activePreset, loadPiModels])
+
+  /** Refresh models: the provider's own `GET /models`, fetched by the server. */
+  const refreshCatalogModels = useCallback(async (provider: CatalogProvider, entered: string, key: string) => {
+    const request = ++refreshRequestRef.current
+    setRefreshState({ status: 'loading' })
+    setModelError(null)
+    try {
+      const result = await window.electronAPI.listProviderModels({
+        providerPreset: provider.id,
+        baseUrl: catalogBaseUrl(provider, entered),
+        apiKey: key.trim() || undefined,
+        connectionSlug,
+      })
+      if (request !== refreshRequestRef.current) return
+      if (!result.success) {
+        setRefreshState({ status: 'error', message: result.error })
+        return
+      }
+      const models: PiModelInfo[] = result.models.map(m => ({
+        id: m.id,
+        name: m.id,
+        costInput: 0,
+        costOutput: 0,
+        contextWindow: m.contextWindow ?? 0,
+        reasoning: false,
+      }))
+      setPiModels(models)
+      setRefreshState({ status: 'success', count: models.length })
+      if (models.length > 0) {
+        const saved = provider.id === initialPreset ? initialValues?.models : undefined
+        const preferred = provider.models.kind === 'fetch' ? provider.models.defaultModelId : undefined
+        const tiers = saved?.length ? resolveTierModels(models, saved) : catalogTierDefaults(models, preferred, { sameForAllTiers: true })
+        setBestModel(tiers.best)
+        setDefaultModel(tiers.default_)
+        setCheapModel(tiers.cheap)
+      }
+    } catch (err) {
+      if (request !== refreshRequestRef.current) return
+      setRefreshState({ status: 'error', message: err instanceof Error ? err.message : String(err) })
+    }
+  }, [connectionSlug, initialPreset, initialValues?.models])
+
+  // A keyless local server (LM Studio) lists its models as soon as it is picked.
+  useEffect(() => {
+    if (catalog?.models.kind === 'fetch' && catalog.apiKey === 'none') {
+      void refreshCatalogModels(catalog, baseUrl, '')
+    }
+    // Only when the provider changes; later changes use the Refresh models button.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePreset])
 
   // Whether to show 3 tier dropdowns instead of text input
   const hasPiModels = isPiApiKeyFlow && piModels.length > 0 && !isDefaultProviderPreset && activePreset !== 'custom' && !isBedrock
 
   const handlePresetSelect = (preset: Preset) => {
+    if (preset.key !== activePreset) {
+      refreshRequestRef.current++
+      setRefreshState({ status: 'idle' })
+      hydratedTierProviderRef.current = null
+    }
     setActivePreset(preset.key)
     if (preset.key !== 'custom') {
       setLastNonCustomPreset(preset.key)
@@ -305,6 +447,8 @@ export function ApiKeyInput({
       setConnectionDefaultModel('auto')
     } else if (preset.key === 'custom' || OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(preset.key)) {
       setConnectionDefaultModel(providerType === 'openai' ? COMPAT_OPENAI_DEFAULTS : COMPAT_ANTHROPIC_DEFAULTS)
+    } else if (preset.catalog?.models.kind === 'fetch') {
+      setConnectionDefaultModel(preset.catalog.models.defaultModelId ?? '')
     } else {
       setConnectionDefaultModel('')
     }
@@ -312,6 +456,11 @@ export function ApiKeyInput({
 
   const handleBaseUrlChange = (value: string) => {
     setBaseUrl(value)
+    if (catalog) {
+      // A catalog provider keeps its identity whatever URL it is given.
+      setModelError(null)
+      return
+    }
     const presetKey = getPresetForUrl(value, presets)
     const currentPresetObj = presets.find(p => p.key === activePreset)
     const nextPresetState = resolvePresetStateForBaseUrlChange({
@@ -344,6 +493,11 @@ export function ApiKeyInput({
     const effectivePiAuthProvider = isPiApiKeyFlow
       ? resolvePiAuthProviderForSubmit(activePreset, lastNonCustomPreset)
       : undefined
+
+    if (catalog) {
+      submitCatalogProvider(catalog)
+      return
+    }
 
     if (activePreset === CLOUDFLARE_AI_GATEWAY_PROVIDER && !parseCloudflareGatewayUrl(baseUrl)) {
       setModelError(`Enter your gateway URL: ${CLOUDFLARE_AI_GATEWAY_URL_EXAMPLE}`)
@@ -433,6 +587,62 @@ export function ApiKeyInput({
     })
   }
 
+  /** PRV-01 providers: the server builds the connection from `providerPreset` (catalog-provider-setup.ts). */
+  const submitCatalogProvider = (provider: CatalogProvider) => {
+    let models: string[]
+    if (hasPiModels) {
+      if (!bestModel || !defaultModel || !cheapModel) {
+        setModelError(t('apiSetup.provider.chooseModels'))
+        return
+      }
+      models = [...new Set([bestModel, defaultModel, cheapModel])]
+    } else {
+      models = parseModelList(connectionDefaultModel)
+      const fallback = provider.models.kind === 'fetch' ? provider.models.defaultModelId : undefined
+      if (models.length === 0 && fallback) models = [fallback]
+    }
+    if (models.length === 0 && !(provider.route === 'vertex' && vertexValues.family === 'claude')) {
+      setModelError(t('apiSetup.provider.modelRequired'))
+      return
+    }
+
+    const vertex: VertexConnectionConfig | undefined = provider.route === 'vertex'
+      ? {
+          family: vertexValues.family,
+          projectId: vertexValues.projectId.trim(),
+          region: vertexValues.region || VERTEX_DEFAULT_REGION,
+          ...(vertexValues.keyFile.trim() ? { keyFile: vertexValues.keyFile.trim() } : {}),
+        }
+      : undefined
+    if (vertex && !vertex.projectId) {
+      setModelError(t('apiSetup.provider.projectIdRequired'))
+      return
+    }
+
+    const isOpenAiCompat = provider.route === 'openai-compat' || provider.route === 'qwen-code'
+    onSubmit({
+      apiKey: provider.apiKey === 'none' ? '' : apiKey.trim(),
+      baseUrl: provider.route === 'openai-compat'
+        ? catalogBaseUrl(provider, showsBaseUrlField ? baseUrl : undefined)
+        : undefined,
+      connectionDefaultModel: models[0],
+      models,
+      piAuthProvider: provider.route === 'pi'
+        ? provider.piAuthProvider
+        : provider.route === 'vertex'
+          ? (vertexValues.family === 'gemini' ? VERTEX_GEMINI_PI_PROVIDER : undefined)
+          : 'openai',
+      modelSelectionMode: 'userDefined3Tier',
+      customEndpoint: isOpenAiCompat
+        ? { api: 'openai-completions', ...(provider.headers ? { headers: { ...provider.headers } } : {}) }
+        : undefined,
+      providerPreset: provider.id,
+      vertex,
+      vertexCredentialsJson: vertex && vertexValues.credentialsJson.trim() ? vertexValues.credentialsJson.trim() : undefined,
+      credentialsPath: provider.route === 'qwen-code' ? (qwenPath.trim() || QWEN_CODE_DEFAULT_CREDENTIALS_PATH) : undefined,
+    })
+  }
+
   const tierConfigs = [
     { label: 'Best', desc: 'most capable', value: bestModel, onChange: setBestModel },
     { label: 'Balanced', desc: 'good for everyday use', value: defaultModel, onChange: setDefaultModel },
@@ -442,9 +652,12 @@ export function ApiKeyInput({
 
   return (
     <form id={formId} onSubmit={handleSubmit} className="space-y-6">
-      {/* API Key — hidden for Bedrock (uses IAM/Environment auth) */}
-      {!isBedrock && (<div className="space-y-2">
-        <Label htmlFor="api-key">API Key</Label>
+      {/* API Key — hidden for Bedrock (uses IAM/Environment auth) and keyless catalog providers */}
+      {showsApiKey && (<div className="space-y-2">
+        <Label htmlFor="api-key">
+          {catalog?.keyName ? t('apiSetup.provider.apiKeyLabel', { name: catalog.keyName }) : 'API Key'}
+          {catalog?.apiKey === 'optional' && <span className="font-normal text-tertiary"> · {t('apiSetup.provider.optional')}</span>}
+        </Label>
         <div className={cn(
           "field-surface relative rounded-md"
         )}>
@@ -475,6 +688,7 @@ export function ApiKeyInput({
             )}
           </button>
         </div>
+        {catalog && <CatalogKeyHelp provider={catalog} />}
       </div>)}
 
       {/* Endpoint/Provider Preset Selector - hidden when only one preset (e.g. Codex/OpenAI direct) */}
@@ -504,8 +718,26 @@ export function ApiKeyInput({
             </StyledDropdownMenuContent>
           </DropdownMenu>
         </div>
-        {/* Base URL input - hidden for default provider presets (Anthropic/OpenAI) and Bedrock */}
-        {!isDefaultProviderPreset && !isBedrock && (
+        {catalog?.baseUrlMode === 'custom-toggle' && (
+          <label className="flex items-center gap-2 text-label-sm text-secondary">
+            <input
+              type="checkbox"
+              checked={useCustomBaseUrl}
+              onChange={(e) => {
+                setUseCustomBaseUrl(e.target.checked)
+                if (!e.target.checked) setBaseUrl(catalog.defaultBaseUrl ?? '')
+              }}
+              disabled={isDisabled}
+              data-testid="use-custom-base-url"
+            />
+            {t('apiSetup.provider.useCustomBaseUrl')}
+          </label>
+        )}
+        {catalog?.baseUrlLabelKey && showsBaseUrlField && (
+          <Label htmlFor="base-url" className="font-normal text-secondary">{t(catalog.baseUrlLabelKey)}</Label>
+        )}
+        {/* Base URL input - hidden for default provider presets (Anthropic/OpenAI), Bedrock and fixed catalog endpoints */}
+        {!isDefaultProviderPreset && !isBedrock && showsBaseUrlField && (
           <div className={cn(
             "field-surface rounded-md"
           )}>
@@ -556,6 +788,30 @@ export function ApiKeyInput({
             Most third-party APIs (Ollama, vLLM, DashScope) use OpenAI Compatible.
           </p>
         </div>
+      )}
+
+      {/* PRV-01 provider sections */}
+      {activePreset === 'lmstudio' && <LmStudioHelp />}
+      {catalog?.route === 'qwen-code' && (
+        <QwenCodeFields path={qwenPath} onPathChange={setQwenPath} disabled={isDisabled} />
+      )}
+      {catalog?.route === 'vertex' && (
+        <VertexFields
+          values={vertexValues}
+          onChange={(patch) => {
+            setVertexValues(v => ({ ...v, ...patch }))
+            setModelError(null)
+          }}
+          disabled={isDisabled}
+          hasStoredCredentials={initialValues?.hasVertexCredentials && initialPreset === 'vertex'}
+        />
+      )}
+      {catalog?.models.kind === 'fetch' && (
+        <RefreshModelsControl
+          state={refreshState}
+          onRefresh={() => void refreshCatalogModels(catalog, showsBaseUrlField ? baseUrl : '', apiKey)}
+          disabled={isDisabled}
+        />
       )}
 
       {/* Bedrock Auth Section */}

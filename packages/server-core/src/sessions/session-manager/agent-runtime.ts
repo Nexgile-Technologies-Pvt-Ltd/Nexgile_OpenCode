@@ -8,6 +8,7 @@
 import { unregisterSessionScopedToolCallbacks } from '@nexgile/shared/agent'
 import { resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
+import { toCustomEndpointModel } from '@nexgile/shared/config'
 import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../runtime-config'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
@@ -175,18 +176,7 @@ export async function runAgentRuntimeRefresh(
           baseUrl: connection.baseUrl,
           piAuthProvider: connection.piAuthProvider,
           customEndpoint: connection.customEndpoint,
-          customModels: connection.models?.map(model => {
-            if (typeof model === 'string') return model
-            const supportsImages = typeof model.supportsImages === 'boolean' ? model.supportsImages : undefined
-            if (model.contextWindow || supportsImages !== undefined) {
-              return {
-                id: model.id,
-                ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
-                ...(supportsImages !== undefined ? { supportsImages } : {}),
-              }
-            }
-            return model.id
-          }),
+          customModels: connection.models?.map(toCustomEndpointModel),
         } : undefined,
       })
     } catch (error) {

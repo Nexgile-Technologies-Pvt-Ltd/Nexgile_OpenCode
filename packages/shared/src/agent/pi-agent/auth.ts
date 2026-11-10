@@ -9,6 +9,8 @@ import { getBackendRuntime } from '../backend/internal/driver-types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { refreshChatGptTokens } from '../../auth/chatgpt-oauth.ts'
 import { PiAgent } from '../pi-agent.ts'
+import { getLlmConnection } from '../../config/storage.ts'
+import { buildVertexGeminiEnv, getQwenCodeAccess } from '../../config/provider-credentials.ts'
 
 /**
  * Build structured Pi auth from connection config.
@@ -26,6 +28,7 @@ export async function getPiAuth(this: PiAgent): Promise<{
     | { type: 'api_key'; key: string }
     | { type: 'oauth'; access: string; refresh: string; expires: number }
     | { type: 'iam'; accessKeyId: string; secretAccessKey: string; region?: string; sessionToken?: string }
+    | { type: 'ambient' }
 } | null> {
   const piAuthProvider = getBackendRuntime(this.config).piAuthProvider;
   if (!piAuthProvider) return null;
@@ -33,6 +36,20 @@ export async function getPiAuth(this: PiAgent): Promise<{
   try {
     const credentialManager = getCredentialManager();
     const slug = this.config.connectionSlug || 'pi';
+    const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
+
+    // Gemini on Vertex AI (PRV-01): resolves from the GOOGLE_* env set at spawn
+    // (buildProviderEnv), so nothing is stored — the credential only names the provider.
+    if (connection?.vertex) {
+      return { provider: piAuthProvider, credential: { type: 'ambient' } };
+    }
+
+    // Qwen Code (PRV-01): the token comes from the Qwen client's OAuth file, refreshed when due.
+    if (connection?.credentialsPath && connection.providerPreset === 'qwen-code') {
+      const { accessToken } = await getQwenCodeAccess(connection.credentialsPath);
+      this.debug(`Read Qwen Code token from ${connection.credentialsPath}`);
+      return { provider: piAuthProvider, credential: { type: 'api_key', key: accessToken } };
+    }
 
     if (this.config.authType === 'oauth') {
       const oauth = await credentialManager.getLlmOAuth(slug);
@@ -135,6 +152,25 @@ export function buildAwsEnv(
     env.AWS_BEDROCK_FORCE_HTTP1 = '1';
   }
 
+  return env;
+}
+
+/**
+ * Env a provider needs in the subprocess beyond its stored credential (PRV-01):
+ * Gemini on Vertex AI reads project, region and key file from GOOGLE_* variables.
+ * Injected at spawn so the values stay scoped to this subprocess.
+ */
+export async function buildProviderEnv(
+  this: PiAgent,
+  runtime: { piAuthProvider?: string },
+): Promise<Record<string, string>> {
+  const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
+  if (!connection?.vertex || connection.vertex.family !== 'gemini' || runtime.piAuthProvider !== 'google-vertex') return {};
+  const serviceAccount = connection.authType === 'service_account_file'
+    ? await getCredentialManager().getLlmServiceAccount(connection.slug)
+    : null;
+  const env = buildVertexGeminiEnv(connection.vertex, serviceAccount?.serviceAccountJson);
+  this.debug(`Vertex AI env for ${connection.slug}: project ${env.GOOGLE_CLOUD_PROJECT}, region ${env.GOOGLE_CLOUD_LOCATION}${env.GOOGLE_APPLICATION_CREDENTIALS ? ', key file' : ', application default credentials'}`);
   return env;
 }
 

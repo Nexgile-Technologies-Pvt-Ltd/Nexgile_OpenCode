@@ -19,6 +19,7 @@ import type { ProviderChoice } from '@/components/onboarding/ProviderSelectStep'
 import type { LocalModelSubmitData } from '@/components/onboarding/LocalModelStep'
 import type { ApiKeySubmitData } from '@/components/apisetup'
 import type { CustomEndpointConfig } from '@config/llm-connections'
+import { getCatalogProvider } from '@config/provider-catalog'
 import type { SetupNeeds, LlmConnectionSetup, ClaudeOAuthIdentityDto } from '../../shared/types'
 
 interface UseOnboardingOptions {
@@ -148,7 +149,7 @@ export function apiSetupMethodToConnectionSetup(
     awsRegion?: string
     bedrockAuthMethod?: 'iam_credentials' | 'environment'
     oauthIdentity?: ClaudeOAuthIdentityDto
-  },
+  } & CatalogSetupFields,
   editingSlug: string | null,
   existingSlugs: Set<string>,
 ): LlmConnectionSetup {
@@ -189,7 +190,23 @@ export function apiSetupMethodToConnectionSetup(
         iamCredentials: options.iamCredentials,
         awsRegion: options.awsRegion,
         bedrockAuthMethod: options.bedrockAuthMethod,
+        providerPreset: options.providerPreset,
+        vertex: options.vertex,
+        vertexCredentialsJson: options.vertexCredentialsJson,
+        credentialsPath: options.credentialsPath,
       }
+  }
+}
+
+/** PRV-01 catalog provider fields of a setup (provider-catalog.ts). */
+type CatalogSetupFields = Pick<ApiKeySubmitData, 'providerPreset' | 'vertex' | 'vertexCredentialsJson' | 'credentialsPath'>
+
+function catalogSetupFields(data: ApiKeySubmitData): CatalogSetupFields {
+  return {
+    providerPreset: data.providerPreset,
+    vertex: data.vertex,
+    vertexCredentialsJson: data.vertexCredentialsJson,
+    credentialsPath: data.credentialsPath,
   }
 }
 
@@ -255,7 +272,7 @@ export function useOnboarding({
       awsRegion?: string
       bedrockAuthMethod?: 'iam_credentials' | 'environment'
       oauthIdentity?: ClaudeOAuthIdentityDto
-    },
+    } & CatalogSetupFields,
     methodOverride?: ApiSetupMethod,
     connectionSlugOverride?: string,
     updateOnly?: boolean,
@@ -281,6 +298,10 @@ export function useOnboarding({
         awsRegion: options?.awsRegion,
         bedrockAuthMethod: options?.bedrockAuthMethod,
         oauthIdentity: options?.oauthIdentity,
+        providerPreset: options?.providerPreset,
+        vertex: options?.vertex,
+        vertexCredentialsJson: options?.vertexCredentialsJson,
+        credentialsPath: options?.credentialsPath,
       }, connectionSlugOverride ?? editingSlug, existingSlugs)
       // Use new unified API
       const result = await window.electronAPI.setupLlmConnection(
@@ -385,8 +406,26 @@ export function useOnboarding({
     setState(s => ({ ...s, credentialStatus: 'validating', errorMessage: undefined }))
 
     const isPiApiKeyFlow = state.apiSetupMethod === 'pi_api_key'
+    const catalogProvider = getCatalogProvider(data.providerPreset)
+    const catalogFields = catalogSetupFields(data)
 
     try {
+      // GCP Vertex AI and Qwen Code authenticate from files or the cloud SDK, not a key:
+      // save without a test chat, as for Bedrock (the server checks the settings).
+      if (catalogProvider && (catalogProvider.route === 'vertex' || catalogProvider.route === 'qwen-code')) {
+        const saved = await handleSaveConfig(undefined, {
+          baseUrl: data.baseUrl,
+          connectionDefaultModel: data.connectionDefaultModel,
+          models: data.models,
+          piAuthProvider: data.piAuthProvider,
+          modelSelectionMode: data.modelSelectionMode,
+          customEndpoint: data.customEndpoint,
+          ...catalogFields,
+        })
+        setState(s => saved ? { ...s, credentialStatus: 'success', step: 'complete' } : { ...s, credentialStatus: 'error' })
+        return
+      }
+
       // Bedrock (Pi+amazon-bedrock) — skip API key validation and connection test
       if (data.bedrockAuthMethod) {
         const saved = await handleSaveConfig(undefined, {
@@ -416,6 +455,7 @@ export function useOnboarding({
           piAuthProvider: data.piAuthProvider,
           modelSelectionMode: data.modelSelectionMode,
           customEndpoint: data.customEndpoint,
+          ...catalogFields,
         })
         if (saved) {
           setState(s => ({ ...s, credentialStatus: 'success', step: 'complete' }))
@@ -428,7 +468,9 @@ export function useOnboarding({
       // API key validation differs by endpoint locality:
       // - Local/loopback custom endpoints may be keyless (e.g. Ollama)
       // - Non-local endpoints require an API key
+      // Catalog providers say themselves whether a key is needed (LM Studio none, LiteLLM optional).
       const isLoopbackCustomEndpoint = isLoopbackEndpoint(data.baseUrl)
+        || (!!catalogProvider && catalogProvider.apiKey !== 'required')
       if (isPiApiKeyFlow) {
         if (!data.apiKey.trim() && !isLoopbackCustomEndpoint) {
           setState(s => ({
@@ -459,6 +501,7 @@ export function useOnboarding({
         model: data.models?.[0],
         piAuthProvider: data.piAuthProvider,
         customEndpoint: data.customEndpoint,
+        providerPreset: data.providerPreset,
         // Editing: the key field may still hold the masked placeholder; the server
         // resolves it to the stored credential by slug (OSS #1048).
         connectionSlug: editingSlug ?? undefined,
@@ -480,6 +523,7 @@ export function useOnboarding({
         piAuthProvider: data.piAuthProvider,
         modelSelectionMode: data.modelSelectionMode,
         customEndpoint: data.customEndpoint,
+        ...catalogFields,
       })
 
       if (saved) {

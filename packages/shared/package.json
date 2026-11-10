@@ -29,6 +29,8 @@
     "./config": "./src/config/index.ts",
     "./config/paths": "./src/config/paths.ts",
     "./config/profile-settings": "./src/config/profile-settings.ts",
+    "./config/provider-catalog": "./src/config/provider-catalog.ts",
+    "./config/provider-credentials": "./src/config/provider-credentials.ts",
     "./config/notification-types": "./src/config/notification-types.ts",
     "./feedback": "./src/feedback/index.ts",
     "./config/legacy-config-migration": "./src/config/legacy-config-migration.ts",

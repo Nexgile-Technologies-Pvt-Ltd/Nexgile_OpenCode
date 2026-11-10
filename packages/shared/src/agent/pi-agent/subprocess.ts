@@ -158,6 +158,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
 
   // Derive AWS env vars from the piAuth credential (single fetch, no race).
   const awsEnv = this.buildAwsEnv(piAuth, runtime);
+  const providerEnv = await this.buildProviderEnv(runtime);
 
   // Spawn the subprocess
   const child = spawn(nodePath, args, {
@@ -168,6 +169,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
       ...getProxyEnvVars(),
       ...this.config.envOverrides,
       ...awsEnv,
+      ...providerEnv,
       // Pass session dir for cross-process toolMetadataStore
       ...(sessionDir ? { NEXGILE_SESSION_DIR: sessionDir } : {}),
       // Propagate debug mode

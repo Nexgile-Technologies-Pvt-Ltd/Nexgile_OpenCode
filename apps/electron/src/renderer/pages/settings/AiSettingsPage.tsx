@@ -62,6 +62,7 @@ import { findMentionMatches } from '@/lib/mentions'
 import type { LoadedSkill, LoadedSource } from '../../../shared/types'
 import { getModelShortName, type ModelDefinition } from '@config/models'
 import { getModelsForProviderType, resolveMidStreamBehavior, type CustomEndpointApi, type MidStreamBehavior } from '@config/llm-connections'
+import type { VertexConnectionConfig } from '@config/provider-catalog'
 import { toast } from 'sonner'
 import { validateProfileName, isProfileErrorCode, type ProfileErrorCode } from '@nexgile/shared/config/profile-settings'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -695,6 +696,8 @@ const EXPANDER_ROW_CLASS = cn(
 /** Map a connection's provider type to the corresponding API key setup method. */
 function getApiKeyMethodForConnection(conn: LlmConnectionWithStatus): ApiSetupMethod {
   const provider = conn.providerType || conn.type
+  // PRV-01 catalog providers are edited in the provider list, also Claude on Vertex (anthropic backend)
+  if (conn.providerPreset) return 'pi_api_key'
   if (provider === 'pi' || provider === 'pi_compat') return 'pi_api_key'
   return 'anthropic_api_key'
 }
@@ -934,6 +937,10 @@ export default function AiSettingsPage() {
     activePreset?: string
     models?: string[]
     customApi?: CustomEndpointApi
+    vertex?: VertexConnectionConfig
+    hasVertexCredentials?: boolean
+    credentialsPath?: string
+    connectionSlug?: string
   } | undefined>(undefined)
   const setFullscreenOverlayOpen = useSetAtom(fullscreenOverlayOpenAtom)
 
@@ -1224,9 +1231,15 @@ export default function AiSettingsPage() {
       apiKey,
       baseUrl: connection.baseUrl,
       connectionDefaultModel: modelStr,
-      activePreset: isCustomEndpointConnection ? 'custom' : (connection.piAuthProvider || undefined),
+      // PRV-01 catalog providers keep their own preset (their connections look like custom endpoints)
+      activePreset: connection.providerPreset
+        ?? (isCustomEndpointConnection ? 'custom' : (connection.piAuthProvider || undefined)),
       models: modelIds,
       customApi: connection.customEndpoint?.api,
+      vertex: connection.vertex,
+      hasVertexCredentials: !!connection.vertex && connection.authType === 'service_account_file',
+      credentialsPath: connection.credentialsPath,
+      connectionSlug: connection.slug,
     })
 
     // Open overlay and jump directly to credentials step (no reset — jumpToCredentials sets state)

@@ -1,4 +1,4 @@
-import { RPC_CHANNELS, SETUP_CONNECTION_TEST_TIMEOUT_MS, type LlmConnectionSetup } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, SETUP_CONNECTION_TEST_TIMEOUT_MS, type LlmConnectionSetup, type ListProviderModelsParams, type ListProviderModelsResult } from '@nexgile/shared/protocol'
 import { getLlmConnections, getLlmConnection, addLlmConnection, updateLlmConnection, deleteLlmProfile, duplicateLlmConnection, detachLlmProfileCredentials, validateProfileName, ProfileError, PROFILE_ERROR_MESSAGES, type ProfileErrorCode, getDefaultLlmConnection, setDefaultLlmConnection, touchLlmConnection, isCompatProvider, isAnthropicProvider, getDefaultModelsForConnection, getDefaultModelForConnection, type LlmConnection, type LlmConnectionWithStatus, toBedrockNativeId, deriveBedrockRegionPrefix } from '@nexgile/shared/config'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { setSetupDeferred } from '@nexgile/shared/config/storage'
@@ -8,7 +8,10 @@ import {
   validateStoredBackendConnection,
 } from '@nexgile/shared/agent/backend'
 import { getModelRefreshService } from '@nexgile/server-core/model-fetchers'
-import { parseTestConnectionError, createBuiltInConnection, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey } from '@nexgile/server-core/domain'
+import { parseTestConnectionError, createBuiltInConnection, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey, resolveCatalogProviderSetup, catalogStaticPickerModels } from '@nexgile/server-core/domain'
+import { homedir } from 'node:os'
+import { fetchCatalogProviderModels, getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
+import { qwenCodeBaseUrl, readQwenCodeCredentials, validateVertexCredentialsJson } from '@nexgile/shared/config/provider-credentials'
 import { getWorkspaceOrThrow, buildBackendHostRuntimeContext } from '@nexgile/server-core/handlers'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -30,6 +33,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.llmConnections.SET_WORKSPACE_DEFAULT,
   RPC_CHANNELS.llmConnections.REFRESH_MODELS,
   RPC_CHANNELS.llmConnections.DUPLICATE,
+  RPC_CHANNELS.llmConnections.LIST_PROVIDER_MODELS,
   RPC_CHANNELS.chatgpt.START_OAUTH,
   RPC_CHANNELS.chatgpt.COMPLETE_OAUTH,
   RPC_CHANNELS.chatgpt.CANCEL_OAUTH,
@@ -45,6 +49,21 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.pi.GET_PROVIDER_BASE_URL,
   RPC_CHANNELS.pi.GET_PROVIDER_MODELS,
 ] as const
+
+
+/** `~` at the start of a path is the home folder (Google auth reads the path as is). */
+function expandHome(path: string): string {
+  return path === '~' ? homedir() : path.replace(/^~(?=[\\/])/, homedir())
+}
+
+/** The endpoint in a Qwen Code credentials file, or undefined when the file cannot be read yet. */
+function readQwenBaseUrl(path: string | undefined): string | undefined {
+  try {
+    return qwenCodeBaseUrl(readQwenCodeCredentials(path))
+  } catch {
+    return undefined
+  }
+}
 
 export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerDeps): void {
   const { sessionManager } = deps
@@ -68,6 +87,14 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   server.handle(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, async (_ctx, setup: LlmConnectionSetup): Promise<{ success: boolean; error?: string }> => {
     try {
       const manager = getCredentialManager()
+
+      if (setup.vertexCredentialsJson?.trim()) {
+        const invalid = validateVertexCredentialsJson(setup.vertexCredentialsJson.trim())
+        if (invalid) return { success: false, error: invalid }
+      }
+      if (setup.vertex?.keyFile?.trim().startsWith('~')) {
+        setup = { ...setup, vertex: { ...setup.vertex, keyFile: expandHome(setup.vertex.keyFile.trim()) } }
+      }
 
       // Ensure connection exists in config
       let connection = getLlmConnection(setup.slug)
@@ -189,6 +216,25 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         updates.oauthProfileVerifiedAt = Date.now()
       }
 
+      // PRV-01 catalog providers: the catalog decides routing, base URL, headers and models.
+      // Applied last so the generic base-URL guesses above never route them.
+      const catalogSetup = resolveCatalogProviderSetup(setup, {
+        isNewConnection,
+        qwenBaseUrl: setup.providerPreset === 'qwen-code' ? readQwenBaseUrl(setup.credentialsPath) : undefined,
+      })
+      if (catalogSetup && !catalogSetup.ok) {
+        return { success: false, error: catalogSetup.error }
+      }
+      if (catalogSetup?.ok) {
+        if (!isNewConnection) delete updates.name
+        Object.assign(updates, catalogSetup.updates)
+      } else if (connection.providerPreset) {
+        // Switched to a provider outside the catalog: drop the preset's own settings
+        updates.providerPreset = undefined
+        updates.vertex = undefined
+        updates.credentialsPath = undefined
+      }
+
       const effectiveProviderType = updates.providerType ?? connection.providerType
       if (effectiveProviderType === 'pi') {
         const isBedrockPi = (updates.piAuthProvider ?? connection.piAuthProvider) === 'amazon-bedrock'
@@ -273,7 +319,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       // API key or IAM keys are written, so editing it never changes the profile it came from.
       // OAuth re-auth keeps the shared sign-in: one refresh token, never two copies of it.
       if (!isNewConnection && connection.credentialsFrom && pendingConnection.authType !== 'oauth'
-        && ((setup.credential && !isMasked) || setup.iamCredentials)) {
+        && ((setup.credential && !isMasked) || setup.iamCredentials || setup.vertexCredentialsJson?.trim())) {
         await detachLlmProfileCredentials(setup.slug)
       }
       if (setup.credential && !isMasked) {
@@ -285,6 +331,16 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
           await manager.setLlmApiKey(setup.slug, setup.credential)
           deps.platform.logger?.info('Saved API key to LLM connection')
         }
+      }
+
+      // Vertex AI credentials JSON (PRV-01) — in the credential store, never in config.json
+      if (catalogSetup?.ok && catalogSetup.updates.vertex && setup.vertexCredentialsJson?.trim()) {
+        await manager.setLlmServiceAccount(setup.slug, {
+          serviceAccountJson: setup.vertexCredentialsJson.trim(),
+          projectId: catalogSetup.updates.vertex.projectId,
+          region: catalogSetup.updates.vertex.region,
+        })
+        deps.platform.logger?.info('Saved Vertex AI credentials to LLM connection')
       }
 
       // Pi+Bedrock IAM credentials — stored separately from API keys
@@ -337,8 +393,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   // Unified connection test — uses the agent factory to spawn a real agent subprocess
   // and validate credentials via runMiniCompletion(). Same code path as actual chat.
   server.handle(RPC_CHANNELS.settings.TEST_LLM_CONNECTION_SETUP, async (_ctx, params: import('@nexgile/shared/protocol').TestLlmConnectionParams): Promise<import('@nexgile/shared/protocol').TestLlmConnectionResult> => {
-    const { provider, apiKey, baseUrl, model, piAuthProvider, customEndpoint, connectionSlug } = params
-    const allowEmptyApiKey = !setupTestRequiresApiKey(baseUrl)
+    const { provider, apiKey, baseUrl, model, piAuthProvider, customEndpoint, connectionSlug, providerPreset } = params
+    const catalogProvider = getCatalogProvider(providerPreset)
+    const allowEmptyApiKey = !setupTestRequiresApiKey(baseUrl) || (!!catalogProvider && catalogProvider.apiKey !== 'required')
 
     // The edit form echoes the stored key back as the GET_API_KEY placeholder;
     // resolve it to the real credential instead of testing the bullets (OSS #1048).
@@ -407,7 +464,46 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     return getPiProviderBaseUrl(provider)
   })
 
+  // Refresh models (PRV-01): a catalog provider's own model list, fetched here so the
+  // renderer is not subject to CORS and never needs the stored key.
+  server.handle(RPC_CHANNELS.llmConnections.LIST_PROVIDER_MODELS, async (_ctx, params: ListProviderModelsParams): Promise<ListProviderModelsResult> => {
+    const provider = getCatalogProvider(params.providerPreset)
+    if (!provider || provider.models.kind !== 'fetch') {
+      return { success: false, error: 'This provider has no model list to refresh.' }
+    }
+    let apiKey = params.apiKey?.trim() ?? ''
+    if (isMaskedApiKey(apiKey)) {
+      apiKey = (params.connectionSlug ? await getCredentialManager().getLlmApiKey(params.connectionSlug) : null) ?? ''
+    }
+    if (provider.apiKey === 'required' && !apiKey) {
+      return { success: false, error: `Enter your ${provider.keyName ?? provider.label} API key first.` }
+    }
+    try {
+      const models = await fetchCatalogProviderModels(provider, { baseUrl: params.baseUrl, apiKey })
+      return { success: true, models }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      deps.platform.logger?.warn(`[listProviderModels] ${provider.id}: ${message}`)
+      return { success: false, error: parseTestConnectionError(message) }
+    }
+  })
+
   server.handle(RPC_CHANNELS.pi.GET_PROVIDER_MODELS, async (_ctx, provider: string) => {
+    // PRV-01 static registries (SambaNova, Qwen Code, Claude on Vertex): same shape as the Pi catalog
+    const staticModels = catalogStaticPickerModels(provider)
+    if (staticModels.length > 0) {
+      return {
+        models: staticModels.map(m => ({
+          id: m.id,
+          name: m.id,
+          costInput: m.inputPrice,
+          costOutput: m.outputPrice,
+          contextWindow: m.contextWindow,
+          reasoning: !!m.reasoning,
+        })),
+        totalCount: staticModels.length,
+      }
+    }
     const { getModels } = await import('@earendil-works/pi-ai/compat')
     try {
       const models = getModels(provider as Parameters<typeof getModels>[0])

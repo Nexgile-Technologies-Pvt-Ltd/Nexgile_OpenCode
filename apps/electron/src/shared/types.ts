@@ -1306,6 +1306,8 @@ export interface ElectronAPI {
   deleteLlmConnection(slug: string): Promise<{ success: boolean; error?: string; code?: ProfileErrorCode }>
   /** Add a profile: a copy of `sourceSlug` named `name`, using its sign-in (PRV-03) */
   duplicateLlmConnection(sourceSlug: string, name: string): Promise<{ success: boolean; slug?: string; error?: string; code?: ProfileErrorCode }>
+  /** Refresh models in the setup form (PRV-01): `GET <base>/models` of a catalog provider, from the main process. */
+  listProviderModels(params: import('@nexgile/shared/protocol').ListProviderModelsParams): Promise<import('@nexgile/shared/protocol').ListProviderModelsResult>
   testLlmConnection(slug: string): Promise<{ success: boolean; error?: string }>
   setDefaultLlmConnection(slug: string): Promise<{ success: boolean; error?: string }>
   getDefaultThinkingLevel(): Promise<ThinkingLevel>

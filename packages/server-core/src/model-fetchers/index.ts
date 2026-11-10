@@ -77,6 +77,10 @@ class ModelRefreshService {
     if (isCompatProvider(connection.providerType)) {
       return
     }
+    // Claude on Vertex AI (PRV-01): no /v1/models there; the catalog list chosen at setup stays
+    if (connection.vertex && connection.providerType === 'anthropic') {
+      return
+    }
 
     const providerType = connection.providerType as FetchableProvider
     const fetcher = this.fetchers[providerType]

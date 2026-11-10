@@ -195,6 +195,24 @@ Additional providers are supported through the **Claude / Anthropic API Key** co
 | **Ollama** | `http://localhost:11434` | Run open-source models locally. No API key required. |
 | **Custom** | Any URL | Any OpenAI-compatible or Anthropic-compatible endpoint. |
 
+### More providers
+
+Pick these in the provider list of **I use other provider** (onboarding) or **Settings → AI → Add connection**. Each has its own fields and a **Get … API Key** link.
+
+| Provider | Setup | Models |
+|----------|-------|--------|
+| **LM Studio** | Base URL of the local server (default `http://localhost:1234`); no key. Start LM Studio's local server first. | **Refresh Models** lists the loaded models |
+| **LiteLLM** | Base URL of the proxy (default `http://localhost:4000`); key optional | **Refresh Models** |
+| **Requesty** | API key; optional custom base URL (default `https://router.requesty.ai/v1`) | **Refresh Models** |
+| **Unbound** | API key | **Refresh Models** |
+| **Poe** | API key; base URL (default `https://api.poe.com/v1`) | **Refresh Models** |
+| **SambaNova** | API key | Built-in list with prices and context windows |
+| **Fireworks AI**, **Baseten** | API key | The Pi SDK catalog |
+| **Qwen Code** | The OAuth credentials file the official Qwen client writes (default `~/.qwen/oauth_creds.json`); the token is refreshed when it expires. The free tier has been discontinued. | Built-in list |
+| **GCP Vertex AI** | Project ID and region, plus a credentials JSON, a key file path, or application default credentials (`gcloud auth application-default login`) | Claude (Claude Agent SDK, built-in list with prices) or Gemini (Pi SDK) |
+
+Requesty and Unbound receive the app's name (`HTTP-Referer`, `X-Title`) with each request, as they ask.
+
 ### Architecture
 
 Nexgile Code uses two agent backends:

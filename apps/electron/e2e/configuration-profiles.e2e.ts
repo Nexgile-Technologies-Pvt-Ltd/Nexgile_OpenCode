@@ -34,9 +34,11 @@ const profileRow = (settings: Locator, name: string) =>
 
 async function openRowMenu(window: Page, settings: Locator, name: string): Promise<void> {
   const more = profileRow(settings, name).getByRole('button', { name: 'More' })
-  await expect(more).toHaveAttribute('data-state', 'closed')
-  await more.click()
-  await expect(window.getByRole('menuitem', { name: 'Add Profile' })).toBeVisible()
+  // The list re-renders after each save, which can swallow a click on the old row: retry until the menu is open.
+  await expect(async () => {
+    if (await more.getAttribute('data-state') !== 'open') await more.click()
+    await expect(window.getByRole('menuitem', { name: 'Add Profile' })).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 30_000 })
 }
 
 async function setReasoningEffort(window: Page, settings: Locator, name: string, level: string): Promise<void> {

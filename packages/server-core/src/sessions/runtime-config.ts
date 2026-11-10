@@ -1,5 +1,5 @@
 import type { AgentProvider, LlmAuthType } from '@nexgile/shared/agent/backend'
-import { isCompatProvider, modelSupportsImages, type LlmConnection } from '@nexgile/shared/config'
+import { isCompatProvider, modelSupportsImages, toCustomEndpointModel, type LlmConnection } from '@nexgile/shared/config'
 import type { FileAttachment } from '@nexgile/shared/protocol'
 
 export interface BackendRuntimeSignatureInput {
@@ -23,12 +23,8 @@ function definedObject<T extends Record<string, unknown>>(obj: T): Record<string
 function normalizeCustomModels(connection: LlmConnection): Array<Record<string, unknown>> {
   return (connection.models ?? [])
     .map(model => {
-      if (typeof model === 'string') return { id: model }
-      return definedObject({
-        id: model.id,
-        contextWindow: model.contextWindow,
-        supportsImages: typeof model.supportsImages === 'boolean' ? model.supportsImages : undefined,
-      })
+      const entry = toCustomEndpointModel(model)
+      return typeof entry === 'string' ? { id: entry } : definedObject({ ...entry })
     })
     .sort((a, b) => String(a.id).localeCompare(String(b.id)))
 }
@@ -82,6 +78,7 @@ export function buildBackendRuntimeSignature(input: BackendRuntimeSignatureInput
                       ? connection.customEndpoint.supportsImages
                       : undefined,
                     maxTokens: connection.customEndpoint.maxTokens,
+                    headers: connection.customEndpoint.headers,
                   })
                 : undefined,
               models: normalizeCustomModels(connection),

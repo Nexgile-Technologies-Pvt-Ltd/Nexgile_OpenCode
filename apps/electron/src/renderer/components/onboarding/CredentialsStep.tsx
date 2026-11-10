@@ -18,6 +18,7 @@ import {
   type OAuthStatus,
 } from "../apisetup"
 import type { CustomEndpointApi } from '@config/llm-connections'
+import type { VertexConnectionConfig } from '@config/provider-catalog'
 
 export type CredentialStatus = ApiKeyStatus | OAuthStatus
 
@@ -42,6 +43,10 @@ interface CredentialsStepProps {
     activePreset?: string
     models?: string[]
     customApi?: CustomEndpointApi
+    vertex?: VertexConnectionConfig
+    hasVertexCredentials?: boolean
+    credentialsPath?: string
+    connectionSlug?: string
   }
 }
 
@@ -272,6 +277,7 @@ export function CredentialsStep({
     editInitialValues?.connectionDefaultModel ?? '',
     (editInitialValues?.models ?? []).join('|'),
     editInitialValues?.customApi ?? '',
+    editInitialValues?.connectionSlug ?? '',
   ].join('::')
 
   return (

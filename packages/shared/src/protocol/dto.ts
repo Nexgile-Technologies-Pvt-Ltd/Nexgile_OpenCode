@@ -21,6 +21,7 @@ import type { ThinkingLevel } from '../agent/thinking-levels'
 import type { BoundPr, PrMonitorState } from './pr-watch'
 import type { BtwExchange, BtwUsage } from '../slash-commands/btw'
 import type { CustomEndpointConfig } from '../config/llm-connections'
+import type { VertexConnectionConfig } from '../config/provider-catalog'
 import type {
   AuthRequest as SharedAuthRequest,
   CredentialInputMode as SharedCredentialInputMode,
@@ -916,7 +917,32 @@ export interface LlmConnectionSetup {
    * persists for both new and re-auth connections. Optional and fail-soft.
    */
   oauthIdentity?: ClaudeOAuthIdentityDto
+  /**
+   * Provider picked in the setup form when it is a PRV-01 catalog provider
+   * (`provider-catalog.ts`). The server takes its route, name, base URL, headers
+   * and model metadata from the catalog.
+   */
+  providerPreset?: string
+  /** GCP Vertex AI settings (providerPreset 'vertex'). */
+  vertex?: VertexConnectionConfig
+  /** Pasted Vertex credentials JSON; kept in the credential store, never in config.json. */
+  vertexCredentialsJson?: string
+  /** Qwen Code OAuth credentials file (providerPreset 'qwen-code'). */
+  credentialsPath?: string
 }
+
+/** Request of `LLM_Connection:listProviderModels` (Refresh models in the setup form). */
+export interface ListProviderModelsParams {
+  providerPreset: string
+  baseUrl?: string
+  apiKey?: string
+  /** Connection being edited: a masked key resolves to its stored key. */
+  connectionSlug?: string
+}
+
+export type ListProviderModelsResult =
+  | { success: true; models: Array<{ id: string; contextWindow?: number }> }
+  | { success: false; error: string }
 
 export interface TestLlmConnectionParams {
   provider: 'anthropic' | 'pi'
@@ -931,6 +957,8 @@ export interface TestLlmConnectionParams {
   piAuthProvider?: string
   /** Optional custom endpoint protocol hint so setup tests mirror runtime routing */
   customEndpoint?: CustomEndpointConfig
+  /** PRV-01 catalog provider; a provider without a required key may be tested without one. */
+  providerPreset?: string
 }
 
 export interface TestLlmConnectionResult {

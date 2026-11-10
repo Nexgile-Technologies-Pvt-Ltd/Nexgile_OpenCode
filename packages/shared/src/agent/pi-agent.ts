@@ -334,6 +334,7 @@ export class PiAgent extends BaseAgent {
       | { type: 'api_key'; key: string }
       | { type: 'oauth'; access: string; refresh: string; expires: number }
       | { type: 'iam'; accessKeyId: string; secretAccessKey: string; region?: string; sessionToken?: string }
+      | { type: 'ambient' }
   } | null> {
     return auth.getPiAuth.call(this)
   }
@@ -343,6 +344,10 @@ export class PiAgent extends BaseAgent {
     runtime: { piAuthProvider?: string },
   ): Record<string, string> {
     return auth.buildAwsEnv.call(this, piAuth, runtime)
+  }
+
+  buildProviderEnv(runtime: { piAuthProvider?: string }): Promise<Record<string, string>> {
+    return auth.buildProviderEnv.call(this, runtime)
   }
 
   refreshAndPushTokens(): Promise<void> {
