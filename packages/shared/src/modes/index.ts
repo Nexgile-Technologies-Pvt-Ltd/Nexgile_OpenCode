@@ -11,3 +11,4 @@ export { TRANSLATE_MODE, TRANSLATE_INSTRUCTIONS, TRANSLATE_ROLE_DEFINITION } fro
 export * from './tool-groups.ts';
 export * from './prompt.ts';
 export * from './mode-profiles.ts';
+export * from './custom-modes.ts';

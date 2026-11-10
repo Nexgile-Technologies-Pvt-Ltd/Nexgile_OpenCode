@@ -417,6 +417,18 @@ export const CHANNEL_MAP = {
   listCustomAgents: invoke(RPC_CHANNELS.customAgents.LIST),
   createCustomAgent: invoke(RPC_CHANNELS.customAgents.CREATE),
   setDefaultCustomAgent: invoke(RPC_CHANNELS.customAgents.SET_DEFAULT),
+  listModes: invoke(RPC_CHANNELS.modes.LIST),
+  saveCustomMode: invoke(RPC_CHANNELS.modes.SAVE),
+  checkDeleteCustomMode: invoke(RPC_CHANNELS.modes.DELETE_CHECK),
+  deleteCustomMode: invoke(RPC_CHANNELS.modes.DELETE),
+  saveModePrompt: invoke(RPC_CHANNELS.modes.SAVE_PROMPT),
+  resetModePromptField: invoke(RPC_CHANNELS.modes.RESET_PROMPT_FIELD),
+  setGlobalModeInstructions: invoke(RPC_CHANNELS.modes.SET_INSTRUCTIONS),
+  exportMode: invoke(RPC_CHANNELS.modes.EXPORT),
+  importModes: invoke(RPC_CHANNELS.modes.IMPORT),
+  getModeSystemPrompt: invoke(RPC_CHANNELS.modes.SYSTEM_PROMPT),
+  modeRulesHaveContent: invoke(RPC_CHANNELS.modes.RULES_HAS_CONTENT),
+  openModesConfig: invoke(RPC_CHANNELS.modes.OPEN_CONFIG),
 
   // Steering docs (E6-2)
   generateSteeringDocs: invoke(RPC_CHANNELS.steeringDocs.GENERATE),

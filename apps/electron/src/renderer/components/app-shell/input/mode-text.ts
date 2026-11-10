@@ -5,7 +5,7 @@
  */
 
 import { useTranslation } from 'react-i18next'
-import { isBuiltinModeSlug, resolveSessionMode, type ModeConfig } from '@nexgile/shared/modes'
+import { getModeBySlug, isBuiltinModeSlug, resolveSessionMode, type ModeConfig } from '@nexgile/shared/modes'
 
 export function useModeText() {
   const { t } = useTranslation()
@@ -14,12 +14,21 @@ export function useModeText() {
     description: (mode: ModeConfig): string => {
       if (!mode.description) return ''
       if (!isBuiltinModeSlug(mode.slug) || mode.source) return mode.description
+      // A built-in description changed in Settings → Modes (MSH-05) is shown as written
+      if (mode.description !== getModeBySlug(mode.slug)?.description) return mode.description
       return t(`modes.${mode.slug}.description`, { defaultValue: mode.description })
     },
   }
 }
 
+/** Names of the custom modes seen so far (MSH-05), for labels that only have a slug. */
+const customModeNames = new Map<string, string>()
+
+export function rememberCustomModeNames(modes: readonly ModeConfig[]): void {
+  for (const mode of modes) if (mode.source) customModeNames.set(mode.slug, mode.name)
+}
+
 /** The display name of a session's mode slug ('Code' when unset). */
 export function modeNameForSlug(slug: string | undefined): string {
-  return resolveSessionMode(slug).name
+  return (slug ? customModeNames.get(slug) : undefined) ?? resolveSessionMode(slug).name
 }

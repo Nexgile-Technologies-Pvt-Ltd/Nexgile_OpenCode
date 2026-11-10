@@ -413,6 +413,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   workspace: 'Building2',
   permissions: 'ShieldCheck',
   labels: 'Tag',
+  modes: 'Shapes',
   skills: 'Zap',
   plugins: 'Puzzle',
   directory: 'Store',

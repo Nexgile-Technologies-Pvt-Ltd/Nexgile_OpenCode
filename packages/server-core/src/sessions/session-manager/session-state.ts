@@ -24,6 +24,7 @@ import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { clearActiveCheckpointTurn } from '@nexgile/shared/checkpoints'
 import { normalizeAgentId } from '@nexgile/shared/agents'
 import { getModeBySlug, listedModes, getAllModes, normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { sessionLog } from './runtime'
 import { applyModeProfile, rememberModeProfile, type ModeProfileOutcome } from './mode-profiles'
 import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
@@ -596,7 +597,8 @@ export function setSessionMode(this: SessionManager, sessionId: string, modeSlug
   const managed = this.sessions.get(sessionId)
   if (!managed) return Promise.resolve(undefined)
   const next = normalizeSessionModeSlug(modeSlug)
-  const mode = getModeBySlug(next)
+  // Custom modes of the session's folder and Global (MSH-05) count too
+  const mode = getModeBySlug(next, loadSessionModesFor({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory }))
   if (!mode) throw new Error(`Unknown mode: ${modeSlug}`)
   // Hidden modes (Explore, Coordinator, Greenfield) are only started by the app (MSH-02)
   if (mode.hidden && !options?.allowHidden) throw new Error(`The ${mode.name} mode cannot be switched to`)
@@ -629,8 +631,9 @@ export function switchSessionModeFromAgent(
 ): { ok: true; slug: string; name: string; unchanged?: boolean } | { ok: false; error: string } {
   const managed = this.sessions.get(sessionId)
   if (!managed) return { ok: false, error: 'Session not found.' }
-  const listed = listedModes(getAllModes()).map(mode => mode.slug).join(', ')
-  const mode = getModeBySlug(normalizeSessionModeSlug(modeSlug))
+  const customModes = loadSessionModesFor({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
+  const listed = listedModes(getAllModes(customModes)).map(mode => mode.slug).join(', ')
+  const mode = getModeBySlug(normalizeSessionModeSlug(modeSlug), customModes)
   if (!mode) return { ok: false, error: `Unknown mode "${modeSlug}". Modes you can switch to: ${listed}.` }
   if (mode.hidden) {
     return { ok: false, error: `The ${mode.name} mode ("${mode.slug}") is hidden and cannot be switched to. Modes you can switch to: ${listed}.` }

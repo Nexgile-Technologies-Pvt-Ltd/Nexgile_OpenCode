@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 import { getAllModes, listedModes, normalizeModeProfiles } from '@nexgile/shared/modes'
 import { SettingsCard, SettingsSection, SettingsToggle } from '@/components/settings'
 import { WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
+import { useCustomModes } from '@/hooks/useCustomModes'
 import type { LlmConnectionWithStatus } from '../../../shared/types'
 
 export interface ModeProfilesSectionProps {
@@ -23,7 +24,9 @@ export function ModeProfilesSection({ workspaceId, connections }: ModeProfilesSe
   const { t } = useTranslation()
   const [bindings, setBindings] = React.useState<Record<string, string>>()
   const [locked, setLocked] = React.useState(false)
-  const modes = React.useMemo(() => listedModes(getAllModes()), [])
+  // Custom modes too (MSH-05)
+  const { customModes } = useCustomModes(workspaceId)
+  const modes = React.useMemo(() => listedModes(getAllModes(customModes)), [customModes])
 
   const load = React.useCallback(() => {
     if (!window.electronAPI) return

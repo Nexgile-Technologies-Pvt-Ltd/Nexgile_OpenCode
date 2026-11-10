@@ -235,7 +235,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       : value
 
     // Validate key is a known workspace setting
-    const validKeys = ['name', 'model', 'enabledSourceSlugs', 'permissionMode', 'cyclablePermissionModes', 'thinkingLevel', 'codingMode', 'workingDirectory', 'localMcpEnabled', 'defaultLlmConnection', 'chatStarters', 'workflowsEnabled', 'lockProfileAcrossModes']
+    const validKeys = ['name', 'model', 'enabledSourceSlugs', 'permissionMode', 'cyclablePermissionModes', 'thinkingLevel', 'codingMode', 'workingDirectory', 'localMcpEnabled', 'defaultLlmConnection', 'chatStarters', 'workflowsEnabled', 'lockProfileAcrossModes', 'modeProfiles']
     if (!validKeys.includes(key)) {
       throw new Error(`Invalid workspace setting key: ${key}. Valid keys: ${validKeys.join(', ')}`)
     }
@@ -281,6 +281,11 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       // Top-level; stored only when on, so workspaces that never lock keep an unchanged config
       if (normalizedValue === true) config.lockProfileAcrossModes = true
       else delete config.lockProfileAcrossModes
+    } else if (key === 'modeProfiles') {
+      // Profile per mode (MSH-04), set from Settings → Modes → API Configuration (MSH-05)
+      const profiles = normalizeModeProfiles(normalizedValue)
+      if (Object.keys(profiles).length > 0) config.modeProfiles = profiles
+      else delete config.modeProfiles
     } else if (key === 'chatStarters') {
       // Top-level field, not in defaults
       config.chatStarters = (normalizedValue as Array<{ label: string; prompt: string }> | undefined) ?? []

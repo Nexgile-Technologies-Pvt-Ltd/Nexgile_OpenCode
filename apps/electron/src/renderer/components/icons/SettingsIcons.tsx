@@ -7,6 +7,7 @@
  */
 
 import {
+  Shapes,
   Activity,
   BadgeCheck,
   Blocks,
@@ -47,6 +48,7 @@ export const PermissionsIcon = ({ className }: IconProps) => <ShieldCheck classN
 export const LabelsIcon = ({ className }: IconProps) => <Tag className={className} />
 export const PluginsIcon = ({ className }: IconProps) => <Puzzle className={className} />
 export const SkillsIcon = ({ className }: IconProps) => <Zap className={className} />
+export const ModesIcon = ({ className }: IconProps) => <Shapes className={className} />
 export const DirectoryIcon = ({ className }: IconProps) => <Store className={className} />
 export const McpMarketplaceIcon = ({ className }: IconProps) => <Server className={className} />
 export const SkillsMarketplaceIcon = ({ className }: IconProps) => <Store className={className} />
@@ -72,6 +74,7 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   workspace: WorkspaceIcon,
   permissions: PermissionsIcon,
   labels: LabelsIcon,
+  modes: ModesIcon,
   skills: SkillsIcon,
   plugins: PluginsIcon,
   directory: DirectoryIcon,

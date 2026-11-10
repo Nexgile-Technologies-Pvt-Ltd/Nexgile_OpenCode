@@ -11,6 +11,7 @@ import { getProjectSpecsDir, resolveNexgileProjectRoot } from '../nexgile-projec
 import { getBrowserSettings, isBrowserToolAvailable } from '../config/storage/browser-settings.ts';
 import { getBugfixAgentPrompt, getQuickSpecAgentPrompt } from '../specs/spec-agent-prompt.ts';
 import { isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
+import { loadGlobalModeInstructions, loadSessionModes } from './custom-modes-store.ts';
 import { getModePromptSection, getModeSwitchNotice, type ModePromptExtras } from './prompt.ts';
 import { browserCheckFor, getBrowserCheckSection } from './prompts/browser-check.ts';
 import { modeHasGroup, type ModeConfig } from './types.ts';
@@ -63,6 +64,28 @@ export function specModeAppNote(specsDir: string): string {
 export const PLAN_MODE_APP_NOTE =
   'Plan File: write the plan as a Markdown file in the plansFolderPath named in <session_state> (for example <plansFolderPath>/<short-name>.md), then call plan_exit with that path. plan_exit shows the plan and asks the user to implement it here (in Code mode), keep refining it, or start fresh in a new session; end your reply after calling it.';
 
+/** The folder a session's `.nexgilemodes` is read from. */
+export function modesProjectRoot(ctx: ModePromptContext): string | undefined {
+  if (ctx.workspaceRootPath) return resolveNexgileProjectRoot({ workspaceRootPath: ctx.workspaceRootPath, workingDirectory: ctx.workingDirectory });
+  return ctx.workingDirectory;
+}
+
+/** The custom modes and changed built-in modes a session sees (MSH-05); pass as `customModes`. */
+export function loadSessionModesFor(ctx: ModePromptContext): ModeConfig[] {
+  let projectRoot: string | undefined;
+  try {
+    projectRoot = modesProjectRoot(ctx);
+  } catch {
+    // an unreadable folder: global modes only
+  }
+  return loadSessionModes({ projectRoot });
+}
+
+/** A session's mode, with custom modes and changed built-in texts (MSH-05). */
+export function resolveSessionModeIn(modeSlug: string | null | undefined, ctx: ModePromptContext): ModeConfig {
+  return resolveSessionMode(modeSlug, loadSessionModesFor(ctx));
+}
+
 /** This app's additions to a mode's instructions. */
 export function modePromptExtras(mode: ModeConfig, ctx: ModePromptContext): ModePromptExtras {
   const notes: string[] = [];
@@ -85,17 +108,17 @@ export function modePromptExtras(mode: ModeConfig, ctx: ModePromptContext): Mode
     });
     if (check) notes.push(getBrowserCheckSection(check));
   }
-  return { appNotes: notes };
+  return { appNotes: notes, globalInstructions: loadGlobalModeInstructions() };
 }
 
 /** The system-prompt section of a session's mode. */
 export function getSessionModePromptSection(modeSlug: string | null | undefined, ctx: ModePromptContext): string {
-  const mode = resolveSessionMode(modeSlug);
+  const mode = resolveSessionModeIn(modeSlug, ctx);
   return getModePromptSection(mode, modePromptExtras(mode, ctx));
 }
 
 /** The one-time notice for the first message after a session's mode changed. */
 export function getSessionModeSwitchNotice(modeSlug: string | null | undefined, ctx: ModePromptContext): string {
-  const mode = resolveSessionMode(modeSlug);
+  const mode = resolveSessionModeIn(modeSlug, ctx);
   return getModeSwitchNotice(mode, modePromptExtras(mode, ctx));
 }

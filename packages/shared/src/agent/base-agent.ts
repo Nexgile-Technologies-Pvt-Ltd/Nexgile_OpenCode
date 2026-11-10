@@ -100,6 +100,7 @@ import { formatCustomAgentContext } from '../custom-agents/context.ts';
 import { setSessionAgentToolPolicy, toolPolicyFromAgent } from '../custom-agents/tool-policy.ts';
 import { normalizeSessionModeSlug, resolveSessionMode } from '../modes/builtin.ts';
 import { setSessionMode } from '../modes/policy.ts';
+import { loadSessionModes } from '../modes/custom-modes-store.ts';
 import type { ModeConfig } from '../modes/types.ts';
 import { currentSessionBrowserContext, type SessionBrowserContext } from '../modes/session-prompt.ts';
 import { getLlmConnection } from '../config/storage.ts';
@@ -629,7 +630,14 @@ export abstract class BaseAgent implements AgentBackend {
 
   /** The session's mode (Code when its slug names no mode). */
   getMode(): ModeConfig {
-    return resolveSessionMode(this._modeSlug);
+    // Custom modes and changed built-in texts (MSH-05), re-read when their files change
+    let projectRoot: string | undefined;
+    try {
+      projectRoot = this.getNexgileProjectRoot();
+    } catch {
+      // No workspace folder (tests, headless helpers): global modes only
+    }
+    return resolveSessionMode(this._modeSlug, loadSessionModes({ projectRoot }));
   }
 
   // ============================================================

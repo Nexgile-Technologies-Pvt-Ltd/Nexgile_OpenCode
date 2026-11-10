@@ -20,6 +20,8 @@ export const MODE_TOOL_NAMES_NOTE =
 
 /** What the app adds to a mode's instructions (the specs folder, the plan file). */
 export interface ModePromptExtras {
+  /** Custom Instructions for All Modes (MSH-05), before the mode's own instructions. */
+  globalInstructions?: string;
   /** Extra lines after the mode's instructions, specific to this app and session. */
   appNotes?: readonly string[];
 }
@@ -55,6 +57,9 @@ function modeBody(mode: ModeConfig, extras?: ModePromptExtras): string {
   const editGroup = mode.groups.find(group => Array.isArray(group) && group[0] === 'edit');
   if (Array.isArray(editGroup) && editGroup[1]?.fileRegex) {
     lines.push(`File edits are limited to: ${editGroup[1].description ?? editGroup[1].fileRegex} (pattern ${editGroup[1].fileRegex}).`);
+  }
+  if (extras?.globalInstructions?.trim()) {
+    lines.push('', `Global Instructions:\n${extras.globalInstructions.trim()}`);
   }
   if (mode.customInstructions?.trim()) {
     lines.push('', `Mode-specific Instructions:\n${mode.customInstructions.trim()}`);

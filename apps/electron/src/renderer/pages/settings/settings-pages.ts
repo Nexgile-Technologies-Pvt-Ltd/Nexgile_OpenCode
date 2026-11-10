@@ -26,6 +26,7 @@ import PermissionsSettingsPage from './PermissionsSettingsPage'
 import LabelsSettingsPage from './LabelsSettingsPage'
 import PluginsSettingsPage from './PluginsSettingsPage'
 import SkillsSettingsPage from './SkillsSettingsPage'
+import ModesSettingsPage from './ModesSettingsPage'
 import DirectorySettingsPage from './DirectorySettingsPage'
 import McpServersSettingsPage from './McpServersSettingsPage'
 import McpMarketplacePage from './McpMarketplacePage'
@@ -54,6 +55,7 @@ export const SETTINGS_PAGE_COMPONENTS: Record<SettingsSubpage, ComponentType> = 
   workspace: WorkspaceSettingsPage,
   permissions: PermissionsSettingsPage,
   labels: LabelsSettingsPage,
+  modes: ModesSettingsPage,
   skills: SkillsSettingsPage,
   plugins: PluginsSettingsPage,
   directory: DirectorySettingsPage,

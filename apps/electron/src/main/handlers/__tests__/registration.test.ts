@@ -131,6 +131,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     workbenchSearch,
     chatContext,
     sourceControl,
+    modes,
   ] = await Promise.all([
     import('@nexgile/server-core/handlers/rpc/auth'),
     import('@nexgile/server-core/handlers/rpc/automations'),
@@ -174,6 +175,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     import('@nexgile/server-core/handlers/rpc/workbench-search'),
     import('@nexgile/server-core/handlers/rpc/chat-context'),
     import('@nexgile/server-core/handlers/rpc/source-control'),
+    import('@nexgile/server-core/handlers/rpc/modes'),
   ])
 
   // GUI handler channels (remain in electron)
@@ -235,6 +237,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     ...workbenchSearch.HANDLED_CHANNELS,
     ...chatContext.HANDLED_CHANNELS,
     ...sourceControl.HANDLED_CHANNELS,
+    ...modes.HANDLED_CHANNELS,
     ...browser.HANDLED_CHANNELS,
     ...browserCookies.HANDLED_CHANNELS,
     ...chromeBrowser.HANDLED_CHANNELS,

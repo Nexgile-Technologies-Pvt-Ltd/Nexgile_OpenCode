@@ -10,6 +10,7 @@ import { runSecurityScanForAgent } from './security-scan-tool'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { createGoalHandler } from './editor-commands'
 import { EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
+import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { join } from 'path'
@@ -1149,7 +1150,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // A delegated mode (MSH-02): any listed mode, or the Explore helper; never the
       // coordinator or Greenfield, which only the app starts
       if (request.modeSlug) {
-        const mode = getModeBySlug(request.modeSlug)
+        const mode = getModeBySlug(request.modeSlug, loadSessionModesFor({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory }))
         if (!mode) throw new Error(`Unknown mode: ${request.modeSlug}`)
         if (mode.hidden && mode.slug !== EXPLORE_MODE_SLUG) throw new Error(`The ${mode.name} mode cannot be delegated to`)
       }

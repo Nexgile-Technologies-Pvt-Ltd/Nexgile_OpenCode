@@ -24,6 +24,7 @@ import {
   type SlashCommandId,
 } from '@/components/ui/slash-command-menu'
 import { useCustomAgents } from '@/hooks/useCustomAgents'
+import { useCustomModes } from '@/hooks/useCustomModes'
 import { useSlashMenuSources } from '@/hooks/useSlashMenuSources'
 import type { McpPromptGroup } from '@nexgile/shared/protocol'
 import { useSessionProjectTools } from '@/hooks/useSessionProjectTools'
@@ -1113,11 +1114,13 @@ export function FreeFormInput({
   )
   // The session's modes as `/slug` commands (MSH-04), where the composer can switch them
   const modeText = useModeText()
+  // Custom modes and changed built-in texts (MSH-05): Global and this folder's .nexgilemodes
+  const { customModes } = useCustomModes(onModeChange ? workspaceId : null, workingDirectory)
   const slashSessionModes = React.useMemo<SlashModeItem[]>(
-    () => (onModeChange ? listedModes(getAllModes()).map(mode => ({ slug: mode.slug, name: modeText.name(mode), description: modeText.description(mode) })) : []),
+    () => (onModeChange ? listedModes(getAllModes(customModes)).map(mode => ({ slug: mode.slug, name: modeText.name(mode), description: modeText.description(mode) })) : []),
     // modeText is rebuilt each render; its output only changes with the language
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [onModeChange, t],
+    [onModeChange, customModes, t],
   )
   const inlineSlash = useInlineSlashCommand({
     inputRef: richInputRef,
@@ -2303,6 +2306,7 @@ export function FreeFormInput({
             <ComposerSessionModeChip
               modeSlug={modeSlug}
               onModeChange={onModeChange}
+              customModes={customModes}
               compact={compactMode}
               disabled={disabled}
             />

@@ -877,6 +877,26 @@ export interface ElectronAPI {
   listCustomAgents(workspaceId: string, workingDirectory?: string): Promise<CustomAgentsListing>
   createCustomAgent(workspaceId: string, workingDirectory: string | undefined, input: NewCustomAgentInput): Promise<string>
   setDefaultCustomAgent(workspaceId: string, agentId: string): Promise<void>
+  // Settings → Modes (MSH-05). `workingDirectory` picks the folder whose .nexgilemodes is read.
+  listModes(workspaceId: string, workingDirectory?: string): Promise<import('@nexgile/shared/modes').ModesListing>
+  /** Create (`isNew`) or change a custom mode in its file (config.source: global or the folder) */
+  saveCustomMode(workspaceId: string, workingDirectory: string | undefined, slug: string, config: import('@nexgile/shared/modes').ModeConfig, options?: { isNew?: boolean }): Promise<import('@nexgile/shared/modes').ModeConfig>
+  checkDeleteCustomMode(workspaceId: string, workingDirectory: string | undefined, slug: string): Promise<import('@nexgile/shared/modes').ModeDeleteCheck>
+  deleteCustomMode(workspaceId: string, workingDirectory: string | undefined, slug: string): Promise<void>
+  /** Change (null: reset) the texts of a built-in mode */
+  saveModePrompt(slug: string, override: import('@nexgile/shared/modes').ModePromptOverride | null): Promise<import('@nexgile/shared/modes').ModePrompts>
+  resetModePromptField(slug: string, field: import('@nexgile/shared/modes').ModePromptField): Promise<import('@nexgile/shared/modes').ModePrompts>
+  /** Custom Instructions for All Modes */
+  setGlobalModeInstructions(text: string): Promise<void>
+  /** A mode as shareable YAML (with its rules folder's files) */
+  exportMode(workspaceId: string, workingDirectory: string | undefined, slug: string): Promise<import('@nexgile/shared/modes').ModeExportResult>
+  /** Pick an exported YAML file and import its modes as Global or folder modes */
+  importModes(workspaceId: string, workingDirectory: string | undefined, source: import('@nexgile/shared/modes').CustomModeSource): Promise<import('@nexgile/shared/modes').ModeImportResult>
+  /** The full system prompt a session in this folder gets in the mode */
+  getModeSystemPrompt(workspaceId: string, workingDirectory: string | undefined, slug: string): Promise<string>
+  modeRulesHaveContent(workspaceId: string, workingDirectory: string | undefined, slug: string): Promise<boolean>
+  /** Create the modes file if missing and return its path (Edit Global / Folder Modes) */
+  openModesConfig(workspaceId: string, workingDirectory: string | undefined, source: import('@nexgile/shared/modes').CustomModeSource): Promise<string>
 
   // Steering docs (E6-2): draft product.md / tech.md / structure.md, plus the prompt that refines them
   generateSteeringDocs(workspaceId: string, workingDirectory: string | undefined, options?: { overwrite?: boolean }): Promise<{ steeringDir: string; written: string[]; skipped: string[]; refinePrompt: string }>

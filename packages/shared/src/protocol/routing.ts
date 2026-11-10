@@ -716,6 +716,19 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.customAgents.LIST,
   RPC_CHANNELS.customAgents.CREATE,
   RPC_CHANNELS.customAgents.SET_DEFAULT,
+  // modes — custom_modes.yaml, .nexgilemodes and mode-prompts.json on the workspace's server (MSH-05)
+  RPC_CHANNELS.modes.LIST,
+  RPC_CHANNELS.modes.SAVE,
+  RPC_CHANNELS.modes.DELETE_CHECK,
+  RPC_CHANNELS.modes.DELETE,
+  RPC_CHANNELS.modes.SAVE_PROMPT,
+  RPC_CHANNELS.modes.RESET_PROMPT_FIELD,
+  RPC_CHANNELS.modes.SET_INSTRUCTIONS,
+  RPC_CHANNELS.modes.EXPORT,
+  RPC_CHANNELS.modes.IMPORT,
+  RPC_CHANNELS.modes.SYSTEM_PROMPT,
+  RPC_CHANNELS.modes.RULES_HAS_CONTENT,
+  RPC_CHANNELS.modes.OPEN_CONFIG,
 
   // statuses — workspace metadata
   RPC_CHANNELS.statuses.LIST,
