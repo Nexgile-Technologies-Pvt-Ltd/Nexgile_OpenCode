@@ -246,6 +246,13 @@ function SearchPaletteBody({
         close()
         onNewSession(trimmed || undefined)
         break
+      case "Escape":
+        // Close from the input itself: the dialog's own Escape handling closes only the topmost
+        // layer, so a tooltip left open behind the palette would swallow the first Escape.
+        e.preventDefault()
+        e.stopPropagation()
+        close()
+        break
     }
   }
 
