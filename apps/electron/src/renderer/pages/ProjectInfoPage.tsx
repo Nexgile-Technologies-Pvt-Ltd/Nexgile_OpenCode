@@ -79,6 +79,14 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     setTabRequest(null)
   }, [tabRequest, projectSlug, setTabRequest, setTab])
 
+  // The project page opened (THR-03): a project made while Threads was on may take its first look.
+  useEffect(() => {
+    if (!threadsEnabled || !workspaceId) return
+    window.electronAPI.threads.openProject(workspaceId, projectSlug).catch((err: unknown) => {
+      console.warn('[ProjectInfoPage] threads.openProject failed:', err)
+    })
+  }, [threadsEnabled, workspaceId, projectSlug])
+
   // Threads turned off while one of its tabs was open: back to Sessions.
   useEffect(() => {
     if (!threadsEnabled && THREADS_PROJECT_TABS.includes(tab)) setTab('sessions')

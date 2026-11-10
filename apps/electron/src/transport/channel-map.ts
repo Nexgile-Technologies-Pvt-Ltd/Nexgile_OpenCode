@@ -802,6 +802,8 @@ export const CHANNEL_MAP = {
   'threads.onChanged': listener(RPC_CHANNELS.threads.CHANGED),
   'threads.getSummaries': invoke(RPC_CHANNELS.threads.GET_SUMMARIES),
   'threads.checkGitHubCli': invoke(RPC_CHANNELS.threads.CHECK_GITHUB_CLI),
+  'threads.sendMessage': invoke(RPC_CHANNELS.threads.SEND_MESSAGE),
+  'threads.openProject': invoke(RPC_CHANNELS.threads.OPEN_PROJECT),
 
   // Pages
   getPages: invoke(RPC_CHANNELS.pages.GET),

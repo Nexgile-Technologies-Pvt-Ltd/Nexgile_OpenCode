@@ -1,0 +1,59 @@
+/** THR-03 (#144): the coordinator's start_thread and list_threads handlers. */
+
+import { describe, expect, it } from 'bun:test';
+import { handleListThreads, handleStartThread } from './threads.ts';
+import type { SessionToolContext, StartThreadToolInput, ThreadsToolCallbacks } from '../context.ts';
+import { SESSION_TOOL_DEFS } from '../tool-defs.ts';
+
+function ctxWith(threads?: Partial<ThreadsToolCallbacks>): SessionToolContext {
+  return { threads } as unknown as SessionToolContext;
+}
+
+describe('threads handlers', () => {
+  it('refuse outside a coordinator', async () => {
+    const start = await handleStartThread(ctxWith(), { title: 'a', task: 'b' });
+    expect(start.isError).toBe(true);
+    expect(start.content[0]!.text).toContain('coordinator');
+    const list = await handleListThreads(ctxWith(), {});
+    expect(list.isError).toBe(true);
+  });
+
+  it('start_thread passes the input and returns the new thread', async () => {
+    const seen: StartThreadToolInput[] = [];
+    const ctx = ctxWith({
+      startThread: async (input) => {
+        seen.push(input);
+        return { threadId: 'thr_1', state: 'queued', message: 'Thread "Add a health endpoint" is Queued.' };
+      },
+    });
+    const input = { title: 'Add a health endpoint', task: 'Add GET /health returning 200', message_id: 'msg_1', done_when: ['GET /health returns 200'] };
+    const result = await handleStartThread(ctx, input);
+    expect(result.isError).toBeFalsy();
+    expect(seen).toEqual([input]);
+    expect(JSON.parse(result.content[0]!.text)).toMatchObject({ threadId: 'thr_1', state: 'queued' });
+  });
+
+  it('start_thread reports a refusal as an error', async () => {
+    const result = await handleStartThread(ctxWith({ startThread: async () => { throw new Error('A thread needs a task'); } }), { title: 'x', task: '' });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('start_thread refused: A thread needs a task');
+  });
+
+  it('list_threads returns every thread with a total', async () => {
+    const result = await handleListThreads(ctxWith({
+      listThreads: async () => [{ id: 'thr_1', title: 'A', state: 'queued', folder: '/f', createdAt: '2026-11-10T00:00:00.000Z' }],
+    }), {});
+    expect(JSON.parse(result.content[0]!.text)).toMatchObject({ total: 1, threads: [{ id: 'thr_1', state: 'queued' }] });
+  });
+
+  it('are registered: start_thread changes records, list_threads only reads', () => {
+    const start = SESSION_TOOL_DEFS.find(d => d.name === 'start_thread');
+    const list = SESSION_TOOL_DEFS.find(d => d.name === 'list_threads');
+    expect(start?.safeMode).toBe('block');
+    expect(start?.readOnly).toBeFalsy();
+    expect(list?.safeMode).toBe('allow');
+    expect(list?.readOnly).toBe(true);
+    expect(start!.inputSchema.safeParse({ title: 'A', task: 'B' }).success).toBe(true);
+    expect(start!.inputSchema.safeParse({ title: 'A' }).success).toBe(false);
+  });
+});

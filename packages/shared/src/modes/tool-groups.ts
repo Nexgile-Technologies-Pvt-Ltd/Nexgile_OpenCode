@@ -22,7 +22,7 @@
  */
 
 import { parseMcpToolName } from '../agent/tool-categories.ts';
-import { isPlanningModeSlug } from './builtin.ts';
+import { COORDINATOR_MODE_SLUG, isPlanningModeSlug } from './builtin.ts';
 import { getGroupName, type ModeConfig, type ToolGroup } from './types.ts';
 
 /** What a tool is, for modes: one of the groups, always available, or not classified. */
@@ -48,6 +48,12 @@ const APP_MCP_SERVERS = new Set(['session', 'workspace']);
 
 /** App tools offered only in planning modes (Plan), as in the Coding Agent. */
 const PLANNING_ONLY_APP_TOOLS = new Set(['plan_exit']);
+
+/**
+ * The project tools of a Threads coordinator (THR-03): offered only in Coordinator mode, the
+ * hidden mode a project's coordinator chat runs in, so no other session ever starts a thread.
+ */
+export const COORDINATOR_ONLY_APP_TOOLS = new Set(['start_thread', 'list_threads']);
 
 /** The bare name of an app tool (`mcp__session__plan_exit` → `plan_exit`), or the name itself. */
 function appToolName(toolName: string): string {
@@ -194,6 +200,7 @@ export function toolInModeList(toolName: string, names: readonly string[]): bool
 export function isToolOfferedInMode(mode: ModeConfig, toolName: string): boolean {
   if (mode.disallowedTools && toolInModeList(toolName, mode.disallowedTools)) return false;
   if (PLANNING_ONLY_APP_TOOLS.has(appToolName(toolName))) return isPlanningModeSlug(mode.slug);
+  if (COORDINATOR_ONLY_APP_TOOLS.has(appToolName(toolName))) return mode.slug === COORDINATOR_MODE_SLUG;
   const cls = classifyModeTool(toolName);
   if (cls === 'always') {
     // Delegation is kept only when named, if the mode names its tools
@@ -215,7 +222,7 @@ export function isToolOfferedInMode(mode: ModeConfig, toolName: string): boolean
 export function claudeDisallowedToolsForMode(mode: ModeConfig): string[] {
   const names = [
     ...Object.values(CLAUDE_GROUP_TOOLS).flat(),
-    ...[...Object.values(APP_GROUP_TOOLS).flat(), ...PLANNING_ONLY_APP_TOOLS].map(name => `mcp__session__${name}`),
+    ...[...Object.values(APP_GROUP_TOOLS).flat(), ...PLANNING_ONLY_APP_TOOLS, ...COORDINATOR_ONLY_APP_TOOLS].map(name => `mcp__session__${name}`),
     'Task', 'Agent',
   ];
   return names.filter(name => !isToolOfferedInMode(mode, name));

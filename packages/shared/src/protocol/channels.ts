@@ -994,6 +994,9 @@ export const RPC_CHANNELS = {
     // THR-02: each project's thread line on the Projects page, and the gh check of New project
     GET_SUMMARIES: 'threads:getSummaries',
     CHECK_GITHUB_CLI: 'threads:checkGitHubCli',
+    // THR-03: the person's message to the coordinator, and a project page opening (its first look)
+    SEND_MESSAGE: 'threads:sendMessage',
+    OPEN_PROJECT: 'threads:openProject',
   },
   pages: {
     GET: 'pages:get',

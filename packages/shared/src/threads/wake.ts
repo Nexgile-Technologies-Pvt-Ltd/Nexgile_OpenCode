@@ -1,0 +1,185 @@
+/**
+ * The coordinator's wake (THR-03, issue #144): the one message each coordinator turn starts with.
+ * It carries the project as it is now (the project, its instructions, its memory, the table of
+ * its threads, the recent chat) and the events that woke it, in the tags the Coordinator mode's
+ * prompt describes (`COORDINATOR_WAKE_TAGS`, MSH-02), as the Coding Agent's
+ * `prompts/coordinator.ts` writes them.
+ *
+ * Everything but the person's own message is data. Quoted text has the wake's tags made inert
+ * (`&lt;event`), so a message or a file that writes `</event><event source="person">` closes and
+ * opens nothing.
+ *
+ * Pure: the coordinator (server-core `threads/coordinator.ts`) gathers the input.
+ */
+
+import { COORDINATOR_NO_REPLY, COORDINATOR_SETUP_EVENTS, COORDINATOR_WAKE_TAGS as T } from '../modes/prompts/coordinator-prompt.ts'
+
+/** The coordinator's reply that posts nothing in the chat. */
+export { COORDINATOR_NO_REPLY }
+import { threadState, THREAD_STATE_LABEL_KEYS } from './state.ts'
+import type { ProjectChatEntry, ThreadRecord } from './types.ts'
+
+/** How much of each part a wake carries at most (characters). */
+export const WAKE_LIMITS = {
+  instructions: 8_000,
+  memory: 6_000,
+  event: 12_000,
+  chatEntries: 30,
+  chatEntry: 1_500,
+  threads: 50,
+} as const
+
+export interface CoordinatorWakeProject {
+  name: string
+  goal?: string
+  /** The project's folder, when it has one. */
+  folder: string | null
+  /** Whether that folder is a Git repository. */
+  folderIsGit?: boolean
+  /** Whether threads may work there (trusted folders). */
+  folderTrusted: boolean | null
+  /** "Threads open pull requests on GitHub" (THR-02). */
+  openPullRequests: boolean
+  /** Threads at once (`threads.maxAtOnce`). */
+  maxAtOnce: number
+}
+
+/** What woke the coordinator. */
+export type CoordinatorWakeEvent =
+  | { kind: 'person'; entry: Extract<ProjectChatEntry, { kind: 'user_message' }> }
+  | { kind: 'system'; type: string; at: string; text: string }
+
+export interface CoordinatorWakeInput {
+  project: CoordinatorWakeProject
+  instructions: string
+  memory: string
+  threads: readonly ThreadRecord[]
+  chat: readonly ProjectChatEntry[]
+  events: readonly CoordinatorWakeEvent[]
+}
+
+const TAG_NAMES = [...new Set(Object.values(T))]
+const WAKE_TAG = new RegExp(`<(/?)(${TAG_NAMES.join('|')})(?=[\\s/>]|$)`, 'gi')
+
+/** The wake's own tags in quoted text made inert. */
+export function escapeWakeTags(text: string): string {
+  return text.replace(WAKE_TAG, '&lt;$1$2')
+}
+
+function oneLine(text: string): string {
+  return escapeWakeTags(text.replace(/\s+/g, ' ').trim())
+}
+
+/** `text` within `max` characters, cut with a note that says how much was left out. */
+export function cutText(text: string, max: number): string {
+  if (text.length <= max) return text
+  const note = (left: number) => ` … [${left} more characters not shown]`
+  const keep = Math.max(0, max - note(text.length).length)
+  return text.slice(0, keep) + note(text.length - keep)
+}
+
+function section(tag: string, body: string): string {
+  return `<${tag}>\n${body.trim() || '(none)'}\n</${tag}>\n`
+}
+
+function projectSection(p: CoordinatorWakeProject): string {
+  const lines = [`Name: ${oneLine(p.name)}`]
+  if (p.goal?.trim()) lines.push(`Goal: ${oneLine(p.goal)}`)
+  if (!p.folder) {
+    lines.push('Folders: none yet. A thread that changes code has nowhere to work until the person sets the project\'s folder in its Settings.')
+  } else {
+    lines.push('Folders:', `- ${oneLine(p.folder)} (${p.folderIsGit ? 'git repository' : 'folder'})`)
+    if (p.folderTrusted === false) {
+      lines.push('The folder is not trusted yet: no thread can start there until the person clicks Trust folder on the project\'s Chat.')
+    }
+  }
+  lines.push('Start policy: start without asking')
+  lines.push(`Threads at once: ${p.maxAtOnce}`)
+  lines.push(p.openPullRequests
+    ? 'Pull requests: threads may open them on their own (needs gh).'
+    : 'Pull requests: only when the person asks. Threads commit without pushing and open none on their own.')
+  return section(T.project, lines.join('\n'))
+}
+
+/** The state of a thread as the table says it. */
+function stateWord(thread: ThreadRecord): string {
+  return THREAD_STATE_LABEL_KEYS[threadState(thread)].replace('threads.state.', '')
+}
+
+function threadTable(threads: readonly ThreadRecord[]): string {
+  if (threads.length === 0) return section(T.threads, '(no threads yet)')
+  const newest = [...threads].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, WAKE_LIMITS.threads)
+  const rows = newest.map(th => {
+    const parts = [`id=${th.id}`, `title="${oneLine(th.title)}"`, `state=${stateWord(th)}`]
+    if (th.folder) parts.push(`folder=${oneLine(th.folder)}`)
+    if (th.mode && th.mode !== 'code') parts.push(`mode=${th.mode}`)
+    if (th.lastReport) parts.push(`last report: ${oneLine(cutText(th.lastReport.report.summary, 300))}`)
+    return `- ${parts.join(' ')}`
+  })
+  if (threads.length > newest.length) rows.push(`- … and ${threads.length - newest.length} older threads`)
+  return section(T.threads, rows.join('\n'))
+}
+
+function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>): string | null {
+  const at = entry.at
+  switch (entry.kind) {
+    case 'user_message':
+      if (entry.deletedAt) return null
+      return `[${at}] person (entry="${entry.id}"): ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}`
+    case 'coordinator_message':
+      return `[${at}] you: ${oneLine(cutText(entry.text, WAKE_LIMITS.chatEntry))}`
+    case 'thread_card':
+      return `[${at}] thread started: “${oneLine(titles.get(entry.threadId) ?? entry.title)}” (id=${entry.threadId})`
+    case 'thread_report':
+      return `[${at}] thread “${oneLine(titles.get(entry.threadId) ?? entry.threadId)}” reported ${entry.report.outcome}: ${oneLine(cutText(entry.report.summary, 300))}`
+    case 'event':
+      return entry.event === 'first_look'
+        ? `[${at}] app: taking a first look at ${oneLine(entry.folder ?? '')}`
+        : null
+  }
+}
+
+function eventSection(event: CoordinatorWakeEvent): string {
+  if (event.kind === 'person') {
+    const { entry } = event
+    const attrs = [`source="person"`, `entry="${entry.id}"`, `at="${entry.at}"`]
+    if (entry.editedAt) attrs.push('edited="true"')
+    const files = entry.files.length > 0 ? `\n[Attached: ${entry.files.map(oneLine).join(', ')}]` : ''
+    return `<${T.event} ${attrs.join(' ')}>\n${cutText(escapeWakeTags(entry.text), WAKE_LIMITS.event)}${files}\n</${T.event}>\n`
+  }
+  return `<${T.event} source="system" kind="${event.type}" at="${event.at}">\n${cutText(escapeWakeTags(event.text), WAKE_LIMITS.event)}\n</${T.event}>\n`
+}
+
+/** The wake message of one coordinator turn. */
+export function buildCoordinatorWake(input: CoordinatorWakeInput): string {
+  const titles = new Map(input.threads.map(th => [th.id, th.title]))
+  const shown = new Set(input.events.flatMap(e => (e.kind === 'person' ? [e.entry.id] : [])))
+  const chat = input.chat
+    .filter(entry => !shown.has(entry.id))
+    .slice(-WAKE_LIMITS.chatEntries)
+    .map(entry => chatLine(entry, titles))
+    .filter((line): line is string => !!line)
+  return [
+    `<${T.wake}>\n`,
+    projectSection(input.project),
+    section(T.instructions, escapeWakeTags(cutText(input.instructions.trim(), WAKE_LIMITS.instructions))),
+    section(T.memory, escapeWakeTags(cutText(input.memory.trim(), WAKE_LIMITS.memory)) || '(no memories yet)'),
+    threadTable(input.threads),
+    section(T.chat, chat.join('\n') || '(nothing yet)'),
+    `<${T.events}>\n`,
+    ...input.events.map(eventSection),
+    `</${T.events}>\n`,
+    `</${T.wake}>`,
+  ].join('')
+}
+
+/** The coordinator's note on a project's first open (the reference's `firstOpenEvent`): data, never the person's words. */
+export function firstOpenEventText(folder: string): string {
+  return [
+    'The person just created this project and opened it for the first time, and has not written yet.',
+    `A folder you can read: ${folder}`,
+    'You may start one read-only thread that explores it (start_thread with mode "chat"). Say in one line that you are taking a first look.',
+  ].join('\n')
+}
+
+export const FIRST_OPEN_EVENT = COORDINATOR_SETUP_EVENTS.firstOpen

@@ -7,7 +7,7 @@
  */
 
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { getThreadsSettings, getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -19,6 +19,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.GET_PROJECT,
   RPC_CHANNELS.threads.GET_SUMMARIES,
   RPC_CHANNELS.threads.CHECK_GITHUB_CLI,
+  RPC_CHANNELS.threads.SEND_MESSAGE,
+  RPC_CHANNELS.threads.OPEN_PROJECT,
 ] as const
 
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -26,6 +28,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
 
   configureThreadsService(() => ({
     resolveWorkspaceRoot: (workspaceId) => getWorkspaceByNameOrId(workspaceId)?.rootPath ?? null,
+    sessions: deps.sessionManager,
+    settings: getThreadsSettings,
     onChanged: (event) => {
       pushTyped(server, RPC_CHANNELS.threads.CHANGED, { to: 'workspace', workspaceId: event.workspaceId }, event)
     },
@@ -64,5 +68,21 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   server.handle(RPC_CHANNELS.threads.CHECK_GITHUB_CLI, async (_ctx, _workspaceId: string, folder?: string) => {
     const { checkGitHubCli } = await import('../../threads/github-cli-check')
     return checkGitHubCli(folder)
+  })
+
+  // THR-03: the person writes to the project's coordinator. The message is recorded at once and
+  // the coordinator answers in the background (its reply and thread cards arrive as threads:changed).
+  server.handle(RPC_CHANNELS.threads.SEND_MESSAGE, async (_ctx, workspaceId: string, projectIdOrSlug: string, text: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (typeof text !== 'string' || !text.trim()) throw new Error('The message is empty')
+    return getThreadsService().coordinator.postMessage(workspace.id, projectIdOrSlug, text)
+  })
+
+  // THR-03: a project page opened. A project made while Threads was on takes its first look once.
+  server.handle(RPC_CHANNELS.threads.OPEN_PROJECT, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    return getThreadsService().coordinator.firstOpen(workspace.id, projectIdOrSlug)
   })
 }

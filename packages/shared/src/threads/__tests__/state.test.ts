@@ -1,8 +1,8 @@
 /** THR-01 (#142): one pure function says where a thread is, for the card, the list and the Overview. */
 
 import { describe, expect, it } from 'bun:test'
-import { countThreadStates, projectLineParts, summarizeProjectThreads, takesPlace, threadState } from '../state.ts'
-import type { ThreadReport } from '../types.ts'
+import { countThreadStates, orderProjectChat, projectLineParts, summarizeProjectThreads, takesPlace, threadState } from '../state.ts'
+import type { ProjectChatEntry, ThreadReport } from '../types.ts'
 
 const report = (outcome: ThreadReport['outcome']) => ({
   at: 'now',
@@ -65,5 +65,29 @@ describe('project row line', () => {
     expect(projectLineParts({ working: 0, needsYou: 1, idle: 0, total: 1 })).toEqual([{ key: 'needsYou', count: 1 }])
     expect(projectLineParts(summarizeProjectThreads([]))).toEqual([{ key: 'noThreads' }])
     expect(projectLineParts(summarizeProjectThreads([{ resolvedAt: 'now' }]))).toEqual([{ key: 'allResolved' }])
+  })
+})
+
+describe('orderProjectChat (THR-03)', () => {
+  const at = '2026-11-10T10:00:00.000Z'
+  const msg = (id: string): ProjectChatEntry => ({ id, at, kind: 'user_message', text: id, files: [] })
+  const answer = (id: string, replyTo?: string): ProjectChatEntry => ({ id, at, kind: 'coordinator_message', text: id, ...(replyTo ? { replyTo } : {}) })
+  const card = (id: string, threadId: string, replyTo?: string): ProjectChatEntry => ({ id, at, kind: 'thread_card', threadId, title: threadId, ...(replyTo ? { replyTo } : {}) })
+  const done = (id: string, threadId: string): ProjectChatEntry => ({ id, at, kind: 'thread_report', threadId, report: report('finished').report })
+  const ids = (entries: ProjectChatEntry[]) => orderProjectChat(entries).map(e => e.id)
+
+  it('puts each card and answer under the message it answers, and each report under its card', () => {
+    expect(ids([
+      msg('m1'),
+      msg('m2'),
+      card('c1', 'thr_1', 'm1'),
+      answer('a2', 'm2'),
+      done('r1', 'thr_1'),
+      answer('a1', 'm1'),
+    ])).toEqual(['m1', 'c1', 'r1', 'a1', 'm2', 'a2'])
+  })
+
+  it('leaves entries whose message is gone where they were written', () => {
+    expect(ids([answer('a0'), card('c1', 'thr_1', 'gone'), msg('m1'), done('r9', 'thr_9')])).toEqual(['a0', 'c1', 'm1', 'r9'])
   })
 })

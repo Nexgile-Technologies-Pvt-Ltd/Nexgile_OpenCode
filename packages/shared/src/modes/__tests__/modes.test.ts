@@ -99,7 +99,8 @@ describe('tool groups for both backends (MSH-01)', () => {
   });
 
   it('offers Code every tool on both backends', () => {
-    expect(claudeDisallowedToolsForMode(mode('code'))).toEqual(['mcp__session__plan_exit']);
+    // Except plan_exit (planning modes) and a project coordinator's tools (Coordinator mode, THR-03).
+    expect(claudeDisallowedToolsForMode(mode('code'))).toEqual(['mcp__session__plan_exit', 'mcp__session__start_thread', 'mcp__session__list_threads']);
     expect(piDisabledToolsForMode(mode('code'))).toEqual([]);
     expect(isToolOfferedInMode(mode('code'), 'SomeFutureTool')).toBe(true);
   });

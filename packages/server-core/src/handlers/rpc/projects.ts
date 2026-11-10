@@ -100,6 +100,17 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
       copyFromProjectId: input.copyFromProjectId,
       ...(typeof input.threadsOpenPullRequests === 'boolean' ? { threadsOpenPullRequests: input.threadsOpenPullRequests } : {}),
     })
+    // A project made while Threads is on gets one first open (THR-03): its first look, if any,
+    // is decided when its page opens.
+    const { getThreadsSettings } = await import('@nexgile/shared/config')
+    if (getThreadsSettings().enabled) {
+      try {
+        const { updateThreadsIndex } = await import('@nexgile/shared/threads')
+        updateThreadsIndex(workspace.rootPath, project.slug, index => { index.firstOpenPending = true })
+      } catch (error) {
+        log.warn(`Could not mark ${project.slug} for its first open: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
     await broadcastChanged(workspaceId, workspace.rootPath)
     log.info(`Created project: ${project.slug}${input.copyFromProjectId ? ` (imported from ${input.copyFromProjectId})` : ''}`)
     return project

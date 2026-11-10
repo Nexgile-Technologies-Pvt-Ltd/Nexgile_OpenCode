@@ -6,7 +6,7 @@
  * Browser-safe.
  */
 
-import type { ThreadRecord } from './types.ts'
+import type { ProjectChatEntry, ThreadRecord } from './types.ts'
 
 export const THREAD_STATES = [
   'working',
@@ -129,4 +129,51 @@ export function projectLineParts(summary: ProjectThreadsSummary): ProjectLinePar
   if (summary.idle) parts.push({ key: 'idle', count: summary.idle })
   if (parts.length === 0) parts.push({ key: summary.total === 0 ? 'noThreads' : 'allResolved' })
   return parts
+}
+
+/** The entry an entry sits under in the chat: the message it answers, or its thread's card. */
+function chatParentKey(entry: ProjectChatEntry): string | undefined {
+  switch (entry.kind) {
+    case 'coordinator_message':
+    case 'thread_card':
+      return entry.replyTo
+    case 'thread_report':
+      return `card:${entry.threadId}`
+    default:
+      return undefined
+  }
+}
+
+/**
+ * The project chat in the order it is shown (THR-03): each answer and each thread card under the
+ * person's message it answers, each thread's report under its card, the rest as written. An
+ * entry whose message or card is not in the chat stays where it was written.
+ */
+export function orderProjectChat(entries: readonly ProjectChatEntry[]): ProjectChatEntry[] {
+  const keyOf = (entry: ProjectChatEntry) => (entry.kind === 'thread_card' ? `card:${entry.threadId}` : entry.id)
+  const present = new Set(entries.map(keyOf))
+  const children = new Map<string, ProjectChatEntry[]>()
+  const roots: ProjectChatEntry[] = []
+  for (const entry of entries) {
+    const parent = chatParentKey(entry)
+    if (parent && parent !== keyOf(entry) && present.has(parent)) {
+      const list = children.get(parent) ?? []
+      list.push(entry)
+      children.set(parent, list)
+    } else {
+      roots.push(entry)
+    }
+  }
+  const out: ProjectChatEntry[] = []
+  const seen = new Set<string>()
+  const visit = (entry: ProjectChatEntry) => {
+    if (seen.has(entry.id)) return
+    seen.add(entry.id)
+    out.push(entry)
+    for (const child of children.get(keyOf(entry)) ?? []) visit(child)
+  }
+  for (const entry of roots) visit(entry)
+  // A cycle (never written by the app) leaves entries unvisited: show them as written.
+  for (const entry of entries) if (!seen.has(entry.id)) out.push(entry)
+  return out
 }

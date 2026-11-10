@@ -1,0 +1,246 @@
+/**
+ * THR-03 (#144): the project coordinator. A message in the project chat wakes a hidden
+ * Coordinator-mode session; its reply is posted in the chat, or it starts threads whose cards sit
+ * under the message. A new project's first open takes a first look only when
+ * `exploreOnFirstOpen` is on.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
+import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
+import { COORDINATOR_NO_REPLY, orderProjectChat, readProjectChat, readThreadsIndex, updateThreadsIndex } from '@nexgile/shared/threads'
+import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
+import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
+
+/** What the fake coordinator model does with one wake. */
+type Script = (wake: string, sessionId: string) => Promise<{ text?: string; reason?: SessionCompletionEvent['reason'] }>
+
+class FakeSessions {
+  readonly created: CreateSessionOptions[] = []
+  readonly wakes: string[] = []
+  private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  private readonly ids = new Set<string>()
+  script: Script = async () => ({ text: 'Hello.' })
+
+  readonly api = {
+    createSession: async (_ws: string, options?: CreateSessionOptions) => {
+      this.created.push(options!)
+      const id = `coord-${this.created.length}`
+      this.ids.add(id)
+      return { id } as never
+    },
+    getSession: async (id: string) => (this.ids.has(id) ? ({ id } as never) : null),
+    sendMessage: async (sessionId: string, message: string) => {
+      this.wakes.push(message)
+      const { text, reason = 'complete' } = await this.script(message, sessionId)
+      for (const listener of [...this.complete]) listener({ sessionId, workspaceId: 'ws', reason, finalText: text })
+    },
+    onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
+      this.complete.add(listener)
+      return () => { this.complete.delete(listener) }
+    },
+    onSessionActivity: () => () => {},
+  } as unknown as CoordinatorSessions
+}
+
+let dir: string
+let root: string
+let folder: string
+let sessions: FakeSessions
+let settings: ThreadsSettings
+let coordinator: ProjectCoordinator
+let changes: number
+const started: string[] = []
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'coordinator-'))
+  root = join(dir, 'workspace')
+  folder = join(dir, 'shop')
+  mkdirSync(folder, { recursive: true })
+  sessions = new FakeSessions()
+  settings = { ...DEFAULT_THREADS_SETTINGS, exploreOnFirstOpen: true }
+  changes = 0
+  started.length = 0
+  coordinator = new ProjectCoordinator(
+    {
+      sessions: sessions.api,
+      settings: () => settings,
+      changed: () => { changes++ },
+      isFolderTrusted: () => true,
+      onThreadStarted: (_ws, _project, thread) => { started.push(thread.title) },
+    },
+    (_ws, idOrSlug) => {
+      const project = loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)
+      if (!project) throw new Error(`Project not found: ${idOrSlug}`)
+      return project
+    },
+  )
+})
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+})
+
+function newProject(over: { workingDirectory?: string; firstOpen?: boolean } = {}) {
+  const project = createProject(root, { name: 'Shop', workingDirectory: 'workingDirectory' in over ? over.workingDirectory : folder })
+  if (over.firstOpen !== false) updateThreadsIndex(root, project.slug, index => { index.firstOpenPending = true })
+  return project
+}
+
+describe('ProjectCoordinator', () => {
+  it('answers a question in the chat without starting a thread', async () => {
+    const project = newProject()
+    sessions.script = async () => ({ text: 'It is a shop: bun, React and a REST API.' })
+    const entry = coordinator.postMessage('ws', project.slug, 'What does this project do?')
+    expect(coordinator.isWorking(project.id)).toBe(true)
+    await coordinator.idle('ws', project.id)
+    expect(coordinator.isWorking(project.id)).toBe(false)
+
+    const chat = readProjectChat(root, project.slug)
+    expect(chat.map(e => e.kind)).toEqual(['user_message', 'coordinator_message'])
+    expect(chat[1]).toMatchObject({ text: 'It is a shop: bun, React and a REST API.', replyTo: entry.id })
+    expect(readThreadsIndex(root, project.slug).threads).toEqual([])
+    expect(started).toEqual([])
+    expect(changes).toBeGreaterThan(0)
+
+    // One hidden Coordinator-mode session, recorded in threads.json, gets the wake.
+    expect(sessions.created).toHaveLength(1)
+    expect(sessions.created[0]).toMatchObject({ hidden: true, modeSlug: COORDINATOR_MODE_SLUG, projectId: project.id, workingDirectory: folder })
+    expect(readThreadsIndex(root, project.slug).coordinatorSessionId).toBe('coord-1')
+    expect(sessions.wakes[0]).toContain('What does this project do?')
+    expect(sessions.wakes[0]).toContain('Name: Shop')
+  })
+
+  it('starts one thread for a piece of work, with its card under the message', async () => {
+    const project = newProject()
+    sessions.script = async (_wake, sessionId) => {
+      const tools = coordinator.toolCallbacksFor(sessionId)!
+      const result = await tools.startThread({ title: 'Add a health endpoint', task: 'Add GET /health that returns 200 with {"ok":true}.' })
+      expect(result.state).toBe('queued')
+      expect(await tools.listThreads()).toHaveLength(1)
+      return { text: COORDINATOR_NO_REPLY }
+    }
+    const message = coordinator.postMessage('ws', project.slug, 'Add a health endpoint')
+    await coordinator.idle('ws', project.id)
+
+    const threads = readThreadsIndex(root, project.slug).threads
+    expect(threads).toHaveLength(1)
+    expect(threads[0]).toMatchObject({ title: 'Add a health endpoint', fromEntryId: message.id, folder })
+    expect(started).toEqual(['Add a health endpoint'])
+    const chat = readProjectChat(root, project.slug)
+    // NO_REPLY posts nothing: the card is the answer.
+    expect(chat.map(e => e.kind)).toEqual(['user_message', 'thread_card'])
+    expect(chat[1]).toMatchObject({ threadId: threads[0]!.id, replyTo: message.id })
+    expect(orderProjectChat(chat).map(e => e.id)).toEqual([message.id, chat[1]!.id])
+  })
+
+  it('refuses the tools to a session that is no coordinator, and a thread with no task', async () => {
+    expect(coordinator.toolCallbacksFor('some-session')).toBeNull()
+    const project = newProject()
+    let refusal = ''
+    sessions.script = async (_wake, sessionId) => {
+      await coordinator.toolCallbacksFor(sessionId)!.startThread({ title: 'x', task: '  ' }).catch((e: Error) => { refusal = e.message })
+      return { text: 'I need more detail.' }
+    }
+    coordinator.postMessage('ws', project.slug, 'Do the thing')
+    await coordinator.idle('ws', project.id)
+    expect(refusal).toBe('A thread needs a task')
+    expect(readThreadsIndex(root, project.slug).threads).toEqual([])
+  })
+
+  it('wakes once for messages that arrive while it answers, and keeps its session', async () => {
+    const project = newProject()
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    let turns = 0
+    sessions.script = async () => {
+      turns++
+      if (turns === 1) await gate
+      return { text: `Answer ${turns}` }
+    }
+    coordinator.postMessage('ws', project.slug, 'First')
+    await Bun.sleep(5)
+    coordinator.postMessage('ws', project.slug, 'Second')
+    coordinator.postMessage('ws', project.slug, 'Third')
+    release()
+    await coordinator.idle('ws', project.id)
+    expect(turns).toBe(2)
+    expect(sessions.wakes[1]).toContain('Second')
+    expect(sessions.wakes[1]).toContain('Third')
+    expect(sessions.created).toHaveLength(1)
+    const answers = readProjectChat(root, project.slug).filter(e => e.kind === 'coordinator_message')
+    expect(answers.map(e => e.text)).toEqual(['Answer 1', 'Answer 2'])
+  })
+
+  it('says in the chat when a turn fails', async () => {
+    const project = newProject()
+    sessions.script = async () => ({ reason: 'error' })
+    coordinator.postMessage('ws', project.slug, 'Hello')
+    await coordinator.idle('ws', project.id)
+    const last = readProjectChat(root, project.slug).at(-1)
+    expect(last).toMatchObject({ kind: 'event', event: 'coordinator_failed', detail: 'the turn failed' })
+  })
+
+  it('reads the folder only once it is trusted', async () => {
+    const untrusted = new ProjectCoordinator(
+      { sessions: sessions.api, settings: () => settings, changed: () => {}, isFolderTrusted: () => false },
+      (_ws, slug) => loadProject(root, slug) ?? loadProjectById(root, slug)!,
+    )
+    const project = newProject()
+    untrusted.postMessage('ws', project.slug, 'Hi')
+    await untrusted.idle('ws', project.id)
+    expect(sessions.created[0]?.workingDirectory).toBe('none')
+    expect(sessions.wakes[0]).toContain('not trusted yet')
+  })
+
+  describe('first open', () => {
+    it('takes a first look when exploreOnFirstOpen is on, once', async () => {
+      const project = newProject()
+      sessions.script = async () => ({ text: 'Starting a read-only look at the folder.' })
+      expect(coordinator.firstOpen('ws', project.slug)).toEqual({ firstLook: true })
+      await coordinator.idle('ws', project.id)
+      const chat = readProjectChat(root, project.slug)
+      expect(chat[0]).toMatchObject({ kind: 'event', event: 'first_look', folder })
+      expect(sessions.wakes[0]).toContain('source="system" kind="first_open"')
+      expect(sessions.wakes[0]).toContain(`A folder you can read: ${folder}`)
+      // Opened again: nothing new.
+      expect(coordinator.firstOpen('ws', project.slug)).toEqual({ firstLook: false })
+      expect(readProjectChat(root, project.slug).filter(e => e.kind === 'event')).toHaveLength(1)
+      const index = readThreadsIndex(root, project.slug)
+      expect(index.firstOpenPending).toBeUndefined()
+      expect(index.firstOpenedAt).toEqual(expect.any(String))
+    })
+
+    it('takes none when exploreOnFirstOpen is off', () => {
+      settings = { ...settings, exploreOnFirstOpen: false }
+      const project = newProject()
+      expect(coordinator.firstOpen('ws', project.slug)).toEqual({ firstLook: false })
+      expect(readProjectChat(root, project.slug)).toEqual([])
+      expect(sessions.wakes).toEqual([])
+      // It is decided once: turning the setting on later takes no look at this project.
+      settings = { ...settings, exploreOnFirstOpen: true }
+      expect(coordinator.firstOpen('ws', project.slug)).toEqual({ firstLook: false })
+    })
+
+    it('takes none for a project made before Threads, with no folder, or after the person wrote', async () => {
+      const old = newProject({ firstOpen: false })
+      expect(coordinator.firstOpen('ws', old.slug)).toEqual({ firstLook: false })
+      const noFolder = createProject(root, { name: 'Notes' })
+      updateThreadsIndex(root, noFolder.slug, index => { index.firstOpenPending = true })
+      expect(coordinator.firstOpen('ws', noFolder.slug)).toEqual({ firstLook: false })
+      const gone = createProject(root, { name: 'Gone', workingDirectory: join(dir, 'missing') })
+      updateThreadsIndex(root, gone.slug, index => { index.firstOpenPending = true })
+      expect(coordinator.firstOpen('ws', gone.slug)).toEqual({ firstLook: false })
+      const wrote = newProject()
+      coordinator.postMessage('ws', wrote.slug, 'Hi')
+      await coordinator.idle('ws', wrote.id)
+      expect(coordinator.firstOpen('ws', wrote.slug)).toEqual({ firstLook: false })
+      expect(readProjectChat(root, wrote.slug).some(e => e.kind === 'event')).toBe(false)
+    })
+  })
+})

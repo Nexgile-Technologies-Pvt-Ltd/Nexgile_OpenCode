@@ -1274,6 +1274,10 @@ export interface ElectronAPI {
     getSummaries(workspaceId: string): Promise<Record<string, import('@nexgile/shared/threads/state').ProjectThreadsSummary>>
     /** THR-02: New project's "Before you start": is `gh` installed and signed in (run in `folder` when it can be read). */
     checkGitHubCli(workspaceId: string, folder?: string): Promise<import('@nexgile/shared/threads/types').GitHubCliCheck>
+    /** THR-03: the person's message in the project chat; the coordinator answers it. */
+    sendMessage(workspaceId: string, projectIdOrSlug: string, text: string): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry>
+    /** THR-03: the project page opened; a new project's first open may take a first look. */
+    openProject(workspaceId: string, projectIdOrSlug: string): Promise<{ firstLook: boolean }>
   }
 
   // Settings > Browser (BRW-01)

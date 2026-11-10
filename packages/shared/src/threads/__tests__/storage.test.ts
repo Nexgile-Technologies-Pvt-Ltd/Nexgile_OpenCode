@@ -18,6 +18,7 @@ import {
   readProjectChat,
   readThreadsIndex,
   updateThreads,
+  updateThreadsIndex,
   writeProjectChat,
 } from '../storage.ts'
 import type { ThreadRecord } from '../types.ts'
@@ -73,6 +74,30 @@ describe('project thread records', () => {
     expect(raw.version).toBe(1)
     expect(raw.threads).toEqual([t])
     expect(readThreadsIndex(root, project.slug).threads).toEqual([t])
+  })
+
+  it('keep the coordinator and first-open marks when the threads change (THR-03)', () => {
+    const project = createProject(root, { name: 'Shop' })
+    updateThreadsIndex(root, project.slug, index => {
+      index.firstOpenPending = true
+      index.coordinatorSessionId = 'session-1'
+    })
+    updateThreads(root, project.slug, threads => { threads.push(thread()) })
+    const index = readThreadsIndex(root, project.slug)
+    expect(index.firstOpenPending).toBe(true)
+    expect(index.coordinatorSessionId).toBe('session-1')
+    expect(index.threads).toHaveLength(1)
+    updateThreadsIndex(root, project.slug, next => { next.firstOpenPending = undefined; next.firstOpenedAt = 'now' })
+    expect(readThreadsIndex(root, project.slug)).toMatchObject({ firstOpenedAt: 'now', coordinatorSessionId: 'session-1' })
+    expect(readThreadsIndex(root, project.slug).firstOpenPending).toBeUndefined()
+  })
+
+  it('record the first look and a failed coordinator turn as chat events (THR-03)', () => {
+    const project = createProject(root, { name: 'Shop' })
+    const at = new Date().toISOString()
+    appendProjectChatEntry(root, project.slug, { id: 'msg_1', at, kind: 'event', event: 'first_look', folder: '/work/shop' })
+    appendProjectChatEntry(root, project.slug, { id: 'msg_2', at, kind: 'event', event: 'coordinator_failed', detail: 'the turn failed' })
+    expect(readProjectChat(root, project.slug).map(e => (e.kind === 'event' ? e.event : e.kind))).toEqual(['first_look', 'coordinator_failed'])
   })
 
   it('refuse a threads.json that is not JSON or newer, and never overwrite it', () => {

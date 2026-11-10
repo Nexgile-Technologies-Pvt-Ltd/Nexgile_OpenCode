@@ -54,6 +54,7 @@ import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
+import { handleListThreads, handleStartThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -411,6 +412,18 @@ const PageRefreshSpecInputSchema = z.object({
   timeoutMs: z.number().optional().describe('Per-run timeout in ms (default 60000, clamped to 1s–15min)'),
   enabled: z.boolean().optional().describe('Set false to pause scheduling without deleting the spec'),
 });
+
+// Threads tools (THR-03): a project's coordinator starts and lists its threads.
+export const StartThreadSchema = z.object({
+  title: z.string().min(1).max(80).describe('A few words saying the thread\'s goal, shown on its card (at most 80 characters)'),
+  task: z.string().min(1).describe('The thread\'s brief in your words: what to do, where, and how to know it is done'),
+  message_id: z.string().optional().describe('The person\'s message this thread is for: the entry="…" of their <event source="person">. Its card sits under that message.'),
+  done_when: z.array(z.string().min(1).max(200)).max(10).optional().describe('How its result is checked, one short line each, only from the person\'s words'),
+  mode: z.string().optional().describe('The mode it runs in. Absent: code. "chat" answers or explores without changing any file.'),
+  waits_for: z.array(z.string()).max(10).optional().describe('Ids of threads of this project it waits for'),
+});
+
+export const ListThreadsSchema = z.object({});
 
 export const ListPagesSchema = z.object({
   projectId: z.string().optional().describe('Only return pages bound to this project ID'),
@@ -919,6 +932,10 @@ Read before you overwrite, and tell the user what you changed.`,
 - insert_pptx {path, afterSlide?}: insert the slides of a .pptx file (e.g. a deck you exported from a slides block)
 Slide numbers are 1-based.`,
 
+  start_thread: `Start one thread of this project: a separate agent that does one piece of work in the project's folder and reports back. Returns at once with the thread's id and state (Queued until it gets a place among Threads at once); never wait for it: its report arrives later as an event. Pass the person's message as message_id so its card sits under their message.`,
+
+  list_threads: `List this project's threads, newest first: id, title, state (working, queued, needs_you, finished, blocked, failed, stopped, resolved), folder, mode and the last report's outcome and summary.`,
+
   list_pages: `List the workspace's Pages — persistent, agent-authored HTML mini dashboards/documents rendered in the app's Pages section (sidebar) and exportable by the user as an offline HTML file or a PDF.
 
 Returns compact summaries: slug, name, kind (static/interactive/live), project, refresh schedule, last refresh outcome, share state, and folder path. Optionally filter by projectId. Use get_page for full details on one page.`,
@@ -1089,6 +1106,9 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'project_library_save', description: TOOL_DESCRIPTIONS.project_library_save, inputSchema: ProjectLibrarySaveSchema, executionMode: 'registry', safeMode: 'block', handler: handleProjectLibrarySave },
   { name: 'memory_read', description: TOOL_DESCRIPTIONS.memory_read, inputSchema: MemoryReadSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleMemoryRead },
   { name: 'update_folder_instructions', description: TOOL_DESCRIPTIONS.update_folder_instructions, inputSchema: UpdateFolderInstructionsSchema, executionMode: 'registry', safeMode: 'block', handler: handleUpdateFolderInstructions },
+  // Threads tools (THR-03: a project's coordinator only; offered in Coordinator mode alone, see modes/tool-groups.ts)
+  { name: 'start_thread', description: TOOL_DESCRIPTIONS.start_thread, inputSchema: StartThreadSchema, executionMode: 'registry', safeMode: 'block', handler: handleStartThread },
+  { name: 'list_threads', description: TOOL_DESCRIPTIONS.list_threads, inputSchema: ListThreadsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListThreads },
   // Pages tools (registry — use the grouped ctx.pages callbacks from SessionManager)
   { name: 'list_pages', description: TOOL_DESCRIPTIONS.list_pages, inputSchema: ListPagesSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListPages },
   { name: 'get_page', description: TOOL_DESCRIPTIONS.get_page, inputSchema: GetPageSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleGetPage },

@@ -16,10 +16,16 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { readProjectChat, readThreadsIndex, ThreadsRecordError } from '@nexgile/shared/threads'
 import { summarizeProjectThreads, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
 import type { ProjectThreadsChangedEvent, ProjectThreadsState } from '@nexgile/shared/threads/types'
+import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
+import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
 
 export interface ThreadsServiceHost {
   /** The workspace's folder, or null when there is no such workspace. */
   resolveWorkspaceRoot(workspaceId: string): string | null
+  /** THR-03: the sessions the coordinator runs in (absent: no coordinator, e.g. in some tests). */
+  sessions?: CoordinatorSessions
+  /** The `threads.*` settings as they are now. */
+  settings?: () => ThreadsSettings
   /** A project's chat or threads changed: the page reloads them. */
   onChanged(event: ProjectThreadsChangedEvent): void
   log?: { info(message: string): void; warn(message: string): void }
@@ -29,7 +35,33 @@ export interface ThreadsServiceHost {
 export type ThreadFolderRefusal = { reason: 'no_folder' } | { reason: 'untrusted'; folder: string }
 
 export class ThreadsService {
+  private coordinatorInstance: ProjectCoordinator | null = null
+
   constructor(readonly host: ThreadsServiceHost) {}
+
+  /** The projects' coordinators (THR-03). Throws when this host runs no sessions. */
+  get coordinator(): ProjectCoordinator {
+    if (!this.coordinatorInstance) {
+      const sessions = this.host.sessions
+      if (!sessions) throw new Error('This server runs no project coordinator')
+      this.coordinatorInstance = new ProjectCoordinator(
+        {
+          sessions,
+          settings: () => this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS,
+          changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
+          isFolderTrusted,
+          log: this.host.log,
+        },
+        (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
+      )
+    }
+    return this.coordinatorInstance
+  }
+
+  /** The coordinator, only once something made it (its tools look it up per call). */
+  get coordinatorIfStarted(): ProjectCoordinator | null {
+    return this.coordinatorInstance
+  }
 
   /** The project, by id or slug, with its workspace folder. Throws when either is not found. */
   project(workspaceId: string, projectIdOrSlug: string): LoadedProject {
@@ -52,6 +84,7 @@ export class ThreadsService {
       threads: readThreadsIndex(root, config.slug).threads,
       folder,
       folderTrusted: folder ? isFolderTrusted(folder) : null,
+      coordinatorWorking: this.coordinatorInstance?.isWorking(config.id) ?? false,
     }
   }
 

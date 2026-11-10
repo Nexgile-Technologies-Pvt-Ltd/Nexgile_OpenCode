@@ -104,6 +104,15 @@ export type ThreadRecord = z.infer<typeof threadRecordSchema>
 export const threadsIndexSchema = z.object({
   version: z.literal(THREADS_STATE_VERSION),
   threads: z.array(threadRecordSchema),
+  /** THR-03: the project's coordinator chat (a hidden session of the project in Coordinator mode). */
+  coordinatorSessionId: nonEmpty.optional(),
+  /**
+   * THR-03: made while Threads was on and not opened yet: its first open may take a first look
+   * (`exploreOnFirstOpen`). A project made before has none, so it never takes one.
+   */
+  firstOpenPending: z.boolean().optional(),
+  /** When the project was first opened (its first look was decided then, once). */
+  firstOpenedAt: isoTime.optional(),
 })
 export type ThreadsIndex = z.infer<typeof threadsIndexSchema>
 
@@ -139,6 +148,15 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
   }),
   /** A thread's report, under its card. */
   entry('thread_report', { threadId: nonEmpty, report: threadReportSchema }),
+  /**
+   * THR-03: a line from the app the person sees (the page words it from `event`): the first look
+   * (`first_look`, with its folder), or a coordinator turn that failed (`coordinator_failed`).
+   */
+  entry('event', {
+    event: z.enum(['first_look', 'coordinator_failed']),
+    folder: z.string().optional(),
+    detail: z.string().optional(),
+  }),
 ])
 export type ProjectChatEntry = z.infer<typeof projectChatEntrySchema>
 export type ProjectChatEntryKind = ProjectChatEntry['kind']
@@ -158,6 +176,8 @@ export interface ProjectThreadsState {
   folderTrusted: boolean | null
   /** The project's folder, when it has one. */
   folder: string | null
+  /** THR-03: the coordinator is answering (a turn of its chat runs). */
+  coordinatorWorking?: boolean
 }
 
 /** Pushed on `threads:changed` when a project's chat or threads change. */

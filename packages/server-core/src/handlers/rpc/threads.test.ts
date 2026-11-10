@@ -9,7 +9,10 @@ import { appendProjectChatEntry, updateThreads } from '@nexgile/shared/threads'
 import type { RpcServer, HandlerFn, RequestContext } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { registerThreadsHandlers } from './threads'
-import { resetThreadsServiceForTests, threadsServiceStarted } from '../../threads/service'
+import { registerProjectsHandlers } from './projects'
+import { getThreadsService, resetThreadsServiceForTests, threadsServiceStarted } from '../../threads/service'
+import { readProjectChat, readThreadsIndex } from '@nexgile/shared/threads'
+import type { SessionCompletionEvent } from '../../sessions/SessionManager'
 
 // THR-01 (#142): the threads channel. Registering it reads nothing (lazy start); the project
 // page gets the project's chat and threads from its folder, and whether its folder may take a
@@ -21,7 +24,26 @@ const trustFile = join(CONFIG_DIR, 'trusted-folders.json')
 let savedConfig: string | null = null
 let savedTrust: string | null = null
 
-function harness() {
+/** A session manager whose coordinator answers every wake with `reply`. */
+function fakeSessionManager(reply: string) {
+  const listeners = new Set<(evt: SessionCompletionEvent) => void>()
+  const wakes: string[] = []
+  return {
+    wakes,
+    manager: {
+      createSession: async () => ({ id: 'coord-1' }),
+      getSession: async () => ({ id: 'coord-1' }),
+      sendMessage: async (sessionId: string, message: string) => {
+        wakes.push(message)
+        queueMicrotask(() => { for (const l of [...listeners]) l({ sessionId, workspaceId: WORKSPACE_ID, reason: 'complete', finalText: reply }) })
+      },
+      onSessionComplete: (l: (evt: SessionCompletionEvent) => void) => { listeners.add(l); return () => { listeners.delete(l) } },
+      onSessionActivity: () => () => {},
+    } as unknown as HandlerDeps['sessionManager'],
+  }
+}
+
+function harness(sessionManager: HandlerDeps['sessionManager'] = {} as HandlerDeps['sessionManager']) {
   const handlers = new Map<string, HandlerFn>()
   const pushes: Array<{ channel: string; args: unknown[] }> = []
   const server: RpcServer = {
@@ -33,7 +55,7 @@ function harness() {
   }
   const noop = () => {}
   const deps = {
-    sessionManager: {} as HandlerDeps['sessionManager'],
+    sessionManager,
     oauthFlowStore: {} as HandlerDeps['oauthFlowStore'],
     platform: {
       appRootPath: '/', resourcesPath: '/', isPackaged: false, appVersion: '0.0.0-test', isDebugMode: true,
@@ -42,6 +64,7 @@ function harness() {
     },
   } as HandlerDeps
   registerThreadsHandlers(server, deps)
+  registerProjectsHandlers(server, deps)
   const ctx: RequestContext = { clientId: 'c1', workspaceId: WORKSPACE_ID, webContentsId: 1 }
   const call = (channel: string, ...args: unknown[]) => {
     const handler = handlers.get(channel)
@@ -170,5 +193,44 @@ describe('threads channel (THR-01)', () => {
     // Whatever this machine has: a typed answer, never a throw.
     expect(typeof check.ok).toBe('boolean')
     if (!check.ok) expect(['gh-missing', 'gh-signed-out', 'gh-error']).toContain(check.problem!)
+  })
+
+  // THR-03 (#144): the project chat's coordinator and a new project's first open.
+  it('marks a project made while Threads is on for its first open, and not one made while it is off', async () => {
+    const { call } = harness()
+    const on = await call(RPC_CHANNELS.projects.CREATE, WORKSPACE_ID, { name: 'On', workingDirectory: repo }) as { slug: string }
+    expect(readThreadsIndex(root, on.slug).firstOpenPending).toBe(true)
+    await call(RPC_CHANNELS.threads.SET_SETTINGS, { enabled: false })
+    const off = await call(RPC_CHANNELS.projects.CREATE, WORKSPACE_ID, { name: 'Off', workingDirectory: repo }) as { slug: string }
+    expect(readThreadsIndex(root, off.slug).firstOpenPending).toBeUndefined()
+  })
+
+  it('posts the first-look line on first open when exploreOnFirstOpen is on, and not when it is off', async () => {
+    const fake = fakeSessionManager('Taking a look.')
+    const { call } = harness(fake.manager)
+    const looked = await call(RPC_CHANNELS.projects.CREATE, WORKSPACE_ID, { name: 'Looked', workingDirectory: repo }) as { id: string; slug: string }
+    expect(await call(RPC_CHANNELS.threads.OPEN_PROJECT, WORKSPACE_ID, looked.slug)).toEqual({ firstLook: true })
+    await getThreadsService().coordinator.idle(WORKSPACE_ID, looked.id)
+    expect(readProjectChat(root, looked.slug).map(e => e.kind)).toEqual(['event', 'coordinator_message'])
+    expect(fake.wakes[0]).toContain('kind="first_open"')
+
+    await call(RPC_CHANNELS.threads.SET_SETTINGS, { exploreOnFirstOpen: false })
+    const quiet = await call(RPC_CHANNELS.projects.CREATE, WORKSPACE_ID, { name: 'Quiet', workingDirectory: repo }) as { slug: string }
+    expect(await call(RPC_CHANNELS.threads.OPEN_PROJECT, WORKSPACE_ID, quiet.slug)).toEqual({ firstLook: false })
+    expect(readProjectChat(root, quiet.slug)).toEqual([])
+    expect(fake.wakes).toHaveLength(1)
+  })
+
+  it('records the person\'s message and posts the coordinator\'s answer', async () => {
+    const fake = fakeSessionManager('It sells things.')
+    const { call, pushes } = harness(fake.manager)
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const entry = await call(RPC_CHANNELS.threads.SEND_MESSAGE, WORKSPACE_ID, project.slug, 'What does this project do?') as { id: string }
+    await getThreadsService().coordinator.idle(WORKSPACE_ID, project.id)
+    const chat = readProjectChat(root, project.slug)
+    expect(chat.map(e => e.kind)).toEqual(['user_message', 'coordinator_message'])
+    expect(chat[1]).toMatchObject({ text: 'It sells things.', replyTo: entry.id })
+    expect(pushes.some(p => p.channel === RPC_CHANNELS.threads.CHANGED)).toBe(true)
+    await expect(async () => call(RPC_CHANNELS.threads.SEND_MESSAGE, WORKSPACE_ID, project.slug, '   ')).toThrow()
   })
 })

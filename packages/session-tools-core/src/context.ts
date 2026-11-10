@@ -430,6 +430,13 @@ export interface SessionToolContext {
    */
   pages?: PagesToolCallbacks;
 
+  /**
+   * Threads tools (THR-03): `start_thread` / `list_threads` of a project's coordinator. Bound by
+   * the backend to the project whose coordinator chat this session is; absent (or refusing) in
+   * any other session.
+   */
+  threads?: ThreadsToolCallbacks;
+
   // ============================================================
   // Office add-ins (office_list_documents / office_get_context /
   //   office_excel / office_powerpoint)
@@ -817,6 +824,46 @@ export interface PagesToolCallbacks {
   updatePage(slug: string, patch: UpdatePageToolPatch): Promise<PageToolDetails>;
   writePageData(slug: string, patch: PageDataToolPatch): Promise<PageDataWriteSummary>;
   deletePage(slug: string): Promise<DeletePageToolResult>;
+}
+
+// ============================================================
+// Threads tools (THR-03)
+// ============================================================
+
+/** What `start_thread` is asked (the Coding Agent's `startThreadRequestSchema`, the fields used here). */
+export interface StartThreadToolInput {
+  title: string;
+  task: string;
+  /** The person's message it was started for (its `entry` id): its card sits under it. */
+  message_id?: string;
+  /** How its result is checked, one line each. */
+  done_when?: string[];
+  /** The mode it runs in (absent: code; "chat" answers without changing files). */
+  mode?: string;
+  /** Threads of the project it waits for. */
+  waits_for?: string[];
+}
+
+export interface StartThreadToolResult {
+  threadId: string;
+  /** Queued: it waits for a place (Threads at once) or for THR-04's runner. */
+  state: string;
+  message: string;
+}
+
+export interface ThreadListToolRow {
+  id: string;
+  title: string;
+  state: string;
+  folder: string;
+  mode?: string;
+  createdAt: string;
+  lastReport?: { outcome: string; summary: string };
+}
+
+export interface ThreadsToolCallbacks {
+  startThread(input: StartThreadToolInput): Promise<StartThreadToolResult>;
+  listThreads(): Promise<ThreadListToolRow[]>;
 }
 
 // ============================================================

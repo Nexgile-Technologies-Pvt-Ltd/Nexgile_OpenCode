@@ -104,7 +104,21 @@ export function updateThreads(
   const current = readThreadsIndex(workspaceRootPath, projectSlug)
   const draft = structuredClone(current.threads)
   const next = change(draft) ?? draft
-  return writeThreadsIndex(workspaceRootPath, projectSlug, { version: THREADS_STATE_VERSION, threads: next }).threads
+  return writeThreadsIndex(workspaceRootPath, projectSlug, { ...current, version: THREADS_STATE_VERSION, threads: next }).threads
+}
+
+/**
+ * Reads, changes and writes the whole `threads.json` (the threads and the project's coordinator
+ * and first-open marks) in one synchronous step. Refuses when the file cannot be read.
+ */
+export function updateThreadsIndex(
+  workspaceRootPath: string,
+  projectSlug: string,
+  change: (index: ThreadsIndex) => ThreadsIndex | void,
+): ThreadsIndex {
+  const draft = structuredClone(readThreadsIndex(workspaceRootPath, projectSlug))
+  const next = change(draft) ?? draft
+  return writeThreadsIndex(workspaceRootPath, projectSlug, { ...next, version: THREADS_STATE_VERSION })
 }
 
 /** One thread, validated (fields it does not know are dropped). */

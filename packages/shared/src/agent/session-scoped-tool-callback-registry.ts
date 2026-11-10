@@ -167,6 +167,11 @@ export interface SessionScopedToolCallbacks {
    */
   prWatch?: import('@nexgile/session-tools-core').PrWatchToolCallbacks;
   /**
+   * Threads tools (start_thread / list_threads, THR-03): offered only in Coordinator mode. Wired by
+   * SessionManager to the project coordinator that owns the invoking session.
+   */
+  threads?: import('@nexgile/session-tools-core').ThreadsToolCallbacks;
+  /**
    * Office add-in tools (office_*). Usually unset per session: every session reaches the same
    * app-wide Office bridge through {@link setOfficeToolCallbacks}; a per-session value wins.
    */

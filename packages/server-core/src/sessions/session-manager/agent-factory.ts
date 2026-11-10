@@ -1372,6 +1372,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           this.enqueuePageThumbnail(managed.workspace.id, managed.workspace.rootPath, pageSlug)
         },
       }),
+      // Threads (THR-03): start_thread / list_threads of a project's coordinator. Looked up per
+      // call: only a session the coordinator is running has them (Coordinator mode offers them).
+      threads: {
+        startThread: async (input) => (await coordinatorToolsFor(managed.id)).startThread(input),
+        listThreads: async () => (await coordinatorToolsFor(managed.id)).listThreads(),
+      },
       // Plugins (plugin_validate) — the "create plugin" flow (#62): validate the folder the agent
       // wrote under {workspace}/plugins/{name}, register it (create its sources) and tell the UI.
       plugins: {
@@ -1748,3 +1754,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
   }
   return managed.agent
 }
+
+/** The Threads tools of a project's coordinator session (THR-03); throws for any other session. */
+async function coordinatorToolsFor(sessionId: string): Promise<import('@nexgile/session-tools-core').ThreadsToolCallbacks> {
+  const { getThreadsService, threadsServiceStarted } = await import('../../threads/service')
+  const tools = threadsServiceStarted() ? getThreadsService().coordinatorIfStarted?.toolCallbacksFor(sessionId) : null
+  if (!tools) throw new Error('This chat is not a project\'s coordinator')
+  return tools
+}
+

@@ -170,6 +170,11 @@ export type {
   MemoryReadResult,
   UpdateFolderInstructionsInput,
   UpdateFolderInstructionsResult,
+  // Threads tools (THR-03)
+  ThreadsToolCallbacks,
+  StartThreadToolInput,
+  StartThreadToolResult,
+  ThreadListToolRow,
   // Pages types
   PagesToolCallbacks,
   OfficeHost,

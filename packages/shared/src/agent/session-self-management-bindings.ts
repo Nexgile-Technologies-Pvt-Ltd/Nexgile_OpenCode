@@ -226,6 +226,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'threads', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.threads;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'office', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.office ?? getOfficeToolCallbacks();
