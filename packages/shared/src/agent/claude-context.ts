@@ -9,6 +9,8 @@
  */
 
 import { isProjectMcpApproved } from '../mcp-config/project-files.ts';
+import { withMarketplaceSecrets } from '../mcp-config/marketplace.ts';
+import { getCredentialManager } from '../credentials/index.ts';
 import { existsSync, readFileSync, writeFileSync, readdirSync, statSync, mkdirSync } from 'fs';
 import { join, basename } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
@@ -267,6 +269,7 @@ export function createClaudeContext(options: ClaudeContextOptions): SessionToolC
     validateStdioMcpConnection,
     validateMcpConnection,
     isProjectMcpApproved: (projectRoot: string) => isProjectMcpApproved(projectRoot),
+    addMcpSecrets: (source, mcp) => withMarketplaceSecrets(getCredentialManager(), source, mcp),
     expandMcpEnv: (sourceSlug, mcp) => {
       const expansion = expandSourceMcpEnv(sourceSlug, mcp);
       return { mcp: expansion.config, message: expansion.message };

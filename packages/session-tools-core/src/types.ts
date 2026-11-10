@@ -328,4 +328,6 @@ export interface SourceConfig {
   connectionError?: string;
   /** Declared by a project folder's MCP file (MCP-03): never started until that folder is approved. */
   projectMcp?: { projectRoot: string; file: string; name: string };
+  /** A server from the user or workspace mcp.json (#69); marketplace installs keep their secrets in the credential store (MCP-02). */
+  mcpJson?: { scope: 'user' | 'workspace'; name: string };
 }

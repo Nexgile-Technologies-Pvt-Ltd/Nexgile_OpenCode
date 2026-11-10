@@ -14,6 +14,7 @@
  *   - decision_api_key::{provider}
  *   - browser_secret::{key}, browser_signin::{folder digest|environment|session}
  *   - project_secrets::{workspaceId}::{projectId}
+ *   - mcp_server_secrets::{installId}
  *
  * Note: Using "::" as delimiter to avoid conflicts with "/" in URLs or paths.
  */
@@ -50,7 +51,10 @@ export type CredentialType =
   | 'browser_signin'
   // A project's secret environment variables (PRJ-07), one JSON map per project,
   // keyed by workspaceId + projectId (in `name`)
-  | 'project_secrets';
+  | 'project_secrets'
+  // Secret environment variables and headers of an MCP server installed from the
+  // marketplace (MCP-02), one JSON map per install, keyed by the install id (in `name`)
+  | 'mcp_server_secrets';
 
 /** Valid credential types for validation */
 const VALID_CREDENTIAL_TYPES: readonly CredentialType[] = [
@@ -72,6 +76,7 @@ const VALID_CREDENTIAL_TYPES: readonly CredentialType[] = [
   'browser_secret',
   'browser_signin',
   'project_secrets',
+  'mcp_server_secrets',
 ] as const;
 
 /** Check if a string is a valid CredentialType */
@@ -183,7 +188,7 @@ function isPageCredential(type: CredentialType): boolean {
 
 /** Check if type is a decision-layer credential (decision provider id via `name`) */
 function isDecisionCredential(type: CredentialType): boolean {
-  return type === 'decision_api_key' || type === 'browser_secret' || type === 'browser_signin';
+  return type === 'decision_api_key' || type === 'browser_secret' || type === 'browser_signin' || type === 'mcp_server_secrets';
 }
 
 /** LLM connection credential types */

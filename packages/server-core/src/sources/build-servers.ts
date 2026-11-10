@@ -24,6 +24,8 @@ import {
 } from '@nexgile/shared/sources'
 import { perf } from '@nexgile/shared/utils'
 import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
+import { withMarketplaceSecrets } from '@nexgile/shared/mcp-config/marketplace'
+import { getCredentialManager } from '@nexgile/shared/credentials'
 
 const defaultLog = createScopedLogger(CONSOLE_LOGGER, 'sources')
 
@@ -41,6 +43,13 @@ export async function buildServersFromSources(
     log.info(`Not starting "${source.config.slug}": ${source.config.projectMcp.file} in ${source.config.projectMcp.projectRoot} is not approved`)
     return false
   })
+  // Secret values of servers installed from the marketplace (MCP-02) live in the credential
+  // store, never in mcp.json: add them to the server's environment or headers in memory.
+  sources = await Promise.all(sources.map(async (source) => {
+    if (!source.config.mcp || (!source.config.mcpJson && !source.config.projectMcp)) return source
+    const mcp = await withMarketplaceSecrets(getCredentialManager(), source.config, source.config.mcp)
+    return mcp === source.config.mcp ? source : { ...source, config: { ...source.config, mcp } }
+  }))
   const span = perf.span('sources.buildServers', { count: sources.length })
   const credManager = getSourceCredentialManager()
   const serverBuilder = getSourceServerBuilder()

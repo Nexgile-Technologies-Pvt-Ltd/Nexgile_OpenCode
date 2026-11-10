@@ -215,6 +215,8 @@ export interface CatalogListingEntry {
   installedAs?: string;
   /** Plugin entries: the last update check found a newer version */
   updateAvailable?: boolean;
+  /** MCP marketplace installs of this entry, globally and in the current project (MCP-02) */
+  mcpInstalls?: McpInstallSummary[];
 }
 
 export interface CatalogListing {
@@ -324,6 +326,8 @@ export interface McpMarketplaceQuery {
   cursor?: string;
   /** Ask the registries again instead of answering from the cache */
   refresh?: boolean;
+  /** The session whose folder is "This project", for the install state (MCP-02) */
+  sessionId?: string;
 }
 
 /** How one registry answered: `unreachable` = no answer at all (offline), `error` = it answered with an error */
@@ -352,4 +356,77 @@ export interface McpMarketplacePage {
   status: McpMarketplaceStatus;
   /** Pass to the next call for more; absent at the end */
   nextCursor?: string;
+}
+
+// ============================================================
+// MCP marketplace installs (MCP-02)
+// ============================================================
+
+export type McpInstallScope = 'global' | 'project';
+
+/** What an MCP server needs to run, and whether this machine has it */
+export interface McpRuntimeStatus {
+  runtime: 'node' | 'python' | 'docker' | 'remote';
+  /** Commands that provide it, in the order they are looked for */
+  commands: string[];
+  /** A command was found (always true for remote servers) */
+  installed: boolean;
+  found?: { command: string; path: string };
+}
+
+export interface McpInstallSummary {
+  id: string;
+  registryId: string;
+  entryId: string;
+  sourceName?: string;
+  displayName: string;
+  serverName: string;
+  scope: McpInstallScope;
+  /** The mcp.json it is in */
+  configPath: string;
+  projectRoot?: string;
+  version?: string;
+  runtime?: McpRuntimeStatus['runtime'];
+  /** The registry has a newer version */
+  updateAvailable?: boolean;
+  latestVersion?: string;
+}
+
+/** What the install dialog shows */
+export interface McpInstallInfo {
+  entry: McpCatalogEntry;
+  registryName: string;
+  runtime: McpRuntimeStatus | null;
+  /** The project folder "This project" installs to; null without one */
+  projectRoot: string | null;
+  globalPath: string;
+  projectPath: string | null;
+  installs: McpInstallSummary[];
+  /** Security scan of the server it would add (➕, same checks as install links) */
+  findings: Array<{ severity: string; message: string; excerpt?: string }>;
+}
+
+export interface McpInstallRequest {
+  registryId: string;
+  entryId: string;
+  sourceName?: string;
+  scope: McpInstallScope;
+  /** Values for the entry's inputs, by name; secret ones go to the credential store */
+  values?: Record<string, string>;
+  /** The session whose folder is "This project" (else the workspace's default folder) */
+  sessionId?: string;
+}
+
+export interface McpInstallOutcome {
+  ok: boolean;
+  error?: string;
+  install?: McpInstallSummary;
+}
+
+/** One row of the Installed tab */
+export interface McpInstalledItem {
+  install: McpInstallSummary;
+  registryName: string;
+  /** The registry could not be asked for the latest version */
+  error?: string;
 }

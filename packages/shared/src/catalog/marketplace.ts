@@ -25,6 +25,7 @@ import { getCatalogSettingsView, loadCatalogRegistries } from './registry.ts';
 import type {
   CatalogListingEntry,
   McpCatalogEntry,
+  McpInstallSummary,
   McpMarketplacePage,
   McpMarketplaceQuery,
   McpMarketplaceSourceStatus,
@@ -40,7 +41,11 @@ function matchesQuery(entry: McpCatalogEntry, query: string): boolean {
 /** One page of the marketplace for a workspace (installed state from its sources) */
 export async function searchMcpMarketplace(
   workspaceRoot: string | null,
-  options: McpMarketplaceQuery & { configDir?: string } = {},
+  options: McpMarketplaceQuery & {
+    configDir?: string;
+    /** Marketplace installs of an entry (MCP-02), for its Installed / Update available state */
+    installsOf?: (registryId: string, entry: McpCatalogEntry) => McpInstallSummary[];
+  } = {},
 ): Promise<McpMarketplacePage> {
   const configDir = options.configDir ?? CONFIG_DIR;
   const query = (options.query ?? '').trim();
@@ -49,7 +54,15 @@ export async function searchMcpMarketplace(
   const installed = workspaceRoot ? catalogSourceSlugs(workspaceRoot) : new Map<string, string>();
   const toListing = (registryId: string, registryName: string, entry: McpCatalogEntry): CatalogListingEntry => {
     const slug = installed.get(catalogKey(registryId, entry.id));
-    return { entry, registryId, registryName, installed: !!slug, ...(slug ? { installedAs: slug } : {}) };
+    const mcpInstalls = options.installsOf?.(registryId, entry) ?? [];
+    return {
+      entry,
+      registryId,
+      registryName,
+      installed: !!slug || mcpInstalls.length > 0,
+      ...(slug ? { installedAs: slug } : {}),
+      ...(mcpInstalls.length ? { mcpInstalls, ...(mcpInstalls.some(i => i.updateAvailable) ? { updateAvailable: true } : {}) } : {}),
+    };
   };
 
   const entries: CatalogListingEntry[] = [];

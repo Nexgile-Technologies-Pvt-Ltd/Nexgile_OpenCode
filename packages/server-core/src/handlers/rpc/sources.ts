@@ -1,4 +1,5 @@
 import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
+import { withMarketplaceSecrets } from '@nexgile/shared/mcp-config/marketplace'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { expandSourceMcpEnv, loadWorkspaceSources } from '@nexgile/shared/sources'
@@ -191,7 +192,9 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       const { CraftMcpClient } = await import('@nexgile/shared/mcp')
       let client: InstanceType<typeof CraftMcpClient>
       // ${VAR} references expand for approved variables only (issue #17)
-      const expansion = expandSourceMcpEnv(sourceSlug, source.config.mcp)
+      // Secrets of a marketplace install (MCP-02) come from the credential store
+      const withSecrets = await withMarketplaceSecrets(getCredentialManager(), source.config, source.config.mcp)
+      const expansion = expandSourceMcpEnv(sourceSlug, withSecrets)
       envMessage = expansion.message
       const mcp = expansion.config
 

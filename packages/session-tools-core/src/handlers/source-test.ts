@@ -755,6 +755,9 @@ async function testMcpConnection(
   // ${VAR} references expand for approved variables only (issue #17). Test what will really run,
   // and say which references did not expand: they are the likely cause of a failure below.
   let envMessage = '';
+  if (source.mcp && ctx.addMcpSecrets) {
+    source = { ...source, mcp: await ctx.addMcpSecrets(source, source.mcp) };
+  }
   if (source.mcp && ctx.expandMcpEnv) {
     const expansion = ctx.expandMcpEnv(sourceSlug, source.mcp);
     envMessage = expansion.message;

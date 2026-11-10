@@ -9,7 +9,7 @@
  * - Load more;
  * - one registry down shows the degraded message; no answer at all shows the offline message and Retry;
  * - entries the organization blocks (managed-catalog.json) never show;
- * - Add makes the server a workspace source, and Back to MCP servers lists it.
+ * - Install (MCP-02) adds the server to the user mcp.json, and Back to MCP servers lists it.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -208,15 +208,19 @@ test('browses the MCP Registry and Smithery with search, categories, paging and 
     await expect(status).toHaveCount(0)
     await expect(row(window, 'Neon Postgres')).toBeVisible()
 
-    // Add makes it a workspace source; Back to MCP servers shows it.
-    await row(window, 'Neon Postgres').getByRole('button', { name: 'Add Neon Postgres' }).click()
-    await expect(row(window, 'Neon Postgres').getByText('Added')).toBeVisible()
+    // Install (MCP-02) writes it to the user mcp.json, which makes it a source; Back to MCP servers shows it.
+    await row(window, 'Neon Postgres').getByRole('button', { name: 'Install Neon Postgres' }).click()
+    const dialog = window.getByTestId('mcp-marketplace-install-dialog')
+    await expect(dialog.getByTestId('mcp-marketplace-install-target')).toHaveText('https://server.smithery.ai/neon/postgres/mcp')
+    await dialog.getByRole('button', { name: 'Install', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(row(window, 'Neon Postgres').getByText('Installed', { exact: true })).toBeVisible()
+    expect(readJson(join(profile.configDir, 'mcp.json')).mcpServers['neon-postgres']).toMatchObject({ url: 'https://server.smithery.ai/neon/postgres/mcp' })
     const root = readJson(join(profile.configDir, 'config.json')).workspaces[0].rootPath as string
-    const slug = 'neon-postgres'
-    expect(existsSync(join(root, 'sources', slug, 'config.json'))).toBe(true)
-    expect(readJson(join(root, 'sources', slug, 'config.json'))).toMatchObject({ catalog: 'smithery/neon-postgres', mcp: { transport: 'http', url: 'https://server.smithery.ai/neon/postgres/mcp' } })
+    await expect.poll(() => existsSync(join(root, 'sources', 'neon-postgres', 'config.json')), { timeout: 15_000 }).toBe(true)
+    expect(readJson(join(root, 'sources', 'neon-postgres', 'config.json'))).toMatchObject({ mcpJson: { scope: 'user', name: 'neon-postgres' }, mcp: { transport: 'http', url: 'https://server.smithery.ai/neon/postgres/mcp' } })
     await window.getByRole('button', { name: 'Back to MCP servers' }).click()
-    await expect(window.locator('[data-list-role="sources"]').getByText('Neon Postgres')).toBeVisible()
+    await expect(window.locator('[data-list-role="sources"]').getByText('neon-postgres')).toBeVisible()
   } finally {
     await registries.stop()
   }

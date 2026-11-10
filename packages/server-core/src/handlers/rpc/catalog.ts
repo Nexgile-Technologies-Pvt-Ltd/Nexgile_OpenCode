@@ -35,6 +35,8 @@ import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { broadcastPluginChanges } from './plugins'
+import { projectRootFor } from './mcp-config'
+import { installsOfEntry, visibleMarketplaceInstalls } from '@nexgile/shared/catalog/mcp-install'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.catalog.LIST,
@@ -83,11 +85,14 @@ export function registerCatalogHandlers(server: RpcServer, deps: HandlerDeps): v
   server.handle(RPC_CHANNELS.catalog.SEARCH_MCP, async (_ctx, workspaceId: string, query?: McpMarketplaceQuery): Promise<McpMarketplacePage> => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     const category = typeof query?.category === 'string' && (MCP_MARKETPLACE_CATEGORIES as readonly string[]).includes(query.category) ? query.category : undefined
+    // Installed / Update available from the marketplace installs of here (MCP-02)
+    const installs = visibleMarketplaceInstalls(workspace ? projectRootFor(deps, workspace.rootPath, query?.sessionId) : null)
     const page = await searchMcpMarketplace(workspace?.rootPath ?? null, {
       query: typeof query?.query === 'string' ? query.query.slice(0, 200) : undefined,
       category,
       cursor: typeof query?.cursor === 'string' ? query.cursor : undefined,
       refresh: !!query?.refresh,
+      installsOf: (registryId, entry) => installsOfEntry(installs, registryId, entry),
     })
     const failed = page.sources.filter(s => s.state !== 'ok')
     if (failed.length > 0) deps.platform.logger?.info(`CATALOG_MCP_SEARCH: ${page.status}: ${failed.map(s => `${s.id} ${s.state}${s.error ? ` (${s.error})` : ''}`).join('; ')}`)

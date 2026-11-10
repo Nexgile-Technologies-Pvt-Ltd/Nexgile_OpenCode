@@ -400,6 +400,16 @@ export const RPC_CHANNELS = {
     PROJECT_DECIDE: 'mcpConfig:projectDecide',
     /** push (workspaceId): a project folder's MCP files or approval changed */
     PROJECT_CHANGED: 'mcpConfig:projectChanged',
+    /** (workspaceId, { registryId, entryId, sourceName?, sessionId? }) → McpInstallInfo | null: the marketplace install dialog (MCP-02) */
+    MARKETPLACE_INFO: 'mcpConfig:marketplaceInfo',
+    /** (workspaceId, McpInstallRequest) → McpInstallOutcome: install to the user or project mcp.json, secrets to the credential store */
+    MARKETPLACE_INSTALL: 'mcpConfig:marketplaceInstall',
+    /** (workspaceId, { sessionId? }) → McpInstalledItem[]: the Installed tab */
+    MARKETPLACE_INSTALLED: 'mcpConfig:marketplaceInstalled',
+    /** (workspaceId, installId) → McpInstallOutcome: update to the registry's newest version */
+    MARKETPLACE_UPDATE: 'mcpConfig:marketplaceUpdate',
+    /** (workspaceId, installId) → McpInstallOutcome: remove from its file, with its secrets */
+    MARKETPLACE_UNINSTALL: 'mcpConfig:marketplaceUninstall',
   },
   catalog: {
     /** (workspaceId, { refresh? }) → CatalogListing */

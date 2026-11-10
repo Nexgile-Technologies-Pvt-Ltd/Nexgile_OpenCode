@@ -25,6 +25,7 @@ interface CtxOverrides {
   validateMcpConnection?: SessionToolContext['validateMcpConnection'];
   credentialManager?: SessionToolContext['credentialManager'];
   expandMcpEnv?: SessionToolContext['expandMcpEnv'];
+  addMcpSecrets?: SessionToolContext['addMcpSecrets'];
 }
 
 function createCtx(workspacePath: string, overrides: CtxOverrides = {}): SessionToolContext {
@@ -71,6 +72,7 @@ function createCtx(workspacePath: string, overrides: CtxOverrides = {}): Session
     credentialManager: overrides.credentialManager,
     activateSourceInSession: overrides.activateSourceInSession,
     expandMcpEnv: overrides.expandMcpEnv,
+    addMcpSecrets: overrides.addMcpSecrets,
   } as unknown as SessionToolContext;
   // Expose saved for assertions (test-only — not on real ctx).
   (ctx as unknown as { _saved: typeof saved })._saved = saved;
@@ -1015,6 +1017,36 @@ describe('source_test ${VAR} expansion (issue #17, KR-113)', () => {
     const text = result.content.map((c) => ('text' in c ? c.text : '')).join('\n');
     expect(text).not.toContain('approved list');
     expect(text).toContain('MCP server started successfully');
+  });
+});
+
+describe('source_test and marketplace secrets (MCP-02)', () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), 'source-test-secrets-'));
+  });
+
+  afterEach(() => {
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it('starts the server with the secrets from the credential store and saves none', async () => {
+    writeSource(tempDir, 'weather', {
+      mcp: { transport: 'stdio', command: 'npx', args: ['-y', 'weather'], env: { UNITS: 'metric' } },
+      mcpJson: { scope: 'user', name: 'weather' },
+    } as Partial<SourceConfig>);
+    const calls: Array<{ env?: Record<string, string> }> = [];
+    const ctx = createCtx(tempDir, {
+      addMcpSecrets: async (source, mcp) => source.mcpJson?.name === 'weather' ? { ...mcp, env: { ...mcp.env, API_KEY: 'sk-1' } } : mcp,
+      validateStdioMcpConnection: async (config) => {
+        calls.push(config);
+        return { success: true, toolCount: 1, toolNames: ['forecast'] };
+      },
+    });
+    await handleSourceTest(ctx, { sourceSlug: 'weather', autoEnable: false });
+    expect(calls[0]?.env).toEqual({ UNITS: 'metric', API_KEY: 'sk-1' });
+    expect(readFileSync(join(tempDir, 'sources', 'weather', 'config.json'), 'utf-8')).not.toContain('sk-1');
   });
 });
 

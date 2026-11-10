@@ -113,6 +113,10 @@ import type {
   CatalogSettingsView,
   McpMarketplacePage,
   McpMarketplaceQuery,
+  McpInstallInfo,
+  McpInstallOutcome,
+  McpInstallRequest,
+  McpInstalledItem,
   MarketplacesView,
 } from '@nexgile/shared/catalog/types';
 export type { CatalogEntry, CatalogInstallResult, CatalogListing, CatalogListingEntry, CatalogRegistryStatus, CatalogSettingsView, MarketplacesView };
@@ -770,6 +774,12 @@ export interface ElectronAPI {
   /** Approve a folder's MCP servers as its files are now, or keep them disabled */
   decideProjectMcp(workspaceId: string, projectRoot: string, decision: 'approve' | 'disable'): Promise<ProjectMcpReview>
   onProjectMcpChanged(callback: (workspaceId: string) => void): () => void
+  /** Marketplace install flow (MCP-02): what the install dialog shows, install, Installed tab, update, uninstall */
+  getMcpMarketplaceInstallInfo(workspaceId: string, request: { registryId: string; entryId: string; sourceName?: string; sessionId?: string }): Promise<McpInstallInfo | null>
+  installMcpFromMarketplace(workspaceId: string, request: McpInstallRequest): Promise<McpInstallOutcome>
+  listMcpMarketplaceInstalled(workspaceId: string, options?: { sessionId?: string }): Promise<McpInstalledItem[]>
+  updateMcpMarketplaceInstall(workspaceId: string, installId: string): Promise<McpInstallOutcome>
+  uninstallMcpMarketplaceInstall(workspaceId: string, installId: string): Promise<McpInstallOutcome>
   listCatalog(workspaceId: string, options?: { refresh?: boolean }): Promise<CatalogListing>
   installCatalogEntry(workspaceId: string, registryId: string, entryId: string, options?: { acceptScan?: string; sourceName?: string }): Promise<CatalogInstallResult>
   /** The MCP marketplace (MCP-01): live registries merged with the catalog's MCP servers */

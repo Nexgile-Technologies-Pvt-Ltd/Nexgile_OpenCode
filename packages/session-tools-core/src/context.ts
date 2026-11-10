@@ -285,6 +285,12 @@ export interface SessionToolContext {
    */
   expandMcpEnv?(sourceSlug: string, mcp: McpSourceConfig): { mcp: McpSourceConfig; message: string };
 
+  /**
+   * The MCP config with the secret values of a marketplace install added (MCP-02): they live in
+   * the credential store, never in mcp.json. Returns `mcp` as it is for other sources.
+   */
+  addMcpSecrets?(source: SourceConfig, mcp: McpSourceConfig): Promise<McpSourceConfig>;
+
   // ============================================================
   // API Testing (for source_test)
   // ============================================================

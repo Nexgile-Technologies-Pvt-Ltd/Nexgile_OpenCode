@@ -1,23 +1,30 @@
 /**
- * McpMarketplacePage (MCP-01, #166): "Add MCP Servers".
+ * McpMarketplacePage (MCP-01, #166; MCP-02, #167): "Add MCP Servers".
  *
- * Browses MCP servers from the official MCP Registry and Smithery, merged with
- * the curated registry and the user's and organization's registries (#63):
- * search, category filter, Verified badges, Load more, Refresh catalog, and a
- * message when a registry (or the network) is down. Add makes the server a
- * workspace source, as the Directory does.
+ * Marketplace tab: MCP servers from the official MCP Registry and Smithery,
+ * merged with the curated registry and the user's and organization's
+ * registries (#63): search, category filter, Verified badges, Load more,
+ * Refresh catalog, and a message when a registry (or the network) is down.
+ * Install opens the install dialog (Install to Global or This project,
+ * runtime, credentials); rows show Available / Installed / Update available.
+ *
+ * Installed tab: only the servers installed from the marketplace, with Update
+ * and Uninstall (removed from the file they were installed to).
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ArrowLeft, BadgeCheck, RefreshCw, Search, Server, WifiOff } from 'lucide-react'
+import { useAtomValue } from 'jotai'
+import { ArrowLeft, ArrowUpCircle, BadgeCheck, RefreshCw, Search, Server, WifiOff } from 'lucide-react'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@nexgile/ui'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { SettingsPage, SettingsSection, SettingsCard } from '@/components/settings'
+import { SettingsPage, SettingsSection, SettingsCard, SettingsSegmentedControl } from '@/components/settings'
+import McpMarketplaceInstallDialog from '@/components/mcp/McpMarketplaceInstallDialog'
+import { activeSessionIdAtom } from '@/atoms/sessions'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
@@ -25,6 +32,8 @@ import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type {
   CatalogListingEntry,
   McpCatalogEntry,
+  McpInstallSummary,
+  McpInstalledItem,
   McpMarketplaceCategory,
   McpMarketplacePage,
   McpMarketplaceSourceStatus,
@@ -77,11 +86,20 @@ function EntryIcon({ entry }: { entry: McpCatalogEntry }) {
   )
 }
 
-function MarketplaceRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry; workspaceId: string; onChanged: () => void }) {
+interface InstallTarget {
+  registryId: string
+  entryId: string
+  sourceName?: string
+}
+
+function scopeLabel(t: (key: string) => string, install: McpInstallSummary): string {
+  return t(install.scope === 'global' ? 'mcpMarketplace.install.scopeGlobal' : 'mcpMarketplace.install.scopeProject')
+}
+
+/** Update and Uninstall of marketplace installs, shared by both tabs */
+function useInstallActions(workspaceId: string, onChanged: () => void) {
   const { t } = useTranslation()
   const [busy, setBusy] = React.useState(false)
-  const entry = item.entry as McpCatalogEntry
-
   const run = async (action: () => Promise<void>) => {
     setBusy(true)
     try {
@@ -93,23 +111,56 @@ function MarketplaceRow({ item, workspaceId, onChanged }: { item: CatalogListing
       onChanged()
     }
   }
-
-  const add = () => run(async () => {
-    const result = await window.electronAPI.installCatalogEntry(workspaceId, item.registryId, entry.id, entry.sourceName ? { sourceName: entry.sourceName } : undefined)
-    if (!result.success) {
-      toast.error(t('settings.directory.addFailed', { name: entry.name }), { description: result.error })
+  const update = (installs: McpInstallSummary[]) => run(async () => {
+    for (const install of installs) {
+      const result = await window.electronAPI.updateMcpMarketplaceInstall(workspaceId, install.id)
+      if (!result.ok) {
+        toast.error(t('mcpMarketplace.installed.updateFailed', { name: install.displayName }), { description: result.error })
+        return
+      }
+      toast.success(t('mcpMarketplace.installed.updated', { name: install.displayName, version: result.install?.version ?? '' }))
+    }
+  })
+  const uninstall = (install: McpInstallSummary) => run(async () => {
+    const result = await window.electronAPI.uninstallMcpMarketplaceInstall(workspaceId, install.id)
+    if (!result.ok) {
+      toast.error(t('mcpMarketplace.installed.uninstallFailed', { name: install.displayName }), { description: result.error })
       return
     }
-    toast.success(t('settings.directory.connectorAdded', { name: entry.name }))
+    toast.success(t('mcpMarketplace.installed.uninstalled', { name: install.displayName }), { description: install.configPath })
   })
+  return { busy, run, update, uninstall }
+}
 
-  const remove = () => run(async () => {
+function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChanged }: {
+  item: CatalogListingEntry
+  workspaceId: string
+  onInstall: (target: InstallTarget) => void
+  onShowInstalled: () => void
+  onChanged: () => void
+}) {
+  const { t } = useTranslation()
+  const entry = item.entry as McpCatalogEntry
+  const { busy, run, update, uninstall } = useInstallActions(workspaceId, onChanged)
+  const installs = item.mcpInstalls ?? []
+  const outdated = installs.filter(i => i.updateAvailable)
+  const state = installs.length === 0 && !item.installedAs ? 'available' : outdated.length > 0 ? 'update' : 'installed'
+
+  // A server added as a workspace source before the install flow (Directory Add)
+  const removeSource = () => run(async () => {
     await window.electronAPI.deleteSource(workspaceId, item.installedAs!)
     toast.success(t('settings.directory.removed', { name: entry.name }))
   })
 
   return (
-    <div className={cn(settingsUI.cardPadding, 'flex items-start gap-3')} role="group" aria-label={entry.name} data-testid="mcp-marketplace-entry" data-registry={item.registryId}>
+    <div
+      className={cn(settingsUI.cardPadding, 'flex items-start gap-3')}
+      role="group"
+      aria-label={entry.name}
+      data-testid="mcp-marketplace-entry"
+      data-registry={item.registryId}
+      data-state={state}
+    >
       <EntryIcon entry={entry} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -123,6 +174,12 @@ function MarketplaceRow({ item, workspaceId, onChanged }: { item: CatalogListing
           {entry.runtime && (
             <span className="rounded-sm bg-fill-hover px-1.5 py-px text-caption text-secondary">{t(RUNTIME_LABEL_KEYS[entry.runtime])}</span>
           )}
+          {state === 'update' && (
+            <span className="inline-flex items-center gap-1 rounded-sm bg-info/10 px-1.5 py-px text-caption text-info" data-testid="mcp-marketplace-update-available">
+              <ArrowUpCircle className="size-3" aria-hidden />
+              {t('mcpMarketplace.state.updateAvailable')}
+            </span>
+          )}
         </div>
         <p className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2')}>{entry.description}</p>
         <p className="mt-0.5 text-caption text-tertiary" data-testid="mcp-marketplace-source">
@@ -132,21 +189,104 @@ function MarketplaceRow({ item, workspaceId, onChanged }: { item: CatalogListing
             entry.version ? t('mcpMarketplace.version', { version: entry.version }) : null,
           ].filter(Boolean).join(' · ')}
         </p>
+        {installs.length > 0 && (
+          <p className="mt-0.5 text-caption text-secondary" data-testid="mcp-marketplace-installed-in">
+            {installs.map(i => [scopeLabel(t, i), i.version ? t('mcpMarketplace.version', { version: i.version }) : null].filter(Boolean).join(' ')).join(' · ')}
+          </p>
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {busy && <Spinner className="text-sm" />}
-        {item.installed ? (
+        {state === 'available' ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy}
+            aria-label={t('mcpMarketplace.install.installNamed', { name: entry.name })}
+            onClick={() => onInstall({ registryId: item.registryId, entryId: entry.id, ...(entry.sourceName ? { sourceName: entry.sourceName } : {}) })}
+          >
+            {t('mcpInstall.install')}
+          </Button>
+        ) : installs.length === 0 ? (
           <>
             <span className="text-label-sm text-secondary">{t('settings.directory.added')}</span>
-            <Button variant="ghost" size="sm" disabled={busy} aria-label={t('settings.directory.removeNamed', { name: entry.name })} onClick={() => void remove()}>
+            <Button variant="ghost" size="sm" disabled={busy} aria-label={t('settings.directory.removeNamed', { name: entry.name })} onClick={() => void removeSource()}>
               {t('settings.directory.remove')}
             </Button>
           </>
         ) : (
-          <Button size="sm" variant="secondary" disabled={busy} aria-label={t('settings.directory.addNamed', { name: entry.name })} onClick={() => void add()}>
-            {t('settings.directory.add')}
+          <>
+            <span className="text-label-sm text-secondary">{t('mcpMarketplace.state.installed')}</span>
+            {outdated.length > 0 && (
+              <Button size="sm" variant="secondary" disabled={busy} aria-label={t('mcpMarketplace.installed.updateNamed', { name: entry.name })} onClick={() => void update(outdated)}>
+                {t('mcpMarketplace.installed.update')}
+              </Button>
+            )}
+            {installs.length === 1 ? (
+              <Button variant="ghost" size="sm" disabled={busy} aria-label={t('mcpMarketplace.installed.uninstallNamed', { name: entry.name })} onClick={() => void uninstall(installs[0]!)}>
+                {t('mcpMarketplace.installed.uninstall')}
+              </Button>
+            ) : (
+              <Button variant="ghost" size="sm" onClick={onShowInstalled}>
+                {t('mcpMarketplace.installed.manage')}
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function InstalledRow({ item, workspaceId, onChanged }: { item: McpInstalledItem; workspaceId: string; onChanged: () => void }) {
+  const { t } = useTranslation()
+  const { install } = item
+  const { busy, update, uninstall } = useInstallActions(workspaceId, onChanged)
+  return (
+    <div
+      className={cn(settingsUI.cardPadding, 'flex items-start gap-3')}
+      role="group"
+      aria-label={install.displayName}
+      data-testid="mcp-installed-entry"
+      data-scope={install.scope}
+      data-state={install.updateAvailable ? 'update' : 'installed'}
+    >
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-fill-hover text-secondary" aria-hidden>
+        <Server className="size-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className={settingsUI.label}>{install.displayName}</span>
+          <span className="rounded-sm bg-fill-hover px-1.5 py-px text-caption text-secondary">{scopeLabel(t, install)}</span>
+          {install.runtime && (
+            <span className="rounded-sm bg-fill-hover px-1.5 py-px text-caption text-secondary">{t(RUNTIME_LABEL_KEYS[install.runtime])}</span>
+          )}
+          {install.updateAvailable && (
+            <span className="inline-flex items-center gap-1 rounded-sm bg-info/10 px-1.5 py-px text-caption text-info" data-testid="mcp-marketplace-update-available">
+              <ArrowUpCircle className="size-3" aria-hidden />
+              {t('mcpMarketplace.installed.updateTo', { version: install.latestVersion ?? '' })}
+            </span>
+          )}
+        </div>
+        <p className="mt-0.5 text-caption text-tertiary" data-testid="mcp-installed-details">
+          {[
+            t('settings.directory.fromRegistry', { name: item.registryName }),
+            install.version ? t('mcpMarketplace.version', { version: install.version }) : null,
+          ].filter(Boolean).join(' · ')}
+        </p>
+        <p className="mt-0.5 truncate font-mono text-caption text-tertiary" title={install.configPath} data-testid="mcp-installed-path">{install.configPath}</p>
+        {item.error && <p className="mt-0.5 text-caption text-warning">{t('mcpMarketplace.installed.checkFailed', { error: item.error })}</p>}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        {busy && <Spinner className="text-sm" />}
+        {install.updateAvailable && (
+          <Button size="sm" variant="secondary" disabled={busy} aria-label={t('mcpMarketplace.installed.updateNamed', { name: install.displayName })} onClick={() => void update([install])}>
+            {t('mcpMarketplace.installed.update')}
           </Button>
         )}
+        <Button variant="ghost" size="sm" disabled={busy} aria-label={t('mcpMarketplace.installed.uninstallNamed', { name: install.displayName })} onClick={() => void uninstall(install)}>
+          {t('mcpMarketplace.installed.uninstall')}
+        </Button>
       </div>
     </div>
   )
@@ -202,10 +342,15 @@ function useOnline(): boolean {
   return online
 }
 
+type Tab = 'marketplace' | 'installed'
+
 export default function McpMarketplacePage() {
   const { t } = useTranslation()
   const { activeWorkspaceId } = useAppShellContext()
+  // "This project" is the folder of the session in view, else the workspace's default folder
+  const sessionId = useAtomValue(activeSessionIdAtom)
   const online = useOnline()
+  const [tab, setTab] = React.useState<Tab>('marketplace')
   const [query, setQuery] = React.useState('')
   const [category, setCategory] = React.useState<McpMarketplaceCategory | null>(null)
   const debouncedQuery = useDebounced(query.trim(), SEARCH_DELAY_MS)
@@ -214,18 +359,23 @@ export default function McpMarketplacePage() {
   const [loading, setLoading] = React.useState(true)
   const [loadingMore, setLoadingMore] = React.useState(false)
   const [refreshing, setRefreshing] = React.useState(false)
+  const [installed, setInstalled] = React.useState<McpInstalledItem[] | null>(null)
+  const [installTarget, setInstallTarget] = React.useState<InstallTarget | null>(null)
   const requestRef = React.useRef(0)
+
+  const searchQuery = React.useCallback((extra: { cursor?: string; refresh?: boolean } = {}) => ({
+    query: debouncedQuery || undefined,
+    category: category ?? undefined,
+    ...(sessionId ? { sessionId } : {}),
+    ...extra,
+  }), [debouncedQuery, category, sessionId])
 
   const load = React.useCallback(async (options: { refresh?: boolean } = {}) => {
     if (!activeWorkspaceId) return
     const request = ++requestRef.current
     setLoading(true)
     try {
-      const next = await window.electronAPI.searchMcpMarketplace(activeWorkspaceId, {
-        query: debouncedQuery || undefined,
-        category: category ?? undefined,
-        refresh: options.refresh,
-      })
+      const next = await window.electronAPI.searchMcpMarketplace(activeWorkspaceId, searchQuery({ refresh: options.refresh }))
       if (request !== requestRef.current) return
       setPage(next)
       setEntries(next.entries)
@@ -235,39 +385,55 @@ export default function McpMarketplacePage() {
     } finally {
       if (request === requestRef.current) setLoading(false)
     }
-  }, [activeWorkspaceId, debouncedQuery, category, t])
+  }, [activeWorkspaceId, searchQuery, t])
 
   React.useEffect(() => {
     void load()
   }, [load])
 
-  // Adding or removing a server elsewhere changes the Added state
+  const loadInstalled = React.useCallback(async () => {
+    if (!activeWorkspaceId) return
+    try {
+      setInstalled(await window.electronAPI.listMcpMarketplaceInstalled(activeWorkspaceId, sessionId ? { sessionId } : undefined))
+    } catch (error) {
+      toast.error(t('settings.directory.loadFailed'), { description: error instanceof Error ? error.message : String(error) })
+      setInstalled([])
+    }
+  }, [activeWorkspaceId, sessionId, t])
+
+  React.useEffect(() => {
+    void loadInstalled()
+  }, [loadInstalled])
+
+  // Installing, updating or removing a server (here or elsewhere) changes the rows' state
+  const refreshStates = React.useCallback(() => {
+    if (!activeWorkspaceId) return
+    void loadInstalled()
+    void window.electronAPI.searchMcpMarketplace(activeWorkspaceId, searchQuery())
+      .then(fresh => {
+        const byKey = new Map([...fresh.entries].map(e => [`${e.registryId}/${e.entry.id}`, e]))
+        setEntries(current => current.map(e => {
+          const next = byKey.get(`${e.registryId}/${e.entry.id}`)
+          if (!next) return e
+          return { ...e, installed: next.installed, installedAs: next.installedAs, mcpInstalls: next.mcpInstalls, updateAvailable: next.updateAvailable }
+        }))
+      })
+      .catch(() => {})
+  }, [activeWorkspaceId, searchQuery, loadInstalled])
+
   React.useEffect(() => {
     if (!activeWorkspaceId) return
     return window.electronAPI.onSourcesChanged((id) => {
-      if (id !== activeWorkspaceId) return
-      void window.electronAPI.searchMcpMarketplace(activeWorkspaceId, { query: debouncedQuery || undefined, category: category ?? undefined })
-        .then(fresh => {
-          const installed = new Map([...fresh.entries].map(e => [`${e.registryId}/${e.entry.id}`, e]))
-          setEntries(current => current.map(e => {
-            const next = installed.get(`${e.registryId}/${e.entry.id}`)
-            return next ? { ...e, installed: next.installed, installedAs: next.installedAs } : e
-          }))
-        })
-        .catch(() => {})
+      if (id === activeWorkspaceId) refreshStates()
     })
-  }, [activeWorkspaceId, debouncedQuery, category])
+  }, [activeWorkspaceId, refreshStates])
 
   const loadMore = async () => {
     if (!activeWorkspaceId || !page?.nextCursor) return
     const request = requestRef.current
     setLoadingMore(true)
     try {
-      const next = await window.electronAPI.searchMcpMarketplace(activeWorkspaceId, {
-        query: debouncedQuery || undefined,
-        category: category ?? undefined,
-        cursor: page.nextCursor,
-      })
+      const next = await window.electronAPI.searchMcpMarketplace(activeWorkspaceId, searchQuery({ cursor: page.nextCursor }))
       if (request !== requestRef.current) return
       setPage(next)
       setEntries(current => {
@@ -283,7 +449,7 @@ export default function McpMarketplacePage() {
 
   const refresh = async () => {
     setRefreshing(true)
-    await load({ refresh: true })
+    await Promise.all([load({ refresh: true }), loadInstalled()])
     setRefreshing(false)
   }
 
@@ -293,28 +459,63 @@ export default function McpMarketplacePage() {
     setCategory(null)
   }
 
+  const refreshButton = (
+    <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={refreshing}>
+      {refreshing ? <Spinner className="text-sm" /> : <RefreshCw aria-hidden />}
+      {t('mcpMarketplace.refresh')}
+    </Button>
+  )
+
   return (
     <SettingsPage
       title={t('mcpMarketplace.title')}
       description={t('mcpMarketplace.description')}
       actions={<HeaderMenu route={routes.view.settings('mcp-marketplace')} />}
     >
-      <div className="-mt-3">
+      <div className="-mt-3 flex flex-wrap items-center justify-between gap-2">
         <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate(routes.view.sourcesMcp())}>
           <ArrowLeft aria-hidden />
           {t('mcpMarketplace.back')}
         </Button>
+        <SettingsSegmentedControl<Tab>
+          value={tab}
+          onValueChange={setTab}
+          aria-label={t('mcpMarketplace.tabs.label')}
+          options={[
+            { value: 'marketplace', label: t('mcpMarketplace.tabs.marketplace') },
+            { value: 'installed', label: installed?.length ? t('mcpMarketplace.tabs.installedCount', { count: installed.length }) : t('mcpMarketplace.tabs.installed') },
+          ]}
+        />
       </div>
-      {!activeWorkspaceId ? null : (
+      {!activeWorkspaceId ? null : tab === 'installed' ? (
+        <SettingsSection
+          title={t('mcpMarketplace.installed.title')}
+          description={t('mcpMarketplace.installed.description')}
+          action={refreshButton}
+        >
+          {installed === null ? (
+            <div className="flex items-center justify-center py-12">
+              <Spinner className="text-lg text-tertiary" />
+            </div>
+          ) : installed.length === 0 ? (
+            <SettingsCard>
+              <div className="px-6 py-8 text-center text-label text-secondary" data-testid="mcp-installed-empty">
+                {t('mcpMarketplace.installed.empty')}
+              </div>
+            </SettingsCard>
+          ) : (
+            <SettingsCard>
+              {installed.map(item => (
+                <InstalledRow key={item.install.id} item={item} workspaceId={activeWorkspaceId} onChanged={refreshStates} />
+              ))}
+            </SettingsCard>
+          )}
+        </SettingsSection>
+      ) : (
         <SettingsSection
           title={t('mcpMarketplace.browse')}
           description={t('mcpMarketplace.browseDesc')}
-          action={(
-            <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={refreshing}>
-              {refreshing ? <Spinner className="text-sm" /> : <RefreshCw aria-hidden />}
-              {t('mcpMarketplace.refresh')}
-            </Button>
-          )}
+          action={refreshButton}
         >
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <div className="relative min-w-48 flex-1">
@@ -369,7 +570,9 @@ export default function McpMarketplacePage() {
                   key={`${item.registryId}/${item.entry.id}`}
                   item={item}
                   workspaceId={activeWorkspaceId}
-                  onChanged={() => {}}
+                  onInstall={setInstallTarget}
+                  onShowInstalled={() => setTab('installed')}
+                  onChanged={refreshStates}
                 />
               ))}
             </SettingsCard>
@@ -384,6 +587,17 @@ export default function McpMarketplacePage() {
           )}
           <p className="mt-2 text-label-sm text-tertiary">{t('settings.directory.perTaskHint')}</p>
         </SettingsSection>
+      )}
+      {installTarget && activeWorkspaceId && (
+        <McpMarketplaceInstallDialog
+          workspaceId={activeWorkspaceId}
+          sessionId={sessionId}
+          registryId={installTarget.registryId}
+          entryId={installTarget.entryId}
+          sourceName={installTarget.sourceName}
+          onClose={() => setInstallTarget(null)}
+          onInstalled={() => refreshStates()}
+        />
       )}
     </SettingsPage>
   )

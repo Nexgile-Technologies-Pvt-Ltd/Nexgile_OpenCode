@@ -246,4 +246,33 @@ export function addServerToMcpConfig(path: string, server: Pick<McpJsonServer, '
   return { replaced }
 }
 
+/**
+ * Removes a server from an mcp.json, keeping everything else in the file. Returns false when the
+ * file or the server is not there. Throws when the file does not parse.
+ */
+export function removeServerFromMcpConfig(path: string, name: string): boolean {
+  if (!existsSync(path)) return false
+  const text = readFileSync(path, 'utf-8')
+  const parsed = parseMcpConfig(text)
+  if (!parsed.valid) throw new Error(`${path} has errors; fix it before removing a server (${parsed.errors[0]})`)
+  const raw = text.trim() ? JSON.parse(stripJsonComments(text.replace(/^\uFEFF/, ''))) as Record<string, unknown> : {}
+  const servers = { ...((raw.mcpServers as Record<string, unknown> | undefined) ?? {}) }
+  if (!(name in servers)) return false
+  delete servers[name]
+  writeFileSync(path, `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`, 'utf-8')
+  return true
+}
+
+/** One server's entry as written in an mcp.json (raw JSON), or null. */
+export function readRawServerEntry(path: string, name: string): Record<string, unknown> | null {
+  if (!existsSync(path)) return null
+  try {
+    const raw = JSON.parse(stripJsonComments(readFileSync(path, 'utf-8').replace(/^\uFEFF/, ''))) as { mcpServers?: Record<string, unknown> }
+    const entry = raw.mcpServers?.[name]
+    return entry && typeof entry === 'object' && !Array.isArray(entry) ? entry as Record<string, unknown> : null
+  } catch {
+    return null
+  }
+}
+
 export type { McpInstallPreview, McpInstallResult } from './types.ts'

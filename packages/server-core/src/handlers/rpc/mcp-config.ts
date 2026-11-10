@@ -25,6 +25,15 @@ import {
 } from '@nexgile/shared/mcp-config'
 import type { ProjectMcpReview, ProjectMcpReviewServer } from '@nexgile/shared/mcp-config/types'
 import { scanMcpServer } from '@nexgile/shared/security-scan'
+import {
+  getMcpInstallInfo,
+  installMcpFromCatalog,
+  listMcpInstalled,
+  uninstallMcpInstall,
+  updateMcpInstall,
+} from '@nexgile/shared/catalog/mcp-install'
+import type { McpInstallInfo, McpInstallOutcome, McpInstallRequest, McpInstalledItem } from '@nexgile/shared/catalog/types'
+import { getCredentialManager } from '@nexgile/shared/credentials'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { loadSourceConfig, loadWorkspaceSources } from '@nexgile/shared/sources'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
@@ -36,6 +45,11 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.mcpConfig.INSTALL,
   RPC_CHANNELS.mcpConfig.PROJECT_LIST,
   RPC_CHANNELS.mcpConfig.PROJECT_DECIDE,
+  RPC_CHANNELS.mcpConfig.MARKETPLACE_INFO,
+  RPC_CHANNELS.mcpConfig.MARKETPLACE_INSTALL,
+  RPC_CHANNELS.mcpConfig.MARKETPLACE_INSTALLED,
+  RPC_CHANNELS.mcpConfig.MARKETPLACE_UPDATE,
+  RPC_CHANNELS.mcpConfig.MARKETPLACE_UNINSTALL,
 ] as const
 
 /** A folder's state as the review dialog shows it: what each server runs or connects to, never secret values. */
@@ -72,7 +86,7 @@ function asScope(value: unknown): McpConfigScope {
 }
 
 /** The project folder a request means: the session's folder, else the workspace's default one. */
-function projectRootFor(deps: HandlerDeps, workspaceRootPath: string, sessionId: unknown): string {
+export function projectRootFor(deps: HandlerDeps, workspaceRootPath: string, sessionId: unknown): string {
   const fromSession = typeof sessionId === 'string' && sessionId ? deps.sessionManager.getSessionProjectRoot(sessionId) : null
   return fromSession ?? resolveNexgileProjectRoot({ workspaceRootPath })
 }
@@ -84,6 +98,16 @@ function requireWorkspace(workspaceId: unknown) {
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
+
+/** After a marketplace install changed a file: sync its sources now rather than wait for the watchers. */
+function syncAfterMarketplaceChange(server: RpcServer, deps: HandlerDeps, workspace: { id: string; rootPath: string }, outcome: McpInstallOutcome): void {
+  if (!outcome.ok || !outcome.install) return
+  if (outcome.install.scope === 'project' && outcome.install.projectRoot) {
+    deps.sessionManager.watchProjectMcp(workspace.id, workspace.rootPath, outcome.install.projectRoot)
+  } else if (syncMcpJsonSources(workspace.rootPath).changed) {
+    pushTyped(server, RPC_CHANNELS.sources.CHANGED, { to: 'workspace', workspaceId: workspace.id }, workspace.id, loadWorkspaceSources(workspace.rootPath))
+  }
+}
 
 export function registerMcpConfigHandlers(server: RpcServer, deps: HandlerDeps): void {
   server.handle(RPC_CHANNELS.mcpConfig.OPEN_FILE, async (_ctx, workspaceId: string, scope: McpConfigScope | 'project', sessionId?: string): Promise<string> => {
@@ -148,6 +172,57 @@ export function registerMcpConfigHandlers(server: RpcServer, deps: HandlerDeps):
       .map(source => source.config.slug)
       .find(slug => loadSourceConfig(workspace.rootPath, slug)?.mcpJson?.name === parsed.server.name)
     return { ok: true, scope: target, path, replaced, ...(sourceSlug ? { sourceSlug } : {}) }
+  })
+
+  // Marketplace install flow (MCP-02): Install to Global (user mcp.json) or This project
+  // (.nexgile/mcp.json of the session's folder); secrets go to the credential store.
+  server.handle(RPC_CHANNELS.mcpConfig.MARKETPLACE_INFO, async (_ctx, workspaceId: string, request: { registryId?: string; entryId?: string; sourceName?: string; sessionId?: string }): Promise<McpInstallInfo | null> => {
+    const workspace = requireWorkspace(workspaceId)
+    if (!text(request?.registryId) || !text(request?.entryId)) throw new Error('A catalog entry is required')
+    return getMcpInstallInfo(
+      { registryId: request.registryId!, entryId: request.entryId!, sourceName: text(request.sourceName) },
+      { projectRoot: projectRootFor(deps, workspace.rootPath, request.sessionId), scanRoot: workspace.rootPath },
+    )
+  })
+
+  server.handle(RPC_CHANNELS.mcpConfig.MARKETPLACE_INSTALL, async (_ctx, workspaceId: string, request: McpInstallRequest): Promise<McpInstallOutcome> => {
+    const workspace = requireWorkspace(workspaceId)
+    if (!text(request?.registryId) || !text(request?.entryId)) return { ok: false, error: 'A catalog entry is required' }
+    const values = request.values && typeof request.values === 'object'
+      ? Object.fromEntries(Object.entries(request.values).filter((e): e is [string, string] => typeof e[1] === 'string'))
+      : {}
+    const projectRoot = request.scope === 'project' ? projectRootFor(deps, workspace.rootPath, request.sessionId) : null
+    const outcome = await installMcpFromCatalog(
+      { registryId: request.registryId, entryId: request.entryId, sourceName: text(request.sourceName), scope: request.scope, values },
+      { projectRoot, store: getCredentialManager() },
+    )
+    // Value names only: the values can be secrets
+    deps.platform.logger?.info(`MCP_MARKETPLACE_INSTALL: ${request.registryId}/${request.entryId} → ${request.scope} (${Object.keys(values).join(', ') || 'no values'}): ${outcome.ok ? outcome.install?.configPath : outcome.error}`)
+    syncAfterMarketplaceChange(server, deps, workspace, outcome)
+    return outcome
+  })
+
+  server.handle(RPC_CHANNELS.mcpConfig.MARKETPLACE_INSTALLED, async (_ctx, workspaceId: string, options?: { sessionId?: string }): Promise<McpInstalledItem[]> => {
+    const workspace = requireWorkspace(workspaceId)
+    return listMcpInstalled({ projectRoot: projectRootFor(deps, workspace.rootPath, options?.sessionId) })
+  })
+
+  server.handle(RPC_CHANNELS.mcpConfig.MARKETPLACE_UPDATE, async (_ctx, workspaceId: string, installId: string): Promise<McpInstallOutcome> => {
+    const workspace = requireWorkspace(workspaceId)
+    if (!text(installId)) return { ok: false, error: 'An install is required' }
+    const outcome = await updateMcpInstall(installId, { store: getCredentialManager() })
+    deps.platform.logger?.info(`MCP_MARKETPLACE_UPDATE: ${installId}: ${outcome.ok ? outcome.install?.version ?? 'updated' : outcome.error}`)
+    syncAfterMarketplaceChange(server, deps, workspace, outcome)
+    return outcome
+  })
+
+  server.handle(RPC_CHANNELS.mcpConfig.MARKETPLACE_UNINSTALL, async (_ctx, workspaceId: string, installId: string): Promise<McpInstallOutcome> => {
+    const workspace = requireWorkspace(workspaceId)
+    if (!text(installId)) return { ok: false, error: 'An install is required' }
+    const outcome = await uninstallMcpInstall(installId, { store: getCredentialManager() })
+    deps.platform.logger?.info(`MCP_MARKETPLACE_UNINSTALL: ${installId}: ${outcome.ok ? outcome.install?.configPath : outcome.error}`)
+    syncAfterMarketplaceChange(server, deps, workspace, outcome)
+    return outcome
   })
 
   // Project MCP files (MCP-03): folders that declare servers, and Approve / Keep disabled.
