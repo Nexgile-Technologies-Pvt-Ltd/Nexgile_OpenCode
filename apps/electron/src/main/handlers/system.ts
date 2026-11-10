@@ -53,11 +53,21 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.menu.COPY,
   RPC_CHANNELS.menu.PASTE,
   RPC_CHANNELS.menu.SELECT_ALL,
+  RPC_CHANNELS.deeplink.LISTENER_READY,
 ] as const
 
 export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps): void {
   const { sessionManager } = deps
   const windowManager = deps.windowManager
+
+  // The window's renderer listens for deep links now: hand over the links that waited for it
+  // (a link the app was launched with arrives before the React app subscribes).
+  server.handle(RPC_CHANNELS.deeplink.LISTENER_READY, async (ctx) => {
+    if (ctx.webContentsId == null) return []
+    const [{ webContents }, { rendererListensForDeepLinks }] = await Promise.all([import('electron'), import('../deep-link')])
+    const contents = webContents.fromId(ctx.webContentsId)
+    return contents ? rendererListensForDeepLinks(contents) : []
+  })
 
   // Auto-update handlers
   server.handle(RPC_CHANNELS.update.CHECK, async () => {

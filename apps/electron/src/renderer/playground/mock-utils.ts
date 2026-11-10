@@ -161,6 +161,7 @@ export const mockElectronAPI = {
     void _callback
     return () => {}
   },
+  deepLinkListenerReady: async () => [],
 
   // useLabels/useViews subscribe on mount (mobile WebUI demos); labels never change in the playground.
   onLabelsChanged: (_callback: (workspaceId: string) => void) => {

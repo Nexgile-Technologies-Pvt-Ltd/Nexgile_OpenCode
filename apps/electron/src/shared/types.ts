@@ -564,6 +564,8 @@ export interface ElectronAPI {
 
   // Deep link navigation listener (for external nexgilecode:// URLs)
   onDeepLinkNavigate(callback: (nav: DeepLinkNavigation) => void): () => void
+  /** The window listens for deep links now: returns the links that arrived before it did (a link the app was launched with) */
+  deepLinkListenerReady(): Promise<DeepLinkNavigation[]>
 
   // Bundled docs page to show in-app (pushed for Nexgile docs URLs and Help > Documentation)
   onOpenDocs(callback: (target: { filePath: string; anchor?: string }) => void): () => void

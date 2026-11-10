@@ -405,22 +405,15 @@ export class WindowManager {
       }
     })
 
-    // If an initial deep link was provided, navigate to it after the window is ready
+    // If an initial deep link was provided, the new window's renderer takes it once it listens
     if (initialDeepLink) {
-      window.once('ready-to-show', () => {
-        // Import parseDeepLink dynamically to avoid circular dependency
-        import('./deep-link').then(({ parseDeepLink }) => {
-          const target = parseDeepLink(initialDeepLink)
-          if (target && (target.view || target.action)) {
-            // Wait a bit for React to mount and register IPC listeners
-            setTimeout(() => {
-              this.pushToWindow(window, RPC_CHANNELS.deeplink.NAVIGATE, {
-                view: target.view,
-                action: target.action,
-                actionParams: target.actionParams,
-              })
-            }, 100)
-          }
+      // Import dynamically to avoid a circular dependency
+      void import('./deep-link').then(({ parseDeepLink, deliverDeepLinkNavigation }) => {
+        const target = parseDeepLink(initialDeepLink)
+        if (!target || (!target.view && !target.action) || window.isDestroyed()) return
+        const navigation = { view: target.view, action: target.action, actionParams: target.actionParams }
+        deliverDeepLinkNavigation(window.webContents, navigation, () => {
+          this.pushToWindow(window, RPC_CHANNELS.deeplink.NAVIGATE, navigation)
         })
       })
     }

@@ -1117,7 +1117,7 @@ export function NavigationProvider({
   useEffect(() => {
     if (!workspaceId) return
 
-    const cleanup = window.electronAPI.onDeepLinkNavigate((nav: DeepLinkNavigation) => {
+    const handleDeepLink = (nav: DeepLinkNavigation) => {
       // nexgilecode://mcp/install (#69): ask before installing, never navigate
       if (nav.action === MCP_INSTALL_ACTION) {
         requestMcpInstall({ name: nav.actionParams?.name, config: nav.actionParams?.config })
@@ -1151,7 +1151,14 @@ export function NavigationProvider({
         }
         navigate(route as Route)
       }
-    })
+    }
+
+    const cleanup = window.electronAPI.onDeepLinkNavigate(handleDeepLink)
+    // Now listening: take the links that arrived before (the app was launched with one). They
+    // are handed over once, so handle them even if this effect has been cleaned up meanwhile.
+    void window.electronAPI.deepLinkListenerReady?.()
+      .then(waiting => { for (const nav of waiting ?? []) handleDeepLink(nav) })
+      .catch(() => {})
 
     return cleanup
   }, [workspaceId, navigate])

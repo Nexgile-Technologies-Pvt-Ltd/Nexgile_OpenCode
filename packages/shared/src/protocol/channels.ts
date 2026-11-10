@@ -189,6 +189,8 @@ export const RPC_CHANNELS = {
   },
   deeplink: {
     NAVIGATE: 'deeplink:navigate',
+    /** Client → server: this window listens for deep links now; returns the links that waited for it */
+    LISTENER_READY: 'deeplink:listenerReady',
   },
   docs: {
     /** Server → client: show a bundled docs page in-app ({ filePath, anchor? }) */

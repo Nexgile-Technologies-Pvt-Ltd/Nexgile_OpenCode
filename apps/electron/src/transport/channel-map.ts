@@ -142,6 +142,7 @@ export const CHANNEL_MAP = {
 
   // Deep link
   onDeepLinkNavigate: listener(RPC_CHANNELS.deeplink.NAVIGATE),
+  deepLinkListenerReady: invoke(RPC_CHANNELS.deeplink.LISTENER_READY),
   onOpenDocs: listener(RPC_CHANNELS.docs.OPEN),
 
   // Auth
