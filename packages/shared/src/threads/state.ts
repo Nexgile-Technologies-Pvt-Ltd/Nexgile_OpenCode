@@ -146,6 +146,7 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
     case 'decision':
       return entry.cardId
     case 'thread_report':
+    case 'pr_card':
       return `card:${entry.threadId}`
     case 'event':
       // THR-07: What went wrong? is offered under the thread's card, after its report.

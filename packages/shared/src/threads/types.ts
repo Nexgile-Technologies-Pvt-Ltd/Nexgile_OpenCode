@@ -155,6 +155,28 @@ export const threadSecondOpinionSchema = z.object({
   fileStamps: z.record(z.string(), z.string()).optional(),
 })
 export type ThreadSecondOpinion = z.infer<typeof threadSecondOpinionSchema>
+/**
+ * THR-15: a thread's pull request, found from its branch with the GitHub CLI when it reports or its
+ * turn ends (the reference's `ThreadPr`). `checks`, `review` and `mergeable` are what its card's
+ * buttons follow; `at` is when it was last read.
+ */
+export const THREAD_PR_STATES = ['open', 'draft', 'merged', 'closed'] as const
+export const THREAD_PR_CHECKS = ['none', 'pending', 'passing', 'failing'] as const
+export const THREAD_PR_REVIEWS = ['none', 'review_required', 'changes_requested', 'approved'] as const
+export const threadPrSchema = z.object({
+  number: z.number().int().positive(),
+  url: nonEmpty,
+  /** `owner/name`. */
+  repo: z.string(),
+  title: z.string().optional(),
+  state: z.enum(THREAD_PR_STATES),
+  checks: z.enum(THREAD_PR_CHECKS),
+  review: z.enum(THREAD_PR_REVIEWS),
+  /** Whether it merges into its base cleanly; absent or `unknown` while GitHub works it out. */
+  mergeable: z.enum(['mergeable', 'conflicting', 'unknown']).optional(),
+  at: isoTime,
+})
+export type ThreadPr = z.infer<typeof threadPrSchema>
 
 /** THR-07: at most this many points of What went wrong?. */
 export const THREAD_INSIGHTS_MAX_POINTS = 5
@@ -213,6 +235,10 @@ export const threadRecordSchema = z.object({
   worktreeRemovedAt: isoTime.optional(),
   /** THR-05: why its worktree stayed when it was resolved. */
   worktreeKept: threadWorktreeKeptSchema.optional(),
+  /** THR-15: its pull request, once one is found from its branch. */
+  pr: threadPrSchema.optional(),
+  /** THR-15: its branch is on the remote (`origin`): an idle thread with no PR shows **Create PR**. */
+  pushed: z.boolean().optional(),
   /** Threads of this project it waits for. */
   waitsFor: z.array(nonEmpty),
   /** How its result is checked, one line each. */
@@ -376,6 +402,16 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
    * THR-21: the person restarted the coordinator (`coordinator_restarted`).
    * THR-07: What went wrong? offered for a thread that had trouble (`insights_offer`), under its card.
    */
+  /**
+   * THR-15: a thread's pull request, under its card, posted when the PR is first found (`by`:
+   * the person's **Create PR** opened it). Its state and buttons are drawn from the thread's `pr`.
+   */
+  entry('pr_card', {
+    threadId: nonEmpty,
+    number: z.number().int().positive(),
+    url: nonEmpty,
+    by: z.literal('person').optional(),
+  }),
   entry('event', {
     event: z.enum(['first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer']),
     folder: z.string().optional(),

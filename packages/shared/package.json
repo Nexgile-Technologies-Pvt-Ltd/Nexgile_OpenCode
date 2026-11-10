@@ -77,6 +77,7 @@
     "./threads/verify": "./src/threads/verify.ts",
     "./threads/cards": "./src/threads/cards.ts",
     "./threads/pane": "./src/threads/pane.ts",
+    "./threads/pull-requests": "./src/threads/pull-requests.ts",
     "./memory": "./src/memory/index.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",

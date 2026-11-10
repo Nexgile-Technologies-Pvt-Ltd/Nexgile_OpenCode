@@ -841,6 +841,7 @@ export const CHANNEL_MAP = {
   'threads.setThreadProfile': invoke(RPC_CHANNELS.threads.SET_THREAD_PROFILE),
   'threads.runInsights': invoke(RPC_CHANNELS.threads.RUN_INSIGHTS),
   'threads.useInsightsChange': invoke(RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE),
+  'threads.prAction': invoke(RPC_CHANNELS.threads.PR_ACTION),
 
   // Pages
   getPages: invoke(RPC_CHANNELS.pages.GET),

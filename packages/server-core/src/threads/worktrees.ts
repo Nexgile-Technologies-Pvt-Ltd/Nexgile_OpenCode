@@ -148,6 +148,13 @@ export interface ThreadWorktreesOptions {
   log?: (line: string) => void
 }
 
+/** THR-15: a remote address on a host (`https://`, `ssh://`, `git@host:path`), not a folder or `file://`. */
+export function isHostedRemote(url: string): boolean {
+  if (!url) return false
+  if (/^(https?|ssh|git):\/\//i.test(url)) return true
+  return /^[^/\\\s]+@[^/\s:]+:/.test(url) || (/^[^/\\\s:]{2,}:[^/]/.test(url) && !/^[a-z]+:\/\//i.test(url))
+}
+
 export class ThreadWorktrees {
   readonly base: string
   readonly hooksBase: string
@@ -180,6 +187,16 @@ export class ThreadWorktrees {
   /** Whether the repository has a commit to branch from (a fresh `git init` has none). */
   async hasCommits(repoRoot: string): Promise<boolean> {
     return (await git(repoRoot, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])).ok
+  }
+
+  /**
+   * THR-15: whether the checkout at `dir` has an `origin` on a host (`https://`, `ssh://`,
+   * `git@host:`), where a pull request can be looked up. A folder or `file://` remote has none.
+   * The address is read as configured, before any `insteadOf`.
+   */
+  async hasHostedRemote(dir: string): Promise<boolean> {
+    const url = (await gitText(dir, ['config', '--get', 'remote.origin.url']).catch(() => '')).trim()
+    return isHostedRemote(url)
   }
 
   /** The thread worktrees git lists for the repository (those locked by a thread). */

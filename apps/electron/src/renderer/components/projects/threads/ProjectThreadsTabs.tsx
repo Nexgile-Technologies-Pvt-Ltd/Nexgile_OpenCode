@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ArrowUp, CheckCircle2, Lightbulb, FolderLock, FolderX, GitBranch, GitMerge, Loader2, MessagesSquare, RotateCcw, Square, Telescope } from 'lucide-react'
+import { AlertTriangle, ArrowUp, CheckCircle2, Lightbulb, FolderLock, FolderX, GitBranch, GitMerge, GitPullRequest, Loader2, MessagesSquare, RotateCcw, Square, Telescope } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge, Info_Section } from '@/components/info'
 import { Button } from '@/components/ui/button'
@@ -29,6 +29,7 @@ import { ThreadPane } from './ThreadPane'
 import { useAtom } from 'jotai'
 import { projectOpenThreadAtom, type OpenThreadPane } from '@/atoms/project-page'
 import { useOpenThreadPane } from './useOpenThreadPane'
+import { THREAD_PR_BUTTON_KEYS, threadPrButtons, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -195,6 +196,7 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
                 decisions={decisions}
                 onCardAction={onCardAction}
                 onOpen={(threadId, runInsights) => openPane({ threadId, ...(runInsights ? { runInsights } : {}) })}
+                onPrAction={(action, threadId) => threadPrAction(action, workspaceId, projectSlug, threadId, t)}
               />
             ))}
           </ol>
@@ -269,6 +271,71 @@ async function threadAction(action: ThreadAction, workspaceId: string, projectSl
 }
 
 /**
+ * THR-15: a button of a thread's pull request. **Review PR** opens the address the app gives back
+ * (only a PR's https address); the others act in the app.
+ */
+async function threadPrAction(action: ThreadPrButton, workspaceId: string, projectSlug: string, threadId: string, t: (key: string) => string): Promise<void> {
+  try {
+    const result = await window.electronAPI.threads.prAction(workspaceId, projectSlug, threadId, action)
+    if (result.openUrl) await window.electronAPI.openUrl(result.openUrl)
+  } catch (err) {
+    toast.error(t('threads.pr.actionFailed'), { description: err instanceof Error ? err.message : String(err) })
+  }
+}
+
+/** THR-15: the buttons a thread's PR shows now (`threadPrButtons`); one runs at a time. */
+function ThreadPrButtons({ thread, onAction }: { thread: ThreadRecord; onAction: (action: ThreadPrButton) => void | Promise<void> }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState<ThreadPrButton | null>(null)
+  const buttons = threadPrButtons({ state: threadState(thread), pr: thread.pr, branch: thread.branch, pushed: thread.pushed })
+  if (buttons.length === 0) return null
+  const run = (action: ThreadPrButton) => {
+    setBusy(action)
+    void Promise.resolve(onAction(action)).finally(() => setBusy(null))
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" data-testid="thread-pr-buttons">
+      {buttons.map(action => (
+        <Button
+          key={action}
+          size="sm"
+          variant={action === 'merge_it' || action === 'create_pr' ? 'secondary' : 'ghost'}
+          disabled={busy !== null}
+          title={t(THREAD_PR_BUTTON_KEYS[action].hint)}
+          onClick={() => run(action)}
+          data-pr-action={action}
+        >
+          {busy === action && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}
+          {t(THREAD_PR_BUTTON_KEYS[action].label)}
+        </Button>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * THR-15: a thread's pull request under its card. The entry names the PR; its state and buttons
+ * come from the thread's record as it is now, so the card follows the PR each time it is read.
+ */
+function PrCard({ entry, thread, onAction }: { entry: Extract<ProjectChatEntry, { kind: 'pr_card' }>; thread?: ThreadRecord; onAction: (action: ThreadPrButton) => void | Promise<void> }) {
+  const { t } = useTranslation()
+  const pr = thread?.pr?.number === entry.number ? thread.pr : undefined
+  return (
+    <li className="ml-4 space-y-1.5 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" data-chat-kind="pr-card" data-thread-id={entry.threadId} data-pr-number={entry.number} data-pr-state={pr?.state}>
+      <div className="flex min-w-0 items-center gap-2">
+        <GitPullRequest className="size-4 shrink-0 text-secondary" aria-hidden="true" />
+        <span className="font-medium">{t('threads.pr.title', { pr: entry.number })}</span>
+        {pr?.title && <span className="min-w-0 truncate text-secondary">{pr.title}</span>}
+      </div>
+      {pr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusKeys(pr).map(key => t(key)).join(' · ')}</div>}
+      {entry.by === 'person' && <div className="text-label-sm text-tertiary">{t('threads.pr.openedByYou')}</div>}
+      {!thread && <div className="text-label-sm text-tertiary">{t('threads.pr.gone')}</div>}
+      {thread && pr && <ThreadPrButtons thread={thread} onAction={onAction} />}
+    </li>
+  )
+}
+
+/**
  * THR-05: a thread's worktree setup on its card: running, or failed with Retry setup and Start
  * anyway (and the end of its output).
  */
@@ -339,13 +406,14 @@ const OUTCOME_COLORS: Record<ThreadReport['outcome'], BadgeColor> = {
   stopped: 'default',
 }
 
-function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, threads, decisions, onCardAction, onOpen }: {
+function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, onPrAction, threads, decisions, onCardAction, onOpen }: {
   entry: ProjectChatEntry
   thread?: ThreadRecord
   workspaceId: string
   projectSlug: string
   onStop: (threadId: string) => void
   onAction: (action: ThreadAction, threadId: string) => void
+  onPrAction: (action: ThreadPrButton, threadId: string) => void | Promise<void>
   threads: ReadonlyMap<string, ThreadRecord>
   decisions: ReadonlyMap<string, CardDecision[]>
   onCardAction: (cardId: string, action: CardAction) => Promise<boolean>
@@ -416,8 +484,16 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
             <ThreadCardChecks workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />
           </div>
         )}
+        {/* THR-15: Create PR, for an idle thread whose branch is pushed with no PR (a PR's own buttons are on its card). */}
+        {thread && !thread.pr && (
+          <div className="px-3 pb-2 empty:hidden">
+            <ThreadPrButtons thread={thread} onAction={(action) => onPrAction(action, thread.id)} />
+          </div>
+        )}
         </li>
       )
+    case 'pr_card':
+      return <PrCard entry={entry} thread={thread} onAction={(action) => onPrAction(action, entry.threadId)} />
     case 'thread_report':
       return (
         <li className="ml-4 space-y-1 rounded-md bg-fill-hover px-3 py-2 text-label" data-chat-kind="thread-report" data-thread-id={entry.threadId} data-outcome={entry.report.outcome}>
@@ -498,6 +574,12 @@ export function ProjectThreadsTab({ workspaceId, projectSlug, projectId }: TabPr
                   {thread.title}
                 </button>
                 <ThreadWorktreeLine thread={thread} />
+                {thread.pr && (
+                  <span className="flex items-center gap-1 text-label-sm text-tertiary" data-thread-pr={thread.pr.number} data-pr-state={thread.pr.state}>
+                    <GitPullRequest className="size-3 shrink-0" aria-hidden="true" />
+                    {t('threads.pr.line', { pr: thread.pr.number, status: threadPrStatusKeys(thread.pr).map(key => t(key)).join(' · ') })}
+                  </span>
+                )}
               </div>
               <ThreadStateBadge thread={thread} />
               <ThreadRowActions thread={thread} onAction={(action) => threadAction(action, workspaceId, projectSlug, thread.id, t)} />

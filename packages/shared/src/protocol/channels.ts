@@ -1048,6 +1048,8 @@ export const RPC_CHANNELS = {
     SET_THREAD_PROFILE: 'threads:setThreadProfile',
     RUN_INSIGHTS: 'threads:runInsights',
     USE_INSIGHTS_CHANGE: 'threads:useInsightsChange',
+    /** THR-15: a button on a thread's PR card (Resolve conflicts, Fix CI, Address comments, Merge it, Review PR, Create PR). */
+    PR_ACTION: 'threads:prAction',
   },
   pages: {
     GET: 'pages:get',

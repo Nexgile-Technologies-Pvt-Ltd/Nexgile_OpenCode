@@ -1342,6 +1342,8 @@ export interface ElectronAPI {
     runInsights(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-07: Use this change: What went wrong?'s change made to the project's instructions. */
     useInsightsChange(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-15: a button on a thread's PR card; Review PR returns the address to open. */
+    prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: import('@nexgile/shared/threads/pull-requests').ThreadPrButton): Promise<{ openUrl?: string; pr?: import('@nexgile/shared/threads/types').ThreadPr }>
   }
 
   // Settings > Browser (BRW-01)

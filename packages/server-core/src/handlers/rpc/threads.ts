@@ -11,6 +11,7 @@ import { getThreadsSettings, getWorkspaceByNameOrId } from '@nexgile/shared/conf
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ThreadMarksPatch } from '@nexgile/shared/threads/types'
 import type { CardAction } from '@nexgile/shared/threads/cards'
+import { isThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { configureThreadsService, getThreadsService } from '../../threads/service'
@@ -45,6 +46,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
+  RPC_CHANNELS.threads.PR_ACTION,
 ] as const
 
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -206,6 +208,14 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   threadAction(RPC_CHANNELS.threads.UPDATE_FROM_BASE, (ws, p, t) => getThreadsService().runner.updateFromBase(ws, p, t))
   threadAction(RPC_CHANNELS.threads.RETRY_SETUP, (ws, p, t) => getThreadsService().runner.retrySetup(ws, p, t))
   threadAction(RPC_CHANNELS.threads.START_ANYWAY, (ws, p, t) => getThreadsService().runner.startAnyway(ws, p, t))
+  // THR-15: a PR card's button, checked against the buttons the thread shows now.
+  server.handle(RPC_CHANNELS.threads.PR_ACTION, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, action: unknown) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
+    if (!isThreadPrButton(action)) throw new Error(`Not a pull request button: ${String(action)}`)
+    return getThreadsService().runner.prAction(workspace.id, projectIdOrSlug, threadId, action)
+  })
 }
 
 /**

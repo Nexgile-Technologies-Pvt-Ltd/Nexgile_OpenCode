@@ -1,13 +1,16 @@
 /**
  * What a thread reads first (THR-04, issue #145), after the Coding Agent's `threadFirstMessage`:
  * its task in the coordinator's words, the person's message word for word, the project
- * instructions, where it works, its "Done when" lines and how it reports.
+ * instructions, where it works, how its work lands (THR-15), its "Done when" lines and how it
+ * reports; the project's landing once more as its last line.
  *
  * The person's message is set apart in tags that nothing inside it can close, so the thread reads
  * it as what the person gave it. Pure.
  */
 
 import { cutText } from './wake.ts'
+import { threadLandingReminder, threadPullRequestRules } from './pull-requests.ts'
+import type { ThreadLanding } from './project-settings.ts'
 
 export interface ThreadFirstMessageInput {
   projectName: string
@@ -30,6 +33,8 @@ export interface ThreadFirstMessageInput {
   doneWhen?: readonly string[]
   /** THR-06: the project verifies threads before review (and the thread has lines to check). */
   verify?: boolean
+  /** THR-15: the project's "How threads land their work", for a thread with a branch of its own. */
+  landing?: { landing: ThreadLanding; landingPrompt?: string }
 }
 
 /** `text` with no tag of `tag` left in it, opening or closing, however it is spaced or cased. */
@@ -89,8 +94,14 @@ export function buildThreadFirstMessage(input: ThreadFirstMessageInput): string 
             : 'The project has no folder: answer from what you can read and reach.',
         ]),
     ...(chat ? ['You run in Chat mode: answer or explore, and change no file.'] : []),
-    '',
-    threadReportRules(input.doneWhen ?? [], input.verify ?? false),
   )
+  // THR-15: a thread with a branch of its own lands its work as the project says.
+  const landing = !chat && input.worktree && input.landing
+    ? { branch: input.worktree.branch, base: input.worktree.base, ...input.landing }
+    : undefined
+  if (landing) sections.push('', threadPullRequestRules(landing))
+  sections.push('', threadReportRules(input.doneWhen ?? [], input.verify ?? false))
+  const reminder = landing ? threadLandingReminder(landing) : undefined
+  if (reminder) sections.push('', reminder)
   return sections.join('\n')
 }

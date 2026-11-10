@@ -1,0 +1,316 @@
+/**
+ * THR-15 (#156): how threads land their work and the PR card, against real git repositories and a
+ * GitHub CLI played by the test.
+ *
+ * - With "Open a pull request", a thread that opens a PR from its branch gets the PR card.
+ * - The card's buttons change with the PR's state, and a click on one the card no longer shows is
+ *   refused.
+ * - Create PR opens a PR from an idle thread's pushed branch; Review PR gives its address.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
+import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
+import { threadState } from '@nexgile/shared/threads/state'
+import { threadPrButtons } from '@nexgile/shared/threads/pull-requests'
+import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
+import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { checksOf, ThreadGitHub, threadPrOf, type CommandRunner } from './github'
+import { ThreadRunner, type ThreadRunnerSessions } from './runner'
+import { isHostedRemote, ThreadWorktrees } from './worktrees'
+
+const REMOTE = 'https://github.com/acme/shop.git'
+
+const sh = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+
+/** A pull request as the fake `gh` keeps it. */
+interface FakePr {
+  number: number
+  headRefName: string
+  baseRefName: string
+  title: string
+  body: string
+  state: 'OPEN' | 'CLOSED' | 'MERGED'
+  isDraft: boolean
+  mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
+  reviewDecision: '' | 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED'
+  statusCheckRollup: Array<{ status?: string; conclusion?: string; state?: string }>
+}
+
+/** GitHub as `gh` answers for acme/shop; `git` runs for real. */
+class FakeGitHub {
+  readonly prs: FakePr[] = []
+  readonly calls: string[][] = []
+  open(head: string, over: Partial<FakePr> = {}): FakePr {
+    const pr: FakePr = { number: this.prs.length + 1, headRefName: head, baseRefName: 'main', title: head, body: '', state: 'OPEN', isDraft: false, mergeable: 'MERGEABLE', reviewDecision: '', statusCheckRollup: [], ...over }
+    this.prs.push(pr)
+    return pr
+  }
+  readonly run: CommandRunner = async (command, args, { cwd, input }) => {
+    if (command === 'git') {
+      const result = spawnSync('git', [...args], { cwd, encoding: 'utf8' })
+      return { code: result.status, stdout: result.stdout, stderr: result.stderr }
+    }
+    this.calls.push([...args])
+    const view = (pr: FakePr) => ({ ...pr, url: `https://github.com/acme/shop/pull/${pr.number}` })
+    if (args[0] === 'pr' && args[1] === 'list') {
+      const head = args[args.indexOf('--head') + 1]
+      return { code: 0, stdout: JSON.stringify(this.prs.filter(pr => pr.headRefName === head).map(view)), stderr: '' }
+    }
+    if (args[0] === 'pr' && args[1] === 'create') {
+      const at = (flag: string) => args[args.indexOf(flag) + 1]!
+      const pr = this.open(at('--head'), { baseRefName: at('--base'), title: at('--title'), body: input ?? '' })
+      return { code: 0, stdout: `${view(pr).url}\n`, stderr: '' }
+    }
+    return { code: 1, stdout: '', stderr: `unknown command: gh ${args.join(' ')}` }
+  }
+}
+
+class FakeSessions {
+  readonly created: Array<CreateSessionOptions & { id: string }> = []
+  readonly sent = new Map<string, string[]>()
+  private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  readonly api = {
+    createSession: async (_ws: string, options?: CreateSessionOptions) => {
+      const id = `s${this.created.length + 1}`
+      this.created.push({ ...options!, id })
+      return { id } as never
+    },
+    sendMessage: async (sessionId: string, message: string) => { this.sent.set(sessionId, [...(this.sent.get(sessionId) ?? []), message]) },
+    onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
+      this.complete.add(listener)
+      return () => { this.complete.delete(listener) }
+    },
+    onSessionActivity: () => () => {},
+    cancelProcessing: async () => {},
+    isWaitingForPerson: () => false,
+  } as unknown as ThreadRunnerSessions
+  end(sessionId: string, finalText = 'Done.') {
+    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason: 'complete', finalText })
+  }
+}
+
+let dir: string
+let repo: string
+let root: string
+let github: FakeGitHub
+let sessions: FakeSessions
+let runner: ThreadRunner
+
+beforeEach(() => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'thr15-')))
+  const origin = join(dir, 'origin.git')
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin])
+  repo = join(dir, 'shop')
+  mkdirSync(repo)
+  sh(repo, ['init', '-q', '-b', 'main'])
+  sh(repo, ['config', 'user.email', 'dev@example.com'])
+  sh(repo, ['config', 'user.name', 'Dev'])
+  // origin names GitHub, as a real clone's does; git reaches the bare repository in its place.
+  sh(repo, ['config', `url.${origin}.insteadOf`, REMOTE])
+  writeFileSync(join(repo, 'app.ts'), 'export const a = 1\n')
+  sh(repo, ['add', '.'])
+  sh(repo, ['commit', '-qm', 'init'])
+  sh(repo, ['remote', 'add', 'origin', REMOTE])
+  sh(repo, ['push', '-q', '-u', 'origin', 'main'])
+  sh(repo, ['remote', 'set-head', 'origin', 'main'])
+
+  root = join(dir, 'workspace')
+  github = new FakeGitHub()
+  sessions = new FakeSessions()
+  runner = new ThreadRunner(
+    {
+      sessions: sessions.api,
+      settings: () => ({ ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3 }),
+      changed: () => {},
+      isFolderTrusted: () => true,
+      worktrees: new ThreadWorktrees({ base: join(dir, 'home', 'worktrees'), hooksBase: join(dir, 'home', 'thread-hooks') }),
+      github: new ThreadGitHub(github.run),
+    },
+    (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+  )
+})
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const add = (slug: string, title: string): ThreadRecord => {
+  const th: ThreadRecord = { id: newThreadsId('thr'), title, task: `Do ${title}`, createdAt: new Date().toISOString(), folder: repo, isolation: 'worktree', waitsFor: [], doneWhen: [], labels: [] }
+  updateThreads(root, slug, threads => { threads.push(th) })
+  appendProjectChatEntry(root, slug, { id: newThreadsId('msg'), at: th.createdAt, kind: 'thread_card', threadId: th.id, title })
+  return th
+}
+const get = (slug: string, id: string) => readThreadsIndex(root, slug).threads.find(t => t.id === id)!
+const buttons = (th: ThreadRecord) => threadPrButtons({ state: threadState(th), pr: th.pr, branch: th.branch, pushed: th.pushed })
+
+/** The thread commits a change in its worktree and pushes its branch, as its rules say. */
+function commitAndPush(th: ThreadRecord): void {
+  writeFileSync(join(th.worktree!, 'app.ts'), 'export const a = 2\n')
+  sh(th.worktree!, ['commit', '-qam', 'two'])
+  sh(th.worktree!, ['push', '-q', '-u', 'origin', th.branch!])
+}
+
+describe('how threads land their work', () => {
+  it('tells a thread the project\'s landing, the default first, as Project settings change it', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    add(project.slug, 'Fix login')
+    await runner.schedule('ws', project.id)
+    const first = sessions.sent.get('s1')![0]!
+    expect(first).toContain('## Pull requests')
+    expect(first).toContain('You may also open one on your own for a bug fix')
+    expect(first.trim().split('\n').at(-1)).toContain('"Open a pull request"')
+
+    updateProject(root, project.slug, { threadSettings: { landing: 'push_branch' } } as never)
+    add(project.slug, 'Fix logout')
+    await runner.schedule('ws', project.id)
+    const second = sessions.sent.get('s2')![0]!
+    expect(second).toContain('"Push the branch, no pull request"')
+    expect(second.trim().split('\n').at(-1)).toContain('Push the branch, no pull request')
+  })
+})
+
+describe('the PR card', () => {
+  it('appears when the thread opens a PR from its branch, and its buttons follow the PR\'s state', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix login')
+    await runner.schedule('ws', project.id)
+    const started = get(project.slug, th.id)
+    commitAndPush(started)
+    github.open(started.branch!, { title: 'Fix the login form' })
+    sessions.end('s1', 'Opened PR #1.')
+    await runner.settled()
+
+    let rec = get(project.slug, th.id)
+    expect(rec.pr).toMatchObject({ number: 1, url: 'https://github.com/acme/shop/pull/1', repo: 'acme/shop', state: 'open', title: 'Fix the login form', checks: 'none' })
+    expect(rec.pushed).toBe(true)
+    const cards = readProjectChat(root, project.slug).filter(e => e.kind === 'pr_card')
+    expect(cards).toEqual([expect.objectContaining({ kind: 'pr_card', threadId: th.id, number: 1 })])
+    expect(github.calls[0]).toEqual(['pr', 'list', '--head', started.branch!, '--state', 'all', '--limit', '20', '--json', expect.any(String)])
+    expect(buttons(rec)).toEqual(['merge_it', 'review_pr'])
+
+    // Checks fail and it conflicts: Fix CI and Resolve conflicts; Merge it is gone.
+    github.prs[0]!.statusCheckRollup = [{ status: 'COMPLETED', conclusion: 'FAILURE' }]
+    github.prs[0]!.mergeable = 'CONFLICTING'
+    await expect(runner.prAction('ws', project.id, th.id, 'fix_ci')).rejects.toThrow('no longer on the thread\'s card')
+    await runner.prAction('ws', project.id, th.id, 'merge_it')
+    expect(sessions.sent.get('s1')!.at(-1)).toContain('Merge pull request #1 now with `gh pr merge 1`')
+    expect(threadState(get(project.slug, th.id))).toBe('working')
+    sessions.end('s1', 'It conflicts with main, so I did not merge it.')
+    await runner.settled()
+    rec = get(project.slug, th.id)
+    expect(rec.pr).toMatchObject({ checks: 'failing', mergeable: 'conflicting' })
+    expect(buttons(rec)).toEqual(['resolve_conflicts', 'fix_ci', 'review_pr'])
+    // The card is posted once, however often its PR is read.
+    expect(readProjectChat(root, project.slug).filter(e => e.kind === 'pr_card')).toHaveLength(1)
+
+    await runner.prAction('ws', project.id, th.id, 'fix_ci')
+    expect(sessions.sent.get('s1')!.at(-1)).toContain('Fix the failing checks on pull request #1')
+    github.prs[0]!.statusCheckRollup = [{ status: 'COMPLETED', conclusion: 'SUCCESS' }]
+    github.prs[0]!.mergeable = 'MERGEABLE'
+    github.prs[0]!.reviewDecision = 'CHANGES_REQUESTED'
+    sessions.end('s1', 'Fixed.')
+    await runner.settled()
+    expect(buttons(get(project.slug, th.id))).toEqual(['address_comments', 'merge_it', 'review_pr'])
+
+    // Merged: only Review PR, which gives its address.
+    github.prs[0]!.state = 'MERGED'
+    await runner.refreshPr('ws', project.id, th.id)
+    rec = get(project.slug, th.id)
+    expect(rec.pr?.state).toBe('merged')
+    expect(buttons(rec)).toEqual(['review_pr'])
+    expect(await runner.prAction('ws', project.id, th.id, 'review_pr')).toEqual({ openUrl: 'https://github.com/acme/shop/pull/1' })
+  })
+
+  it('offers Create PR for a pushed branch with no PR, and opens it with the last report as the body', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix logout')
+    await runner.schedule('ws', project.id)
+    const started = get(project.slug, th.id)
+    sessions.end('s1', 'Logout works.')
+    await runner.settled()
+    expect(get(project.slug, th.id).pushed).toBeUndefined()
+    expect(buttons(get(project.slug, th.id))).toEqual([])
+
+    commitAndPush(started)
+    await runner.refreshPr('ws', project.id, th.id)
+    let rec = get(project.slug, th.id)
+    expect(rec.pushed).toBe(true)
+    expect(buttons(rec)).toEqual(['create_pr'])
+
+    const { pr } = await runner.prAction('ws', project.id, th.id, 'create_pr')
+    expect(pr).toMatchObject({ number: 1, state: 'open' })
+    expect(github.prs[0]).toMatchObject({ headRefName: started.branch, baseRefName: 'main', title: 'Fix logout' })
+    expect(github.prs[0]!.body).toBe('Logout works.\n\nOpened by Nexgile OpenCode from the thread "Fix logout".')
+    rec = get(project.slug, th.id)
+    expect(rec.pr?.number).toBe(1)
+    expect(readProjectChat(root, project.slug).filter(e => e.kind === 'pr_card')).toEqual([expect.objectContaining({ number: 1, by: 'person' })])
+    expect(buttons(rec)).toEqual(['merge_it', 'review_pr'])
+  })
+
+  it('asks gh nothing for a repository whose origin is a folder', async () => {
+    sh(repo, ['remote', 'set-url', 'origin', join(dir, 'origin.git')])
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Local only')
+    await runner.schedule('ws', project.id)
+    sessions.end('s1')
+    await runner.settled()
+    expect(github.calls).toEqual([])
+    expect(get(project.slug, th.id).pr).toBeUndefined()
+  })
+})
+
+describe('ThreadGitHub', () => {
+  it('reads the open PR of a branch, else the newest', async () => {
+    const fake = new FakeGitHub()
+    fake.open('b', { state: 'CLOSED' })
+    fake.open('b', { state: 'MERGED' })
+    const gh = new ThreadGitHub(fake.run)
+    expect((await gh.prForBranch(dir, 'b'))?.number).toBe(2)
+    fake.open('b')
+    expect((await gh.prForBranch(dir, 'b'))?.number).toBe(3)
+    expect(await gh.prForBranch(dir, 'none')).toBeUndefined()
+    await expect(gh.prForBranch(dir, '--evil')).rejects.toThrow('not a branch name')
+  })
+
+  it('returns the open PR a branch has instead of opening a second', async () => {
+    const fake = new FakeGitHub()
+    fake.open('b')
+    const pr = await new ThreadGitHub(fake.run).prCreate(dir, { head: 'b', base: 'main', title: 't', body: 'x' })
+    expect(pr.number).toBe(1)
+    expect(fake.prs).toHaveLength(1)
+  })
+
+  it('says what failed when gh is missing or refuses', async () => {
+    const missing = new ThreadGitHub(async () => ({ code: null, stdout: '', stderr: 'spawn gh ENOENT', missing: true }))
+    await expect(missing.prForBranch(dir, 'b')).rejects.toThrow('GitHub CLI (gh) is not installed')
+    const refused = new ThreadGitHub(async () => ({ code: 1, stdout: '', stderr: 'HTTP 401: Bad credentials' }))
+    await expect(refused.prForBranch(dir, 'b')).rejects.toThrow('HTTP 401')
+  })
+
+  it('maps checks, review and mergeability', () => {
+    expect(checksOf([])).toBe('none')
+    expect(checksOf([{ status: 'COMPLETED', conclusion: 'SUCCESS' }, { state: 'SUCCESS' }])).toBe('passing')
+    expect(checksOf([{ status: 'IN_PROGRESS' }, { status: 'COMPLETED', conclusion: 'SUCCESS' }])).toBe('pending')
+    expect(checksOf([{ status: 'IN_PROGRESS' }, { state: 'ERROR' }])).toBe('failing')
+    expect(threadPrOf({ number: 3, url: 'https://github.com/a/b/pull/3', state: 'OPEN', isDraft: true, reviewDecision: 'APPROVED', mergeable: 'CONFLICTING', statusCheckRollup: null }, 'now'))
+      .toEqual({ number: 3, url: 'https://github.com/a/b/pull/3', repo: 'a/b', state: 'draft', checks: 'none', review: 'approved', mergeable: 'conflicting', at: 'now' })
+  })
+
+  it('tells a hosted remote from a folder', () => {
+    expect(isHostedRemote('https://github.com/a/b.git')).toBe(true)
+    expect(isHostedRemote('git@github.com:a/b.git')).toBe(true)
+    expect(isHostedRemote('github.com:a/b.git')).toBe(true)
+    expect(isHostedRemote('ssh://git@ghe.example.com/a/b')).toBe(true)
+    expect(isHostedRemote('/tmp/origin.git')).toBe(false)
+    expect(isHostedRemote('file:///tmp/origin.git')).toBe(false)
+    expect(isHostedRemote('C:\\repos\\origin.git')).toBe(false)
+    expect(isHostedRemote('../origin.git')).toBe(false)
+    expect(isHostedRemote('')).toBe(false)
+  })
+})

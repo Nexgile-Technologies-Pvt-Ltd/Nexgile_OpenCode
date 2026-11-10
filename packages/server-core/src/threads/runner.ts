@@ -21,6 +21,12 @@
  * Start anyway. Max Worktrees (20 per repository) removes the worktrees of resolved, then idle,
  * threads to make room. Resolving a thread removes its worktree unless it must stay; Reopen brings
  * it back; Update from base merges the base into its branch.
+ *
+ * THR-15: a thread with a branch of its own is told how the project's work lands (its "How threads
+ * land their work"). When it reports or its turn ends, the PR it opened from its branch is looked
+ * up with the GitHub CLI and kept on its record; a PR seen for the first time gets a card under
+ * the thread's card. The card's buttons (`prAction`) send the thread an instruction as the
+ * person's message, or open a PR from its pushed branch (**Create PR**).
  */
 
 import { existsSync } from 'node:fs'
@@ -48,7 +54,17 @@ import {
   verifyRoundsLeft,
   verifySentBackMessage,
 } from '@nexgile/shared/threads/verify'
-import { THREAD_VERIFY_ROUNDS } from '@nexgile/shared/threads/types'
+import { THREAD_VERIFY_ROUNDS, type ThreadPr } from '@nexgile/shared/threads/types'
+import {
+  isPrAddress,
+  prBaseBranch,
+  projectLanding,
+  THREAD_PR_INSTRUCTIONS,
+  threadPrBody,
+  threadPrButtons,
+  threadPrInstruction,
+  type ThreadPrButton,
+} from '@nexgile/shared/threads/pull-requests'
 import { insightsReason } from '@nexgile/shared/threads/pane'
 import { countAddressed, fileStamps, folderChanges, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
@@ -57,6 +73,7 @@ import type { ReportToProjectToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
+import { ThreadGitHub } from './github'
 
 /** What the runner needs of the session manager. */
 export type ThreadRunnerSessions = Pick<
@@ -111,6 +128,14 @@ export interface ThreadRunnerHost {
   worktrees?: ThreadWorktrees
   /** THR-05: the variables and secrets (and PORT) a worktree's setup command runs with. */
   setupEnv?(workspaceId: string, project: LoadedProject): Promise<Record<string, string>>
+  /** THR-15: the GitHub CLI, for a thread's pull request (default: `gh` on the PATH). */
+  github?: ThreadGitHub
+}
+
+/** THR-15: what a PR button did: **Review PR** gives the address the page opens. */
+export interface ThreadPrActionResult {
+  openUrl?: string
+  pr?: ThreadPr
 }
 
 /** What `pinned` (THR-18) says, when the record has it. */
@@ -198,17 +223,23 @@ export class ThreadRunner {
   /** THR-05: threads whose worktree's setup command runs now (`<projectId>/<threadId>`): each takes a place. */
   private readonly settingUp = new Map<string, Promise<void>>()
   readonly worktrees: ThreadWorktrees
+  private readonly github: ThreadGitHub
+  /** THR-15: a thread's PR lookups, one after another (`<projectId>/<threadId>`). */
+  private readonly prRefresh = new Map<string, Promise<ThreadRecord | undefined>>()
 
   constructor(
     private readonly host: ThreadRunnerHost,
     private readonly resolve: (workspaceId: string, projectIdOrSlug: string) => LoadedProject,
   ) {
     this.worktrees = host.worktrees ?? new ThreadWorktrees({ log: line => host.log?.info(line) })
+    this.github = host.github ?? new ThreadGitHub()
   }
 
   /** Tests: waits until no setup command runs. */
   async settled(): Promise<void> {
-    while (this.settingUp.size > 0) await Promise.all([...this.settingUp.values()])
+    while (this.settingUp.size > 0 || this.prRefresh.size > 0) {
+      await Promise.all([...this.settingUp.values(), ...this.prRefresh.values()])
+    }
   }
 
   private settingUpIn(projectId: string): number {
@@ -451,6 +482,10 @@ export class ThreadRunner {
   /** Sends a thread's own chat a message: it works again and reports when the turn ends. */
   private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string): void {
     const sessionId = thread.sessionId!
+    // A thread this process did not start (the app was restarted) is taken up again.
+    if (!this.bySession.has(sessionId)) {
+      this.attach(workspaceId, project, thread, sessionId, thread.worktree && !thread.worktreeRemovedAt ? (thread.workDir ?? thread.worktree) : this.prPlace(project, thread))
+    }
     this.patch(project, thread.id, th => {
       th.running = true
       th.stopped = undefined
@@ -699,7 +734,7 @@ export class ThreadRunner {
       mode: modeSlug,
       doneWhen: thread.doneWhen,
       ...(place.kind === 'worktree'
-        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) } }
+        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) }, landing: projectLanding(config) }
         : { plainFolder: place.plain }),
       verify: (this.host.checks?.(project).verify ?? false) && thread.doneWhen.length > 0,
     })
@@ -719,6 +754,8 @@ export class ThreadRunner {
     this.bySession.get(sessionId)?.offActivity?.()
     const live: ThreadSession = { workspaceId, projectId: config.id, threadId: thread.id, folder }
     this.bySession.set(sessionId, live)
+    // THR-15: a thread with a branch, taken up again, still signs its commits.
+    if (thread.branch) setThreadCommandEnv(sessionId, this.worktrees.commandEnv(config.id, thread.id))
     this.host.setSessionTools?.(sessionId, config.tools ?? null)
     if (projectThreadSettings(config).keepAwake) this.setAwake(sessionId, true)
     setThreadReportCallbacks(sessionId, {
@@ -781,6 +818,117 @@ export class ThreadRunner {
       this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
     })
     return working ? 'steered' : 'resumed'
+  }
+
+  // ─── Pull requests (THR-15) ───────────────────────────────────────────────
+
+  /** Where `gh` runs for a thread: its worktree, else its project's folder (another checkout of the repository). */
+  private prPlace(project: LoadedProject, thread: ThreadRecord): string | undefined {
+    if (thread.worktree && !thread.worktreeRemovedAt && existsSync(thread.worktree)) return thread.worktree
+    const folder = (thread.folder || project.config.workingDirectory || '').trim()
+    return folder ? expandPath(folder) : undefined
+  }
+
+  /**
+   * Looks for the PR the thread opened from its branch, and whether its branch is on `origin`. A
+   * PR seen for the first time gets its card under the thread's card. Called when a thread reports
+   * or its turn ends; lookups for one thread run one after another. A repository whose `origin` is
+   * not on a host (none, or a folder) has no PR to find, so `gh` is not asked.
+   */
+  refreshPr(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<ThreadRecord | undefined> {
+    let project: LoadedProject
+    try {
+      project = this.resolve(workspaceId, projectIdOrSlug)
+    } catch {
+      return Promise.resolve(undefined)
+    }
+    const key = `${project.config.id}/${threadId}`
+    const previous = this.prRefresh.get(key) ?? Promise.resolve(undefined)
+    const next = previous.catch(() => undefined).then(() => this.lookUpPr(workspaceId, project, threadId))
+    this.prRefresh.set(key, next)
+    void next.catch(() => undefined).finally(() => { if (this.prRefresh.get(key) === next) this.prRefresh.delete(key) })
+    return next
+  }
+
+  private async lookUpPr(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord | undefined> {
+    const { config } = project
+    const thread = readThreadsIndex(project.workspaceRootPath, config.slug).threads.find(th => th.id === threadId)
+    if (!thread?.branch) return thread
+    const cwd = this.prPlace(project, thread)
+    if (!cwd || !existsSync(cwd) || !(await this.worktrees.hasHostedRemote(cwd))) return thread
+    try {
+      const found = await this.github.prForBranch(cwd, thread.branch)
+      if (found) return this.adoptPr(workspaceId, project, threadId, found)
+      const pushed = await this.github.branchOnRemote(cwd, thread.branch)
+      if (pushed === (thread.pushed ?? false)) return thread
+      const saved = this.patch(project, threadId, th => { th.pushed = pushed || undefined })
+      this.host.changed(workspaceId, config.id)
+      return saved
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${config.slug}: could not look up the pull request of ${thread.branch}: ${error instanceof Error ? error.message : String(error)}`)
+      return thread
+    }
+  }
+
+  /** Puts `found` on the thread's record; a PR new to the thread gets its card (`by`: the person's Create PR opened it). */
+  private adoptPr(workspaceId: string, project: LoadedProject, threadId: string, found: ThreadPr, by?: 'person'): ThreadRecord | undefined {
+    const { workspaceRootPath: root, config } = project
+    let isNew = false
+    const saved = this.patch(project, threadId, th => {
+      isNew = th.pr?.number !== found.number
+      th.pr = { ...found, title: found.title ?? th.pr?.title ?? th.title }
+      th.pushed = true
+    })
+    if (isNew) {
+      appendProjectChatEntry(root, config.slug, {
+        id: newThreadsId('msg'),
+        at: new Date().toISOString(),
+        kind: 'pr_card',
+        threadId,
+        number: found.number,
+        url: found.url,
+        ...(by ? { by } : {}),
+      })
+      this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} has pull request #${found.number}`)
+    }
+    this.host.changed(workspaceId, config.id)
+    return saved
+  }
+
+  /**
+   * The person's click on one of a thread's PR buttons. A button the thread does not show now (a
+   * stale card) is refused. **Review PR** gives the address to open; **Create PR** opens the PR
+   * from the thread's pushed branch with its last report as the body; the others send the thread
+   * that instruction as the person's message.
+   */
+  async prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: ThreadPrButton): Promise<ThreadPrActionResult> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    const shown = threadPrButtons({ state: threadState(thread), pr: thread.pr, branch: thread.branch, pushed: thread.pushed })
+    if (!shown.includes(action)) throw new Error('That button is no longer on the thread\'s card: its pull request changed. Look at the card again.')
+    const pr = thread.pr
+    if (action === 'review_pr') {
+      if (!isPrAddress(pr!.url)) throw new Error(`${pr!.url} is not the address of a pull request, so it was not opened.`)
+      return { openUrl: pr!.url }
+    }
+    if (action === 'create_pr') {
+      const cwd = this.prPlace(project, thread)
+      if (!cwd) throw new Error('This thread has no folder to open a pull request from.')
+      const created = await this.github.prCreate(cwd, {
+        head: thread.branch!,
+        ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
+        title: thread.title,
+        body: threadPrBody(thread),
+      })
+      this.adoptPr(workspaceId, project, threadId, created, 'person')
+      return { pr: created }
+    }
+    if (!THREAD_PR_INSTRUCTIONS.includes(action) || !pr) return {}
+    if (!thread.sessionId) throw new Error('This thread has no chat to send the instruction to.')
+    const instruction = threadPrInstruction(action, pr, thread.base)!
+    this.wake(workspaceId, project, thread, instruction)
+    this.host.log?.info(`[threads] ${project.config.slug}: ${action} sent to thread ${threadId} for #${pr.number}`)
+    return {}
   }
 
   // ─── Running ──────────────────────────────────────────────────────────────
@@ -1021,6 +1169,8 @@ export class ThreadRunner {
     this.host.changed(workspaceId, config.id)
     const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
     if (thread) this.host.onReport?.(workspaceId, project, thread, report)
+    // THR-15: the PR it may have opened from its branch, or its branch pushed.
+    if (thread?.branch) void this.refreshPr(workspaceId, config.id, threadId)
   }
 
   private forget(sessionId: string): void {

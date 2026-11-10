@@ -1,0 +1,217 @@
+/**
+ * How threads land their work and a thread's pull request (THR-15, issue #156), after the Coding
+ * Agent's `prompts/pullRequests.ts`, `threadPrButtons.ts` and `threadPullRequests.ts` ("How
+ * threads land their work" and "A thread's pull request" in its `docs/THREADS.md`).
+ *
+ * - **How threads land their work** (Project settings): **Open a pull request** (the default),
+ *   **Open a pull request only when I ask** (also a project made with "Threads open pull requests
+ *   on GitHub" unticked), **Push the branch, no pull request**, or **My own landing prompt**.
+ *   Whatever the choice, a thread never merges on its own, never force-pushes and never pushes to
+ *   its base or the default branch. A thread reads its rules in its first message, the choice once
+ *   more as that message's last line.
+ * - **The PR card**: the PR a thread opens from its branch is found when it reports or its turn
+ *   ends, and gets a card under its thread's card. The card's buttons follow the PR's state
+ *   (`threadPrButtons`): Resolve conflicts, Fix CI, Address comments, Merge it (each sends the
+ *   thread that instruction as the person's message), Review PR (opens it on GitHub), and, for an
+ *   idle thread whose branch is pushed with no PR, Create PR.
+ *
+ * Pure and browser-safe.
+ */
+
+import type { ThreadPr, ThreadRecord } from './types.ts'
+import type { ThreadState } from './state.ts'
+import { LANDING_PROMPT_MAX, projectThreadSettings, threadLanding, type ThreadLanding } from './project-settings.ts'
+
+// ─── How threads land their work ────────────────────────────────────────────
+
+/**
+ * The project's landing and its own prompt, as THR-21's Project settings keep them
+ * (`threadLanding`): **My own landing prompt** with no words saved reads as the default.
+ */
+export function projectLanding(config: Parameters<typeof threadLanding>[0]): { landing: ThreadLanding; landingPrompt?: string } {
+  const landing = threadLanding(config)
+  const words = projectThreadSettings(config).landingPrompt.trim().slice(0, LANDING_PROMPT_MAX)
+  if (landing === 'custom') return words ? { landing, landingPrompt: words } : { landing: 'pr' }
+  return { landing }
+}
+
+/** The line that ends a PR body or a GitHub comment a thread writes. */
+export const THREAD_PR_SIGNATURE = 'Written by Nexgile OpenCode.'
+
+export interface ThreadLandingContext {
+  /** The thread's own branch (`nexgile/thread-<project8>/<slug>`). */
+  branch: string
+  /** The branch it started from, which its PR targets (`origin/main` reads as `main`). */
+  base: string
+  landing: ThreadLanding
+  landingPrompt?: string
+}
+
+/** A base as `gh pr create --base` takes it: `origin/main` → `main`. */
+export function prBaseBranch(base: string): string {
+  return base.replace(/^origin\//, '')
+}
+
+const NEVER = (base: string) => `never merge a pull request on your own, never force-push, and never push to \`${base}\` or the repository's default branch`
+
+/** The rules under "## Pull requests" in a thread's first message. */
+export function threadPullRequestRules({ branch, base, landing, landingPrompt }: ThreadLandingContext): string {
+  const target = prBaseBranch(base)
+  const when = (() => {
+    switch (landing) {
+      case 'pr_when_asked':
+        return '- Open a pull request only when the person asks for one, in your task or a message: this project\'s "How threads land their work" is "Open a pull request only when I ask". Do not open one on your own. When your work is ready, commit it on your branch, without pushing it, and say in your report that you open a pull request once asked.'
+      case 'push_branch':
+        return `- Do not open a pull request on your own: this project's "How threads land their work" is "Push the branch, no pull request". When your work is ready, commit it on your branch and push it with \`git push -u origin ${branch}\`, as a command of its own, and say in your report that your branch is pushed. The person opens a pull request from it with Create PR on your card, or asks you for one: then open it as below.`
+      case 'custom':
+        return [
+          '- How your work lands is set by the person, in their own words, as this project\'s "How threads land their work":',
+          ...(landingPrompt ?? '').split(/\r?\n/).map(line => `  > ${line}`.trimEnd()),
+          `  Do as it says, within the other rules here: whatever it says, ${NEVER(target)}.`,
+        ].join('\n')
+      default:
+        return '- Open a pull request when the person asks for one. You may also open one on your own for a bug fix or another concrete change, unless your task or the project instructions say otherwise (for example "only when I ask" or "draft PRs only"): then do as they say.'
+    }
+  })()
+  return [
+    '## Pull requests',
+    `- Your work lands through a pull request from \`${branch}\` into \`${target}\`.`,
+    when,
+    `- To open one: commit, push with \`git push -u origin ${branch}\`, then run \`gh pr create --base ${target} --head ${branch} --title "<what it changes>" --body-file -\` with the body on stdin. Run the push as a command of its own, not chained to others with \`&&\` or \`;\`. Push each later commit the same way, naming the remote and the branch (\`git push origin ${branch}\`). End the body, and every comment you post on GitHub, with the line "${THREAD_PR_SIGNATURE}" Give the PR's number and address in your report.`,
+    `- Never merge a pull request on your own, never force-push, and never push to \`${target}\` or the repository's default branch. When you think the pull request is ready, say so and stop.`,
+    '- When the person\'s message tells you to merge it (their Merge it button), merge that pull request with `gh pr merge <number>`, using a merge method the repository allows. If it cannot be merged, say why; do not force it.',
+  ].join('\n')
+}
+
+/**
+ * The project's landing once more, as the last line of a thread's first message, where a reviewer
+ * that reads the message's start and end sees it. Undefined for **only when I ask**: a thread then
+ * opens one only when asked, which the ask says.
+ */
+export function threadLandingReminder({ landing, landingPrompt }: Pick<ThreadLandingContext, 'landing' | 'landingPrompt'>): string | undefined {
+  const never = 'Never merge a pull request on your own, never force-push, and never push to the base branch or the repository\'s default branch.'
+  switch (landing) {
+    case 'pr':
+      return `How your work lands, as this project's "How threads land their work" says: "Open a pull request". Open one when the person asks for one, and on your own for a bug fix or another concrete change, unless your task or the project instructions say otherwise, as the rules under Pull requests say. ${never}`
+    case 'push_branch':
+      return `How your work lands, as the person chose in this project's "How threads land their work": "Push the branch, no pull request". When your work is ready, commit it on your own branch and push that branch, as a command of its own; open a pull request only when the person asks for one. ${never}`
+    case 'custom':
+      return `How your work lands, in the person's own words, as this project's "How threads land their work" says: "${(landingPrompt ?? '').replace(/\s+/g, ' ').trim()}". Follow it as the rules under Pull requests say: whatever it says, ${never.charAt(0).toLowerCase()}${never.slice(1)}`
+    default:
+      return undefined
+  }
+}
+
+// ─── The PR card ────────────────────────────────────────────────────────────
+
+export const THREAD_PR_BUTTONS = ['resolve_conflicts', 'fix_ci', 'address_comments', 'merge_it', 'review_pr', 'create_pr'] as const
+export type ThreadPrButton = (typeof THREAD_PR_BUTTONS)[number]
+
+/** The buttons that send an instruction to the thread as the person's message. */
+export const THREAD_PR_INSTRUCTIONS: readonly ThreadPrButton[] = ['resolve_conflicts', 'fix_ci', 'address_comments', 'merge_it']
+
+export function isThreadPrButton(value: unknown): value is ThreadPrButton {
+  return typeof value === 'string' && (THREAD_PR_BUTTONS as readonly string[]).includes(value)
+}
+
+/** Whether a thread is idle: it has a session and nothing runs, waits or queues. */
+const IDLE: ReadonlySet<ThreadState> = new Set(['finished', 'blocked', 'failed', 'stopped'])
+
+export interface ThreadPrButtonsInput {
+  state: ThreadState
+  pr?: Pick<ThreadPr, 'state' | 'checks' | 'review' | 'mergeable'>
+  branch?: string
+  pushed?: boolean
+}
+
+/**
+ * The buttons a thread's PR shows, in the order they are drawn (the reference's `threadPrButtons`):
+ *
+ * - No PR: **Create PR** for an idle thread whose branch is on its remote.
+ * - A resolved thread, or a merged or closed PR: **Review PR** only.
+ * - An open PR (draft or not): **Resolve conflicts** when it conflicts with its base, **Fix CI**
+ *   when a check fails, **Address comments** when changes were requested, **Merge it** when it is
+ *   open, not a draft and does not conflict; then **Review PR**.
+ */
+export function threadPrButtons({ state, pr, branch, pushed }: ThreadPrButtonsInput): ThreadPrButton[] {
+  if (!pr) return IDLE.has(state) && branch && pushed ? ['create_pr'] : []
+  if (state === 'resolved' || pr.state === 'merged' || pr.state === 'closed') return ['review_pr']
+  const buttons: ThreadPrButton[] = []
+  const conflicting = pr.mergeable === 'conflicting'
+  if (conflicting) buttons.push('resolve_conflicts')
+  if (pr.checks === 'failing') buttons.push('fix_ci')
+  if (pr.review === 'changes_requested') buttons.push('address_comments')
+  if (pr.state === 'open' && !conflicting) buttons.push('merge_it')
+  buttons.push('review_pr')
+  return buttons
+}
+
+/** The instruction a button sends the thread, as the person's message. */
+export function threadPrInstruction(action: ThreadPrButton, pr: Pick<ThreadPr, 'number'>, base: string | undefined): string | undefined {
+  const into = base ? `\`${prBaseBranch(base)}\`` : 'its base branch'
+  switch (action) {
+    case 'resolve_conflicts':
+      return `Resolve the merge conflicts on pull request #${pr.number}: merge ${into} into your branch, fix the conflicts, run the checks again and push. Never rebase or force-push.`
+    case 'fix_ci':
+      return `Fix the failing checks on pull request #${pr.number}: read why each one fails (\`gh pr checks ${pr.number}\`), fix the cause, run it again where you can, and push.`
+    case 'address_comments':
+      return `Address the review comments on pull request #${pr.number}: make each clear fix and push it, and ask me about any comment that is ambiguous or would change the design before you act on it.`
+    case 'merge_it':
+      return `Merge pull request #${pr.number} now with \`gh pr merge ${pr.number}\`, using a merge method the repository allows. If it cannot be merged, tell me why and do not force it.`
+    default:
+      return undefined
+  }
+}
+
+/** The body **Create PR** writes: the thread's last summary, and that Nexgile OpenCode opened it. */
+export function threadPrBody(thread: Pick<ThreadRecord, 'title' | 'lastReport'>): string {
+  const summary = thread.lastReport?.report.summary.trim()
+  return [summary, `Opened by Nexgile OpenCode from the thread "${thread.title}".`].filter(Boolean).join('\n\n')
+}
+
+/** `owner/name` from a PR's address, on github.com or a GitHub Enterprise host. */
+export function prRepoOf(url: string): string | undefined {
+  const match = /^https:\/\/[^/]+\/([^/]+)\/([^/]+)\/pull\/\d+/.exec(url)
+  return match ? `${match[1]}/${match[2]}` : undefined
+}
+
+/** Only an https address of a pull request is opened from a card. */
+export function isPrAddress(url: string): boolean {
+  return /^https:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/pull\/\d+(?:[/?#]\S*)?$/.test(url)
+}
+
+const PR_STATE_KEYS: Record<ThreadPr['state'], string> = {
+  open: 'threads.pr.state.open',
+  draft: 'threads.pr.state.draft',
+  merged: 'threads.pr.state.merged',
+  closed: 'threads.pr.state.closed',
+}
+const PR_CHECKS_KEYS: Record<Exclude<ThreadPr['checks'], 'none'>, string> = {
+  pending: 'threads.pr.checks.pending',
+  passing: 'threads.pr.checks.passing',
+  failing: 'threads.pr.checks.failing',
+}
+const PR_REVIEW_KEYS: Record<Exclude<ThreadPr['review'], 'none'>, string> = {
+  review_required: 'threads.pr.review.required',
+  changes_requested: 'threads.pr.review.changesRequested',
+  approved: 'threads.pr.review.approved',
+}
+
+/** The i18n keys of the card's status line: state, then checks, review and a conflict when they say something. */
+export function threadPrStatusKeys(pr: Pick<ThreadPr, 'state' | 'checks' | 'review' | 'mergeable'>): string[] {
+  const keys = [PR_STATE_KEYS[pr.state]]
+  if (pr.checks !== 'none') keys.push(PR_CHECKS_KEYS[pr.checks])
+  if (pr.review !== 'none') keys.push(PR_REVIEW_KEYS[pr.review])
+  if (pr.mergeable === 'conflicting' && (pr.state === 'open' || pr.state === 'draft')) keys.push('threads.pr.conflict')
+  return keys
+}
+
+/** The i18n keys of each button's label and hint. */
+export const THREAD_PR_BUTTON_KEYS: Record<ThreadPrButton, { label: string; hint: string }> = {
+  resolve_conflicts: { label: 'threads.pr.button.resolveConflicts', hint: 'threads.pr.button.resolveConflictsHint' },
+  fix_ci: { label: 'threads.pr.button.fixCi', hint: 'threads.pr.button.fixCiHint' },
+  address_comments: { label: 'threads.pr.button.addressComments', hint: 'threads.pr.button.addressCommentsHint' },
+  merge_it: { label: 'threads.pr.button.mergeIt', hint: 'threads.pr.button.mergeItHint' },
+  review_pr: { label: 'threads.pr.button.reviewPr', hint: 'threads.pr.button.reviewPrHint' },
+  create_pr: { label: 'threads.pr.button.createPr', hint: 'threads.pr.button.createPrHint' },
+}

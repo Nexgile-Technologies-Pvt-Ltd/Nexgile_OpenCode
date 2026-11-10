@@ -59,6 +59,7 @@ import {
 } from '@nexgile/shared/threads/cards'
 import type { PlannedThread } from '@nexgile/shared/threads/types'
 import { projectThreadSettings, projectThreadsAtOnce } from '@nexgile/shared/threads/project-settings'
+import { projectLanding } from '@nexgile/shared/threads/pull-requests'
 import type {
   AskPersonToolInput,
   CardThreadToolInput,
@@ -319,6 +320,7 @@ export class ProjectCoordinator {
           folderIsGit: folder ? existsSync(folder) && findGitRoot(folder) !== null : false,
           folderTrusted: folder ? this.host.isFolderTrusted(folder) : null,
           openPullRequests: config.threadsOpenPullRequests !== false,
+          landing: projectLanding(config).landing,
           maxAtOnce: projectThreadsAtOnce(config, settings.maxAtOnce),
           startPolicy: projectThreadSettings(config).startPolicy,
         },
