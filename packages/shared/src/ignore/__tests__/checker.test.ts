@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import {
   AgentIgnoreChecker,
+  hasShortNameSegment,
+  windowsLongPath,
   emptyAgentIgnoreChecker,
   filterIgnoredOutput,
   formatIgnoreBlockReason,
@@ -181,6 +183,86 @@ describe('AgentIgnoreChecker', () => {
       expect(c.isIgnored('\\\\FILESERVER\\Share\\project\\secret\\key.txt')).toBe(true);
       expect(c.isIgnored('\\\\?\\UNC\\fileserver\\share\\project\\secret\\key.txt')).toBe(true);
       expect(c.isIgnored('\\\\fileserver\\share\\project\\src\\a.ts')).toBe(false);
+    });
+
+    describe('8.3 short names', () => {
+      // Stand-in for the file system: short name -> long name, per folder (case-insensitive).
+      const SHORT: Record<string, string> = {
+        'c:\\progra~1': 'C:\\Program Files',
+        'c:\\program files\\nexgil~1': 'C:\\Program Files\\NexgileQA project',
+        'c:\\nexgileqa\\project\\secret~1': 'C:\\NexgileQA\\project\\secret files',
+        'c:\\nexgileqa\\project\\config\\produc~1.jso': 'C:\\NexgileQA\\project\\config\\production.json',
+        'c:\\nexgileqa\\project\\certs\\server~1.pem': 'C:\\NexgileQA\\project\\certs\\server-cert.pem',
+      };
+      const asked: string[] = [];
+      const longPath = (path: string) => {
+        asked.push(path);
+        const parts = win32.normalize(path).split('\\');
+        let out = parts[0]!;
+        for (const part of parts.slice(1)) {
+          const next = `${out}\\${part}`;
+          out = SHORT[next.toLowerCase()] ?? next;
+        }
+        return out;
+      };
+      const shortWin = (overrides: Partial<AgentIgnoreSnapshot> = {}) => new AgentIgnoreChecker(snapshot({
+        projectRoot: WIN_ROOT,
+        sources: [
+          { label: '~/.nexgile/nexgileignore', global: true, content: '*.pem\n' },
+          { label: '.nexgileignore', global: false, content: 'secret files/\n/config/production.json\n' },
+        ],
+        exemptRoots: [],
+        nocase: true,
+        ...overrides,
+      }), { pathApi: win32, longPath });
+
+      it('recognises short-name segments', () => {
+        expect(hasShortNameSegment('C:\\PROGRA~1\\app')).toBe(true);
+        expect(hasShortNameSegment('C:\\x\\SECRET~12.TXT')).toBe(true);
+        expect(hasShortNameSegment('C:\\x\\produc~1.jso')).toBe(true);
+        expect(hasShortNameSegment('C:\\x\\notes~draft.md')).toBe(false);
+        expect(hasShortNameSegment('C:\\x\\~1')).toBe(false);
+        expect(hasShortNameSegment('~\\notes.md')).toBe(false);
+      });
+
+      it('matches a short-name path against patterns written with the long names', () => {
+        const c = shortWin();
+        expect(c.check('C:\\NexgileQA\\project\\SECRET~1\\key.txt')).toMatchObject({ pattern: 'secret files/' });
+        expect(c.check('C:\\NexgileQA\\project\\config\\PRODUC~1.JSO')).toMatchObject({ pattern: '/config/production.json' });
+        expect(c.check('C:\\NexgileQA\\project\\certs\\SERVER~1.PEM')?.pattern).toBe('*.pem');
+        expect(c.isIgnored('SECRET~1\\key.txt', { cwd: WIN_ROOT })).toBe(true);
+        expect(c.isIgnored('C:\\NexgileQA\\project\\src\\APP~1.TS')).toBe(false);
+      });
+
+      it('expands a short-name project root (C:\\PROGRA~1\\…)', () => {
+        const c = shortWin({ projectRoot: 'C:\\PROGRA~1\\NEXGIL~1' });
+        expect(c.isIgnored('C:\\Program Files\\NexgileQA project\\secret files\\key.txt')).toBe(true);
+        expect(c.isIgnored('C:\\PROGRA~1\\NEXGIL~1\\secret files\\key.txt')).toBe(true);
+        expect(c.isIgnored('C:\\PROGRA~1\\NexgileQA project\\secret files\\key.txt')).toBe(true);
+        expect(c.isIgnored('C:\\Program Files\\NexgileQA project\\README.md')).toBe(false);
+      });
+
+      it('only asks the file system for paths with short-name segments', () => {
+        asked.length = 0;
+        const c = shortWin();
+        c.isIgnored('C:\\NexgileQA\\project\\src\\index.ts');
+        c.isIgnored('C:\\NexgileQA\\project\\secret files\\key.txt');
+        expect(asked).toEqual([]);
+        c.isIgnored('C:\\NexgileQA\\project\\SECRET~1\\key.txt');
+        expect(asked).toEqual(['C:\\NexgileQA\\project\\SECRET~1\\key.txt']);
+      });
+
+      it('keeps the decision for the path as written when expanding fails', () => {
+        const c = new AgentIgnoreChecker(snapshot({ projectRoot: WIN_ROOT, sources: [{ label: '.nexgileignore', global: false, content: 'SECRET~1/\n' }], nocase: true }), {
+          pathApi: win32,
+          longPath: () => { throw new Error('access denied'); },
+        });
+        expect(c.isIgnored('C:\\NexgileQA\\project\\SECRET~1\\key.txt')).toBe(true);
+      });
+
+      it('leaves paths unchanged off Windows', () => {
+        if (process.platform !== 'win32') expect(windowsLongPath('C:\\PROGRA~1\\x')).toBe('C:\\PROGRA~1\\x');
+      });
     });
 
     it('never blocks the app\'s own folder outside the project', () => {

@@ -23,7 +23,7 @@
  *   unless a pattern names `.nexgile` explicitly.
  */
 
-import { statSync } from 'node:fs';
+import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import * as nodePath from 'node:path';
 import { matchIgnoreRules, parseIgnoreFile, type IgnoreRule } from './matcher.ts';
@@ -131,6 +131,43 @@ function parseCached(source: IgnoreSourceSnapshot, nocase: boolean): IgnoreRule[
 export interface AgentIgnoreCheckerOptions {
   /** Path functions; defaults to `node:path`. Tests pass `path.win32` to check Windows paths on any OS. */
   pathApi?: IgnorePathApi;
+  /**
+   * Windows: the long form of a path that has 8.3 short names (`C:\PROGRA~1\…` ->
+   * `C:\Program Files\…`). Defaults to asking the file system (`realpath.native`, which
+   * expands short names) for the longest part of the path that exists. Tests pass a stand-in.
+   */
+  longPath?: (path: string) => string;
+}
+
+/** A path segment that looks like an 8.3 short name (`PROGRA~1`, `SECRET~2.TXT`). */
+const SHORT_NAME_SEGMENT = /(?:^|[\\/])[^\\/~]{1,8}~\d+(?:\.[^\\/]{0,3})?(?=[\\/]|$)/;
+
+/** Whether `path` (Windows) has a segment that may be an 8.3 short name. */
+export function hasShortNameSegment(path: string): boolean {
+  return SHORT_NAME_SEGMENT.test(path);
+}
+
+/**
+ * The long form of a Windows path, from the file system: the longest existing ancestor through
+ * `realpath.native` (which expands 8.3 short names), plus the rest as written. Unchanged when
+ * nothing of it exists or this is not Windows.
+ */
+export function windowsLongPath(path: string): string {
+  if (process.platform !== 'win32') return path;
+  const rest: string[] = [];
+  let current = path;
+  for (let i = 0; i < 128; i++) {
+    try {
+      const real = realpathSync.native(current);
+      return rest.length > 0 ? nodePath.win32.join(real, ...rest.reverse()) : real;
+    } catch {
+      const parent = nodePath.win32.dirname(current);
+      if (parent === current) return path;
+      rest.push(nodePath.win32.basename(current));
+      current = parent;
+    }
+  }
+  return path;
 }
 
 export class AgentIgnoreChecker {
@@ -139,6 +176,10 @@ export class AgentIgnoreChecker {
   private readonly pathApi: IgnorePathApi;
   private readonly exemptRoots: readonly string[];
   private readonly internalPaths: readonly string[];
+  /** Windows only: expands 8.3 short names; null elsewhere. */
+  private readonly longPath: ((path: string) => string) | null;
+  /** The project root as given, plus its long form when it was given with short names. */
+  private readonly projectRoots: readonly string[];
   /** All rules in precedence order (global first). */
   readonly rules: readonly IgnoreRule[];
   /** Global unanchored rules: the only ones that apply outside the project root. */
@@ -151,6 +192,8 @@ export class AgentIgnoreChecker {
     this.projectRoot = resolveToolPath(snapshot.projectRoot, '', this.pathApi);
     this.exemptRoots = snapshot.exemptRoots.map((root) => resolveToolPath(root, '', this.pathApi));
     this.internalPaths = snapshot.internalPaths.map((internal) => resolveToolPath(internal, '', this.pathApi));
+    this.longPath = this.pathApi.sep === '\\' ? options.longPath ?? windowsLongPath : null;
+    this.projectRoots = [this.projectRoot, ...this.longForms(this.projectRoot)];
     const rules: IgnoreRule[] = [];
     this.globalLabels = new Set();
     for (const source of snapshot.sources) {
@@ -172,16 +215,41 @@ export class AgentIgnoreChecker {
    */
   check(path: string, options: CheckPathOptions = {}): AgentIgnoreMatch | null {
     if (!this.hasRules || typeof path !== 'string' || !path.trim()) return null;
+    const abs = resolveToolPath(path, options.cwd ?? this.projectRoot, this.pathApi);
+    let dir: boolean | undefined = options.isDir;
+    const isDir = () => (dir ??= statIsDir(abs));
+    // Windows 8.3 short names (`C:\PROJEC~1\SECRET~1\key.txt`): the path is checked as
+    // written and in its long form, against the root as given and in its long form. Any match
+    // excludes it, so a short name can't hide a path from a pattern.
+    for (const candidate of [abs, ...this.longForms(abs)]) {
+      for (const root of this.projectRoots) {
+        const match = this.checkAbsolute(candidate, root, isDir);
+        if (match) return match;
+      }
+    }
+    return null;
+  }
+
+  /** The long form of a Windows path with short-name segments, when it differs. */
+  private longForms(path: string): string[] {
+    if (!this.longPath || !hasShortNameSegment(path)) return [];
+    try {
+      const long = resolveToolPath(this.longPath(path), '', this.pathApi);
+      return long && long !== path ? [long] : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private checkAbsolute(abs: string, projectRoot: string, isDir: () => boolean): AgentIgnoreMatch | null {
     const nocase = this.snapshot.nocase;
     const { relative, sep } = this.pathApi;
-    const abs = resolveToolPath(path, options.cwd ?? this.projectRoot, this.pathApi);
-    const isDir = () => options.isDir ?? statIsDir(abs);
     const inside = (child: string, parent: string) => isInside(child, parent, nocase, sep);
 
-    if (inside(abs, this.projectRoot)) {
+    if (inside(abs, projectRoot)) {
       // `relative` compares case-insensitively on Windows only; the prefix check above already
       // matched, so on a case-insensitive file system take the rest of the path as written.
-      const rel = toPosix(nocase ? abs.slice(this.projectRoot.length).replace(/^[\\/]+/, '') : relative(this.projectRoot, abs), sep);
+      const rel = toPosix(nocase ? abs.slice(projectRoot.length).replace(/^[\\/]+/, '') : relative(projectRoot, abs), sep);
       if (!rel) return null; // the project root itself
       if (this.internalPaths.some((internal) => inside(abs, internal))) return null;
       const first = rel.split('/')[0]!;
