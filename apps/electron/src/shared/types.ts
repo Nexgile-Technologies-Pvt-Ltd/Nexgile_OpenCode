@@ -1215,6 +1215,13 @@ export interface ElectronAPI {
     openStepArtifact(id: string, filePath: string): Promise<void>
     /** Record a GIF of the browser from the panel's toolbar, or stop (any) recording and save it (BRW-08) */
     record(id: string, op: 'start' | 'stop'): Promise<import('@nexgile/shared/protocol').BrowserRecordingSummary | null>
+    /** Select an element (BRW-07): the picker runs in the page until a click (the element) or a cancel (null) */
+    pickElement(id: string): Promise<import('@nexgile/shared/protocol').BrowserPickResult | null>
+    cancelPick(id: string): Promise<void>
+    /** The element under a point of the page (fractions of the viewport), for an annotation mark (BRW-07) */
+    elementAt(id: string, x: number, y: number): Promise<import('@nexgile/shared/protocol').BrowserPickedElement | null>
+    /** A picture of the page to annotate (BRW-07) */
+    captureForAnnotate(id: string): Promise<import('@nexgile/shared/protocol').BrowserAnnotateCapture>
     list(): Promise<BrowserInstanceInfo[]>
     navigate(id: string, url: string): Promise<{ url: string; title: string }>
     goBack(id: string): Promise<void>

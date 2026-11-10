@@ -275,6 +275,7 @@ afterAll(() => {
 })
 
 const { BrowserPaneManager, isSignInPopupUrl } = await import('../browser-pane-manager')
+const { PICKER_WORLD_ID, CANCEL_PICKER_SCRIPT, visibleCrop } = await import('../browser-pane-manager/picker')
 
 /**
  * The toolbar is a BrowserView inside a chromeless window. The manager treats the
@@ -2556,6 +2557,53 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Brow
 
     it('reports no browser for a session that has none', () => {
       expect(manager.browserTakeover('sess-none', 'x', { op: 'status' })).toEqual({ exists: false, takeover: null, ended: null })
+    })
+  })
+
+  describe('Select an element and Annotate (BRW-07)', () => {
+    it('picks in an isolated world and crops the picture to the part of the element on screen', async () => {
+      manager.createInstance('pick-1')
+      const instance = (manager as any).instances.get('pick-1')
+      const scripts: Array<{ world: number; code: string }> = []
+      instance.pageView.webContents.executeJavaScriptInIsolatedWorld = mock(async (world: number, list: Array<{ code: string }>) => {
+        scripts.push({ world, code: list[0]!.code })
+        if (list[0]!.code.includes('__nexgilePicker.cancel()')) {
+          return { selector: '#save', tagName: 'button', text: 'Save\nchanges', rect: { x: 900.4, y: -10, width: 200, height: 40 }, extra: 'dropped' }
+        }
+        return [1000, 800]
+      })
+      const result = await manager.pickElement('pick-1')
+      expect(scripts[0]!.world).toBe(PICKER_WORLD_ID)
+      expect(scripts[0]!.code).toContain('event.isTrusted')
+      expect(result).toMatchObject({ element: { selector: '#save', tagName: 'button', text: 'Save\nchanges' }, url: expect.any(String) })
+      expect((result!.element as any).extra).toBeUndefined()
+      expect(result!.imageBase64).toBe(Buffer.from('fake-png').toString('base64'))
+      // Only the visible part: from x 900 to the viewport's right edge, from the top to y 30
+      const rects = instance.pageView.webContents.capturePage.mock.calls.map((c: any[]) => c[0]).filter(Boolean)
+      expect(rects.at(-1)).toEqual({ x: 900, y: 0, width: 100, height: 30 })
+    })
+
+    it('a cancelled pick is null; cancelPick stops the picker; elementAt clamps the point; Annotate takes a picture', async () => {
+      manager.createInstance('pick-2')
+      const instance = (manager as any).instances.get('pick-2')
+      const codes: string[] = []
+      instance.pageView.webContents.executeJavaScriptInIsolatedWorld = mock(async (_world: number, list: Array<{ code: string }>) => {
+        codes.push(list[0]!.code)
+        return list[0]!.code.includes('elementFromPoint(1 *') ? { selector: 'main', tagName: 'main' } : null
+      })
+      expect(await manager.pickElement('pick-2')).toBeNull()
+      await manager.cancelPick('pick-2')
+      expect(codes.at(-1)).toBe(CANCEL_PICKER_SCRIPT)
+      expect(await manager.elementAt('pick-2', 7, -3)).toEqual({ selector: 'main', tagName: 'main' })
+      expect(codes.at(-1)).toContain('elementFromPoint(1 * window.innerWidth, 0 * window.innerHeight)')
+      const capture = await manager.captureForAnnotate('pick-2')
+      expect(capture.imageBase64).toBe(Buffer.from('fake-png').toString('base64'))
+      expect(capture.url).toEqual(expect.any(String))
+    })
+
+    it('visibleCrop keeps the on-screen part, or nothing', () => {
+      expect(visibleCrop({ x: 10.6, y: 20.2, width: 50, height: 30 }, { width: 800, height: 600 })).toEqual({ x: 10, y: 20, width: 51, height: 31 })
+      expect(visibleCrop({ x: -100, y: 700, width: 50, height: 30 }, { width: 800, height: 600 })).toBeNull()
     })
   })
 

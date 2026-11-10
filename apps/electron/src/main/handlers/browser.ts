@@ -15,6 +15,10 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.browserPane.STEPS,
   RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT,
   RPC_CHANNELS.browserPane.RECORD,
+  RPC_CHANNELS.browserPane.PICK_ELEMENT,
+  RPC_CHANNELS.browserPane.CANCEL_PICK,
+  RPC_CHANNELS.browserPane.ELEMENT_AT,
+  RPC_CHANNELS.browserPane.CAPTURE_FOR_ANNOTATE,
   RPC_CHANNELS.browserPane.LIST,
   RPC_CHANNELS.browserPane.NAVIGATE,
   RPC_CHANNELS.browserPane.GO_BACK,
@@ -100,6 +104,23 @@ export function registerBrowserHandlers(server: RpcServer, deps: HandlerDeps): v
   server.handle(RPC_CHANNELS.browserPane.RECORD, (_ctx, id: string, op: 'start' | 'stop') => {
     if (op !== 'start' && op !== 'stop') throw new Error(`Unknown recording action: ${String(op)}`)
     return browserPaneManager.panelRecording(id, op)
+  })
+
+  // Select an element and Annotate (BRW-07)
+  server.handle(RPC_CHANNELS.browserPane.PICK_ELEMENT, (_ctx, id: string) => {
+    return browserPaneManager.pickElement(id)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.CANCEL_PICK, (_ctx, id: string) => {
+    return browserPaneManager.cancelPick(id)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.ELEMENT_AT, (_ctx, id: string, x: number, y: number) => {
+    return browserPaneManager.elementAt(id, Number(x), Number(y))
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.CAPTURE_FOR_ANNOTATE, (_ctx, id: string) => {
+    return browserPaneManager.captureForAnnotate(id)
   })
 
   server.handle(RPC_CHANNELS.browserPane.LIST, () => {

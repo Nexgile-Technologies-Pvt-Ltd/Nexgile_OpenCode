@@ -69,6 +69,7 @@ import * as windowListeners from './browser-pane-manager/window-listeners'
 import * as sitePolicy from './browser-pane-manager/site-policy'
 import * as takeoverModule from './browser-pane-manager/takeover'
 import { createPauseRecord } from './browser-pane-manager/pause'
+import * as pickerModule from './browser-pane-manager/picker'
 import * as diagnosticsModule from './browser-pane-manager/diagnostics'
 import * as stepsModule from './browser-pane-manager/steps'
 import * as recordingModule from './browser-pane-manager/recording'
@@ -900,6 +901,27 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   handBackBrowserForSession(sessionId: string): void {
     return takeoverModule.handBackBrowserForSession.call(this, sessionId)
+  }
+
+  // --- Select an element and Annotate (BRW-07) ---
+
+  /** Select an element: the picker runs in the page until the user clicks an element (or cancels: null). */
+  pickElement(id: string): Promise<import('@nexgile/shared/protocol').BrowserPickResult | null> {
+    return pickerModule.pickElement.call(this, id)
+  }
+
+  cancelPick(id: string): Promise<void> {
+    return pickerModule.cancelPick.call(this, id)
+  }
+
+  /** The element under a point of the page (fractions of the viewport), for an annotation mark. */
+  elementAt(id: string, x: number, y: number): Promise<import('@nexgile/shared/protocol').BrowserPickedElement | null> {
+    return pickerModule.elementAt.call(this, id, x, y)
+  }
+
+  /** A picture of the page for Annotate. */
+  captureForAnnotate(id: string): Promise<import('@nexgile/shared/protocol').BrowserAnnotateCapture> {
+    return pickerModule.captureForAnnotate.call(this, id)
   }
 
   // --- Browser issues and page health (BRW-06) ---

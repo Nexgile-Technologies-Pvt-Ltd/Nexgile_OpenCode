@@ -10,13 +10,16 @@
  * full-screen view or one of the tab row's menus is open — native views always draw above the
  * page's own content. Under the tab row, the session bar (BRW-02) picks between the user's own
  * browsing and the agent's sessions, says who drives the one on screen, and closes one.
+ * Select an element and Annotate (BRW-07) put a part of the page into the chat composer under
+ * "Browser Feedback": a picked element with a picture cropped to it, or a picture of the page with
+ * numbered marks and notes (the native page view steps aside while the user draws on the picture).
  */
 
 import * as React from 'react'
 import { useAtom, useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Circle, Cookie, Globe, ListOrdered, Square, Link, Maximize2, Minimize2, MoreHorizontal, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
+import { Circle, Cookie, Globe, ListOrdered, Square, Link, Maximize2, Minimize2, MoreHorizontal, MousePointerClick, PenLine, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { navigate, routes } from '@/lib/navigate'
@@ -39,7 +42,40 @@ import { BrowserPageCard } from './BrowserPageCard'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { BrowserRecordButton } from './BrowserRecordButton'
 import { openFileInWorkbench } from '@/atoms/workbench'
-import type { BrowserDiagnostic, BrowserPageCardAnswer, BrowserStep } from '@nexgile/shared/protocol'
+import {
+  annotationProbePoint,
+  annotationsFull,
+  formatBrowserAnnotations,
+  formatBrowserFeedback,
+  type BrowserAnnotateCapture,
+  type BrowserAnnotation,
+  type BrowserDiagnostic,
+  type BrowserPageCardAnswer,
+  type BrowserStep,
+  type BrowserPickResult,
+} from '@nexgile/shared/protocol'
+import type { FileAttachment } from '../../../shared/types'
+import { AnnotateBar, AnnotateCanvas, composeAnnotatedImage, type AnnotationDraft } from './BrowserAnnotate'
+
+/** An annotation in progress: the picture, its page and the marks so far. */
+interface AnnotateState {
+  instanceId: string
+  capture: BrowserAnnotateCapture
+  items: AnnotationDraft[]
+  active?: number
+  sending: boolean
+}
+
+/** A PNG for the chat composer, with the thumbnail the composer shows. */
+async function pngAttachment(name: string, base64: string): Promise<FileAttachment> {
+  let thumbnailBase64: string | undefined
+  try {
+    thumbnailBase64 = (await window.electronAPI.generateThumbnail(base64, 'image/png')) ?? undefined
+  } catch {
+    // Optional, as for a pasted picture
+  }
+  return { type: 'image', path: name, name, mimeType: 'image/png', base64, size: Math.floor(base64.length * 3 / 4), thumbnailBase64 }
+}
 
 /** A modal backdrop (dialogs, sheets) that is open or opening */
 const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
@@ -97,6 +133,8 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   const onCloseRef = React.useRef(onClose)
   onCloseRef.current = onClose
   const suspendedRef = React.useRef(false)
+  /** Annotate is open: the page view steps aside for the picture being marked up (BRW-07). */
+  const annotatingRef = React.useRef(false)
   const resyncRef = React.useRef<(() => void) | null>(null)
   const [recording, setRecording] = React.useState<WorkflowRecordingStatus | null>(null)
   const [recordedSteps, setRecordedSteps] = React.useState<RecordedStep[] | null>(null)
@@ -168,7 +206,7 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     let frame = 0
     const sync = () => {
       frame = 0
-      const covered = suspendedRef.current || !!document.querySelector(OPEN_SCRIM_SELECTOR) || isAreaCovered(area)
+      const covered = suspendedRef.current || annotatingRef.current || !!document.querySelector(OPEN_SCRIM_SELECTOR) || isAreaCovered(area)
       const r = area.getBoundingClientRect()
       const rect = covered
         ? { x: Math.round(r.x), y: Math.round(r.y), width: 0, height: 0 }
@@ -384,6 +422,103 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     window.dispatchEvent(new CustomEvent('craft:insert-text', { detail: { text, sessionId, append: true } }))
   }
 
+  // Select an element (BRW-07): the picker runs in the page until the user clicks or cancels
+  const [picking, setPicking] = React.useState<string | null>(null)
+  const sendToComposer = (text: string, attachments: FileAttachment[]) => {
+    window.dispatchEvent(new CustomEvent('craft:insert-text', { detail: { text, sessionId, append: true } }))
+    if (attachments.length > 0) window.dispatchEvent(new CustomEvent('craft:add-attachments', { detail: { attachments, sessionId } }))
+    toast.success(t('browser.feedback.sent'))
+  }
+  const sendPickToChat = async (picked: BrowserPickResult) => {
+    const attachments = picked.imageBase64 ? [await pngAttachment('browser-element.png', picked.imageBase64)] : []
+    sendToComposer(formatBrowserFeedback(t('browser.feedback.heading'), { element: picked.element, url: picked.url, hasImage: !!picked.imageBase64 }), attachments)
+  }
+  const startPicking = async () => {
+    const id = dock.active
+    if (!id || picking) return
+    setPicking(id)
+    try {
+      const picked = await window.electronAPI.browserPane.pickElement(id)
+      if (picked) await sendPickToChat(picked)
+    } catch (error) {
+      toast.error(t('browser.picker.failed', { error: error instanceof Error ? error.message : String(error) }))
+    } finally {
+      setPicking(null)
+    }
+  }
+  const cancelPicking = () => { if (picking) void window.electronAPI.browserPane.cancelPick(picking) }
+  // A picker left running on a tab the panel no longer shows stops
+  React.useEffect(() => {
+    if (picking && picking !== dock.active) void window.electronAPI.browserPane.cancelPick(picking)
+  }, [picking, dock.active])
+
+  // Annotate (BRW-07): mark up a picture of the page, then send it with the notes
+  const [annotate, setAnnotate] = React.useState<AnnotateState | null>(null)
+  const nextMarkId = React.useRef(1)
+  const setAnnotating = (on: boolean) => {
+    annotatingRef.current = on
+    resyncRef.current?.()
+  }
+  const startAnnotate = async () => {
+    const id = dock.active
+    if (!id || annotate) return
+    if (picking) cancelPicking()
+    try {
+      const capture = await window.electronAPI.browserPane.captureForAnnotate(id)
+      setAnnotate({ instanceId: id, capture, items: [], sending: false })
+      setAnnotating(true)
+    } catch (error) {
+      toast.error(t('browser.annotate.failed', { error: error instanceof Error ? error.message : String(error) }))
+    }
+  }
+  const closeAnnotate = () => {
+    setAnnotate(null)
+    setAnnotating(false)
+  }
+  // The tab changed under the picture: Annotate closes
+  React.useEffect(() => {
+    if (annotate && annotate.instanceId !== dock.active) closeAnnotate()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dock.active])
+  const annotateStale = !!annotate && (infos[annotate.instanceId]?.url ?? annotate.capture.url) !== annotate.capture.url
+  const updateItems = (fn: (items: AnnotationDraft[]) => AnnotationDraft[], active?: number) =>
+    setAnnotate(a => (a ? { ...a, items: fn(a.items), ...(active !== undefined ? { active } : {}) } : a))
+  const addMark = (mark: Omit<BrowserAnnotation, 'note'>) => {
+    if (!annotate || annotationsFull(annotate.items)) return
+    const id = nextMarkId.current++
+    updateItems(items => [...items, { ...mark, note: '', id }], id)
+  }
+  const addPageNote = () => {
+    if (!annotate || annotationsFull(annotate.items)) return
+    const id = nextMarkId.current++
+    updateItems(items => [...items, { kind: 'page', x: 0, y: 0, width: 0, height: 0, note: '', id }], id)
+  }
+  const sendAnnotate = async () => {
+    if (!annotate || annotate.items.length === 0) return
+    setAnnotate(a => (a ? { ...a, sending: true } : a))
+    try {
+      const marks: BrowserAnnotation[] = annotate.items.map(({ id: _id, ...mark }) => mark)
+      // What is under each mark, while the page still shows the picture
+      if (!annotateStale) {
+        await Promise.all(marks.map(async (mark) => {
+          if (mark.kind === 'page') return
+          const point = annotationProbePoint(mark)
+          const element = await window.electronAPI.browserPane.elementAt(annotate.instanceId, point.x, point.y).catch(() => null)
+          if (element) mark.element = element
+        }))
+      }
+      const picture = await composeAnnotatedImage(annotate.capture.imageBase64, marks)
+      sendToComposer(
+        formatBrowserAnnotations(t('browser.feedback.heading'), marks, annotate.capture.url),
+        [await pngAttachment('browser-annotated.png', picture)],
+      )
+      closeAnnotate()
+    } catch (error) {
+      setAnnotate(a => (a ? { ...a, sending: false } : a))
+      toast.error(t('browser.annotate.failed', { error: error instanceof Error ? error.message : String(error) }))
+    }
+  }
+
   const currentTakeover = currentSession?.name !== null && currentSession?.instanceId ? infos[currentSession.instanceId]?.takeover : undefined
 
   // The page's dialog, file chooser or picker (BRW-11): the user answers it here. A dialog in a
@@ -464,6 +599,18 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         </PaneButton>
 
         <span className="flex-1" />
+
+        <PaneButton
+          label={t('browser.toolbar.selectElement')}
+          onClick={() => { if (picking) cancelPicking(); else void startPicking() }}
+          disabled={!dock.active || !!annotate}
+          pressed={!!picking}
+        >
+          <MousePointerClick className="size-[18px]" strokeWidth={1.75} />
+        </PaneButton>
+        <PaneButton label={t('browser.toolbar.annotate')} onClick={() => { void startAnnotate() }} disabled={!dock.active || !!annotate} pressed={!!annotate}>
+          <PenLine className="size-[18px]" strokeWidth={1.75} />
+        </PaneButton>
 
         {isRecording ? (
           <div role="status" aria-label={t('browser.workflow.recording')} className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-destructive-tint pl-2.5 pr-1 text-[13px] text-destructive">
@@ -582,9 +729,47 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         />
       )}
 
+      {picking && (
+        <div role="status" data-browser-picking="" className="flex h-8 shrink-0 items-center gap-2 border-b border-border-subtle bg-accent-tint px-3 text-[13px] text-foreground">
+          <MousePointerClick className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate">{t('browser.picker.hint')}</span>
+          <button type="button" onClick={cancelPicking} className="flex h-6 shrink-0 items-center rounded px-2 text-secondary hover:bg-fill-hover hover:text-foreground">
+            {t('common.cancel')}
+          </button>
+        </div>
+      )}
+
+      {annotate && (
+        <AnnotateBar
+          items={annotate.items}
+          active={annotate.active}
+          full={annotationsFull(annotate.items)}
+          stale={annotateStale}
+          sending={annotate.sending}
+          onNote={(id, note) => updateItems(items => items.map(item => (item.id === id ? { ...item, note } : item)))}
+          onRemove={(id) => updateItems(items => items.filter(item => item.id !== id))}
+          onSelect={(id) => setAnnotate(a => (a ? { ...a, active: id } : a))}
+          onAddPageNote={addPageNote}
+          onSend={() => { void sendAnnotate() }}
+          onCancel={closeAnnotate}
+        />
+      )}
+
       <div className="flex min-h-0 flex-1">
-        {/* The active tab's address bar and page (native views placed here) */}
-        <div ref={areaRef} data-browser-dock="" className="min-h-0 min-w-0 flex-1" aria-hidden="true" />
+        {/* The active tab's address bar and page (native views placed here); Annotate's picture over it */}
+        <div className="relative min-h-0 min-w-0 flex-1">
+          <div ref={areaRef} data-browser-dock="" className="absolute inset-0" aria-hidden="true" />
+          {annotate && (
+            <AnnotateCanvas
+              imageSrc={`data:image/png;base64,${annotate.capture.imageBase64}`}
+              items={annotate.items}
+              active={annotate.active}
+              full={annotationsFull(annotate.items)}
+              onAdd={addMark}
+              onSelect={(id) => setAnnotate(a => (a ? { ...a, active: id } : a))}
+            />
+          )}
+        </div>
         {stepsOpen && dock.active && (
           <BrowserStepRail steps={activeSteps} onOpenArtifact={openStepArtifact} onClose={() => setStepsOpen(false)} />
         )}

@@ -728,6 +728,20 @@ export function FreeFormInput({
     return () => window.removeEventListener('craft:insert-text', handleInsertText as EventListener)
   }, [sessionId, isFocusedPanel, syncToParent, richInputRef])
 
+  // Listen for craft:add-attachments events: files another part of the app puts into this
+  // composer, such as the Browser panel's picked element or annotated picture (BRW-07)
+  React.useEffect(() => {
+    const handleAddAttachments = (e: CustomEvent<{ attachments: FileAttachment[]; sessionId?: string }>) => {
+      const targetSessionId = e.detail?.sessionId
+      if (!shouldHandleScopedInputEvent({ sessionId, isFocusedPanel, targetSessionId })) return
+      const incoming = Array.isArray(e.detail?.attachments) ? e.detail.attachments : []
+      const accepted = incoming.filter(attachment => !refuseOversizedAttachment(attachment))
+      if (accepted.length > 0) setAttachments(prev => [...prev, ...accepted])
+    }
+    window.addEventListener('craft:add-attachments', handleAddAttachments as EventListener)
+    return () => window.removeEventListener('craft:add-attachments', handleAddAttachments as EventListener)
+  }, [sessionId, isFocusedPanel, refuseOversizedAttachment])
+
   const clearInputDraft = React.useCallback(() => {
     setInput('')
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
