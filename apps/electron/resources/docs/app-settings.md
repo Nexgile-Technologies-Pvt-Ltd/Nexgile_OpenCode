@@ -6,7 +6,7 @@ App-wide settings live in `~/.nexgile/config.json`. Personal preferences live in
 
 | Field | Meaning |
 |---|---|
-| `llmConnections` | Configuration profiles: model providers (Anthropic, OpenAI-compatible, local models and others) with their models and model settings (`modelSettings.reasoningEffort` sets the thinking level new sessions start with; `credentialsFrom` marks a profile that uses another profile's sign-in) |
+| `llmConnections` | Configuration profiles: model providers (Anthropic, OpenAI-compatible, local models and others) with their models and model settings (`modelSettings.reasoningEffort` sets the thinking level new sessions start with; `credentialsFrom` marks a profile that uses another profile's sign-in). Settings → AI shows a ChatGPT sign-in's Codex usage limits (used % and reset time per window) and the remaining balance of OpenRouter and Requesty profiles under their rows |
 | `defaultLlmConnection` | Slug of the connection new sessions use |
 | `defaultThinkingLevel` | Default thinking level for new sessions |
 | `workspaces`, `activeWorkspaceId` | Workspace list and the one shown on launch (see [Workspaces](./workspaces.md)) |

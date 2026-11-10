@@ -72,6 +72,7 @@ import { connectionEditionBlock } from '@nexgile/shared/config/taa'
 import { Skeleton } from '@/components/ui/skeleton'
 import { loadAiSettings } from './ai-settings-loader'
 import { TerminalCommandTimeoutSection } from './TerminalCommandTimeoutSection'
+import { ProviderUsageLine } from './ProviderUsageLine'
 import { useAllowedModels } from '@/hooks/useManagedSettings'
 
 /** Checks with an outcome after which a feature that changed nothing is pointed out. */
@@ -381,6 +382,7 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
               {t("settings.ai.profiles.sharesSignIn", { name: sharesSignInWith })}
             </span>
           )}
+          <ProviderUsageLine slug={connection.slug} connection={connection} />
         </div>
       )}
       description={getDescription()}

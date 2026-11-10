@@ -796,6 +796,7 @@ export const CHANNEL_MAP = {
   deleteLlmConnection: invoke(RPC_CHANNELS.llmConnections.DELETE),
   duplicateLlmConnection: invoke(RPC_CHANNELS.llmConnections.DUPLICATE),
   refreshLlmConnectionModels: invoke(RPC_CHANNELS.llmConnections.REFRESH_MODELS),
+  getLlmConnectionUsage: invoke(RPC_CHANNELS.llmConnections.GET_USAGE),
   listProviderModels: invoke(RPC_CHANNELS.llmConnections.LIST_PROVIDER_MODELS),
   testLlmConnection: invoke(RPC_CHANNELS.llmConnections.TEST),
   setDefaultLlmConnection: invoke(RPC_CHANNELS.llmConnections.SET_DEFAULT),

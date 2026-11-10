@@ -1516,6 +1516,8 @@ export interface ElectronAPI {
   duplicateLlmConnection(sourceSlug: string, name: string): Promise<{ success: boolean; slug?: string; error?: string; code?: ProfileErrorCode }>
   /** Refresh a saved profile's model list from its provider (Model Settings, PRV-04) */
   refreshLlmConnectionModels(slug: string): Promise<{ success: boolean; error?: string }>
+  /** Codex rate limits or the OpenRouter / Requesty balance of a profile (PRV-06) */
+  getLlmConnectionUsage(slug: string): Promise<import('@nexgile/shared/config/provider-usage').ProviderUsageResult>
   /** Refresh models in the setup form (PRV-01): `GET <base>/models` of a catalog provider, from the main process. */
   listProviderModels(params: import('@nexgile/shared/protocol').ListProviderModelsParams): Promise<import('@nexgile/shared/protocol').ListProviderModelsResult>
   testLlmConnection(slug: string): Promise<{ success: boolean; error?: string }>

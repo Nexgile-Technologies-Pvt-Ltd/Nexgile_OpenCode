@@ -8,7 +8,7 @@ import {
   validateStoredBackendConnection,
 } from '@nexgile/shared/agent/backend'
 import { getModelRefreshService } from '@nexgile/server-core/model-fetchers'
-import { parseTestConnectionError, createBuiltInConnection, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey, resolveCatalogProviderSetup, catalogStaticPickerModels, editionSetupError, connectionForEdition } from '@nexgile/server-core/domain'
+import { parseTestConnectionError, createBuiltInConnection, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey, resolveCatalogProviderSetup, catalogStaticPickerModels, editionSetupError, connectionForEdition, getConnectionUsage } from '@nexgile/server-core/domain'
 import { homedir } from 'node:os'
 import { fetchCatalogProviderModels, getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
 import { qwenCodeBaseUrl, readQwenCodeCredentials, validateVertexCredentialsJson } from '@nexgile/shared/config/provider-credentials'
@@ -17,6 +17,7 @@ import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { randomUUID } from 'node:crypto'
 import { CLIENT_OPEN_EXTERNAL } from '@nexgile/server-core/transport'
+import type { ProviderUsageResult } from '@nexgile/shared/config/provider-usage'
 
 // Local OAuth state
 let copilotOAuthAbort: AbortController | null = null
@@ -34,6 +35,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.llmConnections.REFRESH_MODELS,
   RPC_CHANNELS.llmConnections.DUPLICATE,
   RPC_CHANNELS.llmConnections.LIST_PROVIDER_MODELS,
+  RPC_CHANNELS.llmConnections.GET_USAGE,
   RPC_CHANNELS.chatgpt.START_OAUTH,
   RPC_CHANNELS.chatgpt.COMPLETE_OAUTH,
   RPC_CHANNELS.chatgpt.CANCEL_OAUTH,
@@ -538,6 +540,26 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       deps.platform.logger?.warn(`[listProviderModels] ${provider.id}: ${message}`)
       return { success: false, error: parseTestConnectionError(message) }
     }
+  })
+
+  // PRV-06: Codex rate limits (ChatGPT sign-in) or the OpenRouter / Requesty balance
+  server.handle(RPC_CHANNELS.llmConnections.GET_USAGE, async (_ctx, slug: string): Promise<ProviderUsageResult> => {
+    const manager = getCredentialManager()
+    const result = await getConnectionUsage(slug, {
+      getConnection: getLlmConnection,
+      getApiKey: (s) => manager.getLlmApiKey(s),
+      getOAuth: (s) => manager.getLlmOAuth(s),
+      setOAuth: (s, credentials) => manager.setLlmOAuth(s, credentials),
+      refreshChatGptTokens: async (refreshToken) => {
+        const { refreshChatGptTokens } = await import('@nexgile/shared/auth')
+        return refreshChatGptTokens(refreshToken)
+      },
+      chatGptBackendUrl: process.env.NEXGILE_CHATGPT_BACKEND_URL,
+    })
+    if (!result.ok && result.code !== 'unsupported') {
+      deps.platform.logger?.warn(`[getUsage] ${slug}: ${result.code}${result.status ? ` ${result.status}` : ''}`)
+    }
+    return result
   })
 
   server.handle(RPC_CHANNELS.pi.GET_PROVIDER_MODELS, async (_ctx, provider: string) => {

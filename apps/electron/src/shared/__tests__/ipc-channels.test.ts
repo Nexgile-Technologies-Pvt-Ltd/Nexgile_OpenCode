@@ -16,6 +16,7 @@ const EXPECTED_CHANNELS: string[] = [
   'LLM_Connection:duplicate',
   'LLM_Connection:get',
   'LLM_Connection:getApiKey',
+  'LLM_Connection:getUsage',
   'LLM_Connection:list',
   'LLM_Connection:listProviderModels',
   'LLM_Connection:listWithStatus',

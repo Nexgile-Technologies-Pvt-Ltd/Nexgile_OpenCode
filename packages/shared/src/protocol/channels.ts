@@ -227,6 +227,8 @@ export const RPC_CHANNELS = {
     SET_WORKSPACE_DEFAULT: 'LLM_Connection:setWorkspaceDefault',
     REFRESH_MODELS: 'LLM_Connection:refreshModels',
     LIST_PROVIDER_MODELS: 'LLM_Connection:listProviderModels',
+    /** PRV-06: Codex rate limits or the OpenRouter / Requesty balance of a profile */
+    GET_USAGE: 'LLM_Connection:getUsage',
     DUPLICATE: 'LLM_Connection:duplicate',
     CHANGED: 'LLM_Connection:changed',
   },
