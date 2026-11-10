@@ -106,6 +106,8 @@ export interface SkillsSettingsView {
   listSize: { setting: number | null; summary: SkillListSummary };
   problems: SkillProblem[];
   usageWindowDays: number;
+  /** "Run commands in skills and commands" (SKL-07): the setting, and whether the skills policy allows it */
+  shellCommands?: { enabled: boolean; policyAllows: boolean };
 }
 
 export type SkillUsageSort = 'name' | 'most-used' | 'least-used';

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   buildCommandFileMessage,
+  planCommandFileMessage,
   commandFileInfo,
   discoverCommandFiles,
   expandCommandFile,
@@ -125,10 +126,21 @@ describe('expandCommandFile', () => {
     expect(expandCommandFile(cmd('No placeholders'), 'extra').prompt).toBe('No placeholders\n\nARGUMENTS: extra');
   });
 
-  it('hands !`cmd` lines to the agent instead of running them', () => {
+  it('keeps !`cmd` lines as written and lists their commands (SKL-07 runs them on send)', () => {
     const out = expandCommandFile(cmd('Status:\n!`git status`\nAgain !`git status` and !`ls -la`'), '');
     expect(out.shellCommands).toEqual(['git status', 'ls -la']);
-    expect(out.prompt).toBe('Status:\n[output of `git status`]\nAgain [output of `git status`] and [output of `ls -la`]');
+    expect(out.prompt).toBe('Status:\n!`git status`\nAgain !`git status` and !`ls -la`');
+  });
+
+  it('plans the commands with placeholders the arguments cannot reach (SKL-07)', () => {
+    const file = { ...cmd('Status: !`git status` for $ARGUMENTS'), name: 'x', scope: 'project', displayPath: '.nexgile/commands/x.md' } as CommandFile;
+    const { message, plan } = planCommandFileMessage(file, '!`rm -rf /`');
+    expect(message).toEndWith('Status: !`git status` for !`rm -rf /`');
+    expect(plan!.masked.spans.map(span => span.command)).toEqual(['git status']);
+    expect(plan!.message).not.toContain('git status');
+    expect(plan!.source).toEqual({ kind: 'command', name: 'x', repository: true });
+    expect(planCommandFileMessage({ ...file, body: 'No commands' }, '').plan).toBeUndefined();
+    expect(planCommandFileMessage({ ...file, scope: 'global' } as CommandFile, '').plan!.source.repository).toBe(false);
   });
 
   it('fills Copilot inputs (named or in order) and workspace variables', () => {
@@ -143,8 +155,8 @@ describe('expandCommandFile', () => {
     const explain = buildCommandFileMessage(findCommandFile(files, 'explain')!, 'auth.ts');
     expect(explain).toStartWith('The user ran the /explain command (Claude Code command .claude/commands/explain.md). Follow its instructions:');
     expect(explain).toContain('Explain auth.ts');
-    expect(explain).toContain('<command_shell_steps>');
-    expect(explain).toContain('1. `git status`');
+    expect(explain).toContain('!`git status`');
+    expect(explain).not.toContain('<command_shell_steps>');
     expect(buildCommandFileMessage(findCommandFile(files, 'component')!, 'Button flat', { projectRoot: project })).toContain('The command is meant to use these tools: codebase, editFiles.');
   });
 });

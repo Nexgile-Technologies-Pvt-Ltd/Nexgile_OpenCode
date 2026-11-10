@@ -16,7 +16,7 @@ import { getSourcesBySlugs } from '@nexgile/shared/sources'
 import { getRunSlashCommandEnabled } from '@nexgile/shared/config'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import {
-  buildCommandFileMessage,
+  planCommandFileMessage,
   discoverCommandFiles,
   findCommandFile,
   type CommandFile,
@@ -154,7 +154,10 @@ export async function runSlashCommandForAgent(this: SessionManager, managed: Man
       if (switched.ok) mode = switched.name
     }
     const projectRoot = commandProjectRoot(managed.workspace.rootPath, managed.workingDirectory)
-    return { ok: true, name: file.name, prompt: buildCommandFileMessage(file, args, { projectRoot }), ...(mode ? { mode } : {}) }
+    const planned = planCommandFileMessage(file, args, { projectRoot })
+    // SKL-07: the command's `!` commands run first, each judged like a Bash call of the agent
+    const prompt = planned.plan && managed.agent?.expandCommandShell ? await managed.agent.expandCommandShell(planned.plan) : planned.message
+    return { ok: true, name: file.name, prompt, ...(mode ? { mode } : {}) }
   }
   if (isPromptCommandId(key)) {
     const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })

@@ -302,18 +302,26 @@ export async function handlePreToolUseRequest(
     ? { type: 'pre_tool_use_response' as const, requestId, action: 'modify' as const, input: finalInput, ...ignoreFilterFor(finalInput), ...hookFields }
     : { type: 'pre_tool_use_response' as const, requestId, action: 'allow' as const, ...ignoreFilterFor(finalInput), ...hookFields });
 
+  // SKL-07: a skill's SKILL.md with `!` commands is read from a copy with their output in place
+  const modifyAs = (finalInput: Record<string, unknown>) =>
+    ({ type: 'pre_tool_use_response' as const, requestId, action: 'modify' as const, input: finalInput, ...ignoreFilterFor(finalInput), ...hookFields });
+  const skillRead = (finalInput: Record<string, unknown>) => this.expandSkillFileRead(toolName, finalInput, turnSignal);
+
   switch (checkResult.type) {
-    case 'allow':
+    case 'allow': {
       if (!await passesUserHooks(input)) return;
       await captureCheckpoint(input);
-      this.send(allowAs(input));
+      const rendered = await skillRead(input);
+      this.send(rendered ? modifyAs(rendered) : allowAs(input));
       return;
+    }
 
-    case 'modify':
+    case 'modify': {
       if (!await passesUserHooks(checkResult.input)) return;
       await captureCheckpoint(checkResult.input);
-      this.send({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.input, ...ignoreFilterFor(checkResult.input), ...hookFields });
+      this.send(modifyAs(await skillRead(checkResult.input) ?? checkResult.input));
       return;
+    }
 
     case 'block': {
       const diagnostics = getPermissionModeDiagnostics(sessionId);

@@ -309,13 +309,16 @@ export async function* chatTurn(
         const finalInput = specific?.updatedInput ?? (hookInput.tool_input as Record<string, unknown> | undefined) ?? {};
         const { blockReason, context } = await this.runPreToolUseHooks(hookInput.tool_name, finalInput, hookOptions?.signal);
         if (blockReason) return blockWithReason(blockReason);
-        if (!context) return result;
+        // SKL-07: a skill's SKILL.md with `!` commands is read from a copy with their output in place
+        const skillRead = await this.expandSkillFileRead(hookInput.tool_name, finalInput, hookOptions?.signal);
+        if (!context && !skillRead) return result;
         const withContext = {
           ...result,
           hookSpecificOutput: {
             ...(specific ?? {}),
             hookEventName: 'PreToolUse' as const,
-            additionalContext: [specific?.additionalContext, context].filter(Boolean).join('\n'),
+            ...(skillRead ? { updatedInput: skillRead } : {}),
+            ...(context ? { additionalContext: [specific?.additionalContext, context].filter(Boolean).join('\n') } : {}),
           },
         };
         return withContext;

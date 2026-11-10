@@ -112,6 +112,8 @@ export {
   getSkillListBudget,
   setSkillListBudget,
   getRunSlashCommandEnabled,
+  getSkillShellEnabled,
+  setSkillShellEnabled,
   setRunSlashCommandEnabled,
   getDefaultTerminalProfileId,
   setDefaultTerminalProfileId,

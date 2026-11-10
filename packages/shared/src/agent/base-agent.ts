@@ -18,7 +18,7 @@ import { isModelAllowed, modelNotAllowedMessage } from '../managed-settings/matc
 import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve as resolvePath, sep as pathSep } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -78,9 +78,12 @@ import { buildTitlePrompt, buildRegenerateTitlePrompt, validateTitle } from '../
 
 // Skill extraction for Codex/Copilot backends (Claude uses native SDK Skill tool)
 import { parseMentions, resolveSkillMentions, resolveSourceMentions, resolveFileMentions } from '../mentions/index.ts';
-import { loadAllSkills } from '../skills/storage.ts';
+import { loadAllSkills, loadNestedSkills } from '../skills/storage.ts';
 import { buildSkillList, fileSkillsToOffer } from '../skills/skill-list-builder.ts';
 import { renderFileSkillOffer, renderSkillGuidance, renderSkillGuidanceUpdate } from '../skills/skill-list.ts';
+import { maskShellCommands, runShellCommands, skillShellActive, unmaskAsWritten, unmaskShellCommands, type SkillShellHost } from '../skills/skill-shell.ts';
+import type { CommandShellPlan } from '../slash-commands/commands.ts';
+import { createSkillShellHost } from './core/skill-shell-host.ts';
 import { recordSkillUse } from '../skills/usage.ts';
 import { getModelContextWindow } from '../config/models.ts';
 // Agent ignore files (E6-4)
@@ -995,6 +998,91 @@ export abstract class BaseAgent implements AgentBackend {
     });
     this.debug(`[tool script] ${result.isError ? 'failed' : 'completed'} with ${result.calls.length} call(s)`);
     return { content: result.content, isError: result.isError };
+  }
+
+  // ============================================================
+  // Commands in skills and commands (SKL-07)
+  // ============================================================
+
+  /** Folder skills' and commands' command lists approved in this session (`skill-shell-host.ts`). */
+  private readonly skillShellApprovals = new Set<string>();
+
+  /** The host that decides and runs the `!` commands of a skill or command for this session. */
+  protected skillShellHost(signal?: AbortSignal): SkillShellHost {
+    return createSkillShellHost({
+      workingDirectory: this.config.session?.workingDirectory ?? this.workingDirectory,
+      check: this.scriptCallCheckDeps(),
+      approvals: this.skillShellApprovals,
+      signal: signal ?? this.currentTurnSignal(),
+    });
+  }
+
+  /** The running turn's abort signal, when the backend keeps one. */
+  protected currentTurnSignal(): AbortSignal | undefined {
+    const turnAbort = (this as unknown as { turnAbort?: AbortController }).turnAbort;
+    return turnAbort?.signal;
+  }
+
+  /**
+   * A command file's message with its `!` commands run and their output in place (SKL-07); with
+   * running commands off, the commands as written. A note opens it when some output is missing.
+   */
+  async expandCommandShell(plan: CommandShellPlan, signal?: AbortSignal): Promise<string> {
+    const host = this.skillShellHost(signal);
+    if (!skillShellActive(host)) return unmaskAsWritten(plan.masked, plan.raw, plan.message);
+    const run = await runShellCommands(plan.masked.spans, plan.source, host);
+    const text = unmaskShellCommands(plan.masked, plan.message, index => run.entries[index]?.output ?? '');
+    this.debug(`[skill shell] /${plan.source.name}: ${run.entries.filter(entry => !entry.notRun).length} of ${run.entries.length} command(s) ran`);
+    return run.note ? `${run.note}\n\n${text}` : text;
+  }
+
+  /**
+   * A Read of a skill's SKILL.md that holds `!` commands (SKL-07): the commands run (each judged
+   * like a Bash call) and the Read is pointed at a copy in the session folder with their output in
+   * place. Null when nothing changes: not a skill's SKILL.md, no commands, or running them is off
+   * (then the agent reads the file as written).
+   */
+  async expandSkillFileRead(toolName: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
+    if (toolName.toLowerCase() !== 'read') return null;
+    const key = typeof input.file_path === 'string' ? 'file_path' : typeof input.path === 'string' ? 'path' : null;
+    if (!key) return null;
+    try {
+      const cwd = this.config.session?.workingDirectory ?? this.workingDirectory;
+      const path = resolvePath(cwd, expandPath(input[key] as string));
+      if (basename(path) !== 'SKILL.md') return null;
+      const host = this.skillShellHost(signal);
+      if (!skillShellActive(host)) return null;
+      const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
+      // Subfolder skills (SKL-06) are the folder's too
+      const skill = [...loadAllSkills(workspaceRoot, this.config.session?.workingDirectory), ...loadNestedSkills(this.config.session?.workingDirectory).skills]
+        .find(item => resolvePath(item.path) === dirname(path));
+      if (!skill || this.config.isSkillAllowed?.(skill.slug) === false) return null;
+      const raw = readFileSync(path, 'utf-8');
+      const masked = maskShellCommands(raw);
+      if (!masked) return null;
+      const run = await runShellCommands(masked.spans, {
+        kind: 'skill',
+        name: skill.slug,
+        // A skill the working folder brought (`.nexgile/skills`, `.agents/skills`) is the folder's
+        repository: skill.source === 'project',
+        dir: skill.path,
+      }, host);
+      const text = unmaskShellCommands(masked, masked.text, index => run.entries[index]?.output ?? '');
+      const sessionId = this.config.session?.id || this._sessionId;
+      const base = sessionId ? getSessionPath(workspaceRoot, sessionId) : join(this.workingDirectory, '.nexgile-skill-shell');
+      const dir = join(base, 'skill-shell', skill.slug);
+      mkdirSync(dir, { recursive: true });
+      const rendered = join(dir, 'SKILL.md');
+      writeFileSync(rendered, run.note ? `${run.note}\n\n${text}` : text);
+      // The skill was read: its prerequisite is met and it counts as used
+      this.prerequisiteManager.trackReadTool({ file_path: path });
+      this.noteSkillUsed(path);
+      this.debug(`[skill shell] ${skill.slug}: ${run.entries.filter(entry => !entry.notRun).length} of ${run.entries.length} command(s) ran; Read goes to ${rendered}`);
+      return { ...input, [key]: rendered };
+    } catch (error) {
+      this.debug(`[skill shell] ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
   }
 
   /** What a nested script call's check needs from this agent (the steps of a direct call's PreToolUse). */

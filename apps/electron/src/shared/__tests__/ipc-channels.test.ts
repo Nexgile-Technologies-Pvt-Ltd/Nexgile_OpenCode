@@ -567,6 +567,7 @@ const EXPECTED_CHANNELS: string[] = [
   'skills:setListBudget',
   'skills:setModes',
   'skills:setOverride',
+  'skills:setShellEnabled',
   'sourceControl:branches',
   'sourceControl:commit',
   'sourceControl:createBranch',

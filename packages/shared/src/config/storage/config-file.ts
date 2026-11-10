@@ -78,6 +78,7 @@ export interface StoredConfig {
   defaultTerminalProfile?: import('../../terminal/profiles.ts').TerminalProfileId;  // Default terminal profile (#32): the shell of the integrated terminal and the agents' commands. Unset: automatic. See terminal/profiles.ts
   // Slash commands (Settings → Slash Commands, MSH-11)
   runSlashCommand?: boolean;  // Enable model-initiated slash commands: the run_slash_command tool runs your commands. Default: true (unset)
+  skillShellEnabled?: boolean;  // Settings → Skills → Run commands in skills and commands (SKL-07): `!`cmd`` lines run before the agent reads them. Default: true (unset)
   // Skills (Settings → Skills, SKL-05). See skills/overrides.ts and skills/skill-list.ts.
   skillOverrides?: Record<string, import('../../skills/overrides.ts').SkillOverrideState>;  // This machine's choice per skill slug (missing = On)
   skillOverridesMissingSince?: Record<string, string>;  // Day (YYYY-MM-DD) a choice's skill was first seen missing; forgotten after 90 days

@@ -17,8 +17,10 @@
  * Front matter: `description`, `argument-hint`, `mode` (switch to that mode first),
  * `disable-model-invocation` (the model cannot run it with `run_slash_command`), `model`,
  * Copilot's `tools`. The body gets `$ARGUMENTS` and `$1`..`$9` (Copilot: `${input:name}` and
- * the workspace variables). `` !`cmd` `` lines are handed to the agent, which runs them with its
- * shell tool, so they go through the session's sandbox and permission checks like any command.
+ * the workspace variables). `` !`cmd` `` lines and ```` ```! ```` blocks run before the agent reads the
+ * text, their output in their place (SKL-07, `skills/skill-shell.ts`): each through the session's
+ * permission checks, a folder's only in a trusted folder and once approved; while that is off
+ * (Settings → Skills, or the skills policy) they stay as written and nothing runs.
  *
  * Node-only (reads files). Parsed files are cached by inode, size and modification time.
  */
@@ -33,6 +35,7 @@ import { BUILTIN_SLASH_COMMAND_NAMES, EDITOR_COMMAND_IDS } from './editor-comman
 import { PROMPT_COMMAND_IDS } from './prompt-commands.ts';
 import { parseNamedArguments } from './mcp-prompts.ts';
 import { buildCommandFileTemplate, commandFileName, validateNewCommandName, type CommandNameError, type NewCommandFields } from './command-names.ts';
+import { maskShellCommands, unmaskAsWritten, type MaskedSkillText, type SkillShellSource } from '../skills/skill-shell.ts';
 
 export type CommandFileScope = 'project' | 'global';
 export type CommandFileOrigin = 'nexgile' | 'claude' | 'cursor' | 'copilot';
@@ -302,13 +305,25 @@ export function commandFileInfo(file: CommandFile): CommandFileInfo {
 // Expansion
 // ---------------------------------------------------------------------------
 
-const SHELL_LINE = /!`([^`\n]+)`/g;
-
 export interface ExpandedCommand {
-  /** The body with its arguments and variables filled in */
+  /** The body with its arguments and variables filled in; its `!` commands as written */
   prompt: string;
-  /** `` !`cmd` `` commands, in order, for the agent to run first */
+  /** The `` !`cmd` `` and ```` ```! ```` commands, in order (SKL-07 runs them before the agent reads the text) */
   shellCommands: string[];
+}
+
+/**
+ * A command file's message with its `!` commands taken out (SKL-07): `message` holds each as a
+ * placeholder, and the host either runs them and puts their output there, or puts them back as
+ * written (`buildCommandFileMessage`) while running commands is off.
+ */
+export interface CommandShellPlan {
+  /** The message with placeholders where the commands stand */
+  message: string;
+  masked: MaskedSkillText;
+  /** The body the commands were found in (for putting them back as written) */
+  raw: string;
+  source: SkillShellSource;
 }
 
 /** Copilot prompt file variables: `${input:name}`, `${input:name:placeholder}`, workspace and editor ones */
@@ -335,23 +350,31 @@ function expandCopilotVariables(body: string, args: string, projectRoot: string 
   return { text, usedArgs: inputs.length > 0 };
 }
 
-/** Fill a command file's body with the arguments typed after it */
-export function expandCommandFile(file: Pick<CommandFile, 'body' | 'origin'>, args: string, ctx: { projectRoot?: string | null } = {}): ExpandedCommand {
-  let body = file.body;
+/** Fill a body (its commands already taken out) with the arguments typed after the command */
+function fillCommandArguments(file: Pick<CommandFile, 'origin'>, body: string, args: string, projectRoot: string | null): string {
+  let text = body;
   let copilotUsedArgs = false;
   if (file.origin === 'copilot') {
-    const expanded = expandCopilotVariables(body, args, ctx.projectRoot ?? null);
-    body = expanded.text;
+    const expanded = expandCopilotVariables(text, args, projectRoot);
+    text = expanded.text;
     copilotUsedArgs = expanded.usedArgs;
   }
-  let prompt = copilotUsedArgs && !/\$ARGUMENTS\b|\$[1-9]\b/.test(body) ? body : expandCommandArguments(body, args);
-  const shellCommands: string[] = [];
-  prompt = prompt.replace(SHELL_LINE, (_, command: string) => {
-    const trimmed = command.trim();
-    if (!shellCommands.includes(trimmed)) shellCommands.push(trimmed);
-    return `[output of \`${trimmed}\`]`;
-  });
-  return { prompt, shellCommands };
+  return copilotUsedArgs && !/\$ARGUMENTS\b|\$[1-9]\b/.test(text) ? text : expandCommandArguments(text, args);
+}
+
+/**
+ * Fill a command file's body with the arguments typed after it. Its `!` commands are found first
+ * and left as written, so no argument ever becomes part of one (SKL-07).
+ */
+export function expandCommandFile(file: Pick<CommandFile, 'body' | 'origin'>, args: string, ctx: { projectRoot?: string | null } = {}): ExpandedCommand {
+  const masked = maskShellCommands(file.body);
+  const body = masked ? masked.text : file.body;
+  const filled = fillCommandArguments(file, body, args, ctx.projectRoot ?? null);
+  if (!masked) return { prompt: filled, shellCommands: [] };
+  return {
+    prompt: unmaskAsWritten(masked, file.body, filled),
+    shellCommands: [...new Set(masked.spans.map(span => span.command))],
+  };
 }
 
 const ORIGIN_LABELS: Record<CommandFileOrigin, string> = {
@@ -361,22 +384,35 @@ const ORIGIN_LABELS: Record<CommandFileOrigin, string> = {
   copilot: 'Copilot prompt file',
 };
 
-/** The message the model gets when a command file runs (from the composer or `run_slash_command`) */
-export function buildCommandFileMessage(file: CommandFile, args: string, ctx: { projectRoot?: string | null } = {}): string {
-  const { prompt, shellCommands } = expandCommandFile(file, args, ctx);
+/** Where a command file's commands come from: a folder's file needs a trusted folder and approval (SKL-07) */
+export function commandShellSource(file: Pick<CommandFile, 'name' | 'scope'>): SkillShellSource {
+  return { kind: 'command', name: file.name, repository: file.scope !== 'global' };
+}
+
+/**
+ * The message the model gets when a command file runs, with its `!` commands as placeholders
+ * (`plan`) when it has any. `message` is the same text with the commands as written.
+ */
+export function planCommandFileMessage(file: CommandFile, args: string, ctx: { projectRoot?: string | null } = {}): { message: string; plan?: CommandShellPlan } {
+  const masked = maskShellCommands(file.body);
+  const body = fillCommandArguments(file, masked ? masked.text : file.body, args, ctx.projectRoot ?? null);
   const where = file.scope === 'global' ? `global ${ORIGIN_LABELS[file.origin]} ${file.displayPath}` : `${ORIGIN_LABELS[file.origin]} ${file.displayPath}`;
-  const lines = [`The user ran the /${file.name} command (${where}). Follow its instructions:`, '', prompt];
-  if (shellCommands.length > 0) {
-    lines.push(
-      '',
-      '<command_shell_steps>',
-      'Before you follow the instructions, run each of these shell commands with your shell tool (they go through the usual permission checks) and use its output where the instructions say "[output of `…`]":',
-      ...shellCommands.map((command, i) => `${i + 1}. \`${command}\``),
-      '</command_shell_steps>',
-    );
-  }
+  const lines = [`The user ran the /${file.name} command (${where}). Follow its instructions:`, '', body];
   if (file.tools && file.tools.length > 0) lines.push('', `The command is meant to use these tools: ${file.tools.join(', ')}.`);
-  return lines.join('\n');
+  const text = lines.join('\n');
+  if (!masked) return { message: text };
+  return {
+    message: unmaskAsWritten(masked, file.body, text),
+    plan: { message: text, masked, raw: file.body, source: commandShellSource(file) },
+  };
+}
+
+/**
+ * The message the model gets when a command file runs, its `!` commands as written. The host
+ * runs them with `planCommandFileMessage` and the agent's `expandCommandShell` (SKL-07).
+ */
+export function buildCommandFileMessage(file: CommandFile, args: string, ctx: { projectRoot?: string | null } = {}): string {
+  return planCommandFileMessage(file, args, ctx).message;
 }
 
 // ---------------------------------------------------------------------------

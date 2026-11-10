@@ -767,6 +767,8 @@ export interface ElectronAPI {
   getSkillsSettings(workspaceId: string, workingDirectory?: string): Promise<SkillsSettingsView | null>
   setSkillOverride(workspaceId: string, change: { name: string; scope: SkillOverrideScope; state: SkillOverrideState | null; previousScope?: SkillOverrideScope }): Promise<void>
   setSkillListBudget(budget: number | null): Promise<void>
+  /** Settings → Skills: run the `!` commands of skills and commands (SKL-07) */
+  setSkillShellEnabled(enabled: boolean): Promise<void>
   createSkill(workspaceId: string, input: { name: string; description: string; location: SkillCreateLocation; workingDirectory?: string }): Promise<{ file: string }>
   deleteSkillAt(workspaceId: string, input: { slug: string; source: LoadedSkill['source']; workingDirectory?: string }): Promise<boolean>
   /** Mode availability (SKL-09): the modes a skill is offered in, none for Any mode */

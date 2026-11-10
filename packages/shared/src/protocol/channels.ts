@@ -343,6 +343,8 @@ export const RPC_CHANNELS = {
     GET_SETTINGS: 'skills:getSettings',
     SET_OVERRIDE: 'skills:setOverride',
     SET_LIST_BUDGET: 'skills:setListBudget',
+    /** (enabled: boolean): Settings → Skills' "Run commands in skills and commands" (SKL-07) */
+    SET_SHELL_ENABLED: 'skills:setShellEnabled',
     CREATE: 'skills:create',
     DELETE_AT: 'skills:deleteAt',
     /** (workspaceId, { slug, source, workingDirectory?, modeSlugs? }) → boolean: Mode availability (SKL-09) */

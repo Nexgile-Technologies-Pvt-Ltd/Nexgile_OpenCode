@@ -647,6 +647,21 @@ export function setRunSlashCommandEnabled(enabled: boolean): void {
   saveConfig(config);
 }
 
+/**
+ * Settings → Skills → Run commands in skills and commands (SKL-07): the `` !`cmd` `` lines and
+ * ```` ```! ```` blocks of a skill or command run before the agent reads it. Unset reads as on.
+ */
+export function getSkillShellEnabled(): boolean {
+  return loadStoredConfig()?.skillShellEnabled !== false;
+}
+
+export function setSkillShellEnabled(enabled: boolean): void {
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save the skill command setting: config.json is not initialized');
+  config.skillShellEnabled = !!enabled;
+  saveConfig(config);
+}
+
 /** The default terminal profile (#32), or null for "Automatic". An unknown stored id counts as Automatic. */
 export function getDefaultTerminalProfileId(): TerminalProfileId | null {
   const stored = loadStoredConfig()?.defaultTerminalProfile;

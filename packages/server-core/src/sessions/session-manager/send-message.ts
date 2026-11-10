@@ -47,7 +47,7 @@ import { listCustomAgentCommandIds, parseCustomAgentCommand } from '@nexgile/sha
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { parseSlashCommandText, resolveBuiltinSlashCommand, type BuiltinSlashResolution } from '@nexgile/shared/slash-commands'
 import { parseMcpPromptCommand } from '@nexgile/shared/slash-commands/mcp-prompts'
-import { buildCommandFileMessage } from '@nexgile/shared/slash-commands/commands'
+import { planCommandFileMessage, type CommandShellPlan } from '@nexgile/shared/slash-commands/commands'
 import { commandProjectRoot, mcpPromptFailureMessage, resolveCommandFileMessage, runMcpPrompt } from './slash-command-files'
 import { loadEffectiveSteeringFiles } from '@nexgile/shared/steering'
 import { sourcesOnForSession, sourceSlugsOnForSession, skillCheckForSession } from './project-tools'
@@ -404,6 +404,8 @@ export async function sendMessage(
   // switching to its `mode`); `/mcp__<source>__<prompt>` runs an MCP prompt once the agent and its
   // sources are up (below). Built-in commands keep their names; command files win over skills.
   let commandFileMessage: string | undefined
+  // SKL-07: the command's `!` commands, run once the agent is set up (their output takes their place)
+  let commandShellPlan: CommandShellPlan | undefined
   let mcpPromptRequest: ReturnType<typeof parseMcpPromptCommand> = null
   if (!options?.hidden && !isCompactCommand && message.trim().startsWith('/')) {
     mcpPromptRequest = parseMcpPromptCommand(message)
@@ -418,7 +420,9 @@ export async function sendMessage(
           sessionLog.warn(`/${commandFile.name}: cannot switch to mode "${commandFile.mode}":`, e)
         }
       }
-      commandFileMessage = buildCommandFileMessage(commandFile, parsed.args, { projectRoot: commandProjectRoot(managed.workspace.rootPath, managed.workingDirectory) })
+      const planned = planCommandFileMessage(commandFile, parsed.args, { projectRoot: commandProjectRoot(managed.workspace.rootPath, managed.workingDirectory) })
+      commandFileMessage = planned.message
+      commandShellPlan = planned.plan
       sessionLog.info(`sendMessage: /${commandFile.name} (command file ${commandFile.displayPath})`)
     }
   }
@@ -715,6 +719,14 @@ export async function sendMessage(
       ...(thinkingOverride ? { thinkingOverride } : {}),
       ...(sessionContext ? { sessionContext } : {}),
       ...(turnContext.length > 0 && !isCompactCommand ? { turnContext: turnContext.join('\n\n') } : {}),
+    }
+
+    if (commandShellPlan && agent.expandCommandShell) {
+      try {
+        commandFileMessage = await agent.expandCommandShell(commandShellPlan)
+      } catch (e) {
+        sessionLog.warn('sendMessage: the command file\'s commands could not run:', e)
+      }
     }
 
     sendSpan.mark('chat.starting')

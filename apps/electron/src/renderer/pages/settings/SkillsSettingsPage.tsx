@@ -60,7 +60,7 @@ import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
 import { useCustomModes } from '@/hooks/useCustomModes'
 import { useModeText } from '@/components/app-shell/input/mode-text'
 import { getAllModes, listedModes } from '@nexgile/shared/modes'
-import { SettingsPage, SettingsSection, SettingsCard } from '@/components/settings'
+import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle } from '@/components/settings'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 
 export const meta: DetailsPageMeta = {
@@ -81,6 +81,38 @@ function closeSettings() {
 function openSkillFile(path: string, line?: number) {
   openFileInWorkbench(path, line ? { line, column: 1 } : undefined)
   closeSettings()
+}
+
+// ── Commands in skills and commands (SKL-07) ───────────────────────────
+
+function SkillShellCommands({ view, onSaved }: { view: SkillsSettingsView; onSaved: () => void }) {
+  const { t } = useTranslation()
+  const shell = view.shellCommands ?? { enabled: true, policyAllows: true }
+  const [checked, setChecked] = useState(shell.enabled)
+  useEffect(() => { setChecked(shell.enabled) }, [shell.enabled])
+  const change = async (enabled: boolean) => {
+    setChecked(enabled)
+    try {
+      await window.electronAPI.setSkillShellEnabled(enabled)
+      onSaved()
+    } catch (error) {
+      console.error('Failed to save running commands in skills:', error)
+      setChecked(!enabled)
+      toast.error(t('settings.skills.saveFailed'))
+    }
+  }
+  return (
+    <SettingsCard>
+      <SettingsToggle
+        label={t('settings.skills.runCommands.label')}
+        description={t('settings.skills.runCommands.description')}
+        note={shell.policyAllows ? undefined : t('settings.skills.runCommands.policy')}
+        checked={checked && shell.policyAllows}
+        disabled={!shell.policyAllows}
+        onCheckedChange={(enabled) => { void change(enabled) }}
+      />
+    </SettingsCard>
+  )
 }
 
 // ── Skill list size ─────────────────────────────────────────────────────
@@ -1064,6 +1096,8 @@ export default function SkillsSettingsPage() {
           )}
 
           <SkillListSize view={view} onSaved={() => { void load() }} />
+
+          <SkillShellCommands view={view} onSaved={() => { void load() }} />
 
           <div className="text-label-sm text-tertiary">
             <Trans

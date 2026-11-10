@@ -52,6 +52,7 @@ export interface BackendRuntimeUpdate {
 }
 import type { AutomationSystem } from '../../automations/index.ts';
 import type { HookEventName } from '../../hooks/events.ts';
+import type { CommandShellPlan } from '../../slash-commands/commands.ts';
 import type { HookEmitInput } from '../../hooks/session.ts';
 import type { HookEventOutcomeWithExtras } from '../../hooks/engine.ts';
 
@@ -441,6 +442,12 @@ export interface AgentBackend {
    * leave it unimplemented.
    */
   stopBackgroundTask?(taskId: string): Promise<boolean>;
+
+  /**
+   * A command file's message with its `!` commands run and their output in place (SKL-07); with
+   * running commands off, the commands as written.
+   */
+  expandCommandShell?(plan: CommandShellPlan, signal?: AbortSignal): Promise<string>;
 
   /**
    * Interrupt the current turn because control is being handed to the UI.
