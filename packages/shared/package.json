@@ -87,6 +87,7 @@
     "./threads/chat-edits": "./src/threads/chat-edits.ts",
     "./threads/review": "./src/threads/review.ts",
     "./threads/limits": "./src/threads/limits.ts",
+    "./threads/approvals": "./src/threads/approvals.ts",
     "./memory": "./src/memory/index.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",

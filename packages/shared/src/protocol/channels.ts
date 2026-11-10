@@ -1088,6 +1088,8 @@ export const RPC_CHANNELS = {
     GET_WAKE_LINK: 'threads:getWakeLink',
     /** THR-10: the person's Approve or Deny for a thread at its budget. */
     ANSWER_BUDGET: 'threads:answerBudget',
+    /** THR-22: the person's answer to what a thread asks: Approve, Allow for this thread or Deny */
+    ANSWER_ASK: 'threads:answerAsk',
     /** THR-09: Edit one of the person's messages in the project chat. */
     EDIT_MESSAGE: 'threads:editMessage',
     /** THR-09: Delete one of the person's messages in the project chat. */

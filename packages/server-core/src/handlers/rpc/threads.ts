@@ -11,6 +11,7 @@ import { getThreadsSettings, getWorkspaceByNameOrId, getWorkspaces } from '@nexg
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ThreadMarksPatch } from '@nexgile/shared/threads/types'
 import type { CardAction } from '@nexgile/shared/threads/cards'
+import { THREAD_ASK_ANSWERS, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 import { isThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -50,6 +51,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.SET_PR_SWITCH,
   RPC_CHANNELS.threads.GET_WAKE_LINK,
   RPC_CHANNELS.threads.ANSWER_BUDGET,
+  RPC_CHANNELS.threads.ANSWER_ASK,
   RPC_CHANNELS.threads.EDIT_MESSAGE,
   RPC_CHANNELS.threads.DELETE_MESSAGE,
   RPC_CHANNELS.threads.RETRY_COORDINATOR,
@@ -342,6 +344,15 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
     if (typeof approve !== 'boolean') throw new Error('Approve or Deny')
     return getThreadsService().runner.answerBudget(workspace.id, projectIdOrSlug, threadId, approve)
+  })
+  // THR-22: only the person answers what a thread asks (no tool reaches this).
+  server.handle(RPC_CHANNELS.threads.ANSWER_ASK, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, askId: unknown, answer: unknown) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
+    if (typeof askId !== 'string' || !askId) throw new Error('No ask named')
+    if (typeof answer !== 'string' || !(THREAD_ASK_ANSWERS as readonly string[]).includes(answer)) throw new Error('Approve, Allow for this thread or Deny')
+    return getThreadsService().runner.answerAsk(workspace.id, projectIdOrSlug, threadId, askId, answer as ThreadAskAnswer)
   })
   // THR-11: Review changes (only reads), Apply to my folder and Move back to my folder (refused,
   // naming the files, while one has local edits or unsaved changes in an editor), and Move This

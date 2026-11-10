@@ -193,6 +193,8 @@ export interface ISessionManager {
   onSessionActivity(sessionId: string, listener: () => void): () => void
   /** Whether the session waits for someone to answer a permission prompt. */
   isWaitingForPerson(sessionId: string): boolean
+  /** THR-22: the session's unanswered permission prompts, oldest first (a thread's asks). */
+  pendingPermissionAsks(sessionId: string): Array<{ requestId: string; type?: string; toolName?: string; command?: string; description?: string; alwaysAsk?: string; at?: string }>
   /** THR-06: one plain request on the session's connection (the prompt-hook model), for a check of its work. */
   askSessionModel?(sessionId: string, request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string }): Promise<string>
   addMessageAnnotation(sessionId: string, messageId: string, annotation: AnnotationV1): void

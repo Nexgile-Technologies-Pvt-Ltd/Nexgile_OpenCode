@@ -141,6 +141,13 @@ export interface PermissionRequestEvent {
   request: PermissionRequest
 }
 
+/** THR-22: a permission prompt was answered elsewhere (a thread's Overview row or pane): its card goes */
+export interface PermissionAnsweredEvent {
+  type: 'permission_answered'
+  sessionId: string
+  requestId: string
+}
+
 /**
  * Sources changed event
  */
@@ -598,6 +605,7 @@ export type AgentEvent =
   | ErrorEvent
   | TypedErrorEvent
   | PermissionRequestEvent
+  | PermissionAnsweredEvent
   | CredentialRequestEvent
   | SourcesChangedEvent
   | CodingModeChangedEvent
@@ -647,6 +655,7 @@ export type AgentEvent =
  */
 export type Effect =
   | { type: 'permission_request'; request: PermissionRequest }
+  | { type: 'permission_answered'; requestId: string }
   | { type: 'credential_request'; request: CredentialRequest }
   | { type: 'generate_title'; sessionId: string; userMessage: string }
   | { type: 'permission_mode_changed'; sessionId: string; permissionMode: PermissionMode; previousPermissionMode?: PermissionMode; transitionDisplay?: string; modeVersion?: number; changedAt?: string; changedBy?: 'user' | 'system' | 'restore' | 'automation' | 'unknown' }

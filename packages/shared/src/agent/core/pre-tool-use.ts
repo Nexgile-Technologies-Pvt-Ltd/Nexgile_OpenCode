@@ -88,7 +88,8 @@ import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom
 import { evaluateSessionModeToolUse } from '../../modes/policy.ts';
 import { delegationApprovalPrompt } from './delegation-approval.ts';
 import { threadMergeRefusal } from '../../threads/pr-watch.ts';
-import { getThreadMergeGrant, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
+import { getThreadApprovals, getThreadMergeGrant, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
+import { threadApprovalRules } from './thread-approval-rules.ts';
 import { mcpServerNamesOf } from '../../sources/server-names.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
@@ -950,7 +951,10 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   let ruleDecision: PermissionRuleDecision | null = null;
   try {
     const rules = permissionsConfigCache.getMergedConfig(permissionsContext).rules ?? [];
-    ruleDecision = evaluatePermissionRules(toolName, expandToolPaths(toolName, input).input, rules, ruleContext);
+    // THR-22: a thread's Thread approvals come after the person's own rules (theirs still win).
+    const threadGrant = isThreadSession(sessionId) ? getThreadApprovals(sessionId) : undefined;
+    const allRules = threadGrant ? [...rules, ...threadApprovalRules(threadGrant)] : rules;
+    ruleDecision = evaluatePermissionRules(toolName, expandToolPaths(toolName, input).input, allRules, ruleContext);
   } catch (error) {
     onDebug?.(`Permission rules not evaluated: ${error instanceof Error ? error.message : String(error)}`);
   }

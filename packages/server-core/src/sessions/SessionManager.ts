@@ -158,6 +158,11 @@ export class SessionManager implements ISessionManager {
     toolName?: string
     /** What "Always Deny" saves (issue #13) */
     denyRule?: import('@nexgile/shared/agent/modes').PermissionRule
+    /** THR-22: what the prompt says, so a thread's ask can be answered from the Overview and its pane */
+    command?: string
+    description?: string
+    alwaysAsk?: 'deletion' | 'protected_path'
+    at?: string
   }> = new Map()
   // Privileged approval binding + audit logger
   privilegedExecutionBroker = new PrivilegedExecutionBroker(sessionLog)
@@ -1003,6 +1008,16 @@ export class SessionManager implements ISessionManager {
       if (request.sessionId === sessionId) return true
     }
     return false
+  }
+
+  /** THR-22: the session's unanswered permission prompts, oldest first (a thread's asks). */
+  pendingPermissionAsks(sessionId: string): Array<{ requestId: string; type?: string; toolName?: string; command?: string; description?: string; alwaysAsk?: string; at?: string }> {
+    const asks: Array<{ requestId: string; type?: string; toolName?: string; command?: string; description?: string; alwaysAsk?: string; at?: string }> = []
+    for (const [requestId, request] of this.pendingPermissionRequests) {
+      if (request.sessionId !== sessionId) continue
+      asks.push({ requestId, type: request.type, toolName: request.toolName, command: request.command, description: request.description, alwaysAsk: request.alwaysAsk, at: request.at })
+    }
+    return asks
   }
 
   onSessionActivity(sessionId: string, listener: () => void): () => void {

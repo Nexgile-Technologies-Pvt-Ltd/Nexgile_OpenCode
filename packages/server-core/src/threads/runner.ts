@@ -44,7 +44,9 @@
 
 import { existsSync } from 'node:fs'
 import { expandPath } from '@nexgile/shared/utils'
-import { setThreadCommandEnv, setThreadMergeGrant, setThreadReportCallbacks } from '@nexgile/shared/agent'
+import { setThreadApprovals, setThreadCommandEnv, setThreadMergeGrant, setThreadReportCallbacks } from '@nexgile/shared/agent'
+import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
+import { askCoveredByAllowForThread, sameAsks, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 import { getModeBySlug, COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import {
@@ -59,6 +61,7 @@ import {
   recordThreadMessage,
   updateThreads,
   updateThreadsIndex,
+  type ThreadAsk,
   type ThreadRecord,
   type ThreadReport,
   type ThreadStopReason,
@@ -110,7 +113,7 @@ import { ThreadReviewGit } from './review'
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage'>>
+> & Partial<Pick<ISessionManager, 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 export interface ThreadChecks {
@@ -705,6 +708,8 @@ export class ThreadRunner {
     const asked = this.patch(project, threadId, th => {
       th.running = undefined
       th.needsYou = undefined
+      th.asks = undefined
+      th.allowAll = undefined
       th.lastActivityAt = at
       if (th.budget) th.budget = { ...th.budget, ask: { at }, deniedAt: undefined }
       th.unread = true
@@ -1028,6 +1033,7 @@ export class ThreadRunner {
     this.forget(sessionId)
     setThreadReportCallbacks(sessionId, undefined)
     setThreadCommandEnv(sessionId, undefined)
+    setThreadApprovals(sessionId, undefined)
   }
 
   // ─── Starting ─────────────────────────────────────────────────────────────
@@ -1260,6 +1266,8 @@ export class ThreadRunner {
       th.sessionId = sessionId
       th.running = true
       th.needsYou = undefined
+      th.asks = undefined
+      th.allowAll = undefined
       th.stopped = undefined
       th.waitFailed = undefined
       th.inbox = undefined
@@ -1317,6 +1325,8 @@ export class ThreadRunner {
     this.bySession.set(sessionId, live)
     // THR-15: a thread with a branch, taken up again, still signs its commits.
     if (thread.branch) setThreadCommandEnv(sessionId, this.worktrees.commandEnv(config.id, thread.id))
+    // THR-22: Thread approvals, as they are when it starts or is taken up again.
+    setThreadApprovals(sessionId, threadApprovalGrant(config, thread, folder))
     this.host.setSessionTools?.(sessionId, config.tools ?? null)
     if (projectThreadSettings(config).keepAwake) this.setAwake(sessionId, true)
     this.setCallbacks(sessionId, live, thread)
@@ -1364,6 +1374,8 @@ export class ThreadRunner {
       if (!working) {
         th.running = true
         th.needsYou = undefined
+        th.asks = undefined
+        th.allowAll = undefined
         th.stopped = undefined
       }
     })
@@ -1540,6 +1552,8 @@ export class ThreadRunner {
       th.verification = undefined
       th.secondOpinion = undefined
       th.needsYou = undefined
+      th.asks = undefined
+      th.allowAll = undefined
     })
     this.wake(workspaceId, project, thread, text)
     this.host.log?.info(`[threads] ${project.config.slug}: thread ${threadId} runs again with GitHub's news`)
@@ -1593,16 +1607,77 @@ export class ThreadRunner {
         return
       }
     }
-    if (!thread || !thread.running || !!thread.needsYou === waiting) return
+    if (!thread || !thread.running) return
+    // THR-22: what it asks, so its row and pane can answer it. **Allow for this thread** answers
+    // each new ask it covers at once.
+    let asks = this.pendingAsks(sessionId)
+    if (thread.allowAll && asks) {
+      const covered = asks.filter(askCoveredByAllowForThread)
+      for (const ask of covered) this.host.sessions.respondToPermission?.(sessionId, ask.id, true, false)
+      asks = asks.filter(ask => !covered.includes(ask))
+    }
+    const stillWaiting = asks ? asks.length > 0 : waiting
+    const nextAsks = asks && asks.length > 0 ? asks : undefined
+    if (!!thread.needsYou === stillWaiting && sameAsks(thread.asks, nextAsks)) return
     updateThreads(root, config.slug, threads => {
       const th = threads.find(t => t.id === live.threadId)
       if (th) {
-        th.needsYou = waiting || undefined
+        th.needsYou = stillWaiting || undefined
+        th.asks = nextAsks
         th.lastActivityAt = new Date().toISOString()
       }
     })
     this.host.changed(live.workspaceId, config.id)
-    if (waiting) void this.schedule(live.workspaceId, config.id)
+    if (stillWaiting) void this.schedule(live.workspaceId, config.id)
+  }
+
+  /** THR-22: the session's unanswered permission prompts as a thread's asks; undefined when they cannot be read. */
+  private pendingAsks(sessionId: string): ThreadAsk[] | undefined {
+    const pending = this.host.sessions.pendingPermissionAsks?.(sessionId)
+    if (!pending) return undefined
+    const now = new Date().toISOString()
+    return pending.map(request => ({
+      id: request.requestId,
+      at: request.at ?? now,
+      kind: request.type ?? 'other',
+      tool: request.toolName ?? '',
+      ...(request.command ? { command: request.command } : {}),
+      ...(request.description ? { description: request.description } : {}),
+      ...(request.alwaysAsk ? { alwaysAsk: request.alwaysAsk } : {}),
+    }))
+  }
+
+  /**
+   * THR-22: the person's answer to what a thread asks, from its Overview row or its pane:
+   * **Approve** (this once), **Allow for this thread** (this ask and every later one it covers,
+   * until its chat stops) or **Deny**. Only the person answers: no tool of the coordinator or of a
+   * thread reaches this. An ask answered meanwhile (in the thread's own chat) is refused.
+   */
+  answerAsk(workspaceId: string, projectIdOrSlug: string, threadId: string, askId: string, answer: ThreadAskAnswer): ThreadRecord {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
+    if (!thread) throw new Error(`Thread not found: ${threadId}`)
+    const sessionId = thread.sessionId
+    const respond = this.host.sessions.respondToPermission
+    const pending = sessionId ? this.pendingAsks(sessionId) : undefined
+    const ask = pending?.find(a => a.id === askId)
+    if (!sessionId || !respond || !ask) {
+      if (sessionId && this.bySession.has(sessionId)) this.checkWaiting(sessionId)
+      throw new Error('This was answered already.')
+    }
+    const allowed = answer !== 'deny'
+    respond.call(this.host.sessions, sessionId, askId, allowed, false)
+    if (answer === 'allow_thread') {
+      updateThreads(root, config.slug, threads => {
+        const th = threads.find(t => t.id === threadId)
+        if (th) th.allowAll = true
+      })
+      for (const other of pending!.filter(a => a.id !== askId && askCoveredByAllowForThread(a))) respond.call(this.host.sessions, sessionId, other.id, true, false)
+    }
+    if (this.bySession.has(sessionId)) this.checkWaiting(sessionId)
+    this.host.changed(workspaceId, config.id)
+    return readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId) ?? thread
   }
 
   private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning'>): void {
@@ -1925,6 +2000,8 @@ export class ThreadRunner {
       if (!th) return
       th.running = undefined
       th.needsYou = undefined
+      th.asks = undefined
+      th.allowAll = undefined
       th.lastActivityAt = at
       th.lastReport = { at, report }
       th.stopped = stopped ? { reason: stopped, at } : undefined
@@ -1977,4 +2054,16 @@ export class ThreadRunner {
     const after = this.awake.size > 0
     if (before !== after) this.host.keepAwake?.(after)
   }
+}
+
+/** THR-22: a thread session's Thread approvals (Project settings), as they are now. */
+export function threadApprovalGrant(config: LoadedProject['config'], thread: Pick<ThreadRecord, 'branch'>, folder: string | undefined): ThreadApprovalGrant | undefined {
+  const approvals = projectThreadSettings(config).approvals
+  const grant: ThreadApprovalGrant = {
+    folder: folder ?? '',
+    edits: approvals.edits === true && !!folder,
+    commands: approvals.commands ?? [],
+    ...(approvals.pushOwnBranch === true && thread.branch ? { branch: thread.branch } : {}),
+  }
+  return grant.edits || grant.commands.length > 0 || grant.branch ? grant : undefined
 }

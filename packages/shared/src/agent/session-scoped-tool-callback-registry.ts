@@ -260,6 +260,21 @@ export function getThreadMergeGrant(sessionId: string): import('../threads/pr-wa
   return threadMergeGrants.get(sessionId);
 }
 
+// THR-22: a thread session's **Thread approvals** (Project settings): what it may do without
+// asking, as allow rules after the person's own (`agent/core/thread-approval-rules.ts`).
+const threadApprovals = new Map<string, import('./core/thread-approval-rules.ts').ThreadApprovalGrant>();
+
+/** Set (or, with undefined, clear) the Thread approvals of a thread's session. */
+export function setThreadApprovals(sessionId: string, grant: import('./core/thread-approval-rules.ts').ThreadApprovalGrant | undefined): void {
+  if (grant) threadApprovals.set(sessionId, grant);
+  else threadApprovals.delete(sessionId);
+}
+
+/** The Thread approvals of a thread's session, if any. */
+export function getThreadApprovals(sessionId: string): import('./core/thread-approval-rules.ts').ThreadApprovalGrant | undefined {
+  return threadApprovals.get(sessionId);
+}
+
 // The desktop app's Office bridge is app-wide (one set of connected documents for every session).
 let officeToolCallbacks: import('@nexgile/session-tools-core').OfficeToolCallbacks | undefined;
 

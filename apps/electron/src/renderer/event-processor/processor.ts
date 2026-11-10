@@ -219,6 +219,9 @@ export function processEvent(
     case 'permission_request':
       return handlePermissionRequest(state, event)
 
+    case 'permission_answered':
+      return { state, effects: [{ type: 'permission_answered', requestId: event.requestId }] }
+
     case 'credential_request':
       return handleCredentialRequest(state, event)
 

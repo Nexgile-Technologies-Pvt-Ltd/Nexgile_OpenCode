@@ -901,6 +901,10 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         commandHash: effectiveCommandHash,
         toolName: request.toolName,
         denyRule: request.denyRule,
+        command: request.command,
+        description: request.description,
+        alwaysAsk: request.alwaysAsk,
+        at: new Date().toISOString(),
       })
 
       if (request.type === 'admin_approval' && effectiveCommandHash && this.hasActiveAdminRememberApproval(managed.id, effectiveCommandHash)) {

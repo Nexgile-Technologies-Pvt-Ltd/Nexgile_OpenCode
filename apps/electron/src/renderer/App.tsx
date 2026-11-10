@@ -890,6 +890,19 @@ export default function App() {
             }
             break
           }
+          case 'permission_answered': {
+            // THR-22: answered elsewhere (a thread's Overview row or pane): drop its card.
+            setPendingPermissions(prevPerms => {
+              const queue = prevPerms.get(sessionId)
+              if (!queue?.some(request => request.requestId === effect.requestId)) return prevPerms
+              const next = new Map(prevPerms)
+              const rest = queue.filter(request => request.requestId !== effect.requestId)
+              if (rest.length === 0) next.delete(sessionId)
+              else next.set(sessionId, rest)
+              return next
+            })
+            break
+          }
           case 'permission_mode_changed': {
             if (typeof effect.modeVersion === 'number' && effect.changedAt && effect.changedBy) {
               applyPermissionModeState(effect.sessionId, {

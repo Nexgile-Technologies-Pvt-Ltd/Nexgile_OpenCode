@@ -251,6 +251,26 @@ export const threadRetrySchema = z.object({
 })
 export type ThreadRetry = z.infer<typeof threadRetrySchema>
 
+/**
+ * THR-22: one thing a thread asks the person to approve (a pending permission prompt of its
+ * session), kept so the Overview row and the thread pane can say it and answer it.
+ */
+export const threadAskSchema = z.object({
+  /** The prompt's request id: the answer names it. */
+  id: nonEmpty,
+  at: isoTime,
+  /** The prompt's kind (`bash`, `file_write`, `mcp_mutation`, `api_mutation`, `admin_approval`, `supervised_review`), else `other`. */
+  kind: z.string(),
+  /** The tool it is for (`Bash`, `Write`, `mcp__linear__create_issue`). */
+  tool: z.string(),
+  /** The command, or the file it writes. */
+  command: z.string().optional(),
+  description: z.string().optional(),
+  /** The always-ask class (permanent deletion, protected paths): **Allow for this thread** never answers it. */
+  alwaysAsk: z.string().optional(),
+})
+export type ThreadAsk = z.infer<typeof threadAskSchema>
+
 /** THR-11: where a thread's turn started (see `turnStart`). */
 export const threadTurnStartSchema = z.object({
   at: isoTime,
@@ -310,6 +330,10 @@ export const threadRecordSchema = z.object({
   running: z.boolean().optional(),
   /** Asked the person something it waits on (a question, an approval): Needs you. */
   needsYou: z.boolean().optional(),
+  /** THR-22: what it asks the person to approve, oldest first (its session's pending prompts). */
+  asks: z.array(threadAskSchema).optional().catch(undefined),
+  /** THR-22: **Allow for this thread** was chosen: its asks are approved until its chat stops. */
+  allowAll: z.boolean().optional(),
   /** Its latest report. */
   lastReport: z.object({ at: isoTime, report: threadReportSchema }).optional(),
   /** Why it stopped without reporting; cleared when it works again. */

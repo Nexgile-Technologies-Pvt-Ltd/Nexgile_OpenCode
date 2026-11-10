@@ -37,6 +37,7 @@ import { threadState } from '@nexgile/shared/threads/state'
 import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
 import { ThreadBudgetLine } from './ThreadWaits'
+import { ThreadAsks } from './ThreadAsks'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { ThreadChanges } from './ThreadChanges'
 import { useThreadFolderActions } from './thread-folder-actions'
@@ -182,6 +183,12 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
       {thread.budget && (
         <div className="px-1">
           <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
+        </div>
+      )}
+      {/* THR-22: every ask it waits on, with Approve, Allow for this thread and Deny. */}
+      {(thread.asks?.length ?? 0) > 0 && (
+        <div className="px-1">
+          <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
         </div>
       )}
       {folderActions.refusal && (

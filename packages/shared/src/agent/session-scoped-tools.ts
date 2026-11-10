@@ -85,6 +85,8 @@ export {
   getThreadCommandEnv,
   setThreadMergeGrant,
   getThreadMergeGrant,
+  setThreadApprovals,
+  getThreadApprovals,
 } from './session-scoped-tool-callback-registry.ts';
 
 // Local imports for use within this file's factory function

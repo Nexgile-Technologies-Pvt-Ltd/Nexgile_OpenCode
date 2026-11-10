@@ -1,0 +1,108 @@
+/**
+ * THR-22 (#163): what a thread asks the person to approve, as its Overview row, card and pane say
+ * it; which asks **Allow for this thread** may answer; what Thread approvals never covers; and how
+ * asks bring a snoozed thread back and reach the coordinator's wake.
+ */
+import { describe, expect, it } from 'bun:test'
+import enMessages from '../../i18n/locales/en.json'
+import type { ThreadAsk, ThreadRecord } from '../types.ts'
+import { threadRecordSchema } from '../types.ts'
+import {
+  askCoveredByAllowForThread,
+  ownBranchPushCommands,
+  sameAsks,
+  THREAD_ASK_ANSWERS,
+  threadAskLine,
+  threadCommandNeverCovered,
+} from '../approvals.ts'
+import { needsYouKeys, newSnooze, snoozeHolds } from '../overview.ts'
+import { threadState } from '../state.ts'
+import { buildCoordinatorWake } from '../wake.ts'
+
+const en = enMessages as Record<string, string>
+const ask = (over: Partial<ThreadAsk> = {}): ThreadAsk => ({ id: 'req_1', at: '2026-11-10T10:00:00.000Z', kind: 'bash', tool: 'Bash', command: 'npm test', ...over })
+
+function thread(over: Partial<ThreadRecord> = {}): ThreadRecord {
+  return {
+    id: 'thr_1', title: 'Fix login', task: 'Fix it', createdAt: '2026-11-10T09:00:00.000Z', lastActivityAt: '2026-11-10T09:30:00.000Z',
+    folder: '/repo', isolation: 'worktree', waitsFor: [], doneWhen: [], labels: [], sessionId: 's1', running: true, ...over,
+  } as ThreadRecord
+}
+
+describe('ask lines', () => {
+  it('says what the thread asks, by kind, with a key that exists', () => {
+    expect(threadAskLine(ask())).toEqual({ key: 'threads.ask.line.run', detail: 'npm test' })
+    expect(threadAskLine(ask({ kind: 'file_write', tool: 'Write', command: '/repo/a.ts' }))).toEqual({ key: 'threads.ask.line.edit', detail: '/repo/a.ts' })
+    expect(threadAskLine(ask({ kind: 'mcp_mutation', tool: 'mcp__linear__create_issue', command: undefined }))).toEqual({ key: 'threads.ask.line.use', detail: 'mcp__linear__create_issue' })
+    expect(threadAskLine(ask({ kind: 'admin_approval', command: 'sudo apt install jq' })).key).toBe('threads.ask.line.admin')
+    expect(threadAskLine(ask({ kind: 'other', command: undefined, description: 'Switch to Code mode' })).detail).toBe('Switch to Code mode')
+    for (const kind of ['bash', 'file_write', 'mcp_mutation', 'api_mutation', 'admin_approval', 'supervised_review', 'other']) {
+      expect(en[threadAskLine(ask({ kind })).key]).toBeTruthy()
+    }
+    for (const key of ['threads.ask.approve', 'threads.ask.allowThread', 'threads.ask.deny', 'threads.ask.more_other', 'threads.ask.answerFailed']) expect(en[key]).toBeTruthy()
+  })
+
+  it('cuts a long command to one line', () => {
+    const { detail } = threadAskLine(ask({ command: `echo ${'x'.repeat(400)}\nls` }))
+    expect(detail.length).toBe(200)
+    expect(detail.endsWith('…')).toBe(true)
+    expect(detail).not.toContain('\n')
+  })
+
+  it('lets Allow for this thread answer neither admin prompts, reviews nor the always-ask class', () => {
+    expect(askCoveredByAllowForThread(ask())).toBe(true)
+    expect(askCoveredByAllowForThread(ask({ kind: 'admin_approval' }))).toBe(false)
+    expect(askCoveredByAllowForThread(ask({ kind: 'supervised_review' }))).toBe(false)
+    expect(askCoveredByAllowForThread(ask({ alwaysAsk: 'deletion' }))).toBe(false)
+    expect(THREAD_ASK_ANSWERS).toEqual(['approve', 'allow_thread', 'deny'])
+  })
+
+  it('compares lists by their asks', () => {
+    expect(sameAsks(undefined, [])).toBe(true)
+    expect(sameAsks([ask()], [ask({ command: 'other text' })])).toBe(true)
+    expect(sameAsks([ask()], [ask({ id: 'req_2' })])).toBe(false)
+  })
+})
+
+describe('never covered', () => {
+  it('flags merges, force-pushes, ref-changing pushes and branch deletion', () => {
+    const words = (line: string) => line.split(' ')
+    for (const line of ['git merge main', 'git pull', 'git -C /repo pull origin main', 'gh pr merge 3 --squash', 'git push --force', 'git push -f origin x', 'git push --force-with-lease',
+      'git push origin +x', 'git push origin :x', 'git push origin HEAD:main', 'git push --delete origin x', 'git push --mirror', 'git branch -D x', 'git branch -d x', 'git branch --delete x', '/usr/bin/git push --force']) {
+      expect({ line, flagged: threadCommandNeverCovered(words(line)) }).toEqual({ line, flagged: true })
+    }
+    for (const line of ['git push origin feature', 'git push -u origin feature', 'git status', 'git branch --show-current', 'git branch new-one', 'gh pr view 3', 'npm test']) {
+      expect({ line, flagged: threadCommandNeverCovered(words(line)) }).toEqual({ line, flagged: false })
+    }
+  })
+
+  it('pushes its own branch only as a command of its own, to origin', () => {
+    expect(ownBranchPushCommands('nexgile/thread-a/b')).toEqual(['git push origin nexgile/thread-a/b', 'git push -u origin nexgile/thread-a/b', 'git push --set-upstream origin nexgile/thread-a/b'])
+  })
+})
+
+describe('a thread that asks', () => {
+  it('needs you, each ask its own key, so a new ask brings a snoozed thread back', () => {
+    const asking = thread({ needsYou: true, asks: [ask()] })
+    expect(threadState(asking)).toBe('needs_you')
+    expect(needsYouKeys(asking)).toEqual(['ask:req_1'])
+    const snooze = newSnooze('2026-11-10T10:01:00.000Z', undefined, needsYouKeys(asking))
+    expect(snoozeHolds(snooze, needsYouKeys(asking), Date.parse('2026-11-10T11:00:00.000Z'))).toBe(true)
+    const again = thread({ needsYou: true, asks: [ask(), ask({ id: 'req_2', command: 'npm run build' })] })
+    expect(snoozeHolds(snooze, needsYouKeys(again), Date.parse('2026-11-10T11:00:00.000Z'))).toBe(false)
+  })
+
+  it('keeps its asks on the record, and a record whose asks cannot be read still loads', () => {
+    expect(threadRecordSchema.parse(thread({ asks: [ask()], allowAll: true })).asks).toEqual([ask()])
+    expect(threadRecordSchema.parse({ ...thread(), asks: 'broken' }).asks).toBeUndefined()
+  })
+
+  it("tells the coordinator what it waits on the person to approve", () => {
+    const wake = buildCoordinatorWake({
+      project: { name: 'Shop', goal: '', folder: '/repo', folderIsGit: true, folderTrusted: true, openPullRequests: true, maxAtOnce: 3 },
+      instructions: '', memory: '', chat: [], events: [],
+      threads: [thread({ needsYou: true, asks: [ask()] })],
+    } as Parameters<typeof buildCoordinatorWake>[0])
+    expect(wake).toContain('waits on the person to approve: npm test')
+  })
+})

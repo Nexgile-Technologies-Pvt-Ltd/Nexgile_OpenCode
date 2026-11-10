@@ -1,0 +1,131 @@
+/**
+ * THR-22: approvals from threads (issue #163), the pure, browser-safe part.
+ *
+ * A thread that asks the person to approve something (a command, an edit, a connector call its
+ * permission settings do not allow) waits under **Needs you**. Its asks are kept on the thread
+ * record (`ThreadRecord.asks`, from the session's pending permission prompts) so the Overview row
+ * and the thread pane can say what it asks ("Approve: run `npm test`") and answer it:
+ *
+ * - **Approve**: this once.
+ * - **Allow for this thread**: everything this thread asks until its chat stops (the turn ends,
+ *   it is stopped or resolved). An admin (system password) prompt, a Supervised review and the
+ *   always-ask class (permanent deletion, protected paths) still ask each time.
+ * - **Deny**.
+ *
+ * Only the person answers: the coordinator and other threads never approve anything.
+ *
+ * **Thread approvals** (Project settings, THR-21) are what a project's threads may do without
+ * asking: edit files inside their own folder, run the commands listed, push their own branch.
+ * They work as permission rules (`agent/core/thread-approval-rules.ts`), so they approve an action
+ * before Guarded mode screens it. Merging, force-pushing, deleting a branch and anything outside the
+ * thread's folder are never covered (`threadCommandNeverCovered`).
+ */
+
+import type { ThreadAsk } from './types.ts'
+
+/** The answers a thread's ask takes. */
+export const THREAD_ASK_ANSWERS = ['approve', 'allow_thread', 'deny'] as const
+export type ThreadAskAnswer = (typeof THREAD_ASK_ANSWERS)[number]
+
+/** The most asks a row lists; **and N more** opens the thread, whose pane lists every one. */
+export const OVERVIEW_ASKS_SHOWN = 5
+
+/** The longest command or path an ask line keeps. */
+export const ASK_DETAIL_MAX = 200
+
+function cut(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > ASK_DETAIL_MAX ? `${line.slice(0, ASK_DETAIL_MAX - 1)}…` : line
+}
+
+/** What an ask line says: an i18n key under `threads.ask.line.*` and its detail. */
+export function threadAskLine(ask: ThreadAsk): { key: string; detail: string } {
+  switch (ask.kind) {
+    case 'bash':
+      return { key: 'threads.ask.line.run', detail: cut(ask.command ?? ask.tool) }
+    case 'file_write':
+      return { key: 'threads.ask.line.edit', detail: cut(ask.command ?? ask.tool) }
+    case 'admin_approval':
+      return { key: 'threads.ask.line.admin', detail: cut(ask.command ?? ask.tool) }
+    case 'mcp_mutation':
+    case 'api_mutation':
+      return { key: 'threads.ask.line.use', detail: cut(ask.tool) }
+    case 'supervised_review':
+      return { key: 'threads.ask.line.review', detail: cut(ask.description ?? ask.tool) }
+    default:
+      return { key: 'threads.ask.line.other', detail: cut(ask.description || ask.command || ask.tool) }
+  }
+}
+
+/** Whether **Allow for this thread** may answer this ask (it never answers the always-ask kinds). */
+export function askCoveredByAllowForThread(ask: Pick<ThreadAsk, 'kind' | 'alwaysAsk'>): boolean {
+  return ask.kind !== 'admin_approval' && ask.kind !== 'supervised_review' && !ask.alwaysAsk
+}
+
+/** Whether two lists of asks say the same (so a record is written only on a change). */
+export function sameAsks(a: readonly ThreadAsk[] | undefined, b: readonly ThreadAsk[] | undefined): boolean {
+  const x = a ?? []
+  const y = b ?? []
+  return x.length === y.length && x.every((ask, i) => ask.id === y[i]!.id)
+}
+
+// ─── Never covered ──────────────────────────────────────────────────────────
+
+const GIT_OPTIONS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path'])
+
+/** git's subcommand and its arguments, past git's own options (`git -C dir push …`). */
+function gitSubcommand(argv: readonly string[]): { sub: string; args: string[] } | undefined {
+  let i = 1
+  while (i < argv.length) {
+    const word = argv[i]!
+    if (GIT_OPTIONS_WITH_VALUE.has(word)) {
+      i += 2
+      continue
+    }
+    if (word.startsWith('-')) {
+      i++
+      continue
+    }
+    return { sub: word, args: argv.slice(i + 1) }
+  }
+  return undefined
+}
+
+function basename(word: string): string {
+  const slash = Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\'))
+  return slash >= 0 ? word.slice(slash + 1) : word
+}
+
+/**
+ * Whether one command (its words) is what Thread approvals never covers, whatever the list says:
+ * a merge (`git merge`, `git pull`, `gh pr merge`), a force-push, a push that deletes or names
+ * another ref (`+ref`, `:ref`, `src:dst`, `--delete`, `--mirror`, `--prune`, `--all`, `--tags`),
+ * or deleting a branch (`git branch -d/-D/--delete`).
+ */
+export function threadCommandNeverCovered(argv: readonly string[]): boolean {
+  if (argv.length === 0) return false
+  const tool = basename(argv[0]!)
+  if (tool === 'gh') return argv[1] === 'pr' && argv[2] === 'merge'
+  if (tool !== 'git') return false
+  const git = gitSubcommand(argv)
+  if (!git) return false
+  const { sub, args } = git
+  if (sub === 'merge' || sub === 'pull') return true
+  if (sub === 'branch') return args.some(a => a === '-d' || a === '-D' || a === '--delete' || /^-[a-zA-Z]*[dD]/.test(a))
+  if (sub !== 'push') return false
+  for (const a of args) {
+    if (a.startsWith('--force') || a === '--delete' || a === '--mirror' || a === '--prune' || a === '--all' || a === '--tags') return true
+    if (/^-[a-zA-Z]*[fd]/.test(a)) return true
+    if (!a.startsWith('-') && (a.startsWith('+') || a.includes(':'))) return true
+  }
+  return false
+}
+
+/** The exact commands **Push the thread's own branch** approves: a push of that branch to origin, alone. */
+export function ownBranchPushCommands(branch: string): string[] {
+  return [
+    `git push origin ${branch}`,
+    `git push -u origin ${branch}`,
+    `git push --set-upstream origin ${branch}`,
+  ]
+}

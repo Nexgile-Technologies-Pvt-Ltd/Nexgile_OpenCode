@@ -36,6 +36,8 @@ import { PrCard, PrWatchLine, ThreadPrButtons, threadPrAction } from './ThreadPr
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWaits'
 import { LIMIT_EVENTS, LimitEventLine, PausedBanner, ThreadLimitLine } from './ThreadLimitLines'
+import { ThreadAsks } from './ThreadAsks'
+import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -437,6 +439,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           <div className="flex flex-col gap-1 px-3 pb-2 empty:hidden">
             <ThreadWaitsLine thread={thread} threads={[...threads.values()]} />
             <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
+            {/* THR-22: what it asks to approve, with Approve, Allow for this thread and Deny. */}
+            <ThreadAsks thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} limit={OVERVIEW_ASKS_SHOWN} onMore={() => onOpen(thread.id)} />
           </div>
         )}
         {thread && <ThreadLimitLine thread={thread} />}

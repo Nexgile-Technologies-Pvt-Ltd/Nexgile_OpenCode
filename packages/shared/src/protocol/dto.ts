@@ -597,6 +597,8 @@ export type SessionEvent =
   | { type: 'async_operation'; sessionId: string; isOngoing: boolean }
   | { type: 'working_directory_changed'; sessionId: string; workingDirectory: string }
   | { type: 'permission_request'; sessionId: string; request: PermissionRequest }
+  /** THR-22: a permission prompt was answered (perhaps from a thread's Overview row): its card goes */
+  | { type: 'permission_answered'; sessionId: string; requestId: string }
   | { type: 'credential_request'; sessionId: string; request: CredentialRequest }
   /** An MCP server asks for input (MCP-07): the chat shows a form until it is answered or closed */
   | { type: 'elicitation_request'; sessionId: string; request: McpElicitationRequest }
