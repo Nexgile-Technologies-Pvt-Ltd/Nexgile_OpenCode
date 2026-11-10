@@ -93,7 +93,7 @@ test('a TypeScript error: squiggle, status bar, Problems view, jump to it, fix i
   await expect(workbench.locator('.squiggly-error')).toHaveCount(1, { timeout: 90_000 })
   await expect(problems).toHaveAttribute('data-errors', '1')
   await expect(problems).toHaveAttribute('data-warnings', '0')
-  await expect(problems).toHaveAccessibleName('Problems: 1 errors, 0 warnings')
+  await expect(problems).toHaveAccessibleName('Problems: 1 error, 0 warnings')
   // Hovering the squiggle shows the server's message
   // (the text layer is on top of the decoration, so point at it rather than hover the element)
   const squiggle = await workbench.locator('.squiggly-error').first().boundingBox()

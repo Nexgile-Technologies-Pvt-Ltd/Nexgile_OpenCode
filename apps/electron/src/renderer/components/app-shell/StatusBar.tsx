@@ -99,7 +99,10 @@ function ProblemsItem() {
     <button
       type="button"
       className={cn(ITEM, BUTTON)}
-      aria-label={t('statusBar.problems', { errors, warnings })}
+      aria-label={t('statusBar.problems', {
+        errors: t('statusBar.problemsErrors', { count: errors }),
+        warnings: t('statusBar.problemsWarnings', { count: warnings }),
+      })}
       title={hotkey ? `${title} (${hotkey})` : title}
       data-testid="status-bar-problems"
       data-errors={errors}
