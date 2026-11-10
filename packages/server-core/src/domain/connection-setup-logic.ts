@@ -239,6 +239,7 @@ const PI_AUTH_PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   'amazon-bedrock': 'Amazon Bedrock',
   groq: 'Groq',
   mistral: 'Mistral',
+  deepseek: 'DeepSeek',
   xai: 'xAI',
   cerebras: 'Cerebras',
   zai: 'z.ai',

@@ -30,6 +30,8 @@ const PI_TO_CRAFT_PROVIDER_ID: Readonly<Record<string, string>> = Object.fromEnt
 const REGIONAL_PRESET_PI_PROVIDER_ID: Readonly<Record<string, string>> = {
   'openai-eu': 'openai',
   'openai-us': 'openai',
+  // The API key screen's "Minimax Global" preset is the Pi SDK's `minimax` (api.minimax.io)
+  'minimax-global': 'minimax',
 };
 
 /** The Pi SDK provider id for a provider id Craft stores. */

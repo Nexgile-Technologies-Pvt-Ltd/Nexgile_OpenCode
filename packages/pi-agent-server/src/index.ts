@@ -83,7 +83,6 @@ import {
   type EphemeralQueryResource,
 } from './ephemeral-query-lifecycle.ts';
 import {
-  buildCustomEndpointModelDef,
   normalizeCustomEndpointModelEntry,
   stripPiPrefix,
   type CustomEndpointApi,
@@ -91,7 +90,6 @@ import {
   type CustomEndpointModelConfig,
   type CustomEndpointModelEntry,
   type CustomEndpointModelOverrides,
-  customEndpointProviderHeaders,
 } from './custom-endpoint-models.ts';
 
 // Direct source imports from shared (bundled by bun build)
@@ -130,6 +128,7 @@ import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
 import { toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
 import { providerEndpointEnv, providerEndpointOverrides } from './provider-endpoint-env.ts';
+import { customEndpointApiKey, customEndpointProviderConfig, prefersCustomEndpoint, storeProviderCredential } from './provider-runtime.ts';
 
 // ============================================================
 // Types — JSONL Protocol
@@ -481,7 +480,7 @@ function resolvedCwd(): string {
 
 // Helper: derive preferCustomEndpoint flag from init config
 function shouldPreferCustomEndpoint(): boolean {
-  return Boolean(initConfig?.customEndpoint && initConfig?.baseUrl?.trim());
+  return prefersCustomEndpoint(initConfig);
 }
 
 /**
@@ -510,31 +509,9 @@ function setInterceptorApiHints(model: { api?: string; provider?: string; baseUr
  * Returns empty string for local endpoints (Ollama etc.) that don't need auth.
  */
 function resolveCustomEndpointApiKey(): string {
-  if (initConfig?.piAuth?.credential?.type === 'api_key') {
-    return initConfig.piAuth.credential.key;
-  }
-  const key = initConfig?.apiKey || '';
-  if (!key && initConfig?.baseUrl) {
-    if (isLocalhostUrl(initConfig.baseUrl)) {
-      // Local endpoints (Ollama, LM Studio) don't need auth.
-      // Pi SDK requires a truthy apiKey to register models, so use a placeholder.
-      return 'not-needed';
-    }
-    debugLog('[custom-endpoint] Warning: no API key found for non-localhost endpoint — requests will likely fail');
-  }
+  const { key, missing } = customEndpointApiKey(initConfig);
+  if (missing) debugLog('[custom-endpoint] Warning: no API key found for non-localhost endpoint — requests will likely fail');
   return key;
-}
-
-function isLocalhostUrl(url: string): boolean {
-  try {
-    const hostname = new URL(url).hostname;
-    const normalizedHostname = hostname.startsWith('[') && hostname.endsWith(']')
-      ? hostname.slice(1, -1)
-      : hostname;
-    return normalizedHostname === 'localhost' || normalizedHostname === '127.0.0.1' || normalizedHostname === '::1';
-  } catch {
-    return false;
-  }
 }
 
 /** Model IDs currently registered under the custom-endpoint provider */
@@ -559,24 +536,8 @@ function registerCustomEndpointModels(
     if (Object.keys(overrides).length > 0) customModelOverrides.set(m.id, overrides);
   }
   const allIds = [...customEndpointModelIds];
-  const headers = customEndpointProviderHeaders(initConfig?.customEndpoint);
-  registry.registerProvider('custom-endpoint', {
-    baseUrl,
-    apiKey: resolveCustomEndpointApiKey(),
-    api,
-    authHeader: true,
-    ...(headers ? { headers } : {}),
-    models: allIds.map(id => buildCustomEndpointModelDef(
-      id,
-      {
-        supportsImages: initConfig?.customEndpoint?.supportsImages === true,
-        maxTokens: initConfig?.customEndpoint?.maxTokens,
-        reasoning: initConfig?.customEndpoint?.reasoning === true,
-      },
-      customModelOverrides.get(id),
-      api,
-    )),
-  });
+  resolveCustomEndpointApiKey(); // logs a missing key
+  registry.registerProvider('custom-endpoint', customEndpointProviderConfig(initConfig ?? {}, api, baseUrl, allIds, id => customModelOverrides.get(id)) as never);
   debugLog(`Registered custom endpoint: ${baseUrl} with ${allIds.length} model(s) [${allIds.join(', ')}], api: ${api}`);
 }
 
@@ -604,20 +565,14 @@ async function createAuthenticatedRuntime(): Promise<{
     moduleCredentialStore = new InMemoryCredentialStore();
   }
   const credentials = moduleCredentialStore;
-  if (initConfig?.piAuth) {
-    const { provider, credential } = initConfig.piAuth;
-    const adapted = adaptCredentialForPiSdk(provider, credential);
-    if (adapted) {
-      await credentials.modify(provider, async () => adapted);
-      debugLog(`Injected ${credential.type} credential for provider: ${provider}${
-        adapted.type !== credential.type ? ` (stored as ${adapted.type} for SDK resolution)` : ''}`);
-    } else {
-      debugLog(`Not storing ${credential.type} credential for provider: ${provider} — resolves ambiently from env`);
-    }
-  } else if (initConfig?.apiKey) {
-    const apiKey = initConfig.apiKey;
-    await credentials.modify('anthropic', async () => ({ type: 'api_key', key: apiKey }));
+  const stored = await storeProviderCredential(credentials, initConfig);
+  if (stored === 'ambient') {
+    debugLog(`Not storing ${initConfig?.piAuth?.credential.type} credential for provider: ${initConfig?.piAuth?.provider} — resolves ambiently from env`);
+  } else if (stored === 'legacy') {
     debugLog('Injected API key into credential store (legacy fallback)');
+  } else if (stored) {
+    debugLog(`Injected ${initConfig?.piAuth?.credential.type} credential for provider: ${initConfig?.piAuth?.provider}${
+      stored !== initConfig?.piAuth?.credential.type ? ` (stored as ${stored} for SDK resolution)` : ''}`);
   }
 
   if (!moduleRuntimePromise) {

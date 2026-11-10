@@ -172,6 +172,10 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         if (isNewConnection && !updates.name && setup.baseUrl?.toLowerCase().includes('manifest.build')) {
           updates.name = 'Manifest'
         }
+        // OpenCode Go, the other branded OpenAI-compatible preset, is named the same way (PRV-08)
+        if (isNewConnection && !updates.name && setup.baseUrl?.toLowerCase().includes('opencode.ai/zen/go')) {
+          updates.name = 'OpenCode Go'
+        }
       } else if (setup.baseUrl !== undefined) {
         // Base URL was explicitly updated without custom protocol config.
         // Treat this as non-custom mode and clear stale custom endpoint metadata.
@@ -283,7 +287,17 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
           return `pi/${normalized}`
         }
         if (updates.models) {
-          updates.models = updates.models.map(m => typeof m === 'string' ? toPiModelId(m) : { ...m, id: toPiModelId(m.id) })
+          // Each model once: Best / Balanced / Fast may name the same model, and mapping Bedrock ids
+          // to one inference scope turns its us. / eu. / global. variants into one id (PRV-08)
+          const seen = new Set<string>()
+          updates.models = updates.models
+            .map(m => typeof m === 'string' ? toPiModelId(m) : { ...m, id: toPiModelId(m.id) })
+            .filter(m => {
+              const id = typeof m === 'string' ? m : m.id
+              if (seen.has(id)) return false
+              seen.add(id)
+              return true
+            })
         }
         if (updates.defaultModel) {
           updates.defaultModel = toPiModelId(updates.defaultModel)

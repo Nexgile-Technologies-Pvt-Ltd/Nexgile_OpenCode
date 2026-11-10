@@ -32,6 +32,7 @@
     "./config/provider-catalog": "./src/config/provider-catalog.ts",
     "./config/provider-options": "./src/config/provider-options.ts",
     "./config/taa": "./src/config/taa.ts",
+    "./config/provider-presets": "./src/config/provider-presets.ts",
     "./config/provider-credentials": "./src/config/provider-credentials.ts",
     "./config/notification-types": "./src/config/notification-types.ts",
     "./feedback": "./src/feedback/index.ts",

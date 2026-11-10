@@ -33,9 +33,9 @@ import {
 
 import type { CustomEndpointApi, CustomEndpointConfig } from '@config/llm-connections'
 import { CLOUDFLARE_AI_GATEWAY_PROVIDER, CLOUDFLARE_AI_GATEWAY_URL_EXAMPLE, parseCloudflareGatewayUrl } from '@config/cloudflare-gateway'
-import { isProviderExcludedInEdition, isTaaEdition } from '@config/taa'
+import { isTaaEdition } from '@config/taa'
+import { OPENAI_COMPAT_CUSTOM_URL_PRESETS, presetsForProviderType, type ProviderPreset } from '@config/provider-presets'
 import {
-  PROVIDER_CATALOG,
   QWEN_CODE_DEFAULT_CREDENTIALS_PATH,
   VERTEX_DEFAULT_REGION,
   VERTEX_GEMINI_PI_PROVIDER,
@@ -166,87 +166,7 @@ export interface ApiKeyInputProps {
   }
 }
 
-interface Preset {
-  key: PresetKey
-  label: string
-  url: string
-  placeholder?: string
-  /** Requires the Pi SDK for authentication (e.g. OpenAI-compatible-only endpoint) — hidden in Anthropic API Key mode. */
-  piOnly?: boolean
-  /** Hint for the base URL field when the user must enter a tenant-specific endpoint. */
-  urlPlaceholder?: string
-  /** PRV-01 catalog provider (provider-catalog.ts) */
-  catalog?: CatalogProvider
-}
-
-/** PRV-01 providers, from the shared catalog so the labels and URLs match the server. */
-const CATALOG_PRESETS: Preset[] = PROVIDER_CATALOG.map(provider => ({
-  key: provider.id,
-  label: provider.label,
-  url: provider.defaultBaseUrl ?? '',
-  placeholder: provider.keyPlaceholder ?? 'Paste your key here...',
-  piOnly: true,
-  catalog: provider,
-}))
-
-// Anthropic provider presets - for Claude Code backend
-// Also used by Pi API key flow (same providers, routed via Pi SDK)
-const ANTHROPIC_PRESETS: Preset[] = [
-  { key: 'anthropic', label: 'Anthropic', url: 'https://api.anthropic.com', placeholder: 'sk-ant-...' },
-  { key: 'openai', label: 'OpenAI', url: 'https://api.openai.com/v1', placeholder: 'sk-...' },
-  { key: 'openai-eu', label: 'OpenAI EU', url: 'https://eu.api.openai.com/v1', placeholder: 'sk-...' },
-  { key: 'openai-us', label: 'OpenAI US', url: 'https://us.api.openai.com/v1', placeholder: 'sk-...' },
-  { key: 'google', label: 'Google AI Studio', url: 'https://generativelanguage.googleapis.com/v1beta', placeholder: 'AIza...' },
-  { key: 'openrouter', label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', placeholder: 'sk-or-...' },
-  { key: 'azure-openai-responses', label: 'Azure OpenAI', url: '', placeholder: 'Paste your key here...', urlPlaceholder: 'https://<resource>.openai.azure.com/openai/v1' },
-  { key: 'amazon-bedrock', label: 'Amazon Bedrock', url: 'https://bedrock-runtime.us-east-1.amazonaws.com', placeholder: 'AKIA...' },
-  { key: 'groq', label: 'Groq', url: 'https://api.groq.com/openai/v1', placeholder: 'gsk_...' },
-  { key: 'mistral', label: 'Mistral', url: 'https://api.mistral.ai/v1', placeholder: 'Paste your key here...' },
-  { key: 'deepseek', label: 'DeepSeek', url: 'https://api.deepseek.com', placeholder: 'sk-...' },
-  { key: 'xai', label: 'xAI (Grok)', url: 'https://api.x.ai/v1', placeholder: 'xai-...' },
-  { key: 'cerebras', label: 'Cerebras', url: 'https://api.cerebras.ai/v1', placeholder: 'csk-...' },
-  { key: 'zai', label: 'z.ai (GLM)', url: 'https://api.z.ai/api/coding/paas/v4', placeholder: 'Paste your key here...' },
-  { key: 'huggingface', label: 'Hugging Face', url: 'https://router.huggingface.co/v1', placeholder: 'hf_...' },
-  { key: 'minimax-global', label: 'Minimax Global', url: 'https://api.minimax.io/anthropic', placeholder: 'Paste your key here...', piOnly: true },
-  { key: 'minimax-cn', label: 'Minimax CN', url: 'https://api.minimaxi.com/anthropic', placeholder: 'Paste your key here...', piOnly: true },
-  { key: 'kimi-coding', label: 'Kimi (Coding)', url: 'https://api.kimi.com/coding', placeholder: 'sk-kimi-...' },
-  { key: 'moonshotai', label: 'Moonshot AI', url: 'https://api.moonshot.ai/v1', placeholder: 'sk-...', piOnly: true },
-  { key: 'moonshotai-cn', label: 'Moonshot AI (CN)', url: 'https://api.moonshot.cn/v1', placeholder: 'sk-...', piOnly: true },
-  { key: 'vercel-ai-gateway', label: 'Vercel AI Gateway', url: 'https://ai-gateway.vercel.sh', placeholder: 'Paste your key here...' },
-  // The gateway URL carries the account and gateway ids the Pi SDK needs (cloudflare-gateway.ts).
-  { key: CLOUDFLARE_AI_GATEWAY_PROVIDER, label: 'Cloudflare AI Gateway', url: '', placeholder: 'Cloudflare API token', urlPlaceholder: CLOUDFLARE_AI_GATEWAY_URL_EXAMPLE, piOnly: true },
-  { key: 'manifest', label: 'Manifest', url: 'https://app.manifest.build/v1', placeholder: 'mnfst_...' },
-  { key: 'opencode-go', label: 'OpenCode Go', url: 'https://opencode.ai/zen/go/v1', placeholder: 'Paste your key here...' },
-  ...CATALOG_PRESETS,
-  { key: 'custom', label: 'Custom', url: '', placeholder: 'Paste your key here...' },
-  // PRV-07: a TAA build offers no Chinese-domiciled provider (DeepSeek, z.ai, Minimax, Kimi, Moonshot AI)
-].filter(preset => !isProviderExcludedInEdition(preset.key))
-
-/**
- * Presets without a Pi SDK provider entry that nonetheless expose a known
- * OpenAI-compatible protocol. They behave like 'custom' on submit (customEndpoint
- * gets pinned to openai-completions) but stay branded in the dropdown.
- */
-const OPENAI_COMPAT_CUSTOM_URL_PRESETS: ReadonlySet<string> = new Set(['manifest', 'opencode-go'])
-
-// OpenAI provider presets - for Codex backend
-// Only direct OpenAI is supported; 3PP providers (OpenRouter, Vercel, Ollama) should be
-// configured via the Anthropic/Claude connection which routes through the Claude Agent SDK.
-const OPENAI_PRESETS: Preset[] = [
-  { key: 'openai', label: 'OpenAI', url: '' },
-]
-
-// Pi provider presets - unified API for 20+ LLM providers
-const PI_PRESETS: Preset[] = [
-  { key: 'pi', label: 'Nexgile Code Backend (Direct)', url: '' },
-  { key: 'openrouter', label: 'OpenRouter', url: 'https://openrouter.ai/api' },
-  { key: 'custom', label: 'Custom', url: '' },
-]
-
-// Google AI Studio preset - single endpoint, no custom URL needed
-const GOOGLE_PRESETS: Preset[] = [
-  { key: 'google', label: 'Google AI Studio', url: '' },
-]
+type Preset = ProviderPreset
 
 const COMPAT_ANTHROPIC_DEFAULTS = 'claude-opus-5-5, claude-opus-4-8, claude-sonnet-5, claude-haiku-4-5'
 const COMPAT_OPENAI_DEFAULTS = 'openai/gpt-5.2-codex, openai/gpt-5.1-codex-mini'
@@ -264,14 +184,7 @@ export function filterPresets<T extends { label: string }>(presets: T[], query: 
   return needle ? presets.filter(p => p.label.toLowerCase().includes(needle)) : presets
 }
 
-function getPresetsForProvider(providerType: 'anthropic' | 'openai' | 'pi' | 'google' | 'pi_api_key'): Preset[] {
-  if (providerType === 'pi_api_key') return ANTHROPIC_PRESETS
-  if (providerType === 'google') return GOOGLE_PRESETS
-  if (providerType === 'pi') return PI_PRESETS
-  if (providerType === 'openai') return OPENAI_PRESETS
-  // Anthropic mode: exclude presets that only work via Pi SDK
-  return ANTHROPIC_PRESETS.filter(p => !p.piOnly)
-}
+const getPresetsForProvider = presetsForProviderType
 
 function getPresetForUrl(url: string, presets: Preset[]): PresetKey {
   // Catalog providers are picked from the list, never guessed from a URL (LM Studio's

@@ -16,7 +16,7 @@ const PRESET_LABELS = [
 ]
 
 /** Kept presets whose models come from the Pi catalog, with a model the pickers must offer. */
-const PRESETS_WITH_MODEL_PICKERS = ['Groq', 'Cerebras', 'Hugging Face', 'Azure OpenAI', 'OpenAI EU', 'OpenAI US', 'Minimax CN', 'Kimi (Coding)', 'Moonshot AI (CN)', 'Cloudflare AI Gateway']
+const PRESETS_WITH_MODEL_PICKERS = ['Groq', 'Minimax Global', 'Cerebras', 'Hugging Face', 'Azure OpenAI', 'OpenAI EU', 'OpenAI US', 'Minimax CN', 'Kimi (Coding)', 'Moonshot AI (CN)', 'Cloudflare AI Gateway']
 
 test('the API key screen keeps every provider and lists the models of the kept ones (PRV-05)', async ({ launch }) => {
   const { window, pageErrors } = await launch()
