@@ -64,6 +64,8 @@ export interface BrowserCommandResult {
   image?: BrowserCommandImage;
   /** The call stopped waiting because the page opened a dialog (BRW-11); its output says so. */
   dialogOpened?: boolean;
+  /** The page's address when a screenshot was taken, when the caller asked for it (`pageUrlWithImage`). */
+  pageUrl?: string;
 }
 
 interface BrowserPageMetrics {
@@ -826,6 +828,8 @@ export async function executeBrowserToolCommand(args: {
   sessionId: string;
   platform?: NodeJS.Platform;
   browserSession?: string;
+  /** Read the page's address when the result has a screenshot (BRW-15: is it the app running here?). */
+  pageUrlWithImage?: boolean;
 }): Promise<BrowserCommandResult> {
   const name = normalizeBrowserSessionName(args.browserSession);
   if (!isValidBrowserSessionName(name)) {
@@ -872,6 +876,10 @@ export async function executeBrowserToolCommand(args: {
     // An error that quotes the page (an evaluate, an assertion) never shows a value typed by name
     if (fns.redactSecrets && error instanceof Error) error.message = await fns.redactSecrets(error.message).catch(() => error.message);
     throw error;
+  }
+  if (args.pageUrlWithImage && result.image) {
+    const href = await fns.evaluate('location.href').catch(() => undefined);
+    if (typeof href === 'string') result = { ...result, pageUrl: href };
   }
   // A card the call opened (or one still open) ends the result, with how to answer it (BRW-11)
   const card = watchCards && !result.dialogOpened ? await readPageCard(fns) : null;

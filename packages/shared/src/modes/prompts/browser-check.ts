@@ -11,8 +11,12 @@
  * session ("Let the agent use a browser"). The Tester modes test in the browser by design and are
  * not here.
  *
+ * Every page it changed gets the accessibility check once (`check-accessibility`, BRW-14), its
+ * serious or critical findings named in the completion and never fixed unasked.
+ *
  * A model that sees images looks at a screenshot of each changed page (`SCREENSHOT_RULE`) and fixes
- * what it shows (`SCREEN_FIX_RULE`). A model that cannot see images is asked for no screenshot to
+ * what it shows (`SCREEN_FIX_RULE`); the check before the completion (`agent/screen-recheck.ts`)
+ * sends it back once when a page's file changed after its last screenshot. A model that cannot see images is asked for no screenshot to
  * look at: it judges the page from the snapshot, and a screenshot it takes is saved for the person
  * only (`TEXT_ONLY_SCREENSHOT`, browser-tools).
  *
@@ -42,6 +46,8 @@ export interface BrowserCheckInputs {
   mode: string | undefined
   /** The mode may use MCP sources and the browser (its `mcp` tool group). */
   modeUsesBrowser: boolean
+  /** The mode is the person's own (a custom mode file), even under a built-in mode's slug. */
+  customMode?: boolean
   seesImages: boolean
 }
 
@@ -49,6 +55,8 @@ export interface BrowserCheckInputs {
 export function browserCheckFor(inputs: BrowserCheckInputs): BrowserCheckPromptSettings | undefined {
   if (inputs.setting === false || !inputs.browserAvailable) return undefined
   if (!inputs.mode || !BROWSER_CHECK_MODES.includes(inputs.mode) || !inputs.modeUsesBrowser) return undefined
+  // A custom mode with the same slug is the person's own mode, not the built-in one
+  if (inputs.customMode) return undefined
   return { seesImages: inputs.seesImages }
 }
 
@@ -62,6 +70,7 @@ export function getBrowserCheckSection(settings: BrowserCheckPromptSettings | un
     '- Use a dev server that is already running: find the port the app listens on (in its dev script or the server code it runs) and check whether one answers there before you start anything, and never start a second copy. Else use the `local` environment of `.nexgile/browser.json`. Else start the project\'s own dev script with dev_server (or in a terminal), and stop it when you are done. Never stop a server you did not start.',
     `- Read the "${PAGE_HEALTH_LABEL}" line of each browser_tool result: the page's console errors, uncaught errors and failed requests.`,
     '- When that line names a poor page speed for a page you changed ("Page speed of <page>": its LCP, CLS or INP, measured in this browser, not a real device or network), say so in one sentence of your completion.',
+    '- Run browser_tool `check-accessibility` once on each page you changed, at the desktop size (not again as a phone), and name its serious or critical findings in one sentence of your completion: they may be older than your change.',
     ...(settings.seesImages
       ? [
           `- Look at each page you changed at the desktop size, and as a phone too (browser_tool \`navigate <url> --device phone\`, then \`device desktop\`) when it has a phone layout. ${SCREENSHOT_RULE}`,
@@ -78,5 +87,5 @@ export function getBrowserCheckSection(settings: BrowserCheckPromptSettings | un
 After you change a file a page shows (markup, styles, a component, a template) and the app can run on this machine, open each page you changed with browser_tool before you finish:
 ${steps.join('\n')}
 
-${settings.seesImages ? 'A defect a screenshot shows is always yours to fix and look at again, as above, even on a part of the page your task did not touch: it is the one exception to what follows. ' : ''}Never hold up the task for this check, and never change what the task did not ask for to clear an error or a slow page you found: report it. A change no page shows needs no browser check.`
+${settings.seesImages ? 'A defect a screenshot shows is always yours to fix and look at again, as above, even on a part of the page your task did not touch: it is the one exception to what follows. ' : ''}Never hold up the task for this check, and never change what the task did not ask for to clear an error, a slow page or an accessibility finding you found: report it. A change no page shows needs no browser check.`
 }

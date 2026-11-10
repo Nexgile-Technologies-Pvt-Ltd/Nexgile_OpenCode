@@ -102,7 +102,9 @@ import { setSessionAgentToolPolicy, toolPolicyFromAgent } from '../custom-agents
 import { normalizeSessionModeSlug, resolveSessionMode } from '../modes/builtin.ts';
 import { setSessionMode } from '../modes/policy.ts';
 import { loadSessionModes } from '../modes/custom-modes-store.ts';
-import type { ModeConfig } from '../modes/types.ts';
+import { modeHasGroup, type ModeConfig } from '../modes/types.ts';
+import { browserCheckFor } from '../modes/prompts/browser-check.ts';
+import { ScreenCheckRecorder } from './screen-recheck.ts';
 import { currentSessionBrowserContext, type SessionBrowserContext } from '../modes/session-prompt.ts';
 import { getLlmConnection } from '../config/storage.ts';
 import { modelSupportsImages } from '../config/llm-connections.ts';
@@ -570,7 +572,8 @@ export abstract class BaseAgent implements AgentBackend {
   /** The model, as a browser screenshot's result sees it (BRW-15). */
   browserModelVision(): BrowserModelVision {
     const id = this._model;
-    return { seesImages: this.modelSeesImages(), model: id.startsWith('pi/') ? id.slice(3) : id };
+    const seesImages = this.modelSeesImages();
+    return { seesImages, model: id.startsWith('pi/') ? id.slice(3) : id, ...(seesImages && this.screenCheckInForce() ? { checksScreens: true } : {}) };
   }
 
   /** The session's browser, for the mode's "Check UI changes in the browser" section (BRW-15). */
@@ -579,6 +582,29 @@ export abstract class BaseAgent implements AgentBackend {
       return currentSessionBrowserContext(this._agentProfile, this.modelSeesImages());
     } catch {
       return undefined;
+    }
+  }
+
+  /**
+   * Whether the mode's "Check UI changes in the browser" section is in force for a model that sees
+   * images (BRW-15): the case where the agent looks at screenshots and must look again after a fix.
+   */
+  screenCheckInForce(): boolean {
+    try {
+      const browser = this.modeBrowserContext();
+      if (!browser) return false;
+      const mode = this.getMode();
+      const check = browserCheckFor({
+        setting: browser.checkUiChanges,
+        browserAvailable: browser.browserAvailable,
+        mode: mode.slug,
+        modeUsesBrowser: modeHasGroup(mode, 'mcp'),
+        customMode: !!mode.source,
+        seesImages: browser.seesImages,
+      });
+      return check?.seesImages === true;
+    } catch {
+      return false;
     }
   }
 
@@ -1123,6 +1149,8 @@ export abstract class BaseAgent implements AgentBackend {
 
   /** `/goal` (MSH-09): the session's goal, which a separate model checks at each completion. */
   private goalHandler: SessionGoalHandler | null = null;
+  /** What the session did to its pages and its browser, for the look-again check (BRW-15). */
+  private screenCheck = new ScreenCheckRecorder();
 
   setGoalHandler(handler: SessionGoalHandler | null): void {
     this.goalHandler = handler;
@@ -1826,9 +1854,10 @@ ${formattedMessages}
       const goalRecorder = new GoalTurnRecorder();
       let goalContinuations = 0;
       let hooksJsonFollowUps = 0;
+      let screenCheckFollowUps = 0;
       for (;;) {
         let completeEvent: AgentEvent | null = null;
-        const isFirstPass = followUps === 0 && hooksJsonFollowUps === 0;
+        const isFirstPass = followUps === 0 && hooksJsonFollowUps === 0 && screenCheckFollowUps === 0;
         // /compact ran its Pre Compaction hooks before the turn; the status event must not repeat them
         let compacting = isCompactCommand && isFirstPass;
         let lastAssistantText = '';
@@ -1892,6 +1921,7 @@ ${formattedMessages}
           }
           this.observeEventForSteering(event);
           goalRecorder.observe(event);
+          this.screenCheck.observe(event);
           yield* this.drainHookNoticeEvents();
           yield event;
         }
@@ -1939,6 +1969,17 @@ ${formattedMessages}
               `<hook_follow_up event="${completion.event}">\nA configured ${completion.event} hook kept you working. Its reason:\n${escapeHookReason(completion.reason ?? '')}\n</hook_follow_up>`,
               ...queued,
             ].join('\n\n');
+            continue;
+          }
+        }
+        // Check UI changes in the browser (BRW-15): a page file changed after the last screenshot, or a
+        // defect the reply leaves alone, sends the agent back to look again (once per change)
+        if (turnError === null && !this.turnInterrupted && !this.isMiniAgent() && this.screenCheckInForce()) {
+          const sendBack = this.screenCheck.sendBack(lastAssistantText);
+          if (sendBack) {
+            screenCheckFollowUps++;
+            yield { type: 'info', message: 'Sent back to look at the changed pages again' };
+            turnMessage = [`<screen_check>\n${sendBack}\n</screen_check>`, ...this.pendingHookContext.splice(0)].join('\n\n');
             continue;
           }
         }

@@ -9,6 +9,8 @@
  */
 
 import { saveBinaryResponse } from '../utils/binary-detection.ts';
+import { SCREEN_LOOK_NOTE } from '../modes/prompts/screen-fix-rule.ts';
+import { isLocalAppUrl } from './screen-recheck.ts';
 
 /** Said under a screenshot a text-only model took, in place of the picture. */
 export const TEXT_ONLY_SCREENSHOT =
@@ -19,6 +21,11 @@ export interface BrowserModelVision {
   seesImages: boolean;
   /** The model's id, for the chat's notice. */
   model: string;
+  /**
+   * The mode's "Check UI changes in the browser" is in force for this model (BRW-15): a screenshot of
+   * the app running here ends with `SCREEN_LOOK_NOTE` (look at all of it and fix what it shows).
+   */
+  checksScreens?: boolean;
 }
 
 export interface BrowserScreenshotImage {
@@ -65,10 +72,15 @@ export function browserScreenshotResult(args: {
   vision: BrowserModelVision | undefined;
   sessionPath?: string;
   save?: boolean;
+  /** The page the screenshot shows (for `SCREEN_LOOK_NOTE`). */
+  pageUrl?: string;
 }): BrowserScreenshotResult {
   const seesImages = args.vision?.seesImages !== false;
   let text = args.text;
   if (args.sessionPath && (args.save || !seesImages)) text += savedScreenshotLines(args.sessionPath, args.image);
-  if (seesImages) return { text, image: { data: args.image.data, mimeType: args.image.mimeType }, textOnly: false };
+  if (seesImages) {
+    if (args.vision?.checksScreens && isLocalAppUrl(args.pageUrl)) text += `\n\n${SCREEN_LOOK_NOTE}`;
+    return { text, image: { data: args.image.data, mimeType: args.image.mimeType }, textOnly: false };
+  }
   return { text: `${text}\n\n${TEXT_ONLY_SCREENSHOT}`, textOnly: true };
 }

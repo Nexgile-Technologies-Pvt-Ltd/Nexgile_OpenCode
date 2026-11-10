@@ -127,6 +127,7 @@ export function modePromptExtras(mode: ModeConfig, ctx: ModePromptContext): Mode
       browserAvailable: ctx.browser.browserAvailable,
       mode: mode.slug,
       modeUsesBrowser: modeHasGroup(mode, 'mcp'),
+      customMode: !!mode.source,
       seesImages: ctx.browser.seesImages,
     });
     if (check) notes.push(getBrowserCheckSection(check));

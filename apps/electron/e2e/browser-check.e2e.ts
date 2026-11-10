@@ -6,9 +6,15 @@
  * the snapshot, end with the pages checked). Two screenshots are saved for the person and never
  * sent to the model, each result says so, and the chat says "Screens are checked as text only"
  * once.
+ *
+ * On a model that sees images, a screenshot of the app running here ends with the "look at all of
+ * it" note, and a page file changed after the last screenshot sends the agent back once to look
+ * again before it finishes (the reference's findUncheckedScreens).
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { trustFolder } from './support/trust'
 import { expect, test } from './support/fixtures'
 import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
 import { startScriptedLlmServer, type ScriptedLlmServer } from './support/scripted-llm-server'
@@ -87,5 +93,72 @@ test('Code mode checks a changed page as text only on a model that cannot see pi
   await expect(notice).toHaveCount(1)
   await expect(notice).toBeVisible()
   await test.info().attach('text-only-notice.png', { body: await window.screenshot(), contentType: 'image/png' })
+  expect(pageErrors).toEqual([])
+})
+
+test('Code mode looks again at a page it changed after its last screenshot (BRW-15)', async ({ launch, profile }) => {
+  site = await startSiteServer()
+  const page = `${site.allowedOrigin}/form`
+  const project = mkdtempSync(join(tmpdir(), 'nexgile-screen-check-'))
+  mkdirSync(join(project, 'src'), { recursive: true })
+  const component = join(project, 'src', 'Form.tsx')
+  writeFileSync(component, 'export const Form = () => <form />\n')
+  llm = await startScriptedLlmServer({
+    model: MODEL,
+    script: [
+      { toolPattern: /^read$/i, arguments: { path: join(profile.configDir, 'docs', 'browser-tools.md') } }, // 0
+      { toolPattern: /browser_tool$/, arguments: { command: ['navigate', page] } }, // 1
+      { toolPattern: /browser_tool$/, arguments: { command: 'screenshot' } }, // 2
+      { toolPattern: /^write$/i, arguments: { path: component, content: 'export const Form = () => <form aria-label="Invoice" />\n' } }, // 3
+      { reply: 'I changed the form.' }, // 4: the turn ends here, and the check sends the agent back
+      { toolPattern: /browser_tool$/, arguments: { command: 'screenshot' } }, // 5
+    ],
+    finalReply: `Looked again.\n\nChecked in the browser:\n- ${page}: the form shows its label.`,
+  })
+
+  const first = await launch()
+  await setUpCustomEndpoint(first.window, llm.baseUrl, MODEL)
+  await first.app.close()
+  const workspacesDir = join(profile.configDir, 'workspaces')
+  const [workspaceSlug] = readdirSync(workspacesDir)
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
+  workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
+  writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
+
+  const { window, pageErrors } = await launch()
+  await trustFolder(window, project)
+  // The model sees images: turn image input on in the composer's model picker
+  await window.getByRole('button', { name: new RegExp(`^${MODEL}`) }).first().click()
+  // The model row is locked to the chat's connection (disabled); its image toggle stays clickable
+  await window.getByRole('button', { name: 'Image input disabled — click to enable' }).first().click({ force: true })
+  await expect(window.getByRole('button', { name: 'Image input enabled' }).first()).toBeVisible()
+  await window.keyboard.press('Escape')
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
+  await window.getByRole('option', { name: /^Execute —/ }).click()
+
+  await sendMessage(window, 'Add a label to the form and check the page')
+  await expect.poll(() => llm!.toolResult(5), { timeout: 180_000 }).toBeDefined()
+  await expect(window.getByText('Looked again.', { exact: true }).first()).toBeVisible({ timeout: 60_000 })
+
+  // The section asks for the accessibility check, and a vision model gets the screenshot rules
+  const chat = llm.chatRequests.find(request => Array.isArray(request?.tools) && request.tools.length > 0)
+  const systemMessage = chat?.messages?.find((m: any) => m?.role === 'system' || m?.role === 'developer')?.content
+  const system = typeof systemMessage === 'string' ? systemMessage : JSON.stringify(systemMessage ?? '')
+  expect(system).toContain('Run browser_tool `check-accessibility` once on each page you changed')
+  expect(system).toContain('Never finish on a screenshot taken before your last change to a file that screen shows.')
+
+  // A screenshot of the app running here reaches the model with the note to look at all of it
+  expect(llm.toolResult(2)).toContain('Look at all of this screenshot before your next step.')
+  expect(imagesSent(llm.chatRequests)).toBeGreaterThan(0)
+
+  // The changed component sent the agent back once to look again
+  const sentBack = llm.chatRequests.filter(request => JSON.stringify(request?.messages ?? []).includes('<screen_check>'))
+  expect(sentBack.length).toBeGreaterThan(0)
+  expect(JSON.stringify(sentBack[0].messages)).toContain('after your last screenshot, so nobody has looked at those pages as they are now')
+  expect(JSON.stringify(sentBack[0].messages)).toContain('Form.tsx')
+  await expect(window.getByText('Sent back to look at the changed pages again').first()).toBeVisible()
+  expect(readFileSync(component, 'utf8')).toContain('aria-label="Invoice"')
+  await test.info().attach('screen-check.png', { body: await window.screenshot(), contentType: 'image/png' })
   expect(pageErrors).toEqual([])
 })

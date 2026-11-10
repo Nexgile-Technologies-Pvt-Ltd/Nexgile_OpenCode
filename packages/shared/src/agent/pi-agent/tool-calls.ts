@@ -591,6 +591,7 @@ export async function executeSessionTool(
           fns: browserFns,
           sessionId: this._sessionId,
           browserSession: typeof args.session === 'string' ? args.session : undefined,
+          pageUrlWithImage: callbacks?.browserModelVision?.()?.checksScreens === true,
         });
 
         const content = result.output;
@@ -604,6 +605,7 @@ export async function executeSessionTool(
             vision,
             sessionPath: getSessionPath(this.config.workspace.rootPath, this._sessionId),
             save: true,
+            pageUrl: result.pageUrl,
           });
           if (shot.textOnly && vision) callbacks?.onBrowserTextOnly?.(vision.model);
           return { content: shot.text, isError: false, ...(shot.image ? { images: [shot.image] } : {}) };

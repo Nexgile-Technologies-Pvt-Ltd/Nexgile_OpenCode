@@ -352,6 +352,7 @@ export function createBrowserTools(options: BrowserToolsOptions) {
             fns: getBrowserFns(),
             sessionId: options.sessionId,
             browserSession: args.session,
+            pageUrlWithImage: options.getModelVision?.()?.checksScreens === true,
           });
 
           const text = result.appendReleaseHint
@@ -361,7 +362,7 @@ export function createBrowserTools(options: BrowserToolsOptions) {
           if (result.image) {
             // A model that cannot see images gets the saved file's name instead of the picture (BRW-15)
             const vision = options.getModelVision?.();
-            const shot = browserScreenshotResult({ text, image: result.image, vision, sessionPath: options.sessionPath });
+            const shot = browserScreenshotResult({ text, image: result.image, vision, sessionPath: options.sessionPath, pageUrl: result.pageUrl });
             if (shot.textOnly && vision) options.onTextOnly?.(vision.model);
             return {
               content: [

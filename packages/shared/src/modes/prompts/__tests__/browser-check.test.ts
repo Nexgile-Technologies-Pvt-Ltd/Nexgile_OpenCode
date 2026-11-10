@@ -24,6 +24,11 @@ describe('browserCheckFor (BRW-15)', () => {
     expect(browserCheckFor({ ...on, mode: 'code', seesImages: false })).toEqual({ seesImages: false })
   })
 
+  it('leaves out a custom mode that takes a built-in mode\'s slug (the person\'s own mode)', () => {
+    expect(browserCheckFor({ ...on, mode: 'code', customMode: true })).toBeUndefined()
+    expect(browserCheckFor({ ...on, mode: 'code', customMode: false })).toEqual({ seesImages: true })
+  })
+
   it('every built-in browser-check mode may use the browser', () => {
     for (const slug of BROWSER_CHECK_MODES) {
       const mode = getModeBySlug(slug)
@@ -49,6 +54,14 @@ describe('getBrowserCheckSection (BRW-15)', () => {
     expect(section).toContain(`End your completion with a "${CHECKED_PAGES_HEADING}" list: each page you opened`)
     expect(section).toContain('A defect a screenshot shows is always yours to fix')
     expect(section).toContain('A change no page shows needs no browser check.')
+  })
+
+  it('runs the accessibility check once per changed page, for vision and text-only models alike', () => {
+    for (const seesImages of [true, false]) {
+      const section = getBrowserCheckSection({ seesImages })
+      expect(section).toContain('Run browser_tool `check-accessibility` once on each page you changed, at the desktop size (not again as a phone), and name its serious or critical findings in one sentence of your completion: they may be older than your change.')
+      expect(section).toContain('never change what the task did not ask for to clear an error, a slow page or an accessibility finding you found: report it.')
+    }
   })
 
   it('asks a text-only model to judge from the snapshot, never from a picture', () => {
