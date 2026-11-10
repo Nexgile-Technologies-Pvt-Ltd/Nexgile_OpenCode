@@ -370,6 +370,8 @@ export interface SlashInvocation {
   pluginName?: string;
   /** Skill slug (kind 'skill') */
   skillSlug?: string;
+  /** The modes a skill is offered in (SKL-09); missing: Any mode */
+  modeSlugs?: string[];
   /** Absolute path to the command file or SKILL.md */
   path: string;
   /** Command files (kind 'file'): where it comes from and whether it is used */

@@ -41,6 +41,11 @@ export interface SkillMetadata {
    * the skill is kept out of the agent's skill list, as Slash only; `/name` still runs it.
    */
   disableModelInvocation?: boolean;
+  /**
+   * The modes the skill is offered in (SKL-09: front matter `modeSlugs`, `modes` or `mode`).
+   * Missing means Any mode. See mode-availability.ts.
+   */
+  modeSlugs?: string[];
 }
 
 /**

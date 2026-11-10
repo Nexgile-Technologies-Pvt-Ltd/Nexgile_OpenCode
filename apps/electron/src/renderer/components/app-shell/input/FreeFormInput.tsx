@@ -115,6 +115,7 @@ import { ComposerAgentChip } from './ComposerAgentChip'
 import { ComposerSessionModeChip } from './ComposerSessionModeChip'
 import { useModeText } from './mode-text'
 import { getAllModes, listedModes, normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { isSkillAvailableInMode } from '@nexgile/shared/skills/mode-availability'
 import type { SpecType } from '@nexgile/shared/specs/types'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
@@ -1108,9 +1109,12 @@ export function FreeFormInput({
   const slashSources = useSlashMenuSources(workspaceId, workingDirectory, folderTrusted)
   // Project tools (PRJ-08): skills switched off for the session's project are not offered
   const projectTools = useSessionProjectTools(sessionId)
+  // The session's mode: a skill limited to other modes (SKL-09) is not offered in `/` or `@`
+  const sessionModeSlug = normalizeSessionModeSlug(modeSlug)
   const slashInvocations = React.useMemo(
-    () => slashSources.invocations.filter(inv => inv.kind !== 'skill' || isProjectToolOn(projectTools, 'skills', inv.skillSlug ?? inv.name)),
-    [slashSources.invocations, projectTools],
+    () => slashSources.invocations.filter(inv => inv.kind !== 'skill'
+      || (isProjectToolOn(projectTools, 'skills', inv.skillSlug ?? inv.name) && isSkillAvailableInMode(inv.modeSlugs, sessionModeSlug))),
+    [slashSources.invocations, projectTools, sessionModeSlug],
   )
   // The session's modes as `/slug` commands (MSH-04), where the composer can switch them
   const modeText = useModeText()
@@ -1179,8 +1183,12 @@ export function FreeFormInput({
     // Skills also don't need special handling beyond text insertion.
   }, [optimisticSourceSlugs, onSourcesChange])
 
-  // Skills switched Off in Settings → Skills (SKL-05) are not offered as mentions
-  const offeredSkills = React.useMemo(() => skills.filter(skill => skill.overrideState !== 'off'), [skills])
+  // Skills switched Off in Settings → Skills (SKL-05), or limited to other modes (SKL-09), are not
+  // offered as mentions
+  const offeredSkills = React.useMemo(
+    () => skills.filter(skill => skill.overrideState !== 'off' && isSkillAvailableInMode(skill.metadata.modeSlugs, sessionModeSlug)),
+    [skills, sessionModeSlug],
+  )
 
   // Inline mention hook (for skills, sources, and files)
   const inlineMention = useInlineMention({

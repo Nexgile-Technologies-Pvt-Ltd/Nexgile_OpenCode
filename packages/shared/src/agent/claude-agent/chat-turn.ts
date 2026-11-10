@@ -598,6 +598,7 @@ export async function* chatTurn(
               allSourceSlugs: this.sourceManager.getAllSources().map(s => s.config.slug),
               hasSourceActivation: !!this.onSourceActivationRequest,
               isSkillAllowed: this.config.isSkillAllowed,
+              skillRefusal: this.config.skillRefusal,
               permissionManager: this.permissionManager,
               prerequisiteManager: this.prerequisiteManager,
               keepSourceToolIntent: true,

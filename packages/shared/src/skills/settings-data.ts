@@ -4,7 +4,7 @@
  */
 
 import { currentSkillsPolicy } from './policy-state.ts';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { getSkillListBudget } from '../config/storage/preferences.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
@@ -27,6 +27,7 @@ import type { ReplacedBuiltinSkill, SkillProblem } from './settings-view.ts';
 import { recordSkillScan } from './scans.ts';
 import { SKILL_UNUSED_DAYS, localDay, readSkillUsage, skillUsesInWindow } from './usage.ts';
 import type { SkillSource } from './types.ts';
+import { setSkillModesInFrontMatter } from './mode-availability.ts';
 
 export interface SkillsSettingsInput {
   workspaceRoot: string;
@@ -84,6 +85,7 @@ export function buildSkillsSettingsView(input: SkillsSettingsInput): SkillsSetti
         ...(skill.metadata.paths ? { paths: skill.metadata.paths } : {}),
         ...(skill.nested ? { nested: skill.nested } : {}),
         ...(skill.org ? { org: skill.org } : {}),
+        ...(skill.metadata.modeSlugs ? { modes: skill.metadata.modeSlugs } : {}),
         state,
         scope,
         placement: placementOf.get(skill.slug) ?? 'not-in-list',
@@ -166,6 +168,24 @@ export function deleteSkillAt(input: { slug: string; source: SkillSource; worksp
   if (!existsSync(join(folder, 'SKILL.md'))) return false;
   rmSync(folder, { recursive: true });
   if (input.source === 'workspace') recordSkillScan(input.workspaceRoot, input.slug, undefined);
+  invalidateSkillsCache();
+  return true;
+}
+
+/**
+ * Mode availability (SKL-09): set the modes a skill is offered in (none: Any mode) in its SKILL.md.
+ * A plugin's skill belongs to its plugin, and a built-in or organisation skill is read only (SKL-06):
+ * neither is changed. Returns false when the skill is not found where `source` says.
+ */
+export function updateSkillModes(input: { slug: string; source: SkillSource; workspaceRoot: string; projectRoot?: string; modeSlugs?: readonly string[] }): boolean {
+  if (input.source === 'plugin' || input.source === 'builtin' || input.source === 'org') return false;
+  invalidateSkillsCache();
+  const skill = loadAllSkills(input.workspaceRoot, input.projectRoot).find(s => s.slug === input.slug && s.source === input.source);
+  if (!skill) return false;
+  const file = join(skill.path, 'SKILL.md');
+  const next = setSkillModesInFrontMatter(readFileSync(file, 'utf-8'), input.modeSlugs);
+  if (next === null) return false;
+  writeFileSync(file, next, 'utf-8');
   invalidateSkillsCache();
   return true;
 }

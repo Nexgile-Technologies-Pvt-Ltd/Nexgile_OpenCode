@@ -67,6 +67,8 @@ export interface SkillSettingsRow {
   nested?: SkillNestedOrigin;
   /** An organisation repository's skill (SKL-06). */
   org?: SkillOrgOrigin;
+  /** The modes it is offered in (SKL-09); missing: Any mode. */
+  modes?: string[];
   state: SkillOverrideState;
   /** Where its choice is kept (the workspace's wins). */
   scope: SkillOverrideScope;

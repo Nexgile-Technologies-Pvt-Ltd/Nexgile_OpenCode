@@ -11,7 +11,8 @@
 import { loadProjectById } from '@nexgile/shared/projects'
 import { isProjectToolOn, type ProjectTools } from '@nexgile/shared/projects/tools'
 import type { LoadedSource } from '@nexgile/shared/sources'
-import { isSkillRunnable, skillOverrideResolver, type SkillOverrideState } from '@nexgile/shared/skills'
+import { isSkillAvailableInMode, isSkillRunnable, loadAllSkills, skillNotInModeReason, skillOverrideResolver, type SkillOverrideState } from '@nexgile/shared/skills'
+import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { isMcpServersEnabled } from '@nexgile/shared/mcp-config/servers-enabled'
 
 /** THR-21: a working thread's session → the project's tools when it started (null: none narrowed). */
@@ -39,6 +40,10 @@ interface SessionRef {
   id?: string
   workspace: { rootPath: string }
   projectId?: string
+  /** The session's mode, read at each check: a skill limited to other modes is not on (SKL-09). */
+  modeSlug?: string
+  /** The session's folder, whose skills load too. */
+  workingDirectory?: string
 }
 
 /** Whether a source is on for the session's project. */
@@ -47,8 +52,9 @@ export function isSourceOnForSession(managed: SessionRef, slug: string): boolean
 }
 
 /**
- * Whether a skill is on for the session: on for its project (PRJ-08) and not Off in
- * Settings → Skills (SKL-05). Name only and Slash only skills still run (`/name`, mentions).
+ * Whether a skill is on for the session: on for its project (PRJ-08), not Off in
+ * Settings → Skills (SKL-05) and offered in the session's mode (SKL-09). Name only and Slash only
+ * skills still run (`/name`, mentions).
  */
 export function isSkillOnForSession(managed: SessionRef, slug: string): boolean {
   return skillCheckForSession(managed)(slug)
@@ -81,6 +87,31 @@ export function skillCheckForSession(managed: SessionRef): (slug: string) => boo
     if (!choices || now - choices.at > SKILL_CHOICES_REUSE_MS) {
       choices = { at: now, stateOf: skillOverrideResolver(managed.workspace.rootPath) }
     }
-    return isSkillRunnable(choices.stateOf(slug))
+    if (!isSkillRunnable(choices.stateOf(slug))) return false
+    return skillModesFor(managed, slug) === null
+  }
+}
+
+/** The modes a skill is limited to when the session's mode is not one of them, else null (SKL-09). */
+function skillModesFor(managed: SessionRef, slug: string): string[] | null {
+  try {
+    // Loaded skills are cached for a few seconds, so one message checks every skill at once
+    const skill = loadAllSkills(managed.workspace.rootPath, managed.workingDirectory).find(s => s.slug === slug)
+    const modes = skill?.metadata.modeSlugs
+    if (!modes || isSkillAvailableInMode(modes, normalizeSessionModeSlug(managed.modeSlug))) return null
+    return modes
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Why the agent may not use a skill in the session's mode (SKL-09), or undefined. The Skill tool
+ * tells the agent this instead of the project's "switched off" reason.
+ */
+export function skillRefusalForSession(managed: SessionRef): (slug: string) => string | undefined {
+  return (slug) => {
+    const modes = skillModesFor(managed, slug)
+    return modes ? skillNotInModeReason(slug, normalizeSessionModeSlug(managed.modeSlug), modes) : undefined
   }
 }

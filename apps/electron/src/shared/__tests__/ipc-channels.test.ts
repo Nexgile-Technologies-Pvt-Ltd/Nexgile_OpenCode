@@ -565,6 +565,7 @@ const EXPECTED_CHANNELS: string[] = [
   'skills:orgRemove',
   'skills:orgSync',
   'skills:setListBudget',
+  'skills:setModes',
   'skills:setOverride',
   'sourceControl:branches',
   'sourceControl:commit',

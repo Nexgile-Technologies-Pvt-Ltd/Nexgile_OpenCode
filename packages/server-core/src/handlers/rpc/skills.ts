@@ -21,6 +21,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.skills.SET_LIST_BUDGET,
   RPC_CHANNELS.skills.CREATE,
   RPC_CHANNELS.skills.DELETE_AT,
+  RPC_CHANNELS.skills.SET_MODES,
   RPC_CHANNELS.skills.MARKETPLACE_SEARCH,
   RPC_CHANNELS.skills.MARKETPLACE_SET_GITHUB_TOKEN,
   RPC_CHANNELS.skills.MARKETPLACE_DETAIL,
@@ -271,6 +272,24 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
       pushSkillsChanged(server, workspace.id, workspace.rootPath)
     }
     return deleted
+  })
+
+  // Mode availability (SKL-09): the modes a skill is offered in, written to its SKILL.md
+  server.handle(RPC_CHANNELS.skills.SET_MODES, async (_ctx, workspaceId: string, input: { slug: string; source: string; workingDirectory?: string; modeSlugs?: unknown }) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error('Workspace not found')
+    if (!input || typeof input.slug !== 'string' || !CREATE_LOCATIONS.has(input.source)) return false
+    const modeSlugs = Array.isArray(input.modeSlugs)
+      ? input.modeSlugs.filter((slug): slug is string => typeof slug === 'string' && /^[a-zA-Z0-9-]+$/.test(slug))
+      : undefined
+    const { updateSkillModes } = await import('@nexgile/shared/skills')
+    const projectRoot = input.workingDirectory && existsSync(input.workingDirectory) ? input.workingDirectory : undefined
+    const updated = updateSkillModes({ slug: input.slug, source: input.source as 'workspace' | 'global' | 'project', workspaceRoot: workspace.rootPath, projectRoot, modeSlugs })
+    if (updated) {
+      deps.platform.logger?.info(`Skill modes: ${input.slug} (${input.source}) → ${modeSlugs?.length ? modeSlugs.join(', ') : 'any mode'}`)
+      pushSkillsChanged(server, workspace.id, workspace.rootPath)
+    }
+    return updated
   })
 
   // Get files in a skill directory

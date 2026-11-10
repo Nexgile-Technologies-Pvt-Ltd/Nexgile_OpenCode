@@ -1,16 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { createProject, updateProject } from '@nexgile/shared/projects'
 import { setProjectToolSwitch, setProjectToolsOnlySwitchedOn } from '@nexgile/shared/projects/tools'
 import type { LoadedSource } from '@nexgile/shared/sources'
-import { setSkillOverride } from '@nexgile/shared/skills'
+import { invalidateSkillsCache, setSkillOverride } from '@nexgile/shared/skills'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import {
   isSkillOnForSession,
   isSourceOnForSession,
   skillCheckForSession,
+  skillRefusalForSession,
   sourceSlugsOnForSession,
   sourcesOnForSession,
 } from './session-manager/project-tools.ts'
@@ -93,5 +94,27 @@ describe('project tools on the server (PRJ-08)', () => {
     expect(isSkillOnForSession(inProject(), 'deploy')).toBe(false)
     expect(isSkillOnForSession(outside(), 'review')).toBe(true)
     expect(isSkillOnForSession(outside(), 'notes')).toBe(true)
+  })
+
+  it('a skill limited to Debug is not offered in Code, and is in Debug; the check reads the mode live (SKL-09)', () => {
+    const dir = join(root, 'skills', 'trace-bug')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'SKILL.md'), '---\nname: Trace bug\ndescription: Find a bug\nmodeSlugs:\n  - debug\n---\nBody\n')
+    invalidateSkillsCache()
+    const session = { workspace: { rootPath: root }, modeSlug: 'code' as string | undefined }
+    const check = skillCheckForSession(session)
+    const refusal = skillRefusalForSession(session)
+    expect(check('trace-bug')).toBe(false)
+    expect(refusal('trace-bug')).toContain('not available in the code mode: it is limited to debug')
+    // A session saved before modes is in Code
+    session.modeSlug = undefined
+    expect(check('trace-bug')).toBe(false)
+    session.modeSlug = 'debug'
+    expect(check('trace-bug')).toBe(true)
+    expect(refusal('trace-bug')).toBeUndefined()
+    // A skill for any mode, and one that does not load, are not the mode's business
+    expect(check('weekly-report')).toBe(true)
+    expect(refusal('weekly-report')).toBeUndefined()
+    invalidateSkillsCache()
   })
 })

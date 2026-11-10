@@ -769,6 +769,8 @@ export interface ElectronAPI {
   setSkillListBudget(budget: number | null): Promise<void>
   createSkill(workspaceId: string, input: { name: string; description: string; location: SkillCreateLocation; workingDirectory?: string }): Promise<{ file: string }>
   deleteSkillAt(workspaceId: string, input: { slug: string; source: LoadedSkill['source']; workingDirectory?: string }): Promise<boolean>
+  /** Mode availability (SKL-09): the modes a skill is offered in, none for Any mode */
+  setSkillModes(workspaceId: string, input: { slug: string; source: LoadedSkill['source']; workingDirectory?: string; modeSlugs?: string[] }): Promise<boolean>
 
   // Skills change listener (live updates when skills are added/removed/modified)
   onSkillsChanged(callback: (workspaceId: string, skills: LoadedSkill[]) => void): () => void

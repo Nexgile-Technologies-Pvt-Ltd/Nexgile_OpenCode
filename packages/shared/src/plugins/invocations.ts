@@ -64,6 +64,7 @@ export function listSlashInvocations(plugins: LoadedPlugin[], skills: LoadedSkil
       description: skill.metadata.description,
       pluginName: skill.pluginName,
       skillSlug: skill.slug,
+      ...(skill.metadata.modeSlugs ? { modeSlugs: skill.metadata.modeSlugs } : {}),
       path: `${skill.path}/SKILL.md`,
     });
   }

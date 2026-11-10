@@ -683,6 +683,8 @@ export interface PreToolUseInput {
   hasSourceActivation: boolean;
   /** Project tools (PRJ-08): false for a skill switched off for the session's project */
   isSkillAllowed?: (slug: string) => boolean;
+  /** Why a skill is not available in the session's mode (SKL-09), else undefined */
+  skillRefusal?: (slug: string) => string | undefined;
   /** PermissionManager for session-scoped whitelists */
   permissionManager: PermissionManagerLike;
   /** PrerequisiteManager for guide.md checking */
@@ -1128,8 +1130,10 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (toolName === 'Skill' && ctx.isSkillAllowed && typeof currentInput.skill === 'string') {
     const slug = skillSwitchKey(currentInput.skill);
     if (slug && !ctx.isSkillAllowed(slug)) {
-      onDebug?.(`Skill "${slug}" is switched off for this project`);
-      return { type: 'block', reason: projectSkillOffReason(slug) };
+      // A skill limited to other modes (SKL-09) says so; otherwise it is the project's choice
+      const modeReason = ctx.skillRefusal?.(slug);
+      onDebug?.(modeReason ? `Skill "${slug}" is not available in this mode` : `Skill "${slug}" is switched off for this project`);
+      return { type: 'block', reason: modeReason ?? projectSkillOffReason(slug) };
     }
   }
   if (toolName === 'Skill') {

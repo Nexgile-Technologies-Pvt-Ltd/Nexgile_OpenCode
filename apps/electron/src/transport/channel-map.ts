@@ -333,6 +333,7 @@ export const CHANNEL_MAP = {
   setSkillListBudget: invoke(RPC_CHANNELS.skills.SET_LIST_BUDGET),
   createSkill: invoke(RPC_CHANNELS.skills.CREATE),
   deleteSkillAt: invoke(RPC_CHANNELS.skills.DELETE_AT),
+  setSkillModes: invoke(RPC_CHANNELS.skills.SET_MODES),
   onSkillsChanged: listener(RPC_CHANNELS.skills.CHANGED),
 
   // Plugins (#62)

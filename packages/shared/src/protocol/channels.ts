@@ -345,6 +345,8 @@ export const RPC_CHANNELS = {
     SET_LIST_BUDGET: 'skills:setListBudget',
     CREATE: 'skills:create',
     DELETE_AT: 'skills:deleteAt',
+    /** (workspaceId, { slug, source, workingDirectory?, modeSlugs? }) → boolean: Mode availability (SKL-09) */
+    SET_MODES: 'skills:setModes',
     /** (workspaceId, SkillsMarketplaceQuery) → SkillsMarketplacePage: the Skills Marketplace (SKL-01) */
     MARKETPLACE_SEARCH: 'skills:marketplaceSearch',
     /** (token: string | null) → { githubToken: boolean }: the optional GitHub token for the marketplace */

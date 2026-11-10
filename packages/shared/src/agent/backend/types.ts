@@ -191,6 +191,12 @@ export interface CoreBackendConfig {
    */
   isSkillAllowed?: (slug: string) => boolean;
 
+  /**
+   * Why a skill is not available to the session, when that is not the project's choice: a skill
+   * limited to other modes (SKL-09). Its Skill tool call is refused with this reason.
+   */
+  skillRefusal?: (slug: string) => string | undefined;
+
   /** Debug mode configuration */
   debugMode?: {
     enabled: boolean;

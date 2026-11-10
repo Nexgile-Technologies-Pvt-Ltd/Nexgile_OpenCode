@@ -52,6 +52,16 @@ describe('a skill switched off for the project (PRJ-08)', () => {
     expect(projectSkillOffReason('review')).toContain('switched off for this project');
   });
 
+  it('names the mode when the skill is limited to other modes (SKL-09)', () => {
+    const reason = 'The skill "commit" is not available in the code mode: it is limited to debug.';
+    expect(check('commit', {
+      isSkillAllowed: () => false,
+      skillRefusal: (slug) => (slug === 'commit' ? reason : undefined),
+    })).toEqual({ type: 'block', reason });
+    // Not a mode refusal: the project's reason, as before
+    expect(check('review', { skillRefusal: () => undefined })).toEqual({ type: 'block', reason: projectSkillOffReason('review') });
+  });
+
   it('runs a skill the project has on', () => {
     expect(check('commit').type).not.toBe('block');
   });

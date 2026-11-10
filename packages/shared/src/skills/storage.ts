@@ -18,6 +18,7 @@ import { resolveConfigDir } from '../config/paths.ts';
 import { join } from 'path';
 import matter from 'gray-matter';
 import type { LoadedSkill, SkillMetadata, SkillSource } from './types.ts';
+import { skillModeSlugsFromFrontMatter } from './mode-availability.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
 import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
 import { recordSkillScan } from './scans.ts';
@@ -91,6 +92,12 @@ function normalizeRequiredSources(value: unknown): string[] | undefined {
   return normalized.length > 0 ? normalized : undefined;
 }
 
+/** `modeSlugs` for a skill limited to some modes (SKL-09), nothing for Any mode */
+function modeSlugsField(data: Record<string, unknown>): { modeSlugs?: string[] } {
+  const modeSlugs = skillModeSlugsFromFrontMatter(data);
+  return modeSlugs ? { modeSlugs } : {};
+}
+
 // ============================================================
 // Parsing
 // ============================================================
@@ -129,6 +136,7 @@ function parseSkillFile(content: string): { metadata: SkillMetadata; body: strin
         ...(parsed.data.hooks && typeof parsed.data.hooks === 'object' && !Array.isArray(parsed.data.hooks)
           ? { hooks: parsed.data.hooks as Record<string, unknown> }
           : {}),
+        ...modeSlugsField(parsed.data),
       },
       body: parsed.content,
     };

@@ -152,6 +152,7 @@
     "./skills/settings-view": "./src/skills/settings-view.ts",
     "./skills/org-skills-types": "./src/skills/org-skills-types.ts",
     "./skills/skill-paths": "./src/skills/skill-paths.ts",
+    "./skills/mode-availability": "./src/skills/mode-availability.ts",
     "./skills/marketplace": "./src/skills/marketplace/index.ts",
     "./skills/marketplace/types": "./src/skills/marketplace/types.ts",
     "./skills/skills-policy": "./src/skills/skills-policy.ts",

@@ -625,6 +625,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.skills.SET_LIST_BUDGET,
   RPC_CHANNELS.skills.CREATE,
   RPC_CHANNELS.skills.DELETE_AT,
+  RPC_CHANNELS.skills.SET_MODES,
   // the Skills Marketplace is read by the server, with its GitHub token (SKL-01)
   RPC_CHANNELS.skills.MARKETPLACE_SEARCH,
   RPC_CHANNELS.skills.MARKETPLACE_SET_GITHUB_TOKEN,

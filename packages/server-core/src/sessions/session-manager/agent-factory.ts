@@ -72,7 +72,7 @@ import { AGENT_FLAGS, DEFAULT_TOKEN_USAGE } from './constants'
 import { buildServersFromSources, sourcesForSession } from './source-servers'
 import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupportsBranching } from './managed-session'
 import type { SessionManager } from '../SessionManager'
-import { sourcesOnForSession, isSourceOnForSession, skillCheckForSession } from './project-tools'
+import { sourcesOnForSession, isSourceOnForSession, skillCheckForSession, skillRefusalForSession } from './project-tools'
 import { noteBrowserTextOnly } from './browser-text-only'
 
 /**
@@ -383,6 +383,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       modeSlug: managed.modeSlug,
       // Project tools (PRJ-08): skills switched off for the session's project, read live
       isSkillAllowed: skillCheckForSession(managed),
+      // Mode availability (SKL-09): a skill limited to other modes says so when refused
+      skillRefusal: skillRefusalForSession(managed),
       debugMode: _platform?.isDebugMode ? { enabled: true, logFilePath: _platform.getLogFilePath?.() } : undefined,
       enable1MContext: await (async () => { const { getEnable1MContext } = await import('@nexgile/shared/config/storage'); return getEnable1MContext(); })(),
       autoCompactWindow: await (async () => { const { getAutoCompactWindow } = await import('@nexgile/shared/config/storage'); return getAutoCompactWindow(); })(),

@@ -88,4 +88,5 @@ export {
 } from './override-store.ts';
 export { findSkillProblems, checkSkillFileContent, skillDirsFor } from './problems.ts';
 export { buildSkillList, fileSkillsToOffer, type BuiltSkillList, type SkillListInput } from './skill-list-builder.ts';
-export { buildSkillsSettingsView, createSkillStub, deleteSkillAt, skillLocationDir, type SkillsSettingsInput } from './settings-data.ts';
+export { buildSkillsSettingsView, createSkillStub, deleteSkillAt, skillLocationDir, updateSkillModes, type SkillsSettingsInput } from './settings-data.ts';
+export { SKILL_MODE_KEYS, isSkillAvailableInMode, setSkillModesInFrontMatter, skillModeSlugsFromFrontMatter, skillNotInModeReason } from './mode-availability.ts';

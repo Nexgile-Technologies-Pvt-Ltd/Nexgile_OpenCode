@@ -21,7 +21,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { AlertTriangle, Eye, FileText, FolderOpen, GitBranch, Pencil, Plus, RefreshCw, Store, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, Eye, FileText, FolderOpen, GitBranch, Pencil, Plus, RefreshCw, Settings2, Store, Trash2, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Spinner } from '@nexgile/ui'
 import {
@@ -57,6 +57,9 @@ import { navigate, routes } from '@/lib/navigate'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
+import { useCustomModes } from '@/hooks/useCustomModes'
+import { useModeText } from '@/components/app-shell/input/mode-text'
+import { getAllModes, listedModes } from '@nexgile/shared/modes'
 import { SettingsPage, SettingsSection, SettingsCard } from '@/components/settings'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 
@@ -224,6 +227,10 @@ interface SkillRowProps {
   windowDays: number
   onChange: (row: SkillSettingsRow, state: SkillOverrideState, scope: SkillOverrideScope) => void
   onDelete: (row: SkillSettingsRow) => void
+  /** Mode availability (SKL-09) */
+  onConfigureModes: (row: SkillSettingsRow) => void
+  /** A mode's name in the app's language, by slug */
+  modeName: (slug: string) => string
 }
 
 /** Skills Nexgile ships or an organisation repository holds are read only (SKL-06): the next update or sync replaces any change. */
@@ -242,7 +249,7 @@ function pathsLine(t: (key: string, options?: Record<string, unknown>) => string
   return globs ? t('settings.skills.builtin.pathsLine', { globs }) : null
 }
 
-function SkillRow({ row, windowDays, onChange, onDelete }: SkillRowProps) {
+function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeName }: SkillRowProps) {
   const { t } = useTranslation()
   const readOnly = isReadOnlySkill(row)
   const viewLabel = row.source === 'builtin' ? t('settings.skills.builtin.view') : row.source === 'org' ? t('settings.skills.org.view') : t('settings.skills.editSkill')
@@ -265,6 +272,16 @@ function SkillRow({ row, windowDays, onChange, onDelete }: SkillRowProps) {
               data-skill-badge="unused"
             >
               {t('settings.skills.usage.unusedBadge', { count: windowDays })}
+            </span>
+          )}
+          {/* A skill for some modes only (SKL-09) says which */}
+          {row.modes && row.modes.length > 0 && (
+            <span
+              className="rounded-full border border-border px-1.5 text-[10px] font-medium text-tertiary"
+              title={t('settings.skills.modesBadgeTooltip')}
+              data-skill-badge="modes"
+            >
+              {t('settings.skills.modesBadge', { modes: row.modes.map(modeName).join(', ') })}
             </span>
           )}
         </div>
@@ -296,6 +313,17 @@ function SkillRow({ row, windowDays, onChange, onDelete }: SkillRowProps) {
             <SelectItem value="workspace">{t('settings.skills.overrides.scope.workspace')}</SelectItem>
           </SelectContent>
         </Select>
+        {/* Mode availability (SKL-09): a plugin's skill belongs to its plugin, and a built-in or
+            organisation skill is read only */}
+        {row.source !== 'plugin' && !readOnly && (
+          <IconButton
+            aria-label={t('settings.skills.configureModes')}
+            title={t('settings.skills.configureModes')}
+            icon={<Settings2 className="size-4" />}
+            onClick={() => onConfigureModes(row)}
+            data-skill-modes-button={row.slug}
+          />
+        )}
         <IconButton
           aria-label={viewLabel}
           title={viewLabel}
@@ -609,6 +637,79 @@ function OrgSkillsSection({ org, rows, onReload, ...rowProps }: { org: OrgSkills
 
 // ── Dialogs ─────────────────────────────────────────────────────────────
 
+/**
+ * "Configure Skill Modes" (SKL-09), as in the Coding Agent: Any mode, or the chosen modes. Choosing
+ * a mode clears Any mode, and clearing the last mode turns Any mode back on.
+ */
+function SkillModesDialog({ row, modes, onOpenChange, onSave }: {
+  row: SkillSettingsRow | null
+  modes: { slug: string; name: string }[]
+  onOpenChange: (open: boolean) => void
+  onSave: (row: SkillSettingsRow, modeSlugs: string[] | undefined) => void
+}) {
+  const { t } = useTranslation()
+  const [isAnyMode, setIsAnyMode] = useState(true)
+  const [selected, setSelected] = useState<string[]>([])
+  useEffect(() => {
+    if (!row) return
+    const has = !!row.modes && row.modes.length > 0
+    setIsAnyMode(!has)
+    setSelected(has ? [...row.modes!] : [])
+  }, [row])
+
+  const toggleAny = (checked: boolean) => {
+    setIsAnyMode(checked)
+    if (checked) setSelected([])
+  }
+  const toggleMode = (slug: string, checked: boolean) => {
+    if (checked) {
+      setIsAnyMode(false)
+      setSelected(prev => (prev.includes(slug) ? prev : [...prev, slug]))
+      return
+    }
+    setSelected(prev => {
+      const next = prev.filter(mode => mode !== slug)
+      if (next.length === 0) setIsAnyMode(true)
+      return next
+    })
+  }
+  // A mode the skill names that is not listed here (another folder's, or removed) stays chosen
+  const listed = [...modes, ...selected.filter(slug => !modes.some(mode => mode.slug === slug)).map(slug => ({ slug, name: slug }))]
+
+  return (
+    <Dialog open={row !== null} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[440px]" data-testid="skill-modes-dialog">
+        <DialogHeader>
+          <DialogTitle>{t('settings.skills.modeDialog.title')}</DialogTitle>
+          <DialogDescription>{t('settings.skills.modeDialog.description')}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-1">
+          <p className="text-label-sm text-secondary">{t('settings.skills.modeDialog.intro')}</p>
+          <label className="flex items-center gap-3 rounded-md px-1 py-1 font-medium text-label hover:bg-fill-selected">
+            <input type="checkbox" checked={isAnyMode} onChange={event => toggleAny(event.target.checked)} data-skill-mode-any />
+            {t('settings.skills.modeDialog.anyMode')}
+          </label>
+          <div className="h-px bg-separator" />
+          <div className="flex max-h-60 flex-col overflow-y-auto">
+            {listed.map(mode => (
+              <label key={mode.slug} className="flex items-center gap-3 rounded-md p-1 text-label hover:bg-fill-selected">
+                <input type="checkbox" checked={selected.includes(mode.slug)} onChange={event => toggleMode(mode.slug, event.target.checked)} data-skill-mode-option={mode.slug} />
+                {mode.name}
+              </label>
+            ))}
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="secondary" onClick={() => onOpenChange(false)}>{t('settings.skills.modeDialog.cancel')}</Button>
+          <Button onClick={() => { if (row) onSave(row, isAnyMode || selected.length === 0 ? undefined : selected) }}>
+            {t('settings.skills.modeDialog.save')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -756,6 +857,17 @@ export default function SkillsSettingsPage() {
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<SkillSettingsRow | null>(null)
   const [confirmNameOnly, setConfirmNameOnly] = useState(false)
+  const [editingModes, setEditingModes] = useState<SkillSettingsRow | null>(null)
+  // The modes a skill can be limited to (SKL-09): built-in and custom, named in the app's language
+  const { customModes } = useCustomModes(activeWorkspaceId, activeSessionWorkingDirectory)
+  const modeText = useModeText()
+  const modeChoices = useMemo(
+    () => listedModes(getAllModes(customModes)).map(mode => ({ slug: mode.slug, name: modeText.name(mode) })),
+    // modeText is rebuilt each render; its output only changes with the language
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [customModes, t],
+  )
+  const modeName = useCallback((slug: string) => modeChoices.find(mode => mode.slug === slug)?.name ?? slug, [modeChoices])
 
   const load = useCallback(async () => {
     if (!activeWorkspaceId) { setIsLoading(false); return }
@@ -801,6 +913,19 @@ export default function SkillsSettingsPage() {
     await load()
   }, [activeWorkspaceId, activeSessionWorkingDirectory, load, t])
 
+  const saveModes = useCallback(async (row: SkillSettingsRow, modeSlugs: string[] | undefined) => {
+    setEditingModes(null)
+    if (!activeWorkspaceId) return
+    try {
+      const saved = await window.electronAPI.setSkillModes(activeWorkspaceId, { slug: row.slug, source: row.source, workingDirectory: activeSessionWorkingDirectory, modeSlugs })
+      if (!saved) toast.error(t('settings.skills.saveFailed'))
+    } catch (error) {
+      console.error('Failed to save the skill modes:', error)
+      toast.error(t('settings.skills.saveFailed'))
+    }
+    await load()
+  }, [activeWorkspaceId, activeSessionWorkingDirectory, load, t])
+
   const unusedNames = useMemo(() => (view ? unusedSkillsToNameOnly(view.skills) : []), [view])
   const setUnusedNameOnly = useCallback(async () => {
     if (!view) return
@@ -829,6 +954,8 @@ export default function SkillsSettingsPage() {
     windowDays: view?.usageWindowDays ?? 30,
     onChange,
     onDelete: setDeleting,
+    onConfigureModes: setEditingModes,
+    modeName,
   }
   const workspaceRows = rows.filter((row) => (row.source === 'workspace' || row.source === 'project') && !row.nested)
   const nestedRows = rows.filter((row) => row.nested)
@@ -970,6 +1097,12 @@ export default function SkillsSettingsPage() {
         confirm={t('settings.skills.deleteDialog.confirm')}
         destructive
         onConfirm={() => { if (deleting) void deleteSkill(deleting) }}
+      />
+      <SkillModesDialog
+        row={editingModes}
+        modes={modeChoices}
+        onOpenChange={(open) => { if (!open) setEditingModes(null) }}
+        onSave={(row, modeSlugs) => { void saveModes(row, modeSlugs) }}
       />
       <ConfirmDialog
         open={confirmNameOnly}
