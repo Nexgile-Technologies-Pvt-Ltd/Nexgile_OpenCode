@@ -38,6 +38,8 @@ import {
 } from '@/components/info'
 import type { LoadedSource, McpApprovedEnvVarSettings, McpToolWithPermission } from '../../shared/types'
 import type { PermissionsConfigFile } from '@nexgile/shared/agent/modes'
+import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
+import { useMcpServerAllowed } from '@/hooks/useManagedSettings'
 
 interface SourceInfoPageProps {
   sourceSlug: string
@@ -446,7 +448,12 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   // Get source name for header
   const sourceName = source?.config.name || sourceSlug
 
-  const statePill = source ? getStatePill(source, localMcpEnabled, t) : null
+  const isMcpServerAllowed = useMcpServerAllowed()
+  // Managed settings (#79): an MCP server outside the organization's allow-list never connects.
+  const blockedByOrganization = !!source && source.config.type === 'mcp' && !isMcpServerAllowed(mcpSourceIdentity(source))
+  const statePill = source
+    ? (blockedByOrganization ? { tone: 'bad' as StatePillTone, label: t('sourcesList.statusBlockedByOrganization') } : getStatePill(source, localMcpEnabled, t))
+    : null
   const typeLabelKey = source ? SOURCE_TYPE_LABEL_KEYS[source.config.type] : undefined
 
   return (
@@ -480,6 +487,13 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
             // Type and tagline share one text run (mockup "MCP server · …") so a wrap never strands the dot
             tagline={[typeLabelKey ? t(typeLabelKey) : null, source.config.tagline].filter(Boolean).join(' · ') || null}
           />
+
+          {blockedByOrganization && (
+            <Info_Alert variant="error" icon={<AlertCircle />} data-testid="source-blocked-alert">
+              <Info_Alert.Title>{t('sourceInfo.blockedByOrganizationTitle')}</Info_Alert.Title>
+              <Info_Alert.Description>{t('sourceInfo.blockedByOrganizationDesc')}</Info_Alert.Description>
+            </Info_Alert>
+          )}
 
           {/* Connection error: plain banner, raw text under Technical details */}
           {source.config.connectionError && (

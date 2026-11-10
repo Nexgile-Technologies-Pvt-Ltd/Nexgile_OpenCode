@@ -23,6 +23,8 @@ export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.output.OPEN_LOGS_FOLDER,
   RPC_CHANNELS.update.LIST_VERSIONS,
   RPC_CHANNELS.update.INSTALL_VERSION,
+  RPC_CHANNELS.update.GET_CHANNEL,
+  RPC_CHANNELS.update.SET_CHANNEL,
   RPC_CHANNELS.badge.REFRESH,
   RPC_CHANNELS.badge.SET_ICON,
   RPC_CHANNELS.window.GET_FOCUS_STATE,
@@ -70,6 +72,17 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(RPC_CHANNELS.update.INSTALL_VERSION, async (_ctx, version: string) => {
     const { installVersion } = await import('../auto-update')
     return installVersion(version)
+  })
+
+  // Update channel (issue #79): the organization's managed setting wins over the user's choice
+  server.handle(RPC_CHANNELS.update.GET_CHANNEL, async () => {
+    const { getUpdateChannelInfo } = await import('../auto-update')
+    return getUpdateChannelInfo()
+  })
+
+  server.handle(RPC_CHANNELS.update.SET_CHANNEL, async (_ctx, channel: 'stable' | 'beta') => {
+    const { setUpdateChannelPreference } = await import('../auto-update')
+    return setUpdateChannelPreference(channel)
   })
 
   server.handle(RPC_CHANNELS.update.GET_INFO, async () => {

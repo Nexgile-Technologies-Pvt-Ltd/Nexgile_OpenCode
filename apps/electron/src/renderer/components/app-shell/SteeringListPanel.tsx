@@ -2,7 +2,8 @@
  * SteeringListPanel — the Steering navigator (E6-1, KR-18).
  *
  * Lists the steering files of the active project (`.nexgile/steering/`, grouped
- * as "Workspace") and the global ones (`~/.nexgile/steering/`, "Global"), with
+ * as "Workspace") and the global ones (`~/.nexgile/steering/`, "Global"), plus the
+ * organization's read-only team steering from managed settings ("Team", #79), with
  * each file's inclusion mode. `NewSteeringFileButton` is the "+" in the panel
  * header: it creates a file (scope, name, inclusion, pattern/description).
  * `GenerateSteeringDocsButton` writes the foundation docs (product.md, tech.md,
@@ -14,7 +15,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Compass, FileText, Globe, Plus, Sparkles } from 'lucide-react'
+import { Building2, Compass, FileText, Globe, Plus, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { EntityList, type EntityListGroup } from '@/components/ui/entity-list'
 import { EntityRow } from '@/components/ui/entity-row'
@@ -110,6 +111,7 @@ export function SteeringListPanel({ workspaceId, workingDirectory, selected, cla
   const files = result?.files ?? []
 
   const groups: EntityListGroup<SteeringFile>[] = [
+    { key: 'team', label: t('steering.scope.team'), items: files.filter(f => f.scope === 'team') },
     { key: 'workspace', label: t('steering.scope.workspace'), items: files.filter(f => f.scope === 'workspace') },
     { key: 'global', label: t('steering.scope.global'), items: files.filter(f => f.scope === 'global') },
   ].filter(g => g.items.length > 0)
@@ -140,7 +142,7 @@ export function SteeringListPanel({ workspaceId, workingDirectory, selected, cla
           : file.description ?? (file.inclusion === 'manual' ? `#${file.name}` : undefined)
         return (
           <EntityRow
-            icon={file.scope === 'global' ? <Globe className="size-4" /> : <FileText className="size-4" />}
+            icon={file.scope === 'team' ? <Building2 className="size-4" /> : file.scope === 'global' ? <Globe className="size-4" /> : <FileText className="size-4" />}
             title={file.name}
             titleTrailing={file.overridden ? t('steering.overridden') : inclusionLabel(file.inclusion)}
             subtitle={subtitle}
@@ -199,7 +201,7 @@ function NewSteeringFileDialog({
 }) {
   const { t } = useTranslation()
   const inclusionLabel = useInclusionLabel()
-  const [scope, setScope] = React.useState<SteeringScope>('workspace')
+  const [scope, setScope] = React.useState<Exclude<SteeringScope, 'team'>>('workspace')
   const [name, setName] = React.useState('')
   const [inclusion, setInclusion] = React.useState<SteeringInclusion>('always')
   const [pattern, setPattern] = React.useState('')
@@ -255,7 +257,7 @@ function NewSteeringFileDialog({
         <div className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-label-sm text-secondary">
             {t('steering.field.scope')}
-            <Select value={scope} onValueChange={(v) => setScope(v as SteeringScope)}>
+            <Select value={scope} onValueChange={(v) => setScope(v as Exclude<SteeringScope, 'team'>)}>
               <SelectTrigger aria-label={t('steering.field.scope')}><SelectValue /></SelectTrigger>
               {/* Above the dialog's overlay */}
               <SelectContent className="z-floating-menu">

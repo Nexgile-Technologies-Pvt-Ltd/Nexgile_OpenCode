@@ -521,6 +521,9 @@ export interface ElectronAPI {
   listUpdateVersions(): Promise<{ currentVersion: string; versions: Array<{ version: string; date?: string; notes?: string }> }>
   /** Download a specific published release (e.g. an earlier one); then installUpdate() restarts into it */
   installUpdateVersion(version: string): Promise<UpdateInfo>
+  /** Update channel and whether the organization's managed settings set it (issue #79) */
+  getUpdateChannel(): Promise<{ channel: 'stable' | 'beta'; managed: boolean }>
+  setUpdateChannel(channel: 'stable' | 'beta'): Promise<{ channel: 'stable' | 'beta'; managed: boolean }>
   onUpdateAvailable(callback: (info: UpdateInfo) => void): () => void
   onUpdateDownloadProgress(callback: (progress: number) => void): () => void
 
@@ -969,6 +972,10 @@ export interface ElectronAPI {
   checkNexgileLicense(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
 
   // OpenTelemetry export of agent activity (#80)
+  /** Managed settings (MDM / Group Policy / policy file) in force on this computer (issue #79) */
+  getManagedSettings(): Promise<import('@nexgile/shared/managed-settings/types').ManagedSettingsState>
+  refreshManagedSettings(): Promise<import('@nexgile/shared/managed-settings/types').ManagedSettingsState>
+  onManagedSettingsChanged(callback: (state: import('@nexgile/shared/managed-settings/types').ManagedSettingsState) => void): () => void
   getOpenTelemetrySettings(): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryState>
   setOpenTelemetrySettings(settings: import('@nexgile/shared/telemetry/otlp').OpenTelemetrySettings): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryState>
   getOpenTelemetryStatus(): Promise<import('@nexgile/shared/telemetry/otlp').OpenTelemetryStatus>
@@ -1412,7 +1419,7 @@ export interface SpecsNavigationState {
  */
 export interface SteeringNavigationState {
   navigator: 'steering'
-  details: { type: 'steering'; scope: 'workspace' | 'global'; name: string } | null
+  details: { type: 'steering'; scope: 'workspace' | 'global' | 'team'; name: string } | null
   rightSidebar?: RightSidebarPanel
 }
 

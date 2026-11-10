@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useAllowedModels } from '@/hooks/useManagedSettings'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, Check, ChevronDown, Image as ImageIcon, Sparkles } from 'lucide-react'
 import { Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
@@ -146,6 +147,8 @@ export function ComposerModelMenu({
   isCompacting,
 }: ComposerModelMenuProps) {
   const { t } = useTranslation()
+  // Only models the organization allows (managed settings, issue #79)
+  const allowedModels = useAllowedModels()
   const availableThinkingLevels = THINKING_LEVELS
 
   return (
@@ -261,7 +264,7 @@ export function ComposerModelMenu({
                     </StyledDropdownMenuSubTrigger>
                     {isAuthenticated && (
                       <StyledDropdownMenuSubContent className="min-w-[220px]">
-                        {countModels(conn.models || ANTHROPIC_MODELS) > 1 && (
+                        {countModels(allowedModels.filter(conn.models || ANTHROPIC_MODELS)) > 1 && (
                           <AutoModelItem
                             selected={isCurrentConnection && isAutoModel(currentModel)}
                             onSelect={() => {
@@ -271,7 +274,7 @@ export function ComposerModelMenu({
                           />
                         )}
                         {/* Show models for this connection - use provider-specific models as fallback */}
-                        {(conn.models || ANTHROPIC_MODELS).map((model) => {
+                        {allowedModels.filter(conn.models || ANTHROPIC_MODELS).map((model) => {
                           const modelId = typeof model === 'string' ? model : model.id
                           const modelName = typeof model === 'string'
                             ? stripPiPrefixForDisplay(getModelShortName(model))

@@ -13,6 +13,8 @@
  * --verify-url Afterwards, download the published feeds from this site and
  *              check them against what was uploaded.
  * --force      Re-publish a version that is already listed in versions.json.
+ * --channel    stable or beta (issue #79). Defaults to beta for a prerelease version
+ *              (1.3.0-beta.1), else stable. See PublishOptions.channel.
  * --require-signed-checksums
  *              Fail unless SHA256SUMS can be signed (NEXGILE_LINUX_GPG_PRIVATE_KEY).
  *
@@ -21,8 +23,9 @@
  * key) are published in the release folder; see scripts/release/linux-signing.ts.
  *
  * Upload order keeps clients consistent: binaries before the feeds that point at
- * them, the version folder before releases/latest/, and versions.json last.
- * releases/latest/ only moves when this is the newest release.
+ * them, the version folder before releases/latest/ and releases/beta/, and
+ * versions.json last. releases/latest/ only moves for the newest stable release,
+ * releases/beta/ for the newest release of any channel.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
@@ -64,8 +67,23 @@ export function contentTypeFor(name: string): string {
   return 'application/octet-stream'
 }
 
+/** Update channel a release is published to (issue #79). */
+export type ReleaseChannel = 'stable' | 'beta'
+
+/** A version with a prerelease tag (1.3.0-beta.1) goes to beta unless --channel says otherwise. */
+export function defaultChannelFor(version: string): ReleaseChannel {
+  return version.includes('-') ? 'beta' : 'stable'
+}
+
 export interface PublishOptions {
-  /** Move releases/latest/ even if a newer version is already published. */
+  /**
+   * stable (default): releases/<version>/, releases/latest/ when it is the newest
+   * stable release, and releases/beta/ when it is the newest release of all
+   * (beta users get stable releases too). beta: releases/<version>/ and
+   * releases/beta/ only; versions.json marks it `channel: "beta"`.
+   */
+  channel?: ReleaseChannel
+  /** Move releases/latest/ (or releases/beta/ for a beta) even if a newer version is already published. */
   forceLatest?: boolean
   /** Re-publish an already published version. */
   force?: boolean
@@ -74,7 +92,9 @@ export interface PublishOptions {
 
 export interface PublishResult {
   version: string
+  channel: ReleaseChannel
   movedLatest: boolean
+  movedBeta: boolean
   keys: string[]
 }
 
@@ -117,20 +137,34 @@ export async function publishRelease(store: ReleaseStore, release: PreparedRelea
     await put(store, `releases/${version}/${file.name}`, file, { contentType: contentTypeFor(file.name), cacheControl: CACHE_SHORT }, keys)
   }
 
-  // 2. releases/latest/, only for the newest release.
-  const movedLatest = options.forceLatest || isNewestRelease(index, version)
-  if (movedLatest) {
-    log('Updating releases/latest/')
+  const channel: ReleaseChannel = options.channel ?? 'stable'
+  const copyTo = async (folder: string) => {
+    log(`Updating releases/${folder}/`)
     for (const file of release.binaries) {
       const options: PutOptions = { contentType: contentTypeFor(file.name), cacheControl: CACHE_SHORT }
-      await store.copy(`releases/${version}/${file.name}`, `releases/latest/${file.name}`, options)
-      keys.push(`releases/latest/${file.name}`)
+      await store.copy(`releases/${version}/${file.name}`, `releases/${folder}/${file.name}`, options)
+      keys.push(`releases/${folder}/${file.name}`)
     }
     for (const file of release.metadata) {
-      await put(store, `releases/latest/${file.name}`, file, { contentType: contentTypeFor(file.name), cacheControl: CACHE_NONE }, keys)
+      await put(store, `releases/${folder}/${file.name}`, file, { contentType: contentTypeFor(file.name), cacheControl: CACHE_NONE }, keys)
     }
+  }
+
+  // 2. releases/latest/ (stable channel): only for the newest stable release.
+  const stableIndex = { versions: parseVersionsIndex(index).filter(v => v.channel !== 'beta') }
+  const movedLatest = channel === 'stable' && (!!options.forceLatest || isNewestRelease(stableIndex, version))
+  if (movedLatest) {
+    await copyTo('latest')
+  } else if (channel === 'stable') {
+    log(`A newer stable release is already published; releases/latest/ stays as it is`)
+  }
+
+  // releases/beta/ (beta channel): the newest release of any channel.
+  const movedBeta = (channel === 'beta' && !!options.forceLatest) || isNewestRelease(index, version)
+  if (movedBeta) {
+    await copyTo('beta')
   } else {
-    log(`A newer release is already published; releases/latest/ stays as it is`)
+    log(`A newer release is already published; releases/beta/ stays as it is`)
   }
 
   // 3. The index of releases, last.
@@ -138,11 +172,12 @@ export async function publishRelease(store: ReleaseStore, release: PreparedRelea
     version,
     date: release.date.slice(0, 10),
     ...(release.notes ? { notes: release.notes } : {}),
+    ...(channel === 'beta' ? { channel: 'beta' as const } : {}),
   })
   await store.putText('releases/versions.json', JSON.stringify(nextIndex, null, 2) + '\n', { contentType: contentTypeFor('versions.json'), cacheControl: CACHE_NONE })
   keys.push('releases/versions.json')
 
-  return { version, movedLatest, keys }
+  return { version, channel, movedLatest, movedBeta, keys }
 }
 
 /** Name of the public key file published next to each release (issue #88). */
@@ -189,10 +224,10 @@ export async function publishSite(store: ReleaseStore, siteDir: string, log: (li
  * was uploaded: the feeds and manifest must match byte for byte and every
  * binary must be reachable with the right size.
  */
-export async function verifyPublished(siteUrl: string, release: PreparedRelease, options: { latest: boolean; fetchImpl?: typeof fetch } = { latest: true }): Promise<void> {
+export async function verifyPublished(siteUrl: string, release: PreparedRelease, options: { latest: boolean; beta?: boolean; fetchImpl?: typeof fetch } = { latest: true }): Promise<void> {
   const fetchImpl = options.fetchImpl ?? fetch
   const base = siteUrl.replace(/\/+$/, '')
-  const folders = [`releases/${release.version}`, ...(options.latest ? ['releases/latest'] : [])]
+  const folders = [`releases/${release.version}`, ...(options.latest ? ['releases/latest'] : []), ...(options.beta ? ['releases/beta'] : [])]
   const problems: string[] = []
   for (const folder of folders) {
     for (const file of release.metadata) {
@@ -228,6 +263,7 @@ interface CliArgs {
   force: boolean
   forceLatest: boolean
   requireSignedChecksums: boolean
+  channel?: ReleaseChannel
 }
 
 export function parseArgs(argv: string[]): CliArgs {
@@ -251,6 +287,12 @@ export function parseArgs(argv: string[]): CliArgs {
       case '--force': args.force = true; break
       case '--force-latest': args.forceLatest = true; break
       case '--require-signed-checksums': args.requireSignedChecksums = true; break
+      case '--channel': {
+        const channel = value()
+        if (channel !== 'stable' && channel !== 'beta') throw new Error('--channel must be stable or beta')
+        args.channel = channel
+        break
+      }
       default: throw new Error(`Unknown option ${raw}`)
     }
   }
@@ -295,11 +337,13 @@ async function main(): Promise<void> {
   console.log(`${args.dryRun ? 'Dry run: writing to' : 'Publishing to'} ${store.describe()}`)
 
   if (args.site) await publishSite(store, args.site, console.log)
-  const result = await publishRelease(store, release, { force: args.force, forceLatest: args.forceLatest, log: console.log })
-  console.log(`Published ${result.keys.length} objects${result.movedLatest ? ' (releases/latest/ now serves this release)' : ''}`)
+  const channel = args.channel ?? defaultChannelFor(version)
+  const result = await publishRelease(store, release, { channel, force: args.force, forceLatest: args.forceLatest, log: console.log })
+  const moved = [result.movedLatest ? 'releases/latest/' : null, result.movedBeta ? 'releases/beta/' : null].filter(Boolean)
+  console.log(`Published ${result.keys.length} objects to the ${channel} channel${moved.length ? ` (${moved.join(' and ')} now serve this release)` : ''}`)
 
   if (args.verifyUrl) {
-    await verifyPublished(args.verifyUrl, release, { latest: result.movedLatest })
+    await verifyPublished(args.verifyUrl, release, { latest: result.movedLatest, beta: result.movedBeta })
     console.log(`Verified: ${args.verifyUrl} serves ${version}`)
   }
 }

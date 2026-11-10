@@ -7,6 +7,8 @@
  */
 
 import { CraftMcpClient } from './client.js';
+import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
+import { mcpServerNotAllowedMessage } from '../managed-settings/match.ts';
 import { debug } from '../utils/debug.ts';
 import { appendOutputLog, createLineSplitter } from '../output-logs/store.ts';
 import { normalizeMcpUrl } from '../sources/server-builder.ts';
@@ -119,6 +121,9 @@ export interface McpValidationConfig {
   mcpHeaders?: Record<string, string>;
   /** Access token for MCP server (OAuth or bearer) */
   mcpAccessToken?: string;
+  /** Source slug and name, matched against the organization's MCP allow-list (managed settings, issue #79). */
+  slug?: string;
+  name?: string;
 }
 
 /**
@@ -150,6 +155,10 @@ export async function validateMcpConnection(
 
   const mcpUrl = normalizeMcpUrl(config.mcpUrl);
 
+  // Managed settings (issue #79): an MCP server the organization does not allow is not contacted.
+  const notAllowed = mcpServerNotAllowedMessage(getRuntimeManagedSettings(), { url: mcpUrl, slug: config.slug, name: config.name });
+  if (notAllowed) return { success: false, error: notAllowed, errorType: 'disabled' };
+
   // Custom headers first, auth header overrides.
   const headers = {
     ...config.mcpHeaders,
@@ -162,7 +171,7 @@ export async function validateMcpConnection(
     transport: 'http',
     url: mcpUrl,
     headers: Object.keys(headers).length > 0 ? headers : undefined,
-  });
+  }, { managedCheckDone: true }); // checked above with the source's identity
 
   try {
     await mcpClient.connect();
@@ -227,6 +236,9 @@ export interface StdioValidationConfig {
   timeout?: number;
   /** Name for the Output panel's MCP channel (default: "test: <command>") */
   logSource?: string;
+  /** Source slug and name, matched against the organization's MCP allow-list (managed settings, issue #79). */
+  slug?: string;
+  name?: string;
 }
 
 /**
@@ -317,7 +329,13 @@ function createConnectWatchdog(
 export async function validateStdioMcpConnection(
   config: StdioValidationConfig
 ): Promise<McpValidationResult> {
-  const result = await runStdioValidation(config);
+  // Managed settings (issue #79): an MCP server the organization does not allow is not started.
+  const notAllowed = mcpServerNotAllowedMessage(getRuntimeManagedSettings(), {
+    slug: config.slug ?? config.logSource, name: config.name, command: config.command, args: config.args ?? [],
+  });
+  const result: McpValidationResult = notAllowed
+    ? { success: false, error: notAllowed, errorType: 'disabled' }
+    : await runStdioValidation(config);
   appendOutputLog({
     channel: 'mcp',
     level: result.success ? 'info' : 'error',

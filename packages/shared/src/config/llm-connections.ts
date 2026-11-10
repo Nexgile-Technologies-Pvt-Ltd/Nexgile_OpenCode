@@ -17,6 +17,8 @@ import {
   normalizeDeprecatedModelId,
 } from './models';
 import type { CredentialManager } from '../credentials/manager.ts';
+import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
+import { isModelAllowed } from '../managed-settings/match.ts';
 
 // ============================================================
 // Pi Model Resolver (dependency injection to avoid Pi SDK in renderer)
@@ -271,6 +273,39 @@ export function getMiniModel(
 }
 
 /**
+ * The model for utility calls (titles, summaries, call_llm without a model,
+ * the Claude CLI's own small-model calls): the connection's mini model, else
+ * its default model. With an organization model allow-list (managed settings,
+ * issue #79) only an allowed model is returned: the mini model, the default
+ * model or the session's model, in that order, else undefined.
+ */
+export function getUtilityModel(
+  connection: Pick<LlmConnection, 'models' | 'providerType' | 'piAuthProvider' | 'defaultModel'>,
+  sessionModel?: string | null,
+): string | undefined {
+  const managed = getRuntimeManagedSettings();
+  const mini = getMiniModel(connection);
+  if (!managed.allowedModels) return mini ?? connection.defaultModel;
+  return [mini, connection.defaultModel, sessionModel ?? undefined]
+    .find((model): model is string => !!model && isModelAllowed(managed, model));
+}
+
+/**
+ * The model a session on this connection should use when the organization's
+ * allow-list (managed settings, issue #79) excludes the one it would pick: the
+ * connection's default model when allowed, else its first allowed model.
+ * Undefined when it lists none (or there is no allow-list and no default).
+ */
+export function getAllowedConnectionModel(
+  connection: Pick<LlmConnection, 'models' | 'defaultModel'>,
+): string | undefined {
+  const managed = getRuntimeManagedSettings();
+  if (connection.defaultModel && isModelAllowed(managed, connection.defaultModel)) return connection.defaultModel;
+  const first = (connection.models ?? []).map(m => typeof m === 'string' ? m : m.id).find(id => isModelAllowed(managed, id));
+  return first;
+}
+
+/**
  * Whether a connection is signed in with a claude.ai account (Anthropic OAuth).
  * claude.ai features such as Claude artifacts need one; an API key has no
  * claude.ai account behind it.
@@ -327,8 +362,10 @@ function findSmallModel(
   const toSearchStr = (m: ModelDefinition | string) =>
     typeof m === 'string' ? m.toLowerCase() : `${m.id} ${m.name} ${m.shortName}`.toLowerCase();
 
+  // Models the organization's allow-list (managed settings, issue #79) excludes are never picked.
+  const managed = getRuntimeManagedSettings();
   const isAllowedModel = (m: ModelDefinition | string): boolean =>
-    !isDeniedMiniModelId(toId(m), connection.piAuthProvider);
+    !isDeniedMiniModelId(toId(m), connection.piAuthProvider) && isModelAllowed(managed, toId(m));
 
   // Explicit per-provider utility models first (Pi connections)
   const preferredMini = (isPiProvider(connection.providerType) && connection.piAuthProvider
@@ -370,7 +407,10 @@ function findSmallModel(
 
   // Fallback: last allowed model in the list, otherwise final entry.
   const fallback = [...connection.models].reverse().find(isAllowedModel);
-  return fallback ? toId(fallback) : toId(connection.models[connection.models.length - 1]!);
+  if (fallback) return toId(fallback);
+  // Nothing the organization allows: no small model (callers fall back to the session's model).
+  if (managed.allowedModels) return undefined;
+  return toId(connection.models[connection.models.length - 1]!);
 }
 
 /**

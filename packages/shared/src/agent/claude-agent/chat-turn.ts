@@ -32,6 +32,8 @@ import { applyGuardedModeCheck, needsGuardedModeCheck } from '../core/guarded-mo
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getRtkEnabled, getRtkExcludeCommands, getSubagentModel, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { chooseSubagentModel } from '../core/subagent-model.ts'
+import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts'
+import { isModelAllowed } from '../../managed-settings/match.ts'
 import { commandTimeoutContext } from '../core/command-timeout.ts'
 import type { RtkContext } from '../core/rtk-rewrite.ts'
 import type { ChatOptions } from '../backend/types.ts'
@@ -535,8 +537,16 @@ export async function* chatTurn(
 
             // Agent calls that name no model get the decision model's pick or the Settings default,
             // when cheaper than the session's model (first-party Claude only: aliases may not resolve elsewhere).
+            // With an organization model allow-list (managed settings, issue #79) subagents run on the
+            // session's (allowed) model: no model is filled in, and one the call names that the list does
+            // not allow (aliases such as "haiku" included) is removed.
+            const managedModels = getRuntimeManagedSettings()
+            const isAgentCall = input.tool_name === 'Agent' || input.tool_name === 'Task'
+            const agentCallInput = checkResult.type === 'modify' ? checkResult.input : toolInput
+            const stripSubagentModel = isAgentCall && !!managedModels.allowedModels
+              && typeof agentCallInput?.model === 'string' && !isModelAllowed(managedModels, agentCallInput.model)
             const subagentModel = (checkResult.type === 'allow' || checkResult.type === 'modify')
-              && (input.tool_name === 'Agent' || input.tool_name === 'Task') && this.usesFirstPartyClaude()
+              && isAgentCall && !managedModels.allowedModels && this.usesFirstPartyClaude()
               ? await chooseSubagentModel(checkResult.type === 'modify' ? checkResult.input : toolInput, this._model, {
                   configured: getSubagentModel(),
                   picker: this.subagentModelPicker,
@@ -556,6 +566,16 @@ export async function* chatTurn(
             switch (checkResult.type) {
               case 'allow':
                 await captureCheckpoint(toolInput);
+                if (stripSubagentModel) {
+                  const { model: _blockedModel, ...withoutModel } = toolInput;
+                  return {
+                    continue: true,
+                    hookSpecificOutput: {
+                      hookEventName: 'PreToolUse' as const,
+                      updatedInput: withoutModel,
+                    },
+                  };
+                }
                 if (subagentModel) {
                   return {
                     continue: true,
@@ -573,7 +593,9 @@ export async function* chatTurn(
                   continue: true,
                   hookSpecificOutput: {
                     hookEventName: 'PreToolUse' as const,
-                    updatedInput: subagentModel ? { ...checkResult.input, model: subagentModel } : checkResult.input,
+                    updatedInput: stripSubagentModel
+                      ? (({ model: _blockedModel, ...withoutModel }) => withoutModel)(checkResult.input)
+                      : subagentModel ? { ...checkResult.input, model: subagentModel } : checkResult.input,
                   },
                 };
 
@@ -758,6 +780,9 @@ export async function* chatTurn(
             }
           : {}),
       mcpServers,
+      // With an organization MCP allow-list (managed settings, issue #79) the CLI starts only the servers
+      // the app passes (already checked), never ones from .mcp.json or ~/.claude.json.
+      ...(getRuntimeManagedSettings().allowedMcpServers ? { strictMcpConfig: true } : {}),
       ...(sdkSandbox ? { sandbox: sdkSandbox } : {}),
       // No `canUseTool`: `permissionMode: 'bypassPermissions'` shadows it (SDK never calls it,
       // and since SDK 0.3.198 the combination triggers a runtime warning on every query).

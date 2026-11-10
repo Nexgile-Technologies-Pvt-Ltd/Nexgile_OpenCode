@@ -767,6 +767,8 @@ async function testMcpConnection(
           command: source.mcp.command,
           args: source.mcp.args || [],
           env: source.mcp.env,
+          slug: source.slug,
+          name: source.name,
         });
         if (result.success) {
           success = true;
@@ -857,6 +859,8 @@ async function testMcpConnection(
           authType: source.mcp.authType,
           headers,
           accessToken,
+          slug: source.slug,
+          name: source.name,
         });
         if (result.success) {
           success = true;

@@ -35,6 +35,7 @@ import {
 } from '@/components/settings'
 import { toast } from 'sonner'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
+import { useManagedSettings } from '@/hooks/useManagedSettings'
 import { PrivacySettingsSection } from '@/components/CrashReportingConsent'
 import { SandboxSettingsSection } from '@/components/SandboxSettings'
 import { NOTIFICATION_KINDS, type NotificationKind, type NotificationTypeSettings } from '@nexgile/shared/config/notification-types'
@@ -140,6 +141,29 @@ export default function AppSettingsPage() {
       setIsCheckingForUpdates(false)
     }
   }, [updateChecker])
+
+  // Update channel: stable or beta; locked when the organization's managed settings set it (issue #79)
+  const [updateChannel, setUpdateChannelState] = useState<{ channel: 'stable' | 'beta'; managed: boolean } | null>(null)
+  const managedSettings = useManagedSettings()
+  useEffect(() => {
+    if (!isElectron) return
+    let cancelled = false
+    window.electronAPI.getUpdateChannel()
+      .then(state => { if (!cancelled) setUpdateChannelState(state) })
+      .catch(() => { /* older main process */ })
+    return () => { cancelled = true }
+  }, [isElectron, managedSettings.settings.updateChannel])
+
+  const handleUpdateChannelChange = useCallback(async (channel: string) => {
+    if (channel !== 'stable' && channel !== 'beta') return
+    try {
+      setUpdateChannelState(await window.electronAPI.setUpdateChannel(channel))
+    } catch (error) {
+      toast.error(t("settings.about.updateChannelFailed"), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [t])
 
   // Installing a specific (usually earlier) Nexgile release
   const [otherVersions, setOtherVersions] = useState<Array<{ version: string; date?: string }> | null>(null)
@@ -449,6 +473,25 @@ export default function AppSettingsPage() {
                   t("settings.about.checkNow")
                 )}
               </Button>
+            </SettingsRow>
+          )}
+          {isElectron && updateChannel && (
+            <SettingsRow
+              label={t("settings.about.updateChannel")}
+              description={updateChannel.managed ? t("settings.about.updateChannelManaged") : t("settings.about.updateChannelDesc")}
+            >
+              <div data-testid="update-channel" data-channel={updateChannel.channel} data-managed={updateChannel.managed ? 'true' : 'false'}>
+                <SettingsMenuSelect
+                  value={updateChannel.channel}
+                  onValueChange={handleUpdateChannelChange}
+                  aria-label={t("settings.about.updateChannel")}
+                  disabled={updateChannel.managed}
+                  options={[
+                    { value: 'stable', label: t("settings.about.updateChannelStable") },
+                    { value: 'beta', label: t("settings.about.updateChannelBeta") },
+                  ]}
+                />
+              </div>
             </SettingsRow>
           )}
           {isElectron && (

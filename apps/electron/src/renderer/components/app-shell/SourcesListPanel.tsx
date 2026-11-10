@@ -14,6 +14,8 @@ import { SendResourceToWorkspaceDialog } from './SendResourceToWorkspaceDialog'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { EditPopover, getEditConfig, type EditContextKey } from '@/components/ui/EditPopover'
 import type { LoadedSource, SourceConnectionStatus, SourceFilter } from '../../../shared/types'
+import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
+import { useMcpServerAllowed } from '@/hooks/useManagedSettings'
 
 /** Source type, shown as the row's trailing meta (MCP · API · Folder) */
 const SOURCE_TYPE_LABEL_KEYS: Record<string, string> = {
@@ -61,6 +63,7 @@ export function SourcesListPanel({
   const { t } = useTranslation()
   const { workspaces, activeWorkspaceId } = useAppShellContext()
   const hasOtherWorkspaces = workspaces.length > 1
+  const isMcpServerAllowed = useMcpServerAllowed()
 
   // Send to Workspace dialog state
   const [sendDialogOpen, setSendDialogOpen] = React.useState(false)
@@ -120,11 +123,15 @@ export function SourcesListPanel({
         const statusConfig = SOURCE_STATUS_CONFIG[connectionStatus]
         const description = source.config.tagline || source.config.provider || ''
         const connectionError = source.config.connectionError
+        // Managed settings (#79): an MCP server outside the organization's allow-list never connects.
+        const blocked = source.config.type === 'mcp' && !isMcpServerAllowed(mcpSourceIdentity(source))
         return {
           icon: <SourceAvatar source={source} size="sm" />,
           title: source.config.name,
           titleTrailing: typeLabelKey ? t(typeLabelKey) : undefined,
-          subtitle: statusConfig ? (
+          subtitle: blocked ? (
+            <span className="text-destructive" data-testid="source-blocked-by-organization">{t('sourcesList.statusBlockedByOrganization')}</span>
+          ) : statusConfig ? (
             connectionError ? (
               <Tooltip>
                 <TooltipTrigger asChild>

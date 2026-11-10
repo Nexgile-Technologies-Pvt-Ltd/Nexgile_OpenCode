@@ -7,7 +7,8 @@ import {
 /**
  * Version manifests come from the Nexgile release area
  * (https://code.nexgile.com/releases, see nexgile-services.ts):
- *   /releases/latest/manifest.json      newest release
+ *   /releases/latest/manifest.json      newest stable release
+ *   /releases/beta/manifest.json        newest release of the beta channel (issue #79)
  *   /releases/<version>/manifest.json   one published release
  *   /releases/versions.json             every published release (for downgrades)
  */
@@ -61,6 +62,8 @@ export interface PublishedVersion {
   date?: string;
   /** Short release summary */
   notes?: string;
+  /** Set for releases published to the beta channel only (issue #79); absent = stable */
+  channel?: 'beta';
 }
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
@@ -99,6 +102,7 @@ export function parseVersionsIndex(data: unknown): PublishedVersion[] {
       version,
       ...(typeof raw?.date === 'string' ? { date: raw.date } : {}),
       ...(typeof raw?.notes === 'string' ? { notes: raw.notes } : {}),
+      ...(raw?.channel === 'beta' ? { channel: 'beta' as const } : {}),
     });
   }
   return versions.sort((a, b) => compareVersions(b.version, a.version));

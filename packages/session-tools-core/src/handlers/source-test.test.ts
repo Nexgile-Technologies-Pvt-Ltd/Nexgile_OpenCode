@@ -988,7 +988,7 @@ describe('source_test ${VAR} expansion (issue #17, KR-113)', () => {
     writeSource(tempDir, 'github', {
       mcp: { transport: 'stdio', command: '${HOME}/bin/gh-mcp', env: { GITHUB_TOKEN: '${GITHUB_TOKEN}' } },
     } as Partial<SourceConfig>);
-    const calls: Array<{ command: string; args?: string[]; env?: Record<string, string> }> = [];
+    const calls: Array<{ command: string; args?: string[]; env?: Record<string, string>; slug?: string; name?: string }> = [];
     const ctx = createCtx(tempDir, {
       expandMcpEnv,
       validateStdioMcpConnection: async (config) => {
@@ -1000,7 +1000,8 @@ describe('source_test ${VAR} expansion (issue #17, KR-113)', () => {
     const result = await handleSourceTest(ctx, { sourceSlug: 'github', autoEnable: false });
     const text = result.content.map((c) => ('text' in c ? c.text : '')).join('\n');
 
-    expect(calls).toEqual([{ command: '/home/kr113/bin/gh-mcp', args: [], env: { GITHUB_TOKEN: '${GITHUB_TOKEN}' } }]);
+    // slug and name: matched against the organization's MCP allow-list (managed settings, #79)
+    expect(calls).toEqual([{ command: '/home/kr113/bin/gh-mcp', args: [], env: { GITHUB_TOKEN: '${GITHUB_TOKEN}' }, slug: 'github', name: 'Test github' }]);
     expect(text).toContain('⚠ Source "github" refers to ${GITHUB_TOKEN}, which is not on the approved list');
     expect(text).toContain('Ask the user to approve the variable');
     const persisted = JSON.parse(readFileSync(join(tempDir, 'sources', 'github', 'config.json'), 'utf-8')) as SourceConfig;

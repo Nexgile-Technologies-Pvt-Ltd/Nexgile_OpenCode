@@ -133,6 +133,7 @@ export const DOC_REFS = {
   decisions: `${APP_ROOT}/docs/decisions.md`,
   craftCli: `${APP_ROOT}/docs/craft-cli.md`,
   installing: `${APP_ROOT}/docs/installing.md`,
+  managedSettings: `${APP_ROOT}/docs/managed-settings.md`,
   docsDir: `${APP_ROOT}/docs/`,
 } as const;
 

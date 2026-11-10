@@ -197,6 +197,8 @@ export function createClaudeContext(options: ClaudeContextOptions): SessionToolC
         mcpTransport: config.transport,
         mcpHeaders: config.headers,
         mcpAccessToken: config.accessToken,
+        slug: config.slug,
+        name: config.name,
       });
       return {
         success: result.success,

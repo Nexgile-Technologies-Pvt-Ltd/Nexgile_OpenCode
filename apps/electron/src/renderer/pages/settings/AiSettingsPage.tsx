@@ -66,6 +66,7 @@ import { toast } from 'sonner'
 import { Skeleton } from '@/components/ui/skeleton'
 import { loadAiSettings } from './ai-settings-loader'
 import { TerminalCommandTimeoutSection } from './TerminalCommandTimeoutSection'
+import { useAllowedModels } from '@/hooks/useManagedSettings'
 
 /** Checks with an outcome after which a feature that changed nothing is pointed out. */
 const DECISION_NO_CHANGE_MIN_CHECKS = 30
@@ -97,6 +98,13 @@ function parseTokenCount(text: string): number | null {
  * falling back to registry models for the connection's provider type.
  */
 function getModelOptionsForConnection(
+  connection: LlmConnectionWithStatus | undefined,
+  isAllowed: (modelId: string) => boolean = () => true,
+): Array<{ value: string; label: string; description: string; descriptionKey?: string }> {
+  return getAllModelOptionsForConnection(connection).filter(o => isAllowed(o.value))
+}
+
+function getAllModelOptionsForConnection(
   connection: LlmConnectionWithStatus | undefined,
 ): Array<{ value: string; label: string; description: string; descriptionKey?: string }> {
   if (!connection) return []
@@ -443,6 +451,7 @@ const WORKSPACE_SETTING_LABELS: Partial<Record<keyof WorkspaceSettings, string>>
 }
 
 function WorkspaceOverrideCard({ workspace, llmConnections, onSettingsChange }: WorkspaceOverrideCardProps) {
+  const allowedModels = useAllowedModels()
   const { t } = useTranslation()
   const [isExpanded, setIsExpanded] = useState(false)
   const [settings, setSettings] = useState<WorkspaceSettings | null>(null)
@@ -609,7 +618,7 @@ function WorkspaceOverrideCard({ workspace, llmConnections, onSettingsChange }: 
                 onValueChange={handleModelChange}
                 options={[
                   { value: 'global', label: t("settings.ai.useDefault"), description: t("settings.ai.inheritFromApp") },
-                  ...getModelOptionsForConnection(workspaceEffectiveConnection).map(o => ({
+                  ...getModelOptionsForConnection(workspaceEffectiveConnection, allowedModels.isAllowed).map(o => ({
                     ...o, description: o.descriptionKey ? t(o.descriptionKey) : o.description,
                   })),
                 ]}
@@ -871,6 +880,7 @@ function ChatStartersSection({ workspaceId, onSettingsChange }: ChatStartersSect
 // ============================================
 
 export default function AiSettingsPage() {
+  const allowedModels = useAllowedModels()
   const { t } = useTranslation()
   const { llmConnections, refreshLlmConnections, activeWorkspaceId } = useAppShellContext()
 
@@ -1619,7 +1629,7 @@ export default function AiSettingsPage() {
             description={t("settings.ai.modelDesc")}
             value={defaultModel}
             onValueChange={handleDefaultModelChange}
-            options={getModelOptionsForConnection(defaultConnection).map(o => ({
+            options={getModelOptionsForConnection(defaultConnection, allowedModels.isAllowed).map(o => ({
               ...o, description: o.descriptionKey ? t(o.descriptionKey) : o.description,
             }))}
           />

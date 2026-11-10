@@ -138,6 +138,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.update.GET_DISMISSED,
   RPC_CHANNELS.update.LIST_VERSIONS,
   RPC_CHANNELS.update.INSTALL_VERSION,
+  RPC_CHANNELS.update.GET_CHANNEL,
+  RPC_CHANNELS.update.SET_CHANNEL,
   RPC_CHANNELS.update.AVAILABLE,
   RPC_CHANNELS.update.DOWNLOAD_PROGRESS,
 
@@ -345,6 +347,11 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.settings.SET_BROWSER_SITE_POLICY,
   RPC_CHANNELS.settings.GET_MCP_APPROVED_ENV_VARS,
   RPC_CHANNELS.settings.SET_MCP_APPROVED_ENV_VARS,
+
+  // managed settings — the organization's policies on this computer (issue #79)
+  RPC_CHANNELS.managedSettings.GET,
+  RPC_CHANNELS.managedSettings.REFRESH,
+  RPC_CHANNELS.managedSettings.CHANGED,
 
   // telemetry — OpenTelemetry export settings of this app (#80)
   RPC_CHANNELS.telemetry.GET_OTEL_SETTINGS,

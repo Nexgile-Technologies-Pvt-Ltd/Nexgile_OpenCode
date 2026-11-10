@@ -13,6 +13,8 @@
  * Provider-specific behavior (chat, abort, capabilities) is implemented in subclasses.
  */
 
+import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
+import { isModelAllowed, modelNotAllowedMessage } from '../managed-settings/match.ts';
 import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
@@ -335,6 +337,11 @@ export abstract class BaseAgent implements AgentBackend {
     this.workingDirectory = config.session?.workingDirectory ?? config.workspace.rootPath ?? process.cwd();
     this._sessionId = config.session?.id || `agent-${Date.now()}`;
     this._model = config.model || defaultModel;
+    // Managed settings (issue #79): never keep a utility model the organization does not allow.
+    const managedSettings = getRuntimeManagedSettings();
+    if (managedSettings.allowedModels && config.miniModel && !isModelAllowed(managedSettings, config.miniModel)) {
+      config.miniModel = isModelAllowed(managedSettings, this._model) ? this._model : undefined;
+    }
     this._thinkingLevel = normalizeThinkingLevel(config.thinkingLevel) ?? DEFAULT_THINKING_LEVEL;
     this._agentProfile = config.agentProfile ?? 'default';
     this._agentId = normalizeAgentId(config.agentId);
@@ -1274,6 +1281,13 @@ ${formattedMessages}
     attachments?: FileAttachment[],
     options?: ChatOptions
   ): AsyncGenerator<AgentEvent> {
+    // Managed settings (issue #79): a model the organization's allow-list excludes is never called.
+    const modelBlocked = modelNotAllowedMessage(getRuntimeManagedSettings(), this._model);
+    if (modelBlocked) {
+      yield { type: 'error', message: modelBlocked };
+      yield { type: 'complete' };
+      return;
+    }
     const { skillPaths, cleanMessage: skillResolvedMessage, missingSkills } = this.extractSkillPaths(message);
     const { message: cleanMessage, context: specContext } = this.resolveSpecContext(skillResolvedMessage);
     if (missingSkills.length > 0) {
@@ -1579,6 +1593,30 @@ ${formattedMessages}
    * @returns The model's response text and optional token usage
    */
   abstract queryLlm(request: LLMQueryRequest): Promise<LLMQueryResult>;
+
+  /**
+   * Managed settings (issue #79): the request with a model the organization
+   * allows. A requested model it does not allow is refused; without one, the
+   * utility model or the session's model is used when allowed.
+   */
+  protected applyManagedQueryModel(request: LLMQueryRequest): LLMQueryRequest {
+    const managed = getRuntimeManagedSettings();
+    if (!managed.allowedModels) return request;
+    if (request.model) {
+      if (isModelAllowed(managed, request.model)) return request;
+      throw new Error(modelNotAllowedMessage(managed, request.model)!);
+    }
+    const model = [this.config.miniModel, this._model].find((m): m is string => !!m && isModelAllowed(managed, m));
+    if (!model) throw new Error(modelNotAllowedMessage(managed, this.config.miniModel ?? this._model)!);
+    return { ...request, model };
+  }
+
+  /** Managed settings (issue #79): false when no allowed model is left for utility completions. */
+  protected hasAllowedUtilityModel(): boolean {
+    const managed = getRuntimeManagedSettings();
+    if (!managed.allowedModels) return true;
+    return [this.config.miniModel, this._model].some(m => !!m && isModelAllowed(managed, m));
+  }
 
   /**
    * Pre-execute a call_llm request: resolve attachments, validate model, run query.

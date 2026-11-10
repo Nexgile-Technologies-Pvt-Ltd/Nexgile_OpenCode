@@ -164,7 +164,7 @@ export const routes = {
       return `specs/spec/${specName}` as const
     },
     /** Steering view (steering navigator). Pass scope + name for one steering file. */
-    steering: (file?: { scope: 'workspace' | 'global'; name: string }) => {
+    steering: (file?: { scope: 'workspace' | 'global' | 'team'; name: string }) => {
       if (!file) return 'steering' as const
       return `steering/file/${file.scope}/${file.name}` as const
     },

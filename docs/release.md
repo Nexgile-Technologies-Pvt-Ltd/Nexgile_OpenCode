@@ -48,8 +48,9 @@ would-be site folder is attached to the run as `release-site-dry-run`.
 releases/<version>/   installers, .blockmap files, latest-mac.yml, latest.yml,
                       latest-linux.yml, latest-linux-arm64.yml, manifest.json,
                       SHA256SUMS, SHA256SUMS.asc, nexgile-code-release-key.asc
-releases/latest/      the same files for the newest release
-releases/versions.json  every published release, newest first
+releases/latest/      the same files for the newest stable release
+releases/beta/        the same files for the newest release, beta or stable
+releases/versions.json  every published release, newest first (betas marked "channel": "beta")
 docs/, auth/callback/, install-app.sh, install-app.ps1   the site (bun run site:build)
 ```
 
@@ -82,7 +83,16 @@ Upload order keeps clients consistent: the version folder first (installers
 before the feeds that point at them), then `releases/latest/`, then
 `versions.json`. `releases/latest/` only moves when the release is the newest
 one, so a hotfix for an older line does not downgrade everyone. Publishing a
-version twice is refused unless `--force` is passed. Versioned installers are
+version twice is refused unless `--force` is passed.
+
+**Update channels (issue #79).** A version with a prerelease tag
+(`1.4.0-beta.1`) is published on the beta channel unless `--channel stable` is
+passed; `--channel beta` puts any version there. A beta release moves only
+`releases/beta/`; a stable one moves `releases/latest/` and also `releases/beta/`
+when it is the newest overall, so beta users never stay behind stable. The app
+reads `latest/` on the Stable channel and `beta/` on Beta (Settings > App >
+Update channel, or the organization's `updateChannel` managed setting, see
+`apps/electron/resources/docs/managed-settings.md`). Versioned installers are
 cached as immutable; `latest/` feeds and `versions.json` are served `no-cache`.
 
 ## Secrets and settings

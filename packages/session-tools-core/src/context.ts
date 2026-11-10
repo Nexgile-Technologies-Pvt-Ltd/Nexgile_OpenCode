@@ -1158,6 +1158,9 @@ export interface StdioMcpConfig {
   command: string;
   args?: string[];
   env?: Record<string, string>;
+  /** Source slug and name, matched against the organization's MCP allow-list (managed settings, issue #79). */
+  slug?: string;
+  name?: string;
 }
 
 /**
@@ -1171,7 +1174,7 @@ export interface StdioMcpConfig {
  */
 export type HttpMcpConfig = Required<Pick<McpSourceConfig, 'url'>>
   & Pick<McpSourceConfig, 'authType' | 'headers' | 'headerNames' | 'transport'>
-  & { accessToken?: string };
+  & { accessToken?: string; slug?: string; name?: string };
 
 /**
  * Result from stdio MCP validation

@@ -14,7 +14,13 @@ export const HANDLED_CHANNELS = [
 ] as const
 
 function assertScope(scope: unknown): asserts scope is SteeringScope {
-  if (scope !== 'workspace' && scope !== 'global') throw new Error(`Invalid steering scope: ${String(scope)}`)
+  if (scope !== 'workspace' && scope !== 'global' && scope !== 'team') throw new Error(`Invalid steering scope: ${String(scope)}`)
+}
+
+/** Team steering (managed settings, issue #79) can be read but never written from the app. */
+function assertWritableScope(scope: unknown): asserts scope is SteeringScope {
+  assertScope(scope)
+  if (scope === 'team') throw new Error('Team steering is managed by your organization and cannot be changed in the app.')
 }
 
 /**
@@ -70,7 +76,7 @@ export function registerSteeringHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 
   server.handle(RPC_CHANNELS.steering.CREATE, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, input: SteeringFileInput): Promise<SteeringFile> => {
-    assertScope(scope)
+    assertWritableScope(scope)
     const { workspace, dirs } = await resolveDirs(workspaceId, workingDirectory)
     const { createSteeringFile } = await import('@nexgile/shared/steering')
     const created = createSteeringFile(dirs, scope, input)
@@ -80,7 +86,7 @@ export function registerSteeringHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 
   server.handle(RPC_CHANNELS.steering.SAVE, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string, input: SteeringFileInput): Promise<SteeringFile> => {
-    assertScope(scope)
+    assertWritableScope(scope)
     const { workspace, dirs } = await resolveDirs(workspaceId, workingDirectory)
     const { findSteeringFile, findSteeringReferences, saveSteeringFile } = await import('@nexgile/shared/steering')
     const existing = findSteeringFile(dirs, scope, name)
@@ -96,7 +102,7 @@ export function registerSteeringHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 
   server.handle(RPC_CHANNELS.steering.DELETE, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string): Promise<void> => {
-    assertScope(scope)
+    assertWritableScope(scope)
     const { workspace, dirs } = await resolveDirs(workspaceId, workingDirectory)
     const { findSteeringFile, deleteSteeringFile } = await import('@nexgile/shared/steering')
     const existing = findSteeringFile(dirs, scope, name)

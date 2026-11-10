@@ -11,6 +11,9 @@
  * - SourceServerBuilder: handles server configuration
  */
 
+import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
+import { mcpServerNotAllowedMessage } from '../managed-settings/match.ts';
+import { mcpSourceIdentity } from './managed-mcp.ts';
 import type { LoadedSource, ApiConfig } from './types.ts';
 import { isMultiHeaderCredential, type ApiCredential } from './credential-manager.ts';
 import { isSourceUsable } from './storage.ts';
@@ -345,6 +348,12 @@ export class SourceServerBuilder {
 
       try {
         if (source.config.type === 'mcp') {
+          // Managed settings (issue #79): an MCP server the organization does not allow is not built.
+          const notAllowed = mcpServerNotAllowedMessage(getRuntimeManagedSettings(), mcpSourceIdentity(source));
+          if (notAllowed) {
+            errors.push({ sourceSlug: source.config.slug, error: notAllowed });
+            continue;
+          }
           const envIssues: McpEnvIssue[] = [];
           const config = this.buildMcpServer(source, token ?? null, credential, envIssues);
           if (envIssues.length > 0) {

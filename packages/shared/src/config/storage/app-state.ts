@@ -5,6 +5,8 @@
  */
 
 import { loadStoredConfig, saveConfig } from './config-file.ts';
+import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts';
+import type { UpdateChannel } from '../../managed-settings/types.ts';
 
 // ============================================
 // Auto-Update Dismissed Version
@@ -102,5 +104,41 @@ export function setSetupDeferred(deferred: boolean): void {
   } else {
     delete config.setupDeferred;
   }
+  saveConfig(config);
+}
+
+// ============================================
+// Update channel (issue #79)
+// ============================================
+
+export interface UpdateChannelState {
+  /** The channel the app follows. */
+  channel: UpdateChannel;
+  /** True when the organization's managed settings set it (the user cannot change it). */
+  managed: boolean;
+}
+
+/** The update channel in force: the managed setting, else the user's choice, else stable. */
+export function getUpdateChannelState(): UpdateChannelState {
+  const managed = getRuntimeManagedSettings().updateChannel;
+  if (managed) return { channel: managed, managed: true };
+  const stored = loadStoredConfig()?.updateChannel;
+  return { channel: stored === 'beta' ? 'beta' : 'stable', managed: false };
+}
+
+export function getUpdateChannel(): UpdateChannel {
+  return getUpdateChannelState().channel;
+}
+
+/** Save the user's update channel. Refused while the organization manages it. */
+export function setUpdateChannel(channel: UpdateChannel): void {
+  if (channel !== 'stable' && channel !== 'beta') throw new Error(`Unknown update channel: ${String(channel)}`);
+  if (getRuntimeManagedSettings().updateChannel) {
+    throw new Error('The update channel is managed by your organization.');
+  }
+  const config = loadStoredConfig();
+  if (!config) return;
+  if (channel === 'stable') delete config.updateChannel;
+  else config.updateChannel = channel;
   saveConfig(config);
 }

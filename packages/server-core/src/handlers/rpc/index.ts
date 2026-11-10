@@ -40,6 +40,7 @@ import { registerTasksHandlers } from './tasks'
 import { registerTransferHandlers } from './transfer'
 import { registerWorkspaceCoreHandlers } from './workspace'
 import { registerTelemetryHandlers } from './telemetry'
+import { registerManagedSettingsHandlers } from './managed-settings'
 import { registerAccountHandlers } from './account'
 import { registerOfficeHandlers } from './office'
 import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './workbench'
@@ -86,6 +87,7 @@ export function registerCoreRpcHandlers(
   registerTransferHandlers(server)
   registerWorkspaceCoreHandlers(server, deps)
   registerTelemetryHandlers(server, deps)
+  registerManagedSettingsHandlers(server, deps)
   registerAccountHandlers(server, deps)
   registerOfficeHandlers(server, deps)
   registerWorkbenchHandlers(server, deps)

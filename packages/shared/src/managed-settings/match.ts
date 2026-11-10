@@ -1,0 +1,120 @@
+/**
+ * Allow-list matching for managed settings. Browser-safe and pure.
+ *
+ * Patterns are globs matched against the whole value, ignoring case:
+ * `*` is any run of characters (including `/`), `?` is one character.
+ */
+
+import type { ManagedSettings } from './types.ts';
+
+/** The Auto model sentinel (agent/model-router.ts); it resolves to an allowed model each turn. */
+const AUTO_MODEL_ID = 'nexgile-auto';
+
+const regexCache = new Map<string, RegExp>();
+
+export function globToRegExp(pattern: string): RegExp {
+  let re = regexCache.get(pattern);
+  if (!re) {
+    const source = pattern
+      .trim()
+      .split('')
+      .map(ch => ch === '*' ? '.*' : ch === '?' ? '.' : ch.replace(/[\\^$.+()|[\]{}]/g, '\\$&'))
+      .join('');
+    re = new RegExp(`^${source}$`, 'i');
+    if (regexCache.size > 1000) regexCache.clear();
+    regexCache.set(pattern, re);
+  }
+  return re;
+}
+
+export function matchesGlob(pattern: string, value: string): boolean {
+  return globToRegExp(pattern).test(value.trim());
+}
+
+/** Forms of a model id an allow-list entry may name: as stored, and without the Pi `pi/` prefix. */
+function modelIdForms(modelId: string): string[] {
+  const id = modelId.trim();
+  const forms = [id];
+  if (id.toLowerCase().startsWith('pi/')) forms.push(id.slice(3));
+  return forms;
+}
+
+/** Whether the organization allows a model. No `allowedModels` key = every model. */
+export function isModelAllowed(settings: Pick<ManagedSettings, 'allowedModels'>, modelId: string | null | undefined): boolean {
+  const patterns = settings.allowedModels;
+  if (!patterns) return true;
+  if (!modelId) return false;
+  if (modelId === AUTO_MODEL_ID) return patterns.length > 0;
+  const forms = modelIdForms(modelId);
+  return patterns.some(pattern => forms.some(form => matchesGlob(pattern, form)));
+}
+
+/** The models of a list the organization allows (order kept). */
+export function filterAllowedModels<T extends string | { id: string }>(settings: Pick<ManagedSettings, 'allowedModels'>, models: readonly T[]): T[] {
+  if (!settings.allowedModels) return [...models];
+  return models.filter(model => isModelAllowed(settings, typeof model === 'string' ? model : model.id));
+}
+
+/** What an MCP server allow-list entry is matched against. */
+export interface McpServerIdentity {
+  /** Source slug (folder name). */
+  slug?: string;
+  /** Display or server name. */
+  name?: string;
+  /** URL of an HTTP / SSE server. */
+  url?: string;
+  /** Command of a local (stdio) server. */
+  command?: string;
+  args?: readonly string[];
+}
+
+function commandLine(server: McpServerIdentity): string | undefined {
+  if (!server.command) return undefined;
+  return [server.command, ...(server.args ?? [])].join(' ');
+}
+
+/** Normalize a URL for matching: no trailing slash. */
+function urlForms(url: string): string[] {
+  const trimmed = url.trim();
+  const noSlash = trimmed.replace(/\/+$/, '');
+  return noSlash === trimmed ? [trimmed] : [trimmed, noSlash];
+}
+
+/** Whether one allow-list entry matches a server. */
+export function mcpServerEntryMatches(entry: string, server: McpServerIdentity): boolean {
+  const m = entry.trim().match(/^(name|url|command):\s*(.*)$/i);
+  const field = m ? m[1]!.toLowerCase() : null;
+  const pattern = m ? m[2]! : entry.trim();
+  if (!pattern) return false;
+  const names = [server.slug, server.name].filter((v): v is string => !!v);
+  const urls = server.url ? urlForms(server.url) : [];
+  const line = commandLine(server);
+  const commands = line ? [line, server.command!] : [];
+  const candidates = field === 'name' ? names
+    : field === 'url' ? urls
+    : field === 'command' ? commands
+    : [...names, ...urls, ...commands];
+  return candidates.some(value => matchesGlob(pattern, value));
+}
+
+/** Whether the organization allows an MCP server. No `allowedMcpServers` key = every server. */
+export function isMcpServerAllowed(settings: Pick<ManagedSettings, 'allowedMcpServers'>, server: McpServerIdentity): boolean {
+  const entries = settings.allowedMcpServers;
+  if (!entries) return true;
+  return entries.some(entry => mcpServerEntryMatches(entry, server));
+}
+
+/** The error shown when a chat would use a model the organization does not allow, or null when it may. */
+export function modelNotAllowedMessage(settings: Pick<ManagedSettings, 'allowedModels'>, modelId: string | null | undefined): string | null {
+  if (isModelAllowed(settings, modelId)) return null;
+  const allowed = settings.allowedModels ?? [];
+  const list = allowed.length > 0 ? `Allowed models: ${allowed.join(', ')}.` : 'It does not allow any model.';
+  return `Your organization does not allow the model "${modelId ?? '(none)'}" (managed settings). ${list} Pick an allowed model for this chat.`;
+}
+
+/** The error for an MCP server the organization does not allow, or null when it may run. */
+export function mcpServerNotAllowedMessage(settings: Pick<ManagedSettings, 'allowedMcpServers'>, server: McpServerIdentity): string | null {
+  if (isMcpServerAllowed(settings, server)) return null;
+  const label = server.name ?? server.slug ?? server.url ?? [server.command, ...(server.args ?? [])].filter(Boolean).join(' ');
+  return `Your organization does not allow the MCP server "${label || 'unknown'}" (managed settings: allowedMcpServers).`;
+}

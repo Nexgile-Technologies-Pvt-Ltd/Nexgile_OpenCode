@@ -62,6 +62,7 @@
     "./mcp-config": "./src/mcp-config/index.ts",
     "./mcp-config/types": "./src/mcp-config/types.ts",
     "./sources/types": "./src/sources/types.ts",
+    "./sources/managed-mcp": "./src/sources/managed-mcp.ts",
     "./skills": "./src/skills/index.ts",
     "./plugins": "./src/plugins/index.ts",
     "./plugins/types": "./src/plugins/types.ts",
@@ -153,7 +154,11 @@
     "./custom-agents": "./src/custom-agents/index.ts",
     "./custom-agents/types": "./src/custom-agents/types.ts",
     "./steering/generate": "./src/steering/generate.ts",
-    "./specs/property-tests": "./src/specs/property-tests.ts"
+    "./specs/property-tests": "./src/specs/property-tests.ts",
+    "./managed-settings": "./src/managed-settings/index.ts",
+    "./managed-settings/types": "./src/managed-settings/types.ts",
+    "./managed-settings/match": "./src/managed-settings/match.ts",
+    "./managed-settings/runtime": "./src/managed-settings/runtime.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",

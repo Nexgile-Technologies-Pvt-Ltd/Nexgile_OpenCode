@@ -6,6 +6,7 @@
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { basename, dirname, join, resolve, sep } from 'path';
+import { homedir } from 'os';
 import matter from 'gray-matter';
 import { getGlobalNexgileDir, getGlobalSteeringDir, getProjectSteeringDir } from '../nexgile-project/paths.ts';
 import type {
@@ -18,6 +19,8 @@ import type {
   SteeringScope,
 } from './types.ts';
 import { STEERING_INCLUSION_MODES } from './types.ts';
+import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
+import type { ManagedSettings } from '../managed-settings/types.ts';
 
 /** Largest steering file read from disk (bigger files are truncated when read). */
 export const MAX_STEERING_FILE_BYTES = 256 * 1024;
@@ -42,7 +45,15 @@ export function getGlobalAgentsMdPath(): string {
 
 /** Steering folder of a scope. */
 export function getSteeringDir(scope: SteeringScope, projectRoot: string): string {
+  assertWritableScope(scope);
   return scope === 'global' ? getGlobalSteeringDir() : getProjectSteeringDir(projectRoot);
+}
+
+/** Team steering (managed settings) is read-only in the app. */
+export const TEAM_STEERING_READ_ONLY_MESSAGE = 'Team steering is managed by your organization and cannot be changed in the app.';
+
+function assertWritableScope(scope: SteeringScope): void {
+  if (scope === 'team') throw new Error(TEAM_STEERING_READ_ONLY_MESSAGE);
 }
 
 // ============================================================
@@ -233,21 +244,87 @@ export interface SteeringDirs {
   projectRoot: string;
   /** Override of the global steering folder (tests). */
   globalDir?: string;
+  /** Override of the managed settings team steering comes from (tests). */
+  managedSettings?: Pick<ManagedSettings, 'teamSteering' | 'teamSteeringPaths'>;
 }
 
 /**
  * Workspace and global steering files. Global files whose name a workspace
  * file also uses are flagged `overridden` (the workspace file wins).
  */
-export function listSteeringFiles({ projectRoot, globalDir }: SteeringDirs): SteeringListResult {
+export function listSteeringFiles({ projectRoot, globalDir, managedSettings }: SteeringDirs): SteeringListResult {
   const workspaceDir = getProjectSteeringDir(projectRoot);
   const resolvedGlobalDir = globalDir ?? getGlobalSteeringDir();
+  const team = loadTeamSteeringFiles(managedSettings ?? getRuntimeManagedSettings());
   const workspace = loadSteeringDir(workspaceDir, 'workspace');
   // A workspace inside the config folder could make both folders the same: list it once
   const global = resolve(resolvedGlobalDir) === resolve(workspaceDir) ? [] : loadSteeringDir(resolvedGlobalDir, 'global');
+  const teamNames = new Set(team.map(f => f.name.toLowerCase()));
+  const workspaceFlagged = workspace.map(f => teamNames.has(f.name.toLowerCase()) ? { ...f, overridden: true } : f);
   const workspaceNames = new Set(workspace.map(f => f.name.toLowerCase()));
-  const globalFlagged = global.map(f => workspaceNames.has(f.name.toLowerCase()) ? { ...f, overridden: true } : f);
-  return { projectRoot, workspaceDir, globalDir: resolvedGlobalDir, files: [...workspace, ...globalFlagged] };
+  const globalFlagged = global.map(f => teamNames.has(f.name.toLowerCase()) || workspaceNames.has(f.name.toLowerCase()) ? { ...f, overridden: true } : f);
+  return { projectRoot, workspaceDir, globalDir: resolvedGlobalDir, files: [...team, ...workspaceFlagged, ...globalFlagged] };
+}
+
+// ============================================================
+// Team steering (managed settings, issue #79, KR-95)
+// ============================================================
+
+/** Expand `~`, `$VAR`, `${VAR}` and `%VAR%` in a path the organization configured. */
+export function expandManagedPath(path: string, env: Record<string, string | undefined> = process.env, home: string = homedir()): string {
+  let out = path.trim();
+  if (out === '~' || out.startsWith('~/') || out.startsWith('~\\')) out = home + out.slice(1);
+  out = out.replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (m, name: string) => env[name] ?? env[name.toUpperCase()] ?? m);
+  out = out.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (m, a: string | undefined, b: string | undefined) => env[(a ?? b)!] ?? m);
+  return out;
+}
+
+/**
+ * Team steering files: the Markdown texts in the policy (`teamSteering`) and
+ * the files and folders it names (`teamSteeringPaths`), in that order. The
+ * first file with a name wins. Missing paths are skipped.
+ */
+export function loadTeamSteeringFiles(settings: Pick<ManagedSettings, 'teamSteering' | 'teamSteeringPaths'> = getRuntimeManagedSettings()): SteeringFile[] {
+  const files: SteeringFile[] = [];
+  const seen = new Set<string>();
+  const add = (file: SteeringFile | null) => {
+    if (!file) return;
+    const key = file.name.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    files.push(file);
+  };
+  for (const doc of settings.teamSteering ?? []) {
+    const parsed = parseSteeringContent(doc.content.length > MAX_STEERING_FILE_BYTES ? doc.content.slice(0, MAX_STEERING_FILE_BYTES) : doc.content);
+    const name = parsed.name ?? doc.name;
+    add({
+      name,
+      fileName: `${name}.md`,
+      scope: 'team',
+      path: `managed-settings://team-steering/${encodeURIComponent(name)}`,
+      inclusion: parsed.inclusion,
+      ...(parsed.fileMatchPattern ? { fileMatchPattern: parsed.fileMatchPattern } : {}),
+      ...(parsed.description ? { description: parsed.description } : {}),
+      body: parsed.body,
+      updatedAt: 0,
+      managedInline: true,
+      ...(parsed.warning ? { frontMatterWarning: parsed.warning } : {}),
+    });
+  }
+  for (const rawPath of settings.teamSteeringPaths ?? []) {
+    const path = resolve(expandManagedPath(rawPath));
+    try {
+      if (!existsSync(path)) continue;
+      if (statSync(path).isDirectory()) {
+        for (const file of loadSteeringDir(path, 'team')) add(file);
+      } else if (/\.md$/i.test(path)) {
+        add(readSteeringFile(path, 'team'));
+      }
+    } catch {
+      // An unreadable path is skipped
+    }
+  }
+  return files;
 }
 
 /** The steering files that apply to a project (workspace wins over global). */
@@ -285,6 +362,7 @@ function validateInput(input: SteeringFileInput): void {
 
 /** Create a steering file `<name>.md` in the scope's folder. Fails if the name is taken in that scope. */
 export function createSteeringFile(dirs: SteeringDirs, scope: SteeringScope, input: SteeringFileInput): SteeringFile {
+  assertWritableScope(scope);
   validateInput(input);
   const dir = scope === 'global' ? (dirs.globalDir ?? getGlobalSteeringDir()) : getProjectSteeringDir(dirs.projectRoot);
   const existing = loadSteeringDir(dir, scope);
@@ -304,6 +382,7 @@ export function createSteeringFile(dirs: SteeringDirs, scope: SteeringScope, inp
  * the front matter `name`, never the file name, so links to the file keep working.
  */
 export function saveSteeringFile(file: Pick<SteeringFile, 'path' | 'scope'>, input: SteeringFileInput): SteeringFile {
+  assertWritableScope(file.scope);
   validateInput(input);
   const baseName = basename(file.path).replace(/\.md$/i, '');
   writeFileAtomic(file.path, serializeSteeringFile(input, baseName));
@@ -314,6 +393,7 @@ export function saveSteeringFile(file: Pick<SteeringFile, 'path' | 'scope'>, inp
 
 /** Delete a steering file. The path must be inside one of the steering folders. */
 export function deleteSteeringFile(dirs: SteeringDirs, file: Pick<SteeringFile, 'path' | 'scope'>): void {
+  assertWritableScope(file.scope);
   const dir = file.scope === 'global' ? (dirs.globalDir ?? getGlobalSteeringDir()) : getProjectSteeringDir(dirs.projectRoot);
   const target = resolve(file.path);
   if (!target.startsWith(resolve(dir) + sep)) {

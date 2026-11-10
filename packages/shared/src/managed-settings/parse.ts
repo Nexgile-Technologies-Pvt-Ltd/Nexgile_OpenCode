@@ -1,0 +1,159 @@
+/**
+ * Turn the raw values of one policy source (a JSON file, a macOS plist, the
+ * Windows registry) into validated managed settings. Browser-safe.
+ *
+ * Key names are matched without regard to case, so `DefaultPermissionMode`
+ * (registry, plist convention) and `defaultPermissionMode` (JSON) both work.
+ * A value that cannot be used is dropped and reported as a problem; the other
+ * keys still apply.
+ */
+
+import { parsePermissionMode } from '../agent/mode-types.ts';
+import type {
+  ManagedSettingKey,
+  ManagedSettings,
+  ManagedSettingsProblem,
+  ManagedSteeringDocument,
+  UpdateChannel,
+} from './types.ts';
+import { MANAGED_SETTING_KEYS, UPDATE_CHANNELS } from './types.ts';
+
+export interface ParsedManagedSettings {
+  settings: ManagedSettings;
+  problems: ManagedSettingsProblem[];
+}
+
+const MAX_LIST_ITEMS = 500;
+const MAX_STEERING_DOCUMENTS = 100;
+const MAX_STEERING_BYTES = 256 * 1024;
+
+/** Values of a registry subkey or plist dictionary used as a list: ordered by numeric name, then by name. */
+function objectValues(value: Record<string, unknown>): unknown[] {
+  return Object.keys(value)
+    .sort((a, b) => {
+      const na = Number(a);
+      const nb = Number(b);
+      if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+      return a.localeCompare(b);
+    })
+    .map(k => value[k]);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * A list of strings from an array, a registry/plist list (object), a
+ * REG_MULTI_SZ (array) or a single string (one item; a JSON array in a string
+ * is accepted too, since some MDM tools only offer string fields).
+ */
+function stringList(value: unknown): string[] | null {
+  let items: unknown[];
+  if (Array.isArray(value)) items = value;
+  else if (isRecord(value)) items = objectValues(value);
+  else if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed) as unknown;
+        if (Array.isArray(parsed)) items = parsed;
+        else return null;
+      } catch {
+        return null;
+      }
+    } else {
+      items = trimmed ? [trimmed] : [];
+    }
+  } else return null;
+  if (!items.every(item => typeof item === 'string')) return null;
+  const cleaned = (items as string[]).map(item => item.trim()).filter(Boolean);
+  return Array.from(new Set(cleaned)).slice(0, MAX_LIST_ITEMS);
+}
+
+function steeringDocuments(value: unknown): ManagedSteeringDocument[] | null {
+  const docs: ManagedSteeringDocument[] = [];
+  const add = (name: string | undefined, content: unknown) => {
+    if (typeof content !== 'string' || !content.trim()) return;
+    docs.push({ name: name ?? `team-${docs.length + 1}`, content: content.slice(0, MAX_STEERING_BYTES) });
+  };
+  if (typeof value === 'string') {
+    add(undefined, value);
+  } else if (Array.isArray(value)) {
+    for (const item of value) {
+      if (isRecord(item)) add(typeof item.name === 'string' && item.name.trim() ? item.name.trim() : undefined, item.content);
+      else add(undefined, item);
+    }
+  } else if (isRecord(value)) {
+    // Registry subkey / plist dictionary: value name = steering name (numeric names get the default name).
+    for (const key of Object.keys(value).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))) {
+      add(/^\d+$/.test(key) ? undefined : key, value[key]);
+    }
+  } else {
+    return null;
+  }
+  return docs.slice(0, MAX_STEERING_DOCUMENTS);
+}
+
+function updateChannel(value: unknown): UpdateChannel | null {
+  if (typeof value !== 'string') return null;
+  const v = value.trim().toLowerCase();
+  if (v === 'latest' || v === 'release') return 'stable';
+  return (UPDATE_CHANNELS as readonly string[]).includes(v) ? v as UpdateChannel : null;
+}
+
+/** Canonical key for a raw key name (case-insensitive, `_`/`-` ignored), or null. */
+export function canonicalManagedKey(raw: string): ManagedSettingKey | null {
+  const flat = raw.replace(/[_\-\s]/g, '').toLowerCase();
+  return MANAGED_SETTING_KEYS.find(k => k.toLowerCase() === flat) ?? null;
+}
+
+/** Validate the raw values of one policy source. Unknown keys are ignored. */
+export function parseManagedSettings(raw: unknown, location: string): ParsedManagedSettings {
+  const settings: ManagedSettings = {};
+  const problems: ManagedSettingsProblem[] = [];
+  if (!isRecord(raw)) {
+    if (raw !== undefined && raw !== null) problems.push({ location, message: 'The policy is not a set of key/value pairs.' });
+    return { settings, problems };
+  }
+  const problem = (key: string, message: string) => problems.push({ location, key, message });
+
+  for (const [rawKey, value] of Object.entries(raw)) {
+    const key = canonicalManagedKey(rawKey);
+    if (!key) continue;
+    switch (key) {
+      case 'defaultPermissionMode': {
+        const mode = typeof value === 'string' ? parsePermissionMode(value) : null;
+        if (mode) settings.defaultPermissionMode = mode;
+        else problem(rawKey, `"${String(value)}" is not a permission mode (use explore, ask, guarded or execute).`);
+        break;
+      }
+      case 'allowedModels':
+      case 'allowedMcpServers':
+      case 'teamSteeringPaths': {
+        const list = stringList(value);
+        if (list) settings[key] = list;
+        else problem(rawKey, 'Expected a list of strings.');
+        break;
+      }
+      case 'teamSteering': {
+        const docs = steeringDocuments(value);
+        if (docs) settings.teamSteering = docs;
+        else problem(rawKey, 'Expected Markdown text or a list of Markdown texts.');
+        break;
+      }
+      case 'updateChannel': {
+        const channel = updateChannel(value);
+        if (channel) settings.updateChannel = channel;
+        else problem(rawKey, `"${String(value)}" is not an update channel (use stable or beta).`);
+        break;
+      }
+    }
+  }
+  return { settings, problems };
+}
+
+/** Keys set in a parsed policy, in the canonical order. */
+export function managedKeysOf(settings: ManagedSettings): ManagedSettingKey[] {
+  return MANAGED_SETTING_KEYS.filter(key => settings[key] !== undefined);
+}

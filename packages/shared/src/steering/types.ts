@@ -21,8 +21,12 @@ export type SteeringInclusion = 'always' | 'fileMatch' | 'manual' | 'auto';
 
 export const STEERING_INCLUSION_MODES: readonly SteeringInclusion[] = ['always', 'fileMatch', 'manual', 'auto'] as const;
 
-/** Where a steering file lives. */
-export type SteeringScope = 'workspace' | 'global';
+/**
+ * Where a steering file lives. `team` files come from the organization's
+ * managed settings (issue #79, KR-95): read-only, and they win over a
+ * workspace or global file with the same name.
+ */
+export type SteeringScope = 'workspace' | 'global' | 'team';
 
 /** A parsed steering file. */
 export interface SteeringFile {
@@ -41,8 +45,10 @@ export interface SteeringFile {
   body: string;
   /** Last modification time (ms). */
   updatedAt: number;
-  /** A global file shadowed by a workspace file with the same name. */
+  /** A file shadowed by a team file, or a global file shadowed by a workspace file, with the same name. */
   overridden?: boolean;
+  /** Team steering only: true when the text comes from the policy itself (no file on disk). */
+  managedInline?: boolean;
   /** Front matter could not be parsed as YAML (a lenient line parser was used). */
   frontMatterWarning?: string;
   /** `#[[file:path]]` / `#[[folder:path]]` references in the body (set by the steering GET call). */
@@ -77,7 +83,7 @@ export interface SteeringListResult {
   projectRoot: string;
   workspaceDir: string;
   globalDir: string;
-  /** Workspace files first, then global files (overridden ones flagged). */
+  /** Team files first, then workspace files, then global files (overridden ones flagged). */
   files: SteeringFile[];
 }
 

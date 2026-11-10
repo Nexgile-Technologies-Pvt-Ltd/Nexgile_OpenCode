@@ -32,6 +32,9 @@ import { getPiTurnAnchor, copyPiTurnAnchorsForBranch, isClaudeMessageUuid, getCl
 import { createManagedSession, managedToSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
+import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
+import { isAutoModel } from '@nexgile/shared/agent/model-router'
+import { getAllowedConnectionModel as getUtilityModelFallback } from '@nexgile/shared/config'
 
 export async function createSession(
   this: SessionManager,
@@ -57,7 +60,9 @@ export async function createSession(
   if (options?.permissionMode && !requestedPermissionMode) {
     throw new Error(`Invalid permission mode: ${String(options.permissionMode)}. Valid values: explore, ask, guarded, execute`)
   }
+  // An organization's managed default (issue #79) takes precedence over the workspace and app defaults.
   const defaultPermissionMode = requestedPermissionMode
+    ?? getManagedSettings().defaultPermissionMode
     ?? wsConfig?.defaults?.permissionMode
     ?? globalDefaults.workspaceDefaults.permissionMode
 
@@ -89,6 +94,20 @@ export async function createSession(
         : (tierConnection.defaultModel ?? defaultModel)
     } else {
       resolvedModelOption = defaultModel
+    }
+  }
+
+  // Managed settings (issue #79): a default model the organization's allow-list excludes gives way to
+  // an allowed model of the same connection; a model the caller asked for by name is refused.
+  const managedModelSettings = getManagedSettings()
+  if (managedModelSettings.allowedModels) {
+    const modelConnection = resolveSessionConnection(options?.llmConnection, wsConfig?.defaults?.defaultLlmConnection)
+    const candidate = resolvedModelOption || modelConnection?.defaultModel
+    if (candidate && !isAutoModel(candidate) && !isModelAllowed(managedModelSettings, candidate)) {
+      const askedByName = !!options?.model && options.model !== 'fast' && options.model !== 'default'
+      if (askedByName) throw new Error(modelNotAllowedMessage(managedModelSettings, candidate)!)
+      const allowed = modelConnection ? getUtilityModelFallback(modelConnection) : undefined
+      if (allowed) resolvedModelOption = allowed
     }
   }
 

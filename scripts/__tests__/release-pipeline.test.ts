@@ -142,7 +142,7 @@ describe('feed assembly', () => {
 })
 
 describe('publishing', () => {
-  async function publish(version: string, site: DirectoryStore, options: { force?: boolean } = {}) {
+  async function publish(version: string, site: DirectoryStore, options: { force?: boolean; channel?: 'stable' | 'beta' } = {}) {
     const builds = join(work, `builds-${version}`)
     fakeAllBuilds(builds, version)
     const release = await prepareRelease(builds, { version, releasesUrl: RELEASES_URL, require: ALL })
@@ -192,6 +192,49 @@ describe('publishing', () => {
 
     await expect(publish('1.2.0', site)).rejects.toThrow(/already published/)
     await expect(publish('1.2.0', site, { force: true })).resolves.toBeDefined()
+  })
+
+  it('publishes beta releases to releases/beta/ only, and stable releases to both channels (issue #79)', async () => {
+    const root = join(work, 'site')
+    const site = new DirectoryStore(root)
+    const versionOf = (folder: string) => JSON.parse(readFileSync(join(root, 'releases', folder, 'manifest.json'), 'utf-8')).version
+
+    const stable = await publish('1.2.0', site)
+    expect(stable.result).toMatchObject({ channel: 'stable', movedLatest: true, movedBeta: true })
+    expect(versionOf('latest')).toBe('1.2.0')
+    expect(versionOf('beta')).toBe('1.2.0')
+
+    const beta = await publish('1.3.0-beta.1', site, { channel: 'beta' })
+    expect(beta.result).toMatchObject({ channel: 'beta', movedLatest: false, movedBeta: true })
+    expect(versionOf('latest')).toBe('1.2.0')
+    expect(versionOf('beta')).toBe('1.3.0-beta.1')
+    for (const name of ['latest-linux.yml', 'latest.yml', 'latest-mac.yml', 'Nexgile-Code-x64.AppImage']) {
+      expect(existsSync(join(root, 'releases', 'beta', name))).toBe(true)
+    }
+    const index = JSON.parse(readFileSync(join(root, 'releases', 'versions.json'), 'utf-8'))
+    expect(index.versions).toEqual([
+      expect.objectContaining({ version: '1.3.0-beta.1', channel: 'beta' }),
+      expect.not.objectContaining({ channel: 'beta' }),
+    ])
+
+    // A stable hotfix older than the beta moves latest/ (newest stable) but not beta/
+    const hotfix = await publish('1.2.1', site)
+    expect(hotfix.result).toMatchObject({ movedLatest: true, movedBeta: false })
+    expect(versionOf('latest')).toBe('1.2.1')
+    expect(versionOf('beta')).toBe('1.3.0-beta.1')
+
+    // The stable release after the beta reaches both channels
+    const next = await publish('1.3.0', site)
+    expect(next.result).toMatchObject({ movedLatest: true, movedBeta: true })
+    expect(versionOf('beta')).toBe('1.3.0')
+  })
+
+  it('picks the channel from the version unless --channel is given', async () => {
+    const { defaultChannelFor } = await import('../release/publish')
+    expect(defaultChannelFor('1.3.0-beta.1')).toBe('beta')
+    expect(defaultChannelFor('1.3.0')).toBe('stable')
+    expect(parseArgs(['--channel', 'beta']).channel).toBe('beta')
+    expect(() => parseArgs(['--channel', 'nightly'])).toThrow(/stable or beta/)
   })
 
   it('uploads the site folder but never lets it overwrite releases/', async () => {

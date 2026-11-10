@@ -24,6 +24,7 @@ Nexgile Code is a desktop app for working with an AI agent across your files, to
 | [Workspaces](./workspaces.md) | Separate setups for different contexts |
 | [Themes](./themes.md) | Colors and preset themes |
 | [Installing](./installing.md) | Downloads for macOS, Windows and Linux (x64 and ARM64), system-wide installs, checking signatures |
+| [Managed settings](./managed-settings.md) | MDM, Group Policy and policy-file settings for organizations: models, MCP servers, permission mode, team steering, update channel |
 | [App settings and preferences](./app-settings.md) | `config.json`, `preferences.json` and the Settings screens |
 | [Sharing](./sharing.md) | Sharing sessions and pages |
 

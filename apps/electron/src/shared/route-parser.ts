@@ -69,12 +69,12 @@ const COMPOUND_ROUTE_PREFIXES = [
 ]
 
 /** `{scope}/{name}` id of a steering file route. */
-export function parseSteeringRouteId(id: string): { scope: 'workspace' | 'global'; name: string } | null {
+export function parseSteeringRouteId(id: string): { scope: 'workspace' | 'global' | 'team'; name: string } | null {
   const slash = id.indexOf('/')
   if (slash < 0) return null
   const scope = id.slice(0, slash)
   const name = id.slice(slash + 1)
-  if ((scope !== 'workspace' && scope !== 'global') || !name) return null
+  if ((scope !== 'workspace' && scope !== 'global' && scope !== 'team') || !name) return null
   return { scope, name }
 }
 
@@ -218,12 +218,12 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
     }
     return null
   }
-  // Steering navigator: steering, steering/file/{workspace|global}/{name}
+  // Steering navigator: steering, steering/file/{workspace|global|team}/{name}
   if (first === 'steering') {
     if (segments.length === 1) {
       return { navigator: 'steering', details: null }
     }
-    if (segments[1] === 'file' && (segments[2] === 'workspace' || segments[2] === 'global') && segments[3]) {
+    if (segments[1] === 'file' && (segments[2] === 'workspace' || segments[2] === 'global' || segments[2] === 'team') && segments[3]) {
       return {
         navigator: 'steering',
         details: { type: 'steering', id: `${segments[2]}/${segments[3]}` },

@@ -142,6 +142,9 @@ export const RPC_CHANNELS = {
     LIST_VERSIONS: 'update:listVersions',
     /** Download a specific published release so "Restart to update" installs it */
     INSTALL_VERSION: 'update:installVersion',
+    /** Update channel (stable / beta) and whether the organization manages it (issue #79) */
+    GET_CHANNEL: 'update:getChannel',
+    SET_CHANNEL: 'update:setChannel',
     AVAILABLE: 'update:available',
     DOWNLOAD_PROGRESS: 'update:downloadProgress',
   },
@@ -871,6 +874,12 @@ export const RPC_CHANNELS = {
     CHANGED: 'pages:changed',
   },
   // OpenTelemetry export of agent activity (#80)
+  /** Managed settings an organization sets with MDM / Group Policy / a policy file (issue #79) */
+  managedSettings: {
+    GET: 'managedSettings:get',
+    REFRESH: 'managedSettings:refresh',
+    CHANGED: 'managedSettings:changed',
+  },
   telemetry: {
     GET_OTEL_SETTINGS: 'telemetry:getOtelSettings',
     SET_OTEL_SETTINGS: 'telemetry:setOtelSettings',

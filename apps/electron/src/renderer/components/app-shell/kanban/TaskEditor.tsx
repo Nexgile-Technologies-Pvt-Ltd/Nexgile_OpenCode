@@ -31,6 +31,7 @@ import { SourceSelectorPopover } from '@/components/ui/SourceSelectorPopover'
 import { SkillSelectorPopover } from '@/components/ui/SkillSelectorPopover'
 import { WorkingDirectorySelector } from '../input/WorkingDirectorySelector'
 import type { LoadedSource, LoadedSkill } from '../../../../shared/types'
+import { useAllowedModels } from '@/hooks/useManagedSettings'
 
 // Client-side fallback for async generate, for a result push that never arrives. The server
 // always pushes one, failing a stalled turn after 90 s without progress and capping each of its
@@ -526,7 +527,15 @@ export function TaskEditor({
   // in those cases buildSpec derives the id from the title.
   const editSlug = target.mode === 'edit' ? target.taskSlug : undefined
   const editSessionId = target.mode === 'edit' ? target.sessionId : undefined
-  const groups = modelGroups.length > 0 ? modelGroups : FALLBACK_MODEL_GROUPS
+  const allowedModels = useAllowedModels()
+  // Managed settings (#79): only the models the organization allows.
+  const groups = React.useMemo(() => {
+    const all = modelGroups.length > 0 ? modelGroups : FALLBACK_MODEL_GROUPS
+    if (!allowedModels.restricted) return all
+    return all
+      .map((g) => ({ ...g, models: allowedModels.filter(g.models) }))
+      .filter((g) => g.models.length > 0)
+  }, [modelGroups, allowedModels])
   const fallbackModel = defaultModel || groups[0]?.models[0]?.id || DEFAULT_MODEL
   const { projects } = useProjects(workspaceId)
   const [tab, setTab] = React.useState<Tab>('definition')

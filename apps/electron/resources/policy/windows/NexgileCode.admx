@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Nexgile Code managed settings (Group Policy).
+  Copy NexgileCode.admx to %SystemRoot%\PolicyDefinitions (or the Central Store)
+  and en-US\NexgileCode.adml to the matching language folder.
+  Computer policies go to HKLM\SOFTWARE\Policies\Nexgile\NexgileCode and win over
+  user policies (HKCU\...), key by key. See docs: managed-settings.md.
+-->
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="nexgilecode" namespace="Nexgile.Policies.NexgileCode" />
+    <using prefix="windows" namespace="Microsoft.Policies.Windows" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_NexgileCode_1" displayName="$(string.SUPPORTED_NexgileCode_1)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="NexgileCode" displayName="$(string.NexgileCode)" />
+  </categories>
+  <policies>
+    <policy name="DefaultPermissionMode" class="Both" displayName="$(string.DefaultPermissionMode)" explainText="$(string.DefaultPermissionMode_Explain)" presentation="$(presentation.DefaultPermissionMode)" key="SOFTWARE\Policies\Nexgile\NexgileCode">
+      <parentCategory ref="NexgileCode" />
+      <supportedOn ref="SUPPORTED_NexgileCode_1" />
+      <elements>
+        <enum id="DefaultPermissionMode" valueName="DefaultPermissionMode" required="true">
+          <item displayName="$(string.Mode_Explore)"><value><string>explore</string></value></item>
+          <item displayName="$(string.Mode_Ask)"><value><string>ask</string></value></item>
+          <item displayName="$(string.Mode_Execute)"><value><string>execute</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="AllowedModels" class="Both" displayName="$(string.AllowedModels)" explainText="$(string.AllowedModels_Explain)" presentation="$(presentation.AllowedModels)" key="SOFTWARE\Policies\Nexgile\NexgileCode">
+      <parentCategory ref="NexgileCode" />
+      <supportedOn ref="SUPPORTED_NexgileCode_1" />
+      <elements>
+        <list id="AllowedModelsList" key="SOFTWARE\Policies\Nexgile\NexgileCode\AllowedModels" />
+      </elements>
+    </policy>
+    <policy name="AllowedMcpServers" class="Both" displayName="$(string.AllowedMcpServers)" explainText="$(string.AllowedMcpServers_Explain)" presentation="$(presentation.AllowedMcpServers)" key="SOFTWARE\Policies\Nexgile\NexgileCode">
+      <parentCategory ref="NexgileCode" />
+      <supportedOn ref="SUPPORTED_NexgileCode_1" />
+      <elements>
+        <list id="AllowedMcpServersList" key="SOFTWARE\Policies\Nexgile\NexgileCode\AllowedMcpServers" />
+      </elements>
+    </policy>
+    <policy name="TeamSteering" class="Both" displayName="$(string.TeamSteering)" explainText="$(string.TeamSteering_Explain)" presentation="$(presentation.TeamSteering)" key="SOFTWARE\Policies\Nexgile\NexgileCode">
+      <parentCategory ref="NexgileCode" />
+      <supportedOn ref="SUPPORTED_NexgileCode_1" />
+      <elements>
+        <list id="TeamSteeringList" key="SOFTWARE\Policies\Nexgile\NexgileCode\TeamSteering" explicitValue="true" />
+      </elements>
+    </policy>
+    <policy name="TeamSteeringPaths" class="Both" displayName="$(string.TeamSteeringPaths)" explainText="$(string.TeamSteeringPaths_Explain)" presentation="$(presentation.TeamSteeringPaths)" key="SOFTWARE\Policies\Nexgile\NexgileCode">
+      <parentCategory ref="NexgileCode" />
+      <supportedOn ref="SUPPORTED_NexgileCode_1" />
+      <elements>
+        <list id="TeamSteeringPathsList" key="SOFTWARE\Policies\Nexgile\NexgileCode\TeamSteeringPaths" expandable="true" />
+      </elements>
+    </policy>
+    <policy name="UpdateChannel" class="Both" displayName="$(string.UpdateChannel)" explainText="$(string.UpdateChannel_Explain)" presentation="$(presentation.UpdateChannel)" key="SOFTWARE\Policies\Nexgile\NexgileCode">
+      <parentCategory ref="NexgileCode" />
+      <supportedOn ref="SUPPORTED_NexgileCode_1" />
+      <elements>
+        <enum id="UpdateChannel" valueName="UpdateChannel" required="true">
+          <item displayName="$(string.Channel_Stable)"><value><string>stable</string></value></item>
+          <item displayName="$(string.Channel_Beta)"><value><string>beta</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+  </policies>
+</policyDefinitions>

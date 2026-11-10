@@ -25,6 +25,7 @@ import { RenameDialog } from '@/components/ui/rename-dialog'
 import type { PermissionMode, WorkspaceSettings, LoadedSource } from '../../../shared/types'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
+import { useManagedSettings } from '@/hooks/useManagedSettings'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import { DEFAULT_NEW_SESSION_PERMISSION_MODE, DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER } from '@nexgile/shared/agent/mode-types'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
@@ -80,6 +81,8 @@ export default function WorkspaceSettingsPage() {
   const [modeCyclingError, setModeCyclingError] = useState<string | null>(null)
   // All four modes (Explore, Ask to Edit, Guarded, Execute) are always offered
   const defaultModeOptions = useAvailablePermissionModes(permissionMode)
+  // The organization's managed default (issue #79) wins over the workspace's: shown locked
+  const managedDefaultMode = useManagedSettings().settings.defaultPermissionMode
   const cyclingModeOptions = defaultModeOptions
 
   // Load workspace settings when active workspace changes
@@ -458,10 +461,11 @@ export default function WorkspaceSettingsPage() {
         <SettingsCard>
           <SettingsMenuSelectRow
             label={t("settings.workspace.defaultMode")}
-            description={t("settings.workspace.defaultModeDesc")}
-            value={permissionMode}
+            description={managedDefaultMode ? t("settings.workspace.defaultModeManaged") : t("settings.workspace.defaultModeDesc")}
+            value={managedDefaultMode ?? permissionMode}
             onValueChange={(v) => handlePermissionModeChange(v as PermissionMode)}
-            options={defaultModeOptions.map((m) => {
+            disabled={!!managedDefaultMode}
+            options={(managedDefaultMode && !defaultModeOptions.includes(managedDefaultMode) ? [...defaultModeOptions, managedDefaultMode] : defaultModeOptions).map((m) => {
               const option: Record<PermissionMode, { label: string; description: string }> = {
                 'safe': { label: t("mode.explore"), description: t("mode.exploreDesc") },
                 'ask': { label: t("mode.ask"), description: t("mode.askDesc") },

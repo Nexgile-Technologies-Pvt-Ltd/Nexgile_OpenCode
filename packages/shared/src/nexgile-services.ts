@@ -9,7 +9,8 @@
  *
  * Layout of the site:
  *   /docs/<page>                 Product docs (rendered from apps/electron/resources/docs)
- *   /releases/latest/            electron-updater feed (latest*.yml + installers) and manifest.json
+ *   /releases/latest/            electron-updater feed (latest*.yml + installers) and manifest.json (stable channel)
+ *   /releases/beta/              The same for the beta channel: the newest release, beta or stable (issue #79)
  *   /releases/<version>/         The same files for one published version (downgrade)
  *   /releases/versions.json      Index of published versions
  *   /auth/callback               Static OAuth relay page (Slack and self-hosted callbacks; see auth/oauth-relay.ts)
@@ -44,9 +45,17 @@ export function getNexgileReleasesUrl(): string {
   return stripTrailingSlash(readEnv('NEXGILE_UPDATE_URL') ?? `${getNexgileSiteUrl()}/releases`);
 }
 
-/** electron-updater generic feed for the newest release. */
-export function getNexgileUpdateFeedUrl(): string {
-  return `${getNexgileReleasesUrl()}/latest`;
+/** Update channels (issue #79): stable follows /releases/latest/, beta /releases/beta/. */
+export type NexgileUpdateChannel = 'stable' | 'beta';
+
+/** Folder of the release area a channel's feed lives in. */
+export function updateChannelFolder(channel: NexgileUpdateChannel = 'stable'): string {
+  return channel === 'beta' ? 'beta' : 'latest';
+}
+
+/** electron-updater generic feed for the newest release of a channel (stable by default). */
+export function getNexgileUpdateFeedUrl(channel: NexgileUpdateChannel = 'stable'): string {
+  return `${getNexgileReleasesUrl()}/${updateChannelFolder(channel)}`;
 }
 
 /** electron-updater generic feed pinned to one published version (used to downgrade). */

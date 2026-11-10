@@ -2,6 +2,7 @@
  * EnterpriseSettingsPage
  *
  * Organization controls for the desktop app:
+ * - Managed settings set by the organization with MDM / Group Policy / a policy file (#79)
  * - OpenTelemetry export of agent activity (#80)
  * - Audit export of sessions and tool calls (#81)
  */
@@ -21,6 +22,8 @@ import type {
   OtlpProtocol,
 } from '@nexgile/shared/telemetry/otlp'
 import type { AuditExportFormat, AuditExportResult, AuditVerifyResult } from '@nexgile/shared/audit/types'
+import { MANAGED_SETTING_KEYS, type ManagedSettingKey, type ManagedSettings } from '@nexgile/shared/managed-settings/types'
+import { refreshManagedSettings, useManagedSettings } from '@/hooks/useManagedSettings'
 
 import {
   SettingsPage,
@@ -117,6 +120,91 @@ type AuditScope = 'all' | 'current'
 type AuditRange = 'all' | '7' | '30' | '90'
 
 const DAY_MS = 86_400_000
+
+// ============================================
+// Managed settings (issue #79)
+// ============================================
+
+const MANAGED_KEY_LABELS: Record<ManagedSettingKey, string> = {
+  defaultPermissionMode: 'settings.enterprise.managed.key.defaultPermissionMode',
+  allowedModels: 'settings.enterprise.managed.key.allowedModels',
+  allowedMcpServers: 'settings.enterprise.managed.key.allowedMcpServers',
+  teamSteering: 'settings.enterprise.managed.key.teamSteering',
+  teamSteeringPaths: 'settings.enterprise.managed.key.teamSteeringPaths',
+  updateChannel: 'settings.enterprise.managed.key.updateChannel',
+}
+
+function ManagedSettingsSection() {
+  const { t } = useTranslation()
+  const state = useManagedSettings()
+  const [isChecking, setIsChecking] = useState(false)
+
+  const formatValue = (key: ManagedSettingKey, settings: ManagedSettings): string => {
+    switch (key) {
+      case 'defaultPermissionMode':
+        return t(`mode.${settings.defaultPermissionMode}`)
+      case 'allowedModels':
+      case 'allowedMcpServers':
+      case 'teamSteeringPaths': {
+        const list = settings[key] ?? []
+        return list.length > 0 ? list.join(', ') : t('settings.enterprise.managed.noneAllowed')
+      }
+      case 'teamSteering':
+        return (settings.teamSteering ?? []).map(doc => doc.name).join(', ')
+      case 'updateChannel':
+        return settings.updateChannel === 'beta' ? t('settings.about.updateChannelBeta') : t('settings.about.updateChannelStable')
+    }
+  }
+
+  const handleCheck = useCallback(async () => {
+    setIsChecking(true)
+    try {
+      await refreshManagedSettings()
+    } finally {
+      setIsChecking(false)
+    }
+  }, [])
+
+  const managedKeys = MANAGED_SETTING_KEYS.filter(key => state.settings[key] !== undefined)
+
+  return (
+    <SettingsSection
+      title={t('settings.enterprise.managed.title')}
+      description={t('settings.enterprise.managed.description')}
+    >
+      <SettingsCard>
+        {!state.active && (
+          <SettingsRow label={t('settings.enterprise.managed.none')} description={t('settings.enterprise.managed.noneDesc')}>
+            <span data-testid="managed-settings-none" />
+          </SettingsRow>
+        )}
+        {managedKeys.map(key => (
+          <SettingsRow
+            key={key}
+            label={t(MANAGED_KEY_LABELS[key])}
+            description={t('settings.enterprise.managed.from', { location: state.origins[key] ?? '' })}
+          >
+            <span className="text-label-sm text-secondary break-all text-right max-w-[22rem]" data-testid={`managed-setting-${key}`}>
+              {formatValue(key, state.settings)}
+            </span>
+          </SettingsRow>
+        ))}
+        {state.problems.map((problem, index) => (
+          <SettingsRow key={`problem-${index}`} label={t('settings.enterprise.managed.problem')} description={problem.location}>
+            <span className="text-label-sm text-destructive break-all text-right max-w-[22rem]" data-testid="managed-settings-problem">
+              {problem.key ? `${problem.key}: ` : ''}{problem.message}
+            </span>
+          </SettingsRow>
+        ))}
+        <SettingsCardFooter>
+          <Button variant="secondary" size="md" onClick={handleCheck} disabled={isChecking} data-testid="managed-settings-check">
+            {isChecking ? <><Spinner />{t('settings.enterprise.managed.checking')}</> : t('settings.enterprise.managed.checkAgain')}
+          </Button>
+        </SettingsCardFooter>
+      </SettingsCard>
+    </SettingsSection>
+  )
+}
 
 // ============================================
 // Main Component
@@ -268,6 +356,8 @@ export default function EnterpriseSettingsPage() {
       description={t('settings.enterprise.description')}
       actions={<HeaderMenu route={routes.view.settings('enterprise')} />}
     >
+      <ManagedSettingsSection />
+
       <SettingsSection
         title={t('settings.enterprise.otel.title')}
         description={managed ? t('settings.enterprise.otel.managedByEnvironment') : t('settings.enterprise.otel.description')}

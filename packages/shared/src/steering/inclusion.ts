@@ -31,7 +31,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'path';
 import { matchesAnyGlob, normalizeGlobPath } from '../utils/glob-match.ts';
 import { expandSteeringReferences, type SteeringReference } from './file-references.ts';
 import { getGlobalAgentsMdPath, loadEffectiveSteeringFiles } from './storage.ts';
-import type { SteeringFile, SteeringIncludeReason } from './types.ts';
+import type { SteeringFile, SteeringIncludeReason, SteeringScope } from './types.ts';
 
 /** Total characters of steering text added to one turn. */
 export const STEERING_TURN_MAX_CHARS = 32_000;
@@ -288,7 +288,7 @@ function escapeAttr(value: string): string {
 /** What a steering block shows: a steering file or an AGENTS.md treated like one. */
 export interface SteeringPromptSource {
   name: string;
-  scope: 'workspace' | 'global';
+  scope: SteeringScope;
   inclusion: string;
   path: string;
   body: string;
@@ -402,7 +402,7 @@ export interface SteeringTurnInput {
 export interface SteeringIncluded {
   name: string;
   path: string;
-  scope: 'workspace' | 'global';
+  scope: SteeringScope;
   inclusion: string;
   reason: SteeringIncludeReason;
   /** False when the same content was already sent earlier in the conversation. */

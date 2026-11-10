@@ -108,6 +108,8 @@ export const CHANNEL_MAP = {
   getDismissedUpdateVersion: invoke(RPC_CHANNELS.update.GET_DISMISSED),
   listUpdateVersions: invoke(RPC_CHANNELS.update.LIST_VERSIONS),
   installUpdateVersion: invoke(RPC_CHANNELS.update.INSTALL_VERSION),
+  getUpdateChannel: invoke(RPC_CHANNELS.update.GET_CHANNEL),
+  setUpdateChannel: invoke(RPC_CHANNELS.update.SET_CHANNEL),
   onUpdateAvailable: listener(RPC_CHANNELS.update.AVAILABLE),
   onUpdateDownloadProgress: listener(RPC_CHANNELS.update.DOWNLOAD_PROGRESS),
 
@@ -204,6 +206,9 @@ export const CHANNEL_MAP = {
   checkNexgileLicense: invoke(RPC_CHANNELS.account.CHECK_LICENSE),
 
   // OpenTelemetry export (#80)
+  getManagedSettings: invoke(RPC_CHANNELS.managedSettings.GET),
+  refreshManagedSettings: invoke(RPC_CHANNELS.managedSettings.REFRESH),
+  onManagedSettingsChanged: listener(RPC_CHANNELS.managedSettings.CHANGED),
   getOpenTelemetrySettings: invoke(RPC_CHANNELS.telemetry.GET_OTEL_SETTINGS),
   setOpenTelemetrySettings: invoke(RPC_CHANNELS.telemetry.SET_OTEL_SETTINGS),
   getOpenTelemetryStatus: invoke(RPC_CHANNELS.telemetry.GET_OTEL_STATUS),

@@ -42,6 +42,7 @@ export interface StoredConfig {
   dismissedUpdateVersion?: string;  // Version that user dismissed (skip notifications for this version)
   lastLaunchedVersion?: string;  // App version of the previous launch (detects the first launch after an update)
   updateHoldVersion?: string;  // Release not to auto-update back to after the user installed an earlier version
+  updateChannel?: 'stable' | 'beta';  // Update channel the user chose (an organization's managed setting wins, issue #79)
   // Input settings
   autoCapitalisation?: boolean;  // Auto-capitalize first letter when typing (default: true)
   sendMessageKey?: 'enter' | 'cmd-enter';  // Key to send messages (default: 'enter')

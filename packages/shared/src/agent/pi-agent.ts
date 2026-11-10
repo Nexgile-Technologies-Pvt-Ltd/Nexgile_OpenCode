@@ -672,11 +672,19 @@ export class PiAgent extends BaseAgent {
   }
 
   runMiniCompletion(prompt: string): Promise<string | null> {
+    // Managed settings (issue #79): no completion when the organization allows none of this agent's models
+    if (!this.hasAllowedUtilityModel()) return Promise.resolve(null)
     return miniAndErrors.runMiniCompletion.call(this, prompt)
   }
 
   queryLlm(request: LLMQueryRequest): Promise<LLMQueryResult> {
-    return miniAndErrors.queryLlm.call(this, request)
+    let allowed: LLMQueryRequest
+    try {
+      allowed = this.applyManagedQueryModel(request)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    return miniAndErrors.queryLlm.call(this, allowed)
   }
 
   // ============================================================

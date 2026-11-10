@@ -5,6 +5,8 @@
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
+import { mcpServerNotAllowedMessage, type McpServerIdentity } from '../managed-settings/match.ts';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -137,20 +139,31 @@ export class CraftMcpClient implements PoolClient {
   private readonly stdioSpec: StdioLaunchSpec | null = null;
   private readonly logSource?: string;
   private readonly wrapStdio?: StdioLaunchWrapper;
+  private readonly identity: McpServerIdentity;
+  private readonly managedCheckDone: boolean;
 
   /**
    * @param options.logSource Name shown in the Output panel's MCP channel (the
    *   source slug). When set, a stdio server's stderr is captured line by line
    *   into that channel instead of being inherited by the app's own stderr.
    * @param options.wrapStdio Changes how a stdio server is started (sandbox).
+   * @param options.serverName The source's display name, matched against the
+   *   organization's MCP allow-list (managed settings, issue #79) with the slug.
+   * @param options.managedCheckDone The caller already checked the allow-list
+   *   with the source's full identity (the MCP pool: its servers come from
+   *   SourceServerBuilder, which skips sources the organization does not allow).
    */
-  constructor(config: McpClientConfig, options: { logSource?: string; wrapStdio?: StdioLaunchWrapper } = {}) {
+  constructor(config: McpClientConfig, options: { logSource?: string; wrapStdio?: StdioLaunchWrapper; serverName?: string; managedCheckDone?: boolean } = {}) {
     this.client = new Client({
       name: 'craft-agent',
       version: '1.0.0',
     });
     this.logSource = options.logSource;
     this.wrapStdio = options.wrapStdio;
+    this.managedCheckDone = !!options.managedCheckDone;
+    this.identity = config.transport === 'stdio'
+      ? { slug: options.logSource, name: options.serverName, command: config.command, args: config.args ?? [] }
+      : { slug: options.logSource, name: options.serverName, url: config.url };
 
     // Create transport based on config type
     if (config.transport === 'stdio') {
@@ -198,6 +211,12 @@ export class CraftMcpClient implements PoolClient {
 
   async connect(): Promise<void> {
     if (this.connected) return;
+
+    // Managed settings (issue #79): never start or reach an MCP server the organization does not allow.
+    if (!this.managedCheckDone) {
+      const notAllowed = mcpServerNotAllowedMessage(getRuntimeManagedSettings(), this.identity);
+      if (notAllowed) throw new Error(notAllowed);
+    }
 
     if (!this.transport && this.stdioSpec) {
       const spec = this.wrapStdio ? await this.wrapStdio(this.stdioSpec) : this.stdioSpec;

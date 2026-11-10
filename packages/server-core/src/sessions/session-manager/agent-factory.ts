@@ -43,7 +43,7 @@ import { type FileAttachment, generateMessageId } from '@nexgile/shared/protocol
 import type { Message } from '@nexgile/core/types'
 import { perf, readFileAttachment } from '@nexgile/shared/utils'
 import { loadAllSkills } from '@nexgile/shared/skills'
-import { getMiniModel } from '@nexgile/shared/config'
+import { getUtilityModel } from '@nexgile/shared/config'
 import { buildGuardedModeCheck } from '../../decisions/guarded-mode'
 import { buildSubagentModelPicker } from '../../decisions/subagent-models'
 import { assessPermissionRisks } from '../../decisions/permission-risks'
@@ -164,7 +164,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     }
 
     // Per-session env overrides
-    const miniModel = connection ? (getMiniModel(connection) ?? connection.defaultModel) : undefined
+    const miniModel = connection ? getUtilityModel(connection, managed.model) : undefined
     const envOverrides: Record<string, string> = {
       NEXGILE_WORKSPACE_PATH: managed.workspace.rootPath,
       // Pass mini model to SDK subprocess so built-in tools like WebFetch

@@ -404,7 +404,7 @@ export class McpClientPool {
     this.outputLog(slug, 'info', `Connecting (${describeTransport(clientConfig)})`);
     const startedAt = Date.now();
     try {
-      await this.registerClient(slug, new CraftMcpClient(clientConfig, { logSource: slug, wrapStdio: this.wrapStdioFor(slug) }));
+      await this.registerClient(slug, new CraftMcpClient(clientConfig, { logSource: slug, wrapStdio: this.wrapStdioFor(slug), managedCheckDone: true }));
     } catch (error) {
       this.outputLog(slug, 'error', `Connection failed: ${errorMessage(error)}`);
       throw error;

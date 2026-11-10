@@ -846,6 +846,8 @@ export class ClaudeAgent extends BaseAgent {
   }
 
   runMiniCompletion(prompt: string): Promise<string | null> {
+    // Managed settings (issue #79): no completion when the organization allows none of this agent's models
+    if (!this.hasAllowedUtilityModel()) return Promise.resolve(null)
     return miniAgent.runMiniCompletion.call(this, prompt)
   }
 
@@ -895,7 +897,13 @@ export class ClaudeAgent extends BaseAgent {
   }
 
   queryLlm(request: LLMQueryRequest): Promise<LLMQueryResult> {
-    return miniAgent.queryLlm.call(this, request)
+    let allowed: LLMQueryRequest
+    try {
+      allowed = this.applyManagedQueryModel(request)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    return miniAgent.queryLlm.call(this, allowed)
   }
 }
 

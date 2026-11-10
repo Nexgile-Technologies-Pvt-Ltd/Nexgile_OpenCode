@@ -157,7 +157,11 @@ export {
   clearUpdateHoldVersion,
   isSetupDeferred,
   setSetupDeferred,
+  getUpdateChannel,
+  getUpdateChannelState,
+  setUpdateChannel,
 } from './storage/app-state.ts';
+export type { UpdateChannelState } from './storage/app-state.ts';
 export {
   shouldMigratePiOpenAiProvider,
   shouldRepairPiApiKeyCodexProvider,

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useAllowedModels } from '@/hooks/useManagedSettings'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
@@ -381,6 +382,7 @@ export function FreeFormInput({
     connectionCount: llmConnections.length,
   })
 
+  const allowedModels = useAllowedModels()
   // Compute available models from the effective connection.
   // All connections have models populated by backfillAllConnectionModels().
   const availableModels = React.useMemo(() => {
@@ -395,8 +397,9 @@ export function FreeFormInput({
       return ANTHROPIC_MODELS // Safety net — shouldn't happen
     }
 
-    return connection.models || ANTHROPIC_MODELS
-  }, [llmConnections, currentConnection, workspaceDefaultConnection, connectionUnavailable])
+    // Only models the organization allows (managed settings, issue #79)
+    return allowedModels.filter(connection.models || ANTHROPIC_MODELS)
+  }, [llmConnections, currentConnection, workspaceDefaultConnection, connectionUnavailable, allowedModels])
 
   // "Auto" picks the model per request; capability checks (thinking, images, context window) use
   // the connection's default model, which Auto uses for substantial work.

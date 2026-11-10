@@ -16,6 +16,7 @@ import type { LoadedProject } from '../projects/types'
 import type { LoadedPage } from '../pages/types'
 import type { PrWatchSessionState } from './pr-watch'
 import type { OutputLogEntry } from '../output-logs/types'
+import type { ManagedSettingsState } from '../managed-settings/types'
 import { RPC_CHANNELS } from './channels'
 import type { DebugOutput, DebugSessionState } from './debug'
 import type { LspFileDiagnostics, LspServerStatus } from './lsp'
@@ -51,6 +52,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.specs.TASK_STOPPED]: [workspaceId: string, event: SpecTaskStoppedEvent]
   // Steering files changed (the client refetches with its own working directory)
   [RPC_CHANNELS.steering.CHANGED]: [workspaceId: string]
+  // The organization's managed settings changed (issue #79)
+  [RPC_CHANNELS.managedSettings.CHANGED]: [state: ManagedSettingsState]
   [RPC_CHANNELS.claudeCodeSync.CHANGED]: [workspaceId: string, status: ClaudeCodeSyncStatus]
   [RPC_CHANNELS.projects.CHANGED]: [workspaceId: string, projects: LoadedProject[]]
   [RPC_CHANNELS.pages.CHANGED]: [workspaceId: string, pages: LoadedPage[]]

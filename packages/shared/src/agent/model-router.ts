@@ -21,6 +21,8 @@
 import type { TurnModelRoute, TurnModelTier } from '@nexgile/core/types'
 import { AUTO_MODEL_ID, type ModelDefinition } from '../config/models.ts'
 import { getMiniModel, modelSupportsImages, type LlmConnection } from '../config/llm-connections.ts'
+import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts'
+import { filterAllowedModels, isModelAllowed } from '../managed-settings/match.ts'
 import type { TurnDemand } from './turn-classifier.ts'
 
 export type { TurnModelRoute, TurnModelTier }
@@ -103,7 +105,8 @@ function familyStem(model: ModelDefinition | string): string {
  * (Auto then keeps the connection's only model). `needsImages`: prefer models that read images.
  */
 export function resolveAutoModelTiers(connection: RoutableConnection, options: { needsImages?: boolean } = {}): AutoModelTiers | null {
-  let models = connection.models ?? []
+  // Only models the organization allows (managed settings, issue #79) take part.
+  let models = filterAllowedModels(getRuntimeManagedSettings(), connection.models ?? [])
   if (options.needsImages) {
     const visual = models.filter(m => modelSupportsImages(connection, toId(m)))
     if (visual.length > 0) models = visual
@@ -172,7 +175,11 @@ export function routeTurnModel(
 ): TurnModelRoute | null {
   const tiers = resolveAutoModelTiers(connection, options)
   if (!tiers) {
-    const only = connection.defaultModel ?? (connection.models?.[0] ? toId(connection.models[0]) : undefined)
+    const managed = getRuntimeManagedSettings()
+    const allowedModels = filterAllowedModels(managed, connection.models ?? [])
+    const only = (connection.defaultModel && isModelAllowed(managed, connection.defaultModel) ? connection.defaultModel : undefined)
+      ?? (allowedModels[0] ? toId(allowedModels[0]) : undefined)
+      ?? (managed.allowedModels ? undefined : connection.defaultModel)
     return only ? { model: only, tier: 'strong', source: 'single' } : null
   }
   const tier = tierForDemand(rating.demand)

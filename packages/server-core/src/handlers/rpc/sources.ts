@@ -199,7 +199,7 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
           command: mcp.command,
           args: mcp.args,
           env: mcp.env,
-        }, { logSource: sourceSlug })
+        }, { logSource: sourceSlug, serverName: source.config.name })
       } else {
         if (!mcp.url) {
           return { success: false, error: 'MCP source URL is required for HTTP/SSE transport' }
@@ -220,7 +220,7 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
           transport: 'http',
           url: mcp.url,
           headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
-        })
+        }, { logSource: sourceSlug, serverName: source.config.name })
       }
 
       const tools = await client.listTools()

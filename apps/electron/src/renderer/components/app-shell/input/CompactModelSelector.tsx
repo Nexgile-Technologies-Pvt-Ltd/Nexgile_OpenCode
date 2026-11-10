@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useAllowedModels } from '@/hooks/useManagedSettings'
 import { useTranslation } from 'react-i18next'
 import {
   AlertCircle,
@@ -77,6 +78,8 @@ export function CompactModelSelector({
   contextStatus,
 }: CompactModelSelectorProps) {
   const { t } = useTranslation()
+  // Only models the organization allows (managed settings, issue #79)
+  const allowedModels = useAllowedModels()
   const [open, setOpen] = React.useState(false)
   const [expandedConnection, setExpandedConnection] = React.useState<string | null>(null)
 
@@ -115,8 +118,8 @@ export function CompactModelSelector({
   const availableModels = React.useMemo(() => {
     if (connectionUnavailable) return []
     if (!effectiveConnectionDetails) return ANTHROPIC_MODELS
-    return effectiveConnectionDetails.models || ANTHROPIC_MODELS
-  }, [effectiveConnectionDetails, connectionUnavailable])
+    return allowedModels.filter(effectiveConnectionDetails.models || ANTHROPIC_MODELS)
+  }, [effectiveConnectionDetails, connectionUnavailable, allowedModels])
 
   const currentModelDisplayName = React.useMemo(() => {
     const modelToDisplay = connectionDefaultModel ?? currentModel
@@ -290,7 +293,7 @@ export function CompactModelSelector({
                       </button>
                       {isAuthenticated && isExpanded && (
                         <div className="pl-6 flex flex-col gap-0.5">
-                          {(conn.models || ANTHROPIC_MODELS).map(model => {
+                          {allowedModels.filter(conn.models || ANTHROPIC_MODELS).map(model => {
                             const modelId = typeof model === 'string' ? model : model.id
                             const modelName = typeof model === 'string'
                               ? stripPiPrefixForDisplay(getModelShortName(model))

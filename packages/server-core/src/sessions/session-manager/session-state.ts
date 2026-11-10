@@ -28,7 +28,8 @@ import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-sett
 import { buildServersFromSources } from './source-servers'
 import { hasConversationStarted, resolveSupportsBranching } from './managed-session'
 import type { SessionManager } from '../SessionManager'
-import { withoutAutoModel } from '@nexgile/shared/agent/model-router'
+import { isAutoModel, withoutAutoModel } from '@nexgile/shared/agent/model-router'
+import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
 import { normalizeAdditionalDirectories } from '@nexgile/shared/protocol'
 
 export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
@@ -344,6 +345,11 @@ export function setSessionAdditionalDirectories(this: SessionManager, sessionId:
  */
 export async function updateSessionModel(this: SessionManager, sessionId: string, workspaceId: string, model: string | null, connection?: string): Promise<void> {
   sessionLog.info(`[updateSessionModel] sessionId=${sessionId}, model=${model}, connection=${connection}`)
+  // Managed settings (issue #79): a model the organization's allow-list excludes cannot be picked.
+  const managedSettings = getManagedSettings()
+  if (model && !isAutoModel(model) && !isModelAllowed(managedSettings, model)) {
+    throw new Error(modelNotAllowedMessage(managedSettings, model)!)
+  }
   const managed = this.sessions.get(sessionId)
   if (managed) {
     managed.model = model ?? undefined

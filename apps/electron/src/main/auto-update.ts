@@ -38,7 +38,14 @@ import {
   getUpdateHoldVersion,
   setUpdateHoldVersion,
   clearUpdateHoldVersion,
+  getUpdateChannel,
+  getUpdateChannelState,
+  setUpdateChannel,
+  type UpdateChannelState,
 } from '@nexgile/shared/config'
+import type { UpdateChannel } from '@nexgile/shared/managed-settings/types'
+// Registers the managed settings loader, so the update channel an organization sets applies (issue #79)
+import '@nexgile/shared/managed-settings'
 import { readJsonFileSync } from '@nexgile/shared/utils/files'
 import { RPC_CHANNELS, type UpdateInfo } from '../shared/types'
 import type { EventSink } from '@nexgile/server-core/transport'
@@ -213,10 +220,30 @@ autoUpdater.autoDownload = true
 // Install on app quit (if update is downloaded but user hasn't clicked "Restart")
 autoUpdater.autoInstallOnAppQuit = true
 
-/** Point electron-updater at the newest Nexgile release (the normal state). */
+/**
+ * Point electron-updater at the newest Nexgile release of the update channel
+ * (the normal state). The channel is the organization's managed setting, else
+ * the user's choice in Settings, else stable (issue #79). Read on every check,
+ * so a channel change applies to the next one. Leaving beta never downgrades.
+ */
 function useLatestReleaseFeed(): void {
+  const channel = getUpdateChannel()
   autoUpdater.allowDowngrade = false
-  autoUpdater.setFeedURL({ provider: 'generic', url: getNexgileUpdateFeedUrl() })
+  autoUpdater.allowPrerelease = channel === 'beta'
+  autoUpdater.setFeedURL({ provider: 'generic', url: getNexgileUpdateFeedUrl(channel) })
+}
+
+/** The update channel in force and whether the organization manages it. */
+export function getUpdateChannelInfo(): UpdateChannelState {
+  return getUpdateChannelState()
+}
+
+/** Save the user's update channel (refused while managed) and point the updater at it. */
+export function setUpdateChannelPreference(channel: UpdateChannel): UpdateChannelState {
+  setUpdateChannel(channel)
+  useLatestReleaseFeed()
+  autoUpdateLog.info(`Update channel set to ${channel}`)
+  return getUpdateChannelState()
 }
 
 useLatestReleaseFeed()
@@ -229,7 +256,7 @@ if (process.env.NEXGILE_FORCE_DEV_UPDATES === '1') {
   const devConfigPath = path.join(app.getPath('userData'), 'dev-app-update.yml')
   try {
     fs.mkdirSync(path.dirname(devConfigPath), { recursive: true })
-    fs.writeFileSync(devConfigPath, `provider: generic\nurl: ${getNexgileUpdateFeedUrl()}\nupdaterCacheDirName: nexgile-code-updater\n`)
+    fs.writeFileSync(devConfigPath, `provider: generic\nurl: ${getNexgileUpdateFeedUrl(getUpdateChannel())}\nupdaterCacheDirName: nexgile-code-updater\n`)
     autoUpdater.updateConfigPath = devConfigPath
   } catch (error) {
     mainLog.warn('[auto-update] Could not write dev update config:', error)
@@ -614,7 +641,10 @@ export interface AvailableVersions {
 
 /** Every published Nexgile release (from /releases/versions.json), newest first. */
 export async function listAvailableVersions(): Promise<AvailableVersions> {
-  return { currentVersion: getAppVersion(), versions: await listPublishedVersions() }
+  // Beta releases are offered only on the beta channel (issue #79)
+  const channel = getUpdateChannel()
+  const versions = (await listPublishedVersions()).filter(v => channel === 'beta' || v.channel !== 'beta')
+  return { currentVersion: getAppVersion(), versions }
 }
 
 /**

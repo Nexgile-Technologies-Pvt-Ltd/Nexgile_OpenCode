@@ -9,7 +9,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Compass, Globe, Trash2 } from 'lucide-react'
+import { Building2, Compass, Globe, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Page, Info_Section, Info_Table, Info_Alert } from '@/components/info'
 import { Input } from '@/components/ui/input'
@@ -144,6 +144,9 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
     }
   }
 
+  // Team steering (managed settings, #79) is set by the organization: read-only here.
+  const readOnly = file?.scope === 'team'
+
   return (
     <Info_Page
       loading={loading}
@@ -151,7 +154,7 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
       empty={!file && !loading && !error ? t('steering.notFound') : undefined}
     >
       <Info_Page.Header
-        actions={file ? (
+        actions={file && !readOnly ? (
           <Button variant="danger" size="sm" onClick={() => setConfirmDelete(true)} aria-label={t('steering.deleteFile')}>
             <Trash2 className="size-3.5" />
             {t('common.delete')}
@@ -164,13 +167,19 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
           <Info_Page.Hero
             avatar={
               <div className="flex size-full items-center justify-center bg-fill-hover text-secondary">
-                {file.scope === 'global' ? <Globe className="size-4" /> : <Compass className="size-4" />}
+                {file.scope === 'team' ? <Building2 className="size-4" /> : file.scope === 'global' ? <Globe className="size-4" /> : <Compass className="size-4" />}
               </div>
             }
             title={file.name}
             tagline={file.description ?? inclusionLabel(file.inclusion)}
           />
 
+          {readOnly && (
+            <Info_Alert variant="info" data-testid="steering-team-readonly">
+              <Info_Alert.Title>{t('steering.teamReadOnlyTitle')}</Info_Alert.Title>
+              <Info_Alert.Description>{t('steering.teamReadOnlyDescription')}</Info_Alert.Description>
+            </Info_Alert>
+          )}
           {file.overridden && (
             <Info_Alert variant="warning">
               <Info_Alert.Title>{t('steering.overriddenTitle')}</Info_Alert.Title>
@@ -187,19 +196,23 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
             <Info_Table>
               <Info_Table.Row label={t('steering.field.scope')}>{t(`steering.scope.${file.scope}`)}</Info_Table.Row>
               <Info_Table.Row label={t('common.location')}>
+                {file.managedInline ? (
+                  <span className="font-mono text-mono-ui [overflow-wrap:anywhere]">{t('steering.teamInlineLocation')}</span>
+                ) : (
                 <button
                   onClick={handleReveal}
                   className="-my-1 cursor-pointer rounded-xs py-1 text-left font-mono text-mono-ui [overflow-wrap:anywhere] hover:underline"
                 >
                   {file.path}
                 </button>
+                )}
               </Info_Table.Row>
               <Info_Table.Row label={t('steering.reference')}>
                 <span className="font-mono text-mono-ui">#{file.name}</span>
               </Info_Table.Row>
               <Info_Table.Row label={t('steering.field.inclusion')}>
                 <div className="flex flex-col gap-1">
-                  <Select value={draft.inclusion} onValueChange={(v) => update({ inclusion: v as SteeringInclusion })}>
+                  <Select value={draft.inclusion} disabled={readOnly} onValueChange={(v) => update({ inclusion: v as SteeringInclusion })}>
                     <SelectTrigger aria-label={t('steering.field.inclusion')} className="w-56"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {STEERING_INCLUSIONS.map(mode => (
@@ -216,6 +229,7 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
                     value={draft.pattern}
                     onChange={(e) => update({ pattern: e.target.value })}
                     placeholder="src/**/*.ts"
+                    readOnly={readOnly}
                     aria-label={t('steering.field.pattern')}
                     aria-invalid={missingPattern || undefined}
                   />
@@ -226,6 +240,7 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
                   value={draft.description}
                   onChange={(e) => update({ description: e.target.value })}
                   placeholder={t('steering.descriptionPlaceholder')}
+                  readOnly={readOnly}
                   aria-label={t('steering.field.description')}
                   aria-invalid={missingDescription || undefined}
                 />
@@ -235,7 +250,7 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
 
           <Info_Section
             title={t('steering.field.content')}
-            actions={
+            actions={readOnly ? undefined :
               <Button
                 variant="primary"
                 size="sm"
@@ -252,6 +267,7 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
                 value={draft.body}
                 onChange={(e) => update({ body: e.target.value })}
                 rows={16}
+                readOnly={readOnly}
                 className="min-h-64 font-mono text-mono-ui"
                 aria-label={t('steering.field.content')}
               />

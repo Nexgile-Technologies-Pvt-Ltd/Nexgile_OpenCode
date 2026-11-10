@@ -8,7 +8,7 @@
  */
 
 import { createBackendFromConnection, resolveSessionConnection } from '@nexgile/shared/agent/backend'
-import { getLlmConnection, getMiniModel } from '@nexgile/shared/config'
+import { getLlmConnection, getUtilityModel } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import type { AgentInstance, ManagedSession } from './managed-session'
@@ -35,7 +35,7 @@ export async function acquireSessionMiniAgent(managed: ManagedSession, purpose: 
   const agent = createBackendFromConnection(slug, {
     workspace: managed.workspace,
     model: managed.model,
-    miniModel: connection ? (getMiniModel(connection) ?? connection.defaultModel) : undefined,
+    miniModel: connection ? getUtilityModel(connection, managed.model) : undefined,
     session: {
       id: `${purpose}-${managed.id}`,
       workspaceRootPath: managed.workspace.rootPath,

@@ -24,6 +24,9 @@ mock.module('@nexgile/shared/config', () => ({
   getUpdateHoldVersion: () => null,
   setUpdateHoldVersion: () => {},
   clearUpdateHoldVersion: () => {},
+  getUpdateChannel: () => 'stable',
+  getUpdateChannelState: () => ({ channel: 'stable', managed: false }),
+  setUpdateChannel: () => {},
 }))
 
 const autoUpdate = await import('../auto-update')
