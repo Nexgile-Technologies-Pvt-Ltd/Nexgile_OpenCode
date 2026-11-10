@@ -367,6 +367,8 @@ export interface HooksJsonListEntry {
   filePath: string;
   enabled: boolean;
   format: 'nexgile' | 'claude';
+  /** Its action type (MSH-13). */
+  type?: 'command' | 'prompt' | 'agent' | 'verifier' | 'http' | 'mcp_tool';
   /** The Claude Code event a Claude-format hook was written for. */
   claudeEvent?: string;
   /** Plugin the hook belongs to. */

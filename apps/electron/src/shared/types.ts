@@ -1420,6 +1420,9 @@ export interface ElectronAPI {
   /** Model for Claude subagents whose call names none; null = the session's model */
   getSubagentModel(): Promise<'haiku' | 'sonnet' | null>
   setSubagentModel(model: 'haiku' | 'sonnet' | null): Promise<void>
+  /** Model of prompt and verifier hooks (MSH-13). */
+  getHookModel(): Promise<'fast' | 'session'>
+  setHookModel(model: 'fast' | 'session' | null): Promise<void>
   /** Smart intent detection: a message read as a question is answered without changes (default on). */
   getIntentDetection(): Promise<boolean>
   setIntentDetection(enabled: boolean): Promise<void>

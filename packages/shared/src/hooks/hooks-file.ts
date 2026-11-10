@@ -10,6 +10,11 @@
  * never run through a shell). One invalid hook is reported and skipped; the
  * rest of the file still loads.
  *
+ * Action types (MSH-13): `command`; `prompt` and `verifier` (a model checks the
+ * event, model-actions.ts); `agent` (an instruction to the running agent);
+ * `http` and `mcp_tool` (network-actions.ts). The global file's `security`
+ * settings limit http hooks and project model hooks.
+ *
  * The per-hook files of `.nexgile/hooks/<id>.json` (types.ts, storage.ts) are
  * OpenCode's older format; MSH-20 moves them into this file once.
  */
@@ -22,6 +27,7 @@ import { isClaudeHooksDocument, parseClaudeHooksObject } from './claude-format.t
 import { getProjectNexgileDir } from '../nexgile-project/paths.ts';
 import { FILE_HOOK_EVENTS, POST_TOOL_HOOK_EVENTS, resolveHookEventName, type HookEventName } from './events.ts';
 import { isReservedHookEnvKey } from './contract.ts';
+import { httpHookFieldProblem } from './network-actions.ts';
 
 /** Events an agent hook (an instruction to the running agent) may run on. */
 const AGENT_HOOK_EVENTS: ReadonlySet<HookEventName> = new Set([...FILE_HOOK_EVENTS, ...POST_TOOL_HOOK_EVENTS]);
@@ -37,9 +43,46 @@ export const HOOK_TIMEOUT_MAX_GLOBAL_MS = 600_000;
 
 export type HookFailureMode = 'block' | 'warn' | 'ignore';
 export type HookEnforcement = 'advisory' | 'security';
-/** Action types of the reference. `command` and `agent` run here; the others are MSH-13. */
+/** Action types of the reference, all of which run here (MSH-13). */
 export type HooksJsonActionType = 'command' | 'prompt' | 'agent' | 'verifier' | 'http' | 'mcp_tool';
-export const HOOKS_JSON_RUNNABLE_TYPES: readonly HooksJsonActionType[] = ['command', 'agent'];
+export const HOOKS_JSON_RUNNABLE_TYPES: readonly HooksJsonActionType[] = ['command', 'prompt', 'agent', 'verifier', 'http', 'mcp_tool'];
+
+/** Default timeouts of the model hooks: a model answers slower than a script (MSH-13). */
+export const HOOK_PROMPT_TIMEOUT_DEFAULT_MS = 30_000;
+export const HOOK_VERIFIER_TIMEOUT_DEFAULT_MS = 60_000;
+
+/** Events a `prompt` or `verifier` hook may run on (MSH-13). */
+export const MODEL_HOOK_EVENTS: ReadonlySet<HookEventName> = new Set<HookEventName>([
+  ...FILE_HOOK_EVENTS,
+  'PostToolUse',
+  'PostToolUseFailure',
+  'PermissionDenied',
+  'ThreadCreated',
+  'ThreadReported',
+  'PreToolUse',
+  'UserPromptSubmit',
+  'UserPromptExpansion',
+  'BeforeTaskComplete',
+  'SubagentStop',
+  'TeammateIdle',
+  'TeamTaskCreated',
+  'TeamTaskCompleted',
+  'Stop',
+  'PostToolBatch',
+]);
+
+/** Events no `http` or `mcp_tool` hook runs on: they run before a session can reach a network or a server. */
+export const NETWORK_HOOK_EXCLUDED_EVENTS: ReadonlySet<HookEventName> = new Set<HookEventName>(['WorktreeCreate', 'WorktreeRemove', 'Setup']);
+
+/** The global file's `security` settings (MSH-13). Read from the global hooks.json only. */
+export interface HooksJsonSecurity {
+  /** When set, an http hook runs only if its url matches one of these (`*` matches anything). */
+  allowedHttpHookUrls?: string[];
+  /** When set, the only variables any http hook's headers may read. */
+  httpHookAllowedEnvVars?: string[];
+  /** `false` stops every project prompt, verifier and agent hook on this machine. */
+  allowProjectModelHooks?: boolean;
+}
 
 /** Where a hook comes from. Claude Code and plugin hooks are added by MSH-16 / COW-01. */
 export type HooksJsonScope = 'global' | 'project';
@@ -75,8 +118,20 @@ export interface HooksJsonHook {
   /** Effective: `block` for a security hook unless set, otherwise `warn`. */
   failureMode: HookFailureMode;
   passStdin: boolean;
-  /** Instruction of an agent hook. */
+  /** Instruction of an agent hook; question of a prompt or verifier hook. */
   prompt?: string;
+  /** A prompt or verifier hook's model (a global hook's `apiConfigId`: a model id of the session's connection). */
+  model?: string;
+  /** Where an http hook posts. */
+  url?: string;
+  /** An http hook's headers; values may read the variables `allowedEnvVars` lists. */
+  headers?: Record<string, string>;
+  allowedEnvVars?: string[];
+  /** An mcp_tool hook's server (an enabled source's slug) and tool. */
+  server?: string;
+  tool?: string;
+  /** An mcp_tool hook's arguments; `${path}` reads the event's document. */
+  input?: Record<string, unknown>;
   /** Removed after its first successful run (a skill's Claude Code hooks, MSH-16). */
   once?: boolean;
 }
@@ -118,6 +173,8 @@ export interface HooksJsonIssue {
 export interface HooksJsonFileResult {
   hooks: LoadedHooksJsonHook[];
   issues: HooksJsonIssue[];
+  /** The global file's `security` settings (MSH-13). */
+  security?: HooksJsonSecurity;
   /** False when the file does not exist. */
   exists: boolean;
 }
@@ -126,7 +183,19 @@ const HOOK_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 const HOOK_KEYS = new Set([
   'id', 'event', 'description', 'enabled', 'type', 'command', 'args', 'cwd', 'env', 'timeoutMs',
   'matcher', 'enforcement', 'failureMode', 'passStdin', 'prompt', 'stdinFormat',
+  'url', 'headers', 'allowedEnvVars', 'server', 'tool', 'input', 'apiConfigId',
 ]);
+/** The fields each action type reads, past the common ones. */
+const TYPE_FIELDS: Record<HooksJsonActionType, readonly string[]> = {
+  command: ['command', 'args', 'cwd', 'env'],
+  prompt: ['prompt', 'apiConfigId'],
+  verifier: ['prompt', 'apiConfigId'],
+  agent: ['prompt'],
+  http: ['url', 'headers', 'allowedEnvVars'],
+  mcp_tool: ['server', 'tool', 'input'],
+};
+const TYPED_FIELDS = new Set(Object.values(TYPE_FIELDS).flat());
+const SECURITY_KEYS = new Set(['allowedHttpHookUrls', 'httpHookAllowedEnvVars', 'allowProjectModelHooks']);
 const MATCHER_KEYS = new Set(['tools', 'excludeTools', 'paths', 'modes', 'subjects']);
 const FILE_KEYS = new Set(['$schema', 'version', 'hooks', 'security']);
 const CLAUDE_FILE_KEYS = new Set(['$schema', 'version', 'hooks', 'security', 'disableAllHooks']);
@@ -194,6 +263,10 @@ export function parseHooksJsonHook(
     else errors.push(`Unknown type "${String(raw.type)}"`);
   }
   if (!HOOKS_JSON_RUNNABLE_TYPES.includes(type)) errors.push(`Hooks of type "${type}" are not supported yet`);
+  // A field of another action type is a mistake worth saying (`url` on a command hook)
+  for (const key of Object.keys(raw)) {
+    if (TYPED_FIELDS.has(key) && !TYPE_FIELDS[type].includes(key)) errors.push(`A ${type} hook takes no "${key}"`);
+  }
 
   if (raw.description !== undefined && (typeof raw.description !== 'string' || raw.description.length > 500)) errors.push('"description" must be a string of at most 500 characters');
   if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean') errors.push('"enabled" must be true or false');
@@ -203,11 +276,47 @@ export function parseHooksJsonHook(
   if (type === 'command') {
     if (typeof command !== 'string' || !command.trim()) errors.push('"command" is required for a command hook');
     else if (command.length > 1024) errors.push('"command" is longer than 1024 characters');
-    if (raw.prompt !== undefined) errors.push('A command hook takes no "prompt"');
-  } else {
+  } else if (type === 'prompt' || type === 'verifier' || type === 'agent') {
     if (typeof raw.prompt !== 'string' || !raw.prompt.trim()) errors.push(`"prompt" is required for a ${type} hook`);
-    for (const key of ['command', 'args', 'cwd', 'env'] as const) {
-      if (raw[key] !== undefined) errors.push(`A ${type} hook takes no "${key}"`);
+    else if (raw.prompt.length > 20_000) errors.push('"prompt" is longer than 20000 characters');
+  }
+
+  // apiConfigId: a global prompt or verifier hook's model; a project file may not pick one
+  let model: string | undefined;
+  if (raw.apiConfigId !== undefined && TYPE_FIELDS[type].includes('apiConfigId')) {
+    if (typeof raw.apiConfigId !== 'string' || !raw.apiConfigId.trim()) errors.push('"apiConfigId" must be a model id');
+    else if (scope !== 'global') warnings.push('"apiConfigId" is a global-only option; this hook uses the model of Settings → AI → Model for prompt hooks');
+    else model = raw.apiConfigId.trim();
+  }
+
+  let url: string | undefined;
+  let headers: Record<string, string> | undefined;
+  let allowedEnvVars: string[] | undefined;
+  if (type === 'http') {
+    if (typeof raw.url !== 'string' || !raw.url.trim()) errors.push('"url" is required for an http hook');
+    else url = raw.url.trim();
+    if (raw.headers !== undefined) {
+      if (!isPlainObject(raw.headers) || !Object.values(raw.headers).every(value => typeof value === 'string')) errors.push('"headers" must be an object of strings');
+      else headers = raw.headers as Record<string, string>;
+    }
+    allowedEnvVars = stringList(raw.allowedEnvVars, '"allowedEnvVars"', errors);
+    if (url) {
+      const problem = httpHookFieldProblem({ url, ...(headers ? { headers } : {}), ...(allowedEnvVars ? { allowedEnvVars } : {}) });
+      if (problem) errors.push(`The http hook ${problem}`);
+    }
+  }
+
+  let server: string | undefined;
+  let tool: string | undefined;
+  let input: Record<string, unknown> | undefined;
+  if (type === 'mcp_tool') {
+    if (typeof raw.server !== 'string' || !raw.server.trim()) errors.push('"server" is required for an mcp_tool hook');
+    else server = raw.server.trim();
+    if (typeof raw.tool !== 'string' || !raw.tool.trim()) errors.push('"tool" is required for an mcp_tool hook');
+    else tool = raw.tool.trim();
+    if (raw.input !== undefined) {
+      if (!isPlainObject(raw.input)) errors.push('"input" must be an object');
+      else input = raw.input;
     }
   }
 
@@ -231,7 +340,7 @@ export function parseHooksJsonHook(
     }
   }
 
-  let timeoutMs = HOOK_TIMEOUT_DEFAULT_MS;
+  let timeoutMs = type === 'prompt' ? HOOK_PROMPT_TIMEOUT_DEFAULT_MS : type === 'verifier' ? HOOK_VERIFIER_TIMEOUT_DEFAULT_MS : HOOK_TIMEOUT_DEFAULT_MS;
   if (raw.timeoutMs !== undefined) {
     if (typeof raw.timeoutMs !== 'number' || !Number.isFinite(raw.timeoutMs) || raw.timeoutMs <= 0) errors.push('"timeoutMs" must be a positive number');
     else timeoutMs = Math.round(raw.timeoutMs);
@@ -275,6 +384,12 @@ export function parseHooksJsonHook(
   if (type === 'agent' && event && !AGENT_HOOK_EVENTS.has(event)) {
     errors.push(`An agent hook runs on the file events, PostToolUse and PostToolUseFailure only, not on ${event}`);
   }
+  if ((type === 'prompt' || type === 'verifier') && event && !MODEL_HOOK_EVENTS.has(event)) {
+    errors.push(`A ${type} hook cannot run on ${event}`);
+  }
+  if ((type === 'http' || type === 'mcp_tool') && event && NETWORK_HOOK_EXCLUDED_EVENTS.has(event)) {
+    errors.push(`An ${type} hook cannot run on ${event}`);
+  }
 
   if (errors.length > 0 || !id || !event) return { ok: false, ...(id ? { id } : {}), errors };
 
@@ -295,6 +410,13 @@ export function parseHooksJsonHook(
     failureMode,
     passStdin: raw.passStdin !== false,
     ...(typeof raw.prompt === 'string' ? { prompt: raw.prompt } : {}),
+    ...(model ? { model } : {}),
+    ...(url ? { url } : {}),
+    ...(headers ? { headers } : {}),
+    ...(allowedEnvVars ? { allowedEnvVars } : {}),
+    ...(server ? { server } : {}),
+    ...(tool ? { tool } : {}),
+    ...(input ? { input } : {}),
   };
   return { ok: true, hook, warnings };
 }
@@ -330,6 +452,10 @@ export function parseHooksJsonDocument(raw: unknown, scope: HooksJsonScope, file
   }
   if (raw.version === undefined) issue('"version": 1 is missing', 'warning');
   if (raw.security !== undefined && scope !== 'global') issue('"security" is read from the global hooks file only; ignored here', 'warning');
+  if (raw.security !== undefined && scope === 'global') {
+    const security = parseHooksJsonSecurity(raw.security, message => issue(message));
+    if (security) result.security = security;
+  }
   if (raw.hooks === undefined) return result;
   if (!Array.isArray(raw.hooks)) {
     issue('"hooks" must be a list');
@@ -357,6 +483,29 @@ export function parseHooksJsonDocument(raw: unknown, scope: HooksJsonScope, file
     result.hooks.push({ scope, filePath, hook: parsed.hook, origin: { format: 'nexgile' } });
   });
   return result;
+}
+
+/** The global file's `security` object (MSH-13); `report` hears what is wrong with it. */
+export function parseHooksJsonSecurity(raw: unknown, report: (message: string) => void): HooksJsonSecurity | undefined {
+  if (!isPlainObject(raw)) {
+    report('"security" must be an object');
+    return undefined;
+  }
+  const errors: string[] = [];
+  for (const key of Object.keys(raw)) {
+    if (!SECURITY_KEYS.has(key)) errors.push(`Unknown field "security.${key}"`);
+  }
+  const security: HooksJsonSecurity = {};
+  const urls = stringList(raw.allowedHttpHookUrls, '"security.allowedHttpHookUrls"', errors);
+  if (urls) security.allowedHttpHookUrls = urls;
+  const vars = stringList(raw.httpHookAllowedEnvVars, '"security.httpHookAllowedEnvVars"', errors);
+  if (vars) security.httpHookAllowedEnvVars = vars;
+  if (raw.allowProjectModelHooks !== undefined) {
+    if (typeof raw.allowProjectModelHooks !== 'boolean') errors.push('"security.allowProjectModelHooks" must be true or false');
+    else security.allowProjectModelHooks = raw.allowProjectModelHooks;
+  }
+  for (const message of errors) report(message);
+  return security;
 }
 
 /** Read and validate one hooks.json file. A missing file loads nothing and reports nothing. */

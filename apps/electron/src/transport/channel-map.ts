@@ -191,6 +191,8 @@ export const CHANNEL_MAP = {
   setDefaultTerminalProfile: invoke(RPC_CHANNELS.settings.SET_DEFAULT_TERMINAL_PROFILE),
   getSubagentModel: invoke(RPC_CHANNELS.settings.GET_SUBAGENT_MODEL),
   setSubagentModel: invoke(RPC_CHANNELS.settings.SET_SUBAGENT_MODEL),
+  getHookModel: invoke(RPC_CHANNELS.settings.GET_HOOK_MODEL),
+  setHookModel: invoke(RPC_CHANNELS.settings.SET_HOOK_MODEL),
   getIntentDetection: invoke(RPC_CHANNELS.settings.GET_INTENT_DETECTION),
   setIntentDetection: invoke(RPC_CHANNELS.settings.SET_INTENT_DETECTION),
   getNetworkProxySettings: invoke(RPC_CHANNELS.settings.GET_NETWORK_PROXY),

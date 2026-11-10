@@ -7,7 +7,7 @@ import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { loadHooksJsonSnapshot } from './session.ts';
 import { areProjectHooksNever, getHooksJsonApprovalState } from './trust.ts';
 import type { HooksJsonListEntry } from './types.ts';
-import type { HooksJsonMatcher } from './hooks-file.ts';
+import type { HooksJsonHook, HooksJsonMatcher } from './hooks-file.ts';
 
 function matcherText(matcher: HooksJsonMatcher): string | undefined {
   const parts = [
@@ -19,13 +19,23 @@ function matcherText(matcher: HooksJsonMatcher): string | undefined {
   return parts.length ? parts.join(' · ') : undefined;
 }
 
+/** What a hook does, as one line: its command, question, url or tool (MSH-13). */
+export function hookActionText(hook: HooksJsonHook): string | undefined {
+  switch (hook.type) {
+    case 'command': return [hook.command, ...hook.args].filter(Boolean).join(' ');
+    case 'http': return hook.url ? `POST ${hook.url}` : undefined;
+    case 'mcp_tool': return hook.server && hook.tool ? `${hook.server} → ${hook.tool}` : undefined;
+    default: return hook.prompt;
+  }
+}
+
 export function listHooksJsonEntries(projectRoot: string, workspaceRoot?: string): HooksJsonListEntry[] {
   const trusted = isFolderTrusted(projectRoot);
   const never = trusted && areProjectHooksNever(projectRoot);
   return loadHooksJsonSnapshot(projectRoot, { projectTrusted: trusted, ...(workspaceRoot ? { workspaceRoot } : {}) }).hooks.map(loaded => {
     const { hook, origin, scope } = loaded;
     const matcher = matcherText(hook.matcher);
-    const command = hook.type === 'agent' ? hook.prompt : [hook.command, ...hook.args].filter(Boolean).join(' ');
+    const command = hookActionText(hook);
     let approval: HooksJsonListEntry['approval'];
     if (scope === 'project' && !loaded.untrusted) {
       try {
@@ -43,6 +53,7 @@ export function listHooksJsonEntries(projectRoot: string, workspaceRoot?: string
       filePath: loaded.filePath,
       enabled: hook.enabled,
       format: origin.format,
+      type: hook.type,
       ...(origin.claudeEvent ? { claudeEvent: origin.claudeEvent } : {}),
       ...(origin.plugin ? { plugin: origin.plugin } : {}),
       ...(matcher ? { matcherText: matcher } : {}),

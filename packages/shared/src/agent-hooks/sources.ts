@@ -17,6 +17,7 @@ import {
   hooksJsonApprovalId,
 } from '../hooks/trust.ts';
 import { loadHooksJsonSnapshot } from '../hooks/session.ts';
+import type { HooksJsonHook } from '../hooks/hooks-file.ts';
 import { loadProjectSkillHooks } from '../hooks/skill-hooks.ts';
 import { loadCustomAgentsFromDir } from '../custom-agents/storage.ts';
 import { getProjectAgentsDir } from '../nexgile-project/paths.ts';
@@ -147,12 +148,19 @@ export interface ApprovableProjectHook {
   filePath: string;
   enabled: boolean;
   agentName?: string;
-  actionType: 'shell' | 'agent';
+  actionType: 'shell' | 'agent' | 'prompt' | 'verifier' | 'http' | 'mcp_tool';
   /** Shell hooks: the exact executable and arguments it runs. */
   executable?: string;
   args?: string[];
   cwd?: string;
   prompt?: string;
+  /** http hooks (MSH-13): where it posts and the names of the headers it sets. */
+  url?: string;
+  headerNames?: string[];
+  /** mcp_tool hooks (MSH-13): what it calls, its arguments as JSON. */
+  server?: string;
+  tool?: string;
+  input?: string;
   /** What the approval is bound to, as the hook is now. */
   fingerprint: string;
 }
@@ -173,6 +181,22 @@ function fromHookDefinition(projectRoot: string, entry: Pick<LoadedHook, 'id' | 
     return { ...base, actionType: 'shell', executable, args, ...(hook.action.cwd ? { cwd: hook.action.cwd } : {}) };
   }
   return { ...base, actionType: 'agent', prompt: hook.action.prompt };
+}
+
+/** What a hooks.json hook does, as the review list shows it before it may run (MSH-13: every action type). */
+function hooksJsonReviewAction(hook: HooksJsonHook): Pick<ApprovableProjectHook, 'actionType' | 'executable' | 'args' | 'cwd' | 'prompt' | 'url' | 'headerNames' | 'server' | 'tool' | 'input'> {
+  switch (hook.type) {
+    case 'agent':
+    case 'prompt':
+    case 'verifier':
+      return { actionType: hook.type, prompt: hook.prompt ?? '' };
+    case 'http':
+      return { actionType: 'http', url: hook.url ?? '', ...(hook.headers && Object.keys(hook.headers).length ? { headerNames: Object.keys(hook.headers) } : {}) };
+    case 'mcp_tool':
+      return { actionType: 'mcp_tool', server: hook.server ?? '', tool: hook.tool ?? '', ...(hook.input ? { input: JSON.stringify(hook.input) } : {}) };
+    default:
+      return { actionType: 'shell', executable: hook.command ?? '', args: hook.args, ...(hook.cwd ? { cwd: hook.cwd } : {}) };
+  }
 }
 
 /**
@@ -204,9 +228,7 @@ export function listApprovableProjectHooks(projectRoot: string): ApprovableProje
         filePath: loaded.filePath,
         enabled: hook.enabled,
         fingerprint: computeHooksJsonFingerprint(hook, projectRoot),
-        ...(hook.type === 'agent'
-          ? { actionType: 'agent' as const, prompt: hook.prompt ?? '' }
-          : { actionType: 'shell' as const, executable: hook.command ?? '', args: hook.args, ...(hook.cwd ? { cwd: hook.cwd } : {}) }),
+        ...hooksJsonReviewAction(hook),
       });
     }
   } catch {

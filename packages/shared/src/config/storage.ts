@@ -91,6 +91,9 @@ export {
   SUBAGENT_MODELS,
   getSubagentModel,
   setSubagentModel,
+  HOOK_MODELS,
+  getHookModel,
+  setHookModel,
   getIntentDetectionEnabled,
   setIntentDetectionEnabled,
   getRtkEnabled,
@@ -112,7 +115,7 @@ export {
   setGitBashPath,
   clearGitBashPath,
 } from './storage/preferences.ts';
-export type { SubagentModel, CrashReportingConsent, AgentBrowser } from './storage/preferences.ts';
+export type { SubagentModel, HookModel, CrashReportingConsent, AgentBrowser } from './storage/preferences.ts';
 export {
   generateWorkspaceId,
   findWorkspaceIcon,

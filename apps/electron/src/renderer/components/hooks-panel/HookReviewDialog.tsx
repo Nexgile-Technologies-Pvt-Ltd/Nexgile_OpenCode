@@ -28,6 +28,14 @@ import type { HookTrustItem, HookTrustResult } from '../../../shared/types'
 import { hookTriggerLabel } from './hook-format'
 import { useHookTrust } from './useHookTrust'
 
+/** The hooks.json action types a review names (MSH-13). */
+const REVIEW_TYPE_LABELS = {
+  prompt: 'hooks.actionType.prompt',
+  verifier: 'hooks.actionType.verifier',
+  http: 'hooks.actionType.http',
+  mcp_tool: 'hooks.actionType.mcpTool',
+} as const
+
 export interface HookReviewDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -109,6 +117,12 @@ export function HookReviewDialog({ open, onOpenChange, workspaceId, workingDirec
                         <dd className="text-secondary">{hook.agentName}</dd>
                       </>
                     )}
+                    {hook.actionType !== 'shell' && hook.actionType !== 'agent' && (
+                      <>
+                        <dt className="text-tertiary">{t('hooks.review.type')}</dt>
+                        <dd className="text-secondary">{t(REVIEW_TYPE_LABELS[hook.actionType])}</dd>
+                      </>
+                    )}
                     <dt className="text-tertiary">{t('hooks.review.event')}</dt>
                     <dd className="text-secondary">{hook.trigger ? hookTriggerLabel(t, hook.trigger) : hook.event}</dd>
                     {hook.actionType === 'shell' ? (
@@ -126,9 +140,31 @@ export function HookReviewDialog({ open, onOpenChange, workspaceId, workingDirec
                           </>
                         )}
                       </>
+                    ) : hook.actionType === 'http' ? (
+                      <>
+                        <dt className="text-tertiary">{t('hooks.review.postsTo')}</dt>
+                        <dd className="font-mono text-[11.5px] text-foreground break-all select-text" data-testid="hook-review-url">{hook.url}</dd>
+                        {hook.headerNames && hook.headerNames.length > 0 && (
+                          <>
+                            <dt className="text-tertiary">{t('hooks.review.headers')}</dt>
+                            <dd className="font-mono text-[11.5px] text-secondary break-all select-text">{hook.headerNames.join(', ')}</dd>
+                          </>
+                        )}
+                      </>
+                    ) : hook.actionType === 'mcp_tool' ? (
+                      <>
+                        <dt className="text-tertiary">{t('hooks.review.mcpTool')}</dt>
+                        <dd className="font-mono text-[11.5px] text-foreground break-all select-text" data-testid="hook-review-mcp-tool">{`${hook.server} → ${hook.tool}`}</dd>
+                        {hook.input && (
+                          <>
+                            <dt className="text-tertiary">{t('hooks.review.input')}</dt>
+                            <dd className="max-h-24 overflow-auto font-mono text-[11.5px] text-secondary break-all select-text">{hook.input}</dd>
+                          </>
+                        )}
+                      </>
                     ) : (
                       <>
-                        <dt className="text-tertiary">{t('hooks.detail.prompt')}</dt>
+                        <dt className="text-tertiary">{hook.actionType === 'prompt' || hook.actionType === 'verifier' ? t('hooks.review.question') : t('hooks.detail.prompt')}</dt>
                         <dd className="max-h-24 overflow-auto whitespace-pre-wrap break-words text-secondary select-text">{hook.prompt}</dd>
                       </>
                     )}

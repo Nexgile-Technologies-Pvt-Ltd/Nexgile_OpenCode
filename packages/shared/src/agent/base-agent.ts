@@ -34,7 +34,8 @@ import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from './thinking-level
 import type { PermissionMode } from './mode-manager.ts';
 import type { LoadedSource } from '../sources/types.ts';
 import { buildCallLlmRequest, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from './llm-tool.ts';
-import { getLlmConnections, getDefaultLlmConnection } from '../config/storage.ts';
+import { getLlmConnections, getDefaultLlmConnection, getHookModel } from '../config/storage.ts';
+import { proxyToolName } from '../mcp/proxy-tool-name.ts';
 import { loadAllSources } from '../sources/storage.ts';
 import type { ApiServerConfig } from '../mcp/mcp-pool.ts';
 
@@ -746,6 +747,24 @@ export abstract class BaseAgent implements AgentBackend {
         getEnvFileDir: () => {
           const sessionPath = this.getSessionStoragePath();
           return sessionPath ? hookEnvDir(sessionPath) : undefined;
+        },
+        // prompt and verifier hooks (MSH-13): one plain completion of the session's connection
+        askModel: async ({ systemPrompt, prompt, model, signal }) => {
+          const result = await this.queryLlm({ prompt, systemPrompt, ...(model ? { model } : {}), maxTokens: 1024 }, { signal });
+          return result.text;
+        },
+        // Settings → AI → Model for prompt hooks: the connection's fast model (the default) or the session's
+        getHookModel: () => (getHookModel() === 'session' ? this._model : undefined),
+        // mcp_tool hooks (MSH-13): a tool of a source connected in this session
+        callMcpTool: async ({ server, tool, arguments: args, signal }) => {
+          const pool = this.config.mcpPool;
+          if (!pool) throw new Error('this session has no MCP servers');
+          if (!pool.isConnected(server)) {
+            const connected = pool.getConnectedSlugs();
+            throw new Error(`the source "${server}" is not enabled in this session${connected.length ? ` (enabled: ${connected.join(', ')})` : ''}`);
+          }
+          const result = await pool.callTool(proxyToolName(server, tool), args, { signal });
+          return { text: result.content, isError: result.isError };
         },
       });
     }
@@ -1995,6 +2014,7 @@ ${formattedMessages}
     }
     this.hooksJson.getSession().resetCompletionBudget();
     this.hooksJson.getSession().resetTurnBudgets();
+    this.hooksJson.getSession().resetMessageBudgets();
     if (isCompactCommand) {
       const preCompact = await this.emitHookEvent('PreCompact', { subject: 'manual', fields: { compact: { trigger: 'manual', cause: 'button', ...this.contextUsageFields() } } });
       if (preCompact.blocked) return { refusal: `A PreCompact hook ("${preCompact.blockedBy}") cancelled the condense: ${preCompact.reason}`, context };

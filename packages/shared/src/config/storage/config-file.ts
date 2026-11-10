@@ -20,7 +20,7 @@ import type { DecisionLayerStoredSettings } from '../../decisions/settings.ts';
 import type { Workspace } from '@nexgile/core/types';
 import type { LlmConnection } from '../llm-connections.ts';
 import { copyFileSync } from 'fs';
-import type { SubagentModel } from './preferences.ts';
+import type { HookModel, SubagentModel } from './preferences.ts';
 
 // Config stored in JSON file (credentials stored in encrypted file, not here)
 export interface StoredConfig {
@@ -65,6 +65,7 @@ export interface StoredConfig {
   enable1MContext?: boolean;  // Enable 1M context window for supported models (default: false — opt-in; requires Anthropic Tier 4+)
   autoCompactWindow?: number;  // Auto-compact when the context reaches this many tokens (100000–1000000), in Claude and Pi sessions. Unset: each SDK's default, near the model's full window (1M on Opus 5.5)
   subagentModel?: SubagentModel;  // Claude: model for subagents whose call names none (never above the session's model). Unset: same as the session
+  hookModel?: HookModel;  // Model of prompt and verifier hooks (MSH-13): the connection's fast model (unset) or the session's
   intentDetection?: boolean;  // Smart intent detection: a message read as a question is answered without changes (changes ask first). Default: true
   // Token optimization
   rtkEnabled?: boolean;  // Route Bash commands through rtk to compress tool output (default: false). https://github.com/rtk-ai/rtk

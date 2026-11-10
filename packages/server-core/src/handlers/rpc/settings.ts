@@ -46,6 +46,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.SET_DEFAULT_TERMINAL_PROFILE,
   RPC_CHANNELS.settings.GET_SUBAGENT_MODEL,
   RPC_CHANNELS.settings.SET_SUBAGENT_MODEL,
+  RPC_CHANNELS.settings.GET_HOOK_MODEL,
+  RPC_CHANNELS.settings.SET_HOOK_MODEL,
   RPC_CHANNELS.settings.GET_INTENT_DETECTION,
   RPC_CHANNELS.settings.SET_INTENT_DETECTION,
   RPC_CHANNELS.tools.GET_BROWSER_TOOL_ENABLED,
@@ -153,6 +155,20 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       throw new Error(`Invalid subagent model: ${model}. Valid values: ${SUBAGENT_MODELS.join(', ')}, or null`)
     }
     setSubagentModel(model as typeof SUBAGENT_MODELS[number] | null)
+  })
+
+  // Model of prompt and verifier hooks (MSH-13): 'fast' (the connection's utility model) or 'session'.
+  server.handle(RPC_CHANNELS.settings.GET_HOOK_MODEL, async () => {
+    const { getHookModel } = await import('@nexgile/shared/config/storage')
+    return getHookModel()
+  })
+
+  server.handle(RPC_CHANNELS.settings.SET_HOOK_MODEL, async (_ctx, model: string | null) => {
+    const { HOOK_MODELS, setHookModel } = await import('@nexgile/shared/config/storage')
+    if (model !== null && !(HOOK_MODELS as readonly string[]).includes(model)) {
+      throw new Error(`Invalid hook model: ${model}. Valid values: ${HOOK_MODELS.join(', ')}, or null`)
+    }
+    setHookModel(model as typeof HOOK_MODELS[number] | null)
   })
 
   // Smart intent detection: questions are answered without changes (default on).

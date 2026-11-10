@@ -434,6 +434,29 @@ export function setAutoCompactWindow(tokens: number | null): void {
   saveConfig(config);
 }
 
+/**
+ * The model prompt and verifier hooks ask (MSH-13): the connection's fast model
+ * (its utility model, the default) or the session's own model. A global hook's
+ * `apiConfigId` names its own.
+ */
+export const HOOK_MODELS = ['fast', 'session'] as const;
+
+export type HookModel = typeof HOOK_MODELS[number];
+
+export function getHookModel(): HookModel {
+  const value = loadStoredConfig()?.hookModel;
+  return HOOK_MODELS.includes(value as HookModel) ? (value as HookModel) : 'fast';
+}
+
+/** Set the model of prompt and verifier hooks; `null` (or `fast`) is the default. */
+export function setHookModel(model: HookModel | null): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  if (model === 'session') config.hookModel = model;
+  else delete config.hookModel;
+  saveConfig(config);
+}
+
 /** Models a subagent can be moved to, cheapest first (the Agent tool's `model` aliases). */
 export const SUBAGENT_MODELS = ['haiku', 'sonnet'] as const;
 

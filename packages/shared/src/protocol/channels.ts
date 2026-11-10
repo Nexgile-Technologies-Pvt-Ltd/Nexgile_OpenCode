@@ -257,6 +257,8 @@ export const RPC_CHANNELS = {
     SET_DEFAULT_TERMINAL_PROFILE: 'settings:setDefaultTerminalProfile',
     GET_SUBAGENT_MODEL: 'settings:getSubagentModel',
     SET_SUBAGENT_MODEL: 'settings:setSubagentModel',
+    GET_HOOK_MODEL: 'settings:getHookModel',
+    SET_HOOK_MODEL: 'settings:setHookModel',
     GET_INTENT_DETECTION: 'settings:getIntentDetection',
     SET_INTENT_DETECTION: 'settings:setIntentDetection',
     GET_NETWORK_PROXY: 'settings:getNetworkProxy',

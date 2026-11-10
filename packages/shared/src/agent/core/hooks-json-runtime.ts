@@ -27,6 +27,8 @@ import type { HookEventName } from '../../hooks/events.ts';
 import type { HookEventOutcomeWithExtras, HookToolContext } from '../../hooks/engine.ts';
 import { hookRelativePath } from '../../hooks/matcher.ts';
 import { escapeHookAgentText, type HookAnswerExtra } from '../../hooks/contract.ts';
+import type { HookModelAsk } from '../../hooks/model-actions.ts';
+import type { HookMcpToolCaller } from '../../hooks/network-actions.ts';
 
 export interface AgentHooksRuntimeDeps {
   getProjectRoot: () => string;
@@ -46,6 +48,12 @@ export interface AgentHooksRuntimeDeps {
   onNotice?: (notice: string) => void;
   /** The folder of the variables hooks keep for the agent's commands (`CLAUDE_ENV_FILE`, hooks/env-file.ts). */
   getEnvFileDir?: () => string | undefined;
+  /** Asks a model for a prompt or verifier hook (MSH-13). */
+  askModel?: HookModelAsk;
+  /** The model prompt and verifier hooks ask; undefined: the backend's fast model. */
+  getHookModel?: () => string | undefined;
+  /** Calls a tool of an enabled source for an mcp_tool hook (MSH-13). */
+  callMcpTool?: HookMcpToolCaller;
 }
 
 /** What a PreToolUse run decided. */
@@ -107,6 +115,9 @@ export class AgentHooksRuntime {
         ...(this.deps.isSubtask ? { isSubtask: true } : {}),
         ...(this.deps.onNotice ? { onNotice: this.deps.onNotice } : {}),
         ...(this.deps.getEnvFileDir?.() ? { envFileDir: this.deps.getEnvFileDir()! } : {}),
+        ...(this.deps.askModel ? { askModel: this.deps.askModel } : {}),
+        ...(this.deps.getHookModel ? { getHookModel: this.deps.getHookModel } : {}),
+        ...(this.deps.callMcpTool ? { callMcpTool: this.deps.callMcpTool } : {}),
         ...this.deps.sessionOptions,
       });
       // Take the snapshot now: it is what this session runs to its end

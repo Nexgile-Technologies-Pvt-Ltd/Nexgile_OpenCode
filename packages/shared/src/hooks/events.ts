@@ -159,6 +159,21 @@ export const HOOK_TOOL_BUDGET_EXHAUSTED_WARNING =
 export const HOOK_FILE_BUDGET_EXHAUSTED_WARNING =
   'File-event hooks are skipped for the rest of this turn: they used up their per-turn budget. Tool hooks have a budget of their own and keep running.';
 
+/**
+ * Model requests of prompt and verifier hooks (MSH-13): 8 per turn, the last 2
+ * kept for hooks whose "no" refuses, so advisory hooks stop at 6 (with one
+ * warning). UserPromptSubmit and UserPromptExpansion have their own 8 per user
+ * message. Past the budget a refusing hook is skipped with a warning each time,
+ * and one whose `failureMode` is `block` (or a security hook) refuses instead.
+ */
+export const HOOK_MODEL_CALLS_MAX_PER_TURN = 8;
+export const HOOK_MODEL_CALLS_RESERVED_FOR_GATES = 2;
+export const PROMPT_HOOK_EVENTS_WITH_OWN_BUDGET: ReadonlySet<HookEventName> = new Set<HookEventName>(['UserPromptSubmit', 'UserPromptExpansion']);
+/** Instructions agent hooks may hand the agent per user message; each hook once per file. */
+export const HOOK_AGENT_ACTIONS_MAX_PER_MESSAGE = 5;
+export const HOOK_AGENT_ACTIONS_EXHAUSTED_WARNING =
+  'Agent hooks are skipped until your next message: they handed the agent 5 instructions for this one.';
+
 /** Events about one tool call: `tools`, `excludeTools` and `paths` match the call. */
 export const TOOL_HOOK_EVENTS: ReadonlySet<HookEventName> = new Set<HookEventName>([
   'PreToolUse',

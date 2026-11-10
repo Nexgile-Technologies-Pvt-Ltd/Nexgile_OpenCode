@@ -959,6 +959,8 @@ export default function AiSettingsPage() {
   const [autoCompactDraft, setAutoCompactDraft] = useState('')
   const [autoCompactError, setAutoCompactError] = useState<string | undefined>(undefined)
   const [subagentModel, setSubagentModelValue] = useState<'haiku' | 'sonnet' | null>(null)
+  // Model of prompt and verifier hooks (MSH-13): the connection's fast model or the session's
+  const [hookModel, setHookModelValue] = useState<'fast' | 'session'>('fast')
   // Smart intent detection (default on): questions are answered without changes
   const [intentDetection, setIntentDetectionValue] = useState(true)
   const [rtkEnabled, setRtkEnabled] = useState(false)
@@ -1019,6 +1021,7 @@ export default function AiSettingsPage() {
       setAutoCompactCustom(settings.autoCompactWindow !== null && !AUTO_COMPACT_PRESETS.includes(settings.autoCompactWindow))
       setAutoCompactDraft(settings.autoCompactWindow !== null ? String(settings.autoCompactWindow) : '')
       setSubagentModelValue(settings.subagentModel)
+      setHookModelValue(settings.hookModel)
       setIntentDetectionValue(settings.intentDetection)
       setRtkEnabled(settings.rtkEnabled)
       setRtkStatus(settings.rtkStatus)
@@ -1443,6 +1446,18 @@ export default function AiSettingsPage() {
       setSubagentModelValue(previous)
     }
   }, [subagentModel])
+
+  const handleHookModelChange = useCallback(async (value: string) => {
+    const model = value === 'session' ? 'session' : 'fast'
+    const previous = hookModel
+    setHookModelValue(model)
+    try {
+      await window.electronAPI?.setHookModel(model)
+    } catch (error) {
+      console.error('Failed to set hook model:', error)
+      setHookModelValue(previous)
+    }
+  }, [hookModel])
 
   const handleIntentDetectionToggle = useCallback(async (enabled: boolean) => {
     setIntentDetectionValue(enabled)
@@ -1900,6 +1915,17 @@ export default function AiSettingsPage() {
               { value: 'session', label: t("settings.ai.subagentModelSession"), description: t("settings.ai.subagentModelSessionDesc") },
               { value: 'sonnet', label: 'Sonnet', description: t("settings.ai.subagentModelSonnetDesc") },
               { value: 'haiku', label: 'Haiku', description: t("settings.ai.subagentModelHaikuDesc") },
+            ]}
+            menuWidth={300}
+          />
+          <SettingsMenuSelectRow
+            label={t("settings.ai.hookModel")}
+            description={t("settings.ai.hookModelDesc")}
+            value={hookModel}
+            onValueChange={(value) => { void handleHookModelChange(value) }}
+            options={[
+              { value: 'fast', label: t("settings.ai.hookModelFast"), description: t("settings.ai.hookModelFastDesc") },
+              { value: 'session', label: t("settings.ai.hookModelSession"), description: t("settings.ai.hookModelSessionDesc") },
             ]}
             menuWidth={300}
           />

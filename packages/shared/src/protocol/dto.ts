@@ -1267,13 +1267,20 @@ export interface HookTrustItem {
   enabled: boolean
   /** Set for a workspace agent's hook (its id is `agent:<agent id>/<hook id>`; hooks.json hooks: `hooks.json:<id>`). */
   agentName?: string
-  actionType: 'shell' | 'agent'
+  actionType: 'shell' | 'agent' | 'prompt' | 'verifier' | 'http' | 'mcp_tool'
   /** Shell hooks: the exact executable and arguments it runs. */
   executable?: string
   args?: string[]
   cwd?: string
-  /** Agent hooks: the prompt it sends. */
+  /** Agent hooks: the prompt it sends; prompt and verifier hooks: the question (MSH-13). */
   prompt?: string
+  /** http hooks: where it posts, and the headers it sets (names only) (MSH-13). */
+  url?: string
+  headerNames?: string[]
+  /** mcp_tool hooks: the server, tool and arguments (as JSON) (MSH-13). */
+  server?: string
+  tool?: string
+  input?: string
 }
 
 /** Project hooks of a folder and their approval (MSH-15). */

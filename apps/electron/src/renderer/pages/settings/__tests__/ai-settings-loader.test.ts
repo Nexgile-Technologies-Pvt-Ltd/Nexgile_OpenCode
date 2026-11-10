@@ -9,6 +9,7 @@ const api = (): Api => ({
   getEnable1MContext: async () => true,
   getAutoCompactWindow: async () => 400_000,
   getSubagentModel: async () => null,
+  getHookModel: async () => 'fast',
   getIntentDetection: async () => true,
   getRtkEnabled: async () => false,
   getRtkStatus: async () => ({ installed: false, version: null, path: null, outdated: false, minSafeVersion: '1.0.0', foundPath: null, updateCommand: '' }),

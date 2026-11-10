@@ -12,7 +12,11 @@
  *   `failureMode`: `warn` (default) tells the user and carries on, `block`
  *   blocks like exit 2 where the event can block, `ignore` says nothing.
  * - An agent hook hands the running agent its `prompt` as an instruction, after
- *   the turn's tool results (file events and post-tool events only).
+ *   the turn's tool results (file events and post-tool events only), at most 5
+ *   per user message (MSH-13).
+ * - `prompt`, `verifier`, `http` and `mcp_tool` hooks (MSH-13) run through the
+ *   execution's `runAction`, which answers as a command would at exit 0
+ *   (model-actions.ts, network-actions.ts): the contract reads them alike.
  *
  * JSON answers, `updatedInput`, the hook's environment and the full matcher
  * vocabulary are MSH-14 (contract.ts builds on this module).
@@ -239,6 +243,13 @@ export interface HookCommandResult {
   aborted: boolean;
   /** Spawn failure (command not found, …). */
   error?: string;
+  /** Why a hook that runs no process failed, in words (MSH-13): used as written. */
+  failure?: string;
+  /**
+   * The hook was not run: its per-turn budget is spent (MSH-13). A guard refuses instead,
+   * a hook that can refuse warns; `warn` says whether this is the turn's first word of it.
+   */
+  skipped?: { reason: string; warn: boolean };
   durationMs: number;
 }
 
@@ -343,7 +354,7 @@ export const runHookCommand: HookCommandRunner = (spec) => {
 // Outcome
 // ============================================================================
 
-export type HookRunStatus = 'ok' | 'blocked' | 'failed' | 'timed_out' | 'cancelled';
+export type HookRunStatus = 'ok' | 'blocked' | 'failed' | 'timed_out' | 'cancelled' | 'skipped';
 
 /** One hook's run, for the Output panel and tests. */
 export interface HookRunReport {
@@ -438,7 +449,28 @@ export interface HookExecution {
   interpret?: HookAnswerInterpreter;
   /** Still allowed to run (trust revoked mid-session stops project hooks at their next run). */
   mayRun?: (loaded: LoadedHooksJsonHook) => boolean;
+  /** Runs a hook that is not a command or an agent hook (MSH-13). Without it such hooks fail. */
+  runAction?: HookActionRunner;
+  /**
+   * One more agent-hook instruction for this user message (MSH-13: 5 per message, each hook
+   * once per file). `ok: false` skips it, with `warning` the first time.
+   */
+  takeAgentInstruction?: (loaded: LoadedHooksJsonHook, files: string) => { ok: boolean; warning?: string };
 }
+
+/** What a `prompt`, `verifier`, `http` or `mcp_tool` hook needs to run. */
+export interface HookActionRequest {
+  loaded: LoadedHooksJsonHook;
+  event: HookEventName;
+  /** The document a command hook reads on stdin. */
+  payload: Record<string, unknown>;
+  /** The absolute file of a file event (`{{filePath}}`). */
+  filePathArg?: string;
+  timeoutMs: number;
+  signal?: AbortSignal;
+}
+
+export type HookActionRunner = (request: HookActionRequest) => Promise<HookCommandResult>;
 
 /** What one command's answer did to the outcome (contract.ts fills it from JSON). */
 export interface HookAnswerEffect {
@@ -463,6 +495,15 @@ export type HookAnswerInterpreter = (
 /** Extra answers collected by the interpreter, per hook, in order. */
 export interface HookEventOutcomeWithExtras extends HookEventOutcome {
   extras: Array<{ hook: LoadedHooksJsonHook; extra: Record<string, unknown> }>;
+}
+
+/** Why a hook failed, in words. */
+function brokenReason(result: HookCommandResult): string {
+  if (result.failure) return result.failure;
+  if (result.timedOut) return 'timed out';
+  if (result.error) return `could not run: ${result.error}`;
+  const stderr = result.stderr.trim();
+  return `exited ${result.exitCode ?? 'without a code'}${stderr ? `: ${stderr.split('\n').slice(-5).join('\n')}` : ''}`;
 }
 
 function substituteFilePath(args: string[], filePath: string | undefined): string[] {
@@ -490,13 +531,6 @@ export function interpretExitCode(event: HookEventName, result: HookCommandResul
     return { notice: stderr || 'exited 2 (this event cannot block)' };
   }
   return { invalid: brokenReason(result) };
-}
-
-function brokenReason(result: HookCommandResult): string {
-  if (result.timedOut) return 'timed out';
-  if (result.error) return `could not run: ${result.error}`;
-  const stderr = result.stderr.trim();
-  return `exited ${result.exitCode ?? 'without a code'}${stderr ? `: ${stderr.split('\n').slice(-5).join('\n')}` : ''}`;
 }
 
 /** Payloads over this size are shrunk (docs: "Reading the payload"). */
@@ -560,6 +594,15 @@ export async function runHooksJsonHooks(
       const relative = exec.filePathArg ? hookRelativePath(exec.filePathArg, exec.projectRoot) : undefined;
       const prompt = (hook.prompt ?? '').replace(/\{\{filePath\}\}/g, relative ?? '').trim();
       const files = relative ? `: ${relative}` : '';
+      // At most 5 instructions per user message, each hook once per file (MSH-13)
+      const allowance = exec.takeAgentInstruction?.(loaded, relative ?? '') ?? { ok: true };
+      if (!allowance.ok) {
+        if (allowance.warning) outcome.notices.push(allowance.warning);
+        const skipped: HookRunReport = { hookId: hook.id, scope: loaded.scope, event: ctx.event, type: hook.type, status: 'skipped', exitCode: null, durationMs: 0, stdout: '', stderr: '', note: 'skipped: this message has had its agent-hook instructions' };
+        outcome.runs.push(skipped);
+        exec.onRun?.(skipped, loaded);
+        continue;
+      }
       if (prompt) outcome.agentContext.push(`<hook_instruction hook="${escapeAttr(hook.id)}" scope="${loaded.scope}" event="${ctx.event}">Hook "${escapeHookText(hook.id)}" (${loaded.scope}, ${ctx.event}${escapeHookText(files)}) asks: ${escapeHookText(prompt)}</hook_instruction>`);
       const report: HookRunReport = { hookId: hook.id, scope: loaded.scope, event: ctx.event, type: hook.type, status: 'ok', exitCode: null, durationMs: 0, stdout: '', stderr: '', note: 'instruction handed to the agent' };
       outcome.runs.push(report);
@@ -575,15 +618,19 @@ export async function runHooksJsonHooks(
       const withRoot = value.split('${CLAUDE_PROJECT_DIR}').join(exec.projectRoot);
       return loaded.origin.pluginRoot ? withRoot.split('${CLAUDE_PLUGIN_ROOT}').join(loaded.origin.pluginRoot) : withRoot;
     };
-    const result = await runCommand({
-      command: projectDir(hook.command ?? ''),
-      args: substituteFilePath(hook.args, exec.filePathArg).map(projectDir),
-      cwd: hookCwd(exec.projectRoot, hook.cwd),
-      env: exec.envFor(loaded),
-      ...(hook.passStdin ? { stdin: serializeHookPayload(payload) } : {}),
-      timeoutMs: hook.timeoutMs,
-      ...(exec.signal ? { signal: exec.signal } : {}),
-    });
+    const result = hook.type === 'command'
+      ? await runCommand({
+        command: projectDir(hook.command ?? ''),
+        args: substituteFilePath(hook.args, exec.filePathArg).map(projectDir),
+        cwd: hookCwd(exec.projectRoot, hook.cwd),
+        env: exec.envFor(loaded),
+        ...(hook.passStdin ? { stdin: serializeHookPayload(payload) } : {}),
+        timeoutMs: hook.timeoutMs,
+        ...(exec.signal ? { signal: exec.signal } : {}),
+      })
+      : exec.runAction
+        ? await exec.runAction({ loaded, event: ctx.event, payload, ...(exec.filePathArg ? { filePathArg: exec.filePathArg } : {}), timeoutMs: hook.timeoutMs, ...(exec.signal ? { signal: exec.signal } : {}) })
+        : { exitCode: null, stdout: '', stderr: '', timedOut: false, aborted: false, failure: `${hook.type} hooks cannot run here`, durationMs: 0 };
 
     const report: HookRunReport = {
       hookId: hook.id,
@@ -603,6 +650,28 @@ export async function runHooksJsonHooks(
       outcome.runs.push(report);
       exec.onRun?.(report, loaded);
       break;
+    }
+
+    // Past the turn's model-request budget (MSH-13): a guard refuses, a hook that can refuse warns
+    if (result.skipped) {
+      report.status = 'skipped';
+      report.note = `skipped: ${result.skipped.reason}`;
+      const guard = canBlock && (hook.failureMode === 'block' || hook.enforcement === 'security');
+      if (guard) {
+        const reason = `${label} could not check this and its failure mode blocks: ${result.skipped.reason}`;
+        report.status = 'blocked';
+        report.note = `blocked: ${reason}`;
+        outcome.blocked = true;
+        outcome.reason = reason;
+        outcome.blockedBy = hook.id;
+        outcome.runs.push(report);
+        exec.onRun?.(report, loaded);
+        break;
+      }
+      if (hook.failureMode !== 'ignore' && (canBlock || result.skipped.warn)) outcome.notices.push(`${label} was skipped: ${result.skipped.reason}`);
+      outcome.runs.push(report);
+      exec.onRun?.(report, loaded);
+      continue;
     }
 
     const effect = (exec.interpret?.(loaded, ctx.event, result)) ?? interpretExitCode(ctx.event, result);
@@ -646,8 +715,12 @@ export async function runHooksJsonHooks(
 /** One Output-panel line for a run. */
 export function describeHookRun(report: HookRunReport): { level: 'info' | 'warn' | 'error'; message: string } {
   const head = `${report.event} hook "${report.hookId}" (${report.origin ?? report.scope})`;
-  const what = report.type === 'agent'
+  const what = report.status === 'skipped'
+    ? 'was skipped'
+    : report.type === 'agent'
     ? 'handed the agent its instruction'
+    : report.type !== 'command'
+      ? `${report.status === 'ok' || report.status === 'blocked' ? 'answered' : report.status === 'timed_out' ? 'timed out' : report.status === 'cancelled' ? 'was cancelled' : 'failed'} in ${report.durationMs} ms`
     : report.status === 'timed_out'
       ? `timed out after ${report.durationMs} ms`
       : report.status === 'cancelled'

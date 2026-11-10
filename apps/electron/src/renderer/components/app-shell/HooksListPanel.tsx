@@ -22,7 +22,7 @@
 import * as React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, Bot, ListTodo, SquareTerminal, Workflow } from 'lucide-react'
+import { AlertCircle, Bot, Globe, ListTodo, MessageCircleQuestionMark, Plug, ScanSearch, SquareTerminal, Workflow } from 'lucide-react'
 import { toast } from 'sonner'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Switch } from '@/components/ui/switch'
@@ -36,6 +36,26 @@ import { StarterHooksDialog } from '../hooks-panel/StarterHooksDialog'
 import { HookReviewDialog, HookStateBadge } from '../hooks-panel/HookReviewDialog'
 import { Button } from '@/components/ui/button'
 import { hookMatcherText, hookTriggerLabel } from '../hooks-panel/hook-format'
+
+/** The action types of hooks.json (MSH-13), as the list names them. */
+const HOOK_ACTION_TYPE_LABELS = {
+  prompt: 'hooks.actionType.prompt',
+  verifier: 'hooks.actionType.verifier',
+  agent: 'hooks.actionType.agent',
+  http: 'hooks.actionType.http',
+  mcp_tool: 'hooks.actionType.mcpTool',
+} as const
+
+function hooksJsonIcon(type: HooksJsonListEntry['type']): React.ReactNode {
+  switch (type) {
+    case 'prompt': return <MessageCircleQuestionMark />
+    case 'verifier': return <ScanSearch />
+    case 'agent': return <Bot />
+    case 'http': return <Globe />
+    case 'mcp_tool': return <Plug />
+    default: return <SquareTerminal />
+  }
+}
 
 export interface HooksListPanelProps {
   workspaceId: string
@@ -184,12 +204,17 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
       <HookRow
         key={`hooks-json/${entry.key}`}
         rowId={`hooks-json/${entry.key}`}
-        icon={<SquareTerminal />}
+        icon={hooksJsonIcon(entry.type)}
         title={entry.description || entry.id}
         subtitle={[entry.event, entry.matcherText].filter(Boolean).join(' · ')}
         tooltip={entry.commandText}
         badge={
           <>
+            {entry.type && entry.type !== 'command' && (
+              <span data-testid="hook-action-type">
+                <Info_Badge color="default" className="shrink-0">{t(HOOK_ACTION_TYPE_LABELS[entry.type])}</Info_Badge>
+              </span>
+            )}
             {entry.format === 'claude' && (
               <span data-testid="hook-claude-badge" title={t('hooks.claudeFormatTooltip', { event: entry.claudeEvent ?? entry.event })}>
                 <Info_Badge color="default" className="shrink-0">{t('hooks.claudeFormat')}</Info_Badge>

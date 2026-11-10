@@ -17,6 +17,11 @@
  *   hooks and spend 60 s per turn (one model response and its tool calls); past
  *   that their hooks are skipped until the next turn with one warning, except
  *   PreToolUse guards. The backends call {@link HookSession.resetTurnBudgets}.
+ * - **Hook actions (MSH-13).** `prompt` and `verifier` hooks ask the session's
+ *   model (`askModel`), `http` hooks post with the global file's `security`
+ *   rules, `mcp_tool` hooks call an enabled source (`callMcpTool`). Model
+ *   requests have a per-turn budget and agent-hook instructions a per-message
+ *   one ({@link HookSession.resetMessageBudgets}).
  */
 
 import { unwatchFile, watchFile, type Stats } from 'node:fs';
@@ -37,6 +42,11 @@ import {
   HOOK_MAX_PER_TURN,
   HOOK_TOOL_BUDGET_EXHAUSTED_WARNING,
   HOOK_TURN_WALL_CLOCK_BUDGET_MS,
+  HOOK_AGENT_ACTIONS_EXHAUSTED_WARNING,
+  HOOK_AGENT_ACTIONS_MAX_PER_MESSAGE,
+  HOOK_MODEL_CALLS_MAX_PER_TURN,
+  HOOK_MODEL_CALLS_RESERVED_FOR_GATES,
+  PROMPT_HOOK_EVENTS_WITH_OWN_BUDGET,
   type HookEventName,
 } from './events.ts';
 import {
@@ -44,7 +54,10 @@ import {
   logHookRun,
   runHooksJsonHooks,
   selectHooksForEvent,
+  serializeHookPayload,
+  type HookActionRequest,
   type HookAnswerInterpreter,
+  type HookCommandResult,
   type HookCommandRunner,
   type HookEventContext,
   type HookEventOutcomeWithExtras,
@@ -56,9 +69,13 @@ import {
   getProjectHooksJsonPath,
   loadHooksJsonFile,
   type HooksJsonIssue,
+  type HooksJsonSecurity,
   type LoadedHooksJsonHook,
 } from './hooks-file.ts';
-import { buildHookEnv, interpretHookAnswer, type HookAnswerExtra } from './contract.ts';
+import { buildHookEnv, interpretHookAnswer, isGatingForHook, type HookAnswerExtra } from './contract.ts';
+import { hookRelativePath } from './matcher.ts';
+import { runPromptHook, runVerifierHook, type HookModelAsk } from './model-actions.ts';
+import { failedHookResult, runHttpHook, runMcpToolHook, type HookMcpToolCaller } from './network-actions.ts';
 import { buildClaudeHookDocument, loadClaudeSettingsHookSource } from './claude-format.ts';
 import { loadPluginHooks } from '../plugins/hooks.ts';
 import { envFileForHookEvent } from './env-file.ts';
@@ -67,6 +84,8 @@ import { envFileForHookEvent } from './env-file.ts';
 export interface HooksJsonSnapshot {
   hooks: LoadedHooksJsonHook[];
   issues: HooksJsonIssue[];
+  /** The global hooks.json's `security` settings (MSH-13). */
+  security?: HooksJsonSecurity;
   takenAt: number;
 }
 
@@ -111,7 +130,7 @@ export function loadHooksJsonSnapshot(projectRoot: string, options: { projectTru
       issues.push({ scope: 'global', filePath: source.name, level: 'error', message: `Could not load hooks from ${source.name}: ${error instanceof Error ? error.message : String(error)}` });
     }
   }
-  return { hooks, issues, takenAt: Date.now() };
+  return { hooks, issues, ...(global.security ? { security: global.security } : {}), takenAt: Date.now() };
 }
 
 // ============================================================================
@@ -235,6 +254,16 @@ export interface HookSessionOptions extends HookSessionIdentity {
    * (`NEXGILE_ENV_FILE` / `CLAUDE_ENV_FILE`, env-file.ts). Without one, hooks get no file.
    */
   envFileDir?: string;
+  /** Asks the session's model for a prompt or verifier hook (MSH-13). Without it those hooks fail. */
+  askModel?: HookModelAsk;
+  /** The model prompt and verifier hooks ask (Settings → AI); undefined: the session's. */
+  getHookModel?: () => string | undefined;
+  /** Calls a tool of an enabled source for an mcp_tool hook (MSH-13). */
+  callMcpTool?: HookMcpToolCaller;
+  /** Test seam: the fetch of http hooks. */
+  fetch?: typeof globalThis.fetch;
+  /** Test seam: the environment http hook headers read. */
+  httpEnv?: NodeJS.ProcessEnv;
 }
 
 function isStillActive(loaded: LoadedHooksJsonHook): boolean {
@@ -251,6 +280,9 @@ export class HookSession {
   private completionBlocks = 0;
   private readonly toolEventBudget = new TurnBudget(HOOK_MAX_PER_TURN, HOOK_TURN_WALL_CLOCK_BUDGET_MS, HOOK_TOOL_BUDGET_EXHAUSTED_WARNING);
   private readonly fileEventBudget = new TurnBudget(HOOK_FILE_EVENTS_MAX_PER_TURN, HOOK_FILE_EVENTS_WALL_CLOCK_BUDGET_MS, HOOK_FILE_BUDGET_EXHAUSTED_WARNING);
+  private readonly modelBudget = new ModelRequestBudget();
+  private readonly promptModelBudget = new ModelRequestBudget();
+  private readonly agentInstructions = new AgentInstructionBudget();
   private readonly watched = new Map<string, (curr: Stats, prev: Stats) => void>();
   private readonly fileQueues = new Map<string, Promise<void>>();
   private disposed = false;
@@ -399,7 +431,9 @@ export class HookSession {
         // Trust is read at each run: revoking it stops project hooks at their next run
         // and so is approval (MSH-15): a project hook runs only as the user approved it
         // and a plugin's hook only while the plugin is enabled (COW-01)
-        mayRun: loaded => isStillActive(loaded) && (loaded.scope !== 'project' || (this.isTrusted() && this.isApproved(loaded))),
+        mayRun: loaded => isStillActive(loaded) && (loaded.scope !== 'project' || (this.isTrusted() && this.isApproved(loaded) && this.projectModelHooksAllowed(loaded))),
+        runAction: request => this.runAction(request),
+        takeAgentInstruction: (loaded, files) => this.agentInstructions.take(loaded, files),
         onRun: (report, loaded) => {
           budget?.spend(report.durationMs);
           if (loaded?.hook.once && report.status === 'ok') this.dropOnceHook(loaded);
@@ -436,6 +470,73 @@ export class HookSession {
     return outcome;
   }
 
+  /** `security.allowProjectModelHooks: false` in the global file stops project prompt, verifier and agent hooks. */
+  private projectModelHooksAllowed(loaded: LoadedHooksJsonHook): boolean {
+    if (loaded.scope !== 'project') return true;
+    if (loaded.hook.type !== 'prompt' && loaded.hook.type !== 'verifier' && loaded.hook.type !== 'agent') return true;
+    return this.snapshot?.security?.allowProjectModelHooks !== false;
+  }
+
+  /** Run a `prompt`, `verifier`, `http` or `mcp_tool` hook (MSH-13). Never throws. */
+  private async runAction(request: HookActionRequest): Promise<HookCommandResult> {
+    const { loaded, event } = request;
+    const { hook } = loaded;
+    const signalOpt = request.signal ? { signal: request.signal } : {};
+    try {
+      if (hook.type === 'http') {
+        return await runHttpHook({
+          hook,
+          scope: loaded.scope,
+          body: serializeHookPayload(request.payload),
+          timeoutMs: request.timeoutMs,
+          ...signalOpt,
+          ...(this.snapshot?.security ? { security: this.snapshot.security } : {}),
+          env: this.options.httpEnv ?? process.env,
+          ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
+        });
+      }
+      if (hook.type === 'mcp_tool') {
+        return await runMcpToolHook({ hook, document: request.payload, timeoutMs: request.timeoutMs, ...signalOpt, ...(this.options.callMcpTool ? { callMcpTool: this.options.callMcpTool } : {}) });
+      }
+      if (hook.type === 'prompt' || hook.type === 'verifier') {
+        const budget = PROMPT_HOOK_EVENTS_WITH_OWN_BUDGET.has(event) ? this.promptModelBudget : this.modelBudget;
+        const refusing = isGatingForHook(loaded, event);
+        if (!budget.take(refusing)) {
+          const scope = budget === this.promptModelBudget ? 'this message' : 'this turn';
+          return {
+            exitCode: null, stdout: '', stderr: '', timedOut: false, aborted: false, durationMs: 0,
+            skipped: {
+              reason: refusing
+                ? `${scope} has used all ${HOOK_MODEL_CALLS_MAX_PER_TURN} of its hook model requests`
+                : `${scope} has used the ${HOOK_MODEL_CALLS_MAX_PER_TURN - HOOK_MODEL_CALLS_RESERVED_FOR_GATES} hook model requests advisory hooks may make`,
+              // A hook that can refuse warns every time; advisory ones once, with the budget's warning
+              warn: refusing || budget.takeWarning(),
+            },
+          };
+        }
+        const files = request.filePathArg ? [hookRelativePath(request.filePathArg, this.options.projectRoot)] : [];
+        const model = hook.model ?? this.options.getHookModel?.();
+        const run = {
+          loaded,
+          event,
+          payload: request.payload,
+          files,
+          timeoutMs: request.timeoutMs,
+          ...signalOpt,
+          ...(model ? { model } : {}),
+          ...(this.options.askModel ? { ask: this.options.askModel } : {}),
+          takeExtraRequest: () => budget.take(refusing),
+        };
+        return hook.type === 'prompt'
+          ? await runPromptHook(run)
+          : await runVerifierHook({ ...run, tools: { projectRoot: this.options.projectRoot } });
+      }
+      return failedHookResult(`${hook.type} hooks cannot run here`, 0);
+    } catch (error) {
+      return failedHookResult(error instanceof Error ? error.message : String(error), 0);
+    }
+  }
+
   /** Completion blocks in a row so far (tests). */
   getCompletionBlockCount(): number {
     return this.completionBlocks;
@@ -453,6 +554,16 @@ export class HookSession {
   resetTurnBudgets(): void {
     this.toolEventBudget.reset();
     this.fileEventBudget.reset();
+    this.modelBudget.reset();
+  }
+
+  /**
+   * A new user message: UserPromptSubmit and UserPromptExpansion hooks get their 8
+   * model requests again, and agent hooks their 5 instructions (MSH-13).
+   */
+  resetMessageBudgets(): void {
+    this.promptModelBudget.reset();
+    this.agentInstructions.reset();
   }
 
   /** The budget an event's hooks spend and are skipped by: the file events their own, the tool events theirs, the rest none. */
@@ -552,6 +663,59 @@ function hookRelativePathOrAbsolute(absolutePath: string, projectRoot: string): 
 /** A guard: a PreToolUse hook that is never skipped for budget reasons. */
 export function isGuardHook(loaded: LoadedHooksJsonHook, event: HookEventName): boolean {
   return event === 'PreToolUse' && (loaded.hook.enforcement === 'security' || loaded.hook.failureMode === 'block');
+}
+
+/** Model requests of prompt and verifier hooks (MSH-13): the last ones kept for hooks that can refuse. */
+class ModelRequestBudget {
+  private used = 0;
+  private warned = false;
+
+  /** One more request; false when none is left for this kind of hook. */
+  take(refusing: boolean): boolean {
+    const limit = refusing ? HOOK_MODEL_CALLS_MAX_PER_TURN : HOOK_MODEL_CALLS_MAX_PER_TURN - HOOK_MODEL_CALLS_RESERVED_FOR_GATES;
+    if (this.used >= limit) return false;
+    this.used += 1;
+    return true;
+  }
+
+  /** True the first time it is asked after the budget ran out. */
+  takeWarning(): boolean {
+    if (this.warned) return false;
+    this.warned = true;
+    return true;
+  }
+
+  get spent(): number {
+    return this.used;
+  }
+
+  reset(): void {
+    this.used = 0;
+    this.warned = false;
+  }
+}
+
+/** Agent-hook instructions of one user message: 5 at most, each hook once per file (MSH-13). */
+class AgentInstructionBudget {
+  private readonly given = new Set<string>();
+  private warned = false;
+
+  take(loaded: LoadedHooksJsonHook, files: string): { ok: boolean; warning?: string } {
+    const key = `${loaded.scope}\0${loaded.hook.id}\0${files}`;
+    if (this.given.has(key)) return { ok: false };
+    if (this.given.size >= HOOK_AGENT_ACTIONS_MAX_PER_MESSAGE) {
+      if (this.warned) return { ok: false };
+      this.warned = true;
+      return { ok: false, warning: HOOK_AGENT_ACTIONS_EXHAUSTED_WARNING };
+    }
+    this.given.add(key);
+    return { ok: true };
+  }
+
+  reset(): void {
+    this.given.clear();
+    this.warned = false;
+  }
 }
 
 /** Invocations and wall clock one kind of event may spend in a turn. */

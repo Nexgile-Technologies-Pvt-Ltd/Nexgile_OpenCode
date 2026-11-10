@@ -280,6 +280,14 @@ export function computeHooksJsonFingerprint(hook: HooksJsonHook, projectRoot: st
     failureMode: hook.failureMode,
     passStdin: hook.passStdin,
     scripts: scriptEntries(scriptPathsInWords(words, baseDir, projectRoot)),
+    // MSH-13's fields join only when set, so approvals of earlier hooks stay valid
+    ...(hook.model !== undefined ? { model: hook.model } : {}),
+    ...(hook.url !== undefined ? { url: hook.url } : {}),
+    ...(hook.headers !== undefined ? { headers: hook.headers } : {}),
+    ...(hook.allowedEnvVars !== undefined ? { allowedEnvVars: hook.allowedEnvVars } : {}),
+    ...(hook.server !== undefined ? { server: hook.server } : {}),
+    ...(hook.tool !== undefined ? { tool: hook.tool } : {}),
+    ...(hook.input !== undefined ? { input: hook.input } : {}),
   };
   return createHash('sha256').update(JSON.stringify(material)).digest('hex');
 }

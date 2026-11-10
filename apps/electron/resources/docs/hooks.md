@@ -32,9 +32,10 @@ as the Nexgile Coding Agent:
 ```
 
 - **Fields:** `id` (lowercase letters, digits, `.`, `_`, `-`, at most 64), `event`,
-  `description`, `enabled`, `type` (`command`, or `agent` on the file and
-  post-tool events), `command` + `args` (run directly, never through a shell),
-  `cwd`, `env`, `timeoutMs` (default 10 s; at most 120 s for a project file,
+  `description`, `enabled`, `type` (`command`, `prompt`, `verifier`, `agent`,
+  `http` or `mcp_tool`, see "Action types" below), `command` + `args` (run
+  directly, never through a shell), `cwd`, `env`, `timeoutMs` (default 10 s,
+  30 s for a prompt hook, 60 s for a verifier; at most 120 s for a project file,
   600 s for the global one), `matcher` (`tools`, `excludeTools`, `paths`, `modes`,
   `subjects`), `failureMode` (`block`, `warn`, `ignore`), `enforcement`
   (`security` in the global file only: a broken hook then blocks) and `passStdin`.
@@ -135,6 +136,83 @@ as the Nexgile Coding Agent:
   fires FileChanged for the files a FileChanged hook names in `matcher.subjects`.
 - **Snapshot:** a session reads its hooks once, when it starts; edits apply to
   the next session. Revoking trust in a folder stops its project hooks at once.
+
+### Action types
+
+Each type answers the way a command does at exit 0, so the JSON answers above
+apply to all of them.
+
+| `type` | What it does | Fields |
+|--------|--------------|--------|
+| `command` | Runs a program with the event's JSON on stdin. | `command`, `args`, `cwd`, `env` |
+| `prompt` | Asks a model a yes/no question about the event. | `prompt`, `apiConfigId` (global only) |
+| `verifier` | A prompt hook whose model may first search and read the project. | `prompt`, `apiConfigId` (global only) |
+| `agent` | Hands the running agent an instruction after the turn's tool results. | `prompt` (`{{filePath}}` is the file) |
+| `http` | POSTs the event's JSON to a URL and reads the answer. | `url`, `headers`, `allowedEnvVars` |
+| `mcp_tool` | Calls a tool of an MCP server enabled in the session. | `server`, `tool`, `input` |
+
+```jsonc
+{
+  "version": 1,
+  "hooks": [
+    { "id": "no-deletes", "event": "PreToolUse", "type": "prompt",
+      "matcher": { "tools": ["Bash"] },
+      "prompt": "Does this command delete files outside build/? $ARGUMENTS" },
+    { "id": "todo-check", "event": "BeforeTaskComplete", "type": "verifier",
+      "prompt": "Is the task finished, with no TODO left in the files it changed?" },
+    { "id": "policy", "event": "PreToolUse", "type": "http",
+      "url": "https://hooks.example.com/check",
+      "headers": { "Authorization": "Bearer $POLICY_TOKEN" }, "allowedEnvVars": ["POLICY_TOKEN"] },
+    { "id": "ticket", "event": "TeamTaskCompleted", "type": "mcp_tool",
+      "server": "linear", "tool": "add_comment", "input": { "body": "${task.subject} is done" } }
+  ]
+}
+```
+
+- **prompt:** `$ARGUMENTS` in the question stands for the event's JSON; without
+  it the JSON follows the question. The model answers `{"ok": true}` or
+  `{"ok": false, "reason": "…"}`. A "no" refuses on an event that can block
+  (PreToolUse denies the call with the model's reason; BeforeTaskComplete,
+  Stop and SubagentStop send the agent back to work) and goes to the agent on
+  the others. A reply without a verdict is asked once more, then the hook
+  counts as broken. Prompt and verifier hooks run on the file events,
+  PostToolUse, PostToolUseFailure, PermissionDenied, ThreadCreated,
+  ThreadReported, PreToolUse, UserPromptSubmit, UserPromptExpansion,
+  BeforeTaskComplete, SubagentStop, TeammateIdle, the team events, Stop and
+  PostToolBatch.
+- **verifier:** the model may `grep`, `glob` and `read` inside the project for 5
+  turns, read-only. It never sees `.env` files, keys, or files the agent
+  ignores. The 6th turn may only answer, so a run makes at most 7 requests.
+- **Model:** Settings → AI → **Model for prompt hooks** picks the connection's
+  fast model (the default) or the session's model. A global hook's
+  `apiConfigId` names a model of the session's connection; in a project file
+  it is ignored with a warning.
+- **agent:** at most 5 instructions per message you send, and each hook once
+  per file.
+- **http:** a 2xx with an empty body is no opinion; a 2xx with a JSON object is
+  the answer (`{"decision": "deny", "reason": "…"}` refuses). Another status, a
+  redirect (never followed), a body that is not JSON or over 1 MB, a failed
+  connection or a timeout make a broken hook. Header values may read
+  environment variables (`$NAME`, `${NAME}`) only when `allowedEnvVars` lists
+  them. A project hook reads none unless the global file allows them too. The
+  request sets `Content-Type`, `Content-Length`, `Host` and the connection
+  headers itself. http and mcp_tool hooks run on every event except
+  WorktreeCreate, WorktreeRemove and Setup.
+- **mcp_tool:** `server` is the slug of a source enabled in the session.
+  `${path}` in `input` reads the event's JSON (`${tool.arguments.command}`); a
+  value that is only a placeholder keeps its type. The tool's text is read as
+  the answer; a tool error makes a broken hook.
+- **Limits:** prompt and verifier hooks may make 8 model requests per turn. The
+  last 2 are kept for hooks whose "no" refuses, so the other hooks stop at 6
+  (with one warning). UserPromptSubmit and UserPromptExpansion hooks have their
+  own 8 per message. Past the limit, a refusing hook is skipped with a warning
+  each time, and one with `"failureMode": "block"` refuses instead.
+- **`security`** (global file only):
+  `"security": { "allowedHttpHookUrls": ["https://hooks.example.com/*"], "httpHookAllowedEnvVars": ["POLICY_TOKEN"], "allowProjectModelHooks": false }`.
+  `allowedHttpHookUrls` limits where any http hook may post (`*` matches
+  anything). `httpHookAllowedEnvVars` is the only list of variables any http
+  hook may read. `allowProjectModelHooks: false` stops every project prompt,
+  verifier and agent hook.
 
 Hook files in `.nexgile/hooks/<id>.json` (below) keep working as before.
 

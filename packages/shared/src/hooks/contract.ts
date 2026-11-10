@@ -97,6 +97,7 @@ export function interpretHookAnswer(loaded: LoadedHooksJsonHook, event: HookEven
 }
 
 function brokenReason(result: HookCommandResult): string {
+  if (result.failure) return result.failure;
   if (result.timedOut) return 'timed out';
   if (result.error) return `could not run: ${result.error}`;
   const output = result.stderr.trim() || result.stdout.trim();
