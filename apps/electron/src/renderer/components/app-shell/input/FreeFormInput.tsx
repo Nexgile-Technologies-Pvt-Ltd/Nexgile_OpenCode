@@ -1712,9 +1712,12 @@ export function FreeFormInput({
   // Handle a context item from the # menu (e.g. a spec): insert its mention badge
   const handleInlineContextItemSelect = React.useCallback((item: InlineContextItem) => {
     const { value: newValue, cursorPosition } = inlineLabel.handleSelectContext(item)
+    // Caret after the badge BEFORE the state update, so keys typed right after the pick follow it
+    richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
     setInput(newValue)
     syncToParent(newValue)
     setTimeout(() => {
+      if (document.activeElement?.getAttribute('contenteditable') === 'true') return
       richInputRef.current?.focus()
       richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
     }, 0)

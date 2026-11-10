@@ -285,7 +285,8 @@ export function InlineLabelMenu({
       className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, className)}
       style={{ left: Math.round(position.x) - 10, bottom: bottomPosition, minWidth: 200, maxWidth: 260 }}
     >
-      <div ref={listRef} className={MENU_LIST_STYLE}>
+      {/* Keep the keyboard in the composer when an entry is clicked: what the user types right after picking one follows it */}
+      <div ref={listRef} className={MENU_LIST_STYLE} onMouseDown={(e) => e.preventDefault()}>
         {showAddLabel ? (
           /* "Add New Label" fallback row when nothing matches the filter */
           <div
