@@ -9,6 +9,16 @@ import { buildNodeOutcomeClassifier } from '../../decisions/turn-outcome'
 import { buildRepairScopePicker } from '../../decisions/task-repairs'
 import type { HandlerDeps } from '../handler-deps'
 
+/**
+ * Stall limit of a task step (TaskRunner STEP_STALL_TIMEOUT_MS by default): NEXGILE_TASK_STALL_TIMEOUT_MS
+ * overrides it in milliseconds (0 = off), for end-to-end tests and unusually slow setups.
+ */
+export function stallTimeoutFromEnv(env: NodeJS.ProcessEnv = process.env): number | undefined {
+  const raw = env.NEXGILE_TASK_STALL_TIMEOUT_MS?.trim()
+  if (!raw || !/^\d+$/.test(raw)) return undefined
+  return Number(raw)
+}
+
 /** Runners per session manager (one app server; tests may build several). */
 const runnersByHost = new WeakMap<object, Map<string, TaskRunner>>()
 
@@ -35,6 +45,7 @@ export function getTaskRunner(deps: Pick<HandlerDeps, 'sessionManager'>, workspa
       classifyNodeOutcome: buildNodeOutcomeClassifier(),
       // Decision model narrows a FAIL without named subtasks to the ones its reason implicates.
       pickRepairNodes: buildRepairScopePicker(),
+      stallTimeoutMs: stallTimeoutFromEnv(),
     })
     runners.set(workspaceId, runner)
     // Runners are keyed by the id the caller used; keep the canonical id pointing at the same one
