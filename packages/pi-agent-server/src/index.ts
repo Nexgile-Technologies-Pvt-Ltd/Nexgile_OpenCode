@@ -34,6 +34,7 @@ import {
   createGrepToolDefinition,
   createFindToolDefinition,
   createLsToolDefinition,
+  type BashOperations,
 } from '@earendil-works/pi-coding-agent';
 import type {
   AgentSession,
@@ -118,6 +119,8 @@ import { adaptCredentialForPiSdk, type PiCredential } from './adapt-credential.t
 import { resolveCraftAgentDir } from './agent-dir.ts';
 import { createSandboxedBashOperations } from './sandboxed-bash.ts';
 import { createProfileBashToolDefinition } from './profile-shell.ts';
+import { withHookCommandEnv } from './hook-env-bash.ts';
+import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
 import { toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
@@ -700,6 +703,12 @@ async function ensureSession(): Promise<AgentSession> {
     initConfig ? getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId) : null
   );
   const webTools = [searchTool, webFetchTool];
+  // Variables the session's hooks keep for the agent's commands (CLAUDE_ENV_FILE)
+  const withHookEnvFiles = (operations: BashOperations) => withHookCommandEnv(operations, () =>
+    initConfig?.workspaceRootPath && initConfig.sessionId
+      ? hookEnvDir(getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId))
+      : undefined,
+  );
 
   // Pi SDK tool registration contract (1.x):
   //   - `customTools` accepts ToolDefinition[] — our hook-wrapped objects go here.
@@ -715,8 +724,8 @@ async function ensureSession(): Promise<AgentSession> {
   const builtinDefs = [
     createReadToolDefinition(cwd),
     initConfig.shellProfile
-      ? createProfileBashToolDefinition(cwd, initConfig.shellProfile, getSessionSandbox())
-      : createBashToolDefinition(cwd, { operations: createSandboxedBashOperations(getSessionSandbox()) }),
+      ? createProfileBashToolDefinition(cwd, initConfig.shellProfile, getSessionSandbox(), withHookEnvFiles)
+      : createBashToolDefinition(cwd, { operations: withHookEnvFiles(createSandboxedBashOperations(getSessionSandbox())) }),
     createEditToolDefinition(cwd),
     createWriteToolDefinition(cwd),
     createGrepToolDefinition(cwd),

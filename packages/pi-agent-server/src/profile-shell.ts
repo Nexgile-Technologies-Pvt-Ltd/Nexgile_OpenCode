@@ -155,8 +155,9 @@ export function createProfileBashToolDefinition(
   cwd: string,
   profile: TerminalProfile,
   sandbox: Pick<SessionSandbox, 'wrapShellCommand'>,
+  wrapOperations: (operations: BashOperations) => BashOperations = operations => operations,
 ): ReturnType<typeof createBashToolDefinition> {
-  const definition = createBashToolDefinition(cwd, { operations: createProfileBashOperations(profile, sandbox) });
+  const definition = createBashToolDefinition(cwd, { operations: wrapOperations(createProfileBashOperations(profile, sandbox)) });
   return {
     ...definition,
     description: definition.description.replace(/\bbash command\b/, `${profile.label} command (the user's default terminal profile)`),

@@ -61,6 +61,7 @@ import {
 import { buildHookEnv, interpretHookAnswer, type HookAnswerExtra } from './contract.ts';
 import { buildClaudeHookDocument, loadClaudeSettingsHookSource } from './claude-format.ts';
 import { loadPluginHooks } from '../plugins/hooks.ts';
+import { envFileForHookEvent } from './env-file.ts';
 
 /** The hooks a session runs, and why some did not load. */
 export interface HooksJsonSnapshot {
@@ -229,6 +230,11 @@ export interface HookSessionOptions extends HookSessionIdentity {
   onNotice?: (notice: string) => void;
   /** Interval of the FileChanged watcher (ms). */
   fileWatchIntervalMs?: number;
+  /**
+   * The session's folder for the variables hooks keep for the agent's commands
+   * (`NEXGILE_ENV_FILE` / `CLAUDE_ENV_FILE`, env-file.ts). Without one, hooks get no file.
+   */
+  envFileDir?: string;
 }
 
 function isStillActive(loaded: LoadedHooksJsonHook): boolean {
@@ -346,6 +352,9 @@ export class HookSession {
     if (this.disposed) return { ...emptyHookOutcome(event), extras: [] };
     // A hook never starts hooks: an app run from inside a hook (NEXGILE_HOOK_DEPTH set) runs none
     if (Number(process.env.NEXGILE_HOOK_DEPTH ?? 0) >= 1) return { ...emptyHookOutcome(event), extras: [] };
+    // TaskStart and CwdChanged empty their file first, hooks or not: what was kept
+    // from before stops reaching the agent's commands
+    const envFile = envFileForHookEvent(this.options.envFileDir, event);
     let hooks: LoadedHooksJsonHook[];
     try {
       hooks = this.hooksFor(event, input);
@@ -378,7 +387,11 @@ export class HookSession {
       outcome = await runHooksJsonHooks(hooks, ctx, {
         projectRoot,
         payloadFor: loaded => buildHookPayload(event, loaded, identity, { root: projectRoot, trusted }, input.fields),
-        envFor: loaded => envBuilder(hookIdentityEnv(event, loaded, identity, projectRoot), loaded),
+        envFor: loaded => {
+          const base = hookIdentityEnv(event, loaded, identity, projectRoot);
+          if (envFile) Object.assign(base, { NEXGILE_ENV_FILE: envFile, CLAUDE_ENV_FILE: envFile });
+          return envBuilder(base, loaded);
+        },
         ...(input.filePath ? { filePathArg: isAbsolute(input.filePath) ? input.filePath : resolve(projectRoot, input.filePath) } : {}),
         ...(input.signal ? { signal: input.signal } : {}),
         ...(this.options.runCommand ? { runCommand: this.options.runCommand } : {}),

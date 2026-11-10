@@ -11,7 +11,9 @@
  *   rewritten one is what runs.
  * - MSH-16: a Claude Code PreToolUse hook in `.claude/settings.json`
  *   (`"matcher": "Bash"`) denies `rm`; the Hooks panel lists it with the
- *   "Claude format" badge.
+ *   "Claude format" badge. A Claude Code SessionStart hook that writes
+ *   `export NAME=value` to `CLAUDE_ENV_FILE` sets that variable for the
+ *   agent's later shell commands.
  * - COW-01: a workspace plugin's hooks/hooks.json (Claude Code format) denies
  *   `rm -rf` and refuses prompts that mention a password, with its reason;
  *   the Hooks panel lists its hooks under Global with the plugin's name;
@@ -64,6 +66,11 @@ test.beforeEach(async () => {
         return lastMessageRole(body) === 'user'
           ? { toolCalls: [{ name: 'bash', arguments: { command: 'rm -rf build' } }] }
           : { content: 'Left the build folder alone for HJ_CLAUDE.' }
+      }
+      if (user.includes('HJ_ENVFILE')) {
+        return lastMessageRole(body) === 'user'
+          ? { toolCalls: [{ name: 'bash', arguments: { command: 'echo "value=$HJ_ENV_VALUE"' } }] }
+          : { content: 'Read the variable for HJ_ENVFILE.' }
       }
       if (user.includes('HJ_PNPM')) {
         return lastMessageRole(body) === 'user'
@@ -271,6 +278,37 @@ test('a Claude Code hook in .claude/settings.json refuses rm and is listed with 
   await expect(row.getByTestId('hook-claude-badge')).toHaveText('Claude format')
   await expect(row.getByTestId('hook-claude-badge')).toHaveAttribute('title', "Written for Claude Code's PreToolUse event")
 
+  expect(pageErrors).toEqual([])
+})
+
+test('a Claude Code SessionStart hook writing CLAUDE_ENV_FILE sets a variable for the agent\'s commands (MSH-16)', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  const project = join(profile.home, 'env-file-project')
+  await trustFolder(window, project)
+  mkdirSync(join(project, '.claude', 'hooks'), { recursive: true })
+  writeFileSync(join(project, '.claude', 'hooks', 'session-env.js'),
+    `require('fs').appendFileSync(process.env.CLAUDE_ENV_FILE, 'export HJ_ENV_VALUE=from-session-start\\n')`)
+  writeFileSync(join(project, '.claude', 'settings.json'), JSON.stringify({
+    hooks: { SessionStart: [{ hooks: [{ type: 'command', command: NODE, args: ['${CLAUDE_PROJECT_DIR}/.claude/hooks/session-env.js'] }] }] },
+  }, null, 2))
+  await approveProjectHooks(window, project)
+
+  const workspacesDir = join(profile.configDir, 'workspaces')
+  const [workspaceSlug] = readdirSync(workspacesDir)
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
+  workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
+  writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
+
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
+  await sendPrompt(window, 'HJ_ENVFILE print the variable')
+
+  const toolTurn = await agentRequest(body => lastMessageRole(body) === 'tool' && lastUserText(body).includes('HJ_ENVFILE'))
+  expect(toolResultTexts(toolTurn.body).join('\n')).toContain('value=from-session-start')
+  await expect(transcriptMessage(window, 'Read the variable for HJ_ENVFILE.')).toBeVisible({ timeout: 90_000 })
   expect(pageErrors).toEqual([])
 })
 

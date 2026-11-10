@@ -96,6 +96,21 @@ as the Nexgile Coding Agent:
   sets them. `env` cannot set `PATH`, `NODE_OPTIONS`, `LD_PRELOAD`,
   `LD_LIBRARY_PATH`, `DYLD_*`, `SHELL`, `IFS` or `NEXGILE_*`. A hook started
   by a hook runs no hooks of its own.
+- **Variables for the agent's commands:** a TaskStart, CwdChanged or
+  FileChanged hook (Claude Code's `SessionStart`, `CwdChanged`,
+  `FileChanged`) also gets `NEXGILE_ENV_FILE` and `CLAUDE_ENV_FILE`, one
+  file under both names. Lines it appends there (`export NAME=value`, or a
+  plain `NAME=value`) set those variables for every shell command the agent
+  runs after it, in both backends:
+  `cd "$NEXGILE_WORKSPACE_ROOT" && direnv export bash >> "$NEXGILE_ENV_FILE"`.
+  TaskStart's file is emptied as the session starts (new or reopened), so its
+  hooks write it afresh. CwdChanged and FileChanged share one, emptied at each
+  change of directory before CwdChanged runs, so what they wrote lasts until
+  the next change. Claude sessions run the files before each Bash command, as
+  Claude Code does; Pi sessions give the command what the files leave in the
+  environment (set and unset), whatever shell runs it. On Windows a Pi session
+  reads them without running them, and only when every line is a plain
+  assignment. The files live in the session's folder (`hook-env/`).
 - **Limits per turn:** the tool events (PreToolUse, PostToolUse,
   PostToolUseFailure) may run 32 hooks and spend 60 seconds in one turn, and
   the file events (PostFileCreate, PostFileSave, PostFileDelete) the same

@@ -581,6 +581,8 @@ export async function* chatTurn(
               commandTimeout: commandTimeoutContext(getTerminalCommandTimeoutSeconds(), 'ms'),
               // Default terminal profile (#32): Bash runs in the profile's shell.
               shellProfile: this.shellProfile ? { profile: this.shellProfile, wrapBash: true } : undefined,
+              // Variables hooks keep for the agent's commands (CLAUDE_ENV_FILE)
+              hookEnvDir: this.hooksJson.envFileDir(),
               onDebug: (msg) => this.onDebug?.(msg),
             };
             let baseResult = runPreToolUseChecks(preToolUseInput);

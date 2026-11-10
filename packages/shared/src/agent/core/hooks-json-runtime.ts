@@ -44,6 +44,8 @@ export interface AgentHooksRuntimeDeps {
   sessionOptions?: Partial<HookSessionOptions>;
   /** Notices raised outside a turn (FileChanged). */
   onNotice?: (notice: string) => void;
+  /** The folder of the variables hooks keep for the agent's commands (`CLAUDE_ENV_FILE`, hooks/env-file.ts). */
+  getEnvFileDir?: () => string | undefined;
 }
 
 /** What a PreToolUse run decided. */
@@ -104,12 +106,18 @@ export class AgentHooksRuntime {
         ...(this.deps.parentSessionId ? { parentSessionId: this.deps.parentSessionId } : {}),
         ...(this.deps.isSubtask ? { isSubtask: true } : {}),
         ...(this.deps.onNotice ? { onNotice: this.deps.onNotice } : {}),
+        ...(this.deps.getEnvFileDir?.() ? { envFileDir: this.deps.getEnvFileDir()! } : {}),
         ...this.deps.sessionOptions,
       });
       // Take the snapshot now: it is what this session runs to its end
       this.session.getSnapshot();
     }
     return this.session;
+  }
+
+  /** The folder of the variables hooks keep for the agent's commands (undefined: none). */
+  envFileDir(): string | undefined {
+    return this.deps.getEnvFileDir?.();
   }
 
   /** Run an event's hooks. Never throws. */

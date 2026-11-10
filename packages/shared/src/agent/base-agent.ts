@@ -70,6 +70,7 @@ import { PrerequisiteManager } from './core/prerequisite-manager.ts';
 import type { AutomationSystem } from '../automations/automation-system.ts';
 import type { AgentEvent as AutomationAgentEvent, SdkAutomationInput } from '../automations/types.ts';
 import { getSessionPlansPath, getSessionDataPath, getSessionPath } from '../sessions/storage.ts';
+import { hookEnvDir } from '../hooks/env-file.ts';
 import { getMiniAgentSystemPrompt } from '../prompts/system.ts';
 import { buildTitlePrompt, buildRegenerateTitlePrompt, validateTitle } from '../utils/title-generator.ts';
 
@@ -687,6 +688,10 @@ export abstract class BaseAgent implements AgentBackend {
         ...(this.config.session?.parentSessionId ? { parentSessionId: this.config.session.parentSessionId, isSubtask: true } : {}),
         debug: (message) => this.debug(message),
         onNotice: (notice) => this.debug(`[hooks.json] ${notice}`),
+        getEnvFileDir: () => {
+          const sessionPath = this.getSessionStoragePath();
+          return sessionPath ? hookEnvDir(sessionPath) : undefined;
+        },
       });
     }
     return this._hooksJson;

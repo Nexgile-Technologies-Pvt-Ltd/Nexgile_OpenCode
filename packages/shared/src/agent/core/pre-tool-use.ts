@@ -57,6 +57,7 @@ import { permissionsConfigCache, type PermissionsContext } from '../permissions-
 import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
 import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
+import { withHookEnv } from '../../hooks/env-file.ts';
 import { alwaysAskBlockReason, alwaysAskPromptDescription, getAlwaysAskMatch, type AlwaysAskKind } from './always-ask.ts';
 import {
   evaluatePermissionRules,
@@ -694,6 +695,12 @@ export interface PreToolUseInput {
    * profile itself and only passes the profile so rtk stays off for non-POSIX shells.
    */
   shellProfile?: { profile: TerminalProfile; wrapBash: boolean; platform?: NodeJS.Platform };
+  /**
+   * Claude: the folder of the variables hooks keep for the agent's commands (`CLAUDE_ENV_FILE`,
+   * hooks/env-file.ts). Bash and Monitor commands run its files first, as in Claude Code.
+   * Pi applies them in its shell tool instead and leaves this unset.
+   */
+  hookEnvDir?: string;
   /** Debug callback */
   onDebug?: (message: string) => void;
 }
@@ -1096,6 +1103,18 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     if (wrapped !== null) {
       onDebug?.(`Shell profile ${ctx.shellProfile.profile.id}: running Bash through ${ctx.shellProfile.profile.path}`);
       currentInput = { ...currentInput, command: wrapped };
+      wasModified = true;
+    }
+  }
+
+  // 5g4. Variables hooks keep for the agent's commands (CLAUDE_ENV_FILE, Claude): the command
+  // runs the session's files first, as Claude Code does. Outermost, so a profile's shell
+  // started by the bash host inherits them too.
+  if (ctx.hookEnvDir && (toolName === 'Bash' || toolName === 'Monitor') && typeof currentInput.command === 'string') {
+    const withEnv = withHookEnv(currentInput.command, ctx.hookEnvDir, ctx.shellProfile?.platform ?? process.platform);
+    if (withEnv !== currentInput.command) {
+      onDebug?.(`Hook variables: ${toolName} runs the session's hook env files first`);
+      currentInput = { ...currentInput, command: withEnv };
       wasModified = true;
     }
   }
