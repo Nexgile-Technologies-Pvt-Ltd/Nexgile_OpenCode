@@ -77,3 +77,10 @@ finished, skipped, routed, approvals, map items, loop iterations, pause/resume/s
 replies under `nodes/`. Pause stops new steps from starting (running ones finish); Resume
 continues, also after a restart. A run checks its result with the workflow's orchestrator session
 only when the spec has `acceptance_criteria`.
+
+A step whose session shows no progress at all (no text, thinking, tool call or status) for 15
+minutes is treated as stalled: its turn is stopped and the step fails with "stalled: no progress
+for 15 min", or runs again when it has a `retry` budget. Terminal commands are stopped well before
+that (Settings → AI → Terminal commands, at most 10 minutes). A step you stopped yourself to steer
+it is never timed out. Spec tasks (**Run Task** / **Run all Tasks**) run the same way: a stalled
+task goes back to "to do" and the spec page says which task failed and why.

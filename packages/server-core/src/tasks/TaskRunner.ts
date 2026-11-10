@@ -78,6 +78,12 @@ export interface ConductorSessionHost {
   getSessionWorkingDirectory(sessionId: string): string | undefined;
   /** Parent of a sub-session (undefined = top-level or unknown), so a run never starts on one. */
   getSessionParentId(sessionId: string): string | undefined;
+  /**
+   * Called for every event a session's agent emits (text, thinking, tool calls, status), so a
+   * step whose turn shows no progress at all can be failed as stalled. Returns an unsubscribe.
+   * Optional: without it steps are never timed out.
+   */
+  onSessionActivity?(sessionId: string, listener: () => void): () => void;
 }
 
 export interface TaskRunnerDeps {
@@ -120,6 +126,13 @@ export interface TaskRunnerDeps {
    * prompt. TaskRunner.addDispatchGate adds gates on top of this one; they run in order.
    */
   beforeDispatch?: DispatchGate;
+  /**
+   * A step whose first turn shows no activity (no text, thinking, tool call or status event) for
+   * this long is failed as stalled: its turn is stopped and the step retries within its `retry`
+   * budget, else fails, so a hung provider request no longer keeps it "Running" forever. Default
+   * STEP_STALL_TIMEOUT_MS; 0 turns the check off.
+   */
+  stallTimeoutMs?: number;
 }
 
 /** One attempt of a session node, about to start its session. */
@@ -205,6 +218,12 @@ export interface RunSnapshot {
 // ---------------------------------------------------------------------------
 
 const DEFAULT_MAX_PARALLEL = 4;
+/**
+ * Default stall limit of a step (TaskRunnerDeps.stallTimeoutMs). Above the longest terminal
+ * command timeout (600 s): a command the app lets run is never mistaken for a stall. Claude
+ * sends a heartbeat every 30 s while a tool runs, so on Claude only a silent turn hits it.
+ */
+export const STEP_STALL_TIMEOUT_MS = 15 * 60_000;
 // Explicit, unattended-safe default for a subtask's permission mode when neither the node nor the task
 // defaults set one. Conductor children run with no human to answer an `ask` prompt, so we must NOT fall
 // through to the workspace default (which may be `ask` → the child hangs, or read-only `safe` → it
@@ -311,6 +330,8 @@ class ActiveRun {
   private rescheduleRequested = false;
   /** Aborted on stop, so dispatch gates (pre-task hooks) can give up. */
   private readonly stopController = new AbortController();
+  /** Stall watchdogs of child sessions whose first turn is running (session id → timer + unsubscribe). */
+  private readonly stallWatches = new Map<string, { timer: ReturnType<typeof setTimeout> | undefined; off: () => void }>();
 
   constructor(
     private readonly spec: TaskSpec,
@@ -835,6 +856,7 @@ class ActiveRun {
     // tile with its real title instead of a fabricated "New Chat" (or never appearing).
     const child = await this.deps.host.createSession(this.deps.workspaceId, options);
     onSpawned(child.id);
+    this.watchForStall(child.id);
     await this.deps.host.setKanbanColumn(child.id, 'in-progress');
     await this.deps.host.sendMessage(child.id, message);
   }
@@ -967,6 +989,8 @@ class ActiveRun {
   private onSessionComplete(evt: SessionCompletionEvent): void {
     const ref = this.sessionToNode.get(evt.sessionId);
     if (!ref) return; // not one of our child nodes
+    // The first turn ended (however): later turns answer the user or background work.
+    this.unwatchStall(evt.sessionId);
     const { nodeId } = ref;
     const st = this.state.get(nodeId);
     if (!st || st.state !== 'running') return; // already settled/cancelled
@@ -1039,6 +1063,59 @@ class ActiveRun {
       return;
     }
     this.markNodeDone(nodeId, evt.sessionId, text);
+  }
+
+  // --- stall watchdog ---
+
+  /** Fail the step a child session runs when its first turn shows no activity for the stall limit. */
+  private watchForStall(sessionId: string): void {
+    const limit = this.deps.stallTimeoutMs ?? STEP_STALL_TIMEOUT_MS;
+    if (!(limit > 0) || !this.deps.host.onSessionActivity || this.stallWatches.has(sessionId)) return;
+    const watch = { timer: undefined as ReturnType<typeof setTimeout> | undefined, off: () => {} };
+    const arm = () => {
+      clearTimeout(watch.timer);
+      watch.timer = setTimeout(() => this.onStalled(sessionId, limit), limit);
+      (watch.timer as { unref?: () => void }).unref?.();
+    };
+    this.stallWatches.set(sessionId, watch);
+    watch.off = this.deps.host.onSessionActivity(sessionId, arm);
+    arm();
+  }
+
+  private unwatchStall(sessionId: string): void {
+    const watch = this.stallWatches.get(sessionId);
+    if (!watch) return;
+    this.stallWatches.delete(sessionId);
+    clearTimeout(watch.timer);
+    try {
+      watch.off();
+    } catch {
+      // unsubscribing is best-effort
+    }
+  }
+
+  private onStalled(sessionId: string, limitMs: number): void {
+    this.unwatchStall(sessionId);
+    if (this.isTerminal()) return;
+    const ref = this.sessionToNode.get(sessionId);
+    const st = ref ? this.state.get(ref.nodeId) : undefined;
+    if (!ref || !st || st.state !== 'running') return;
+    const item = ref.index !== undefined ? st.items?.[ref.index] : undefined;
+    if (ref.index !== undefined && (!item || item.state !== 'running')) return;
+    const attempt: AttemptState = item ?? st;
+    // A replaced (retried) session, or one the user stopped and now steers, is not this check's business.
+    if (attempt.sessionId !== sessionId || attempt.waitingForUser) return;
+    const minutes = Math.round(limitMs / 60_000);
+    const span = minutes >= 1 ? `${minutes} min` : `${Math.round(limitMs / 1000)} s`;
+    const reason = `stalled: no progress for ${span} (the model or a tool stopped responding), so its turn was stopped`;
+    // Forget the session first: its stopped turn completes later and must not touch the step
+    // (by then a retry may already be running under the same node).
+    this.sessionToNode.delete(sessionId);
+    const node = this.byId.get(ref.nodeId)!;
+    if (ref.index !== undefined) this.failItem(node, ref.index, reason, sessionId);
+    else this.failNode(ref.nodeId, reason, sessionId);
+    void this.deps.host.cancelProcessing(sessionId, true);
+    void this.deps.host.setSessionStatus(sessionId, FAILED_STATUS);
   }
 
   private markNodeDone(nodeId: string, sessionId: string, text: string): void {
@@ -1234,6 +1311,7 @@ class ActiveRun {
   private finalize(): void {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
+    for (const sessionId of [...this.stallWatches.keys()]) this.unwatchStall(sessionId);
     this.verdictOff?.();
     this.verdictOff = undefined;
     if (this.settled) return;

@@ -3331,6 +3331,7 @@
   "specs.taskProgress": "{{done}}/{{total}} 个任务",
   "specs.taskProgressLong": "已完成 {{done}}/{{total}} 个任务",
   "specs.tasks.allDone": "所有任务均已完成",
+  "specs.tasks.failed": "任务 {{task}} 失败",
   "specs.tasks.optional": "可选",
   "specs.tasks.ready": "{{count}} 个待办任务，分 {{waves}} 个并行批次",
   "specs.tasks.run": "运行",

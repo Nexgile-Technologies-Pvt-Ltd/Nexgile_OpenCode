@@ -3341,6 +3341,7 @@
   "specs.taskProgress": "{{done}}/{{total}} zadań",
   "specs.taskProgressLong": "Ukończono {{done}} z {{total}} zadań",
   "specs.tasks.allDone": "Wszystkie zadania są wykonane",
+  "specs.tasks.failed": "Zadanie {{task}} nie powiodło się",
   "specs.tasks.optional": "opcjonalne",
   "specs.tasks.ready": "Zadania do wykonania: {{count}}, w {{waves}} równoległych falach",
   "specs.tasks.run": "Uruchom",

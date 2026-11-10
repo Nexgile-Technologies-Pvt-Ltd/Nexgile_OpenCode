@@ -3323,6 +3323,7 @@
   "specs.taskProgress": "{{done}}/{{total}} feladat",
   "specs.taskProgressLong": "{{total}} feladatból {{done}} kész",
   "specs.tasks.allDone": "Minden feladat kész",
+  "specs.tasks.failed": "A(z) {{task}} feladat sikertelen",
   "specs.tasks.optional": "opcionális",
   "specs.tasks.ready": "{{count}} elvégzendő feladat {{waves}} párhuzamos hullámban",
   "specs.tasks.run": "Futtatás",

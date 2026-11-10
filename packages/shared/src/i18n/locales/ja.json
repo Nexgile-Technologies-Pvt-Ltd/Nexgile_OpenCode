@@ -3331,6 +3331,7 @@
   "specs.taskProgress": "{{done}}/{{total}} タスク",
   "specs.taskProgressLong": "{{total}} 件中 {{done}} 件のタスクが完了",
   "specs.tasks.allDone": "すべてのタスクが完了しました",
+  "specs.tasks.failed": "タスク {{task}} は失敗しました",
   "specs.tasks.optional": "任意",
   "specs.tasks.ready": "未完了のタスク {{count}} 件（並列ウェーブ {{waves}} 個）",
   "specs.tasks.run": "実行",

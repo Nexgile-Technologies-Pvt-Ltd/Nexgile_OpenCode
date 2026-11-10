@@ -163,6 +163,53 @@ describe('SpecTaskRunController (E5-7)', () => {
     expect(controller.activeRunId('checkout')).toBeUndefined()
   })
 
+  it('names the spec documents relative to the project in the task prompt', async () => {
+    await controller.run({ specName: 'checkout', specDir, projectRoot: root, taskId: '1' })
+    await tick()
+    const prompt = host.sent.find(s => s.sessionId === host.sessionOf('1'))!.message
+    expect(prompt).toContain('`.nexgile/specs/checkout/requirements.md`, `.nexgile/specs/checkout/design.md` and `.nexgile/specs/checkout/tasks.md`')
+    expect(prompt).not.toContain(root)
+  })
+
+  // QA 2026-11-10 item 12: a stalled step stayed "Running" for an hour without a word
+  it('a task that stalls goes back to to-do and the UI is told why', async () => {
+    controller.dispose()
+    const activity = new Map<string, () => void>()
+    const stallHost = Object.assign(host, {
+      onSessionActivity: (sessionId: string, listener: () => void) => {
+        activity.set(sessionId, listener)
+        return () => { activity.delete(sessionId) }
+      },
+    })
+    const stopped: Array<Record<string, unknown>> = []
+    const stallRunner = new TaskRunner({ host: stallHost, workspaceId: 'ws', workspaceRoot: root, stallTimeoutMs: 50 })
+    controller = new SpecTaskRunController({
+      runner: stallRunner,
+      workspaceId: 'ws',
+      workspaceRoot: root,
+      sessions: {
+        getSessions: () => orchestrators as never,
+        createSession: async (_ws, options) => {
+          const s = { id: `orch-${orchestrators.length}`, ...options }
+          orchestrators.push(s)
+          return { id: s.id }
+        },
+      },
+      onTaskStopped: (event) => { stopped.push(event as never) },
+      genRunId: () => 'r1',
+    })
+    await controller.run({ specName: 'checkout', specDir, projectRoot: root, taskId: '1' })
+    await tick()
+    expect(marker('1')).toBe('-')
+    expect(activity.has(host.sessionOf('1'))).toBe(true)
+    await new Promise((r) => setTimeout(r, 120))
+    expect(marker('1')).toBe(' ')
+    expect(controller.activeRunId('checkout')).toBeUndefined()
+    expect(stopped).toHaveLength(1)
+    expect(stopped[0]).toMatchObject({ specName: 'checkout', taskId: '1', taskTitle: 'Add the data model', kind: 'failed' })
+    expect(String(stopped[0]!.reason)).toContain('stalled: no progress')
+  })
+
   it('refuses a run when nothing is left to do', async () => {
     writeFileSync(join(specDir, 'tasks.md'), '- [x] 1. Done\n')
     await expect(controller.run({ specName: 'checkout', specDir, projectRoot: root })).rejects.toThrow('already done')

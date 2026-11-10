@@ -157,13 +157,18 @@ export interface SpecSyncFilesStarted {
   sessionId: string | null;
 }
 
-/** `specs:taskStopped` push (E7-4): a Pre Task Execution hook stopped a task before its session started. */
+/**
+ * `specs:taskStopped` push: a Pre Task Execution hook stopped a task before its session started
+ * (E7-4), or a running task failed (it stalled, errored, asked for input or gave up).
+ */
 export interface SpecTaskStoppedEvent {
   specName: string;
   taskId: string;
   taskTitle?: string;
-  /** Why: the hook's name, exit code and output. */
+  /** Why: the hook's name, exit code and output, or the step's failure reason. */
   reason: string;
+  /** `hook` (default, older servers): never started; `failed`: it ran and failed. */
+  kind?: 'hook' | 'failed';
 }
 
 /** `specs:synced` push: what a Sync Files check found and ticked in tasks.md. */

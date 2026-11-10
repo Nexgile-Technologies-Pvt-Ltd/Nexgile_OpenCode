@@ -288,6 +288,22 @@ export class SpecTaskRunController {
     return outcome.context.length ? { prompt: addPreTaskHookContext(gate.prompt, outcome.context) } : null
   }
 
+  /** A task's step failed (stalled, errored, asked for input…): tell the UI which and why. */
+  private reportFailed(binding: SpecRunBinding, taskId: string, reason: string | undefined): void {
+    const ctx = this.hookContext(binding, taskId)
+    try {
+      this.deps.onTaskStopped?.({
+        specName: binding.specName,
+        taskId,
+        ...(ctx.taskTitle ? { taskTitle: ctx.taskTitle } : {}),
+        reason: reason || 'failed',
+        kind: 'failed',
+      })
+    } catch {
+      // telling the UI is best-effort
+    }
+  }
+
   /** Post Task Execution hooks, once a spec task finished (done or failed). */
   private afterTask(slug: string, runId: string, binding: SpecRunBinding, entry: RunLogEntry): void {
     if (entry.kind !== 'node-finished') return
@@ -296,6 +312,7 @@ export class SpecTaskRunController {
     const blockedKey = `${slug}:${runId}:${entry.nodeId}`
     if (this.hookBlocked.delete(blockedKey)) return
     if (entry.state !== 'done' && entry.state !== 'failed') return
+    if (entry.state === 'failed') this.reportFailed(binding, taskId, entry.reason)
     const ctx = this.hookContext(binding, taskId, {
       status: entry.state,
       ...(entry.sessionId ? { sessionId: entry.sessionId } : {}),
