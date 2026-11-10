@@ -175,6 +175,52 @@ export function PanelStackContainer({
     if (!scroller || isCompact) return
     scroller.scrollLeft = sidebarOnRight ? scroller.scrollWidth : 0
   }, [sidebarOnRight, isCompact])
+  // When the columns overflow the window (a small window, several chat panels and the editor), the
+  // sidebar stays pinned on its edge like the editor and the chat panels scroll between them.
+  // Before, the sidebar scrolled with the panels and a new panel could push it out of the window
+  // (QA 2026-11-10 item 15). It only gets an opaque background while something can pass beneath.
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [overflowing, setOverflowing] = useState(false)
+  useEffect(() => {
+    const scroller = scrollRef.current
+    const row = rowRef.current
+    if (!scroller || !row || isCompact || typeof ResizeObserver === 'undefined') return
+    const check = () => {
+      setOverflowing(scroller.scrollWidth > scroller.clientWidth + 1)
+      // With the sidebar on the right the stack stays anchored at the right end as columns resize
+      // without this component rendering (the editor pane opening or being dragged wider).
+      const scrollWidth = scroller.scrollWidth
+      if (sidebarOnRight && scrollWidth !== lastScrollWidthRef.current) {
+        lastScrollWidthRef.current = scrollWidth
+        scroller.scrollLeft = scrollWidth
+      }
+    }
+    const resizes = new ResizeObserver(check)
+    const observeColumns = () => { for (const column of Array.from(row.children)) resizes.observe(column) }
+    resizes.observe(scroller)
+    observeColumns()
+    const columns = new MutationObserver(() => { observeColumns(); check() })
+    columns.observe(row, { childList: true })
+    check()
+    return () => { resizes.disconnect(); columns.disconnect() }
+  }, [sidebarOnRight, isCompact])
+
+  // After Move Panel Left/Right, bring the moved panel into view between the pinned columns, so the
+  // move is seen even when the panels overflow the window.
+  const panelOrderKey = contentPanels.map(e => e.id).join('|')
+  const prevPanelOrderRef = useRef(panelOrderKey)
+  useEffect(() => {
+    const prev = prevPanelOrderRef.current
+    prevPanelOrderRef.current = panelOrderKey
+    const sameMembers = prev !== panelOrderKey && [...prev.split('|')].sort().join('|') === [...panelOrderKey.split('|')].sort().join('|')
+    if (!sameMembers || isCompact || !focusedPanelId) return
+    const frame = requestAnimationFrame(() => {
+      const scroller = scrollRef.current
+      const el = panelEls.current.get(focusedPanelId)?.panel
+      if (scroller && el) scrollPanelIntoView(scroller, el)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [panelOrderKey, focusedPanelId, isCompact])
 
   // --- Sidebar exit: the sidebar leaves the flow at once but stays painted, sliding out under the
   // cards that FLIP over it (mockup `toggleSidebar`). It's an absolute overlay while it exits.
@@ -349,6 +395,7 @@ export function PanelStackContainer({
     >
       <FlipOnChange value={layoutKey} enabled={flipEnabled} getTargets={getFlipTargets} axis="x" onPlay={handleFlipPlayed}>
         <div
+          ref={rowRef}
           className="flex h-full relative"
           data-sidebar-position={layout.sidebarPosition}
           data-editor-position={layout.editorPosition}
@@ -367,10 +414,15 @@ export function PanelStackContainer({
             data-panel-role="sidebar"
             // On the right, the sidebar's first row clears the window actions (TitleBarNav)
             data-panel-edge-right={layout.rightmost === 'sidebar' ? '' : undefined}
-            className="h-full shrink-0"
+            className={cn('h-full shrink-0', hasSidebar && 'z-[4]', hasSidebar && overflowing && 'bg-[var(--surface-navigator)]')}
             style={
               hasSidebar
-                ? { width: sidebarWidth, position: 'relative', order: order.sidebar }
+                ? {
+                    width: sidebarWidth,
+                    position: 'sticky',
+                    [sidebarOnRight ? 'right' : 'left']: 0,
+                    order: order.sidebar,
+                  }
                 : showSidebarOverlay
                   ? { position: 'absolute', [sidebarOnRight ? 'right' : 'left']: 0, top: 0, bottom: 0, width: paintedSidebarWidth, pointerEvents: 'none' }
                   : { width: 0, [collapseMargin]: -PANEL_GAP, overflowX: 'clip', opacity: 0, order: order.sidebar }
@@ -379,6 +431,14 @@ export function PanelStackContainer({
             <div className="h-full" style={{ width: showSidebarOverlay ? paintedSidebarWidth : sidebarWidth }}>
               {sidebarSlot}
             </div>
+            {/* Covers the gap beside it too, so nothing shows through as the panels pass beneath */}
+            {hasSidebar && overflowing && (
+              <div
+                aria-hidden
+                className="absolute top-0 bottom-0 bg-[var(--surface-navigator)] pointer-events-none"
+                style={{ width: PANEL_GAP, [sidebarOnRight ? 'right' : 'left']: '100%' }}
+              />
+            )}
           </div>
 
           {/* === NAVIGATOR SLOT === (the sidebar-side half of the shared paper card) */}
@@ -444,4 +504,26 @@ export function PanelStackContainer({
       </FlipOnChange>
     </div>
   )
+}
+
+/**
+ * Scroll `panel` horizontally into the part of `scroller` that the pinned (sticky) columns, the
+ * sidebar and the editor, leave visible. Exported for tests.
+ */
+export function scrollPanelIntoView(scroller: HTMLElement, panel: HTMLElement): void {
+  const view = scroller.getBoundingClientRect()
+  let left = view.left
+  let right = view.right - PANEL_SCROLL_END_PADDING
+  const row = panel.parentElement
+  for (const column of Array.from(row?.children ?? [])) {
+    if (column === panel || !(column instanceof HTMLElement)) continue
+    if (getComputedStyle(column).position !== 'sticky') continue
+    const rect = column.getBoundingClientRect()
+    if (rect.width === 0) continue
+    if (rect.left + rect.width / 2 < view.left + view.width / 2) left = Math.max(left, rect.right + PANEL_GAP)
+    else right = Math.min(right, rect.left - PANEL_GAP)
+  }
+  const rect = panel.getBoundingClientRect()
+  if (rect.left < left) scroller.scrollLeft -= left - rect.left
+  else if (rect.right > right) scroller.scrollLeft += Math.min(rect.right - right, rect.left - left)
 }

@@ -109,9 +109,10 @@ html[data-font="inter"] {
     background: var(--border-control);
   }
 
-  /* Thin horizontal scrollbar for the panel stack */
+  /* Horizontal scrollbar for the panel stack: thin, but thick enough to see and grab when the
+     columns overflow the window (a 4px bar left a 2px thumb nobody found, QA 2026-11-10 item 15) */
   .panel-scroll::-webkit-scrollbar {
-    height: 4px;
+    height: 8px;
   }
 
   /* Fade content at the edges over transparent/image backgrounds */

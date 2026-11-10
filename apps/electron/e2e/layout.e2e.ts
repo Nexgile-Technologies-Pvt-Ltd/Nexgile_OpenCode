@@ -253,3 +253,73 @@ test('moves the sidebar, panels and the editor, and keeps the layout after a res
 
   expect(second.pageErrors).toEqual([])
 })
+
+/** Scroll the panel stack to its start or end, as dragging its scrollbar would. */
+async function scrollStack(window: Page, to: 'start' | 'end'): Promise<void> {
+  await window.evaluate((to) => {
+    const scroller = document.querySelector<HTMLElement>('.panel-scroll')!
+    scroller.scrollLeft = to === 'start' ? 0 : scroller.scrollWidth
+  }, to)
+  await window.waitForTimeout(100)
+}
+
+test('keeps the sidebar and moved panels in view when the panels overflow a small window (QA 2026-11-10 item 15)', async ({ launch }) => {
+  const { app, window, pageErrors } = await launch()
+  // A 1280x680 window at 125% scaling on Windows is 1024 CSS pixels wide.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1024, 600))
+  await setUpFakeModel(window, llm)
+  await startNewSession(window)
+  await sendPrompt(window, 'Hello there')
+  await expect(transcriptMessage(window, 'Noted.')).toBeVisible({ timeout: 60_000 })
+  const viewportWidth = await window.evaluate(() => document.documentElement.clientWidth)
+
+  // Two chat panels and the editor: more than the window holds.
+  await window.keyboard.press(`${MOD}+t`)
+  await expect(contentPanels(window)).toHaveCount(2)
+  await window.keyboard.press(`${MOD}+e`)
+  await expect(editorPane(window)).toBeVisible()
+  await expect.poll(() => window.evaluate(() => {
+    const s = document.querySelector<HTMLElement>('.panel-scroll')!
+    return s.scrollWidth > s.clientWidth
+  })).toBe(true)
+
+  // However far the panels are scrolled, the sidebar stays on its edge.
+  for (const to of ['end', 'start', 'end'] as const) {
+    await scrollStack(window, to)
+    const sidebarBox = await box(sidebar(window))
+    expect(sidebarBox.x, `sidebar after scrolling to the ${to}`).toBeLessThanOrEqual(1)
+    expect(sidebarBox.x).toBeGreaterThanOrEqual(-1)
+  }
+
+  // Move Panel Right from the first panel: the panel moves and is brought into view beside the
+  // sidebar, not left behind under the editor.
+  await scrollStack(window, 'start')
+  const [firstRoute, secondRoute] = await panelRoutesOnScreen(window)
+  await window.locator(`[data-panel-route="${firstRoute}"] [data-panel-menu]`).first().click()
+  await window.getByRole('menuitem', { name: 'Move Panel Right' }).click()
+  await expect.poll(() => panelRoutesOnScreen(window)).toEqual([secondRoute, firstRoute])
+  await expect.poll(async () => {
+    const moved = await box(window.locator(`[data-panel-route="${firstRoute}"]`).first())
+    const sidebarBox = await box(sidebar(window))
+    const editorBox = await box(editorPane(window))
+    return moved.x >= right(sidebarBox) - 1 && moved.x < editorBox.x - 100
+  }).toBe(true)
+  // …and the keyboard moves it back, bringing it into view again.
+  await window.keyboard.press(`${MOD}+Alt+Shift+ArrowLeft`)
+  await expect.poll(() => panelRoutesOnScreen(window)).toEqual([firstRoute, secondRoute])
+  await expect.poll(async () => (await box(window.locator(`[data-panel-route="${firstRoute}"]`).first())).x)
+    .toBeGreaterThanOrEqual(right(await box(sidebar(window))) - 1)
+
+  // Mirrored, the sidebar stays flush with the right edge whichever way the panels are scrolled.
+  await window.getByRole('button', { name: 'Nexgile Code menu' }).click()
+  await window.getByRole('menuitem', { name: 'View' }).click()
+  await window.getByRole('menuitem', { name: 'Move Sidebar Right' }).click()
+  await expect(window.locator('[data-shell-desktop][data-sidebar-position="right"]')).toBeVisible()
+  for (const to of ['start', 'end'] as const) {
+    await scrollStack(window, to)
+    await expect.poll(async () => Math.abs(right(await box(sidebar(window))) - viewportWidth), `sidebar after scrolling to the ${to}`)
+      .toBeLessThanOrEqual(1)
+  }
+
+  expect(pageErrors).toEqual([])
+})
