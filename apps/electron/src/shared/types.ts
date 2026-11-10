@@ -1332,6 +1332,8 @@ export interface ElectronAPI {
   addProjectLibraryFolder(workspaceId: string, projectSlug: string, folderPath: string): Promise<import('@nexgile/shared/projects').AddLibraryFolderResult>
   replaceProjectLibraryItem(workspaceId: string, projectSlug: string, id: string, picked?: string): Promise<{ entry: import('@nexgile/shared/projects').ProjectLibraryEntry; notice?: string }>
   removeProjectLibraryItem(workspaceId: string, projectSlug: string, id: string): Promise<boolean>
+  /** A project's spend, by session, model and day, and its cost limit (PRJ-10). Null for an unknown project. */
+  getProjectUsage(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/projects/usage').ProjectUsageSummary | null>
   addProjectUrl(workspaceId: string, projectSlug: string, input: import('@nexgile/shared/projects/types').AddProjectContextUrlInput): Promise<import('@nexgile/shared/projects/types').ProjectContextUrl>
   removeProjectUrl(workspaceId: string, projectSlug: string, idOrUrl: string): Promise<boolean>
   /** "Before you start": can the folder be read, and does Git run there when it is a repository (PRJ-01). */

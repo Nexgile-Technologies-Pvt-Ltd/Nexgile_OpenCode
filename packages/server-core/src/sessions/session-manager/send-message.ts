@@ -42,6 +42,7 @@ import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isWorkflowRunCommand } from '@nexgile/shared/tasks'
 import { handleWorkflowRunMessage } from './workflow-command'
+import { costLimitRefusal, translated } from './project-usage'
 import { listCustomAgentCommandIds, parseCustomAgentCommand } from '@nexgile/shared/custom-agents'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { resolveBuiltinSlashCommand, type BuiltinSlashResolution } from '@nexgile/shared/slash-commands'
@@ -324,6 +325,30 @@ export async function sendMessage(
       void this.applySemanticAutoLabels(managed, message, labelTree)
     } catch (e) {
       sessionLog.warn(`Auto-label evaluation failed for session ${sessionId}:`, e)
+    }
+  }
+
+  // Project cost limit (PRJ-10): once the project's spend reaches it, no new turn starts. A
+  // turn already running finishes (its re-sends after a source activation or an auth retry
+  // are part of it), and the message stays in the transcript with the reason after it.
+  if (managed.projectId && !_isAuthRetry && !activationResend) {
+    const refusal = await costLimitRefusal(this.sessions.values(), managed.workspace, managed.projectId)
+    if (refusal) {
+      sessionLog.info(`sendMessage: ${sessionId} refused, its project reached its cost limit`)
+      const errorMessage: Message = {
+        id: generateMessageId(),
+        role: 'error',
+        content: refusal,
+        timestamp: this.monotonic(),
+        errorTitle: translated('projectUsage.refusedTitle', 'Project cost limit reached'),
+        errorCanRetry: false,
+      }
+      managed.messages.push(errorMessage)
+      this.persistSession(managed)
+      await this.flushSession(managed.id)
+      this.sendEvent({ type: 'error', sessionId, error: refusal }, managed.workspace.id)
+      this.sendEvent({ type: 'complete', sessionId }, managed.workspace.id)
+      return
     }
   }
 

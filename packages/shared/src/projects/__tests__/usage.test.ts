@@ -1,0 +1,141 @@
+/**
+ * PRJ-10 (issue #212): a project's usage (spend = the sum of its sessions' cost; by session,
+ * model and day from its ledger) and its cost limit.
+ */
+import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import {
+  PROJECT_COST_LIMIT_MAX_USD,
+  costLimitProblem,
+  costLimitRefusal,
+  formatUsd,
+  isCostLimitReached,
+  summarizeProjectUsage,
+  usageDay,
+  type ProjectUsageRecord,
+} from '../usage.ts'
+import { appendProjectUsageRecord, getProjectUsageLedgerPath, readProjectUsageRecords } from '../usage-ledger.ts'
+import { createProject, getProjectPath, loadProject, updateProject } from '../storage.ts'
+
+let tempDir: string
+let root: string
+
+beforeEach(() => {
+  tempDir = mkdtempSync(join(tmpdir(), 'project-usage-'))
+  root = join(tempDir, 'workspace')
+})
+
+afterEach(() => {
+  if (existsSync(tempDir)) rmSync(tempDir, { recursive: true, force: true })
+})
+
+const day1 = new Date(2026, 10, 9, 10, 0).getTime()
+const day2 = new Date(2026, 10, 10, 15, 30).getTime()
+
+function record(partial: Partial<ProjectUsageRecord>): ProjectUsageRecord {
+  return { ts: day2, sessionId: 's1', costUsd: 0, inputTokens: 0, outputTokens: 0, ...partial }
+}
+
+describe('summarizeProjectUsage', () => {
+  it('spends the sum of the project\'s sessions, the same number each session shows', () => {
+    const summary = summarizeProjectUsage({
+      sessions: [
+        { id: 's1', name: 'Draft', costUsd: 1.25, outputTokens: 100 },
+        { id: 's2', name: 'Review', costUsd: 0.5, outputTokens: 40, isArchived: true },
+        { id: 's3', name: 'Idle', costUsd: 0, outputTokens: 0 },
+      ],
+      records: [],
+    })
+    expect(summary.spentUsd).toBeCloseTo(1.75, 10)
+    // Sessions without spend are left out of "by session"; the most expensive comes first.
+    expect(summary.bySession.map(r => [r.label, r.costUsd])).toEqual([['Draft', 1.25], ['Review', 0.5]])
+    expect(summary.reached).toBe(false)
+    expect(summary.limitUsd).toBeUndefined()
+    // All of it is from before the ledger.
+    expect(summary.notBrokenDownUsd).toBeCloseTo(1.75, 10)
+  })
+
+  it('breaks the ledger down by session, model and day', () => {
+    const summary = summarizeProjectUsage({
+      sessions: [
+        { id: 's1', name: 'Draft', costUsd: 0.3, outputTokens: 30 },
+        { id: 's2', name: 'Review', costUsd: 0.2, outputTokens: 20 },
+      ],
+      records: [
+        record({ ts: day1, sessionId: 's1', model: 'opus', costUsd: 0.1, inputTokens: 1000, outputTokens: 10 }),
+        record({ ts: day2, sessionId: 's1', model: 'opus', costUsd: 0.2, inputTokens: 2000, outputTokens: 20 }),
+        record({ ts: day2, sessionId: 's2', costUsd: 0.2, inputTokens: 500, outputTokens: 20 }),
+      ],
+      limitUsd: 1,
+    })
+    expect(summary.spentUsd).toBeCloseTo(0.5, 10)
+    expect(summary.turns).toBe(3)
+    expect(summary.inputTokens).toBe(3500)
+    expect(summary.outputTokens).toBe(50)
+    expect(summary.since).toBe(day1)
+    expect(summary.notBrokenDownUsd).toBe(0)
+    expect(summary.bySession[0]).toMatchObject({ key: 's1', label: 'Draft', inputTokens: 3000, turns: 2 })
+    expect(summary.byModel.map(r => [r.key, +r.costUsd.toFixed(2), r.turns])).toEqual([['opus', 0.3, 2], ['', 0.2, 1]])
+    // Newest day first.
+    expect(summary.byDay.map(r => [r.key, +r.costUsd.toFixed(2)])).toEqual([[usageDay(day2), 0.4], [usageDay(day1), 0.1]])
+    expect(summary.limitUsd).toBe(1)
+  })
+
+  it('reaches the limit once the spend is at or over it', () => {
+    const sessions = [{ id: 's1', costUsd: 2, outputTokens: 0 }]
+    expect(summarizeProjectUsage({ sessions, records: [], limitUsd: 2 }).reached).toBe(true)
+    expect(summarizeProjectUsage({ sessions, records: [], limitUsd: 2.01 }).reached).toBe(false)
+    expect(summarizeProjectUsage({ sessions, records: [], limitUsd: null }).reached).toBe(false)
+    expect(isCostLimitReached(5, undefined)).toBe(false)
+    expect(isCostLimitReached(5, 5)).toBe(true)
+  })
+})
+
+describe('the ledger', () => {
+  it('appends one line per turn and reads them back, skipping torn lines', () => {
+    const project = createProject(root, { name: 'Ledger' })
+    const dir = getProjectPath(root, project.slug)
+    expect(readProjectUsageRecords(dir)).toEqual([])
+    expect(appendProjectUsageRecord(dir, record({ sessionId: 'a', sessionName: 'A', model: 'm', costUsd: 0.01, inputTokens: 5, outputTokens: 2 }))).toBe(true)
+    appendFileSync(getProjectUsageLedgerPath(dir), '{"torn": \n not json\n')
+    appendProjectUsageRecord(dir, record({ sessionId: 'b', costUsd: -3 }))
+    const records = readProjectUsageRecords(dir)
+    expect(records).toHaveLength(2)
+    expect(records[0]).toMatchObject({ sessionId: 'a', sessionName: 'A', model: 'm', costUsd: 0.01 })
+    // A negative cost never lowers the spend.
+    expect(records[1]!.costUsd).toBe(0)
+    expect(readFileSync(getProjectUsageLedgerPath(dir), 'utf-8').split('\n').filter(Boolean)).toHaveLength(4)
+  })
+})
+
+describe('the cost limit setting', () => {
+  it('accepts dollars above 0 up to the maximum, and null removes it', () => {
+    expect(costLimitProblem(25)).toBeNull()
+    expect(costLimitProblem(null)).toBeNull()
+    expect(costLimitProblem(0)).toBe('not-positive')
+    expect(costLimitProblem(-1)).toBe('not-positive')
+    expect(costLimitProblem(Number.NaN)).toBe('not-a-number')
+    expect(costLimitProblem('25')).toBe('not-a-number')
+    expect(costLimitProblem(PROJECT_COST_LIMIT_MAX_USD + 1)).toBe('too-high')
+
+    const project = createProject(root, { name: 'Limited' })
+    updateProject(root, project.slug, { costLimitUsd: 25 })
+    expect(loadProject(root, project.slug)!.config.costLimitUsd).toBe(25)
+    expect(() => updateProject(root, project.slug, { costLimitUsd: 0 })).toThrow('Enter an amount of dollars above 0')
+    expect(() => updateProject(root, project.slug, { costLimitUsd: 2_000_000 })).toThrow('at most $1,000,000.00')
+    expect(loadProject(root, project.slug)!.config.costLimitUsd).toBe(25)
+    updateProject(root, project.slug, { costLimitUsd: null })
+    const config = JSON.parse(readFileSync(join(getProjectPath(root, project.slug), 'config.json'), 'utf-8'))
+    expect('costLimitUsd' in config).toBe(false)
+  })
+
+  it('says why a turn or a scheduled run is refused, and how to go on', () => {
+    expect(formatUsd(2.5)).toBe('$2.50')
+    expect(formatUsd(0.0042)).toBe('$0.0042')
+    const message = costLimitRefusal('Launch', 2.5, 2)
+    expect(message).toContain('"Launch" has reached its $2.00 cost limit ($2.50 spent)')
+    expect(message).toContain('Raise or remove the limit')
+  })
+})

@@ -35,6 +35,7 @@ import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
 import { ProjectEnvironmentSection, ProjectRunBar } from '@/components/projects/ProjectEnvironment'
 import { ProjectInstructionsSection } from '@/components/projects/ProjectInstructions'
 import { ProjectToolsSection } from '@/components/projects/ProjectTools'
+import { ProjectUsageSection } from '@/components/projects/ProjectUsage'
 import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
 import type { LoadedProject, ProjectContextUrl } from '@nexgile/shared/projects/types'
@@ -563,6 +564,9 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             {workspaceId && <ProjectToolsSection workspaceId={workspaceId} project={project} />}
             </>
           )}
+
+          {/* Settings tab: Usage and the cost limit (PRJ-10) */}
+          {tab === 'settings' && workspaceId && <ProjectUsageSection workspaceId={workspaceId} project={project} />}
 
           {/* Settings tab: Environment (PRJ-07) */}
           {tab === 'settings' && workspaceId && <ProjectEnvironmentSection workspaceId={workspaceId} project={project} />}

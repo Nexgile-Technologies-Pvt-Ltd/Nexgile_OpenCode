@@ -29,6 +29,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.projects.LIBRARY_ADD_FOLDER,
   RPC_CHANNELS.projects.LIBRARY_REPLACE,
   RPC_CHANNELS.projects.LIBRARY_REMOVE,
+  RPC_CHANNELS.projects.GET_USAGE,
 ] as const
 
 export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -39,6 +40,15 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     const projects = loadWorkspaceProjects(workspaceRootPath)
     pushTyped(server, RPC_CHANNELS.projects.CHANGED, { to: 'workspace', workspaceId }, workspaceId, projects)
   }
+
+  // Usage (PRJ-10): the project's spend (the sum of its sessions' cost) by session, model and
+  // day, and its cost limit. The limit itself is saved with UPDATE (`costLimitUsd`).
+  server.handle(RPC_CHANNELS.projects.GET_USAGE, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (!deps.sessionManager.getProjectUsage) return null
+    return deps.sessionManager.getProjectUsage(workspace.id, projectIdOrSlug)
+  })
 
   // List all projects for a workspace
   server.handle(RPC_CHANNELS.projects.GET, async (_ctx, workspaceId: string) => {

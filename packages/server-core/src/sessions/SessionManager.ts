@@ -24,7 +24,7 @@ import type {
 } from '@nexgile/shared/sessions'
 import type { LoadedSource } from '@nexgile/shared/sources'
 import type { SessionTaskInfo } from '@nexgile/session-tools-core'
-import { ConfigWatcher } from '@nexgile/shared/config'
+import { ConfigWatcher, getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import type {
   Session,
   SessionEvent,
@@ -95,6 +95,8 @@ import { bindDevServerHost, type DevServerHost } from '@nexgile/shared/dev-serve
 import { mergeSessionScopedToolCallbacks } from '@nexgile/shared/agent'
 import * as specRequest from './session-manager/spec-request'
 import { FileHookWatchers } from './session-manager/file-hooks'
+import { getProjectUsageSummary } from './session-manager/project-usage'
+import type { ProjectUsageSummary } from '@nexgile/shared/projects'
 
 export { sanitizeForTitle }
 export { setSessionPlatform, setSessionRuntimeHooks } from './session-manager/runtime'
@@ -346,6 +348,14 @@ export class SessionManager implements ISessionManager {
 
   setEventSink(sink: EventSink): void {
     this.eventSink = sink
+  }
+
+  /** A project's usage and cost limit (PRJ-10): its sessions' spend plus the project's ledger. */
+  async getProjectUsage(workspaceId: string, projectIdOrSlug: string): Promise<ProjectUsageSummary | null> {
+    await this.waitForSessionsLoaded()
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) return null
+    return getProjectUsageSummary(this.sessions.values(), { id: workspace.id, rootPath: workspace.rootPath }, projectIdOrSlug)
   }
 
   setBrowserPaneFnsOverride(fn: ((sessionId: string) => BrowserPaneFns | null) | null): void {

@@ -926,6 +926,8 @@ export const RPC_CHANNELS = {
     LIBRARY_ADD_FOLDER: 'projects:libraryAddFolder',
     LIBRARY_REPLACE: 'projects:libraryReplace',
     LIBRARY_REMOVE: 'projects:libraryRemove',
+    // Usage and cost limit (PRJ-10)
+    GET_USAGE: 'projects:getUsage',
     CHANGED: 'projects:changed',
   },
   pages: {

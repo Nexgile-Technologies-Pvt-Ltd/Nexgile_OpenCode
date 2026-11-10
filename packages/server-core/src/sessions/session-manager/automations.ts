@@ -15,6 +15,7 @@ import { ensureLabelsExist } from '@nexgile/shared/labels/crud'
 import { createPromptHistoryEntry, appendAutomationHistoryEntry, summarizeSchedules, type PendingPrompt, type ScheduleSummary } from '@nexgile/shared/automations'
 import { sessionLog } from './runtime'
 import { MAX_AUTOMATION_CHAIN_DEPTH } from './constants'
+import { costLimitRefusal } from './project-usage'
 import type { SessionManager } from '../SessionManager'
 
 /**
@@ -116,6 +117,13 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
     if (archived) {
       sessionLog.info(`[Automations] ${pending.automationName ?? 'Automation'} skipped: ${archived}`)
       if (pending.matcherId) void writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: archived })
+      return
+    }
+    // The project's spend reached its cost limit (PRJ-10): the run is skipped and says why.
+    const overLimit = await costLimitRefusal(this.sessions.values(), { id: workspaceId, rootPath: workspaceRootPath }, pending.projectId)
+    if (overLimit) {
+      sessionLog.info(`[Automations] ${pending.automationName ?? 'Automation'} skipped: project cost limit reached`)
+      if (pending.matcherId) void writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: overLimit })
       return
     }
     const verdict = await checkCondition(pending)
@@ -251,6 +259,9 @@ export async function executePromptAutomation(
     if (project.config.archivedAt) {
       throw new Error(`The project this automation belongs to (${project.config.name}) is archived`)
     }
+    // Its spend reached the cost limit (PRJ-10): Run now and other callers fail with why.
+    const overLimit = await costLimitRefusal(this.sessions.values(), { id: workspaceId, rootPath: workspaceRootPath }, projectId)
+    if (overLimit) throw new Error(overLimit)
   }
 
   const session = await this.createSession(workspaceId, {

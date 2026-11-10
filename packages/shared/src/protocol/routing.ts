@@ -754,6 +754,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.projects.LIBRARY_ADD_FOLDER,
   RPC_CHANNELS.projects.LIBRARY_REPLACE,
   RPC_CHANNELS.projects.LIBRARY_REMOVE,
+  RPC_CHANNELS.projects.GET_USAGE,
   RPC_CHANNELS.projects.CHANGED,
 
   // pages — workspace pages (mini dashboards)

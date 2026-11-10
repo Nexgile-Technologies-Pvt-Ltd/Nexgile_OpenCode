@@ -35,6 +35,8 @@ export type WorkflowCommandHandler = (input: { sessionId: string; workspaceId: s
 export interface ISessionManager {
   /** The desktop app's dev-server host (named terminals); null when headless. Also runs a project's Run command (PRJ-07). */
   devServerHost?: import('@nexgile/shared/dev-servers').DevServerHost | null
+  /** A project's usage and cost limit (PRJ-10); null for an unknown project or workspace. */
+  getProjectUsage?(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/projects').ProjectUsageSummary | null>
 
   // ---------------------------------------------------------------------------
   // Lifecycle

@@ -139,3 +139,17 @@ export {
   buildInstructionsTemplate,
 } from './instructions.ts';
 export type { InstructionsTemplatePart } from './instructions.ts';
+
+// Usage and cost limit (PRJ-10)
+export { getProjectUsageLedgerPath, appendProjectUsageRecord, readProjectUsageRecords } from './usage-ledger.ts';
+export {
+  PROJECT_COST_LIMIT_MAX_USD,
+  usageDay,
+  isCostLimitReached,
+  costLimitProblem,
+  assertValidCostLimit,
+  formatUsd,
+  costLimitRefusal,
+  summarizeProjectUsage,
+} from './usage.ts';
+export type { ProjectUsageRecord, ProjectUsageSession, ProjectUsageRow, ProjectUsageSummary } from './usage.ts';

@@ -398,6 +398,7 @@ const EXPECTED_CHANNELS: string[] = [
   'projects:deleteSecret',
   'projects:get',
   'projects:getOne',
+  'projects:getUsage',
   'projects:libraryAddFiles',
   'projects:libraryAddFolder',
   'projects:libraryList',

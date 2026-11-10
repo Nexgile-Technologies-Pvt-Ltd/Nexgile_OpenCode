@@ -41,6 +41,7 @@ import { isProjectIconId } from './icons.ts';
 import type { MemoryMode } from '@nexgile/session-tools-core';
 import { listProjectLibraryFilesForPrompt } from './library.ts';
 import { assertProjectInstructionsLength, normalizeProjectGoal } from './instructions.ts';
+import { assertValidCostLimit } from './usage.ts';
 
 // ============================================================
 // Directory Utilities
@@ -429,6 +430,7 @@ export function updateProject(
   if (patch.icon !== undefined && patch.icon !== null && !isProjectIconId(patch.icon)) {
     throw new Error(`Unknown project icon: ${patch.icon}`);
   }
+  if ('costLimitUsd' in patch) assertValidCostLimit(patch.costLimitUsd);
 
   const updated = {
     ...existing,
@@ -441,6 +443,9 @@ export function updateProject(
   // null clears (PRJ-11: the icon picker's and the colour picker's "None")
   if (updated.icon === null) delete updated.icon;
   if (updated.color === null) delete updated.color;
+
+  // A removed cost limit leaves no key behind.
+  if (updated.costLimitUsd === null || updated.costLimitUsd === undefined) delete updated.costLimitUsd;
 
   saveProjectConfig(workspaceRootPath, updated);
   return updated;

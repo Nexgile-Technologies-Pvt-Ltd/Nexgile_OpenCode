@@ -20,6 +20,7 @@ import { withoutRetractedMessages, type Message, type ToolDisplayMeta } from '@n
 import { formatPathsToRelative, formatToolInputPaths } from '@nexgile/shared/utils'
 import { noteLargeResultFileUse } from '../../decisions/large-results'
 import { addTurnUsage } from '../turn-usage'
+import { recordProjectTurnUsage } from './project-usage'
 import { shouldActivateBrowserOverlay } from '@nexgile/server-core/domain'
 import { sessionLog } from './runtime'
 import { PI_SDK_MESSAGE_ID_CACHE_LIMIT } from './constants'
@@ -954,7 +955,13 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         // Each API call sends the full conversation history, so we use the latest value
         managed.tokenUsage.inputTokens = event.usage.inputTokens
         // outputTokens and costUsd are accumulated across all turns (total session usage)
+        const usageBefore = { costUsd: managed.tokenUsage.costUsd, outputTokens: managed.tokenUsage.outputTokens }
         addTurnUsage(managed.tokenUsage, event.usage)
+        // A session in a project: the turn goes into the project's usage ledger (PRJ-10).
+        if (managed.projectId) {
+          void recordProjectTurnUsage(managed, usageBefore, event.usage)
+            .catch(e => sessionLog.warn('[ProjectUsage] Failed to record a turn:', e))
+        }
         managed.tokenUsage.totalTokens = managed.tokenUsage.inputTokens + managed.tokenUsage.outputTokens
         // Cache tokens reflect current state, not accumulated
         managed.tokenUsage.cacheReadTokens = event.usage.cacheReadTokens ?? 0

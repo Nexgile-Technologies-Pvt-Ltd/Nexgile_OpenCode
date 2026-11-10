@@ -74,6 +74,12 @@ export interface ProjectConfig {
   details?: string;
   /** One line the work in the project aims at (PRJ-02): shown in the page header, given to the agent. */
   goal?: string;
+  /**
+   * Cost limit in US dollars (PRJ-10). Once the project's spend (the sum of its sessions'
+   * cost) reaches it, no new turn starts in its sessions and its scheduled tasks do not run.
+   * null (not undefined) removes it: it survives the JSON round-trip of an update patch.
+   */
+  costLimitUsd?: number | null;
   /** Optional color theme ID for project-branded UI */
   colorTheme?: string;
   /** Optional accent color (hex, e.g. "#6366f1") shown on bound sessions in the SessionList */
