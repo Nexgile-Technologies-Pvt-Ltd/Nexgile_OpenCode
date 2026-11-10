@@ -333,6 +333,21 @@ describe('resolveShell', () => {
     expect(env.NODE_OPTIONS).toBeUndefined()
     expect(buildShellEnv({}).LANG).toBe('en_US.UTF-8')
   })
+
+  // QA 2026-11-10 item 17: PowerShell wrote Microsoft\Windows\PowerShell\ModuleAnalysisCache into the
+  // project when Windows could not resolve LocalApplicationData
+  it('gives Windows shells an absolute PowerShell module analysis cache path', () => {
+    const win = (env: Record<string, string>) => buildShellEnv(env, { platform: 'win32' }).PSModuleAnalysisCachePath
+    expect(win({ LOCALAPPDATA: 'C:\\Users\\qa\\AppData\\Local' })).toBe('C:\\Users\\qa\\AppData\\Local\\Microsoft\\Windows\\PowerShell\\ModuleAnalysisCache')
+    // No usable LOCALAPPDATA: under the profile folder
+    expect(win({ LOCALAPPDATA: '', USERPROFILE: 'D:\\Profiles\\qa' })).toBe('D:\\Profiles\\qa\\AppData\\Local\\Microsoft\\Windows\\PowerShell\\ModuleAnalysisCache')
+    expect(win({ LOCALAPPDATA: 'relative\\dir', USERPROFILE: 'D:\\Profiles\\qa' })).toBe('D:\\Profiles\\qa\\AppData\\Local\\Microsoft\\Windows\\PowerShell\\ModuleAnalysisCache')
+    // The user's own setting wins, and nothing is guessed without an absolute folder
+    expect(win({ PSModuleAnalysisCachePath: 'E:\\cache', LOCALAPPDATA: 'C:\\L' })).toBe('E:\\cache')
+    expect(win({})).toBeUndefined()
+    // Other platforms are left alone
+    expect(buildShellEnv({ LOCALAPPDATA: 'C:\\L' }, { platform: 'linux' }).PSModuleAnalysisCachePath).toBeUndefined()
+  })
 })
 
 describe('resolveSessionCwd', () => {

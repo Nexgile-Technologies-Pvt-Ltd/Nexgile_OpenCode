@@ -106,6 +106,7 @@ import { getCredentialManager } from '@nexgile/shared/credentials'
 import { initModelRefreshService, getModelRefreshService, setFetcherPlatform } from '@nexgile/server-core/model-fetchers'
 import { setSearchPlatform, setImageProcessor } from '@nexgile/server-core/services'
 import { createApplicationMenu } from './menu'
+import { powerShellModuleAnalysisCachePath } from './terminal/shell'
 import { WindowManager } from './window-manager'
 import { loadWindowState, saveWindowState } from './window-state'
 import { getWorkspaces, getWorkspaceByNameOrId, loadStoredConfig, addWorkspace, saveConfig } from '@nexgile/shared/config'
@@ -192,6 +193,13 @@ if (isDebugMode) {
   process.env.NEXGILE_APP_ROOT = app.isPackaged ? app.getAppPath() : process.cwd()
 
   process.env.NEXGILE_UV = bundledUvExists ? uvBinary : (fallbackUv ?? uvBinary)
+
+  // PowerShell started by the agent or a terminal must not write its module analysis cache into
+  // the project when Windows can't resolve LocalApplicationData (QA 2026-11-10 item 17).
+  if (process.platform === 'win32') {
+    const psCache = powerShellModuleAnalysisCachePath(process.env)
+    if (psCache) process.env.PSModuleAnalysisCachePath = psCache
+  }
 
   // Bun runtime (packaged builds should prefer bundled runtime over PATH)
   const bunBinary = join(resourcesBase, 'vendor', 'bun', process.platform === 'win32' ? 'bun.exe' : 'bun')

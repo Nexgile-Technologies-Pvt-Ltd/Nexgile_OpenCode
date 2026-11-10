@@ -3,7 +3,7 @@
  */
 
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 import type { TerminalProfile } from '@nexgile/shared/terminal/profiles'
 
 export interface ShellCommand {
@@ -67,7 +67,7 @@ const STRIPPED_ENV = [
 
 export function buildShellEnv(
   base: NodeJS.ProcessEnv = process.env,
-  extra: { appVersion?: string; sessionId?: string } = {},
+  extra: { appVersion?: string; sessionId?: string; platform?: NodeJS.Platform } = {},
 ): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(base)) {
@@ -82,5 +82,28 @@ export function buildShellEnv(
   // A UTF-8 locale so prompts and tools print non-ASCII text correctly (macOS apps launched from
   // Finder get none).
   if (!env.LANG && !env.LC_ALL && !env.LC_CTYPE) env.LANG = 'en_US.UTF-8'
+  if ((extra.platform ?? process.platform) === 'win32') {
+    const cachePath = powerShellModuleAnalysisCachePath(env)
+    if (cachePath) env.PSModuleAnalysisCachePath = cachePath
+  }
   return env
+}
+
+/**
+ * Where PowerShell keeps its module analysis cache, as an absolute path.
+ *
+ * PowerShell puts it under the LocalApplicationData known folder. When Windows can't resolve that
+ * folder (a redirected or missing profile folder) the lookup returns an empty string and the
+ * relative `Microsoft\Windows\PowerShell\ModuleAnalysisCache` lands in the terminal's working
+ * directory, the user's project (QA 2026-11-10 item 17). Naming the usual place explicitly keeps
+ * it out of the project; a value the user set is kept.
+ */
+export function powerShellModuleAnalysisCachePath(env: Record<string, string | undefined>): string | undefined {
+  if (env.PSModuleAnalysisCachePath?.trim()) return undefined
+  const localAppData = env.LOCALAPPDATA?.trim()
+  const profile = env.USERPROFILE?.trim()
+  const base = localAppData && win32.isAbsolute(localAppData)
+    ? localAppData
+    : profile && win32.isAbsolute(profile) ? win32.join(profile, 'AppData', 'Local') : undefined
+  return base ? win32.join(base, 'Microsoft', 'Windows', 'PowerShell', 'ModuleAnalysisCache') : undefined
 }
