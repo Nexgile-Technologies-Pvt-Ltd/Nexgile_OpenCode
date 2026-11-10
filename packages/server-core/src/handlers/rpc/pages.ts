@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
@@ -30,6 +31,19 @@ export const HANDLED_CHANNELS = [
 
 /** Cap on action response bodies returned to the renderer */
 const ACTION_BODY_MAX_CHARS = 512 * 1024
+
+/**
+ * Options for the MCP pool a workspace's Pages actions use. Page actions start local (stdio) MCP
+ * servers too, so they follow Settings > Sandbox like a session's pool (issue #11), with the
+ * workspace folder as their writable directory.
+ */
+export function pagesMcpPoolOptions(workspaceRootPath: string, debug?: (msg: string) => void) {
+  return {
+    ...(debug ? { debug } : {}),
+    workspaceRootPath,
+    sandbox: { sessionId: `pages-${createHash('sha256').update(workspaceRootPath).digest('hex').slice(0, 12)}` },
+  }
+}
 
 export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): void {
   const log = deps.platform.logger
@@ -144,10 +158,7 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
     const { createPagesScriptExecutor } = await import('../../pages/script-executor-bridge')
     let mcpPool = mcpPools.get(workspaceRootPath)
     if (!mcpPool) {
-      mcpPool = new McpClientPool({
-        debug: (msg) => log.debug(`[pages] ${msg}`),
-        workspaceRootPath,
-      })
+      mcpPool = new McpClientPool(pagesMcpPoolOptions(workspaceRootPath, (msg) => log.debug(`[pages] ${msg}`)))
       mcpPools.set(workspaceRootPath, mcpPool)
     }
 
