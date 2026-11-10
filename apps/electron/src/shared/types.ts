@@ -668,6 +668,7 @@ export interface ElectronAPI {
   isFolderTrusted(path: string): Promise<boolean>
   /** Workspace permission preset (issue #13), or null for none */
   setPermissionPreset(workspaceId: string, preset: 'strict' | 'balanced' | 'trusted' | null): Promise<{ success: boolean; error?: string }>
+  removePermissionRule(workspaceId: string, rule: import('@nexgile/shared/agent/modes').PermissionRule): Promise<{ success: boolean; error?: string }>
 
   // OAuth (server-owned credentials, client-orchestrated flow). One flow per workspace + source:
   // a call while another session's sign-in for the source is live waits for that one instead.

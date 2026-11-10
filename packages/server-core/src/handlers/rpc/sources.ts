@@ -18,6 +18,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sources.GET_MCP_TOOLS,
   RPC_CHANNELS.sources.SET_TOOL_PERMISSION,
   RPC_CHANNELS.permissions.SET_PRESET,
+  RPC_CHANNELS.permissions.REMOVE_RULE,
   RPC_CHANNELS.trust.LIST,
   RPC_CHANNELS.trust.ADD,
   RPC_CHANNELS.trust.REMOVE,
@@ -327,6 +328,25 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       return { success: true }
     } catch (error) {
       log.error('Failed to set permission preset:', error)
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+
+  // Remove a saved rule (Settings → Permissions → Saved rules)
+  server.handle(RPC_CHANNELS.permissions.REMOVE_RULE, async (_ctx, workspaceId: string, rule: import('@nexgile/shared/agent/modes').PermissionRule) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) return { success: false, error: 'Workspace not found' }
+    const { PermissionRuleSchema } = await import('@nexgile/shared/agent/modes')
+    const parsed = PermissionRuleSchema.safeParse(rule)
+    if (!parsed.success) return { success: false, error: 'Invalid rule' }
+    try {
+      const { removePermissionRule } = await import('@nexgile/shared/agent')
+      const removed = removePermissionRule(workspace.rootPath, parsed.data)
+      if (removed === false) return { success: false, error: 'Rule not found' }
+      log.info(`Removed permission rule ${parsed.data.effect} ${parsed.data.capability} "${parsed.data.match}" from ${workspace.rootPath}`)
+      return { success: true }
+    } catch (error) {
+      log.error('Failed to remove permission rule:', error)
       return { success: false, error: error instanceof Error ? error.message : String(error) }
     }
   })

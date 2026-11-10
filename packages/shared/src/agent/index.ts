@@ -128,6 +128,7 @@ export {
   addPermissionRule,
   setConnectorToolRule,
   setWorkspacePermissionPreset,
+  removePermissionRule,
   // App-level default permissions (at ~/.nexgile/permissions/)
   getAppPermissionsDir,
   ensureDefaultPermissions,

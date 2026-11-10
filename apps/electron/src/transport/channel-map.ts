@@ -289,6 +289,7 @@ export const CHANNEL_MAP = {
   getMcpTools: invoke(RPC_CHANNELS.sources.GET_MCP_TOOLS),
   setSourceToolPermission: invoke(RPC_CHANNELS.sources.SET_TOOL_PERMISSION),
   setPermissionPreset: invoke(RPC_CHANNELS.permissions.SET_PRESET),
+  removePermissionRule: invoke(RPC_CHANNELS.permissions.REMOVE_RULE),
   listTrustedFolders: invoke(RPC_CHANNELS.trust.LIST),
   addTrustedFolder: invoke(RPC_CHANNELS.trust.ADD),
   removeTrustedFolder: invoke(RPC_CHANNELS.trust.REMOVE),

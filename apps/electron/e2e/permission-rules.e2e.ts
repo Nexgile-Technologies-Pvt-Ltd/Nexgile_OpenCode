@@ -45,6 +45,10 @@ test('"Always Deny" saves a rule and later runs are blocked in every mode (KR-42
   const { window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl)
   await setMode(window, 'Ask')
+  // Settings → Permissions before the rule exists
+  await openSettingsPage(window, 'Permissions')
+  await expect(window.getByTestId('saved-permission-rules')).toContainText('No saved rules yet', { timeout: 30_000 })
+  await closeSettings(window)
 
   // The command prompt offers Allow, Always Allow, Always Deny and Deny.
   await sendMessage(window, 'please push the branch')
@@ -65,6 +69,15 @@ test('"Always Deny" saves a rule and later runs are blocked in every mode (KR-42
     }
   }).toEqual([{ capability: 'shell', match: 'git push *', effect: 'deny' }])
 
+  // Settings → Permissions → Saved rules lists it (Windows QA run, item 11).
+  await openSettingsPage(window, 'Permissions')
+  const savedRule = window.getByTestId('saved-permission-rule')
+  await expect(savedRule).toHaveCount(1, { timeout: 30_000 })
+  await expect(savedRule).toContainText('git push *')
+  await expect(savedRule).toContainText('Blocked')
+  await expect(savedRule).toHaveAttribute('data-effect', 'deny')
+  await closeSettings(window)
+
   // Next run: blocked without a prompt, in Ask and in Execute.
   await sendMessage(window, 'please push the branch again')
   await expect(window.getByText(/TOOL RESULT: .*Blocked by a permission rule: deny shell "git push \*"/).first()).toBeVisible({ timeout: 60_000 })
@@ -73,6 +86,17 @@ test('"Always Deny" saves a rule and later runs are blocked in every mode (KR-42
   await sendMessage(window, 'please push the branch now')
   await expect(window.getByText(/TOOL RESULT: .*Blocked by a permission rule: deny shell "git push \*"/).first()).toBeVisible({ timeout: 60_000 })
   await expect(window.getByText('Permission required').filter({ visible: true })).toHaveCount(0)
+
+  // Removing it in Settings deletes it from permissions.json, and the command asks again.
+  await openSettingsPage(window, 'Permissions')
+  await window.getByRole('button', { name: 'Remove rule git push *' }).click()
+  await expect(window.getByTestId('saved-permission-rules')).toContainText('No saved rules yet')
+  expect(JSON.parse(readFileSync(permissionsFile, 'utf-8')).rules).toEqual([])
+  await closeSettings(window)
+  await setMode(window, 'Ask')
+  await newChat(window)
+  await sendMessage(window, 'please push the branch once more')
+  await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 60_000 })
 
   expect(pageErrors).toEqual([])
 })

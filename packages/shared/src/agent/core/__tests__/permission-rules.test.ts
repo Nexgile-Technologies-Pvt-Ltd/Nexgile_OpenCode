@@ -6,6 +6,7 @@ import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import {
   addPermissionRule,
   getSourcePermissionsPath,
+  removePermissionRule,
   getWorkspacePermissionsPath,
   permissionsConfigCache,
   setConnectorToolRule,
@@ -291,6 +292,24 @@ describe('"Always Deny"', () => {
     writeFileSync(getWorkspacePermissionsPath(workspaceRootPath), '{ not json');
     expect(() => addPermissionRule(workspaceRootPath, { capability: 'tool', match: 'X', effect: 'deny' })).toThrow();
     expect(readFileSync(getWorkspacePermissionsPath(workspaceRootPath), 'utf-8')).toBe('{ not json');
+  });
+
+  it('removes a saved rule (Settings → Saved rules), keeping the rest of the file', async () => {
+    writeWorkspacePermissions({ allowedBashPatterns: ['^make\\b'] });
+    const rule: PermissionRule = { capability: 'shell', match: 'rm *', effect: 'deny' };
+    addPermissionRule(workspaceRootPath, rule);
+    addPermissionRule(workspaceRootPath, { capability: 'tool', match: 'WebFetch', effect: 'deny' });
+    expect((await decide('Bash', { command: 'rm notes.txt' }, 'allow-all')).type).toBe('block');
+
+    expect(removePermissionRule(workspaceRootPath, { ...rule })).toEqual([{ capability: 'tool', match: 'WebFetch', effect: 'deny' }]);
+    expect(removePermissionRule(workspaceRootPath, rule)).toBe(false);
+    const saved = JSON.parse(readFileSync(getWorkspacePermissionsPath(workspaceRootPath), 'utf-8'));
+    expect(saved.allowedBashPatterns).toEqual(['^make\\b']);
+    expect(saved.rules).toEqual([{ capability: 'tool', match: 'WebFetch', effect: 'deny' }]);
+    expect((await decide('Bash', { command: 'rm notes.txt' }, 'allow-all')).type).not.toBe('block');
+
+    writeFileSync(getWorkspacePermissionsPath(workspaceRootPath), '{ not json');
+    expect(() => removePermissionRule(workspaceRootPath, rule)).toThrow();
   });
 });
 

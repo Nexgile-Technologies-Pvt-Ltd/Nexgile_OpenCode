@@ -603,6 +603,22 @@ export function setConnectorToolRule(
   return rules;
 }
 
+/**
+ * Remove a rule from the workspace permissions.json (Settings → Permissions → Saved rules).
+ * Returns the rules as saved; false when the rule was not there.
+ */
+export function removePermissionRule(workspaceRootPath: string, rule: PermissionRule): PermissionRule[] | false {
+  const filePath = getWorkspacePermissionsPath(workspaceRootPath);
+  const existing = loadRawWorkspacePermissions(workspaceRootPath);
+  if (!existing && existsSync(filePath)) throw new Error(`${filePath} is not valid; fix it before removing rules`);
+  const rules = existing?.rules ?? [];
+  const index = rules.findIndex(r => samePermissionRule(r, rule));
+  if (index < 0) return false;
+  const next = rules.filter((_, i) => i !== index);
+  saveWorkspacePermissions(workspaceRootPath, { ...existing, rules: next });
+  return next;
+}
+
 /** Set (or clear, with null) the workspace's permission preset. */
 export function setWorkspacePermissionPreset(workspaceRootPath: string, preset: PermissionPreset | null): void {
   const filePath = getWorkspacePermissionsPath(workspaceRootPath);

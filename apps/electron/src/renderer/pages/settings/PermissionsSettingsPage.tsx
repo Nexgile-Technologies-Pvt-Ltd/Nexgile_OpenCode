@@ -20,6 +20,7 @@ import { toast } from 'sonner'
 import { ConnectorToolPermissions } from './ConnectorToolPermissions'
 import { McpEnvVariablesSettings } from './McpEnvVariablesSettings'
 import { TrustedFoldersSettings } from './TrustedFoldersSettings'
+import { SavedPermissionRules } from './SavedPermissionRules'
 import {
   PermissionsDataTable,
   type PermissionRow,
@@ -133,13 +134,7 @@ function buildCustomPermissionsData(config: PermissionsConfigFile, fallbackLabel
     rows.push({ access: 'allowed', type: 'tool', pattern: `Write to: ${pattern}`, comment })
   })
 
-  // Permission rules (issue #13): deny = Blocked, ask = Needs approval, allow = Always allow
-  config.rules?.forEach((rule) => {
-    const access: PermissionRow['access'] = rule.effect === 'deny' ? 'blocked' : rule.effect === 'ask' ? 'requires-permission' : 'allowed'
-    const type: PermissionRow['type'] = rule.capability === 'shell' ? 'bash' : rule.capability === 'mcp' ? 'mcp' : rule.capability === 'api' ? 'api' : 'tool'
-    const pattern = rule.capability === 'file_write' ? `Write to: ${rule.match}` : rule.source ? `${rule.source}: ${rule.match}` : rule.match
-    rows.push({ access, type, pattern, comment: rule.comment || fallbackLabels.rule })
-  })
+  // Permission rules (issue #13) have their own section with Remove buttons: SavedPermissionRules
 
   return rows
 }
@@ -287,6 +282,15 @@ export default function PermissionsSettingsPage() {
                 </div>
               </SettingsCard>
             </SettingsSection>
+          )}
+
+          {/* Saved rules, e.g. from "Always Deny" on a prompt (issue #13) */}
+          {activeWorkspaceId && (
+            <SavedPermissionRules
+              workspaceId={activeWorkspaceId}
+              rules={customConfig?.rules ?? []}
+              onChanged={async () => setCustomConfig(await window.electronAPI.getWorkspacePermissionsConfig(activeWorkspaceId))}
+            />
           )}
 
           {/* Trusted folders (issue #15) */}

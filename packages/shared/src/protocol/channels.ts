@@ -315,6 +315,8 @@ export const RPC_CHANNELS = {
     GET_DEFAULTS: 'permissions:getDefaults',
     DEFAULTS_CHANGED: 'permissions:defaultsChanged',
     SET_PRESET: 'permissions:setPreset',
+    /** Remove one saved rule from the workspace permissions.json */
+    REMOVE_RULE: 'permissions:removeRule',
   },
   /** Workspace trust and the trusted-folders list (issue #15) */
   trust: {
