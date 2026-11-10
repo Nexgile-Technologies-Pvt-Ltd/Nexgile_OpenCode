@@ -34,8 +34,11 @@ export function summarizeSchedules(
   for (const config of configs) {
     for (const matcher of config?.automations.SchedulerTick ?? []) {
       if (matcher.enabled === false || !matcher.cron) continue;
+      // A Once task (PRJ-06) runs at its own time only; a past one has no next run.
+      const once = matcher.runAt ? Date.parse(matcher.runAt) : NaN;
+      if (matcher.runAt && (Number.isNaN(once) || once <= from.getTime())) continue;
       scheduledCount++;
-      const next = nextCronRun(matcher.cron, matcher.timezone, from);
+      const next = matcher.runAt ? new Date(once) : nextCronRun(matcher.cron, matcher.timezone, from);
       if (next && (nextRunAt === null || next.getTime() < nextRunAt)) nextRunAt = next.getTime();
     }
   }

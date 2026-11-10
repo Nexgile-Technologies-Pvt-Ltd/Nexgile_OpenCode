@@ -227,6 +227,8 @@ export interface AutomationListItem {
   cron?: string
   /** IANA timezone for cron */
   timezone?: string
+  /** Once (PRJ-06): the one time this scheduled task runs (ISO 8601) */
+  runAt?: string
   /** Permission mode */
   permissionMode?: PermissionMode
   /** Labels for prompt sessions */
@@ -409,6 +411,7 @@ interface AutomationsConfigMatcher {
   matcher?: string
   cron?: string
   timezone?: string
+  runAt?: string
   permissionMode?: PermissionMode
   labels?: string[]
   conditions?: AutomationConditionUI[]
@@ -444,6 +447,12 @@ function deriveAutomationName(event: string, matcher: AutomationsConfigMatcher):
 
 /** Derive a summary line from the matcher/cron/event */
 function deriveAutomationSummary(event: string, matcher: AutomationsConfigMatcher): string {
+  if (matcher.runAt && !Number.isNaN(Date.parse(matcher.runAt))) {
+    // Once: its own time, never the cron's next yearly match
+    const tz = matcher.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+    const formatted = new Date(matcher.runAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: tz })
+    return `Once: ${formatted}`
+  }
   if (matcher.cron) {
     const runs = computeNextRuns(matcher.cron, 1, matcher.timezone)
     if (runs.length > 0) {
@@ -557,6 +566,7 @@ export function parseAutomationsConfig(json: unknown): AutomationListItem[] {
         matcher: matcher.matcher,
         cron: matcher.cron,
         timezone: matcher.timezone,
+        ...(typeof matcher.runAt === 'string' && matcher.runAt ? { runAt: matcher.runAt } : {}),
         permissionMode: matcher.permissionMode,
         labels: matcher.labels,
         conditions: matcher.conditions,

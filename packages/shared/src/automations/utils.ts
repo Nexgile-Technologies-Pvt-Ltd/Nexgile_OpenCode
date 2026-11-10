@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import type { BaseEventPayload } from './event-bus.ts';
 import type { AutomationEvent, AutomationMatcher, PromptReferences, AgentEvent, SdkAutomationInput } from './types.ts';
 import { matchesCron } from './cron-matcher.ts';
+import { isRunAtMinute } from './project-schedules.ts';
 import { evaluateConditions } from './conditions.ts';
 
 // ============================================================================
@@ -170,6 +171,8 @@ export interface MatcherContext {
 function matchesBasePredicate(matcher: AutomationMatcher, event: AutomationEvent, matchValue: string): boolean {
   if (matcher.enabled === false) return false;
   if (event === 'SchedulerTick') {
+    // A Once task runs in its own minute only (its cron has no year).
+    if (matcher.runAt) return isRunAtMinute(matcher.runAt);
     return !!matcher.cron && matchesCron(matcher.cron, matcher.timezone);
   }
   if (!matcher.matcher) return true; // No matcher means match all

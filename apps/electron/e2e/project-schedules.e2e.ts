@@ -107,7 +107,7 @@ test('creates a schedule on a project page, runs it on its cron in that project,
   // Pausing it from the project page turns it off in automations.json.
   await window.getByRole('button', { name: 'Scheduled', exact: true }).click()
   await window.getByRole('switch', { name: `Run ${TASK} on schedule` }).click()
-  await expect(list.getByText('Paused')).toBeVisible()
+  await expect(list.getByText('Off', { exact: true })).toBeVisible()
   await expect.poll(() => readSchedules(profile.configDir)[0]?.enabled).toBe(false)
 
   // Deleting it (after confirming) removes it from the project and the file.

@@ -833,6 +833,7 @@ export const RPC_CHANNELS = {
     REPLAY: 'automations:replay',
     /** Add a scheduled task that belongs to a project (issue #78) */
     CREATE_SCHEDULE: 'automations:createSchedule',
+    UPDATE_SCHEDULE: 'automations:updateSchedule',
     CHANGED: 'automations:changed',
   },
   hooks: {

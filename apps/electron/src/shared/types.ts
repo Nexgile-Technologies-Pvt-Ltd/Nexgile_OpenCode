@@ -338,6 +338,7 @@ import type {
   TestAutomationPayload,
   TestAutomationResult,
   CreateProjectScheduleInput,
+  UpdateProjectScheduleInput,
   WindowCloseRequest,
   DirectoryListingResult,
   RemoteSessionTransferPayload,
@@ -1308,6 +1309,8 @@ export interface ElectronAPI {
   replayAutomation(workspaceId: string, automationId: string, eventName: string): Promise<{ results: Array<{ type: string; url: string; statusCode: number; success: boolean; error?: string; duration: number }> }>
   /** Add a scheduled task that runs in a project (sessions it starts belong to the project) */
   createProjectSchedule(input: CreateProjectScheduleInput): Promise<{ id: string; matcherIndex: number }>
+  /** PRJ-06 Edit: change a scheduled task's name, prompt and schedule in place */
+  updateProjectSchedule(input: UpdateProjectScheduleInput): Promise<{ id: string; matcherIndex: number }>
 
   // Automations change listener
   onAutomationsChanged(callback: (workspaceId: string) => void): () => void

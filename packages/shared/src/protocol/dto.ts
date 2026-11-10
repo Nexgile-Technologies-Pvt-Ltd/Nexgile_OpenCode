@@ -1147,10 +1147,17 @@ export interface CreateProjectScheduleInput {
   name?: string
   /** What the agent is asked to do on each run */
   prompt: string
-  /** 5-field cron expression */
+  /** 5-field cron expression (ignored for a Once task, whose cron follows `runAt`) */
   cron: string
   /** IANA timezone; system local when omitted */
   timezone?: string
+  /** Once (PRJ-06): the one time the task runs (ISO 8601); it is turned off afterwards */
+  runAt?: string
+}
+
+/** PRJ-06 Edit: the task (by automations.json id) and its new name, prompt and schedule. */
+export interface UpdateProjectScheduleInput extends Omit<CreateProjectScheduleInput, 'projectId'> {
+  id: string
 }
 
 export type TestAutomationActionResult =

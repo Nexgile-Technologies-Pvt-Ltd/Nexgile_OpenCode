@@ -203,6 +203,12 @@ export interface AutomationMatcher {
   cron?: string;
   /** IANA timezone for cron evaluation (e.g., "Europe/Budapest", "America/New_York") */
   timezone?: string;
+  /**
+   * Once (PRJ-06): the one time a SchedulerTick task runs (ISO 8601). The task fires in
+   * that minute only (its `cron` names the minute without the year) and is turned off
+   * when its time has come.
+   */
+  runAt?: string;
   /** Permission mode for sessions created by prompt actions. */
   permissionMode?: PermissionMode;
   /** Labels to apply to sessions created by prompt actions */

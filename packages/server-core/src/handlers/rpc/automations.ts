@@ -91,6 +91,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.automations.GET_LAST_EXECUTED,
   RPC_CHANNELS.automations.REPLAY,
   RPC_CHANNELS.automations.CREATE_SCHEDULE,
+  RPC_CHANNELS.automations.UPDATE_SCHEDULE,
 ] as const
 
 export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -292,7 +293,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
   server.handle(RPC_CHANNELS.automations.CREATE_SCHEDULE, async (_ctx, input: import('@nexgile/shared/protocol').CreateProjectScheduleInput) => {
     const workspace = getWorkspaceByNameOrId(input?.workspaceId)
     if (!workspace) throw new Error('Workspace not found')
-    const { buildScheduleMatcher } = await import('@nexgile/shared/automations/project-schedules')
+    const { buildScheduleMatcher, uniqueScheduleName } = await import('@nexgile/shared/automations/project-schedules')
     const { loadProjectById } = await import('@nexgile/shared/projects')
     const project = input.projectId !== undefined && input.projectId !== null
       ? (typeof input.projectId === 'string' ? loadProjectById(workspace.rootPath, input.projectId) : null)
@@ -312,19 +313,62 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
           throw new Error(`automations.json could not be read, so the schedule was not added: ${error instanceof Error ? error.message : String(error)}`)
         }
       }
+      const eventMap = (config.automations ??= {})
+      const scheduled = (eventMap.SchedulerTick ??= [])
+      // A name another task of the same project (or of the workspace) has gets "(2)", "(3)", …
+      const projectId = project ? project.config.id : undefined
+      const taken = scheduled
+        .filter(m => (typeof m.projectId === 'string' && m.projectId ? m.projectId : undefined) === projectId)
+        .map(m => (typeof m.name === 'string' ? m.name : ''))
+        .filter(Boolean)
+      const name = input.name?.trim() ? uniqueScheduleName(input.name, taken) : input.name
       const matcher = buildScheduleMatcher({
-        name: input.name,
+        name,
         prompt: input.prompt,
         cron: input.cron,
         timezone: input.timezone,
+        ...(input.runAt ? { runAt: input.runAt } : {}),
         ...(project ? { projectId: project.config.id } : {}),
-      }, generateShortId())
-      const eventMap = (config.automations ??= {})
-      const scheduled = (eventMap.SchedulerTick ??= [])
+      }, generateShortId(), Date.now())
       scheduled.push(matcher as unknown as Record<string, unknown>)
       await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
       log.info(`[Automations] Added scheduled task ${matcher.id} to ${project ? `project ${project.config.slug}` : 'the workspace'}`)
       return { id: matcher.id, matcherIndex: scheduled.length - 1 }
+    })
+  })
+
+  // PRJ-06 Edit: change a scheduled task's name, prompt and schedule in place (found by id,
+  // so a list that moved since it was read edits the right task). Everything else stays.
+  server.handle(RPC_CHANNELS.automations.UPDATE_SCHEDULE, async (_ctx, input: import('@nexgile/shared/protocol').UpdateProjectScheduleInput) => {
+    const workspace = getWorkspaceByNameOrId(input?.workspaceId)
+    if (!workspace) throw new Error('Workspace not found')
+    if (typeof input.id !== 'string' || !input.id) throw new Error('Scheduled task not found')
+    const { applyScheduleEdit, uniqueScheduleName } = await import('@nexgile/shared/automations/project-schedules')
+
+    return withConfigMutex(workspace.rootPath, async () => {
+      const { resolveAutomationsConfigPath } = await import('@nexgile/shared/automations/resolve-config-path')
+      const configPath = resolveAutomationsConfigPath(workspace.rootPath)
+      const config: AutomationsConfigJson = JSON.parse(await readFile(configPath, 'utf-8'))
+      const scheduled = config.automations?.SchedulerTick
+      const index = Array.isArray(scheduled) ? scheduled.findIndex(m => m?.id === input.id) : -1
+      if (!Array.isArray(scheduled) || index < 0) throw new Error('Scheduled task not found')
+      const existing = scheduled[index]
+      const projectId = typeof existing.projectId === 'string' && existing.projectId ? existing.projectId : undefined
+      const taken = scheduled
+        .filter((m, i) => i !== index && (typeof m.projectId === 'string' && m.projectId ? m.projectId : undefined) === projectId)
+        .map(m => (typeof m.name === 'string' ? m.name : ''))
+        .filter(Boolean)
+      const name = input.name?.trim() ? uniqueScheduleName(input.name, taken) : input.name
+      scheduled[index] = applyScheduleEdit(existing, {
+        name,
+        prompt: input.prompt,
+        cron: input.cron,
+        timezone: input.timezone,
+        ...(input.runAt ? { runAt: input.runAt } : {}),
+      }, Date.now())
+      await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
+      log.info(`[Automations] Edited scheduled task ${input.id}`)
+      return { id: input.id, matcherIndex: index }
     })
   })
 

@@ -1,0 +1,65 @@
+/**
+ * PRJ-06: what a row of the Scheduled tasks tab says (last result, next run, a Once
+ * task's Ran / Did not run) and the Once form's time conversions.
+ */
+import { describe, expect, it } from 'bun:test'
+import {
+  defaultOnceValue,
+  fromLocalInputValue,
+  nextRunAt,
+  onceState,
+  runResult,
+  SCHEDULE_TEMPLATES,
+  toLocalInputValue,
+  type ScheduleRun,
+} from '../schedule-view'
+import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
+
+const run = (patch: Partial<ScheduleRun>): ScheduleRun => ({ id: 't', ts: 0, ok: true, ...patch })
+
+describe('runResult', () => {
+  it('reads the result from what happened', () => {
+    expect(runResult(run({ sessionId: 's1' }), id => id === 's1')).toEqual({ kind: 'running' })
+    expect(runResult(run({ sessionId: 's1' }), () => false)).toEqual({ kind: 'finished' })
+    expect(runResult(run({ ok: false, error: 'boom' }), () => false)).toEqual({ kind: 'failed', error: 'boom' })
+    expect(runResult(run({ ok: true, skipped: 'condition' }), () => false)).toEqual({ kind: 'skipped', reason: 'condition' })
+  })
+})
+
+describe('onceState', () => {
+  const at = '2026-11-10T12:00:00.000Z'
+  const t = Date.parse(at)
+  it('is pending before and during its minute, Ran once a run is recorded, Did not run after', () => {
+    expect(onceState({ enabled: true }, [])).toBeNull()
+    expect(onceState({ runAt: at, enabled: true }, [], t - 60_000)).toBe('pending')
+    expect(onceState({ runAt: at, enabled: false }, [], t + 20_000)).toBe('pending')
+    expect(onceState({ runAt: at, enabled: false }, [run({ ts: t + 300 })], t + 20_000)).toBe('ran')
+    expect(onceState({ runAt: at, enabled: false }, [run({ ts: t + 300 })], t + 3_600_000)).toBe('ran')
+    expect(onceState({ runAt: at, enabled: false }, [run({ ts: t - 86_400_000 })], t + 3_600_000)).toBe('missed')
+    expect(onceState({ runAt: at, enabled: false }, [run({ ts: t + 300, skipped: 'x' })], t + 3_600_000)).toBe('missed')
+  })
+})
+
+describe('nextRunAt', () => {
+  const next = (cron: string) => (cron === '0 9 * * *' ? [new Date(1000)] : [])
+  it('uses the cron, the Once time, or nothing when off or past', () => {
+    expect(nextRunAt({ cron: '0 9 * * *', enabled: true }, next)).toBe(1000)
+    expect(nextRunAt({ cron: '0 9 * * *', enabled: false }, next)).toBeNull()
+    expect(nextRunAt({ runAt: '2026-11-10T12:00:00.000Z', enabled: true }, next, 0)).toBe(Date.parse('2026-11-10T12:00:00.000Z'))
+    expect(nextRunAt({ runAt: '2026-11-10T12:00:00.000Z', enabled: true }, next, Date.parse('2026-11-11T00:00:00Z'))).toBeNull()
+  })
+})
+
+describe('templates and Once form values', () => {
+  it('offers three templates with readable schedules', () => {
+    expect(SCHEDULE_TEMPLATES.map(t => describeSchedule(t.cron).kind)).toEqual(['daily', 'weekly', 'weekdays'])
+  })
+
+  it('converts between the date-time field and ISO in local time', () => {
+    const iso = fromLocalInputValue('2026-12-25T09:30')!
+    expect(new Date(iso).getHours()).toBe(9)
+    expect(toLocalInputValue(iso)).toBe('2026-12-25T09:30')
+    expect(fromLocalInputValue('25/12/2026')).toBeNull()
+    expect(defaultOnceValue(new Date(2026, 10, 10, 15, 0))).toBe('2026-11-11T09:00')
+  })
+})

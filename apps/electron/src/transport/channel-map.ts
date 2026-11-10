@@ -752,6 +752,7 @@ export const CHANNEL_MAP = {
   getAutomationLastExecuted: invoke(RPC_CHANNELS.automations.GET_LAST_EXECUTED),
   replayAutomation: invoke(RPC_CHANNELS.automations.REPLAY),
   createProjectSchedule: invoke(RPC_CHANNELS.automations.CREATE_SCHEDULE),
+  updateProjectSchedule: invoke(RPC_CHANNELS.automations.UPDATE_SCHEDULE),
   onAutomationsChanged: listener(RPC_CHANNELS.automations.CHANGED),
 
   // Hooks (.nexgile/hooks/<id>.json, global hooks, automations.json agent events)

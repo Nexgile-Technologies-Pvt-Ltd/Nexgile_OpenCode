@@ -1,22 +1,26 @@
 /**
- * Project schedules (issue #78): scheduled tasks that run inside a project.
+ * Project schedules (issue #78; PRJ-06): scheduled tasks that run inside a project.
  *
- * A project schedule is an ordinary SchedulerTick automation with `projectId`
- * set, so every run starts a session that belongs to the project (its working
- * folder, instructions, assets and links). This section lists them on the
- * project page and adds new ones; editing details, history and "Run now" stay
- * on the automation's own page.
+ * A project schedule is an ordinary SchedulerTick automation with `projectId` set, so
+ * every run starts a session that belongs to the project (its working folder,
+ * instructions, assets and links). The tab follows the Coding Agent's Scheduled tasks:
+ * each task shows its schedule in words, its next run and its last run with result,
+ * and has the On switch, Run now (its next run stays where it was), Edit (in place),
+ * Delete and History (runs newest first, each opening its session). A task can run
+ * Once, then turns itself off and says Ran. Start from a template fills in the form.
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
-import { CalendarClock, Plus, Trash2 } from 'lucide-react'
+import { CalendarClock, ChevronDown, ChevronRight, History, LayoutTemplate, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { automationsAtom } from '@/atoms/automations'
+import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useRegisterModal } from '@/context/ModalContext'
 import { navigate, routes } from '@/lib/navigate'
+import { cn } from '@/lib/utils'
 import { Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -30,14 +34,75 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  StyledDropdownMenuContent,
+  StyledDropdownMenuItem,
+} from '@/components/ui/styled-dropdown'
 import { CronBuilder } from '@/components/automations/CronBuilder'
+import { computeNextRuns } from '@/components/automations/utils'
+import type { AutomationListItem } from '@/components/automations/types'
+import {
+  SCHEDULE_TEMPLATES,
+  defaultOnceValue,
+  describeSchedule,
+  fromLocalInputValue,
+  nextRunAt,
+  onceState,
+  runResult,
+  toLocalInputValue,
+  type RunResult,
+  type ScheduleDescription,
+  type ScheduleRun,
+  type ScheduleTemplate,
+} from './schedule-view'
 
 const DEFAULT_CRON = '0 9 * * 1-5'
+const HISTORY_LIMIT = 20
+const HISTORY_REFRESH_MS = 15_000
 
 /** Strip Electron's "Error invoking remote method 'x': Error:" prefix. */
 function cleanError(err: unknown): string {
   const message = err instanceof Error ? err.message : String(err)
   return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+}
+
+type TFn = ReturnType<typeof useTranslation>['t']
+
+/** The schedule in words, e.g. "Every weekday at 09:00". */
+export function scheduleInWords(desc: ScheduleDescription, t: TFn, formatDateTime: (ms: number) => string): string {
+  switch (desc.kind) {
+    case 'everyMinute': return t('projectSchedules.when.everyMinute')
+    case 'everyMinutes': return t('projectSchedules.when.everyMinutes', { minutes: desc.minutes })
+    case 'hourly': return t('projectSchedules.when.hourly', { minute: String(desc.minute).padStart(2, '0') })
+    case 'daily': return t('projectSchedules.when.daily', { time: desc.time })
+    case 'weekdays': return t('projectSchedules.when.weekdays', { time: desc.time })
+    case 'weekly': return t('projectSchedules.when.weekly', {
+      days: desc.days.map(d => t(`projectSchedules.day.${d}`)).join(', '),
+      time: desc.time,
+    })
+    case 'monthly': return t('projectSchedules.when.monthly', { day: desc.day, time: desc.time })
+    case 'once': return t('projectSchedules.when.once', { when: formatDateTime(desc.at) })
+    case 'custom': return t('projectSchedules.when.custom', { cron: desc.cron })
+  }
+}
+
+function resultText(result: RunResult, t: TFn): string {
+  switch (result.kind) {
+    case 'running': return t('projectSchedules.result.running')
+    case 'finished': return t('projectSchedules.result.finished')
+    case 'failed': return t('projectSchedules.result.failed')
+    case 'skipped': return t('projectSchedules.result.skipped', { reason: result.reason })
+  }
+}
+
+function useDateTimeFormat() {
+  const { i18n } = useTranslation()
+  return React.useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(i18n.resolvedLanguage, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    return (ms: number) => fmt.format(ms)
+  }, [i18n.resolvedLanguage])
 }
 
 interface ProjectSchedulesSectionProps {
@@ -46,16 +111,82 @@ interface ProjectSchedulesSectionProps {
   projectName: string
 }
 
+type FormState =
+  | { mode: 'new'; template?: ScheduleTemplate }
+  | { mode: 'edit'; task: AutomationListItem }
+
 export function ProjectSchedulesSection({ workspaceId, projectId, projectName }: ProjectSchedulesSectionProps) {
   const { t } = useTranslation()
   const automations = useAtomValue(automationsAtom)
+  const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const { onToggleAutomation, onDeleteAutomation } = useAppShellContext()
-  const [dialogOpen, setDialogOpen] = React.useState(false)
+  const [form, setForm] = React.useState<FormState | null>(null)
+  const [history, setHistory] = React.useState<Record<string, ScheduleRun[]>>({})
+  const [openHistory, setOpenHistory] = React.useState<string | null>(null)
+  const [running, setRunning] = React.useState<Record<string, boolean>>({})
 
   const schedules = React.useMemo(
     () => automations.filter(a => a.event === 'SchedulerTick' && a.projectId === projectId),
     [automations, projectId],
   )
+  const scheduleIds = schedules.map(s => s.id).join(',')
+
+  const refreshHistory = React.useCallback(async () => {
+    const ids = scheduleIds ? scheduleIds.split(',') : []
+    const entries = await Promise.all(ids.map(async id => {
+      try {
+        const runs = await window.electronAPI.getAutomationHistory(workspaceId, id, HISTORY_LIMIT)
+        return [id, runs as ScheduleRun[]] as const
+      } catch {
+        return [id, [] as ScheduleRun[]] as const
+      }
+    }))
+    setHistory(Object.fromEntries(entries))
+  }, [workspaceId, scheduleIds])
+
+  // History has no change event of its own: read it on load, when the tasks change,
+  // after Run now, and every few seconds while the tab is open (a scheduled run).
+  React.useEffect(() => {
+    void refreshHistory()
+    const timer = setInterval(() => { void refreshHistory() }, HISTORY_REFRESH_MS)
+    return () => clearInterval(timer)
+  }, [refreshHistory, automations])
+
+  const isSessionWorking = React.useCallback(
+    (sessionId: string) => !!sessionMetaMap.get(sessionId)?.isProcessing,
+    [sessionMetaMap],
+  )
+
+  const runNow = async (task: AutomationListItem) => {
+    setRunning(prev => ({ ...prev, [task.id]: true }))
+    try {
+      const result = await window.electronAPI.testAutomation({
+        workspaceId,
+        automationId: task.id,
+        automationName: task.name,
+        actions: task.actions,
+        permissionMode: task.permissionMode,
+        labels: task.labels,
+        projectId: task.projectId,
+      })
+      const started = result.actions.find(a => a.type === 'prompt' && a.success && 'sessionId' in a && a.sessionId)
+      const failed = result.actions.find(a => !a.success)
+      if (failed || !started) {
+        const reason = failed && 'stderr' in failed ? failed.stderr : undefined
+        toast.error(t('projectSchedules.runFailed', { name: task.name }), reason ? { description: reason } : undefined)
+      } else {
+        const sessionId = 'sessionId' in started ? started.sessionId : undefined
+        toast.success(t('projectSchedules.runStarted', { name: task.name }), sessionId ? {
+          action: { label: t('projectSchedules.openSession'), onClick: () => navigate(routes.view.allSessions(sessionId)) },
+        } : undefined)
+      }
+    } catch (err) {
+      toast.error(t('projectSchedules.runFailed', { name: task.name }), { description: cleanError(err) })
+    } finally {
+      setRunning(prev => ({ ...prev, [task.id]: false }))
+      void refreshHistory()
+    }
+  }
 
   return (
     <>
@@ -63,10 +194,30 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName }:
         title={t('projectSchedules.title')}
         description={t('projectSchedules.hint')}
         actions={
-          <Button size="md" variant="secondary" onClick={() => setDialogOpen(true)}>
-            <Plus className="size-3.5" />
-            {t('projectSchedules.newButton')}
-          </Button>
+          <div className="flex gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="md" variant="ghost">
+                  <LayoutTemplate className="size-3.5" />
+                  {t('projectSchedules.fromTemplate')}
+                </Button>
+              </DropdownMenuTrigger>
+              <StyledDropdownMenuContent align="end" minWidth="min-w-64">
+                {SCHEDULE_TEMPLATES.map(template => (
+                  <StyledDropdownMenuItem key={template.id} onClick={() => setForm({ mode: 'new', template })}>
+                    <span className="flex min-w-0 flex-1 flex-col py-1">
+                      <span className="text-label text-foreground">{t(`projectSchedules.template.${template.id}.name`)}</span>
+                      <span className="text-label-sm text-tertiary">{t(`projectSchedules.template.${template.id}.when`)}</span>
+                    </span>
+                  </StyledDropdownMenuItem>
+                ))}
+              </StyledDropdownMenuContent>
+            </DropdownMenu>
+            <Button size="md" variant="secondary" onClick={() => setForm({ mode: 'new' })}>
+              <Plus className="size-3.5" />
+              {t('projectSchedules.newButton')}
+            </Button>
+          </div>
         }
       >
         {schedules.length === 0 ? (
@@ -74,39 +225,27 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName }:
         ) : (
           <ul className="divide-y divide-separator" aria-label={t('projectSchedules.title')}>
             {schedules.map(schedule => (
-              <li key={schedule.id} className="flex min-h-11 items-center gap-3 px-3.5 py-2">
-                <CalendarClock className="size-4 shrink-0 text-tertiary" aria-hidden />
-                <button
-                  type="button"
-                  className="min-w-0 flex-1 text-left -outline-offset-2"
-                  onClick={() => navigate(routes.view.automationsScheduled(schedule.id))}
-                >
-                  <div className="truncate text-label text-foreground">{schedule.name}</div>
-                  <div className="truncate text-label-sm text-tertiary">
-                    {schedule.enabled ? schedule.summary : t('projectSchedules.paused')}
-                  </div>
-                </button>
-                <Switch
-                  aria-label={t('projectSchedules.enabledLabel', { name: schedule.name })}
-                  checked={schedule.enabled}
-                  onCheckedChange={() => onToggleAutomation?.(schedule.id)}
-                />
-                <IconButton
-                  size="sm"
-                  aria-label={t('projectSchedules.deleteLabel', { name: schedule.name })}
-                  icon={<Trash2 className="size-3.5" />}
-                  onClick={() => onDeleteAutomation?.(schedule.id)}
-                  className="text-destructive hover:bg-destructive-tint hover:text-destructive"
-                />
-              </li>
+              <ScheduleRow
+                key={schedule.id}
+                task={schedule}
+                runs={history[schedule.id] ?? []}
+                historyOpen={openHistory === schedule.id}
+                running={!!running[schedule.id]}
+                isSessionWorking={isSessionWorking}
+                onToggleHistory={() => setOpenHistory(prev => (prev === schedule.id ? null : schedule.id))}
+                onRunNow={() => void runNow(schedule)}
+                onEdit={() => setForm({ mode: 'edit', task: schedule })}
+                onToggle={() => onToggleAutomation?.(schedule.id)}
+                onDelete={() => onDeleteAutomation?.(schedule.id)}
+              />
             ))}
           </ul>
         )}
       </Info_Section>
 
-      <NewProjectScheduleDialog
-        open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
+      <ProjectScheduleDialog
+        form={form}
+        onClose={() => setForm(null)}
         workspaceId={workspaceId}
         projectId={projectId}
         projectName={projectName}
@@ -115,60 +254,221 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName }:
   )
 }
 
-interface NewProjectScheduleDialogProps {
-  open: boolean
+function ScheduleRow({
+  task,
+  runs,
+  historyOpen,
+  running,
+  isSessionWorking,
+  onToggleHistory,
+  onRunNow,
+  onEdit,
+  onToggle,
+  onDelete,
+}: {
+  task: AutomationListItem
+  runs: ScheduleRun[]
+  historyOpen: boolean
+  running: boolean
+  isSessionWorking: (sessionId: string) => boolean
+  onToggleHistory: () => void
+  onRunNow: () => void
+  onEdit: () => void
+  onToggle: () => void
+  onDelete: () => void
+}) {
+  const { t } = useTranslation()
+  const formatDateTime = useDateTimeFormat()
+  const when = scheduleInWords(describeSchedule(task.cron, task.runAt), t, formatDateTime)
+  const once = onceState(task, runs)
+  const next = nextRunAt(task, computeNextRuns)
+  const last = runs[0]
+
+  let nextText: string
+  if (once === 'ran') nextText = t('projectSchedules.ran')
+  else if (once === 'missed') nextText = t('projectSchedules.didNotRun')
+  else if (!task.enabled) nextText = t('projectSchedules.off')
+  else if (next !== null) nextText = t('projectSchedules.nextRun', { when: formatDateTime(next) })
+  else nextText = t('projectSchedules.noNextRun')
+
+  return (
+    <li data-testid={`schedule-${task.id}`}>
+      <div className="flex min-h-14 items-center gap-3 px-3.5 py-2">
+        <CalendarClock className="size-4 shrink-0 text-tertiary" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <button
+            type="button"
+            className="block max-w-full truncate text-left text-label text-foreground hover:underline"
+            onClick={() => navigate(routes.view.automationsScheduled(task.id))}
+          >
+            {task.name}
+          </button>
+          <div className="truncate text-label-sm text-secondary">
+            {when} · <span className={cn(!task.enabled && 'text-tertiary')}>{nextText}</span>
+          </div>
+          <div className="truncate text-label-sm text-tertiary">
+            {last
+              ? t('projectSchedules.lastRun', { when: formatDateTime(last.ts), result: resultText(runResult(last, isSessionWorking), t) })
+              : t('projectSchedules.neverRun')}
+          </div>
+        </div>
+        <Button size="sm" variant="ghost" onClick={onRunNow} disabled={running} aria-label={t('projectSchedules.runNowLabel', { name: task.name })}>
+          <Play className="size-3.5" />
+          {t('projectSchedules.runNow')}
+        </Button>
+        <IconButton
+          size="sm"
+          aria-label={t('projectSchedules.historyLabel', { name: task.name })}
+          aria-expanded={historyOpen}
+          tooltip
+          icon={<History className="size-3.5" />}
+          onClick={onToggleHistory}
+        />
+        <IconButton
+          size="sm"
+          aria-label={t('projectSchedules.editLabel', { name: task.name })}
+          tooltip
+          icon={<Pencil className="size-3.5" />}
+          onClick={onEdit}
+        />
+        <Switch
+          aria-label={t('projectSchedules.enabledLabel', { name: task.name })}
+          checked={task.enabled}
+          onCheckedChange={onToggle}
+        />
+        <IconButton
+          size="sm"
+          aria-label={t('projectSchedules.deleteLabel', { name: task.name })}
+          icon={<Trash2 className="size-3.5" />}
+          onClick={onDelete}
+          className="text-destructive hover:bg-destructive-tint hover:text-destructive"
+        />
+      </div>
+      {historyOpen && (
+        <div className="border-t border-separator bg-fill-hover/40 px-3.5 py-2">
+          <div className="mb-1 flex items-center gap-1 text-label-sm font-medium text-secondary">
+            {historyOpen ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+            {t('projectSchedules.history')}
+          </div>
+          {runs.length === 0 ? (
+            <div className="py-2 text-label-sm text-tertiary">{t('projectSchedules.historyEmpty')}</div>
+          ) : (
+            <ul className="divide-y divide-separator" aria-label={t('projectSchedules.historyLabel', { name: task.name })}>
+              {runs.map(run => {
+                const result = runResult(run, isSessionWorking)
+                return (
+                  <li key={`${run.ts}-${run.sessionId ?? ''}`} className="flex min-h-9 items-center gap-3 py-1">
+                    <span className="w-40 shrink-0 tabular-nums text-label-sm text-secondary">{formatDateTime(run.ts)}</span>
+                    <span className={cn('min-w-0 flex-1 truncate text-label-sm', result.kind === 'failed' ? 'text-destructive' : 'text-foreground')} title={result.kind === 'failed' ? result.error : undefined}>
+                      {resultText(result, t)}
+                    </span>
+                    {run.sessionId && (
+                      <Button size="sm" variant="ghost" onClick={() => navigate(routes.view.allSessions(run.sessionId!))}>
+                        {t('projectSchedules.openSession')}
+                      </Button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </li>
+  )
+}
+
+interface ProjectScheduleDialogProps {
+  form: FormState | null
   onClose: () => void
   workspaceId: string
   projectId: string
   projectName: string
 }
 
-function NewProjectScheduleDialog({ open, onClose, workspaceId, projectId, projectName }: NewProjectScheduleDialogProps) {
+function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectName }: ProjectScheduleDialogProps) {
   const { t } = useTranslation()
+  const open = form !== null
   const [name, setName] = React.useState('')
   const [prompt, setPrompt] = React.useState('')
+  const [repeat, setRepeat] = React.useState<'repeat' | 'once'>('repeat')
   const [cron, setCron] = React.useState(DEFAULT_CRON)
+  const [onceAt, setOnceAt] = React.useState(defaultOnceValue())
   const [saving, setSaving] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
   // Schedules made here run on this computer's clock
   const timezone = React.useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
 
   useRegisterModal(open, onClose)
 
   React.useEffect(() => {
-    if (!open) return
-    setName('')
-    setPrompt('')
-    setCron(DEFAULT_CRON)
+    if (!form) return
     setSaving(false)
-  }, [open])
+    setError(null)
+    if (form.mode === 'edit') {
+      const task = form.task
+      const action = task.actions.find(a => a.type === 'prompt')
+      setName(task.name)
+      setPrompt(action && action.type === 'prompt' ? action.prompt : '')
+      setRepeat(task.runAt ? 'once' : 'repeat')
+      setCron(task.runAt ? DEFAULT_CRON : (task.cron ?? DEFAULT_CRON))
+      setOnceAt(task.runAt ? toLocalInputValue(task.runAt) : defaultOnceValue())
+    } else if (form.template) {
+      setName(t(`projectSchedules.template.${form.template.id}.name`))
+      setPrompt(t(`projectSchedules.template.${form.template.id}.prompt`))
+      setRepeat('repeat')
+      setCron(form.template.cron)
+      setOnceAt(defaultOnceValue())
+    } else {
+      setName('')
+      setPrompt('')
+      setRepeat('repeat')
+      setCron(DEFAULT_CRON)
+      setOnceAt(defaultOnceValue())
+    }
+  }, [form, t])
 
-  const canSave = prompt.trim().length > 0 && cron.trim().split(/\s+/).length === 5 && !saving
+  const runAt = repeat === 'once' ? fromLocalInputValue(onceAt) : null
+  const canSave = prompt.trim().length > 0 && !saving &&
+    (repeat === 'once' ? !!runAt : cron.trim().split(/\s+/).length === 5)
 
   const handleSave = async () => {
-    if (!canSave) return
+    if (!canSave || !form) return
     setSaving(true)
+    setError(null)
+    const input = {
+      workspaceId,
+      projectId,
+      name: name.trim() || undefined,
+      prompt: prompt.trim(),
+      cron: repeat === 'once' ? '' : cron.trim(),
+      timezone,
+      ...(runAt ? { runAt } : {}),
+    }
     try {
-      await window.electronAPI.createProjectSchedule({
-        workspaceId,
-        projectId,
-        name: name.trim() || undefined,
-        prompt: prompt.trim(),
-        cron: cron.trim(),
-        timezone,
-      })
-      toast.success(t('projectSchedules.created'))
+      if (form.mode === 'edit') {
+        await window.electronAPI.updateProjectSchedule({ ...input, id: form.task.id })
+        toast.success(t('projectSchedules.saved'))
+      } else {
+        await window.electronAPI.createProjectSchedule(input)
+        toast.success(t('projectSchedules.created'))
+      }
       onClose()
     } catch (err) {
-      toast.error(t('projectSchedules.createFailed'), { description: cleanError(err) })
+      const message = cleanError(err)
+      setError(message)
+      toast.error(form.mode === 'edit' ? t('projectSchedules.saveFailed') : t('projectSchedules.createFailed'), { description: message })
       setSaving(false)
     }
   }
+
+  const title = form?.mode === 'edit' ? t('projectSchedules.editTitle') : t('projectSchedules.dialogTitle')
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{t('projectSchedules.dialogTitle')}</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{t('projectSchedules.dialogDescription', { name: projectName })}</DialogDescription>
         </DialogHeader>
 
@@ -192,14 +492,47 @@ function NewProjectScheduleDialog({ open, onClose, workspaceId, projectId, proje
           />
         </label>
 
-        <CronBuilder value={cron} onChange={setCron} timezone={timezone} />
+        <div>
+          <div className="mb-1.5 text-label font-medium text-foreground">{t('projectSchedules.scheduleLabel')}</div>
+          <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5" role="radiogroup" aria-label={t('projectSchedules.scheduleLabel')}>
+            {(['repeat', 'once'] as const).map(kind => (
+              <button
+                key={kind}
+                type="button"
+                role="radio"
+                aria-checked={repeat === kind}
+                onClick={() => setRepeat(kind)}
+                className={cn(
+                  'inline-flex h-control-sm items-center rounded-sm px-2.5 text-label-sm font-medium',
+                  repeat === kind ? 'bg-floating text-foreground shadow-elev-1' : 'text-secondary hover:text-foreground',
+                )}
+              >
+                {kind === 'repeat' ? t('projectSchedules.repeats') : t('projectSchedules.once')}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {repeat === 'repeat' ? (
+          <CronBuilder value={cron} onChange={setCron} timezone={timezone} />
+        ) : (
+          <label className="block">
+            <div className="mb-1.5 text-label font-medium text-foreground">{t('projectSchedules.onceAtLabel')}</div>
+            <Input type="datetime-local" value={onceAt} onChange={(e) => setOnceAt(e.target.value)} className="w-64" />
+            <div className="mt-1 text-label-sm text-tertiary">{t('projectSchedules.onceHint')}</div>
+          </label>
+        )}
+
+        {error && (
+          <div role="alert" className="rounded-lg bg-destructive-tint px-3 py-2 text-label text-destructive">{error}</div>
+        )}
 
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button variant="primary" disabled={!canSave} onClick={() => void handleSave()}>
-            {t('projectSchedules.save')}
+            {form?.mode === 'edit' ? t('common.save') : t('projectSchedules.save')}
           </Button>
         </DialogFooter>
       </DialogContent>

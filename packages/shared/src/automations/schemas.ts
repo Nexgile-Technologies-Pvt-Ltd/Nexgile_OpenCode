@@ -164,6 +164,8 @@ export const AutomationMatcherSchema = z.object({
   matcher: z.string().optional(),
   cron: z.string().optional(),
   timezone: z.string().optional(),
+  // Once (PRJ-06): the one time a scheduled task runs.
+  runAt: z.string().refine(v => !Number.isNaN(Date.parse(v)), 'runAt must be a date and time').optional(),
   permissionMode: z.enum(['safe', 'ask', 'guarded', 'allow-all']).optional(),
   labels: z.array(z.string()).optional(),
   // Project the automation belongs to; its sessions are bound to that project.
