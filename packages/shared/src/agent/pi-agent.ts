@@ -76,6 +76,9 @@ export class PiAgent extends BaseAgent {
 
   subprocessReadyResolve: (() => void) | null = null;
 
+  /** Fails the ready wait when the subprocess exits or is stopped before it reports ready */
+  subprocessReadyReject: ((error: Error) => void) | null = null;
+
   // Pi session ID (managed by subprocess, reported back)
   piSessionId: string | null = null;
 

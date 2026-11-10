@@ -110,9 +110,12 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   this.resetSubprocessErrorDedup();
 
   // Set up ready promise before spawning
-  this.subprocessReady = new Promise<void>((resolve) => {
+  this.subprocessReady = new Promise<void>((resolve, reject) => {
     this.subprocessReadyResolve = resolve;
+    this.subprocessReadyReject = reject;
   });
+  // Callers awaiting it see a failure; an exit nobody waits for must not become an unhandled rejection
+  this.subprocessReady.catch(() => {});
 
   // Build session ID and session dir path upfront (used for spawn env + init command)
   const sessionId = this.config.session?.id || `agent-${Date.now()}`;
@@ -203,6 +206,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
 
   child.on('error', (error) => {
     this.debug(`Subprocess error: ${error.message}`);
+    // e.g. the runtime could not be started at all: nothing will ever report ready
+    this.subprocessReadyReject?.(new Error(`Pi subprocess could not start: ${error.message}`));
     this.resetSubprocessErrorDedup();
     this.eventQueue.enqueue({ type: 'error', message: `Pi subprocess error: ${error.message}` });
     this.eventQueue.complete();

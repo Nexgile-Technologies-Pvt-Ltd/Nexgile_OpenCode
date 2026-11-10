@@ -967,6 +967,9 @@ export function getAllChannelValues(): string[] {
  */
 export const USER_DIALOG_TIMEOUT_MS = 60 * 60_000
 
+/** How long the onboarding/edit-form connection test (settings:testLlmConnectionSetup) waits for the provider */
+export const SETUP_CONNECTION_TEST_TIMEOUT_MS = 45_000
+
 /**
  * Channels whose work can outlast the client's default request timeout (REQUEST_TIMEOUT_MS) and
  * the server's handler timeout: network git commands and commit hooks run up to their own
@@ -985,6 +988,9 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.audit.VERIFY]: USER_DIALOG_TIMEOUT_MS,
   [RPC_CHANNELS.vscodeImport.CHOOSE_FOLDER]: USER_DIALOG_TIMEOUT_MS,
   [RPC_CHANNELS.extensions.INSTALL_VSIX]: USER_DIALOG_TIMEOUT_MS,
+  // The request must outlast the test itself, so the test's own error reaches onboarding rather
+  // than a bare request timeout (QA 2026-11-10 item 13).
+  [RPC_CHANNELS.settings.TEST_LLM_CONNECTION_SETUP]: SETUP_CONNECTION_TEST_TIMEOUT_MS + 30_000,
   [RPC_CHANNELS.sourceControl.FETCH]: 190_000,
   [RPC_CHANNELS.sourceControl.PULL]: 190_000,
   [RPC_CHANNELS.sourceControl.PUSH]: 190_000,

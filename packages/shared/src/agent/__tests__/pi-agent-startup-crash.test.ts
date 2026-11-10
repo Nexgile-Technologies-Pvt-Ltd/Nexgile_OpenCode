@@ -1,0 +1,63 @@
+/**
+ * A Pi subprocess that crashes before it reports ready fails its callers at once, with the
+ * crash's own error (QA 2026-11-10 item 13: with bun missing from PATH the subprocess died with
+ * "__require is not a function", and the onboarding connection test only showed a request
+ * timeout after 30 s while the backend kept waiting 45 s).
+ */
+import { afterAll, describe, expect, it } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PiAgent } from '../pi-agent.ts'
+import { stderrErrorLine } from '../pi-agent/subprocess-requests.ts'
+import type { BackendConfig } from '../backend/types.ts'
+
+const dir = mkdtempSync(join(tmpdir(), 'pi-startup-crash-'))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+function agentRunning(script: string): PiAgent {
+  const server = join(dir, `server-${Math.random().toString(36).slice(2)}.js`)
+  writeFileSync(server, script)
+  const config: BackendConfig = {
+    provider: 'pi',
+    providerType: 'pi_compat',
+    authType: 'none',
+    workspace: { id: 'ws-test', name: 'Test', rootPath: dir } as any,
+    isHeadless: true,
+    runtime: {
+      paths: { piServer: server, node: process.execPath },
+      baseUrl: 'http://127.0.0.1:9/v1',
+      customEndpoint: { api: 'openai-completions' },
+    },
+  } as BackendConfig
+  return new PiAgent(config)
+}
+
+describe('Pi subprocess crashing at startup', () => {
+  it('fails runMiniCompletion right away with the error from stderr', async () => {
+    const agent = agentRunning(`
+      process.stderr.write('file:///app/pi-agent-server/index.js:12\\n')
+      process.stderr.write('TypeError: __require is not a function\\n    at file:///app/pi-agent-server/index.js:12:5\\n')
+      process.exit(1)
+    `)
+    const started = Date.now()
+    try {
+      await expect(agent.runMiniCompletion('Say ok')).rejects.toThrow(
+        'Pi subprocess exited before it was ready (code 1): TypeError: __require is not a function',
+      )
+      expect(Date.now() - started).toBeLessThan(10_000)
+    } finally {
+      agent.destroy()
+    }
+  })
+})
+
+describe('stderrErrorLine', () => {
+  it('picks the last line naming an error, not the stack frames', () => {
+    expect(stderrErrorLine('warn: x\nTypeError: boom\n    at a (b.js:1:1)\n    at c (d.js:2:2)\n')).toBe('TypeError: boom')
+  })
+  it('falls back to the last line, and to nothing for empty output', () => {
+    expect(stderrErrorLine('starting\nKilled\n')).toBe('Killed')
+    expect(stderrErrorLine('  \n')).toBeUndefined()
+  })
+})
