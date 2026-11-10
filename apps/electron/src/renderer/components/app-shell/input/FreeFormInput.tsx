@@ -2317,6 +2317,7 @@ export function FreeFormInput({
               compact={compactMode}
               disabled={disabled}
               issues={modeIssues}
+              shortcutsActive={isFocusedPanel}
             />
           )}
 

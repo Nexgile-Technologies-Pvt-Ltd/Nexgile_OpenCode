@@ -5,9 +5,10 @@
  * mode updates the session's `modeSlug`; tool calls follow it at once, the role prompt from the
  * next message, and the session moves to the profile the mode last ran on (MSH-04).
  *
- * Layout follows the Coding Agent's `ModeSelector`: a search box (more than six modes), each row
- * with name and description, and a bottom bar with Mode Settings and the "Modes" title. Hidden
- * modes are never listed.
+ * Layout follows the Coding Agent's `ModeSelector`: a search box (more than six modes) or the hint
+ * with the next / previous mode shortcuts, each row with name and description, and a bottom bar
+ * with Mode Settings and the "Modes" title. Hidden modes are never listed. Next Mode and Previous
+ * Mode (chat.nextMode / chat.previousMode) step through the listed modes from the keyboard.
  */
 
 import * as React from 'react'
@@ -18,8 +19,10 @@ import { cn } from '@/lib/utils'
 import { navigate, routes } from '@/lib/navigate'
 import { SETTINGS_PAGES, type SettingsSubpage } from '../../../../shared/settings-registry'
 import { DEFAULT_MODE_SLUG, listedModes, matchModesForSlash, normalizeSessionModeSlug, getAllModes, type ModeConfig } from '@nexgile/shared/modes'
+import { useOptionalActionRegistry } from '@/actions/registry'
 import { COMPOSER_CHIP } from './composer-styles'
 import { useModeText } from './mode-text'
+import { useActionHotkeyKeys } from './action-hotkey'
 
 /** More modes than this and the picker offers a search box (Coding Agent `SEARCH_THRESHOLD`). */
 const SEARCH_THRESHOLD = 6
@@ -37,6 +40,16 @@ export interface ComposerSessionModeChipProps {
   disabled?: boolean
   /** Mode files that could not be read and modes loaded with a warning (MSH-06), shown under the list */
   issues?: string[]
+  /** Next Mode / Previous Mode act on this composer (its panel has focus); default true */
+  shortcutsActive?: boolean
+}
+
+/** The listed mode `step` places from `current` (wrapping), or the first one when `current` is not listed. */
+export function adjacentModeSlug(modes: readonly ModeConfig[], current: string, step: 1 | -1): string | undefined {
+  if (modes.length === 0) return undefined
+  const index = modes.findIndex(mode => mode.slug === current)
+  if (index === -1) return modes[0]!.slug
+  return modes[(index + step + modes.length) % modes.length]!.slug
 }
 
 /**
@@ -59,6 +72,7 @@ export function ComposerSessionModeChip({
   compact = false,
   disabled,
   issues = [],
+  shortcutsActive = true,
 }: ComposerSessionModeChipProps) {
   const { t } = useTranslation()
   const modeText = useModeText()
@@ -92,6 +106,33 @@ export function ComposerSessionModeChip({
     setOpen(false)
     setSearch('')
   }
+
+  // Next Mode / Previous Mode, like the Coding Agent's ⌘. and ⌘⇧.
+  const registry = useOptionalActionRegistry()
+  const stepRef = React.useRef<(step: 1 | -1) => void>(() => {})
+  stepRef.current = (step) => {
+    const slug = adjacentModeSlug(modes, optimistic, step)
+    if (slug && slug !== optimistic) {
+      setOptimistic(slug)
+      onModeChange(slug)
+    }
+  }
+  const activeRef = React.useRef(false)
+  activeRef.current = shortcutsActive && !disabled
+  const register = registry?.register
+  React.useEffect(() => {
+    if (!register) return
+    const enabled = () => activeRef.current
+    const offNext = register({ actionId: 'chat.nextMode', handler: () => stepRef.current(1), enabled })
+    const offPrevious = register({ actionId: 'chat.previousMode', handler: () => stepRef.current(-1), enabled })
+    return () => { offNext(); offPrevious() }
+  }, [register])
+  const nextKeys = useActionHotkeyKeys('chat.nextMode')
+  const previousKeys = useActionHotkeyKeys('chat.previousMode')
+  const shortcutText = nextKeys.length > 0 && previousKeys.length > 0
+    ? t('modes.picker.shortcuts', { next: nextKeys.join(' + '), previous: previousKeys.join(' + ') })
+    : ''
+  const hint = [t('modes.picker.hint'), shortcutText].filter(Boolean).join(' ')
 
   const onOpenChange = (next: boolean) => {
     setOpen(next)
@@ -161,7 +202,7 @@ export function ComposerSessionModeChip({
               )}
             </div>
           ) : (
-            <div className="border-b border-border/50 px-3 py-2 text-label-sm text-tertiary">{t('modes.picker.hint')}</div>
+            <div className="border-b border-border/50 px-3 py-2 text-label-sm text-tertiary" data-mode-hint>{hint}</div>
           )}
 
           <div role="listbox" aria-label={t('modes.picker.label')} className="max-h-[min(20rem,50vh)] space-y-0.5 overflow-y-auto p-1.5">
@@ -216,7 +257,7 @@ export function ComposerSessionModeChip({
                 </button>
               )}
             </div>
-            <div className="pr-1 text-label-sm font-medium text-tertiary" title={showSearch ? t('modes.picker.hint') : undefined}>
+            <div className="pr-1 text-label-sm font-medium text-tertiary" title={showSearch ? hint : undefined} data-mode-footer-title>
               {t('modes.picker.title')}
             </div>
           </div>

@@ -73,6 +73,8 @@ export const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'panel.moveRight': 'shortcuts.action.movePanelRight',
   'chat.stopProcessing': 'shortcuts.action.stopProcessing',
   'chat.cyclePermissionMode': 'shortcuts.action.cyclePermissionMode',
+  'chat.nextMode': 'shortcuts.action.nextMode',
+  'chat.previousMode': 'shortcuts.action.previousMode',
   'chat.nextSearchMatch': 'shortcuts.action.nextSearchMatch',
   'chat.prevSearchMatch': 'shortcuts.action.prevSearchMatch',
   'chat.addFolderToSession': 'shortcuts.action.addFolderToSession',

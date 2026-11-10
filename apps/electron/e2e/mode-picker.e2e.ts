@@ -86,6 +86,15 @@ test('MSH-04: mode picker, /slug switching and profile per mode', async ({ launc
   await expect(window.locator('[data-mode-option]').first()).toHaveAttribute('data-mode-option', 'reviewer')
   await window.keyboard.press('Escape')
 
+  // The Coding Agent's hint with the next / previous mode shortcuts (on the "Modes" title while the
+  // search box takes the hint's place)
+  const nextKeys = process.platform === 'darwin' ? '⌘ + ⌥ + .' : 'Ctrl + Alt + .'
+  const previousKeys = process.platform === 'darwin' ? '⌘ + ⌥ + ⇧ + .' : 'Ctrl + Alt + Shift + .'
+  await modeChip(window).click()
+  await expect(window.locator('[data-mode-footer-title]')).toHaveAttribute('title',
+    `Specialized personas that tailor Nexgile's behavior. Permissions are set separately. ${nextKeys} for next mode, ${previousKeys} for previous mode`)
+  await window.keyboard.press('Escape')
+
   // `/deb`: Debug first under "Modes"; Enter switches the session to Debug
   await composer(window).click()
   await window.keyboard.type('/deb')
@@ -97,13 +106,21 @@ test('MSH-04: mode picker, /slug switching and profile per mode', async ({ launc
   await expect(modeChip(window)).toHaveAttribute('data-mode', 'debug')
   await expect(composer(window)).toHaveText('')
 
+  // Next Mode / Previous Mode from the keyboard: away from Debug and back
+  await window.keyboard.press('ControlOrMeta+Alt+Period')
+  await expect(modeChip(window)).not.toHaveAttribute('data-mode', 'debug')
+  // The mode listed after Debug (it, too, remembers the profile it ran on)
+  const afterDebug = (await modeChip(window).getAttribute('data-mode'))!
+  await window.keyboard.press('ControlOrMeta+Alt+Shift+Period')
+  await expect(modeChip(window)).toHaveAttribute('data-mode', 'debug')
+
   // Plan, then the Planner profile picked in the composer's model menu: Plan remembers it
   await pickModeBySearch(window, 'plan', 'plan')
   await modelButton(window, 'fake-model').click()
   await window.getByRole('menuitem', { name: /Planner/ }).hover()
   await window.getByRole('menuitem', { name: modelName('planner-model') }).click()
   await expect(modelButton(window, 'planner-model')).toBeVisible()
-  await expect.poll(modeProfiles).toEqual({ code: original.slug, debug: original.slug, plan: 'planner' })
+  await expect.poll(modeProfiles).toEqual({ code: original.slug, debug: original.slug, [afterDebug]: original.slug, plan: 'planner' })
 
   // Code → Plan → Code before the first message: each mode's last profile
   await pickModeBySearch(window, 'code', 'code')

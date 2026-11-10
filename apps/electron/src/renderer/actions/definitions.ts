@@ -457,6 +457,22 @@ export const actions = {
     defaultHotkey: 'shift+tab',
     category: 'Chat',
   },
+  // The Coding Agent's ⌘. / ⌘⇧. mode cycling (MSH-04). ⌘. is Toggle Focus Mode here, so the
+  // mode keys add Option/Alt.
+  'chat.nextMode': {
+    id: 'chat.nextMode',
+    label: 'Next Mode',
+    description: 'Switch the session to the next mode in the mode picker',
+    defaultHotkey: 'mod+alt+.',
+    category: 'Chat',
+  },
+  'chat.previousMode': {
+    id: 'chat.previousMode',
+    label: 'Previous Mode',
+    description: 'Switch the session to the previous mode in the mode picker',
+    defaultHotkey: 'mod+alt+shift+.',
+    category: 'Chat',
+  },
   'chat.nextSearchMatch': {
     id: 'chat.nextSearchMatch',
     label: 'Next Search Match',
