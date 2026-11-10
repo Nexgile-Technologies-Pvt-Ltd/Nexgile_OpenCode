@@ -43,15 +43,16 @@ Install state (on/off, where the plugin came from, the user's customizations) is
 | `icon` | no | Emoji or URL |
 | `commands`, `agents`, `skills` | no | Extra files or folders, relative to the plugin folder (must stay inside it) |
 | `mcpServers` | no | Path to an MCP config file, or the servers inline |
-| `hooks` | no | Hooks in Claude Code's shape, inline, or the path of a hooks file (default `hooks/hooks.json`) |
+| `hooks` | no | Hooks in Claude Code's shape, inline, or the path(s) of hooks files, read in addition to `hooks/hooks.json` |
 
 ## Hooks
 
 A plugin's hooks run in every session of the workspace while the plugin is
 enabled, in Claude and Pi sessions alike, with Claude Code's events, payload,
 exit codes and JSON answers (see the Hooks guide, "Claude Code hooks"). They
-come from `hooks/hooks.json` in the plugin folder, or from the manifest's
-`hooks`:
+come from `hooks/hooks.json` in the plugin folder and from the manifest's
+`hooks`. As in Claude Code, the manifest's `hooks` adds to `hooks/hooks.json`
+rather than replacing it, and a file listed twice is read once:
 
 ```json
 {

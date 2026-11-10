@@ -118,6 +118,27 @@ describe('loading plugin hooks', () => {
     expect(hooks.map(h => h.hook.id).sort()).toEqual(['inline/claude-pretooluse-0-0', 'listed/1-claude-stop-0-0', 'listed/claude-stop-0-0']);
   });
 
+  it('reads hooks/hooks.json as well as the manifest\'s hooks, and only once when the manifest lists it (as Claude Code)', () => {
+    const ws = tempDir('plugin-hooks-ws-');
+    const defaultHooks = JSON.stringify({ hooks: { SessionEnd: [{ hooks: [{ type: 'command', command: 'true' }] }] } });
+    const inlineRoot = installPlugin(ws, 'inline', { PreToolUse: [{ matcher: 'Write', hooks: [{ type: 'command', command: 'true' }] }] });
+    write(join(inlineRoot, 'hooks', 'hooks.json'), defaultHooks);
+    const listedRoot = installPlugin(ws, 'listed', ['hooks/a.json']);
+    write(join(listedRoot, 'hooks', 'a.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'true' }] }] } }));
+    write(join(listedRoot, 'hooks', 'hooks.json'), defaultHooks);
+    const twiceRoot = installPlugin(ws, 'twice', ['./hooks/hooks.json']);
+    write(join(twiceRoot, 'hooks', 'hooks.json'), defaultHooks);
+    const { hooks, issues } = loadPluginHooks(ws);
+    expect(issues).toEqual([]);
+    expect(hooks.map(h => h.hook.id).sort()).toEqual([
+      'inline/1-claude-sessionend-0-0',
+      'inline/claude-pretooluse-0-0',
+      'listed/1-claude-sessionend-0-0',
+      'listed/claude-stop-0-0',
+      'twice/claude-sessionend-0-0',
+    ]);
+  });
+
   it('reports a hooks file that is not in Claude Code\'s shape', () => {
     const ws = tempDir('plugin-hooks-ws-');
     const root = installPlugin(ws, 'odd', ['hooks/odd.json']);

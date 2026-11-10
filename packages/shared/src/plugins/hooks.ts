@@ -15,7 +15,7 @@
  */
 
 import { existsSync, readFileSync, statSync } from 'fs';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { HOOKS_JSON_MAX_BYTES, parseHooksJsonText, type HooksJsonIssue, type LoadedHooksJsonHook } from '../hooks/hooks-file.ts';
 import { isClaudeHooksDocument, parseClaudeHooksObject } from '../hooks/claude-format.ts';
 import { readPluginManifest } from './manifest.ts';
@@ -59,26 +59,32 @@ export function loadPluginFolderHooks(workspaceRoot: string, pluginName: string,
   const documents: Array<{ filePath: string; document: Record<string, unknown> }> = [];
   const manifestFile = join(pluginRoot, manifestName ?? PLUGIN_MANIFEST_FILES[0]);
 
+  // As in Claude Code, the manifest's `hooks` adds to `hooks/hooks.json`, it does not replace it:
+  // the default file is read whenever it exists (once, even when the manifest lists it too).
+  const files: string[] = [];
   if (manifest.hooks && !Array.isArray(manifest.hooks)) {
     // Inline: `{ "hooks": { "PreToolUse": [...] } }` or the event map itself
     const inline = manifest.hooks;
     documents.push({ filePath: manifestFile, document: isClaudeHooksDocument(inline) ? inline : { hooks: inline } });
-  } else {
-    const files = Array.isArray(manifest.hooks) ? manifest.hooks : [PLUGIN_DEFAULT_HOOKS_FILE];
-    for (const relative of files) {
-      const filePath = join(pluginRoot, relative);
-      if (!Array.isArray(manifest.hooks) && !existsSync(filePath)) continue;
-      const { document, error } = readHooksDocument(filePath);
-      if (!document) {
-        result.issues.push({ scope: 'global', filePath, level: 'error', message: `Plugin ${pluginName}: ${error}` });
-        continue;
-      }
-      if (!isClaudeHooksDocument(document)) {
-        result.issues.push({ scope: 'global', filePath, level: 'error', message: `Plugin ${pluginName}: hooks must be in Claude Code's shape ("hooks" keyed by event)` });
-        continue;
-      }
-      documents.push({ filePath, document });
+  } else if (Array.isArray(manifest.hooks)) {
+    files.push(...manifest.hooks);
+  }
+  const defaultFile = join(pluginRoot, PLUGIN_DEFAULT_HOOKS_FILE);
+  if (existsSync(defaultFile) && !files.some(relative => resolve(pluginRoot, relative) === resolve(defaultFile))) {
+    files.push(PLUGIN_DEFAULT_HOOKS_FILE);
+  }
+  for (const relative of files) {
+    const filePath = join(pluginRoot, relative);
+    const { document, error } = readHooksDocument(filePath);
+    if (!document) {
+      result.issues.push({ scope: 'global', filePath, level: 'error', message: `Plugin ${pluginName}: ${error}` });
+      continue;
     }
+    if (!isClaudeHooksDocument(document)) {
+      result.issues.push({ scope: 'global', filePath, level: 'error', message: `Plugin ${pluginName}: hooks must be in Claude Code's shape ("hooks" keyed by event)` });
+      continue;
+    }
+    documents.push({ filePath, document });
   }
 
   const isActive = () => isPluginEnabled(workspaceRoot, pluginName);
