@@ -414,6 +414,26 @@ export function ensureToolIcons(): void {
   } catch {
     // Ignore errors — tool icons are optional enhancement
   }
+
+  removeUpstreamCliToolIcon(join(toolIconsDir, 'tool-icons.json'));
+}
+
+/**
+ * Earlier versions installed a "Craft Agent" icon for the upstream `craft-agent` CLI, which the app
+ * no longer ships; Settings listed it (QA 2026-11-10 item 16). Drop that entry, unchanged as it was
+ * installed, from the user's copy; anything the user added or edited stays.
+ */
+export function removeUpstreamCliToolIcon(configPath: string): void {
+  try {
+    if (!existsSync(configPath)) return;
+    const config = JSON.parse(readFileSync(configPath, 'utf-8')) as { tools?: Array<Record<string, unknown>> };
+    if (!Array.isArray(config.tools)) return;
+    const tools = config.tools.filter(tool => !(tool?.id === 'craft-agent' && tool?.displayName === 'Craft Agent'));
+    if (tools.length === config.tools.length) return;
+    writeFileSync(configPath, `${JSON.stringify({ ...config, tools }, null, 2)}\n`, 'utf-8');
+  } catch {
+    // Leave the file as it is
+  }
 }
 
 /** Settings for the Excel and PowerPoint add-ins (the desktop app's local Office bridge). */

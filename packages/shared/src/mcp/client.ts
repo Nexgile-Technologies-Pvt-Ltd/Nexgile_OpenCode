@@ -155,7 +155,7 @@ export class CraftMcpClient implements PoolClient {
    */
   constructor(config: McpClientConfig, options: { logSource?: string; wrapStdio?: StdioLaunchWrapper; serverName?: string; managedCheckDone?: boolean } = {}) {
     this.client = new Client({
-      name: 'craft-agent',
+      name: 'nexgile-code',
       version: '1.0.0',
     });
     this.logSource = options.logSource;

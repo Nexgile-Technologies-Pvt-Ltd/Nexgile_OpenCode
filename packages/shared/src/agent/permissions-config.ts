@@ -134,10 +134,19 @@ export function ensureDefaultPermissions(): void {
 }
 
 /**
- * Merge new patterns from bundled config into existing installed config.
- * Preserves user customizations, adds new patterns, updates version.
+ * Read-only rules for the upstream `craft-agent` CLI, which the app no longer ships. Earlier
+ * versions installed them into default.json, where Settings listed them (QA 2026-11-10 item 16).
  */
-function migratePermissions(
+function isRemovedUpstreamCliPattern(pattern: string): boolean {
+  return pattern.startsWith('^craft-agent\\s');
+}
+
+/**
+ * Merge new patterns from bundled config into existing installed config.
+ * Preserves user customizations, adds new patterns, updates version, and drops the bundled rules
+ * for the removed upstream CLI.
+ */
+export function migratePermissions(
   installed: PermissionsConfigFile,
   bundled: PermissionsConfigFile
 ): PermissionsConfigFile {
@@ -177,7 +186,7 @@ function migratePermissions(
     ...installed,
     version: bundled.version,
     allowedBashPatterns: [
-      ...(installed.allowedBashPatterns || []),
+      ...(installed.allowedBashPatterns || []).filter(p => !isRemovedUpstreamCliPattern(getPatternString(p))),
       ...newBashPatterns,
     ],
     allowedMcpPatterns: [

@@ -1,7 +1,7 @@
 {
-  "name": "Craft",
-  "description": "The Craft Docs palette with Craft blue",
-  "author": "Craft Agent",
+  "name": "Classic Blue",
+  "description": "Bright neutrals with a classic blue accent",
+  "author": "Nexgile Code",
   "license": "MIT",
   "supportedModes": ["light", "dark"],
   "shikiTheme": {
