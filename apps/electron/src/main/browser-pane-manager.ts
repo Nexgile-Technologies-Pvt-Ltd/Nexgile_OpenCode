@@ -7,7 +7,9 @@
  */
 
 import { join } from 'path'
-import { BrowserView, BrowserWindow, ipcMain, nativeTheme, session, type Session as ElectronSession } from 'electron'
+import { BrowserView, BrowserWindow, ipcMain, nativeTheme, session, type IpcMainEvent, type Session as ElectronSession } from 'electron'
+import * as pageCards from './browser-pane-manager/page-cards'
+import type { BrowserPageCardAction, BrowserPageCardAnswer, BrowserPageCardStatus } from '@nexgile/shared/protocol'
 import { mainLog } from './logger'
 import type { WindowManager } from './window-manager'
 import { BrowserCDP, type AccessibilitySnapshot, type ElementGeometry } from './browser-cdp'
@@ -246,8 +248,11 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       },
     })
 
+    // The page preload turns the page's dialogs and pickers into Browser panel cards (BRW-11)
+    pageCards.registerPageCardIpc(this)
     const pageView = new BrowserView({
       webPreferences: {
+        preload: join(__dirname, 'browser-page-preload.cjs'),
         partition,
         session: ses,
         contextIsolation: true,
@@ -478,6 +483,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   async goBack(id: string): Promise<void> {
     const instance = this.requireAliveInstance(id)
     if (instance.pageView.webContents.canGoBack()) {
+      pageCards.noteUnloadRetry(instance, () => instance.pageView.webContents.goBack())
       instance.pageView.webContents.goBack()
     }
   }
@@ -485,6 +491,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   async goForward(id: string): Promise<void> {
     const instance = this.requireAliveInstance(id)
     if (instance.pageView.webContents.canGoForward()) {
+      pageCards.noteUnloadRetry(instance, () => instance.pageView.webContents.goForward())
       instance.pageView.webContents.goForward()
     }
   }
@@ -492,7 +499,48 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   reload(id: string): void {
     const instance = this.instances.get(id)
     if (!instance || instance.window.isDestroyed()) return
+    pageCards.noteUnloadRetry(instance, () => instance.pageView.webContents.reload())
     instance.pageView.webContents.reload()
+  }
+
+  // -- Page dialogs, file choosers and field pickers as cards (BRW-11) ---------
+
+  handlePageDialog(event: IpcMainEvent, payload: unknown): void {
+    pageCards.handlePageDialog.call(this, event, payload)
+  }
+
+  handlePagePrint(event: IpcMainEvent, payload: unknown): void {
+    pageCards.handlePagePrint.call(this, event, payload)
+  }
+
+  handleFileChooser(event: IpcMainEvent, payload: unknown): void {
+    pageCards.handleFileChooser.call(this, event, payload)
+  }
+
+  handleFieldPicker(event: IpcMainEvent, payload: unknown): void {
+    pageCards.handleFieldPicker.call(this, event, payload)
+  }
+
+  handleWillPreventUnload(instance: BrowserInstance, event: { preventDefault: () => void }): void {
+    pageCards.handleWillPreventUnload.call(this, instance, event)
+  }
+
+  takeUnloadRetry(instance: BrowserInstance): (() => void) | null {
+    return pageCards.takeUnloadRetry(instance)
+  }
+
+  dropPageCard(instance: BrowserInstance, reason: 'navigated' | 'destroyed'): void {
+    pageCards.dropPageCard.call(this, instance, reason)
+  }
+
+  /** The user's answer on a page card in the Browser panel. */
+  answerPageCard(id: string, answer: BrowserPageCardAnswer): Promise<{ ok: boolean; result?: string }> {
+    return pageCards.answerPageCard.call(this, id, answer)
+  }
+
+  /** The agent's side of the open page card of one of a chat session's browser sessions. */
+  pageCards(sessionId: string, browserSession: string | undefined, action: BrowserPageCardAction): Promise<BrowserPageCardStatus> {
+    return pageCards.pageCardsForSession.call(this, sessionId, browserSession, action)
   }
 
   // -- Site allow-list / block-list (issue #16) --------------------------------
@@ -890,6 +938,10 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   async takePageHealthAsync(sessionId: string, browserSession?: string): Promise<string | null> {
     return this.takePageHealth(sessionId, browserSession)
+  }
+
+  pageCardsAsync(sessionId: string, browserSession: string | undefined, action: BrowserPageCardAction): Promise<BrowserPageCardStatus> {
+    return this.pageCards(sessionId, browserSession, action)
   }
 
   async takeBrowserSessionEndAsync(sessionId: string, browserSession?: string, options?: { consume?: boolean }): Promise<{ reason: BrowserSessionEndReason; detail?: string } | null> {

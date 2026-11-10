@@ -357,6 +357,7 @@ export {
   // Browser tool schema
   BrowserToolSchema,
   BrowserRequestTakeoverSchema,
+  BrowserHandleDialogSchema,
   BROWSER_SESSION_ARG_DESCRIPTION,
   BROWSER_SESSION_ARG_PATTERN,
   ComputerUseSchema,

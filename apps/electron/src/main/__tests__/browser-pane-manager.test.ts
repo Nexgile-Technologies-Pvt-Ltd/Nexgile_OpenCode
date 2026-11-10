@@ -12,6 +12,11 @@ let toolbarLoadFailuresRemaining = 0
 const mockShellOpenExternal = mock(async () => {})
 const mockShellOpenPath = mock(async (_path: string) => '')
 const mockIpcMainHandle = mock(() => {})
+/** `ipcMain.on` listeners by channel: the page preload's requests (BRW-11) are sent through these. */
+const ipcMainListeners = new Map<string, Function>()
+const mockIpcMainOn = mock((channel: string, listener: Function) => { ipcMainListeners.set(channel, listener) })
+const mockShowOpenDialog = mock(async (..._args: any[]) => ({ canceled: true, filePaths: [] as string[] }))
+const mockShowMessageBoxSync = mock((..._args: any[]) => 1)
 
 // Electron assigns every webContents a unique numeric id; the manager keys popup
 // and page lookups on it, so the mock must too.
@@ -186,6 +191,12 @@ mock.module('electron', () => ({
   },
   ipcMain: {
     handle: mockIpcMainHandle,
+    on: mockIpcMainOn,
+  },
+  dialog: {
+    showOpenDialog: mockShowOpenDialog,
+    showSaveDialog: mock(async () => ({ canceled: true })),
+    showMessageBoxSync: mockShowMessageBoxSync,
   },
   Menu: {
     buildFromTemplate: mock(() => ({
@@ -2532,3 +2543,132 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Brow
     })
   })
 })
+
+describe('page dialogs, file choosers and field pickers as cards (BRW-11)', () => {
+  let manager: InstanceType<typeof BrowserPaneManager>
+  beforeEach(() => {
+    manager = new BrowserPaneManager()
+    mockShowOpenDialog.mockClear()
+  })
+
+  /** Send what the page preload sends, from the instance's page; returns the sync reply holder. */
+  function fromPage(id: string, channel: string, payload: unknown): { returnValue?: unknown } {
+    const instance = manager.getInstance(id) as any
+    const event: { sender: { id: number }; returnValue?: unknown } = { sender: { id: instance.pageView.webContents.id } }
+    ipcMainListeners.get(channel)!(event, payload)
+    return event
+  }
+  const card = (id: string) => manager.listInstances().find(info => info.id === id)?.pageCard
+
+  it('gives every page the page preload and listens for its requests', () => {
+    const id = manager.createForSession('sess-cards')
+    expect(ipcMainListeners.has('browser-page:dialog')).toBe(true)
+    expect(ipcMainListeners.has('browser-page:file-chooser')).toBe(true)
+    expect(manager.getInstance(id)).toBeTruthy()
+  })
+
+  it('a confirm() waits for the agent: browser_handle_dialog answers the page', async () => {
+    const id = manager.createForSession('sess-confirm')
+    const event = fromPage(id, 'browser-page:dialog', { kind: 'confirm', message: 'Delete it?', origin: 'http://localhost:4200/x' })
+    expect(event.returnValue).toBeUndefined() // the page is still waiting
+    expect(card(id)).toMatchObject({ type: 'dialog', kind: 'confirm', message: 'Delete it?', origin: 'http://localhost:4200' })
+    const status = await manager.pageCards('sess-confirm', undefined, { op: 'status' })
+    expect(status.card).toMatchObject({ kind: 'confirm' })
+    const answered = await manager.pageCards('sess-confirm', undefined, { op: 'dialog', accept: true })
+    expect(answered.result).toContain('Accepted')
+    expect(event.returnValue).toEqual({ accept: true, text: undefined })
+    expect(card(id)).toBeUndefined()
+    await expect(manager.pageCards('sess-confirm', undefined, { op: 'dialog', accept: true })).rejects.toThrow('No dialog is open')
+  })
+
+  it('the user answers a prompt from the panel; a stale answer goes nowhere', async () => {
+    const id = manager.createInstance('manual-prompt', { show: false })
+    const event = fromPage(id, 'browser-page:dialog', { kind: 'prompt', message: 'Name?', defaultValue: 'Ada' })
+    const open = card(id)!
+    expect(await manager.answerPageCard(id, { type: 'dialog', id: 'other', accept: true })).toEqual({ ok: false })
+    const result = await manager.answerPageCard(id, { type: 'dialog', id: open.id, accept: true, promptText: 'Grace' })
+    expect(result.ok).toBe(true)
+    expect(event.returnValue).toEqual({ accept: true, text: 'Grace' })
+  })
+
+  it('a browser the user has in its own window keeps the browser\'s own dialogs and pickers', () => {
+    const id = manager.createInstance('manual-window', { show: false })
+    ;(manager.getInstance(id) as any).isVisible = true
+    expect(fromPage(id, 'browser-page:dialog', { kind: 'alert', message: 'Hi' }).returnValue).toBeNull()
+    expect(fromPage(id, 'browser-page:file-chooser', { id: 'file-1', accept: [] }).returnValue).toBe(false)
+    expect(card(id)).toBeUndefined()
+  })
+
+  it('a file field opens the card; the agent uploads a file through the marked field', async () => {
+    const id = manager.createForSession('sess-file')
+    const reply = fromPage(id, 'browser-page:file-chooser', { id: 'file-7', label: 'Invoice', accept: ['.txt'], multiple: false, directory: false, current: [] })
+    expect(reply.returnValue).toBe(true)
+    expect(card(id)).toMatchObject({ type: 'file', label: 'Invoice', accept: ['.txt'] })
+    const instance = manager.getInstance(id) as any
+    const sent: Array<[string, any]> = []
+    instance.cdp.setFileInputFilesBySelector = async (selector: string, files: string[]) => { sent.push([selector, files]) }
+    const { mkdtempSync, writeFileSync } = await import('fs')
+    const dir = mkdtempSync('/tmp/brw11-')
+    writeFileSync(`${dir}/a.txt`, 'x')
+    const status = await manager.pageCards('sess-file', undefined, { op: 'upload', paths: [`${dir}/a.txt`] })
+    expect(status.result).toContain('a.txt')
+    expect(sent).toEqual([['[data-nexgile-file-chooser="file-7"]', [`${dir}/a.txt`]]])
+    expect(card(id)).toBeUndefined()
+    // Cancelling tells the page (the preload fires the field's cancel event)
+    fromPage(id, 'browser-page:file-chooser', { id: 'file-8', accept: [] })
+    await manager.pageCards('sess-file', undefined, { op: 'upload', paths: [] })
+    expect(instance.pageView.webContents.send).toHaveBeenCalledWith('browser-page:card-closed', { id: 'file-8', cancelled: true })
+  })
+
+  it('Browse… opens the system file dialog with the field\'s filters; cancelling it keeps the card', async () => {
+    const id = manager.createInstance('manual-browse', { show: false })
+    fromPage(id, 'browser-page:file-chooser', { id: 'file-9', accept: ['.pdf'], multiple: true })
+    const result = await manager.answerPageCard(id, { type: 'file', id: 'file-9', action: 'browse', defaultPath: '/tmp' })
+    expect(result.ok).toBe(false)
+    const options = mockShowOpenDialog.mock.calls[0]![1] as any
+    expect(options.properties).toEqual(['openFile', 'multiSelections'])
+    expect(options.defaultPath).toBe('/tmp')
+    expect(options.filters[0].extensions).toEqual(['pdf'])
+    expect(card(id)).toMatchObject({ type: 'file' })
+  })
+
+  it('a date field opens the picker card; pick sends the value to the page, a bad value is refused', async () => {
+    const id = manager.createForSession('sess-date')
+    expect(fromPage(id, 'browser-page:field-picker', { id: 'field-1', kind: 'date', value: '', min: '2026-01-01', clearable: true, label: 'Start' }).returnValue).toBe(true)
+    expect(card(id)).toMatchObject({ type: 'field', kind: 'date', min: '2026-01-01', label: 'Start', clearable: true })
+    await expect(manager.pageCards('sess-date', undefined, { op: 'pick', value: '11/10/2026' })).rejects.toThrow('not a date value')
+    await manager.pageCards('sess-date', undefined, { op: 'pick', value: '2026-11-10' })
+    const instance = manager.getInstance(id) as any
+    expect(instance.pageView.webContents.send).toHaveBeenCalledWith('browser-page:set-field', { id: 'field-1', value: '2026-11-10' })
+    expect(card(id)).toBeUndefined()
+  })
+
+  it('"Leave this page?": Stay keeps the page, Leave lets the navigation through', () => {
+    const id = manager.createForSession('sess-leave')
+    const instance = manager.getInstance(id) as any
+    let retried = 0
+    const { noteUnloadRetry } = require('../browser-pane-manager/page-cards')
+    noteUnloadRetry(instance, () => { retried++ })
+    let prevented = 0
+    instance.pageView.webContents._emit = undefined
+    const fire = () => { for (const cb of instance.pageView.webContents._listeners['will-prevent-unload'] || []) cb({ preventDefault: () => { prevented++ } }) }
+    fire()
+    expect(card(id)).toMatchObject({ type: 'dialog', kind: 'beforeunload' })
+    expect(prevented).toBe(0)
+    return manager.pageCards('sess-leave', undefined, { op: 'dialog', accept: true }).then((status) => {
+      expect(status.result).toBe('Left the page.')
+      expect(retried).toBe(1)
+      fire() // the retried navigation asks again: let through once
+      expect(prevented).toBe(1)
+      expect(card(id)).toBeUndefined()
+    })
+  })
+
+  it('reaches the agent over the remote path too', async () => {
+    const id = await manager.dispatchCapability({ v: 1, method: 'browserTakeover', args: ['s', undefined, { op: 'status' }], sessionId: 'remote-card', workspaceId: 'ws-r' } as any)
+    expect(id).toBeTruthy()
+    const status = await manager.dispatchCapability({ v: 1, method: 'pageCards', args: ['s', undefined, { op: 'status' }], sessionId: 'remote-card', workspaceId: 'ws-r' } as any) as any
+    expect(status).toEqual({ exists: false, card: null })
+  })
+})
+

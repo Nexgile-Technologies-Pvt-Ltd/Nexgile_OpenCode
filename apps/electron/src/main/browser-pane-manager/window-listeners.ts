@@ -16,6 +16,7 @@ import {
 import { originOf } from './sign-in-popups'
 import { noteUserInput } from './takeover'
 import { pauseStateOf } from './pause'
+import { pageCardState } from './page-cards'
 import { PAGE_SPEED_SCRIPT, consoleDiagnostic, notePageSpeedSignal } from './diagnostics'
 import type { BrowserInstance, BrowserConsoleEntry } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
@@ -102,6 +103,9 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     this.markBrowserSessionLost(instance, `the page process ${details?.reason ?? 'ended'}`)
   })
 
+  // A page's beforeunload asks to stay: the "Leave this page?" card (BRW-11)
+  pageWc.on('will-prevent-unload', (event) => this.handleWillPreventUnload(instance, event))
+
   pageWc.on('dom-ready', () => {
     // Page speed for the page-health line (BRW-06); never on the app's own empty page
     if (!instance.onInternalPage) void pageWc.executeJavaScript(PAGE_SPEED_SCRIPT).catch(() => {})
@@ -139,6 +143,8 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     if (!(details?.isMainFrame ?? isMainFrame) || (details?.isSameDocument ?? isInPlace) || !url) return
     instance.onInternalPage = this.isBrowserEmptyStateUrl(url)
     instance.pendingNavigation = { origin: originOf(url), startedAt: Date.now() }
+    // A file chooser or picker card belongs to the page that asked (BRW-11)
+    this.dropPageCard(instance, 'navigated')
   })
 
   pageWc.on('did-navigate', (_event, urlFromEvent) => {
@@ -400,6 +406,8 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
     ...(instance.takeover
       ? { takeover: { kind: instance.takeover.kind, reason: instance.takeover.reason, since: instance.takeover.since, expiresAt: instance.takeover.expiresAt } }
       : {}),
+    // The page's open dialog, file chooser or picker, shown as a card in the Browser panel (BRW-11)
+    ...(pageCardState(instance).card ? { pageCard: { ...pageCardState(instance).card! } } : {}),
     // The session bar's "Any site" badge: the agent's session may open any site ("*" on its allow-list)
     ...(instance.ownerSessionId && mayOpenAnySite(this, instance) ? { anySite: true } : {}),
   }

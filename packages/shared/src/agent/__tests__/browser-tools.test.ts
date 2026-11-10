@@ -124,13 +124,13 @@ describe('createBrowserTools', () => {
     })
   })
 
-  it('returns 2 tools (browser_tool and browser_request_takeover)', () => {
-    expect(tools.length).toBe(2)
+  it('returns 3 tools (browser_tool, browser_request_takeover and browser_handle_dialog)', () => {
+    expect(tools.length).toBe(3)
   })
 
-  it('exposes browser_tool and browser_request_takeover', () => {
+  it('exposes browser_tool, browser_request_takeover and browser_handle_dialog', () => {
     const names = tools.map((t: any) => t.name)
-    expect(names).toEqual(['browser_tool', 'browser_request_takeover'])
+    expect(names).toEqual(['browser_tool', 'browser_request_takeover', 'browser_handle_dialog'])
   })
 
   describe('browser_tool', () => {

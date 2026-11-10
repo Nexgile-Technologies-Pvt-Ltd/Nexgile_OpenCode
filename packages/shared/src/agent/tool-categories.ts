@@ -22,7 +22,7 @@ export const TOOL_CATEGORIES: readonly ToolCategory[] = ['read', 'write', 'shell
 const READ_TOOLS = new Set(['read', 'glob', 'grep', 'find', 'ls', 'notebookread', 'lsp']);
 const WRITE_TOOLS = new Set(['write', 'edit', 'multiedit', 'notebookedit']);
 const SHELL_TOOLS = new Set(['bash', 'killshell', 'bashoutput', 'powershell', 'taskstop']);
-const WEB_TOOLS = new Set(['webfetch', 'websearch', 'browser_tool', 'browser_request_takeover']);
+const WEB_TOOLS = new Set(['webfetch', 'websearch', 'browser_tool', 'browser_request_takeover', 'browser_handle_dialog']);
 
 /** MCP servers built into the app (their tools count as built-in, not `@mcp`). */
 const BUILT_IN_MCP_SERVERS = new Set(['session', 'workspace']);

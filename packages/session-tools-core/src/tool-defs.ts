@@ -276,6 +276,13 @@ export const BrowserToolSchema = z.object({
 });
 
 /** Ask the user to take over a browser session (BRW-03). */
+/** Answer the page's dialog (BRW-11): alert, confirm, prompt, "Leave this page?", or a print request. */
+export const BrowserHandleDialogSchema = z.object({
+  accept: z.boolean().describe('Whether to accept the dialog: OK for an alert, confirm or prompt; Leave for "Leave this page?"; save as PDF for a print request. false is Cancel, Stay, or closing the print request.'),
+  promptText: z.string().optional().describe('The answer typed into a prompt dialog (only with accept true). Without it, the default answer the page offered is used.'),
+  session: z.string().regex(BROWSER_SESSION_ARG_PATTERN).optional().describe(BROWSER_SESSION_ARG_DESCRIPTION),
+});
+
 export const BrowserRequestTakeoverSchema = z.object({
   reason: z.string().describe('What you need the user to do in the browser and how they will know it is done, in one or two plain sentences. Shown to them as written.'),
   timeoutMinutes: z.number().optional().describe('How long to wait for them, in minutes: 1 to 30. Default 10.'),
@@ -810,6 +817,7 @@ Examples:
 - \`close\` — close and destroy the browser window
 - \`hide\` — hide the window while preserving state`,
 
+  browser_handle_dialog: 'Answer the dialog the page opened in the built-in browser: an alert, a confirm, a prompt, the "Leave this page?" question, or a print request. The page waits, and runs no script, until the dialog is answered, so your other browser calls report the open dialog instead of acting. Browser results tell you when one is open and what it says. accept true is OK (with promptText for a prompt), Leave, or saving the page as a PDF for a print request; false is Cancel, Stay, or closing the print request. The user can take over and answer it themselves in the Browser panel.',
   browser_request_takeover: 'Ask the user to take over this browser session and do something you cannot: sign in through SSO or an authenticator, enter a one-time code, solve a CAPTCHA, or judge something only they can. The session is handed to them in the Browser panel with your reason and how long you wait. The call returns when they press Done (with a fresh snapshot of the page, so continue from it), when they press Skip, or when the time runs out. Never ask them to type a password or a code into the chat: they type it into the page themselves, and you never see it. Do not repeat a request they skipped.',
 
   call_llm: `Invoke a secondary LLM for focused subtasks. Use for:
@@ -1065,6 +1073,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'browser_tool', description: TOOL_DESCRIPTIONS.browser_tool, inputSchema: BrowserToolSchema, executionMode: 'backend', safeMode: 'allow', handler: null },
   // Hands a browser session to the user and waits for Done or Skip (BRW-03). Read-only: it changes nothing itself.
   { name: 'browser_request_takeover', description: TOOL_DESCRIPTIONS.browser_request_takeover, inputSchema: BrowserRequestTakeoverSchema, executionMode: 'backend', safeMode: 'allow', readOnly: true, handler: null },
+  { name: 'browser_handle_dialog', description: TOOL_DESCRIPTIONS.browser_handle_dialog, inputSchema: BrowserHandleDialogSchema, executionMode: 'backend', safeMode: 'allow', handler: null },
   // Desktop computer use (backend: the desktop app captures the screen and sends input). Explore mode allows only its
   // read-only actions (see mode-manager), so it is classified 'block' here.
   // Dev servers in named terminals (backend: the desktop app hosts the processes). "start" is checked like
@@ -1147,6 +1156,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   // reports and dashboards a coding session produces.
   browser_tool: 'always',
   browser_request_takeover: 'always',
+  browser_handle_dialog: 'always',
   list_pages: 'always',
   get_page: 'always',
   create_page: 'always',
@@ -1244,7 +1254,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
     if (!includeDecide && def.name === 'decide') {
       return false;
     }
-    if (!includeBrowser && (def.name === 'browser_tool' || def.name === 'browser_request_takeover')) {
+    if (!includeBrowser && (def.name === 'browser_tool' || def.name === 'browser_request_takeover' || def.name === 'browser_handle_dialog')) {
       return false;
     }
     if (!includeOffice && OFFICE_TOOLS.has(def.name)) {

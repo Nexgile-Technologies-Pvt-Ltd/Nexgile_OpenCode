@@ -243,6 +243,16 @@ export class RemoteBrowserPaneManager implements IBrowserPaneManager {
     }
   }
 
+  async pageCardsAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserPageCardAction): Promise<import('@nexgile/shared/protocol').BrowserPageCardStatus> {
+    try {
+      return await this.invoke('pageCards', [sessionId, browserSession, action])
+    } catch (error) {
+      // A desktop app from before page cards has none open; an answer it cannot take fails as it did
+      if (action.op === 'status') return { exists: true, card: null }
+      throw error
+    }
+  }
+
   bindSession(id: string, sessionId: string, _options?: { workspaceId?: string | null }): void {
     this.invokeSync('bindSession', [id, sessionId])
   }

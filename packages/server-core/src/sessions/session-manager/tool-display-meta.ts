@@ -93,6 +93,7 @@ export async function resolveToolDisplayMeta(
           'send_developer_feedback': 'Send Feedback',
           'browser_tool': 'Browser',
           'browser_request_takeover': 'Browser',
+          'browser_handle_dialog': 'Browser',
           'computer_use': 'Computer',
           'dev_server': 'Dev server',
         },

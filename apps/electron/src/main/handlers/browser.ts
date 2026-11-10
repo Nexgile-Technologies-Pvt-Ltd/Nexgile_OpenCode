@@ -1,7 +1,7 @@
 import { RPC_CHANNELS, type BrowserPaneCreateOptions, type BrowserEmptyStateLaunchPayload } from '../../shared/types'
 import type { BrowserScreenshotOptions, DockRect } from '../browser-pane-manager'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
-import type { BrowserTakeoverPanelAction } from '@nexgile/shared/protocol'
+import type { BrowserPageCardAnswer, BrowserTakeoverPanelAction } from '@nexgile/shared/protocol'
 import type { HandlerDeps } from './handler-deps'
 
 export const HANDLED_CHANNELS = [
@@ -9,6 +9,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.browserPane.DESTROY,
   RPC_CHANNELS.browserPane.CLOSE_SESSION,
   RPC_CHANNELS.browserPane.TAKEOVER,
+  RPC_CHANNELS.browserPane.ANSWER_PAGE_CARD,
   RPC_CHANNELS.browserPane.DIAGNOSTICS,
   RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS,
   RPC_CHANNELS.browserPane.STEPS,
@@ -69,6 +70,14 @@ export function registerBrowserHandlers(server: RpcServer, deps: HandlerDeps): v
     const allowed: BrowserTakeoverPanelAction[] = ['take-over', 'give-back', 'done', 'skip', 'panel-closed', 'pause', 'step', 'resume']
     if (!allowed.includes(action)) throw new Error(`Unknown takeover action: ${String(action)}`)
     browserPaneManager.takeoverPanelAction(id, action)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.ANSWER_PAGE_CARD, async (_ctx, id: string, answer: BrowserPageCardAnswer) => {
+    const types = ['dialog', 'print', 'file', 'field']
+    if (!answer || typeof answer !== 'object' || !types.includes(answer.type) || typeof answer.id !== 'string') {
+      throw new Error('Unknown page card answer')
+    }
+    return browserPaneManager.answerPageCard(id, answer)
   })
 
   server.handle(RPC_CHANNELS.browserPane.DIAGNOSTICS, (_ctx, id: string) => {

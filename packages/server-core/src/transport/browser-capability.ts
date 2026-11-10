@@ -24,6 +24,7 @@ export type BrowserCapabilityMethod =
   | 'handBackBrowserForSession'
   | 'takePageHealth'
   | 'browserStep'
+  | 'pageCards'
   | 'destroyInstance'
   | 'destroyForSession'
   | 'getInstance'

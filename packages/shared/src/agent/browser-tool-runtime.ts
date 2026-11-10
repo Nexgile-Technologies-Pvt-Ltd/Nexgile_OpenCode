@@ -31,6 +31,14 @@ import {
   type BrowserTakeoverStatus,
 } from '../protocol/browser-takeover.ts';
 import { isBrowserStepCommand } from '../protocol/browser-steps.ts';
+import {
+  blockedByDialogNote,
+  describePageCardForAgent,
+  isBlockingPageCard,
+  resolvePickValue,
+  type BrowserPageCard,
+  type BrowserPageCardStatus,
+} from '../protocol/browser-page-cards.ts';
 
 export interface BrowserCommandImage {
   data: string;
@@ -42,6 +50,8 @@ export interface BrowserCommandResult {
   output: string;
   appendReleaseHint: boolean;
   image?: BrowserCommandImage;
+  /** The call stopped waiting because the page opened a dialog (BRW-11); its output says so. */
+  dialogOpened?: boolean;
 }
 
 interface BrowserPageMetrics {
@@ -92,6 +102,8 @@ export function getBrowserToolHelp(): string {
     '  type <text>                                    type into focused element (no ref needed)',
     '  select <ref> <value> [--assert-text <text>] [--assert-value <value>] [--timeout <ms>]',
     '  upload <ref> <path> [path2...]                 attach local file(s) to a file input',
+    '  upload <path> [path2...] | upload --cancel      answer the page\'s open file chooser',
+    '  pick <value> [value2...] | pick --cancel|--clear  answer the open field picker (select, date, time, colour…)',
     '  set-clipboard <text>                           write text to page clipboard',
     '  get-clipboard                                  read clipboard text content',
     '  paste <text>                                   set clipboard + trigger Ctrl/Cmd+V',
@@ -801,25 +813,143 @@ export async function executeBrowserToolCommand(args: {
   // While the user has the session (Take over, a request, a security check), the call waits (BRW-03);
   // while they paused the agent's calls, it waits for Step or Resume (BRW-04)
   const gateNotes = isHelpCommand(args.command) ? [] : await passBrowserGates(fns, name, heldCallOf(args.command));
+  const notes = [
+    ...(ended ? [browserSessionStartsOverNote(name, ended.reason)] : []),
+    ...gateNotes,
+  ];
+  // A dialog holds the page (BRW-11): its scripts wait, so a call that needs the page would hang.
+  // Say what the page asks instead, and how to answer it.
+  const watchCards = !!fns.pageCards && reachesPage(args.command) && !answersPageCard(args.command);
+  if (watchCards) {
+    const open = await readPageCard(fns);
+    if (isBlockingPageCard(open)) {
+      const health = fns.takePageHealth ? await fns.takePageHealth().catch(() => null) : null;
+      return { output: [...notes, blockedByDialogNote(open), ...(health ? [health] : [])].join('\n\n'), appendReleaseHint: false };
+    }
+  }
   let result: BrowserCommandResult;
   try {
-    result = await executeBrowserCommandIn({ ...args, fns });
+    const run = executeBrowserCommandIn({ ...args, fns });
+    result = watchCards ? await untilDialogOpens(run, fns, args.command) : await run;
   } catch (error) {
     const lost = fns.takeSessionEnd ? await fns.takeSessionEnd({ consume: false }).catch(() => null) : null;
     if (lost?.reason === 'lost') {
       throw new Error(browserSessionLostError(name, lost.detail ?? (error instanceof Error ? error.message : String(error))));
     }
+    // A navigation the page's "Leave this page?" question stopped fails: say so with the error
+    const card = watchCards ? await readPageCard(fns) : null;
+    if (card && error instanceof Error) error.message = `${error.message}\n\n${describePageCardForAgent(card)}`;
     throw error;
   }
-  const notes = [
-    ...(ended ? [browserSessionStartsOverNote(name, ended.reason)] : []),
-    ...gateNotes,
-  ];
+  // A card the call opened (or one still open) ends the result, with how to answer it (BRW-11)
+  const card = watchCards && !result.dialogOpened ? await readPageCard(fns) : null;
   // Every result that reaches a page ends with what went wrong there since the last one (BRW-06)
   const health = fns.takePageHealth && reachesPage(args.command) ? await fns.takePageHealth().catch(() => null) : null;
-  if (notes.length === 0 && !health) return result;
-  const output = [...notes, result.output, ...(health ? [health] : [])].join('\n\n');
+  if (notes.length === 0 && !health && !card) return result;
+  const output = [...notes, result.output, ...(card ? [describePageCardForAgent(card)] : []), ...(health ? [health] : [])].join('\n\n');
   return { ...result, output };
+}
+
+/** The page's open card, or null (none, no cards here, or the browser could not say). */
+async function readPageCard(fns: BrowserPaneFns): Promise<BrowserPageCard | null> {
+  if (!fns.pageCards) return null;
+  const status: BrowserPageCardStatus | null = await fns.pageCards({ op: 'status' }).catch(() => null);
+  return status?.card ?? null;
+}
+
+/** `upload <path>` / `upload --cancel` (no ref) and `pick` answer a card: they run while one is open. */
+function answersPageCard(command: string | string[]): boolean {
+  const parts = Array.isArray(command) ? command : tokenizeCommand(command.trim());
+  const name = parts[0]?.toLowerCase();
+  if (name === 'pick') return true;
+  return name === 'upload' && !!parts[1] && !parts[1].startsWith('@');
+}
+
+/** How often a running call looks whether the page opened a dialog (tests shorten it). */
+function pageCardPollMs(): number {
+  const env = Number(process.env.NEXGILE_BROWSER_CARD_POLL_MS);
+  return Number.isFinite(env) && env > 0 ? env : 150;
+}
+
+/**
+ * Runs a call until it ends or the page opens a dialog. A click whose handler calls `confirm()`
+ * cannot end before the dialog is answered, and the dialog waits for the agent: the result then
+ * says what the page asks, and the call finishes on its own once the dialog is answered.
+ */
+async function untilDialogOpens(run: Promise<BrowserCommandResult>, fns: BrowserPaneFns, command: string | string[]): Promise<BrowserCommandResult> {
+  let settled = false;
+  const finished = run.finally(() => { settled = true; });
+  const opened = (async (): Promise<BrowserCommandResult | null> => {
+    while (!settled) {
+      await sleep(pageCardPollMs());
+      if (settled) return null;
+      const card = await readPageCard(fns);
+      if (isBlockingPageCard(card) && !settled) {
+        const what = Array.isArray(command) ? command[0] : command.trim();
+        return {
+          output: `The page opened a dialog while running "${shortText(what ?? '', 80)}", and waits for an answer before the command can finish.\n${describePageCardForAgent(card)}`,
+          appendReleaseHint: false,
+          dialogOpened: true,
+        };
+      }
+    }
+    return null;
+  })();
+  const first = await Promise.race([finished.then(r => ({ r })), opened.then(o => (o ? { o } : null))]);
+  if (first && 'o' in first) {
+    finished.catch(() => {}); // it ends once the dialog is answered; nobody waits for it
+    return first.o;
+  }
+  if (first && 'r' in first) return first.r;
+  return finished;
+}
+
+/**
+ * `browser_handle_dialog` (BRW-11): answer the page's dialog (or print request) in one of the
+ * task's browser sessions, then say what the page shows now.
+ */
+export async function executeBrowserDialogAnswer(args: {
+  accept: unknown;
+  promptText?: unknown;
+  browserSession?: string;
+  fns: BrowserPaneFns;
+}): Promise<{ output: string }> {
+  const name = normalizeBrowserSessionName(args.browserSession);
+  if (!isValidBrowserSessionName(name)) {
+    throw new Error(`"${name}" is not a browser session name: use a letter, then up to 31 letters, digits, "-" or "_" (or leave "session" out for "main").`);
+  }
+  if (typeof args.accept !== 'boolean') throw new Error('browser_handle_dialog needs accept: true or false.');
+  let fns = args.fns;
+  if (name !== DEFAULT_BROWSER_SESSION) {
+    if (!fns.forSession) throw new Error(`This browser has a single session: call without "session" (or with "main") to use it.`);
+    fns = fns.forSession(name);
+  }
+  if (!fns.pageCards) throw new Error('This browser shows no page dialogs here: the page answers them itself.');
+  // Like every call: it waits while the user has the session (BRW-03) or paused the agent (BRW-04)
+  const gateNotes = await passBrowserGates(fns, name, { command: 'handle_dialog' });
+  let status: BrowserPageCardStatus;
+  try {
+    status = await fns.pageCards({
+      op: 'dialog',
+      accept: args.accept,
+      ...(typeof args.promptText === 'string' ? { promptText: args.promptText } : {}),
+    });
+  } catch (error) {
+    // The user may have answered it while they had the page: say so with the error
+    if (gateNotes.length > 0 && error instanceof Error) error.message = [...gateNotes, error.message].join('\n\n');
+    throw error;
+  }
+  if (!status.exists) throw new Error(`The "${name}" browser session is not open.`);
+  const parts = [...gateNotes, status.result ?? 'Answered the dialog.'];
+  // The page runs again: give it a moment, then say where it is and what it asks next
+  await sleep(250);
+  const metrics = await Promise.race([getPageMetrics(fns), sleep(2_000).then(() => null)]);
+  if (metrics) parts.push(`Page: ${metrics.title ? `"${shortText(metrics.title, 80)}" ` : ''}${metrics.url}`);
+  const next = await readPageCard(fns);
+  if (next) parts.push(describePageCardForAgent(next));
+  const health = fns.takePageHealth ? await fns.takePageHealth().catch(() => null) : null;
+  if (health) parts.push(health);
+  return { output: parts.join('\n') };
 }
 
 /** Commands whose result reaches no page, so it has no page-health line. */
@@ -1552,6 +1682,29 @@ async function executeSingleCommand(args: {
       ].join('\n'),
       appendReleaseHint: true,
     };
+  }
+
+  // The page's open file chooser (BRW-11): `upload <path…>` or `upload --cancel`, without a ref
+  if (cmd === 'upload' && parts[1] && !parts[1].startsWith('@')) {
+    if (!fns.pageCards) throw new Error('upload needs a ref here: upload @e3 /path/to/file.pdf');
+    const cancel = parts[1] === '--cancel';
+    const status = await fns.pageCards({ op: 'upload', paths: cancel ? [] : parts.slice(1) });
+    return { output: status.result ?? (cancel ? 'Cancelled the file chooser.' : 'Set the files.'), appendReleaseHint: true };
+  }
+
+  // The open field picker (BRW-11): a select's option (value or label), a date, time or colour
+  if (cmd === 'pick') {
+    if (!fns.pageCards) throw new Error('pick answers a field picker card, which this browser does not show. Use select or fill.');
+    const values = parts.slice(1);
+    if (values.length === 0) throw new Error('pick needs a value. Example: pick 2026-11-10, pick "United Kingdom", pick --cancel');
+    const open = await readPageCard(fns);
+    if (!open || open.type !== 'field') throw new Error('No field picker is open. Click a select, date, time or colour field first, or use select/fill.');
+    let value: string | string[] | null;
+    if (values[0] === '--cancel') value = null;
+    else if (values[0] === '--clear') value = '';
+    else value = resolvePickValue(open, values);
+    const status = await fns.pageCards({ op: 'pick', value });
+    return { output: status.result ?? 'Set the field.', appendReleaseHint: true };
   }
 
   if (cmd === 'upload') {

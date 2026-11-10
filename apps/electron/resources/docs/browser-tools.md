@@ -60,6 +60,21 @@ When you need the user to do something only they can (sign in through SSO or an 
 
 Never ask the user to type a password or a code into the chat. A detected security check (CAPTCHA, Cloudflare) is handed to the user the same way: your next call waits until they press Done.
 
+## Dialogs, file choosers and pickers
+
+The page's own dialogs and pickers never block you: each one becomes a card in the Browser panel, and a `browser_tool` result tells you about it.
+
+- **`alert`, `confirm`, `prompt` and "Leave this page?"** hold the page until they are answered. A call whose action opens one (a click whose handler calls `confirm()`) returns at once with what the page asks: `The page opened a dialog while running "click @e5": … "Delete the draft?" … call browser_handle_dialog with accept true (OK) or false (Cancel).` While a dialog is open, every other call that needs the page returns `Nothing was done: the page is waiting for an answer to its … dialog` instead of running. Answer with `browser_handle_dialog`:
+  - `{ "accept": true }` presses OK (an alert has only OK); `{ "accept": false }` presses Cancel.
+  - A prompt takes your answer in `promptText` (`{ "accept": true, "promptText": "Ada" }`); without it, the default answer the page gave is used.
+  - "Leave this page?" (`beforeunload`): `true` leaves, `false` stays.
+  - The result says what was answered, then the page, the next card if the page opened another one, and the page-health line. The user can also answer from the card when they have taken over.
+- **`print()`** opens a card instead of the print dialog; the page does not wait. `browser_handle_dialog` with `accept: true` saves the page as a PDF, laid out as it would print, and says where; `false` closes the request. The user's card offers the same (Save as PDF, Close).
+- **A file field** (a click on `<input type="file">`, or its `showPicker()`) opens a file chooser card, and the result ends with `The page asks for a file for "Invoice" … It takes: .pdf, image/*`. Answer with `upload <path> [path2…]` (no ref: absolute paths inside the project folder, the workspace, home or temp; one file unless the field takes several, a folder only when it asks for one) or `upload --cancel`. `upload <ref> <path>` still sets a field's files directly, without a card.
+- **A date, week, month, time, date-and-time or colour field, or a list (`<select>`)** opens a picker card instead of the browser's own; the result says which picker, the field's current value and its limits. Answer with `pick <value>`, in the field's format: `pick 2026-11-10` (date), `pick 2026-W46` (week), `pick 2026-11` (month), `pick 13:05` (time), `pick 2026-11-10T13:05` (date and time), `pick #ff8800` (colour), or an option's value or label for a list (`pick "United Kingdom"`; several for a multiple list). `pick --clear` empties the field when it may be empty, `pick --cancel` closes the card. A value outside the field's limits, or a disabled option, fails with the reason.
+
+The user sees the same cards; while you have the page they show that you answer them, and the user can take over to answer themselves.
+
 ## Page health
 
 Every `browser_tool` result that reaches a page ends with one line saying what went wrong on the session's page since the previous result, so you see an error an action caused without asking for `console` or `network`:
@@ -203,13 +218,16 @@ Useful flags:
 - `--assert-value <value>`: verify selected control reflects expected value
 - `--timeout <ms>`: verification timeout (default 2000ms)
 
-### `upload <ref> <path> [path2...]`
-Attach local file(s) to a file input (`<input type="file">`) using a ref from `snapshot`.
+### `upload <ref> <path> [path2...]` / `upload <path> [path2...]` / `upload --cancel`
+Attach local file(s) to a file input (`<input type="file">`) using a ref from `snapshot`. Without a ref, answers the file chooser card the page opened (see "Dialogs, file choosers and pickers"); `--cancel` cancels it.
 
 Notes:
 - Use absolute file paths.
 - Multiple files are supported: `upload @e3 /path/a.pdf /path/b.jpg`
 - Files must exist and pass safety validation (sensitive paths are blocked).
+
+### `pick <value> [value2...]` / `pick --clear` / `pick --cancel`
+Answers the picker card a date, week, month, time, date-and-time, colour or list field opened, in the field's own format (`pick 2026-11-10`, `pick "United Kingdom"`). See "Dialogs, file choosers and pickers".
 
 ### `type <text>`
 Type text character-by-character into the **currently focused element** without needing a ref. Use this when:

@@ -432,6 +432,16 @@ async function main(): Promise<void> {
     ),
   ]);
 
+  // The browser page preload (page dialogs and pickers as Browser panel cards, BRW-11)
+  const pagePreloadResult = await runEsbuild(
+    "apps/electron/src/preload/browser-page.ts",
+    "apps/electron/dist/browser-page-preload.cjs"
+  );
+  if (!pagePreloadResult.success) {
+    console.error("❌ Browser page preload build failed:", pagePreloadResult.error);
+    process.exit(1);
+  }
+
   if (!mainResult.success) {
     console.error("❌ Main process build failed:", mainResult.error);
     process.exit(1);
@@ -547,6 +557,19 @@ async function main(): Promise<void> {
   await toolbarPreloadContext.watch();
   esbuildContexts.push(toolbarPreloadContext);
   console.log("👀 Watching browser toolbar preload...");
+
+  // 4b. Browser page preload watcher (page dialogs and pickers, BRW-11)
+  const pagePreloadContext = await esbuild.context({
+    entryPoints: [join(ROOT_DIR, "apps/electron/src/preload/browser-page.ts")],
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+    outfile: join(ROOT_DIR, "apps/electron/dist/browser-page-preload.cjs"),
+    external: ["electron"],
+    logLevel: "info",
+  });
+  await pagePreloadContext.watch();
+  esbuildContexts.push(pagePreloadContext);
 
   // 5. Start Electron (build already verified)
   console.log("🚀 Starting Electron...\n");

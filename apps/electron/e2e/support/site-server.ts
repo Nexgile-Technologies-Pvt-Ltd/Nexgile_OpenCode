@@ -3,7 +3,9 @@
  * `http://127.0.0.1:<port>` and as `http://localhost:<port>`, so a test can allow one host and
  * block the other without network access. It records the Host of every request, so a test can
  * check that a refused site was never contacted. `/broken` logs a console error, loads a missing
- * script (`/missing…` answers 404) and throws on load.
+ * script (`/missing…` answers 404) and throws on load. `/form` has a button that asks `confirm()`, a
+ * date field, a file field and a select at fixed places, and writes what happened into `#result`
+ * (BRW-11).
  */
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -47,6 +49,20 @@ export async function startSiteServer(): Promise<SiteServer> {
         <script>console.error('Fixture: console error on load')</script>
         <script src="/missing.js"></script>
         <script>throw new Error('Fixture: uncaught error on load')</script>`))
+      return
+    }
+    if (path === '/form') {
+      // Page dialogs and pickers (BRW-11): each control sits at a fixed place, for click-at
+      const at = (top: number) => `position:absolute;left:20px;top:${top}px;width:220px;height:30px`
+      res.end(page('Form page', `
+        <div id="result" style="position:absolute;left:300px;top:100px">none</div>
+        <button id="delete" style="${at(100)}" onclick="document.getElementById('result').textContent = 'deleted:' + confirm('Delete the draft?')">Delete</button>
+        <label for="when" style="position:absolute;left:20px;top:150px">Start date</label>
+        <input id="when" type="date" min="2026-01-01" style="${at(180)}" onchange="document.getElementById('result').textContent = 'date:' + this.value">
+        <label for="doc" style="position:absolute;left:20px;top:230px">Invoice</label>
+        <input id="doc" type="file" accept=".txt" style="${at(260)}" onchange="document.getElementById('result').textContent = 'file:' + (this.files[0] ? this.files[0].name : '')" oncancel="document.getElementById('result').textContent = 'file:cancelled'">
+        <label for="colour" style="position:absolute;left:20px;top:310px">Country</label>
+        <select id="colour" style="${at(340)}" onchange="document.getElementById('result').textContent = 'country:' + this.value"><option value="fr">France</option><option value="gb">United Kingdom</option></select>`))
       return
     }
     if (path === '/' || path.startsWith('/home')) {

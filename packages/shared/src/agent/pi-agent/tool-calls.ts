@@ -23,7 +23,7 @@ import { getRtkEnabled, getRtkExcludeCommands, getTerminalCommandTimeoutSeconds 
 import { commandTimeoutContext } from '../core/command-timeout.ts'
 import type { RtkContext } from '../core/rtk-rewrite.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
-import { executeBrowserTakeoverRequest, executeBrowserToolCommand } from '../browser-tool-runtime.ts'
+import { executeBrowserDialogAnswer, executeBrowserTakeoverRequest, executeBrowserToolCommand } from '../browser-tool-runtime.ts'
 import { saveBinaryResponse } from '../../utils/binary-detection.ts'
 import { runComputerUseTool } from '../../computer-use/tool.ts'
 import { runDevServerTool } from '../../dev-servers/tool.ts'
@@ -621,6 +621,25 @@ export async function executeSessionTool(
         const msg = error instanceof Error ? error.message : String(error);
         const friendly = mapBrowserToolErrorCode(code) ?? msg;
         return { content: friendly, isError: true };
+      }
+    }
+
+    // browser_handle_dialog — answer the page's dialog (BRW-11)
+    if (toolName === 'browser_handle_dialog') {
+      const browserFns = getSessionScopedToolCallbacks(this._sessionId)?.browserPaneFns;
+      if (!browserFns) {
+        return { content: 'Browser window controls are not available. This tool requires the desktop app.', isError: true };
+      }
+      try {
+        const result = await executeBrowserDialogAnswer({
+          accept: args.accept,
+          promptText: args.promptText,
+          browserSession: typeof args.session === 'string' ? args.session : undefined,
+          fns: browserFns,
+        });
+        return { content: result.output, isError: false };
+      } catch (error) {
+        return { content: error instanceof Error ? error.message : String(error), isError: true };
       }
     }
 

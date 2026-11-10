@@ -1195,6 +1195,8 @@ export interface ElectronAPI {
     closeSession(id: string): Promise<void>
     /** Take over, Give back, Done, Skip, or the panel closing on one of the agent's sessions (BRW-03) */
     takeover(id: string, action: import('@nexgile/shared/protocol').BrowserTakeoverPanelAction): Promise<void>
+    /** Answer the page's dialog, file chooser or field picker card (BRW-11). `ok` false: the card had changed. */
+    answerPageCard(id: string, answer: import('@nexgile/shared/protocol').BrowserPageCardAnswer): Promise<{ ok: boolean; result?: string }>
     /** The page's issues for the Browser panel's list, oldest first (BRW-06) */
     diagnostics(id: string): Promise<import('@nexgile/shared/protocol').BrowserDiagnostic[]>
     /** Clear all issues of a browser's list (BRW-06) */

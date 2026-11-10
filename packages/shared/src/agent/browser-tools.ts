@@ -12,12 +12,13 @@
 
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { executeBrowserTakeoverRequest, executeBrowserToolCommand } from './browser-tool-runtime.ts';
+import { executeBrowserDialogAnswer, executeBrowserTakeoverRequest, executeBrowserToolCommand } from './browser-tool-runtime.ts';
 import { BROWSER_SESSION_ARG_DESCRIPTION, TOOL_DESCRIPTIONS } from '@nexgile/session-tools-core';
 import type { BrowserSecurityChallenge } from '../protocol/dto.ts';
 import { BROWSER_SESSION_NAME_PATTERN, type BrowserSessionEndReason } from '../protocol/browser-sessions.ts';
 import type { BrowserTakeoverAction, BrowserTakeoverStatus } from '../protocol/browser-takeover.ts';
 import type { BrowserStepAction } from '../protocol/browser-steps.ts';
+import type { BrowserPageCardAction, BrowserPageCardStatus } from '../protocol/browser-page-cards.ts';
 
 // Tool result type - matches MCP CallToolResult content blocks
 type ToolResult = {
@@ -203,6 +204,12 @@ export interface BrowserPaneFns {
    * start answers the step's id (null without a browser yet); missing where no panel lists steps.
    */
   recordStep?: (action: BrowserStepAction) => Promise<{ id: string } | null>;
+  /**
+   * The page's open card (BRW-11): a dialog the page waits on, a print request, a file chooser or a
+   * field picker the Browser panel shows; or the agent's answer to it (`browser_handle_dialog`,
+   * `upload <path…>`, `pick <value>`). Missing where pages have no cards (the user's Chrome).
+   */
+  pageCards?: (action: BrowserPageCardAction) => Promise<BrowserPageCardStatus>;
 }
 
 // ============================================================================
@@ -249,6 +256,8 @@ Examples:
 - \`get-clipboard\` — read clipboard text content
 - \`paste Name\\tAge\\nAlice\\t30\` — set clipboard and trigger Ctrl/Cmd+V
 - \`upload @e3 /path/to/file.pdf\` — attach local file(s) to a file input
+- \`upload /path/to/file.pdf\` — answer the page's open file chooser (\`upload --cancel\` cancels it)
+- \`pick 2026-11-10\` — answer the open field picker (select, date, time, colour…; \`pick --cancel\`)
 - \`scroll down 800\`
 - \`evaluate document.title\`
 - \`console 50 error\`
@@ -337,6 +346,30 @@ export function createBrowserTools(options: BrowserToolsOptions) {
           const result = await executeBrowserTakeoverRequest({
             reason: args.reason,
             timeoutMinutes: args.timeoutMinutes,
+            browserSession: args.session,
+            fns: getBrowserFns(),
+          });
+          return successResponse(result.output);
+        } catch (error) {
+          return errorResponse(error instanceof Error ? error.message : String(error));
+        }
+      },
+    ),
+
+    // Answer the page's dialog (BRW-11)
+    tool(
+      'browser_handle_dialog',
+      TOOL_DESCRIPTIONS.browser_handle_dialog,
+      {
+        accept: z.boolean().describe('Whether to accept the dialog: OK for an alert, confirm or prompt; Leave for "Leave this page?"; save as PDF for a print request. false is Cancel, Stay, or closing the print request.'),
+        promptText: z.string().optional().describe('The answer typed into a prompt dialog (only with accept true).'),
+        session: z.string().regex(BROWSER_SESSION_NAME_PATTERN).optional().describe(BROWSER_SESSION_ARG_DESCRIPTION),
+      },
+      async (args) => {
+        try {
+          const result = await executeBrowserDialogAnswer({
+            accept: args.accept,
+            promptText: args.promptText,
             browserSession: args.session,
             fns: getBrowserFns(),
           });

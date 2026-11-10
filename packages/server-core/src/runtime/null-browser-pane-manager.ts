@@ -61,6 +61,7 @@ export class NullBrowserPaneManager implements IBrowserPaneManager {
   handBackBrowserForSession(_sessionId: string): void {}
   async takePageHealthAsync(): Promise<string | null> { return null }
   async browserStepAsync(): Promise<{ id: string } | null> { return null }
+  async pageCardsAsync(): Promise<{ exists: boolean; card: null }> { return { exists: false, card: null } }
   bindSession(_id: string, _sessionId: string, _options?: { workspaceId?: string | null }): void { unavailable('bindSession') }
   focus(_id: string): void { unavailable('focus') }
   destroyInstance(_id: string): void {}

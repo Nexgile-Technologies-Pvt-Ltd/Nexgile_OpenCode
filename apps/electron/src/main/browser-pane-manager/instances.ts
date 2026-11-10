@@ -44,6 +44,8 @@ export function destroyInstance(this: BrowserPaneManager, id: string): void {
   instance.themeObserverToken = null
   instance.pendingShowOnReady = false
   instance.pendingShowToken += 1
+  // A page dialog still waiting is cancelled, so the page's process is never left blocked (BRW-11)
+  this.dropPageCard(instance, 'destroyed')
 
   // Clean up in-flight network tracking for this instance's webContents
   const wcId = instance.pageWebContentsId

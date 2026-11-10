@@ -87,6 +87,7 @@ export const CLAUDE_BACKEND_SESSION_TOOL_NAMES = new Set<string>([
   'spawn_session',
   'browser_tool',
   'browser_request_takeover',
+  'browser_handle_dialog',
   'computer_use',
   'dev_server',
 ]);
@@ -333,7 +334,7 @@ export function getSessionScopedTools(
     }
 
     // Add browser_* tools — backend-specific (requires BrowserPaneManager in Electron)
-    if (visible.has('browser_tool') || visible.has('browser_request_takeover')) {
+    if (visible.has('browser_tool') || visible.has('browser_request_takeover') || visible.has('browser_handle_dialog')) {
       tools.push(
         ...createBrowserTools({
           sessionId,

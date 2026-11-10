@@ -263,7 +263,7 @@ describe('browser_request_takeover', () => {
     const b = browser()
     b.setOnPoll(() => b.end('skipped', 'panel'))
     const tools = createBrowserTools({ sessionId: 's1', getBrowserPaneFns: () => b.fns }) as any[]
-    expect(tools.map(t => t.name)).toEqual(['browser_tool', 'browser_request_takeover'])
+    expect(tools.map(t => t.name)).toEqual(['browser_tool', 'browser_request_takeover', 'browser_handle_dialog'])
     const result = await tools[1].handler({ reason: 'Sign in' })
     expect(result.content[0].text).toContain('The user skipped your request')
   })

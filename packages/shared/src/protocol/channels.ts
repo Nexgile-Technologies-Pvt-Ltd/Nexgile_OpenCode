@@ -762,6 +762,7 @@ export const RPC_CHANNELS = {
     DESTROY: 'browser-pane:destroy',
     CLOSE_SESSION: 'browser-pane:close-session',
     TAKEOVER: 'browser-pane:takeover',
+    ANSWER_PAGE_CARD: 'browser-pane:answer-page-card',
     DIAGNOSTICS: 'browser-pane:diagnostics',
     CLEAR_DIAGNOSTICS: 'browser-pane:clear-diagnostics',
     STEPS: 'browser-pane:steps',

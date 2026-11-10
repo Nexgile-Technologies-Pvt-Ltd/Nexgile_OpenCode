@@ -243,6 +243,12 @@ export interface IBrowserPaneManager {
    */
   browserStepAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserStepAction): Promise<{ id: string } | null>
 
+  /**
+   * The open page card (dialog, file chooser, field picker) of one of the session's browser
+   * sessions, or an answer to it from the agent (BRW-11): `browser_handle_dialog`, `upload`, `pick`.
+   */
+  pageCardsAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserPageCardAction): Promise<import('@nexgile/shared/protocol').BrowserPageCardStatus>
+
   /** Bind a browser instance to a session */
   bindSession(id: string, sessionId: string, options?: { workspaceId?: string | null }): void
 

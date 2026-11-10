@@ -8,6 +8,7 @@
 import { mainLog } from '../logger'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 import { ERR_BLOCKED_BY_CLIENT, SitePolicyBlockedError } from './site-policy'
+import { noteUnloadRetry } from './page-cards'
 
 export async function navigate(this: BrowserPaneManager, id: string, url: string): Promise<{ url: string; title: string }> {
   const instance = this.requireAliveInstance(id)
@@ -42,6 +43,7 @@ export async function navigate(this: BrowserPaneManager, id: string, url: string
   let timeoutHandle: ReturnType<typeof setTimeout> | null = null
 
   try {
+    noteUnloadRetry(instance, () => { void instance.pageView.webContents.loadURL(normalizedUrl).catch(() => {}) })
     const loaded = instance.pageView.webContents.loadURL(normalizedUrl)
     const timeout = new Promise<never>((_, reject) => {
       timeoutHandle = setTimeout(() => reject(new Error(`Navigation to "${normalizedUrl}" timed out after ${timeoutMs / 1000}s`)), timeoutMs)

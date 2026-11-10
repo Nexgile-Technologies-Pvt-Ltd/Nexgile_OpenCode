@@ -13,7 +13,7 @@
  */
 
 import * as React from 'react'
-import { useAtom } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Circle, Cookie, Globe, ListOrdered, Square, Link, Maximize2, Minimize2, MoreHorizontal, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
@@ -35,8 +35,10 @@ import { BrowserSessionBar, currentBrowserPanelSession, listBrowserPanelSessions
 import { BrowserTakeoverBanner } from './BrowserTakeoverBanner'
 import { BrowserIssuesList } from './BrowserIssuesList'
 import { BrowserStepRail } from './BrowserStepRail'
+import { BrowserPageCard } from './BrowserPageCard'
+import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { openFileInWorkbench } from '@/atoms/workbench'
-import type { BrowserDiagnostic, BrowserStep } from '@nexgile/shared/protocol'
+import type { BrowserDiagnostic, BrowserPageCardAnswer, BrowserStep } from '@nexgile/shared/protocol'
 
 /** A modal backdrop (dialogs, sheets) that is open or opening */
 const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
@@ -360,6 +362,22 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
 
   const currentTakeover = currentSession?.name !== null && currentSession?.instanceId ? infos[currentSession.instanceId]?.takeover : undefined
 
+  // The page's dialog, file chooser or picker (BRW-11): the user answers it here. A dialog in a
+  // session the agent drives is the agent's to answer, unless the user takes over.
+  const projectFolder = useAtomValue(sessionMetaMapAtom).get(sessionId)?.workingDirectory
+  const activeCard = activeInfo?.pageCard
+  const canAnswerCard = !!activeInfo && (activeInfo.ownerType === 'manual' || !!activeInfo.takeover || !activeInfo.agentControlActive)
+  const answerPageCard = async (answer: BrowserPageCardAnswer) => {
+    const id = dock.active
+    if (!id) return { ok: false }
+    try {
+      return await window.electronAPI.browserPane.answerPageCard(id, answer)
+    } catch (error) {
+      toast.error(t('browser.pageCard.answerFailed'), { description: error instanceof Error ? error.message : String(error) })
+      return { ok: false }
+    }
+  }
+
   const closeSession = async (session: BrowserPanelSession) => {
     const id = session.instanceId
     if (!id) return
@@ -513,6 +531,16 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
           takeover={currentTakeover}
           onDone={() => takeoverAction(currentSession, 'done')}
           onSkip={() => takeoverAction(currentSession, 'skip')}
+        />
+      )}
+
+      {activeCard && (
+        <BrowserPageCard
+          card={activeCard}
+          canAnswer={canAnswerCard}
+          projectFolder={projectFolder}
+          onAnswer={answerPageCard}
+          onTakeOver={currentSession?.name !== null && currentSession && !activeInfo?.takeover ? () => takeoverAction(currentSession, 'take-over') : undefined}
         />
       )}
 

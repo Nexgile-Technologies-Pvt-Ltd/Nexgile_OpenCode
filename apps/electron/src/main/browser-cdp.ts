@@ -1360,6 +1360,17 @@ export class BrowserCDP {
     }
   }
 
+  /**
+   * Set files on the file field a page card is for (BRW-11): the page preload marked it with an
+   * attribute the selector names. Fires the field's input and change events, as a file dialog does.
+   */
+  async setFileInputFilesBySelector(selector: string, filePaths: string[]): Promise<void> {
+    const doc = await this.send('DOM.getDocument', { depth: 0 })
+    const found = await this.send('DOM.querySelector', { nodeId: doc?.root?.nodeId, selector })
+    if (!found?.nodeId) throw new Error('The file field is no longer on the page.')
+    await this.send('DOM.setFileInputFiles', { files: filePaths, nodeId: found.nodeId })
+  }
+
   async setFileInputFiles(ref: string, filePaths: string[]): Promise<ElementGeometry> {
     const backendNodeId = this.requireBackendNodeId(ref)
 
