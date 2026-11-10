@@ -74,6 +74,7 @@ import * as pickerModule from './browser-pane-manager/picker'
 import * as diagnosticsModule from './browser-pane-manager/diagnostics'
 import * as stepsModule from './browser-pane-manager/steps'
 import * as recordingModule from './browser-pane-manager/recording'
+import * as pageToolModule from './browser-pane-manager/page-tool'
 import * as tracingModule from './browser-pane-manager/tracing'
 import * as emulationModule from './browser-pane-manager/emulation'
 import type { BrowserSitePolicy, CompiledSitePolicy, SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
@@ -139,6 +140,16 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   requestStartedAt = new Map<number, number>()
 
   networkEntryStartedAt = new WeakMap<BrowserNetworkEntry, number>()
+
+  /** Numbers the logged requests of every browser, for `network-request` (BRW-14). */
+  networkSeq = 0
+  /** Requests the session's routes answer (BRW-14), by answer id, until the answer completes. */
+  mockAnswers = new Map<string, import('./browser-pane-manager/mock-protocol').PendingMockAnswer>()
+  mockAnswerSeq = 0
+  /** Requests sent on to a route's answer: their own end (ERR_ABORTED) is not listed. */
+  mockRedirectedRequestIds = new Set<number>()
+  /** Headers and body of each in-flight page request, until it is logged (BRW-14). */
+  pendingRequestDetails = new Map<number, import('./browser-pane-manager/types').BrowserNetworkDetails>()
 
   lastNetworkActivityByWebContentsId = new Map<number, number>()
 
@@ -337,6 +348,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       themeObserverToken: null,
       consoleLogs: [],
       networkLogs: [],
+      mocks: [],
       diagnostics: [],
       diagnosticsRevision: 0,
       diagnosticsEmitTimer: null,
@@ -1036,6 +1048,15 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     return this.browserRecording(sessionId, browserSession, action)
   }
 
+  /** browser_tool's page tools (BRW-14): the mouse, hover, drop, inspect, network-request, mocks, accessibility. */
+  browserPageTool(sessionId: string, browserSession: string | undefined, request: import('@nexgile/shared/protocol').BrowserPageToolRequest): Promise<import('@nexgile/shared/protocol').BrowserPageToolResult> {
+    return pageToolModule.browserPageTool.call(this, sessionId, browserSession, request)
+  }
+
+  browserPageToolAsync(sessionId: string, browserSession: string | undefined, request: import('@nexgile/shared/protocol').BrowserPageToolRequest): Promise<import('@nexgile/shared/protocol').BrowserPageToolResult> {
+    return this.browserPageTool(sessionId, browserSession, request)
+  }
+
   /** The Browser panel's "Record a GIF of this session" and its Stop. */
   async panelRecording(id: string, op: 'start' | 'stop'): Promise<BrowserRecordingSummary | null> {
     const instance = this.instances.get(id)
@@ -1524,8 +1545,8 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     return sessionObservers.scopeLogsToCommittedPage.call(this, instance, url)
   }
 
-  pushNetworkLog(instance: BrowserInstance, requestId: number, entry: BrowserNetworkEntry): void {
-    return sessionObservers.pushNetworkLog.call(this, instance, requestId, entry)
+  pushNetworkLog(instance: BrowserInstance, requestId: number, entry: BrowserNetworkEntry, finished?: Parameters<typeof sessionObservers.pushNetworkLog>[3]): void {
+    return sessionObservers.pushNetworkLog.call(this, instance, requestId, entry, finished)
   }
 
   pushDownloadLog(instance: BrowserInstance, entry: BrowserDownloadEntry): void {

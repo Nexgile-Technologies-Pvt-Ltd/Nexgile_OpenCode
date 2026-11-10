@@ -68,7 +68,8 @@ export function getNetworkLogs(this: BrowserPaneManager, id: string, options?: B
     return true
   })
 
-  return filtered.slice(-limit)
+  // The list without each request in full: `network-request` gives one (BRW-14)
+  return filtered.slice(-limit).map(({ details: _details, ...entry }) => entry)
 }
 
 export async function waitFor(this: BrowserPaneManager, id: string, args: BrowserWaitArgs): Promise<BrowserWaitResult> {

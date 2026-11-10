@@ -8,6 +8,8 @@
  * (BRW-11). `/signin` sets a cookie; `/device` shows the user agent the server got and the page's
  * cookies (BRW-10). `/login` is a sign-in form for `SITE_ACCOUNT` at fixed places; a right password sets a
  * session cookie and goes to `/account`, which sends anyone without it back to `/login` (BRW-12).
+ * `/items` loads `/api/items` (a JSON list) on a button press and has an image with no
+ * alt text, an unlabelled field, a list, a hover target and a drop zone (BRW-14).
  */
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -44,6 +46,11 @@ export async function startSiteServer(): Promise<SiteServer> {
     if (path === '/redirect') {
       res.writeHead(302, { location: `${other}/secret` })
       res.end()
+      return
+    }
+    if (path === '/api/items') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end('{"items":["Apple","Pear"]}')
       return
     }
     if (path.startsWith('/missing')) {
@@ -123,6 +130,22 @@ export async function startSiteServer(): Promise<SiteServer> {
         <p id="cookie"></p>
         <script>document.getElementById('cookie').textContent = document.cookie</script>`)
         .replace('<head>', '<head><meta name="viewport" content="width=device-width, initial-scale=1">'))
+      return
+    }
+    if (path === '/items') {
+      // Mocks, accessibility, verify, locators and low-level input (BRW-14); controls at fixed places
+      const at = (top: number) => `position:absolute;left:20px;top:${top}px;width:200px;height:30px`
+      res.end(page('Items page', `
+        <button data-testid="load-items" style="${at(100)}" onclick="fetch('/api/items').then(r => document.getElementById('status').textContent = 'status:' + r.status).catch(() => document.getElementById('status').textContent = 'status:failed')">Load items</button>
+        <div id="status" style="position:absolute;left:300px;top:100px">status:none</div>
+        <input id="who" type="text" aria-label="Your name" style="${at(150)}">
+        <label style="position:absolute;left:20px;top:200px"><input id="agree" type="checkbox"> I agree</label>
+        <ul id="fruits" aria-label="Fruits" style="position:absolute;left:20px;top:240px;margin:0"><li>Apple</li><li>Pear</li></ul>
+        <div id="hover-me" role="button" aria-label="Hover target" tabindex="0" style="${at(320)};background:#eee" onmouseenter="this.textContent = 'Hovered'">Hover me</div>
+        <div id="drop-zone" role="button" aria-label="Drop zone" tabindex="0" style="${at(370)};background:#ddd" ondragover="event.preventDefault()" ondrop="event.preventDefault(); this.textContent = 'dropped:' + event.dataTransfer.getData('text/plain')">Drop here</div>
+        <img src="/missing-picture.png" width="40" height="40" style="position:absolute;left:20px;top:420px">
+        <input id="nolabel" type="text" style="position:absolute;left:80px;top:420px;width:100px">
+        <p style="position:absolute;left:200px;top:420px;margin:0;color:#ccc;background:#fff">Low contrast note</p>`))
       return
     }
     if (path === '/' || path.startsWith('/home')) {

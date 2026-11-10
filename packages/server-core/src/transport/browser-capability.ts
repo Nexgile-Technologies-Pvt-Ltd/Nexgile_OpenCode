@@ -28,6 +28,7 @@ export type BrowserCapabilityMethod =
   | 'browserRecording'
   | 'browserEmulation'
   | 'redactSecrets'
+  | 'browserPageTool'
   | 'destroyInstance'
   | 'destroyForSession'
   | 'getInstance'

@@ -294,6 +294,36 @@ Record what you do when the user asks for a demo, a bug reproduction or proof th
 
 Recordings and traces are saved under `~/.nexgile/browser/artifacts/<session>/`.
 
+### Mocks: `route`, `route-list`, `unroute`
+Check an error, empty or offline state the requirement describes without changing the app.
+
+- `route <pattern> [--status <n>] [--body <text>] [--content-type <type>]` answers matching requests with that response. The pattern is for one site: give it in full (`http://127.0.0.1:4780/api/**`) or start it with `**` or `/` for the current page's site (`**/api/items`). Playwright's globs: `*` within a path part, `**` across parts, `{a,b}` either. The status is 200 to 599 (default 200). A route answers the page's own requests (`fetch`, XHR, scripts, images, styles), not page or frame loads and not CORS preflights. It only answers requests the site rules allow; it never changes a request's headers and never sends one on, so `--header` is refused. The page gets the route's status, body and type (readable by the page's site, with credentials); a mocked `fetch` reports a `nexgile-mock://` address as its `response.url`.
+- From then on the session bar shows **Mocked**, and every result ends with `Mocked in this session: …` before the page-health line. The page-health line lists mocked answers as `GET /api/items 500 (mocked)` and never counts them.
+- `route-list` lists the routes and whether the network is offline; `unroute [pattern]` removes one pattern's routes, or all.
+- With `network-state offline` (above) every request fails as with no network, and a route still answers its own; such failures are listed as `(offline)` and never counted.
+- Do not use `evaluate` to replace `fetch`, `XMLHttpRequest` or `WebSocket`: it is refused, because the page would show an answer the app never gave. Use `route`.
+
+### `check-accessibility [selector]`
+Runs axe-core's WCAG 2.2 A and AA rules on the page, or on the part a CSS selector names (`main`, `#checkout`). axe-core ships with the app, so it works offline. Each failed rule is listed worst first (critical, serious, moderate, minor) with its WCAG level, success criteria and up to five elements. Frames inside the page are not checked.
+
+### Verifying and locators: `verify-element`, `verify-text`, `verify-list`, `verify-value`, `generate-locator`
+- `verify-element <role> <name>` checks an element is visible, by its role and name as `snapshot` shows them (`verify-element button "Sign in"`).
+- `verify-text <text>` checks the text is visible on the page.
+- `verify-list <ref> <item> [item…]` checks a list shows every item; `verify-value <ref> <textbox|checkbox|radio|combobox|slider> <value>` checks a field's value (`true`/`false` for a checkbox or radio).
+- A failed check is an error that says what the page shows instead.
+- `generate-locator <ref>` gives a Playwright locator for a test: a test id, then role and name, label, placeholder, alt text or text (`page.getByRole('button', { name: 'Sign in' })`).
+
+### Forms, the mouse and drops: `fill-form`, `hover`, `mouse-*`, `drop`
+- `fill-form @e1=alice @e2=true @e3=France` fills several fields at once: a checkbox or radio takes `true` or `false`, a combobox an option, anything else text. In array mode it also takes the fields as JSON: `["fill-form", "[{\"target\":\"@e1\",\"type\":\"textbox\",\"value\":\"alice\"}]"]`.
+- `hover <ref>` moves the mouse over an element (menus, tooltips).
+- `mouse-move <x> <y>`, `mouse-click <x> <y> [left|right|middle] [--count n] [--delay ms]`, `mouse-down [button]`, `mouse-up [button]` and `mouse-wheel <deltaX> <deltaY>` use the mouse at a point of the viewport, in CSS pixels as in a screenshot of the viewport: for a canvas, a map or a custom widget the snapshot cannot name. Prefer `click <ref>` everywhere else.
+- `drop <ref> --path <file> [--data <mime>=<value>]` drops files from the workspace, or data, on an element as if dragged in from outside the page.
+
+### `network-request <n> [part]` / `tabs`
+`network` numbers each request (`#12`); `network-request 12` gives that request in full (request and response headers and bodies), or one part: `request-headers`, `request-body`, `response-headers`, `response-body`. A response body is kept only while the browser is driven by you and the page still holds it.
+
+`tabs` lists the browser pages of this chat (one per browser session), `tabs select <n>` shows one and `tabs close <n>` closes one. A new page is a new browser session: pass another `session` name.
+
 ### Lifecycle commands
 - `release` — dismiss agent overlay, keep window visible for user
 - `hide` — hide window but preserve session state

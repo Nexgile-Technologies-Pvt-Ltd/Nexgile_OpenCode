@@ -421,6 +421,45 @@ export function captionForBrowserCommand(parts: readonly string[], nameOf?: (ref
       return 'Start tracing'
     case 'stop-tracing':
       return 'Save the trace'
+    case 'hover':
+      return `Hover over ${element(args[0], 'an element')}`
+    case 'mouse-move': {
+      const [x, y] = args.map(Number)
+      return Number.isFinite(x) && Number.isFinite(y) ? `Move the mouse to ${x}, ${y}` : 'Move the mouse'
+    }
+    case 'mouse-click': {
+      const [x, y] = args.map(Number)
+      return Number.isFinite(x) && Number.isFinite(y) ? `Click at ${x}, ${y}` : 'Click on the page'
+    }
+    case 'mouse-down':
+      return 'Press the mouse button'
+    case 'mouse-up':
+      return 'Release the mouse button'
+    case 'mouse-wheel':
+      return 'Turn the mouse wheel'
+    case 'drop':
+      return `Drop onto ${element(args[0], 'an element')}`
+    case 'fill-form':
+      return 'Fill in a form'
+    case 'tabs':
+      return 'List the browser pages'
+    case 'network-request':
+      return 'Read a network request'
+    case 'route':
+      return args[0] && !isFlag(args[0]) ? `Mock ${quoted(args[0])}` : 'Mock requests'
+    case 'route-list':
+      return 'List the mocks'
+    case 'unroute':
+      return 'Remove mocks'
+    case 'check-accessibility':
+      return 'Check accessibility'
+    case 'verify-element':
+    case 'verify-text':
+    case 'verify-list':
+    case 'verify-value':
+      return 'Verify the page'
+    case 'generate-locator':
+      return `Make a locator for ${element(args[0], 'an element')}`
     default:
       return cmd && /^[a-z][a-z-]{0,30}$/.test(cmd) ? `Run “${cmd}”` : 'Run a browser command'
   }
@@ -445,6 +484,17 @@ export const NO_THUMBNAIL_COMMANDS: ReadonlySet<string> = new Set([
   'stop-video',
   'start-tracing',
   'stop-tracing',
+  'tabs',
+  'network-request',
+  'route',
+  'route-list',
+  'unroute',
+  'check-accessibility',
+  'verify-element',
+  'verify-text',
+  'verify-list',
+  'verify-value',
+  'generate-locator',
 ])
 
 /** Commands that are no step at all: help text. */

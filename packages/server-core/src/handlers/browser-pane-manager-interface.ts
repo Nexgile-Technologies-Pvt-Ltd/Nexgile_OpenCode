@@ -84,6 +84,10 @@ export interface BrowserNetworkEntry {
   status: number
   resourceType: string
   ok: boolean
+  /** Its number for `network-request` (BRW-14), unique per app run. */
+  index?: number
+  /** Answered by the session's own mock, or failed because the session is offline (BRW-14). */
+  answeredBy?: 'mock' | 'offline'
 }
 
 export interface BrowserWaitArgs {
@@ -254,6 +258,11 @@ export interface IBrowserPaneManager {
    * card, start/stop a trace. Answers the result's text and the file the command's step links.
    */
   browserRecordingAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserRecordingAction): Promise<import('@nexgile/shared/protocol').BrowserRecordingResult>
+  /**
+   * browser_tool's page tools (BRW-14): the mouse at a point, hover, drop, an element's facts,
+   * one network request in full, request mocking and the accessibility check.
+   */
+  browserPageToolAsync(sessionId: string, browserSession: string | undefined, request: import('@nexgile/shared/protocol').BrowserPageToolRequest): Promise<import('@nexgile/shared/protocol').BrowserPageToolResult>
 
   /**
    * The agent's emulation commands (BRW-10): make a session a phone, tablet or desktop (cookies

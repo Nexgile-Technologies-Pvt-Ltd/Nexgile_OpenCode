@@ -224,6 +224,11 @@ mock.module('electron', () => ({
         onBeforeRequest: mock((_cb: any) => {}),
         onCompleted: mock((_cb: any) => {}),
         onErrorOccurred: mock((_cb: any) => {}),
+        onSendHeaders: mock((_cb: any) => {}),
+      },
+      protocol: {
+        handle: mock((_scheme: string, _handler: any) => {}),
+        isProtocolHandled: mock(() => false),
       },
       on: mock((_event: string, _cb: any) => {}),
     })),
@@ -2639,6 +2644,183 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Brow
 
     it('reports no browser for a session that has none', () => {
       expect(manager.browserTakeover('sess-none', 'x', { op: 'status' })).toEqual({ exists: false, takeover: null, ended: null })
+    })
+  })
+
+  describe('browser tool parity: mocks, offline, network-request, accessibility (BRW-14)', () => {
+    const electron = () => require('electron') as any
+    const network = () => {
+      const results = electron().session.fromPartition.mock.results
+      for (let i = results.length - 1; i >= 0; i--) {
+        const ses = results[i].value
+        const before = ses.webRequest.onBeforeRequest.mock.calls[0]?.[0]
+        if (before) {
+          return {
+            before,
+            answer: ses.protocol.handle.mock.calls[0][1] as (request: Request) => Response,
+            sent: ses.webRequest.onSendHeaders.mock.calls[0][0],
+            completed: ses.webRequest.onCompleted.mock.calls[0][0],
+            failed: ses.webRequest.onErrorOccurred.mock.calls[0][0],
+          }
+        }
+      }
+      throw new Error('no partition observers registered')
+    }
+    const onSite = async (sessionId: string, url = 'http://127.0.0.1:4780/items') => {
+      const id = manager.createForSession(sessionId)
+      const instance = (manager as any).instances.get(id)
+      const wc = instance.pageView.webContents
+      wc._emit('did-start-navigation', url, false, true)
+      await wc.loadURL(url)
+      wc._emit('did-navigate', url)
+      instance.onInternalPage = false
+      instance.currentUrl = url
+      instance.cdp.setEmulation = mock(async () => {})
+      instance.cdp.responseBody = mock(async () => ({ body: '{"items":[]}', base64Encoded: false }))
+      return { id, instance, wc }
+    }
+    let requestId = 5000
+
+    it('route answers one site with a status: the session shows Mocked and every result says so; unroute ends it', async () => {
+      const { id, instance, wc } = await onSite('sess-mock')
+      const result = await manager.browserPageTool('sess-mock', undefined, { op: 'route', pattern: '**/api/items', status: 500 })
+      expect(result.text).toStartWith('Added: **/api/items → 500, for http://127.0.0.1:4780.')
+      expect(manager.listInstances().find((info: any) => info.id === id)!.mocked).toEqual({ routes: ['**/api/items → 500'], offline: false })
+
+      // A matching request goes to the mock scheme, never the network; others go on
+      const { before, answer, completed, failed } = network()
+      const original = { id: ++requestId, url: 'http://127.0.0.1:4780/api/items', webContentsId: wc.id, method: 'GET', resourceType: 'xhr' }
+      let redirect: any
+      before(original, (response: any) => { redirect = response })
+      expect(redirect.redirectURL).toMatch(/^nexgile-mock:\/\/m\/\d+$/)
+      let passed: any
+      before({ ...original, id: ++requestId, url: 'http://127.0.0.1:4780/api/other' }, (response: any) => { passed = response })
+      expect(passed).toEqual({})
+      // A CORS preflight is never answered by a route
+      before({ ...original, id: ++requestId, method: 'OPTIONS' }, (response: any) => { passed = response })
+      expect(passed).toEqual({})
+
+      // The answer: the route's status, readable by the page's site with credentials
+      const response = answer(new Request(redirect.redirectURL, { headers: { origin: 'http://127.0.0.1:4780' } }))
+      expect(response.status).toBe(500)
+      expect(response.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:4780')
+      expect(response.headers.get('access-control-allow-credentials')).toBe('true')
+
+      // The redirect's own end is not listed; the answer is, under the URL the page asked for
+      failed({ ...original, error: 'net::ERR_ABORTED' })
+      const mocked = { id: ++requestId, url: redirect.redirectURL, webContentsId: wc.id, method: 'GET', resourceType: 'xhr', statusCode: 500, statusLine: 'HTTP/1.1 500 Internal Server Error' }
+      before(mocked, () => {})
+      completed(mocked)
+      expect(instance.diagnostics.at(-1)).toMatchObject({ status: 500, answeredBy: 'mock' })
+      expect(manager.getNetworkLogs(id).filter((entry: any) => entry.url.endsWith('/api/items'))).toHaveLength(1)
+      expect(manager.getNetworkLogs(id).at(-1)).toMatchObject({ url: 'http://127.0.0.1:4780/api/items', status: 500, answeredBy: 'mock', index: expect.any(Number) })
+      const health = manager.takePageHealth('sess-mock')!
+      expect(health.split('\n')[0]).toBe('Mocked in this session: **/api/items → 500.')
+      expect(health).toContain('GET /api/items 500 (mocked)')
+      // An answer that is gone says so
+      expect(answer(new Request(redirect.redirectURL)).status).toBe(410)
+
+      // A replaced route, a site the rules refuse, headers
+      expect((await manager.browserPageTool('sess-mock', undefined, { op: 'route', pattern: '**/api/items', status: 404 })).text).toStartWith('Replaced:')
+      await expect(manager.browserPageTool('sess-mock', undefined, { op: 'route', pattern: '**/x', status: 200, headers: ['a: b'] })).rejects.toThrow('never changes a request')
+      expect((await manager.browserPageTool('sess-mock', undefined, { op: 'route-list' })).text).toContain('- **/api/items → 404 (http://127.0.0.1:4780)')
+
+      expect((await manager.browserPageTool('sess-mock', undefined, { op: 'unroute' })).text).toBe('Removed 1 route: those requests go to the app again.')
+      let after: any
+      network().before({ id: ++requestId, url: 'http://127.0.0.1:4780/api/items', webContentsId: wc.id, method: 'GET', resourceType: 'xhr' }, (response: any) => { after = response })
+      expect(after).toEqual({})
+      expect(manager.listInstances().find((info: any) => info.id === id)!.mocked).toBeUndefined()
+      expect(manager.takePageHealth('sess-mock') ?? '').not.toContain('Mocked')
+      // The mocked request keeps the route's answer after the route is gone
+      const mockedIndex = manager.getNetworkLogs(id).find((entry: any) => entry.answeredBy === 'mock')!.index!
+      expect((await manager.browserPageTool('sess-mock', undefined, { op: 'network-request', index: mockedIndex, part: 'response-body' })).text).toBe('(empty)')
+    })
+
+    it('network-state offline (BRW-10) marks requests that fail with no network as the session\'s own', async () => {
+      const { id, instance, wc } = await onSite('sess-offline')
+      expect((await manager.browserEmulation('sess-offline', undefined, { op: 'network', state: 'offline' })).text).toContain('is offline')
+      expect(manager.listInstances().find((info: any) => info.id === id)!.mocked).toEqual({ routes: [], offline: true })
+      const { before, failed } = network()
+      const details = { id: ++requestId, url: 'http://127.0.0.1:4780/api/items', webContentsId: wc.id, method: 'GET', resourceType: 'xhr', error: 'net::ERR_INTERNET_DISCONNECTED' }
+      before(details, () => {})
+      failed(details)
+      expect(instance.diagnostics.at(-1)).toMatchObject({ answeredBy: 'offline' })
+      expect(manager.takePageHealth('sess-offline')).toStartWith('Mocked in this session: offline.')
+      await manager.browserEmulation('sess-offline', undefined, { op: 'network', state: 'online' })
+      expect(instance.offline).toBe(false)
+    })
+
+    it('network-request gives one request in full, or one part', async () => {
+      const { id, wc } = await onSite('sess-netreq')
+      const { before, sent, completed } = network()
+      const details = {
+        id: ++requestId, url: 'http://127.0.0.1:4780/api/items', webContentsId: wc.id, method: 'POST', resourceType: 'xhr',
+        uploadData: [{ bytes: Buffer.from('{"name":"Apple"}') }], requestHeaders: { 'Content-Type': 'application/json' },
+        statusCode: 201, statusLine: 'HTTP/1.1 201 Created', responseHeaders: { 'content-type': ['application/json'] },
+      }
+      before(details, () => {})
+      sent(details)
+      completed(details)
+      const index = manager.getNetworkLogs(id).at(-1)!.index!
+      expect((manager.getNetworkLogs(id).at(-1) as any).details).toBeUndefined()
+      const full = (await manager.browserPageTool('sess-netreq', undefined, { op: 'network-request', index })).text
+      expect(full).toContain(`Request #${index}: POST http://127.0.0.1:4780/api/items`)
+      expect(full).toContain('Status: 201 Created')
+      expect(full).toContain('Content-Type: application/json')
+      expect(full).toContain('{"name":"Apple"}')
+      expect(full).toContain('### Response body\n{"items":[]}')
+      expect((await manager.browserPageTool('sess-netreq', undefined, { op: 'network-request', index, part: 'request-body' })).text).toBe('{"name":"Apple"}')
+      expect((await manager.browserPageTool('sess-netreq', undefined, { op: 'network-request', index: 999999 })).text).toContain('No request #999999')
+    })
+
+    it('check-accessibility loads axe-core in an isolated world and lists rules worst first', async () => {
+      const { instance } = await onSite('sess-a11y')
+      const { ACCESSIBILITY_WORLD_ID } = await import('../browser-pane-manager/page-tool')
+      const worlds: number[] = []
+      const codes: string[] = []
+      instance.pageView.webContents.executeJavaScriptInIsolatedWorld = mock(async (world: number, list: Array<{ code: string }>) => {
+        worlds.push(world)
+        codes.push(list[0]!.code)
+        if (list[0]!.code.startsWith('typeof window.axe')) return false
+        if (list[0]!.code.includes('axe.run')) {
+          return {
+            version: '4.10.3',
+            violations: [
+              { id: 'region', impact: 'moderate', help: 'All page content should be contained by landmarks', tags: ['best-practice'], nodeCount: 1, nodes: [{ target: 'h1', html: '<h1>' }] },
+              { id: 'image-alt', impact: 'critical', help: 'Images must have alternative text', tags: ['wcag2a', 'wcag111'], nodeCount: 1, nodes: [{ target: 'img', html: '<img src="/x.png">' }] },
+            ],
+            elementCount: 2,
+            incomplete: 0,
+            hasFrames: false,
+          }
+        }
+        return true
+      })
+      const result = await manager.browserPageTool('sess-a11y', undefined, { op: 'accessibility' })
+      expect(worlds.every(world => world === ACCESSIBILITY_WORLD_ID)).toBe(true)
+      // axe-core itself is loaded from the app, not fetched
+      expect(codes.some(code => code.includes('(function (define, module, exports)') && code.length > 100_000)).toBe(true)
+      const lines = result.text.split('\n')
+      expect(lines[0]).toBe('Accessibility check of /items (axe-core 4.10.3, WCAG 2.2 A and AA): 2 rules failed on 2 elements.')
+      expect(lines[1]).toStartWith('- image-alt (critical, WCAG A, 1.1.1)')
+      expect(lines[2]).toStartWith('- region (moderate)')
+      expect(result.problems).toBe(2)
+    })
+
+    it('the mouse, hover and inspect reach the page through the debugger', async () => {
+      const { instance } = await onSite('sess-mouse')
+      instance.cdp.mouseClick = mock(async () => {})
+      instance.cdp.mouseWheel = mock(async () => {})
+      instance.cdp.hoverElement = mock(async () => ({ ...geometry('@e3'), name: 'Menu' }))
+      instance.cdp.elementFacts = mock(async () => ({ tagName: 'button', text: 'Load items', visible: true, testId: 'load-items', role: 'button', name: 'Load items', value: undefined }))
+      expect((await manager.browserPageTool('sess-mouse', undefined, { op: 'mouse-click', x: 10, y: 20, button: 'right', clickCount: 2 })).text).toBe('Clicked the right button at 10, 20 2 times.')
+      expect(instance.cdp.mouseClick).toHaveBeenCalledWith(10, 20, { button: 'right', clickCount: 2, delayMs: undefined })
+      await manager.browserPageTool('sess-mouse', undefined, { op: 'mouse-wheel', deltaX: 0, deltaY: 300 })
+      expect(instance.cdp.mouseWheel).toHaveBeenCalledWith(0, 300)
+      expect((await manager.browserPageTool('sess-mouse', undefined, { op: 'hover', ref: '@e3' })).text).toBe('Hovering over @e3 "Menu".')
+      const inspected = await manager.browserPageTool('sess-mouse', undefined, { op: 'inspect', ref: '@e4' })
+      expect(inspected.element).toEqual({ tagName: 'button', text: 'Load items', visible: true, testId: 'load-items', role: 'button', name: 'Load items' })
+      await expect(manager.browserPageTool('nobody', undefined, { op: 'hover', ref: '@e1' })).rejects.toThrow('No browser is open in this session yet')
     })
   })
 

@@ -49,6 +49,8 @@ import {
   type BrowserMediaChanges,
   type BrowserMediaFeature,
 } from '../protocol/browser-devices.ts';
+import { BROWSER_EVALUATE_ANSWERS_REFUSAL, browserEvaluateAnswersRequests } from '../protocol/browser-mocks.ts';
+import { PARITY_COMMANDS, PARITY_HELP_LINES, executeParityCommand } from './browser-tool-parity.ts';
 
 export interface BrowserCommandImage {
   data: string;
@@ -141,6 +143,7 @@ export function getBrowserToolHelp(): string {
     '  emulate-media [--color-scheme light|dark] [--reduced-motion reduce|no-preference] [--forced-colors active|none]',
     '                [--contrast more|no-preference] [--media screen|print]   (value "default" or "reset" undoes)',
     '  network-state <online|offline>                 take the session offline (every request fails)',
+    ...PARITY_HELP_LINES,
     '  start-video [gif|webm] [--name <file>] [--fps <n>] [--size <w>x<h>]   record the page (GIF by default)',
     '  video-chapter <title> [--description <text>] [--duration <ms>]       chapter card in the recording',
     '  stop-video                                     save the recording; the step links the file',
@@ -530,6 +533,7 @@ function formatScreenshotMetadata(metadata: Record<string, unknown> | undefined)
 const NAVIGATION_COMMANDS = new Set([
   'navigate',
   'click',
+  'mouse-click',
   'back',
   'forward',
 ]);
@@ -991,7 +995,7 @@ async function redactResult(fns: BrowserPaneFns, result: BrowserCommandResult): 
 }
 
 /** Commands whose result reaches no page, so it has no page-health line. */
-const NO_PAGE_COMMANDS = new Set(['--help', '-h', 'help', 'release', 'close', 'hide', 'windows']);
+const NO_PAGE_COMMANDS = new Set(['--help', '-h', 'help', 'release', 'close', 'hide', 'windows', 'route-list', 'tabs']);
 
 /** Whether a call (one command or a batch) acts on or reads a page. */
 function reachesPage(command: string | string[]): boolean {
@@ -2042,8 +2046,12 @@ async function executeSingleCommand(args: {
     ];
 
     for (const entry of entries) {
-      lines.push(`[${new Date(entry.timestamp).toISOString()}] ${entry.method} ${entry.status} ${entry.resourceType} ${entry.url}`);
+      // `#n` is the request's number for network-request (BRW-14); what the session answered itself is marked
+      const number = entry.index !== undefined ? `#${entry.index} ` : '';
+      const mark = entry.answeredBy === 'mock' ? ' (mocked)' : entry.answeredBy === 'offline' ? ' (offline)' : '';
+      lines.push(`${number}[${new Date(entry.timestamp).toISOString()}] ${entry.method} ${entry.status} ${entry.resourceType} ${entry.url}${mark}`);
     }
+    if (entries.some(entry => entry.index !== undefined)) lines.push('Details of one request: network-request <n>');
     return { output: lines.join('\n'), appendReleaseHint: true };
   }
 
@@ -2209,6 +2217,8 @@ async function executeSingleCommand(args: {
   if (cmd === 'evaluate') {
     const expression = parts.slice(1).join(' ').trim();
     if (!expression) throw new Error('evaluate requires an expression. Example: evaluate document.title');
+    // A page that shows what the app never sent passes its checks on it: route is the way (BRW-14)
+    if (browserEvaluateAnswersRequests(expression)) throw new Error(BROWSER_EVALUATE_ANSWERS_REFUSAL);
     const result = await fns.evaluate(expression);
     const type = Array.isArray(result) ? 'array' : (result === null ? 'null' : typeof result);
 
@@ -2370,6 +2380,11 @@ async function executeSingleCommand(args: {
     if (!fns.recording) throw new Error(`${cmd} is not available here: this browser cannot record.`);
     const result = await fns.recording(action);
     return { output: result.text, appendReleaseHint: false };
+  }
+
+  // The Coding Agent's other browser tools, as commands (BRW-14: see browser-tool-parity.ts)
+  if (PARITY_COMMANDS.has(cmd)) {
+    return executeParityCommand({ parts, fns, sessionId: args.sessionId });
   }
 
   throw new Error(`Unknown browser_tool command "${cmd}". Use "--help" to see supported commands.`);

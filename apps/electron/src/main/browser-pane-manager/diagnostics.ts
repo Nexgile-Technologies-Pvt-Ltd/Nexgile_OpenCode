@@ -25,6 +25,7 @@ import {
   BROWSER_DIAGNOSTICS_KEPT,
   FAILED_RESOURCE_LINE,
   PAGE_HEALTH_LABEL,
+  browserMockedLine,
   formatPageHealth,
   isBrowserFaviconRequest,
   isPageSpeedMetric,
@@ -265,5 +266,8 @@ export function clearDiagnostics(this: BrowserPaneManager, id: string): void {
 export function takePageHealth(this: BrowserPaneManager, sessionId: string, browserSession?: string): string | null {
   const instance = this.findBrowserSessionInstance(sessionId, browserSession)
   if (!instance) return null
-  return formatPageHealth(instance.pageHealth.take(), PAGE_HEALTH_LABEL, instance.pageSpeed.take())
+  const health = formatPageHealth(instance.pageHealth.take(), PAGE_HEALTH_LABEL, instance.pageSpeed.take())
+  // What the session answers itself ends every result until it stops (BRW-14)
+  const mocked = browserMockedLine(instance.mocks, instance.offline)
+  return mocked ? (health ? `${mocked}\n${health}` : mocked) : health
 }

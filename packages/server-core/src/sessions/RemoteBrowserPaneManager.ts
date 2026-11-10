@@ -14,7 +14,7 @@
  */
 
 import { CodedError } from '@nexgile/shared/protocol'
-import type { BrowserInstanceInfo, BrowserSecurityChallenge, BrowserSessionEndReason, BrowserTakeoverAction, BrowserTakeoverStatus, BrowserStepAction, BrowserRecordingAction, BrowserRecordingResult } from '@nexgile/shared/protocol'
+import type { BrowserInstanceInfo, BrowserSecurityChallenge, BrowserSessionEndReason, BrowserTakeoverAction, BrowserTakeoverStatus, BrowserStepAction, BrowserRecordingAction, BrowserRecordingResult, BrowserPageToolRequest, BrowserPageToolResult } from '@nexgile/shared/protocol'
 import type {
   IBrowserPaneManager,
   BrowserClickResult,
@@ -269,6 +269,10 @@ export class RemoteBrowserPaneManager implements IBrowserPaneManager {
       // A desktop app from before test accounts typed none
       return text
     }
+  }
+
+  async browserPageToolAsync(sessionId: string, browserSession: string | undefined, request: BrowserPageToolRequest): Promise<BrowserPageToolResult> {
+    return this.invoke('browserPageTool', [sessionId, browserSession, request])
   }
 
   bindSession(id: string, sessionId: string, _options?: { workspaceId?: string | null }): void {

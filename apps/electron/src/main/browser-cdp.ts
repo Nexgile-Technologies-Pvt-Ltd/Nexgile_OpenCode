@@ -464,6 +464,10 @@ export class BrowserCDP {
           }, 1_000)
         }
       })
+      // The response log (BRW-14: network-request)
+      this.webContents.debugger.on('message', (_event, method, params) => {
+        this.onDebuggerMessage(method, params)
+      })
     }
 
     // A fresh attachment carries none of the page's overrides
@@ -472,6 +476,50 @@ export class BrowserCDP {
       await this.applyEmulation().catch((error) => {
         mainLog.warn(`[browser-cdp] emulation not applied: ${error instanceof Error ? error.message : String(error)}`)
       })
+    }
+    // The response log (BRW-14) lives in the debugger session: set it up again
+    await this.applyNetworkState().catch((error) => {
+      mainLog.warn(`[browser-cdp] could not set up the network state: ${error instanceof Error ? error.message : String(error)}`)
+    })
+  }
+
+  // ==========================================================================
+  // Response bodies (BRW-14)
+  // ==========================================================================
+
+  /** `METHOD url` → the newest CDP request id with that response, for its body. */
+  private responseIds = new Map<string, string>()
+  private requestMethods = new Map<string, string>()
+
+  /** The Network domain, with buffers for the bodies `network-request` shows (BRW-14). */
+  private async applyNetworkState(): Promise<void> {
+    if (!this.attached) return
+    await this.webContents.debugger.sendCommand('Network.enable', { maxTotalBufferSize: 20_000_000, maxResourceBufferSize: 5_000_000 })
+  }
+
+  private onDebuggerMessage(method: string, params: any): void {
+    if (method === 'Network.requestWillBeSent' && params?.requestId && params.request?.url) {
+      this.requestMethods.set(String(params.requestId), String(params.request.method ?? 'GET'))
+      if (this.requestMethods.size > 500) this.requestMethods.delete(this.requestMethods.keys().next().value as string)
+      return
+    }
+    if (method === 'Network.responseReceived' && params?.requestId && params.response?.url) {
+      const key = `${this.requestMethods.get(String(params.requestId)) ?? 'GET'} ${params.response.url}`
+      this.responseIds.delete(key)
+      this.responseIds.set(key, String(params.requestId))
+      if (this.responseIds.size > 500) this.responseIds.delete(this.responseIds.keys().next().value as string)
+    }
+  }
+
+  /** A response's body, when the debugger saw the request and the page still has it; undefined otherwise. */
+  async responseBody(method: string, url: string): Promise<{ body: string; base64Encoded: boolean } | undefined> {
+    const requestId = this.responseIds.get(`${method} ${url}`)
+    if (!requestId || !this.attached) return undefined
+    try {
+      const result = await this.send('Network.getResponseBody', { requestId })
+      return { body: String(result?.body ?? ''), base64Encoded: !!result?.base64Encoded }
+    } catch {
+      return undefined
     }
   }
 
@@ -535,9 +583,9 @@ export class BrowserCDP {
     }
 
     if (!!want?.offline !== !!had?.offline) {
+      // The Network domain stays on: the response log (BRW-14) reads it
       await send('Network.enable').catch(() => {})
       await send('Network.emulateNetworkConditions', { offline: !!want?.offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
-      if (!want?.offline) await send('Network.disable').catch(() => {})
     }
 
     this.appliedEmulation = want ? JSON.parse(JSON.stringify(want)) as CdpEmulation : null
@@ -1277,6 +1325,110 @@ export class BrowserCDP {
       userGesture: true,
     })
     return (result as any).result?.value ?? ''
+  }
+
+  // ---------------------------------------------------------------------------
+  // The mouse at a point, hover, drop and an element's facts (BRW-14)
+  // ---------------------------------------------------------------------------
+
+  /** Where the mouse is, as the agent's mouse commands left it (CSS pixels of the viewport). */
+  private mouse = { x: 0, y: 0, buttons: 0 }
+
+  private static buttonBit(button: 'left' | 'right' | 'middle'): number {
+    return button === 'left' ? 1 : button === 'right' ? 2 : 4
+  }
+
+  async mouseMove(x: number, y: number): Promise<void> {
+    this.mouse.x = Math.round(x)
+    this.mouse.y = Math.round(y)
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: this.mouse.x, y: this.mouse.y, button: 'none', buttons: this.mouse.buttons })
+  }
+
+  async mouseDown(button: 'left' | 'right' | 'middle' = 'left', clickCount = 1): Promise<void> {
+    this.mouse.buttons |= BrowserCDP.buttonBit(button)
+    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: this.mouse.x, y: this.mouse.y, button, buttons: this.mouse.buttons, clickCount })
+  }
+
+  async mouseUp(button: 'left' | 'right' | 'middle' = 'left', clickCount = 1): Promise<void> {
+    this.mouse.buttons &= ~BrowserCDP.buttonBit(button)
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: this.mouse.x, y: this.mouse.y, button, buttons: this.mouse.buttons, clickCount })
+  }
+
+  /** A click at a point: down and up `clickCount` times, `delayMs` between each down and up. */
+  async mouseClick(x: number, y: number, options: { button?: 'left' | 'right' | 'middle'; clickCount?: number; delayMs?: number } = {}): Promise<void> {
+    const button = options.button ?? 'left'
+    const count = Math.max(1, Math.min(3, Math.round(options.clickCount ?? 1)))
+    await this.mouseMove(x, y)
+    for (let click = 1; click <= count; click++) {
+      await this.mouseDown(button, click)
+      if (options.delayMs && options.delayMs > 0) await sleep(Math.min(options.delayMs, 5_000))
+      await this.mouseUp(button, click)
+    }
+  }
+
+  /** The mouse wheel where the mouse is: a positive deltaY scrolls down. */
+  async mouseWheel(deltaX: number, deltaY: number): Promise<void> {
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: this.mouse.x, y: this.mouse.y, deltaX, deltaY, button: 'none', buttons: this.mouse.buttons })
+  }
+
+  /** Move the mouse over an element (scrolled into view first), as a person hovering it. */
+  async hoverElement(ref: string): Promise<ElementGeometry> {
+    const backendNodeId = this.requireBackendNodeId(ref)
+    let objectId: string | undefined
+    try {
+      const { object } = await this.send('DOM.resolveNode', { backendNodeId })
+      objectId = object.objectId as string
+      await this.callValue(objectId, SCROLL_INTO_VIEW_FN, [], true)
+    } finally {
+      await this.releaseObject(objectId)
+    }
+    const geometry = await this.getElementGeometry(ref)
+    await this.mouseMove(geometry.clickPoint.x, geometry.clickPoint.y)
+    return geometry
+  }
+
+  /**
+   * Drop files and/or MIME-typed data on an element, as if dragged in from outside the page:
+   * trusted drag events at its centre (dragenter, dragover, drop).
+   */
+  async dropOnElement(ref: string, drop: { files?: string[]; data?: Record<string, string> }): Promise<ElementGeometry> {
+    const backendNodeId = this.requireBackendNodeId(ref)
+    let objectId: string | undefined
+    try {
+      const { object } = await this.send('DOM.resolveNode', { backendNodeId })
+      objectId = object.objectId as string
+      await this.callValue(objectId, SCROLL_INTO_VIEW_FN, [], true)
+    } finally {
+      await this.releaseObject(objectId)
+    }
+    const geometry = await this.getElementGeometry(ref)
+    const { x, y } = geometry.clickPoint
+    const data = {
+      items: Object.entries(drop.data ?? {}).map(([mimeType, value]) => ({ mimeType, data: value })),
+      ...(drop.files && drop.files.length > 0 ? { files: drop.files } : {}),
+      // Copy, link and move
+      dragOperationsMask: 1 | 2 | 16,
+    }
+    await this.mouseMove(x, y)
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+      await this.send('Input.dispatchDragEvent', { type, x: Math.round(x), y: Math.round(y), data })
+    }
+    return geometry
+  }
+
+  /** What an element is (BRW-14: verify and generate-locator): its role and name from the snapshot, the rest read in the page. */
+  async elementFacts(ref: string, factsFunction: string): Promise<Record<string, unknown> & { role?: string; name?: string }> {
+    const backendNodeId = this.requireBackendNodeId(ref)
+    let objectId: string | undefined
+    try {
+      const { object } = await this.send('DOM.resolveNode', { backendNodeId })
+      objectId = object.objectId as string
+      const facts = (await this.callValue<Record<string, unknown>>(objectId, factsFunction)) ?? {}
+      const details = this.describeRef(ref)
+      return { ...facts, ...(details?.role ? { role: details.role } : {}), ...(details?.name ? { name: details.name } : {}) }
+    } finally {
+      await this.releaseObject(objectId)
+    }
   }
 
   // ---------------------------------------------------------------------------

@@ -31,3 +31,16 @@ try {
   // Only warn - PowerShell validation is optional on non-Windows platforms
   console.log('⚠ powershell-parser.ps1 copy skipped (not critical on non-Windows)');
 }
+
+// axe-core's page script for browser_tool's check-accessibility (BRW-14): bundled so the check works
+// offline. Destination: dist/resources/axe-core/axe.min.js (with its licence)
+try {
+  const axeScript = require.resolve('axe-core/axe.min.js');
+  const axeDir = join('dist', 'resources', 'axe-core');
+  mkdirSync(axeDir, { recursive: true });
+  copyFileSync(axeScript, join(axeDir, 'axe.min.js'));
+  copyFileSync(join(axeScript, '..', 'LICENSE'), join(axeDir, 'LICENSE'));
+  console.log('✓ Copied axe-core → dist/resources/axe-core/');
+} catch (err) {
+  console.log(`⚠ axe-core copy failed: check-accessibility will look for the installed package (${err instanceof Error ? err.message : String(err)})`);
+}

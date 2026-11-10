@@ -6,6 +6,7 @@
  */
 
 import { mainLog } from '../logger'
+import { browserMockedState } from '@nexgile/shared/protocol'
 import type { BrowserInstanceInfo } from '../../shared/types'
 import {
   MAX_CONSOLE_LOG_ENTRIES,
@@ -412,6 +413,8 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
     ...(Object.keys(instance.media).length > 0 ? { media: { ...instance.media } } : {}),
     ...(instance.offline ? { offline: true } : {}),
     issueCount: instance.diagnostics.length,
+    // The session bar's "Mocked" badge (BRW-14): requests the agent answers itself, and offline
+    ...(instance.mocks.length > 0 || instance.offline ? { mocked: browserMockedState(instance.mocks, instance.offline) } : {}),
     // Pause (BRW-04): the session bar's Step / Resume and the call that waits
     ...(instance.pause.paused || instance.pause.waiters.length > 0 ? { pause: pauseStateOf(instance) } : {}),
     ...(instance.takeover

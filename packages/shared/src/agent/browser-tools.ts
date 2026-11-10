@@ -22,6 +22,7 @@ import type { BrowserPageCardAction, BrowserPageCardStatus } from '../protocol/b
 import type { BrowserRecordingAction, BrowserRecordingResult } from '../protocol/browser-recording.ts';
 import type { BrowserEmulationAction, BrowserEmulationResult } from '../protocol/browser-devices.ts';
 import { browserScreenshotResult, type BrowserModelVision } from './browser-screenshot-result.ts';
+import type { BrowserPageToolRequest, BrowserPageToolResult } from '../protocol/browser-page-tools.ts';
 
 // Tool result type - matches MCP CallToolResult content blocks
 type ToolResult = {
@@ -154,7 +155,7 @@ export interface BrowserPaneFns {
   screenshotRegion: (args: BrowserScreenshotRegionArgs) => Promise<BrowserScreenshotResult>;
   getConsoleLogs: (args?: BrowserConsoleArgs) => Promise<Array<{ timestamp: number; level: 'log' | 'info' | 'warn' | 'error'; message: string }>>;
   windowResize: (args: BrowserWindowResizeArgs) => Promise<{ width: number; height: number }>;
-  getNetworkLogs: (args?: BrowserNetworkArgs) => Promise<Array<{ timestamp: number; method: string; url: string; status: number; resourceType: string; ok: boolean }>>;
+  getNetworkLogs: (args?: BrowserNetworkArgs) => Promise<Array<{ timestamp: number; method: string; url: string; status: number; resourceType: string; ok: boolean; index?: number; answeredBy?: 'mock' | 'offline' }>>;
   waitFor: (args: BrowserWaitArgs) => Promise<{ ok: true; kind: string; elapsedMs: number; detail: string }>;
   sendKey: (args: BrowserKeyArgs) => Promise<void>;
   getDownloads: (args?: BrowserDownloadsArgs) => Promise<Array<{ id: string; timestamp: number; url: string; filename: string; state: string; bytesReceived: number; totalBytes: number; mimeType: string; savePath?: string }>>;
@@ -223,6 +224,12 @@ export interface BrowserPaneFns {
    * where nothing is typed by name.
    */
   redactSecrets?: (text: string) => Promise<string>;
+  /**
+   * The page tools (BRW-14): the mouse at a point, hover, drop, an element's facts, one network
+   * request in full, request mocking and the accessibility check. Missing where the browser has no
+   * such tools (the user's Chrome through the extension).
+   */
+  pageTool?: (request: BrowserPageToolRequest) => Promise<BrowserPageToolResult>;
 }
 
 // ============================================================================
@@ -300,6 +307,14 @@ Examples:
 - \`device tablet\` — make the session another device and reload; cookies, storage and sign-ins are kept
 - \`emulate-media --color-scheme dark --reduced-motion reduce\` — emulate CSS media features (\`--forced-colors\`, \`--contrast\`, \`--media print\`); \`default\` undoes one, \`emulate-media reset\` all
 - \`network-state offline\` — every request fails until \`network-state online\`
+- \`route **/api/items --status 500\` — answer matching requests yourself (an error or empty state); the session shows "Mocked" until \`unroute\`
+- \`check-accessibility main\` — axe-core WCAG 2.2 A/AA check of the page or a part, worst rules first
+- \`verify-element button "Sign in"\`, \`verify-text Welcome back\`, \`verify-value @e4 checkbox true\`, \`verify-list @e9 Apples Pears\`
+- \`generate-locator @e12\` — a Playwright locator for the element
+- \`fill-form @e1=alice @e2=secret @e3=true\` — several fields at once
+- \`hover @e7\`, \`mouse-click 412 388 right\`, \`mouse-down\` / \`mouse-up\`, \`mouse-wheel 0 400\`
+- \`drop @e3 --path /path/to/photo.png\` — drop a file on a drop zone
+- \`network-request 12\` — one request of \`network\` in full (headers and bodies)
 - \`start-video [gif|webm] [--name <file>] [--fps <n>] [--size <w>x<h>]\` — record the page; a GIF draws each step's caption under the picture
 - \`video-chapter "Checkout" --description "Pays with the test card"\` — a chapter card in the recording
 - \`stop-video\` — save the recording (its path is in the result)

@@ -147,8 +147,10 @@ export function describeBrowserHeldCommand(parts: string[]): Omit<BrowserHeldCal
     case 'type':
     case 'clipboard':
     case 'evaluate':
+    case 'fill-form':
+    case 'verify-value':
       // The element only: what is typed or run may be a secret
-      target = command === 'fill' ? args[0] : undefined
+      target = command === 'fill' || command === 'verify-value' ? args[0] : undefined
       break
     default:
       target = args.length > 0 ? args.join(' ') : undefined

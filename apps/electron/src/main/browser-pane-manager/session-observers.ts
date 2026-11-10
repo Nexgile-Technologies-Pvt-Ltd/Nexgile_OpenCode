@@ -12,8 +12,10 @@ import { mainLog } from '../logger'
 import { userFolderPath } from '../user-folders'
 import { MAX_NETWORK_LOG_ENTRIES } from './constants'
 import { originOf } from './sign-in-popups'
-import type { BrowserInstance, BrowserNetworkEntry, BrowserDownloadEntry } from './types'
+import type { BrowserInstance, BrowserNetworkEntry, BrowserDownloadEntry, BrowserNetworkDetails } from './types'
 import { requestDiagnostic } from './diagnostics'
+import { browserMockFor } from '@nexgile/shared/protocol'
+import { BROWSER_MOCK_SCHEME, MOCK_ANSWERS_MAX, mockAnswerIdOf, mockAnswerResponse, mockAnswerUrl, mockMayAnswer } from './mock-protocol'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 
 /**
@@ -35,11 +37,19 @@ export function scopeLogsToCommittedPage(this: BrowserPaneManager, instance: Bro
   instance.onInternalPage = this.isBrowserEmptyStateUrl(url)
 }
 
-export function pushNetworkLog(this: BrowserPaneManager, instance: BrowserInstance, requestId: number, entry: BrowserNetworkEntry): void {
+/** A request or response body kept for `network-request` (BRW-14), at most this many characters. */
+export const NETWORK_BODY_MAX_CHARS = 64 * 1024
+
+export function pushNetworkLog(this: BrowserPaneManager, instance: BrowserInstance, requestId: number, entry: BrowserNetworkEntry, finished?: Pick<BrowserNetworkDetails, 'responseHeaders' | 'statusLine' | 'error' | 'mockBody'>): void {
   const startedAt = this.requestStartedAt.get(requestId) ?? entry.timestamp
   this.requestStartedAt.delete(requestId)
+  const pending = this.pendingRequestDetails.get(requestId)
+  this.pendingRequestDetails.delete(requestId)
   // A request of the previous site that finished after the new one committed.
   if (startedAt < instance.logScopeStartedAt) return
+  // Numbered and kept in full for `network-request` (BRW-14); what the session answered itself is marked
+  entry.index = ++this.networkSeq
+  entry.details = { ...pending, ...finished }
   this.networkEntryStartedAt.set(entry, startedAt)
   instance.networkLogs.push(entry)
   if (instance.networkLogs.length > MAX_NETWORK_LOG_ENTRIES) {
@@ -75,15 +85,29 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
   if (this.observedPartitions.has(ses)) return
   this.observedPartitions.add(ses)
 
+  // A route's answer (BRW-14): the request filter below sends matching requests here
+  if (typeof ses.protocol?.handle === 'function' && !ses.protocol.isProtocolHandled?.(BROWSER_MOCK_SCHEME)) {
+    ses.protocol.handle(BROWSER_MOCK_SCHEME, (request) => {
+      const id = mockAnswerIdOf(request.url)
+      return mockAnswerResponse(id ? this.mockAnswers.get(id) : undefined, request.headers.get('origin'))
+    })
+  }
+
   ses.webRequest.onBeforeRequest((details, callback) => {
     const wcId = details.webContentsId
+    let pageInstance: BrowserInstance | undefined
     if (typeof wcId === 'number' && wcId > 0) {
       const current = this.inFlightRequestsByWebContentsId.get(wcId) ?? 0
       this.inFlightRequestsByWebContentsId.set(wcId, current + 1)
       this.lastNetworkActivityByWebContentsId.set(wcId, Date.now())
       const instance = this.findInstanceByPageWebContentsId(wcId)
       if (instance?.onInternalPage) this.internalRequestIds.add(details.id)
-      else if (instance) this.requestStartedAt.set(details.id, Date.now())
+      else if (instance) {
+        pageInstance = instance
+        this.requestStartedAt.set(details.id, Date.now())
+        const body = uploadText(details.uploadData)
+        if (body !== undefined) this.pendingRequestDetails.set(details.id, { requestBody: body })
+      }
     }
     // Site allow-list / block-list (issue #16): refuse pages and frames of refused sites. Covers
     // every navigation path, redirects included (Chromium re-runs this for each redirect hop).
@@ -104,7 +128,34 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
       callback({ cancel: true })
       return
     }
+    // A route of the session answers this request (BRW-14): it goes to the mock scheme, never the network
+    const mock = pageInstance && pageInstance.mocks.length > 0 && mockMayAnswer(details) ? browserMockFor(pageInstance.mocks, details.url) : undefined
+    if (pageInstance && mock) {
+      const id = String(++this.mockAnswerSeq)
+      this.mockAnswers.set(id, {
+        mock,
+        url: details.url,
+        method: details.method ?? 'GET',
+        pageOrigin: originOf(pageInstance.currentUrl) !== 'null' ? originOf(pageInstance.currentUrl) : undefined,
+        requestBody: this.pendingRequestDetails.get(details.id)?.requestBody,
+      })
+      if (this.mockAnswers.size > MOCK_ANSWERS_MAX) this.mockAnswers.delete(this.mockAnswers.keys().next().value as string)
+      // The redirect ends this request; the answer's own request is the one listed
+      this.mockRedirectedRequestIds.add(details.id)
+      this.requestStartedAt.delete(details.id)
+      this.pendingRequestDetails.delete(details.id)
+      callback({ redirectURL: mockAnswerUrl(id) })
+      return
+    }
     callback({})
+  })
+
+  // The headers each logged request went out with (BRW-14: network-request)
+  ses.webRequest.onSendHeaders((details) => {
+    if (!this.requestStartedAt.has(details.id)) return
+    const pending = this.pendingRequestDetails.get(details.id) ?? {}
+    pending.requestHeaders = { ...details.requestHeaders }
+    this.pendingRequestDetails.set(details.id, pending)
   })
 
   ses.webRequest.onCompleted((details) => {
@@ -116,19 +167,34 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
     this.lastNetworkActivityByWebContentsId.set(wcId, Date.now())
 
     const instance = this.findInstanceByPageWebContentsId(wcId)
-    if (!instance || this.internalRequestIds.delete(details.id)) return
+    if (!instance || this.internalRequestIds.delete(details.id)) {
+      this.pendingRequestDetails.delete(details.id)
+      return
+    }
 
-    const failed = requestDiagnostic({ method: details.method, url: details.url, statusCode: details.statusCode, statusLine: details.statusLine, resourceType: details.resourceType })
-    if (failed) this.recordDiagnostic(instance, failed)
+    // A response the session's own mock gave is never the app's problem (BRW-14); it is listed
+    // under the URL the page asked for
+    const answerId = mockAnswerIdOf(details.url)
+    const answer = answerId ? this.mockAnswers.get(answerId) : undefined
+    if (answerId) this.mockAnswers.delete(answerId)
+    const mocked = !!answer
+    const method = answer?.method ?? details.method ?? 'GET'
+    const url = answer?.url ?? details.url ?? ''
+    if (answer?.requestBody !== undefined && !this.pendingRequestDetails.get(details.id)?.requestBody) {
+      this.pendingRequestDetails.set(details.id, { ...this.pendingRequestDetails.get(details.id), requestBody: answer.requestBody })
+    }
+    const failed = requestDiagnostic({ method, url, statusCode: details.statusCode, statusLine: details.statusLine, resourceType: details.resourceType })
+    if (failed) this.recordDiagnostic(instance, mocked ? { ...failed, answeredBy: 'mock' } : failed)
 
     this.pushNetworkLog(instance, details.id, {
       timestamp: Date.now(),
-      method: details.method ?? 'GET',
-      url: details.url ?? '',
+      method,
+      url,
       status: details.statusCode ?? 0,
       resourceType: String(details.resourceType ?? 'unknown'),
       ok: (details.statusCode ?? 0) >= 200 && (details.statusCode ?? 0) < 400,
-    })
+      ...(mocked ? { answeredBy: 'mock' as const } : {}),
+    }, { responseHeaders: details.responseHeaders as Record<string, string[]> | undefined, statusLine: details.statusLine, ...(answer ? { mockBody: answer.mock.body } : {}) })
   })
 
   ses.webRequest.onErrorOccurred((details) => {
@@ -141,20 +207,33 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
 
     const instance = this.findInstanceByPageWebContentsId(wcId)
     const refused = this.sitePolicyCancelledRequestIds.delete(details.id)
-    if (!instance || this.internalRequestIds.delete(details.id)) return
+    // A request a route answers ends here (net::ERR_ABORTED by the redirect); its answer is listed
+    const redirectedToMock = this.mockRedirectedRequestIds.delete(details.id)
+    if (!instance || this.internalRequestIds.delete(details.id) || redirectedToMock) {
+      this.pendingRequestDetails.delete(details.id)
+      return
+    }
+    const answerId = mockAnswerIdOf(details.url)
+    const answer = answerId ? this.mockAnswers.get(answerId) : undefined
+    if (answerId) this.mockAnswers.delete(answerId)
 
     // A request that got no response; one the site rules refused is already listed as blocked
-    const failed = refused ? null : requestDiagnostic({ method: details.method, url: details.url, error: details.error, resourceType: details.resourceType })
-    if (failed) this.recordDiagnostic(instance, failed)
+    // A request that failed because the session is offline is the session's own doing (BRW-14)
+    const offline = instance.offline && /ERR_INTERNET_DISCONNECTED/.test(details.error ?? '')
+    const method = answer?.method ?? details.method ?? 'GET'
+    const url = answer?.url ?? details.url ?? ''
+    const failed = refused ? null : requestDiagnostic({ method, url, error: details.error, resourceType: details.resourceType })
+    if (failed) this.recordDiagnostic(instance, offline ? { ...failed, answeredBy: 'offline' } : answer ? { ...failed, answeredBy: 'mock' } : failed)
 
     this.pushNetworkLog(instance, details.id, {
       timestamp: Date.now(),
-      method: details.method ?? 'GET',
-      url: details.url ?? '',
+      method,
+      url,
       status: 0,
       resourceType: String(details.resourceType ?? 'unknown'),
       ok: false,
-    })
+      ...(offline ? { answeredBy: 'offline' as const } : answer ? { answeredBy: 'mock' as const } : {}),
+    }, { error: details.error })
   })
 
   ses.on('will-download', (_event, item, webContents) => {
@@ -259,4 +338,17 @@ export function setupSessionPermissions(this: BrowserPaneManager, ses: ElectronS
       callback(allowed)
     })
   }
+}
+
+/** A request's upload data as text (BRW-14: network-request), cut at `NETWORK_BODY_MAX_CHARS`. */
+export function uploadText(uploadData: Array<{ bytes?: Buffer; file?: string; blobUUID?: string }> | undefined): string | undefined {
+  if (!uploadData || uploadData.length === 0) return undefined
+  const parts: string[] = []
+  for (const part of uploadData) {
+    if (part.bytes) parts.push(part.bytes.toString('utf8'))
+    else if (part.file) parts.push(`(file ${part.file})`)
+    else if (part.blobUUID) parts.push('(blob)')
+  }
+  const text = parts.join('')
+  return text.length > NETWORK_BODY_MAX_CHARS ? `${text.slice(0, NETWORK_BODY_MAX_CHARS)}… (cut at ${NETWORK_BODY_MAX_CHARS / 1024} KB)` : text
 }

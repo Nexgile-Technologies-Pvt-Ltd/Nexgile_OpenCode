@@ -84,6 +84,8 @@ export interface BrowserInstance {
   themeObserverToken: string | null
   consoleLogs: BrowserConsoleEntry[]
   networkLogs: BrowserNetworkEntry[]
+  /** Request mocks (BRW-14): answered by the browser itself, newest last. */
+  mocks: import('@nexgile/shared/protocol').BrowserMock[]
   /** The page's issues for the Browser panel's list, oldest first (BRW-06). */
   diagnostics: import('@nexgile/shared/protocol').BrowserDiagnostic[]
   /** Bumped when `diagnostics` changes; the panel reads them again. */
@@ -208,6 +210,24 @@ export interface BrowserNetworkEntry {
   status: number
   resourceType: string
   ok: boolean
+  /** Its number for `network-request` (BRW-14), unique per app run. */
+  index?: number
+  /** Answered by the session's own mock, or failed because the session is offline (BRW-14). */
+  answeredBy?: 'mock' | 'offline'
+  /** What `network-request` gives in full (BRW-14); never sent with the list. */
+  details?: BrowserNetworkDetails
+}
+
+/** One request in full, for `network-request` (BRW-14). */
+export interface BrowserNetworkDetails {
+  requestHeaders?: Record<string, string>
+  /** The request's body as text, cut at `NETWORK_BODY_MAX_CHARS`. */
+  requestBody?: string
+  responseHeaders?: Record<string, string[]>
+  statusLine?: string
+  error?: string
+  /** The body a session's route answered with (BRW-14), kept after the route is removed. */
+  mockBody?: string
 }
 
 export interface BrowserNetworkOptions {

@@ -65,6 +65,7 @@ export class NullBrowserPaneManager implements IBrowserPaneManager {
   async browserRecordingAsync(): Promise<{ text: string }> { return unavailable('browserRecording') }
   async browserEmulationAsync(): Promise<{ text: string }> { return unavailable('browserEmulation') }
   async redactBrowserSecretsAsync(_sessionId: string, text: string): Promise<string> { return text }
+  async browserPageToolAsync(): Promise<{ text: string }> { return unavailable('browserPageTool') }
   bindSession(_id: string, _sessionId: string, _options?: { workspaceId?: string | null }): void { unavailable('bindSession') }
   focus(_id: string): void { unavailable('focus') }
   destroyInstance(_id: string): void {}

@@ -703,3 +703,48 @@ describe('BrowserCDP', () => {
     })
   })
 })
+
+describe('response bodies and the mouse (BRW-14)', () => {
+  const message = (wc: ReturnType<typeof createMockWebContents>, method: string, params: any) => {
+    for (const cb of wc._debuggerListeners['message'] || []) cb({}, method, params)
+  }
+
+  it('never pauses requests in the debugger: routes are answered by the session', async () => {
+    const wc = createMockWebContents(async () => ({}))
+    const cdp = new BrowserCDP(wc as any)
+    await cdp.mouseMove(1, 1)
+    const methods = (wc.debugger.sendCommand as any).mock.calls.map((c: any[]) => c[0])
+    expect(methods).toContain('Network.enable')
+    expect(methods.some((method: string) => method.startsWith('Fetch.'))).toBe(false)
+    cdp.detach()
+  })
+
+  it('reads a response body the debugger saw', async () => {
+    const wc = createMockWebContents(async (method) => (method === 'Network.getResponseBody' ? { body: 'hello', base64Encoded: false } : {}))
+    const cdp = new BrowserCDP(wc as any)
+    // Attached for an agent command: the response log is on while it is
+    await cdp.mouseMove(1, 1)
+    message(wc, 'Network.requestWillBeSent', { requestId: 'n1', request: { url: 'http://h/a', method: 'POST' } })
+    message(wc, 'Network.responseReceived', { requestId: 'n1', response: { url: 'http://h/a' } })
+    expect(await cdp.responseBody('POST', 'http://h/a')).toEqual({ body: 'hello', base64Encoded: false })
+    expect(await cdp.responseBody('GET', 'http://h/a')).toBeUndefined()
+    cdp.detach()
+  })
+
+  it('moves, presses and releases the mouse where it is, and turns the wheel there', async () => {
+    const wc = createMockWebContents(async () => ({}))
+    const cdp = new BrowserCDP(wc as any)
+    await cdp.mouseMove(40, 50)
+    await cdp.mouseDown('left')
+    await cdp.mouseUp('left')
+    await cdp.mouseWheel(0, 120)
+    const mouse = (wc.debugger.sendCommand as any).mock.calls.filter((c: any[]) => c[0] === 'Input.dispatchMouseEvent').map((c: any[]) => c[1])
+    expect(mouse).toEqual([
+      { type: 'mouseMoved', x: 40, y: 50, button: 'none', buttons: 0 },
+      { type: 'mousePressed', x: 40, y: 50, button: 'left', buttons: 1, clickCount: 1 },
+      { type: 'mouseReleased', x: 40, y: 50, button: 'left', buttons: 0, clickCount: 1 },
+      { type: 'mouseWheel', x: 40, y: 50, deltaX: 0, deltaY: 120, button: 'none', buttons: 0 },
+    ])
+    cdp.detach()
+  })
+})
