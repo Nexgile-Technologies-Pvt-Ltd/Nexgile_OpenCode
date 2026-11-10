@@ -262,6 +262,19 @@ describe('isFilePathTarget', () => {
     expect(isFilePathTarget('apps/electron/resources/docs/browser-tools.md')).toBe(true)
   })
 
+  it('accepts Windows absolute paths (backslashes, forward slashes, spaces, UNC)', () => {
+    expect(isFilePathTarget('C:\\Users\\me\\AppData\\Local\\Temp\\project\\spec.md')).toBe(true)
+    expect(isFilePathTarget('C:/Users/me/project/spec.md')).toBe(true)
+    expect(isFilePathTarget('D:\\Work Files\\John Smith\\notes.md')).toBe(true)
+    expect(isFilePathTarget('\\\\server\\share\\docs\\plan.md')).toBe(true)
+  })
+
+  it('rejects Windows-looking targets that are not files', () => {
+    expect(isFilePathTarget('C:\\Users\\me\\project')).toBe(false)
+    expect(isFilePathTarget('C:\\Users\\me\\what?.md')).toBe(false)
+    expect(isFilePathTarget('c:spec.md')).toBe(false)
+  })
+
   it('rejects web URLs', () => {
     expect(isFilePathTarget('https://example.com/image.jpg')).toBe(false)
   })

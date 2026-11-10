@@ -204,7 +204,7 @@ function createComponents(
       const sanitized = trimmedHref ? defaultUrlTransform(trimmedHref) : ''
       const safeHref = sanitized ? sanitized : undefined
 
-      const handleClick = (e: React.MouseEvent) => {
+      const handleClick = (e: React.SyntheticEvent) => {
         e.preventDefault()
 
         // Some AI outputs include raw HTML anchors with empty href but path text content.
@@ -225,9 +225,22 @@ function createComponents(
         }
       }
 
+      // Without a DOM href (a file:// URL, a Windows path like C:\…) the anchor is still a link:
+      // focusable, announced as one, and opened with Enter.
+      const linkWithoutHref = safeHref
+        ? {}
+        : {
+            role: 'link' as const,
+            tabIndex: 0,
+            onKeyDown: (e: React.KeyboardEvent) => {
+              if (e.key === 'Enter') handleClick(e)
+            },
+          }
+
       return (
         <a
           href={safeHref}
+          {...linkWithoutHref}
           onClick={handleClick}
           className="cursor-pointer text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-current"
         >

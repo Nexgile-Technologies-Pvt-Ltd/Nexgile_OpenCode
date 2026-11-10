@@ -6,6 +6,7 @@
  */
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
@@ -88,7 +89,9 @@ test('KR-22, CW-12: review a .md file, send all comments in one batch, and have 
     respond: (body): FakeTurn | undefined => {
       if (!Array.isArray(body?.tools)) return undefined
       const prompt = lastUserText(body)
-      if (prompt.includes('SHOW-SPEC')) return { content: `The spec is at [spec.md](${specPath}).` }
+      // The link as an agent writes it: a Windows path (C:\…) on Windows, a file:// URL elsewhere.
+      // Neither can be a DOM href, so this checks the chat still offers it as a link that opens.
+      if (prompt.includes('SHOW-SPEC')) return { content: `The spec is at [spec.md](${process.platform === 'win32' ? specPath : pathToFileURL(specPath).href}).` }
       if (prompt.includes('in place. Change only this passage') && prompt.includes('Instruction:')) {
         if (lastMessageRole(body) === 'tool') return { content: 'Edited the passage.' }
         return {

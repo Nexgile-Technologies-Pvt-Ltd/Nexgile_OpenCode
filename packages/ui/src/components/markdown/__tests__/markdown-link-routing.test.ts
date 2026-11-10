@@ -62,6 +62,13 @@ describe('resolveMarkdownLinkTarget', () => {
     })
   })
 
+  it('resolves Windows absolute paths as file targets', () => {
+    expect(resolveMarkdownLinkTarget('C:\\Users\\Tester\\project\\spec.md')).toEqual({
+      kind: 'file',
+      path: 'C:\\Users\\Tester\\project\\spec.md',
+    })
+  })
+
   it('resolves https links as url targets', () => {
     expect(resolveMarkdownLinkTarget('https://example.com/image.jpg')).toEqual({
       kind: 'url',

@@ -25,6 +25,13 @@ const FILE_PATH_TARGET_REGEX = new RegExp(
   'i'
 )
 
+// Windows absolute paths as anchor targets: `C:\Users\me\spec.md`, `C:/Users/me/spec.md`,
+// `\\server\share\notes.md` (any characters Windows allows in a name, spaces included).
+const WINDOWS_FILE_PATH_TARGET_REGEX = new RegExp(
+  `^(?:[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\/]+[\\\\/])[^<>"|?*\\n]*\\.(?:${FILE_EXTENSIONS_PATTERN})$`,
+  'i'
+)
+
 interface DetectedLink {
   type: 'url' | 'email' | 'file'
   text: string
@@ -280,5 +287,6 @@ export function hasLinks(text: string): boolean {
  * Used by click handlers to route local paths to onFileClick instead of onUrlClick.
  */
 export function isFilePathTarget(target: string): boolean {
-  return FILE_PATH_TARGET_REGEX.test(target.trim())
+  const trimmed = target.trim()
+  return FILE_PATH_TARGET_REGEX.test(trimmed) || WINDOWS_FILE_PATH_TARGET_REGEX.test(trimmed)
 }
