@@ -609,6 +609,13 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
         costUsd: msg.total_cost_usd ?? 0,
         outputTokens: modelUsageEntries.reduce((sum: number, entry: any) => sum + (entry?.outputTokens ?? 0), 0),
       },
+      // The main loop's tokens for this turn, for a profile's custom prices (PRV-04)
+      billedTokens: {
+        input: msg.usage.input_tokens ?? 0,
+        output: msg.usage.output_tokens ?? 0,
+        cacheRead: msg.usage.cache_read_input_tokens ?? 0,
+        cacheWrite: msg.usage.cache_creation_input_tokens ?? 0,
+      },
     };
 
     if (this.manualCompactionRequested) {

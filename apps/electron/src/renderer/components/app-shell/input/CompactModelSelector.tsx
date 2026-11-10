@@ -35,7 +35,7 @@ import {
   type LlmConnectionWithStatus,
 } from '@config/llm-connections'
 import {
-  THINKING_LEVELS,
+  thinkingLevelsForModel,
   type ThinkingLevel,
 } from '@nexgile/shared/agent/thinking-levels'
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
@@ -130,6 +130,12 @@ export function CompactModelSelector({
     if (typeof model === 'string') return stripPiPrefixForDisplay(model)
     return model.name ?? stripPiPrefixForDisplay(model.id)
   }, [availableModels, currentModel, connectionDefaultModel])
+
+  // Minimal only for models that take it (PRV-04)
+  const thinkingLevels = React.useMemo(() => {
+    const model = availableModels.find(m => (typeof m === 'string' ? m : m.id) === currentModel)
+    return thinkingLevelsForModel(model ?? currentModel)
+  }, [availableModels, currentModel])
 
   const thinkingDisabled = React.useMemo(() => {
     const model = availableModels.find(
@@ -409,12 +415,12 @@ export function CompactModelSelector({
           )}
 
           {/* === Thinking section === */}
-          {THINKING_LEVELS.length > 0 && pickerMode !== 'unavailable' && (
+          {thinkingLevels.length > 0 && pickerMode !== 'unavailable' && (
             <>
               <div className={SHEET_SECTION}>
                 {t('chat.modelPicker.thinkingSection')}
               </div>
-              {THINKING_LEVELS.map(({ id, nameKey, descriptionKey }) => {
+              {thinkingLevels.map(({ id, nameKey, descriptionKey }) => {
                 const isSelected = thinkingLevel === id
                 return (
                   <DrawerClose asChild key={id}>

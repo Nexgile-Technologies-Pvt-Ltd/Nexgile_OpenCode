@@ -21,6 +21,8 @@ import { formatPathsToRelative, formatToolInputPaths } from '@nexgile/shared/uti
 import { noteLargeResultFileUse } from '../../decisions/large-results'
 import { addTurnUsage } from '../turn-usage'
 import { recordProjectTurnUsage } from './project-usage'
+import { noteToolOutcome, sessionModelSettings } from './model-settings'
+import { profileModelPrices } from '@nexgile/shared/config/profile-settings'
 import { shouldActivateBrowserOverlay } from '@nexgile/server-core/domain'
 import { sessionLog } from './runtime'
 import { PI_SDK_MESSAGE_ID_CACHE_LIMIT } from './constants'
@@ -439,6 +441,11 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
 
       // Persist session after tool completes to prevent data loss on quit
       this.persistSession(managed)
+
+      // The profile's error limit (PRV-04): the main agent's own calls, each counted once
+      if (!wasAlreadyComplete && !parentToolUseId) {
+        await noteToolOutcome.call(this, managed, inferredError)
+      }
       break
     }
 
@@ -956,7 +963,8 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         managed.tokenUsage.inputTokens = event.usage.inputTokens
         // outputTokens and costUsd are accumulated across all turns (total session usage)
         const usageBefore = { costUsd: managed.tokenUsage.costUsd, outputTokens: managed.tokenUsage.outputTokens }
-        addTurnUsage(managed.tokenUsage, event.usage)
+        // The profile's custom prices (PRV-04) set the turn's cost when it has them
+        addTurnUsage(managed.tokenUsage, event.usage, profileModelPrices(sessionModelSettings(managed)))
         // A session in a project: the turn goes into the project's usage ledger (PRJ-10).
         if (managed.projectId) {
           void recordProjectTurnUsage(managed, usageBefore, event.usage)

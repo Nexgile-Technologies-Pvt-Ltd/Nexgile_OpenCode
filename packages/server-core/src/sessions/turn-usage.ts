@@ -1,4 +1,5 @@
 import type { AgentEventUsage } from '@nexgile/core/types'
+import { priceBilledTokens, type ProfileModelPrices } from '@nexgile/shared/config/profile-settings'
 
 /** The cumulative counters of a session's token usage that a turn adds to. */
 export interface CumulativeUsage {
@@ -16,7 +17,15 @@ export interface CumulativeUsage {
  * again (/clear, a new SDK session) and count in full; all-zero totals (crash/startup results) carry
  * nothing and are skipped.
  */
-export function addTurnUsage(target: CumulativeUsage, usage: AgentEventUsage): void {
+export function addTurnUsage(target: CumulativeUsage, usage: AgentEventUsage, prices?: ProfileModelPrices): void {
+  const costBefore = target.costUsd
+  addReportedUsage(target, usage)
+  // The profile's custom prices (PRV-04) replace the provider's cost for the turn's billed
+  // tokens; running totals are still tracked, so removing the prices later counts nothing twice.
+  if (prices && usage.billedTokens) target.costUsd = costBefore + priceBilledTokens(usage.billedTokens, prices)
+}
+
+function addReportedUsage(target: CumulativeUsage, usage: AgentEventUsage): void {
   const totals = usage.runningTotals
   if (!totals) {
     target.outputTokens += usage.outputTokens

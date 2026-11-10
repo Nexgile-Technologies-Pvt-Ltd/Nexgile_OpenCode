@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { Button, IconButton } from '@/components/ui/button'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
-import { X, MoreHorizontal, Pencil, Trash2, Star, ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, RefreshCcw, Settings2, MessageSquareMore, Zap, Clock, Check, Plus, Copy, Brain } from 'lucide-react'
+import { X, MoreHorizontal, Pencil, Trash2, Star, ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, RefreshCcw, Settings2, MessageSquareMore, Zap, Clock, Check, Plus, Copy, Brain, SlidersHorizontal } from 'lucide-react'
 import type { CredentialHealthStatus, CredentialHealthIssue } from '../../../shared/types'
 import { Spinner, FullscreenOverlayBase, Tooltip, TooltipTrigger, TooltipContent, AnimatedCollapsibleContent } from '@nexgile/ui'
 import { useSetAtom } from 'jotai'
@@ -23,7 +23,8 @@ import { fullscreenOverlayOpenAtom } from '@/atoms/overlay'
 import { DECISION_SETTINGS_CHANGED_EVENT } from '@/atoms/permission-modes'
 import type { LlmConnectionWithStatus, ThinkingLevel, WorkspaceSettings, Workspace } from '../../../shared/types'
 import type { DecisionLayerFeature, DecisionLayerStatus, DecisionLayerSettingsPatch, DecisionProviderId, DecisionServerProbe, DecisionTestResult, DecisionToggleUsage } from '../../../shared/types'
-import { DEFAULT_THINKING_LEVEL, THINKING_LEVELS } from '@nexgile/shared/agent/thinking-levels'
+import { DEFAULT_THINKING_LEVEL, THINKING_LEVELS, thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
+import { ProfileModelSettingsDialog, type ProfileModelSettingsTarget } from '@/components/settings/ProfileModelSettingsDialog'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import {
   DropdownMenu,
@@ -243,6 +244,8 @@ interface ConnectionRowProps {
   onAddProfile: () => void
   /** Reasoning effort new sessions on this profile start with; undefined = session default */
   onSetReasoningEffort: (level: ThinkingLevel | undefined) => void
+  /** Opens the profile's Model Settings (PRV-04) */
+  onOpenModelSettings: () => void
   /** Name of the profile whose sign-in this one uses */
   sharesSignInWith?: string
   validationState: ValidationState
@@ -251,7 +254,7 @@ interface ConnectionRowProps {
   isDuplicateAccount?: boolean
 }
 
-function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, onSetDefault, onValidate, onReauthenticate, onEdit, onSetMidStreamBehavior, onAddProfile, onSetReasoningEffort, sharesSignInWith, validationState, validationError, isDuplicateAccount }: ConnectionRowProps) {
+function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, onSetDefault, onValidate, onReauthenticate, onEdit, onSetMidStreamBehavior, onAddProfile, onSetReasoningEffort, onOpenModelSettings, sharesSignInWith, validationState, validationError, isDuplicateAccount }: ConnectionRowProps) {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [piBaseUrl, setPiBaseUrl] = useState<string | undefined>(undefined)
@@ -453,7 +456,8 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
                 <span className="flex-1">{t("settings.ai.profiles.reasoningEffortDefault")}</span>
                 {!connection.modelSettings?.reasoningEffort && <Check className="h-3.5 w-3.5" />}
               </StyledDropdownMenuItem>
-              {THINKING_LEVELS.map(level => (
+              {/* Minimal only when the profile's default model takes it (PRV-04) */}
+              {thinkingLevelsForModel(connection.models?.find(m => (typeof m === 'string' ? m : m.id) === connection.defaultModel) ?? connection.defaultModel).map(level => (
                 <StyledDropdownMenuItem key={level.id} onClick={() => onSetReasoningEffort(level.id)}>
                   <span className="flex-1">{t(level.nameKey)}</span>
                   {connection.modelSettings?.reasoningEffort === level.id && <Check className="h-3.5 w-3.5" />}
@@ -461,6 +465,10 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
               ))}
             </StyledDropdownMenuSubContent>
           </DropdownMenuSub>
+          <StyledDropdownMenuItem onClick={() => runAfterMenuClose(onOpenModelSettings)}>
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>{t("settings.ai.profiles.modelSettings.open")}</span>
+          </StyledDropdownMenuItem>
           <StyledDropdownMenuSeparator />
           <StyledDropdownMenuItem
             onClick={onDelete}
@@ -1202,6 +1210,26 @@ export default function AiSettingsPage() {
     }
   }, [refreshLlmConnections, profileErrorMessage, t])
 
+  // Model Settings of a profile (PRV-04)
+  const [modelSettingsTarget, setModelSettingsTarget] = useState<LlmConnectionWithStatus | null>(null)
+  const handleSaveModelSettings = useCallback(async (settings: import('@config/profile-settings').ProfileModelSettings | undefined): Promise<string | null> => {
+    const connection = modelSettingsTarget
+    if (!connection || !window.electronAPI) return null
+    try {
+      const { isAuthenticated: _a, authError: _b, isDefault: _c, ...connectionData } = connection
+      const result = await window.electronAPI.saveLlmConnection({
+        ...connectionData,
+        modelSettings: settings,
+      } as import('../../../shared/types').LlmConnection)
+      if (!result.success) return profileErrorMessage(result.code, result.error)
+      refreshLlmConnections?.()
+      return null
+    } catch (error) {
+      console.error('Failed to save model settings:', error)
+      return t("settings.ai.profiles.updateFailed")
+    }
+  }, [modelSettingsTarget, refreshLlmConnections, profileErrorMessage, t])
+
   const handleReauthenticateConnection = useCallback((connection: LlmConnectionWithStatus) => {
     openApiSetup(connection.slug)
     apiSetupOnboarding.reset()
@@ -1850,6 +1878,7 @@ export default function AiSettingsPage() {
                 onSetMidStreamBehavior={(behavior) => handleSetMidStreamBehavior(conn, behavior)}
                 onAddProfile={() => handleAddProfileClick(conn)}
                 onSetReasoningEffort={(level) => handleSetReasoningEffort(conn, level)}
+                onOpenModelSettings={() => setModelSettingsTarget(conn)}
                 sharesSignInWith={conn.credentialsFrom ? llmConnections.find(c => c.slug === conn.credentialsFrom)?.name : undefined}
                 validationState={validationStates[conn.slug]?.state || 'idle'}
                 validationError={validationStates[conn.slug]?.error}
@@ -2242,6 +2271,17 @@ export default function AiSettingsPage() {
       />
 
       {/* Add Profile Dialog (PRV-03) */}
+      <ProfileModelSettingsDialog
+        profile={(modelSettingsTarget ? llmConnections.find(c => c.slug === modelSettingsTarget.slug) ?? modelSettingsTarget : null) as ProfileModelSettingsTarget | null}
+        onOpenChange={(open) => { if (!open) setModelSettingsTarget(null) }}
+        onSave={handleSaveModelSettings}
+        onRefreshModels={async () => {
+          if (!modelSettingsTarget) return { success: false }
+          const result = await window.electronAPI.refreshLlmConnectionModels(modelSettingsTarget.slug)
+          if (result.success) refreshLlmConnections?.()
+          return result
+        }}
+      />
       <RenameDialog
         open={addProfileSource !== null}
         onOpenChange={(open) => { if (!open) setAddProfileSource(null) }}

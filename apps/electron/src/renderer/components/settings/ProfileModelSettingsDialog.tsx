@@ -1,0 +1,354 @@
+/**
+ * Model Settings of a configuration profile (PRV-04): verbosity, custom
+ * temperature, rate limit, error limit and custom model info (capabilities,
+ * max tokens, context window, the four prices, Reset to Defaults), with the
+ * default model's info and Refresh Models. The reasoning effort keeps its own
+ * menu on the profile row.
+ */
+
+import { useEffect, useMemo, useState } from "react"
+import { useTranslation } from "react-i18next"
+import { AlertTriangle, RefreshCcw } from "lucide-react"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { useRegisterModal } from "@/context/ModalContext"
+import {
+  PROFILE_VERBOSITY_LEVELS,
+  profileModelSettingsForm,
+  profileModelSettingsFromForm,
+  type ProfileModelSettings,
+  type ProfileModelSettingsForm,
+} from "@config/profile-settings"
+import type { ModelDefinition } from "@config/models"
+
+export interface ProfileModelSettingsTarget {
+  slug: string
+  name: string
+  defaultModel?: string
+  models?: Array<ModelDefinition | string>
+  modelSettings?: ProfileModelSettings
+}
+
+interface ProfileModelSettingsDialogProps {
+  profile: ProfileModelSettingsTarget | null
+  onOpenChange: (open: boolean) => void
+  /** Saves the settings; resolves to an error message when saving failed. */
+  onSave: (settings: ProfileModelSettings | undefined) => Promise<string | null>
+  /** Refreshes the profile's model list from its provider. */
+  onRefreshModels: () => Promise<{ success: boolean; error?: string }>
+}
+
+const FIELD_LABEL_KEYS: Record<keyof ProfileModelSettingsForm, string> = {
+  verbosity: "settings.ai.profiles.modelSettings.verbosity",
+  useCustomTemperature: "settings.ai.profiles.modelSettings.useCustomTemperature",
+  temperature: "settings.ai.profiles.modelSettings.useCustomTemperature",
+  rateLimitSeconds: "settings.ai.profiles.modelSettings.rateLimit",
+  consecutiveMistakeLimit: "settings.ai.profiles.modelSettings.mistakeLimit",
+  maxTokens: "settings.ai.profiles.modelSettings.maxTokens",
+  contextWindow: "settings.ai.profiles.modelSettings.contextWindow",
+  supportsImages: "settings.ai.profiles.modelSettings.supportsImages",
+  supportsComputerUse: "settings.ai.profiles.modelSettings.supportsComputerUse",
+  supportsPromptCache: "settings.ai.profiles.modelSettings.supportsPromptCache",
+  inputPrice: "settings.ai.profiles.modelSettings.inputPrice",
+  outputPrice: "settings.ai.profiles.modelSettings.outputPrice",
+  cacheReadsPrice: "settings.ai.profiles.modelSettings.cacheReadsPrice",
+  cacheWritesPrice: "settings.ai.profiles.modelSettings.cacheWritesPrice",
+}
+
+function NumberField({ id, label, value, onChange, placeholder, step }: {
+  id: string
+  label: string
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  step?: string
+}) {
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id} className="text-label-sm font-normal text-secondary">{label}</Label>
+      <div className="field-surface rounded-md">
+        <Input
+          id={id}
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step={step}
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+          className="border-0 bg-transparent shadow-none"
+          data-testid={id}
+        />
+      </div>
+    </div>
+  )
+}
+
+function CapabilityCheckbox({ id, label, checked, onChange }: {
+  id: string
+  label: string
+  checked: boolean | null
+  onChange: (checked: boolean | null) => void
+}) {
+  return (
+    <label className="flex items-center gap-2 text-label-sm text-secondary">
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked === true}
+        onChange={(e) => onChange(e.target.checked ? true : null)}
+        data-testid={id}
+      />
+      {label}
+    </label>
+  )
+}
+
+function formatTokens(value: number): string {
+  return value >= 1_000_000 ? `${value / 1_000_000}M` : value >= 1000 ? `${Math.round(value / 1000)}K` : String(value)
+}
+
+export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRefreshModels }: ProfileModelSettingsDialogProps) {
+  const { t } = useTranslation()
+  const open = profile !== null
+  const [form, setForm] = useState<ProfileModelSettingsForm>(() => profileModelSettingsForm(undefined))
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [refresh, setRefresh] = useState<{ state: 'idle' | 'loading' | 'done' } | { state: 'error'; message: string }>({ state: 'idle' })
+
+  useRegisterModal(open, () => onOpenChange(false))
+
+  // Filled when the dialog opens for a profile (a refreshed model list must not reset the edits)
+  const profileSlug = profile?.slug
+  useEffect(() => {
+    if (profile) {
+      setForm(profileModelSettingsForm(profile.modelSettings))
+      setError(null)
+      setRefresh({ state: 'idle' })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileSlug])
+
+  const set = <K extends keyof ProfileModelSettingsForm>(key: K, value: ProfileModelSettingsForm[K]) => {
+    setForm(f => ({ ...f, [key]: value }))
+    setError(null)
+  }
+
+  // The default model's known details (the model info panel)
+  const defaultModel = useMemo(() => {
+    if (!profile?.defaultModel) return undefined
+    const entry = profile.models?.find(m => (typeof m === 'string' ? m : m.id) === profile.defaultModel)
+    return typeof entry === 'object' ? entry : undefined
+  }, [profile])
+
+  const mistakeLimitZero = form.consecutiveMistakeLimit.trim() !== '' && Number(form.consecutiveMistakeLimit) === 0
+
+  const handleSave = async () => {
+    if (!profile) return
+    const result = profileModelSettingsFromForm(form, profile.modelSettings?.reasoningEffort)
+    if (!result.ok) {
+      setError(t("settings.ai.profiles.modelSettings.invalidNumber", { field: t(FIELD_LABEL_KEYS[result.error.field]) }))
+      return
+    }
+    setSaving(true)
+    const failure = await onSave(result.settings)
+    setSaving(false)
+    if (failure) setError(failure)
+    else onOpenChange(false)
+  }
+
+  const handleRefresh = async () => {
+    setRefresh({ state: 'loading' })
+    const result = await onRefreshModels()
+    setRefresh(result.success ? { state: 'done' } : { state: 'error', message: result.error ?? '' })
+  }
+
+  const resetCustomModelInfo = () => {
+    setForm(f => ({
+      ...f,
+      maxTokens: '',
+      contextWindow: '',
+      supportsImages: null,
+      supportsComputerUse: null,
+      supportsPromptCache: null,
+      inputPrice: '',
+      outputPrice: '',
+      cacheReadsPrice: '',
+      cacheWritesPrice: '',
+    }))
+    setError(null)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[520px]" data-testid="profile-model-settings">
+        <DialogHeader>
+          <DialogTitle>{t("settings.ai.profiles.modelSettings.title", { name: profile?.name ?? '' })}</DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-5">
+          {/* Model info */}
+          <section className="space-y-1.5" data-testid="profile-model-info">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-label font-medium">{t("settings.ai.profiles.modelSettings.modelInfo")}</h3>
+              <Button variant="ghost" size="sm" onClick={handleRefresh} disabled={refresh.state === 'loading'}>
+                <RefreshCcw className="size-3.5" />
+                {t("settings.ai.profiles.modelSettings.refreshModels")}
+              </Button>
+            </div>
+            <p className="text-label-sm text-secondary">{profile?.defaultModel ?? '—'}</p>
+            {defaultModel ? (
+              <ul className="space-y-0.5 text-label-sm text-tertiary">
+                {defaultModel.contextWindow > 0 && (
+                  <li>{t("settings.ai.profiles.modelSettings.modelInfoContext", { value: formatTokens(defaultModel.contextWindow) })}</li>
+                )}
+                {defaultModel.maxOutputTokens && (
+                  <li>{t("settings.ai.profiles.modelSettings.modelInfoMaxOutput", { value: formatTokens(defaultModel.maxOutputTokens) })}</li>
+                )}
+                {defaultModel.pricing && (
+                  <li>{t("settings.ai.profiles.modelSettings.modelInfoPrices", { input: defaultModel.pricing.input, output: defaultModel.pricing.output })}</li>
+                )}
+                <li>{defaultModel.supportsImages === false
+                  ? t("settings.ai.profiles.modelSettings.modelInfoNoImages")
+                  : t("settings.ai.profiles.modelSettings.modelInfoImages")}</li>
+              </ul>
+            ) : (
+              <p className="text-label-sm text-tertiary">{t("settings.ai.profiles.modelSettings.modelInfoUnknown")}</p>
+            )}
+            {refresh.state === 'loading' && <p className="text-label-sm text-tertiary">{t("settings.ai.profiles.modelSettings.refreshModelsLoading")}</p>}
+            {refresh.state === 'done' && <p className="text-label-sm text-tertiary">{t("settings.ai.profiles.modelSettings.refreshModelsDone")}</p>}
+            {refresh.state === 'error' && (
+              <p className="text-label-sm text-destructive">{t("settings.ai.profiles.modelSettings.refreshModelsFailed", { error: refresh.message })}</p>
+            )}
+          </section>
+
+          {/* Verbosity */}
+          <section className="space-y-1.5">
+            <Label htmlFor="profile-verbosity" className="text-label-sm font-normal text-secondary">{t("settings.ai.profiles.modelSettings.verbosity")}</Label>
+            <Select value={form.verbosity || 'default'} onValueChange={(v) => set('verbosity', v === 'default' ? '' : v as ProfileModelSettingsForm['verbosity'])}>
+              <SelectTrigger id="profile-verbosity" className="w-full" aria-label={t("settings.ai.profiles.modelSettings.verbosity")} data-testid="profile-verbosity">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="z-floating-menu">
+                <SelectItem value="default">{t("settings.ai.profiles.modelSettings.verbosityDefault")}</SelectItem>
+                {PROFILE_VERBOSITY_LEVELS.map(level => (
+                  <SelectItem key={level} value={level}>{t(`settings.ai.profiles.modelSettings.verbosity_${level}`)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-label-sm text-tertiary">{t("settings.ai.profiles.modelSettings.verbosityDesc")}</p>
+          </section>
+
+          {/* Temperature */}
+          <section className="space-y-1.5">
+            <label className="flex items-center gap-2 text-label-sm text-secondary">
+              <input
+                type="checkbox"
+                checked={form.useCustomTemperature}
+                onChange={(e) => set('useCustomTemperature', e.target.checked)}
+                data-testid="profile-use-temperature"
+              />
+              {t("settings.ai.profiles.modelSettings.useCustomTemperature")}
+            </label>
+            {form.useCustomTemperature && (
+              <div className="flex items-center gap-3">
+                <input
+                  type="range"
+                  min={0}
+                  max={2}
+                  step={0.05}
+                  value={Number(form.temperature) || 0}
+                  onChange={(e) => set('temperature', e.target.value)}
+                  className="flex-1"
+                  aria-label={t("settings.ai.profiles.modelSettings.useCustomTemperature")}
+                />
+                <span className="w-10 text-right text-label-sm tabular-nums" data-testid="profile-temperature-value">{Number(form.temperature || 0).toFixed(2)}</span>
+              </div>
+            )}
+            <p className="text-label-sm text-tertiary">{t("settings.ai.profiles.modelSettings.temperatureDesc")}</p>
+          </section>
+
+          {/* Rate limit and error limit */}
+          <section className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <NumberField
+                id="profile-rate-limit"
+                label={t("settings.ai.profiles.modelSettings.rateLimit")}
+                value={form.rateLimitSeconds}
+                onChange={(v) => set('rateLimitSeconds', v)}
+                placeholder="0"
+                step="1"
+              />
+              <p className="text-label-sm text-tertiary">{t("settings.ai.profiles.modelSettings.rateLimitDesc")}</p>
+            </div>
+            <div className="space-y-1">
+              <NumberField
+                id="profile-mistake-limit"
+                label={t("settings.ai.profiles.modelSettings.mistakeLimit")}
+                value={form.consecutiveMistakeLimit}
+                onChange={(v) => set('consecutiveMistakeLimit', v)}
+                placeholder="0"
+                step="1"
+              />
+              <p className="text-label-sm text-tertiary">{t("settings.ai.profiles.modelSettings.mistakeLimitDesc")}</p>
+            </div>
+          </section>
+          {mistakeLimitZero && (
+            <p className="flex items-start gap-1.5 text-label-sm text-warning" data-testid="profile-mistake-limit-warning">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+              {t("settings.ai.profiles.modelSettings.mistakeLimitWarning")}
+            </p>
+          )}
+
+          {/* Custom model info */}
+          <section className="space-y-2.5" data-testid="profile-custom-model">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-label font-medium">{t("settings.ai.profiles.modelSettings.customModel")}</h3>
+              <Button variant="ghost" size="sm" onClick={resetCustomModelInfo}>
+                {t("settings.ai.profiles.modelSettings.resetDefaults")}
+              </Button>
+            </div>
+            <p className="text-label-sm text-tertiary">{t("settings.ai.profiles.modelSettings.customModelDesc")}</p>
+            <div className="grid grid-cols-2 gap-3">
+              <NumberField id="profile-max-tokens" label={t("settings.ai.profiles.modelSettings.maxTokens")} value={form.maxTokens} onChange={(v) => set('maxTokens', v)} step="1" />
+              <NumberField id="profile-context-window" label={t("settings.ai.profiles.modelSettings.contextWindow")} value={form.contextWindow} onChange={(v) => set('contextWindow', v)} step="1" />
+            </div>
+            <div className="space-y-1.5">
+              <CapabilityCheckbox id="profile-supports-images" label={t("settings.ai.profiles.modelSettings.supportsImages")} checked={form.supportsImages} onChange={(v) => set('supportsImages', v)} />
+              <CapabilityCheckbox id="profile-supports-computer-use" label={t("settings.ai.profiles.modelSettings.supportsComputerUse")} checked={form.supportsComputerUse} onChange={(v) => set('supportsComputerUse', v)} />
+              <CapabilityCheckbox id="profile-supports-prompt-cache" label={t("settings.ai.profiles.modelSettings.supportsPromptCache")} checked={form.supportsPromptCache} onChange={(v) => set('supportsPromptCache', v)} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <NumberField id="profile-input-price" label={t("settings.ai.profiles.modelSettings.inputPrice")} value={form.inputPrice} onChange={(v) => set('inputPrice', v)} step="0.01" />
+              <NumberField id="profile-output-price" label={t("settings.ai.profiles.modelSettings.outputPrice")} value={form.outputPrice} onChange={(v) => set('outputPrice', v)} step="0.01" />
+              <NumberField id="profile-cache-reads-price" label={t("settings.ai.profiles.modelSettings.cacheReadsPrice")} value={form.cacheReadsPrice} onChange={(v) => set('cacheReadsPrice', v)} step="0.01" />
+              <NumberField id="profile-cache-writes-price" label={t("settings.ai.profiles.modelSettings.cacheWritesPrice")} value={form.cacheWritesPrice} onChange={(v) => set('cacheWritesPrice', v)} step="0.01" />
+            </div>
+          </section>
+
+          {error && <p role="alert" className="text-label-sm text-destructive">{error}</p>}
+        </div>
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
+          <Button variant="primary" onClick={handleSave} disabled={saving}>{t("common.save")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

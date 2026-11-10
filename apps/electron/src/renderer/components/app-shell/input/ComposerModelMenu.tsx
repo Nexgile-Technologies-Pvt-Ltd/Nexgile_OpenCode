@@ -20,7 +20,7 @@ import {
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
 import { ANTHROPIC_MODELS, getModelShortName, type ModelDefinition } from '@config/models'
 import { isCompatProvider, modelSupportsImages, type LlmConnectionWithStatus } from '@config/llm-connections'
-import { THINKING_LEVELS, getThinkingLevelNameKey, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import { thinkingLevelsForModel, getThinkingLevelNameKey, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { AUTO_MODEL_ID, isAutoModel } from '@nexgile/shared/agent/model-router'
 import { stripPiPrefixForDisplay } from './model-picker-helpers'
 import type { PickerMode } from './picker-mode'
@@ -149,7 +149,9 @@ export function ComposerModelMenu({
   const { t } = useTranslation()
   // Only models the organization allows (managed settings, issue #79)
   const allowedModels = useAllowedModels()
-  const availableThinkingLevels = THINKING_LEVELS
+  // Minimal only for models that take it (PRV-04)
+  const currentModelEntry = availableModels.find(m => (typeof m === 'string' ? m : m.id) === currentModel)
+  const availableThinkingLevels = thinkingLevelsForModel(currentModelEntry ?? currentModel)
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>

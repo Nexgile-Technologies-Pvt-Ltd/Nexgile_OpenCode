@@ -112,6 +112,8 @@ import {
 } from './system-prompt-override.ts';
 import { createRequestBodyExtension, type RequestBodyContext } from './request-body-extras.ts';
 import type { ProviderOptions } from '../../shared/src/config/provider-options.ts';
+import type { ProfileModelSettings } from '../../shared/src/config/profile-settings.ts';
+import { applyCustomModelInfo, createRequestRateLimiter } from './model-settings.ts';
 import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS } from './compaction-wait.ts';
 import type { PiCompactResult, PiContextUsagePayload, PiIgnoreResultFilter, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
@@ -163,6 +165,8 @@ interface InitMessage {
   piAuth?: { provider: string; credential: PiCredential };
   /** Provider-specific options of the connection (PRV-02, `LlmConnection.providerOptions`). */
   providerOptions?: ProviderOptions;
+  /** Model settings of the connection's profile (PRV-04, `LlmConnection.modelSettings`). */
+  modelSettings?: ProfileModelSettings;
   /** Default terminal profile (#32): the bash tool runs commands in this shell. Unset: bash. */
   shellProfile?: TerminalProfile;
 }
@@ -814,7 +818,7 @@ async function ensureSession(): Promise<AgentSession> {
   // Set model if specified
   if (initConfig.model) {
     try {
-      const piModel = resolvePiModel(modelRegistry, initConfig.model, initConfig.piAuth?.provider, shouldPreferCustomEndpoint());
+      const piModel = withProfileModelInfo(resolvePiModel(modelRegistry, initConfig.model, initConfig.piAuth?.provider, shouldPreferCustomEndpoint()));
       if (piModel) {
         // Verify resolved model's provider is compatible with the authenticated provider.
         // Without this, a model that resolves to a different provider (e.g. azure
@@ -858,7 +862,7 @@ async function ensureSession(): Promise<AgentSession> {
     systemPromptOverride,
     // LM Studio speculative decoding and other per-connection body fields (PRV-01)
     extraExtensions: [
-      createRequestBodyExtension(requestBodyContext),
+      createRequestBodyExtension(mainRequestBodyContext, chatRateLimiter),
       ...(toolAllowlist.includes(TOOL_SEARCH_TOOL_NAME) ? [createToolSearchExtension()] : []),
     ],
   });
@@ -1613,6 +1617,25 @@ function requestBodyContext(): RequestBodyContext {
   };
 }
 
+/** The chat's own requests also get the profile's temperature and verbosity (PRV-04). */
+function mainRequestBodyContext(): RequestBodyContext {
+  return {
+    ...requestBodyContext(),
+    modelSettings: initConfig?.modelSettings,
+    api: (piSession?.model as { api?: string } | undefined)?.api,
+  };
+}
+
+/** The profile's rate limit between the chat's requests (PRV-04). */
+const chatRateLimiter = createRequestRateLimiter(() => initConfig?.modelSettings?.rateLimitSeconds);
+
+/** The model with the profile's custom model info (context window, max tokens, images; PRV-04). */
+function withProfileModelInfo<T extends { contextWindow: number; maxTokens: number; input?: string[] }>(model: T): T;
+function withProfileModelInfo<T extends { contextWindow: number; maxTokens: number; input?: string[] }>(model: T | undefined): T | undefined;
+function withProfileModelInfo<T extends { contextWindow: number; maxTokens: number; input?: string[] }>(model: T | undefined): T | undefined {
+  return model ? applyCustomModelInfo(model, initConfig?.modelSettings?.customModelInfo) : model;
+}
+
 /** Craft wire auth with the provider id the Pi SDK knows (see pi-provider-ids.ts). */
 function toPiAuth(piAuth: NonNullable<InitMessage['piAuth']>): NonNullable<InitMessage['piAuth']> {
   return { ...piAuth, provider: toPiProviderId(piAuth.provider) };
@@ -1967,7 +1990,7 @@ async function handleUpdateRuntimeConfig(msg: RuntimeConfigUpdateMessage): Promi
         throw new Error(`Could not resolve model after runtime update: ${msg.model}`);
       }
 
-      await piSession.setModel(piModel);
+      await piSession.setModel(withProfileModelInfo(piModel));
       setInterceptorApiHints(piModel as { api?: string; provider?: string; baseUrl?: string });
       debugLog(`[runtime_config] Updated runtime config and active model: ${piModel.provider}/${piModel.id}`);
     } else {
@@ -2015,7 +2038,7 @@ async function handleSetModel(msg: Extract<InboundMessage, { type: 'set_model' }
     return;
   }
   try {
-    await piSession.setModel(piModel);
+    await piSession.setModel(withProfileModelInfo(piModel));
     setInterceptorApiHints(piModel as { api?: string; provider?: string; baseUrl?: string });
     // Keep initConfig.model current so downstream consumers that read it (e.g. the web-search
     // provider's model derivation, #1023) reflect the switch — setModel alone didn't update it.

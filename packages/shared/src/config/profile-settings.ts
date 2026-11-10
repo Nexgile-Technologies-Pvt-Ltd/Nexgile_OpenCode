@@ -53,6 +53,42 @@ export interface ProfileModelSettings {
 
 export const PROFILE_TEMPERATURE_MAX = 2;
 
+/** Custom prices of a profile, USD per million tokens (PRV-04). */
+export interface ProfileModelPrices {
+  input: number;
+  output: number;
+  cacheReads: number;
+  cacheWrites: number;
+}
+
+/**
+ * The profile's custom prices, or undefined when it sets none (the provider's own
+ * cost is used). A price left empty counts as 0, as in the reference.
+ */
+export function profileModelPrices(settings: ProfileModelSettings | undefined): ProfileModelPrices | undefined {
+  const info = settings?.customModelInfo;
+  if (!info) return undefined;
+  const { inputPrice, outputPrice, cacheReadsPrice, cacheWritesPrice } = info;
+  if ([inputPrice, outputPrice, cacheReadsPrice, cacheWritesPrice].every(price => price === undefined)) return undefined;
+  return {
+    input: inputPrice ?? 0,
+    output: outputPrice ?? 0,
+    cacheReads: cacheReadsPrice ?? 0,
+    cacheWrites: cacheWritesPrice ?? 0,
+  };
+}
+
+/** The cost in USD of the tokens a turn was billed for, at the profile's prices. */
+export function priceBilledTokens(
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number },
+  prices: ProfileModelPrices,
+): number {
+  return (tokens.input * prices.input
+    + tokens.output * prices.output
+    + tokens.cacheRead * prices.cacheReads
+    + tokens.cacheWrite * prices.cacheWrites) / 1_000_000;
+}
+
 const NUMBER_FIELDS = ['maxTokens', 'contextWindow', 'inputPrice', 'outputPrice', 'cacheReadsPrice', 'cacheWritesPrice'] as const;
 const INTEGER_FIELDS = new Set<string>(['maxTokens', 'contextWindow']);
 const BOOLEAN_FIELDS = ['supportsImages', 'supportsComputerUse', 'supportsPromptCache'] as const;
@@ -196,4 +232,109 @@ export function uniqueProfileSlug(name: string, existingSlugs: ReadonlySet<strin
     const candidate = `${base}-${n}`;
     if (!existingSlugs.has(candidate)) return candidate;
   }
+}
+
+// ============================================================
+// Model Settings form (PRV-04)
+// ============================================================
+
+/** What the Model Settings dialog edits: text fields as typed, switches as booleans. */
+export interface ProfileModelSettingsForm {
+  verbosity: ProfileVerbosity | '';
+  useCustomTemperature: boolean;
+  temperature: string;
+  rateLimitSeconds: string;
+  consecutiveMistakeLimit: string;
+  maxTokens: string;
+  contextWindow: string;
+  supportsImages: boolean | null;
+  supportsComputerUse: boolean | null;
+  supportsPromptCache: boolean | null;
+  inputPrice: string;
+  outputPrice: string;
+  cacheReadsPrice: string;
+  cacheWritesPrice: string;
+}
+
+/** Form field whose value is not a usable number. */
+export type ProfileModelSettingsFormError = { field: keyof ProfileModelSettingsForm };
+
+function formText(value: number | undefined): string {
+  return value === undefined ? '' : String(value);
+}
+
+/** The form for a profile's current settings. */
+export function profileModelSettingsForm(settings: ProfileModelSettings | undefined): ProfileModelSettingsForm {
+  const info = settings?.customModelInfo;
+  return {
+    verbosity: settings?.verbosity ?? '',
+    useCustomTemperature: settings?.temperature !== undefined,
+    temperature: formText(settings?.temperature ?? 0),
+    rateLimitSeconds: formText(settings?.rateLimitSeconds),
+    consecutiveMistakeLimit: formText(settings?.consecutiveMistakeLimit),
+    maxTokens: formText(info?.maxTokens),
+    contextWindow: formText(info?.contextWindow),
+    supportsImages: info?.supportsImages ?? null,
+    supportsComputerUse: info?.supportsComputerUse ?? null,
+    supportsPromptCache: info?.supportsPromptCache ?? null,
+    inputPrice: formText(info?.inputPrice),
+    outputPrice: formText(info?.outputPrice),
+    cacheReadsPrice: formText(info?.cacheReadsPrice),
+    cacheWritesPrice: formText(info?.cacheWritesPrice),
+  };
+}
+
+/** Empty text = unset; anything else must be a number in range. */
+function parseFormNumber(text: string, { integer = false, min = 0, max = Infinity, positive = false } = {}): number | undefined | null {
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value < min || value > max) return null;
+  if (integer && !Number.isInteger(value)) return null;
+  if (positive && value <= 0) return null;
+  return value;
+}
+
+/**
+ * The model settings the form describes, keeping the profile's reasoning effort
+ * (set from its own menu). Returns the first field that does not hold a usable
+ * number instead.
+ */
+export function profileModelSettingsFromForm(
+  form: ProfileModelSettingsForm,
+  reasoningEffort: ThinkingLevel | undefined,
+): { ok: true; settings: ProfileModelSettings | undefined } | { ok: false; error: ProfileModelSettingsFormError } {
+  const numbers: Array<[keyof ProfileModelSettingsForm, number | undefined | null]> = [
+    ['temperature', form.useCustomTemperature ? parseFormNumber(form.temperature || '0', { max: PROFILE_TEMPERATURE_MAX }) : undefined],
+    ['rateLimitSeconds', parseFormNumber(form.rateLimitSeconds)],
+    ['consecutiveMistakeLimit', parseFormNumber(form.consecutiveMistakeLimit, { integer: true })],
+    ['maxTokens', parseFormNumber(form.maxTokens, { integer: true, positive: true })],
+    ['contextWindow', parseFormNumber(form.contextWindow, { integer: true, positive: true })],
+    ['inputPrice', parseFormNumber(form.inputPrice)],
+    ['outputPrice', parseFormNumber(form.outputPrice)],
+    ['cacheReadsPrice', parseFormNumber(form.cacheReadsPrice)],
+    ['cacheWritesPrice', parseFormNumber(form.cacheWritesPrice)],
+  ];
+  const bad = numbers.find(([, value]) => value === null);
+  if (bad) return { ok: false, error: { field: bad[0] } };
+  const value = Object.fromEntries(numbers) as Record<string, number | undefined>;
+  const raw = {
+    reasoningEffort,
+    verbosity: form.verbosity || undefined,
+    temperature: value.temperature,
+    rateLimitSeconds: value.rateLimitSeconds,
+    consecutiveMistakeLimit: value.consecutiveMistakeLimit,
+    customModelInfo: {
+      maxTokens: value.maxTokens,
+      contextWindow: value.contextWindow,
+      supportsImages: form.supportsImages ?? undefined,
+      supportsComputerUse: form.supportsComputerUse ?? undefined,
+      supportsPromptCache: form.supportsPromptCache ?? undefined,
+      inputPrice: value.inputPrice,
+      outputPrice: value.outputPrice,
+      cacheReadsPrice: value.cacheReadsPrice,
+      cacheWritesPrice: value.cacheWritesPrice,
+    },
+  };
+  return { ok: true, settings: normalizeProfileModelSettings(raw) };
 }

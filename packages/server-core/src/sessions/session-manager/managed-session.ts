@@ -347,6 +347,8 @@ export interface ManagedSession {
   // Whether the previous turn was interrupted (for context injection on next message).
   // Ephemeral — not persisted to disk. Cleared after one-shot injection.
   wasInterrupted?: boolean
+  /** Main-agent tool calls that failed in a row in this request (the profile's error limit, PRV-04). */
+  consecutiveToolErrors?: number
   /**
    * Runtime-only: Pi SDK message id → Craft assistant message id.
    * Populated when a `text_complete` arrives carrying `sdkMessageId`, and read

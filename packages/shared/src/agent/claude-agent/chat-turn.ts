@@ -800,10 +800,19 @@ export async function* chatTurn(
             async (input) => this.filterIgnoredSearchOutput(input),
             // Post Tool Use hooks (E7-2): their output reaches the model with the result
             async (input) => this.agentPostToolUseHook(input),
+            // The profile's rate limit (PRV-04): the next request waits for its slot
+            async () => this.waitForRequestSlot(),
           ],
         }],
         PostToolUseFailure: [{
-          hooks: [async (input) => this.agentPostToolUseHook(input)],
+          hooks: [
+            async (input) => this.agentPostToolUseHook(input),
+            async () => this.waitForRequestSlot(),
+          ],
+        }],
+        // The profile's rate limit (PRV-04) for a turn's first request
+        UserPromptSubmit: [{
+          hooks: [async () => this.waitForRequestSlot()],
         }],
 
         // ═══════════════════════════════════════════════════════════════════════════
@@ -1047,6 +1056,8 @@ This is a branched conversation. All prior messages in this conversation are par
           // A new model response of the main agent: the hooks' per-turn budgets start again (MSH-12)
           if (event.type === 'message_start' && !(message as { parent_tool_use_id?: string | null }).parent_tool_use_id) {
             this.noteModelTurnStart();
+            // The profile's rate limit (PRV-04) counts from here
+            this.noteRequestStarted();
           }
         }
 

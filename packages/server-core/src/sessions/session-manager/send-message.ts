@@ -636,6 +636,8 @@ export async function sendMessage(
     // as `turnContext`: the model sees it after the message, in <system-reminder> tags, but it
     // is not part of the stored message nor of the resend after a source activation.
     const turnContext: string[] = []
+    // The profile's error limit (PRV-04) counts failed tool calls of this request only
+    managed.consecutiveToolErrors = 0
     // A /compact turn takes no turn context, so the notice waits for the next real turn.
     if (managed.wasInterrupted && !isCompactCommand) {
       turnContext.push('<system-reminder>The previous assistant response was interrupted by the user and may be incomplete. Do not repeat or continue the interrupted response unless asked. Focus on the new message above.</system-reminder>')

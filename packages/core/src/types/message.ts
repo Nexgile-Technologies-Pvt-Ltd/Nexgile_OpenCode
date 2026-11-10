@@ -663,6 +663,11 @@ export interface AgentEventUsage {
    * they replace `costUsd`/`outputTokens` for cumulative accounting.
    */
   runningTotals?: { costUsd: number; outputTokens: number };
+  /**
+   * Tokens the turn was billed for, summed over its requests (main agent): what a profile's
+   * custom prices (PRV-04) are applied to. `inputTokens` above is the last request's context.
+   */
+  billedTokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
 }
 
 /**

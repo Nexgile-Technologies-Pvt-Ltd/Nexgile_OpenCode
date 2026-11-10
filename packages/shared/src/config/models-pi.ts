@@ -37,6 +37,8 @@ function piModelToDefinition(m: Model<Api>): ModelDefinition {
     provider: 'pi',
     contextWindow: m.contextWindow,
     supportsThinking: m.reasoning,
+    // PRV-04: the catalog sends `minimal` as is only where it maps to itself
+    supportsMinimalReasoning: !!m.reasoning && typeof m.thinkingLevelMap?.minimal === 'string' && m.thinkingLevelMap.minimal.toLowerCase() === 'minimal',
   };
 }
 

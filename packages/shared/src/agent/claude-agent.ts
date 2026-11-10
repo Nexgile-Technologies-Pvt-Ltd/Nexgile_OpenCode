@@ -10,6 +10,7 @@ import type { PostInitResult } from './backend/types.ts'
 import type { AgentError } from './errors.ts'
 import type { ClaudeSdkApiError } from './claude-sdk-error-mapper.ts'
 import { loadConfigDefaults, type Workspace, getLlmConnection } from '../config/storage.ts'
+import { createRequestRateLimiter } from './core/request-rate-limit.ts'
 import { AUTO_MODEL_ID, DEFAULT_MODEL, getModelContextWindow } from '../config/models.ts'
 import type { FileAttachment } from '../utils/files.ts'
 import type { LLMQueryOptions, LLMQueryRequest, LLMQueryResult } from './llm-tool.ts'
@@ -472,6 +473,28 @@ export class ClaudeAgent extends BaseAgent {
 
   // "Always Allow" keys come with each prompt (PromptInfo.remember) and are applied via
   // this.permissionManager.remember(); see core/permission-remember.ts
+
+  /**
+   * The profile's rate limit (PRV-04): the main agent's requests start at least
+   * `modelSettings.rateLimitSeconds` apart. A request's start is recorded when its
+   * response begins (`noteRequestStarted`), and the hooks that run before the next
+   * request (UserPromptSubmit, PostToolUse) wait for the slot.
+   */
+  private readonly requestRateLimiter = createRequestRateLimiter(() => {
+    const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
+    return connection?.modelSettings?.rateLimitSeconds;
+  });
+
+  /** Waits until the profile's rate limit lets the next request go. */
+  async waitForRequestSlot(): Promise<{ continue: true }> {
+    await this.requestRateLimiter.wait(undefined, false);
+    return { continue: true };
+  }
+
+  /** A main-agent model response began (its request went out). */
+  noteRequestStarted(): void {
+    this.requestRateLimiter.markStart();
+  }
 
   /** Whether this session talks to Anthropic directly, where the Agent tool's model aliases resolve. */
   usesFirstPartyClaude(): boolean {

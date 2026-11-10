@@ -53,7 +53,25 @@ export function buildRestartRequiredSignature(input: BackendRuntimeSignatureInpu
     piAuthProvider: connection?.piAuthProvider,
     // Provider-specific options (PRV-02) go to the subprocess at init (and into its env)
     providerOptions: connection?.providerOptions,
+    // Profile model settings the Pi subprocess applies (PRV-04). The reasoning effort only
+    // picks a new session's level, and prices are applied by the host, so neither restarts.
+    modelSettings: connection && provider === 'pi' ? piSubprocessModelSettings(connection.modelSettings) : undefined,
   }))
+}
+
+/** The part of a profile's model settings the Pi subprocess reads at init. */
+function piSubprocessModelSettings(settings: LlmConnection['modelSettings']): Record<string, unknown> | undefined {
+  if (!settings) return undefined
+  const info = settings.customModelInfo
+  const shape = definedObject({
+    temperature: settings.temperature,
+    verbosity: settings.verbosity,
+    rateLimitSeconds: settings.rateLimitSeconds,
+    contextWindow: info?.contextWindow,
+    maxTokens: info?.maxTokens,
+    supportsImages: info?.supportsImages,
+  })
+  return Object.keys(shape).length > 0 ? shape : undefined
 }
 
 /**

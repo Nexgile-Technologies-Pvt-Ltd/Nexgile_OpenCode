@@ -254,6 +254,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     customModels: runtime.customModels,
     // Provider-specific options (PRV-02): applied to each request by the subprocess
     providerOptions: this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.providerOptions : undefined,
+    // Profile model settings (PRV-04): temperature, verbosity, rate limit, custom model info
+    modelSettings: this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.modelSettings : undefined,
     autoCompactWindow: this.config.autoCompactWindow,
     // Default terminal profile (#32): the bash tool runs commands in this shell.
     shellProfile: this.shellProfile ?? undefined,

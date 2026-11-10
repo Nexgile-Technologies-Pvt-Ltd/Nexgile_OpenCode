@@ -25,7 +25,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { SettingsMenuSelect } from '@/components/settings'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
-import { THINKING_LEVELS } from '@nexgile/shared/agent/thinking-levels'
+import { thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import type { ThreadStep, ThreadStepKind } from '@nexgile/shared/threads/pane'
 import type { ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
@@ -229,7 +229,8 @@ function ThreadProfile({ workspaceId, projectSlug, thread }: { workspaceId: stri
   ]
   const efforts = [
     { value: '', label: t('threads.pane.model.profileEffort') },
-    ...THINKING_LEVELS.map(level => ({ value: level.id, label: t(level.nameKey) })),
+    // Minimal only where a model is known to take it (PRV-04)
+    ...thinkingLevelsForModel(undefined).map(level => ({ value: level.id, label: t(level.nameKey) })),
   ]
   const choose = async (patch: Partial<ProjectModelChoice>) => {
     const next = { ...value, ...patch }

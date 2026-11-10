@@ -1,6 +1,9 @@
 import type { ExtensionAPI, InlineExtension } from '@earendil-works/pi-coding-agent'
 import type { CustomEndpointConfig } from './custom-endpoint-models.ts'
 import { applyProviderOptionsToPayload, type ProviderOptions } from '../../shared/src/config/provider-options.ts'
+import type { ProfileModelSettings } from '../../shared/src/config/profile-settings.ts'
+import type { RequestRateLimiter } from '../../shared/src/agent/core/request-rate-limit.ts'
+import { applyModelSettingsToPayload } from './model-settings.ts'
 
 /**
  * Fields a connection adds to every chat request body its endpoint receives.
@@ -37,6 +40,10 @@ export interface RequestBodyContext {
   /** Pi provider id of the connection (after `toPiProviderId`). */
   provider?: string
   providerOptions?: ProviderOptions
+  /** The profile's model settings (PRV-04): temperature and verbosity are applied here. */
+  modelSettings?: ProfileModelSettings
+  /** API of the session's current model (`openai-responses`, `anthropic-messages`, …). */
+  api?: string
 }
 
 /**
@@ -54,17 +61,23 @@ export function transformProviderRequest(payload: unknown, context: RequestBodyC
     providerOptions: context.providerOptions,
     numCtx: context.customEndpoint?.numCtx,
   })
-  return withOptions ?? extended
+  const withSettings = applyModelSettingsToPayload(withOptions ?? base, context.modelSettings, context.api)
+  return withSettings ?? withOptions ?? extended
 }
 
 /**
  * Inline extension that adds the connection's request changes to each provider
  * request. `getContext` is read per request, so a runtime config update
- * (an edited connection) applies to the next request.
+ * (an edited connection) applies to the next request. With a rate limiter, each
+ * request first waits until the profile's rate limit lets it go.
  */
-export function createRequestBodyExtension(getContext: () => RequestBodyContext): InlineExtension {
+export function createRequestBodyExtension(getContext: () => RequestBodyContext, rateLimiter?: RequestRateLimiter): InlineExtension {
   const factory = (pi: ExtensionAPI): void => {
-    pi.on('before_provider_request', (event) => transformProviderRequest(event.payload, getContext()))
+    pi.on('before_provider_request', async (event) => {
+      // The profile's rate limit (PRV-04): each request of the chat waits its turn
+      if (rateLimiter) await rateLimiter.wait()
+      return transformProviderRequest(event.payload, getContext())
+    })
   }
   return { name: NEXGILE_REQUEST_BODY_EXTENSION_NAME, factory, hidden: true }
 }

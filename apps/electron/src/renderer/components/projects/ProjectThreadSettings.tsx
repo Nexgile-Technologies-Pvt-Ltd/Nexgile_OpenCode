@@ -32,7 +32,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { useThreadsSettings } from '@/hooks/useThreadsSettings'
 import { cn } from '@/lib/utils'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
-import { THINKING_LEVELS } from '@nexgile/shared/agent/thinking-levels'
+import { thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
 import { THREADS_SETTING_LIMITS } from '@nexgile/shared/threads/settings'
 import type { ProjectThreadsSettingsInfo } from '@nexgile/shared/threads/types'
 import {
@@ -272,7 +272,8 @@ function ModelSetting({ which, value, onSave }: {
   ]
   const efforts = [
     { value: '', label: t('projectSettings.models.profileEffort') },
-    ...THINKING_LEVELS.map(level => ({ value: level.id, label: t(level.nameKey) })),
+    // Minimal only where a model is known to take it (PRV-04)
+    ...thinkingLevelsForModel(undefined).map(level => ({ value: level.id, label: t(level.nameKey) })),
   ]
   const choose = (patch: Partial<ProjectModelChoice>) => {
     const next = { ...value, ...patch }

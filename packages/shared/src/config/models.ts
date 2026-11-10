@@ -141,6 +141,8 @@ export interface ModelDefinition {
   contextWindow: number;
   /** Whether this model supports thinking/reasoning effort. Defaults to true when undefined. */
   supportsThinking?: boolean;
+  /** Whether the model takes the `minimal` reasoning effort (PRV-04). Unknown = by model id. */
+  supportsMinimalReasoning?: boolean;
   /** Explicit per-model image input capability hint, primarily for custom endpoints. */
   supportsImages?: boolean;
   /**
