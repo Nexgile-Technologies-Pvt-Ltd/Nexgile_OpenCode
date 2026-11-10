@@ -84,3 +84,72 @@ export interface SkillsMarketplacePage {
   /** A GitHub token is saved in the credential store */
   githubToken: boolean
 }
+
+// ============================================================
+// Preview (SKL-02) and install (SKL-03)
+// ============================================================
+
+/**
+ * Why a preview or an install failed (the Coding Agent's codes):
+ * - `validation`: the folder breaks the Agent Skills rules or the size limits;
+ * - `conflict`: a skill of that name exists there and was not installed from the marketplace;
+ * - `modified_locally`: update/uninstall would discard local edits (retry with `force`);
+ * - `installation`: writing to disk failed;
+ * - `network`: GitHub or the registry could not be reached;
+ * - `rate_limited`: GitHub's limit is spent (`details.resetAt`, ISO);
+ * - `not_found`: unknown skill, or not installed;
+ * - `unsupported`: e.g. a project install without a folder, or a link that is not a GitHub folder.
+ */
+export type SkillsMarketplaceErrorCode =
+  | 'validation'
+  | 'conflict'
+  | 'modified_locally'
+  | 'installation'
+  | 'network'
+  | 'rate_limited'
+  | 'not_found'
+  | 'unsupported'
+
+export interface SkillsMarketplaceError {
+  code: SkillsMarketplaceErrorCode
+  /** The host's own sentence, shown under the code's headline */
+  message: string
+  details?: Record<string, string>
+}
+
+/** A file of a skill folder, as the preview lists it */
+export interface SkillFileEntry {
+  /** Relative to the skill folder, forward slashes */
+  path: string
+  size: number
+}
+
+/** Notes the preview shows under "Warnings" */
+export type SkillPreviewWarning =
+  | { code: 'nameMismatch'; folder: string; name: string }
+  | { code: 'unverified' }
+  | { code: 'scripts' }
+
+/**
+ * Everything the preview shows. Resolving it pins the skill to a commit and downloads
+ * its files to a temporary folder; Install (SKL-03) writes exactly those files.
+ */
+export interface SkillDetail {
+  /** The catalog entry, with the SKILL.md name and license */
+  skill: MarketplaceSkill
+  /** Raw SKILL.md, front matter included: what the agent is told */
+  skillMd: string
+  files: SkillFileEntry[]
+  totalBytes: number
+  /** The folder holds executable code (scripts/, *.sh, *.py, *.js, …) */
+  hasScripts: boolean
+  /** Commit the preview (and an install after it) is pinned to */
+  commitSha: string
+  warnings: SkillPreviewWarning[]
+  /** `github:<owner>/<repo>/<path>`: the skill's install identity */
+  installKey: string
+}
+
+export type SkillDetailResult =
+  | { ok: true; detail: SkillDetail }
+  | { ok: false; key: string; error: SkillsMarketplaceError }

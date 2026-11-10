@@ -346,6 +346,8 @@ export const RPC_CHANNELS = {
     MARKETPLACE_SEARCH: 'skills:marketplaceSearch',
     /** (token: string | null) → { githubToken: boolean }: the optional GitHub token for the marketplace */
     MARKETPLACE_SET_GITHUB_TOKEN: 'skills:marketplaceSetGithubToken',
+    /** (key) → SkillDetailResult: preview a catalog skill, pinned to a commit and downloaded to a temp folder (SKL-02) */
+    MARKETPLACE_DETAIL: 'skills:marketplaceDetail',
   },
   /** Plugin packages (#62): bundles of skills, sources, commands and agents */
   plugins: {

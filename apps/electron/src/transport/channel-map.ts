@@ -311,6 +311,7 @@ export const CHANNEL_MAP = {
   deleteSkill: invoke(RPC_CHANNELS.skills.DELETE),
   searchSkillsMarketplace: invoke(RPC_CHANNELS.skills.MARKETPLACE_SEARCH),
   setSkillsMarketplaceGithubToken: invoke(RPC_CHANNELS.skills.MARKETPLACE_SET_GITHUB_TOKEN),
+  getSkillsMarketplaceDetail: invoke(RPC_CHANNELS.skills.MARKETPLACE_DETAIL),
   openSkillInEditor: invoke(RPC_CHANNELS.skills.OPEN_EDITOR),
   openSkillInFinder: invoke(RPC_CHANNELS.skills.OPEN_FINDER),
   getSkillsSettings: invoke(RPC_CHANNELS.skills.GET_SETTINGS),

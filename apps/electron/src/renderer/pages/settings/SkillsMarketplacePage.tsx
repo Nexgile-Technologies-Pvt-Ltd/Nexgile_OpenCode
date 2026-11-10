@@ -31,9 +31,10 @@ import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { LoadedSkill } from '../../../shared/types'
+import { SCOPE_LABEL_KEYS, SkillDetailView } from './SkillDetailView'
 import type {
   MarketplaceSkill,
-  MarketplaceSkillInstallScope,
+  SkillDetailResult,
   SkillsCatalogSourceStatus,
   SkillsMarketplacePage as MarketplacePage,
   SkillsMarketplaceTab,
@@ -50,13 +51,6 @@ const SEARCH_DELAY_MS = 300
 function leaveSettingsFor(route: Parameters<typeof navigate>[0]) {
   window.dispatchEvent(new CustomEvent('craft:close-settings'))
   navigate(route)
-}
-
-const SCOPE_LABEL_KEYS: Record<MarketplaceSkillInstallScope, string> = {
-  global: 'skillsMarketplace.scope.global',
-  workspace: 'skillsMarketplace.scope.workspace',
-  project: 'skillsMarketplace.scope.project',
-  plugin: 'skillsMarketplace.scope.plugin',
 }
 
 type Tab = SkillsMarketplaceTab | 'installed'
@@ -100,12 +94,12 @@ function Badge({ children, tone = 'neutral', testId }: { children: React.ReactNo
   )
 }
 
-function SkillRow({ skill }: { skill: MarketplaceSkill }) {
+function SkillRow({ skill, onOpen }: { skill: MarketplaceSkill; onOpen: () => void }) {
   const { t } = useTranslation()
   const installed = skill.installed ?? []
   return (
     <div
-      className={cn(settingsUI.cardPadding, 'flex items-start gap-3')}
+      className={cn(settingsUI.cardPadding, 'flex items-start gap-3 hover:bg-fill-hover')}
       role="group"
       aria-label={skill.displayName}
       data-testid="skills-marketplace-entry"
@@ -115,8 +109,15 @@ function SkillRow({ skill }: { skill: MarketplaceSkill }) {
       <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-fill-hover text-secondary" aria-hidden>
         {skill.kind === 'collection' ? <FolderGit2 className="size-4" /> : <Zap className="size-4" />}
       </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+      {/* Opening a skill shows its preview (SKL-02); nothing is installed from the list */}
+      <button
+        type="button"
+        className="min-w-0 flex-1 cursor-pointer text-left"
+        aria-label={t('skillsMarketplace.openDetails', { name: skill.displayName })}
+        data-testid="skills-marketplace-open"
+        onClick={onOpen}
+      >
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className={settingsUI.label}>{skill.displayName}</span>
           {skill.tier === 'official' && (
             <Badge tone="accent" testId="skills-marketplace-official">
@@ -137,9 +138,9 @@ function SkillRow({ skill }: { skill: MarketplaceSkill }) {
               {t('skillsMarketplace.badge.installed', { scopes: installed.map(scope => t(SCOPE_LABEL_KEYS[scope])).join(', ') })}
             </Badge>
           )}
-        </div>
-        {skill.description && <p className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2')}>{skill.description}</p>}
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-tertiary" data-testid="skills-marketplace-source">
+        </span>
+        {skill.description && <span className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2 block')}>{skill.description}</span>}
+        <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-tertiary" data-testid="skills-marketplace-source">
           {[
             skill.author ? t('skillsMarketplace.byAuthor', { author: skill.author }) : null,
             // "by Anthropic · from Anthropic" says it once
@@ -151,8 +152,8 @@ function SkillRow({ skill }: { skill: MarketplaceSkill }) {
               · <Star className="size-3" aria-hidden />{skill.stars.toLocaleString()}
             </span>
           )}
-        </p>
-      </div>
+        </span>
+      </button>
       <div className="flex shrink-0 items-center gap-2">
         <Button
           variant="ghost"
@@ -330,6 +331,39 @@ export default function SkillsMarketplacePage() {
   const [hasToken, setHasToken] = React.useState(false)
   const requestRef = React.useRef(0)
   const catalogTab: SkillsMarketplaceTab | null = tab === 'installed' ? null : tab
+  // The skill being previewed (SKL-02): the list stays loaded behind it
+  const [openSkill, setOpenSkill] = React.useState<MarketplaceSkill | null>(null)
+  const [detail, setDetail] = React.useState<SkillDetailResult | undefined>()
+  const [detailLoading, setDetailLoading] = React.useState(false)
+  const detailRequestRef = React.useRef(0)
+
+  const loadDetail = React.useCallback(async (skill: MarketplaceSkill) => {
+    const request = ++detailRequestRef.current
+    setDetailLoading(true)
+    setDetail(undefined)
+    try {
+      const result = await window.electronAPI.getSkillsMarketplaceDetail(skill.key)
+      if (request === detailRequestRef.current) setDetail(result)
+    } catch (error) {
+      if (request === detailRequestRef.current) {
+        setDetail({ ok: false, key: skill.key, error: { code: 'network', message: error instanceof Error ? error.message : String(error) } })
+      }
+    } finally {
+      if (request === detailRequestRef.current) setDetailLoading(false)
+    }
+  }, [])
+
+  const openDetail = (skill: MarketplaceSkill) => {
+    setOpenSkill(skill)
+    void loadDetail(skill)
+  }
+
+  const closeDetail = () => {
+    detailRequestRef.current++
+    setOpenSkill(null)
+    setDetail(undefined)
+    setDetailLoading(false)
+  }
 
   const load = React.useCallback(async (options: { refresh?: boolean } = {}) => {
     if (!activeWorkspaceId || !catalogTab) return
@@ -411,6 +445,15 @@ export default function SkillsMarketplacePage() {
       description={t('skillsMarketplace.description')}
       actions={<HeaderMenu route={routes.view.settings('skills-marketplace')} />}
     >
+      {openSkill ? (
+        <SkillDetailView
+          skill={openSkill}
+          detail={detail}
+          loading={detailLoading}
+          onBack={closeDetail}
+          onRetry={() => void loadDetail(openSkill)}
+        />
+      ) : (<>
       <div className="-mt-3 flex flex-wrap items-center justify-between gap-2">
         <Button variant="ghost" size="sm" className="-ml-2" onClick={() => leaveSettingsFor(routes.view.skills())}>
           <ArrowLeft aria-hidden />
@@ -487,7 +530,7 @@ export default function SkillsMarketplacePage() {
               </SettingsCard>
             ) : (
               <SettingsCard className={cn(loading && 'opacity-60')}>
-                {skills.map(skill => <SkillRow key={skill.key} skill={skill} />)}
+                {skills.map(skill => <SkillRow key={skill.key} skill={skill} onOpen={() => openDetail(skill)} />)}
               </SettingsCard>
             )}
             {page?.nextCursor && skills.length > 0 && (
@@ -503,6 +546,7 @@ export default function SkillsMarketplacePage() {
       </SettingsSection>
 
       {tab !== 'installed' && <GithubTokenSection hasToken={hasToken} onChanged={(next) => { setHasToken(next); void load({ refresh: true }) }} />}
+      </>)}
     </SettingsPage>
   )
 }

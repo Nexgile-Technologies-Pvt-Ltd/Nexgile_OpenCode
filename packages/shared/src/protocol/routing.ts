@@ -615,6 +615,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // the Skills Marketplace is read by the server, with its GitHub token (SKL-01)
   RPC_CHANNELS.skills.MARKETPLACE_SEARCH,
   RPC_CHANNELS.skills.MARKETPLACE_SET_GITHUB_TOKEN,
+  RPC_CHANNELS.skills.MARKETPLACE_DETAIL,
 
   // plugins — per-workspace plugin packages (installFromFolder reads a path on the workspace's server)
   RPC_CHANNELS.plugins.LIST,

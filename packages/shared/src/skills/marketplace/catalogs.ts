@@ -78,11 +78,11 @@ function tierOf(id: SkillsCatalogSourceId): SkillsCatalogTier {
   return id === 'anthropic' || id === 'vercel' ? 'official' : 'community';
 }
 
-function githubApiUrl(): string {
+export function githubApiUrl(): string {
   return (process.env[GITHUB_API_URL_ENV]?.trim() || 'https://api.github.com').replace(/\/+$/, '');
 }
 
-function githubRawUrl(): string {
+export function githubRawUrl(): string {
   return (process.env[GITHUB_RAW_URL_ENV]?.trim() || 'https://raw.githubusercontent.com').replace(/\/+$/, '');
 }
 

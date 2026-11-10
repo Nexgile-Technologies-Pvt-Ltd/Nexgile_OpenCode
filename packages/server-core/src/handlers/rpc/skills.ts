@@ -1,7 +1,7 @@
 import { join } from 'path'
 import { existsSync, readdirSync, statSync } from 'fs'
 import { RPC_CHANNELS, type SkillFile } from '@nexgile/shared/protocol'
-import type { SkillsMarketplacePage, SkillsMarketplaceQuery } from '@nexgile/shared/skills/marketplace/types'
+import type { SkillDetailResult, SkillsMarketplacePage, SkillsMarketplaceQuery } from '@nexgile/shared/skills/marketplace/types'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -19,6 +19,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.skills.DELETE_AT,
   RPC_CHANNELS.skills.MARKETPLACE_SEARCH,
   RPC_CHANNELS.skills.MARKETPLACE_SET_GITHUB_TOKEN,
+  RPC_CHANNELS.skills.MARKETPLACE_DETAIL,
 ] as const
 
 const GITHUB_TOKEN_ID = { type: 'github_token' } as const
@@ -229,7 +230,7 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
   // Skills Marketplace (SKL-01): one page of the Official or Community tab
   server.handle(RPC_CHANNELS.skills.MARKETPLACE_SEARCH, async (_ctx, workspaceId: string, query: SkillsMarketplaceQuery): Promise<SkillsMarketplacePage> => {
     const tab = query?.tab === 'community' ? 'community' : 'official'
-    const { searchSkillsMarketplace, markInstalledSkills } = await import('@nexgile/shared/skills/marketplace')
+    const { searchSkillsMarketplace, markInstalledSkills, rememberMarketplaceSkills } = await import('@nexgile/shared/skills/marketplace')
     const githubToken = await readGithubToken()
     const result = await searchSkillsMarketplace({
       tab,
@@ -238,6 +239,8 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
       refresh: query?.refresh === true,
       githubToken,
     })
+    // A preview or install names a skill by its key; the location stays on this side (SKL-02)
+    rememberMarketplaceSkills(result.skills)
     const workspace = getWorkspaceByNameOrId(workspaceId)
     let skills = result.skills
     if (workspace) {
@@ -257,5 +260,11 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
     else await getCredentialManager().delete(GITHUB_TOKEN_ID)
     invalidateSkillsCatalogCache()
     return { githubToken: !!value }
+  })
+
+  // Skill detail preview (SKL-02): pinned to a commit, files downloaded to a temp folder only
+  server.handle(RPC_CHANNELS.skills.MARKETPLACE_DETAIL, async (_ctx, key: string): Promise<SkillDetailResult> => {
+    const { resolveSkillDetail } = await import('@nexgile/shared/skills/marketplace')
+    return resolveSkillDetail(typeof key === 'string' ? key : '', { token: await readGithubToken() })
   })
 }
