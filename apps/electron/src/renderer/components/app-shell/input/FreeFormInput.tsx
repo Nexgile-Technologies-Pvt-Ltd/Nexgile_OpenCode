@@ -1667,10 +1667,15 @@ export function FreeFormInput({
   const handleInlineSlashCommandSelect = React.useCallback((commandId: SlashCommandId) => {
     const newValue = inlineSlash.handleSelectCommand(commandId)
     const cursor = inlineSlash.lastSelectCursor()
+    // Caret after what the command typed (`/skill-name `), so the arguments follow it. Set it
+    // BEFORE the state update so the value sync places it there at once: the composer keeps
+    // focus while an entry is clicked, and keys typed before a deferred move would land at the
+    // old caret and then be split by it.
+    richInputRef.current?.setSelectionRange(cursor, cursor)
     setInput(newValue)
     syncToParent(newValue)
-    // Caret after what the command typed (`/skill-name `), so the arguments follow it
     setTimeout(() => {
+      if (document.activeElement?.getAttribute('contenteditable') === 'true') return
       richInputRef.current?.focus()
       richInputRef.current?.setSelectionRange(cursor, cursor)
     }, 0)
