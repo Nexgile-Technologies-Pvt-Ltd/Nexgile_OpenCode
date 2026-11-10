@@ -121,6 +121,13 @@ test('custom agents: picker groups, instructions, tools, hooks, /agent-name comm
   await window.keyboard.press('Escape')
   await window.getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
+  // MSH-15: the workspace agent's hook came with the project, so it runs once approved
+  const hookReview = window.getByTestId('hook-review-banner')
+  await hookReview.getByRole('button', { name: 'Review hooks' }).click()
+  const review = window.getByTestId('hook-review-dialog')
+  await expect(review.locator('[data-hook-review^="agent:reviewer/"]')).toContainText('Code reviewer')
+  await review.getByRole('button', { name: 'Approve' }).click()
+  await expect(hookReview).toBeHidden()
 
   // KR-28: the picker groups Built-in, User and Workspace agents
   await agentChip(window).click()

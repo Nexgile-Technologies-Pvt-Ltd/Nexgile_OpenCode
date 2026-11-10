@@ -108,6 +108,7 @@ describe('getAlwaysAskMatch: protected paths', () => {
       [join(configDir, 'config.json'), 'app configuration'],
       [join(configDir, 'agents', 'a.md'), 'agent configuration'],
       [join(configDir, 'hooks', 'h.json'), 'hook configuration'],
+      [join(configDir, 'hook-approvals.json'), 'hook approvals (hook-approvals.json)'],
       [join(configDir, 'permissions', 'default.json'), 'permission rules'],
       [join(workspaceRootPath, 'permissions.json'), 'permission rules (permissions.json)'],
       [join(workspaceRootPath, 'sources', 'github', 'permissions.json'), 'permission rules (permissions.json)'],

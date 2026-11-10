@@ -12,7 +12,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
-import { trustFolder } from './support/trust'
+import { approveProjectHooks, trustFolder } from './support/trust'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry } from './support/setup'
 
@@ -78,6 +78,8 @@ test('File Create, Save and Delete hooks run for files matching their globs', as
   hook('md-deleted', { name: 'MD deleted', trigger: 'fileDelete', matcher: 'docs/*.md', action: { type: 'shell', command } })
   hook('disabled', { name: 'Disabled', enabled: false, trigger: 'fileSave', action: { type: 'shell', command } })
   hook('review-doc', { name: 'Review docs', trigger: 'fileSave', matcher: 'docs/**/*.md', action: { type: 'agent', prompt: REVIEW_PROMPT } })
+  // Project hooks run once the user approved them (MSH-15)
+  await approveProjectHooks(window, project)
 
   // Give the watcher time to start (it checks for file hooks every few seconds)
   await expect.poll(async () => {

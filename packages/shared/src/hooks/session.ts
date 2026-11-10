@@ -19,6 +19,7 @@ import { unwatchFile, watchFile, type Stats } from 'node:fs';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
+import { getHooksJsonApprovalState } from './trust.ts';
 import {
   BARE_PAYLOAD_HOOK_EVENTS,
   COMPLETION_HOOK_EVENTS,
@@ -193,6 +194,8 @@ export interface HookSessionOptions extends HookSessionIdentity {
   loadSnapshot?: (projectRoot: string) => HooksJsonSnapshot;
   runCommand?: HookCommandRunner;
   isProjectTrusted?: (projectRoot: string) => boolean;
+  /** Test seam: whether a project hook was approved (MSH-15; default: the approvals file). */
+  isHookApproved?: (loaded: LoadedHooksJsonHook) => boolean;
   /** Called with each run (default: the Output panel's Hooks channel). */
   onRun?: (report: HookRunReport) => void;
   /** Notices raised outside a turn (FileChanged hooks). */
@@ -228,6 +231,15 @@ export class HookSession {
   reload(): void {
     this.snapshot = null;
     this.getSnapshot();
+  }
+
+  private isApproved(loaded: LoadedHooksJsonHook): boolean {
+    if (this.options.isHookApproved) return this.options.isHookApproved(loaded);
+    try {
+      return getHooksJsonApprovalState(this.options.projectRoot, loaded) === 'approved';
+    } catch {
+      return false;
+    }
   }
 
   private isTrusted(): boolean {
@@ -287,7 +299,8 @@ export class HookSession {
         ...(this.options.runCommand ? { runCommand: this.options.runCommand } : {}),
         ...(answerInterpreter ? { interpret: answerInterpreter } : {}),
         // Trust is read at each run: revoking it stops project hooks at their next run
-        mayRun: loaded => loaded.scope !== 'project' || this.isTrusted(),
+        // and so is approval (MSH-15): a project hook runs only as the user approved it
+        mayRun: loaded => loaded.scope !== 'project' || (this.isTrusted() && this.isApproved(loaded)),
         onRun: report => {
           try {
             (this.options.onRun ?? logHookRun)(report);

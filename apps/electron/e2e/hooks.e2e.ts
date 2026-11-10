@@ -127,6 +127,18 @@ test('hook files are created, listed, toggled and run from the Hooks panel; auto
   // A global hook is listed under Global
   await expect(hookRow(window, 'Global', 'Global hello')).toContainText('File Save')
 
+  // MSH-15: a hook file written outside the app runs only once approved (Review Workspace Hooks → Approve)
+  await expect(hookRow(window, 'Workspace', 'Ask the agent')).toContainText('Needs approval')
+  await expect(hookRow(window, 'Workspace', 'Say hello')).not.toContainText('Needs approval')
+  await window.getByRole('button', { name: 'Review Workspace Hooks' }).click()
+  const review = window.getByTestId('hook-review-dialog')
+  await expect(review.locator('[data-hook-review="ask-agent"]')).toContainText(AGENT_PROMPT)
+  await expect(review.locator('[data-hook-review="ask-agent"]')).toContainText('Needs approval')
+  await expect(review.locator('[data-hook-review="say-hello"]')).toContainText('Approved')
+  await review.getByRole('button', { name: 'Approve' }).click()
+  await expect(review).toBeHidden()
+  await expect(hookRow(window, 'Workspace', 'Ask the agent')).not.toContainText('Needs approval')
+
   // A manual agent hook starts a new chat session with its prompt
   await hookRow(window, 'Workspace', 'Ask the agent').getByRole('button').first().click()
   await expect(window.getByRole('heading', { name: 'Ask the agent' })).toBeVisible()

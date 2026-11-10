@@ -1194,6 +1194,38 @@ export interface HooksListResult {
   automations: import('../hooks/types').AutomationHookEntry[]
 }
 
+/** A project hook as the "Review hooks" list shows it (MSH-15). */
+export interface HookTrustItem {
+  id: string
+  name: string
+  /** Hook files and agent hooks. */
+  trigger?: import('../hooks/types').HookTrigger
+  /** hooks.json hooks: the event name (`PreToolUse`, …). */
+  event?: string
+  state: import('../hooks/trust').HookApprovalState
+  filePath: string
+  enabled: boolean
+  /** Set for a workspace agent's hook (its id is `agent:<agent id>/<hook id>`; hooks.json hooks: `hooks.json:<id>`). */
+  agentName?: string
+  actionType: 'shell' | 'agent'
+  /** Shell hooks: the exact executable and arguments it runs. */
+  executable?: string
+  args?: string[]
+  cwd?: string
+  /** Agent hooks: the prompt it sends. */
+  prompt?: string
+}
+
+/** Project hooks of a folder and their approval (MSH-15). */
+export interface HookTrustResult {
+  projectRoot: string
+  /** Folder trust (issue #15); project hooks never run in an untrusted folder. */
+  folderTrusted: boolean
+  /** The user chose Never for this folder. */
+  never: boolean
+  hooks: HookTrustItem[]
+}
+
 /** One hook for its detail page. */
 export interface HookDetailResult {
   scope: import('../hooks/types').HookScope

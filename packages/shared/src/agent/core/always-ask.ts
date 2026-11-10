@@ -121,6 +121,7 @@ export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext 
     if (rel.length === 1 && (rel[0] === 'config.json' || rel[0] === 'credentials.enc' || rel[0] === 'nexgileignore')) return 'app configuration';
     if (rel.length === 1 && rel[0] === 'trusted-folders.json') return 'trusted folders (trusted-folders.json)';
     if (rel.length === 1 && rel[0] === 'mcp-project-approvals.json') return 'project MCP approvals (mcp-project-approvals.json)';
+    if (rel.length === 1 && rel[0] === 'hook-approvals.json') return 'hook approvals (hook-approvals.json)';
     if (rel[0] === 'agents') return 'agent configuration';
     if (rel[0] === 'hooks') return 'hook configuration';
     if (rel[0] === 'permissions') return 'permission rules';

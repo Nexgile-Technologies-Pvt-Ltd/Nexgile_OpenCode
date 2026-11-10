@@ -84,6 +84,7 @@ function sessionWith(hooks: LoadedHooksJsonHook[], answer: (spec: HookCommandSpe
       return answer(spec);
     },
     isProjectTrusted: () => true,
+    isHookApproved: () => true,
     onRun: () => {},
   });
   return { session, calls };
@@ -210,6 +211,7 @@ describe('hooks.json events (MSH-12)', () => {
         return result(0);
       },
       isProjectTrusted: () => trusted,
+      isHookApproved: () => true,
       onRun: () => {},
     });
     await session.emit('PreToolUse', DOCUMENTED.PreToolUse);
@@ -217,6 +219,33 @@ describe('hooks.json events (MSH-12)', () => {
     trusted = false;
     await session.emit('PreToolUse', DOCUMENTED.PreToolUse);
     expect(calls.length).toBe(1);
+  });
+
+  it('runs a project hook only while it is approved (MSH-15), checked at each run', async () => {
+    let approved = false;
+    const calls: string[] = [];
+    const project = loadedHook('PreToolUse', {}, 'project');
+    const global = loadedHook('PreToolUse', { id: 'mine' }, 'global');
+    const session = new HookSession({
+      sessionId: 's',
+      projectRoot: ROOT,
+      loadSnapshot: () => ({ hooks: [project, global], issues: [], takenAt: 0 }),
+      runCommand: async spec => {
+        calls.push(spec.command);
+        return result(0);
+      },
+      isProjectTrusted: () => true,
+      isHookApproved: loaded => loaded.scope !== 'project' || approved,
+      onRun: () => {},
+    });
+    await session.emit('PreToolUse', DOCUMENTED.PreToolUse);
+    expect(calls.length).toBe(1); // the global hook only
+    approved = true;
+    await session.emit('PreToolUse', DOCUMENTED.PreToolUse);
+    expect(calls.length).toBe(3);
+    approved = false; // revoked in another window
+    await session.emit('PreToolUse', DOCUMENTED.PreToolUse);
+    expect(calls.length).toBe(4);
   });
 
   it('keeps the snapshot it took for the rest of the session', async () => {

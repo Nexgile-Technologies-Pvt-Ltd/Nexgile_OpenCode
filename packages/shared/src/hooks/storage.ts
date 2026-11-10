@@ -26,6 +26,7 @@ import {
 import { basename, dirname, join } from 'node:path';
 import { getGlobalHooksDir, getProjectHooksDir } from '../nexgile-project/paths.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
+import { approveProjectHooks, getHookApprovalState } from './trust.ts';
 import { hookIdFromName, isValidHookId, parseHookDefinition, serializeHookDefinition } from './schema.ts';
 import {
   HOOK_FILE_VERSION,
@@ -126,18 +127,42 @@ export function loadAllHooks(projectRoot: string, options: LoadAllHooksOptions =
   // A project rooted at the config folder itself would list the same files twice.
   const global = globalDir === projectDir ? { hooks: [], issues: [] } : loadHooksFromDir(globalDir, 'global');
   const trusted = project.hooks.length === 0 || (options.projectTrusted ?? isFolderTrusted(projectRoot));
+  // Project hooks also need the user's approval on this machine (MSH-15)
+  const projectHooks = trusted
+    ? project.hooks.map(h => ({ ...h, approval: getHookApprovalState(projectRoot, h) }))
+    : project.hooks.map(h => ({ ...h, untrusted: true }));
   return {
-    hooks: [...(trusted ? project.hooks : project.hooks.map(h => ({ ...h, untrusted: true }))), ...global.hooks],
+    hooks: [...projectHooks, ...global.hooks],
     issues: [...project.issues, ...global.issues],
   };
 }
 
+/** Whether a loaded hook may run: global, or a project hook of a trusted folder that the user approved as it is now. */
+export function isHookRunnable(loaded: LoadedHook): boolean {
+  if (loaded.scope !== 'project') return true;
+  return !loaded.untrusted && loaded.approval === 'approved';
+}
+
 /**
  * The hooks that may run for a project: global hooks, plus project hooks only
- * when the project folder is trusted. Every hook runner loads through this.
+ * when the project folder is trusted and the user approved them (MSH-15).
+ * Every hook runner loads through this, on every event, so an approval that
+ * lapses or is revoked takes effect at the next hook.
  */
 export function loadRunnableHooks(projectRoot: string, options: LoadAllHooksOptions = {}): LoadedHook[] {
-  return loadAllHooks(projectRoot, options).hooks.filter(h => !h.untrusted);
+  return loadAllHooks(projectRoot, options).hooks.filter(isHookRunnable);
+}
+
+/**
+ * Approve a folder's project hooks as they are now (MSH-15): the listed ids,
+ * or every project hook when `ids` is omitted. Returns the hooks approved.
+ */
+export function approveAllProjectHooks(projectRoot: string, ids?: readonly string[]): LoadedHook[] {
+  const wanted = ids ? new Set(ids) : null;
+  const hooks = loadAllHooks(projectRoot, { projectTrusted: true }).hooks
+    .filter(h => h.scope === 'project' && (!wanted || wanted.has(h.id)));
+  approveProjectHooks(projectRoot, hooks);
+  return hooks;
 }
 
 /** One hook file: the loaded hook or why it did not load (null when the file does not exist). */

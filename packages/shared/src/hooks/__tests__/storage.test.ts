@@ -7,6 +7,7 @@ import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-fold
 import { findHooksForTrigger } from '../runner.ts';
 import {
   appendHookRunRecord,
+  approveAllProjectHooks,
   createHookId,
   deleteHookFile,
   loadAllHooks,
@@ -41,7 +42,7 @@ function writeProjectHook(root: string, id: string, content: unknown): string {
 const manual = { version: 1, name: 'Say hi', trigger: 'manual', action: { type: 'shell', command: 'echo hi' } };
 
 describe('folder trust (issue #15, KR-130)', () => {
-  it('lists project hooks of an untrusted folder but never runs them; trusting the folder turns them on', () => {
+  it('lists project hooks of an untrusted folder but never runs them; trusting the folder and approving them turns them on', () => {
     const root = tmp();
     writeProjectHook(root, 'say-hi', manual);
     const listed = loadAllHooks(root);
@@ -52,6 +53,10 @@ describe('folder trust (issue #15, KR-130)', () => {
     addTrustedFolder(root);
     try {
       expect(loadAllHooks(root).hooks[0]!.untrusted).toBeUndefined();
+      // Trusting the folder is not enough: each project hook needs approval (MSH-15)
+      expect(loadAllHooks(root).hooks[0]!.approval).toBe('pending');
+      expect(loadRunnableHooks(root)).toEqual([]);
+      approveAllProjectHooks(root);
       expect(loadRunnableHooks(root).map(h => h.id)).toEqual(['say-hi']);
       expect(findHooksForTrigger(root, 'manual').map(h => h.id)).toEqual(['say-hi']);
     } finally {

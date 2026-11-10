@@ -22,7 +22,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
-import { trustFolder } from './support/trust'
+import { approveProjectHooks, trustFolder } from './support/trust'
 import {
   lastMessageRole,
   lastUserText,
@@ -167,6 +167,8 @@ test('agent-event hooks run their actions, add output to the context and block p
       action: { type: 'shell', command: script(`${trigger}.js`, `require('fs').appendFileSync(${JSON.stringify(compactLog)}, ${JSON.stringify(trigger)} + '\\n')`) },
     })
   }
+  // Project hooks run once the user approved them (MSH-15)
+  await approveProjectHooks(window, project)
 
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)

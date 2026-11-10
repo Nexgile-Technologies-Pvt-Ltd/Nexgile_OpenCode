@@ -45,6 +45,8 @@ export const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'mcp.openWorkspaceConfig': 'shortcuts.action.openWorkspaceMcpConfig',
   'mcp.openProjectConfig': 'shortcuts.action.openProjectMcpConfig',
   'mcp.openMarketplace': 'shortcuts.action.openMcpMarketplace',
+  'hooks.reviewWorkspaceHooks': 'shortcuts.action.reviewWorkspaceHooks',
+  'hooks.revokeApproval': 'shortcuts.action.revokeHookApproval',
   'view.toggleSourceControl': 'shortcuts.action.toggleSourceControl',
   'view.toggleTerminal': 'shortcuts.action.toggleTerminal',
   'view.toggleStatusBar': 'shortcuts.action.toggleStatusBar',

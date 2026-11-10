@@ -6,6 +6,7 @@ import { getProjectHooksDir } from '../../nexgile-project/paths.ts';
 import { buildHookEnv, createShellHookRunRecord, findHooksForTrigger, runShellHookAction } from '../runner.ts';
 import type { HookDefinition } from '../types.ts';
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
+import { approveAllProjectHooks } from '../storage.ts';
 
 // Project folders under the temp folder are trusted here: project hooks and steering load only
 // from trusted folders (issue #15, KR-130). The untrusted case has its own tests.
@@ -109,6 +110,7 @@ describe('findHooksForTrigger', () => {
     write('off', { name: 'Off', enabled: false, trigger: 'fileSave', action: { type: 'shell', command: 'x' } });
     write('shell-guard', { name: 'Guard', trigger: 'preToolUse', matcher: 'shell', action: { type: 'shell', command: 'x' } });
     write('invalid', { name: 'Invalid', trigger: 'fileSave' });
+    approveAllProjectHooks(root); // MSH-15: project hooks run once approved
 
     expect(findHooksForTrigger(root, 'fileSave', { filePath: join(root, 'src', 'x.ts') }).map(h => h.id)).toEqual(['ts-save']);
     expect(findHooksForTrigger(root, 'preToolUse', { toolName: 'bash' }).map(h => h.id)).toEqual(['shell-guard']);

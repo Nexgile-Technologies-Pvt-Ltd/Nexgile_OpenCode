@@ -17,3 +17,4 @@ export * from './engine.ts';
 export * from './session.ts';
 export * from './file-changes.ts';
 export * from './payload-helpers.ts';
+export * from './trust.ts';

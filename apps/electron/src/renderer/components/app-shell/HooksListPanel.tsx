@@ -9,6 +9,9 @@
  *
  * Each hook row shows its trigger and matcher and an Enabled switch; hook files
  * that do not load are listed with an "Invalid" badge (their page says why).
+ * Workspace hooks run only once approved on this machine (MSH-15): rows show
+ * "Needs approval" or "Never", and the group offers Review Workspace Hooks and
+ * Revoke Hook Approval.
  */
 
 import * as React from 'react'
@@ -25,6 +28,7 @@ import type { HookScope, LoadedHook } from '../../../shared/types'
 import type { AutomationHookEntry, HookLoadIssue } from '@nexgile/shared/hooks/types'
 import { useHooksList } from '../hooks-panel/useHooksList'
 import { StarterHooksDialog } from '../hooks-panel/StarterHooksDialog'
+import { HookReviewDialog, HookStateBadge } from '../hooks-panel/HookReviewDialog'
 import { Button } from '@/components/ui/button'
 import { hookMatcherText, hookTriggerLabel } from '../hooks-panel/hook-format'
 
@@ -93,8 +97,19 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
   const { t } = useTranslation()
   const { data, error, reload } = useHooksList(workspaceId, workingDirectory)
   const [galleryOpen, setGalleryOpen] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
   // Optimistic switch state while the file is rewritten
   const [pendingEnabled, setPendingEnabled] = useState<Record<string, boolean>>({})
+
+  const revoke = async () => {
+    try {
+      await window.electronAPI.revokeHookApprovals(workspaceId, workingDirectory)
+      await reload()
+      toast.success(t('hooks.review.revokedToast'))
+    } catch (err) {
+      toast.error(t('hooks.review.failed'), { description: err instanceof Error ? err.message : undefined })
+    }
+  }
 
   const isSelected = (scope: HookScope, id: string) => selected?.scope === scope && selected.hookId === id
 
@@ -126,9 +141,11 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
         icon={hook.hook.action.type === 'shell' ? <SquareTerminal /> : <Bot />}
         title={hook.hook.name}
         subtitle={[hookTriggerLabel(t, hook.hook.trigger), matcher].filter(Boolean).join(' · ')}
-        badge={hook.untrusted ? <Info_Badge color="warning" className="shrink-0">{t('hooks.untrusted')}</Info_Badge> : undefined}
+        badge={hook.untrusted
+          ? <Info_Badge color="warning" className="shrink-0">{t('hooks.untrusted')}</Info_Badge>
+          : hook.scope === 'project' && hook.approval && hook.approval !== 'approved' ? <HookStateBadge state={hook.approval} /> : undefined}
         selected={isSelected(hook.scope, hook.id)}
-        dimmed={!enabled || hook.untrusted}
+        dimmed={!enabled || hook.untrusted || (hook.scope === 'project' && hook.approval !== undefined && hook.approval !== 'approved')}
         onClick={() => onHookClick(hook.scope, hook.id)}
         trailing={
           <Switch
@@ -187,6 +204,13 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
     ...data.issues.filter(i => i.scope === 'global').map(i => ({ name: i.name ?? i.id, node: issueRow(i) })),
   ].sort(byName(i => i.name))
 
+  const trustedProjectHooks = data.hooks.filter(h => h.scope === 'project' && !h.untrusted)
+  const projectNote = projectItems.length === 0
+    ? t('hooks.noWorkspaceHooks')
+    : data.hooks.some(h => h.scope === 'project' && h.untrusted) ? t('hooks.untrustedNote')
+      : trustedProjectHooks.some(h => h.approval === 'never') ? t('hooks.review.neverNote')
+        : trustedProjectHooks.some(h => h.approval === 'pending') ? t('hooks.review.pendingNote') : undefined
+
   if (projectItems.length === 0 && globalItems.length === 0 && data.automations.length === 0) {
     return (
       <EntityListEmptyScreen
@@ -206,14 +230,18 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
   return (
     <ScrollArea className={cn('flex-1', className)}>
       <div data-list-role="hooks" className="pb-4">
-        <Group
-          label={t('hooks.groupWorkspace')}
-          note={projectItems.length === 0
-            ? t('hooks.noWorkspaceHooks')
-            : data.hooks.some(h => h.scope === 'project' && h.untrusted) ? t('hooks.untrustedNote') : undefined}
-        >
+        <Group label={t('hooks.groupWorkspace')} note={projectNote}>
           {projectItems.map(i => i.node)}
         </Group>
+        {trustedProjectHooks.length > 0 && (
+          <div className="flex flex-wrap gap-2 px-gutter pb-2">
+            <Button variant="secondary" size="sm" onClick={() => setReviewOpen(true)}>{t('hooks.review.reviewWorkspaceHooks')}</Button>
+            {trustedProjectHooks.some(h => h.approval !== 'pending') && (
+              <Button variant="ghost" size="sm" onClick={() => void revoke()}>{t('hooks.review.revoke')}</Button>
+            )}
+          </div>
+        )}
+        <HookReviewDialog open={reviewOpen} onOpenChange={setReviewOpen} workspaceId={workspaceId} workingDirectory={workingDirectory} onDecided={() => void reload()} />
         {globalItems.length > 0 && (
           <Group label={t('hooks.groupGlobal')}>
             {globalItems.map(i => i.node)}

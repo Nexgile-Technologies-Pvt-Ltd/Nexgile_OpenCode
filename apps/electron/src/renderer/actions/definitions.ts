@@ -84,6 +84,20 @@ export const actions = {
     defaultHotkey: null,
     category: 'General',
   },
+  'hooks.reviewWorkspaceHooks': {
+    id: 'hooks.reviewWorkspaceHooks',
+    label: 'Review Workspace Hooks',
+    description: "Approve or turn off this folder's project hooks",
+    defaultHotkey: null,
+    category: 'General',
+  },
+  'hooks.revokeApproval': {
+    id: 'hooks.revokeApproval',
+    label: 'Revoke Hook Approval',
+    description: "Stop this folder's project hooks until they are approved again",
+    defaultHotkey: null,
+    category: 'General',
+  },
   'app.keyboardShortcuts': {
     id: 'app.keyboardShortcuts',
     label: 'Keyboard Shortcuts',

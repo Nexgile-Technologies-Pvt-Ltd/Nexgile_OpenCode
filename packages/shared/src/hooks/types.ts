@@ -225,6 +225,12 @@ export interface LoadedHook {
    * listed in the Hooks panel but never runs until the folder is trusted.
    */
   untrusted?: boolean;
+  /**
+   * Project hooks of a trusted folder (MSH-15): `approved` runs; `pending` waits for
+   * the user to review it (new, or changed since it was approved); `never` stays off.
+   * Absent for global hooks, which need no approval.
+   */
+  approval?: 'approved' | 'pending' | 'never';
 }
 
 /** A hook file that did not load, and why. */

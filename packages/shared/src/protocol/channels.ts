@@ -869,6 +869,11 @@ export const RPC_CHANNELS = {
     DELETE: 'hooks:delete',
     SET_ENABLED: 'hooks:setEnabled',
     RUN: 'hooks:run',
+    /** Project hook approvals (MSH-15): review, approve, never, revoke */
+    GET_TRUST: 'hooks:getTrust',
+    APPROVE: 'hooks:approve',
+    NEVER: 'hooks:never',
+    REVOKE: 'hooks:revoke',
     CHANGED: 'hooks:changed',
   },
   resources: {

@@ -4,6 +4,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { FileHookWatchers, createFileHookIgnoreFilter } from './session-manager/file-hooks'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
+import { approveAllProjectHooks } from '@nexgile/shared/hooks'
 
 // Project hook files load only from trusted folders (#15): trust the temp folders.
 beforeAll(() => { addTrustedFolder(tmpdir()) })
@@ -34,6 +35,7 @@ describe('FileHookWatchers (E7-3)', () => {
     // A file hook appears (written by hand or by the agent): the next refresh starts watching
     mkdirSync(join(project, '.nexgile', 'hooks'), { recursive: true })
     writeFileSync(join(project, '.nexgile', 'hooks', 'fmt.json'), JSON.stringify({ name: 'Format', trigger: 'fileSave', matcher: '*.ts', action: { type: 'shell', command: 'true' } }))
+    approveAllProjectHooks(project) // MSH-15: project hooks run once approved
     watchers.refresh()
     expect(watchers.getDispatcher(project)?.isRunning).toBe(true)
 

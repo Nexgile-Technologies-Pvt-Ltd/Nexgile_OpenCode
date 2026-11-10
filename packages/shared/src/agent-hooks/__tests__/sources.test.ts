@@ -5,6 +5,7 @@ import { join } from 'path';
 import { createAgentHookShellRunner, hooksFromCustomAgent, loadAgentEventHookFiles, recordAgentHookRuns } from '../sources.ts';
 import { runAgentHooks } from '../runtime.ts';
 import { getHooksHistoryPath } from '../../hooks/storage.ts';
+import { approveAllProjectHooks } from '../../hooks/storage.ts';
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
 
 // Project folders under the temp folder are trusted here: project hooks and steering load only
@@ -24,6 +25,7 @@ function project(hooks: Record<string, unknown>): string {
   for (const [id, hook] of Object.entries(hooks)) {
     writeFileSync(join(root, '.nexgile', 'hooks', `${id}.json`), JSON.stringify(hook));
   }
+  approveAllProjectHooks(root); // MSH-15: project hooks run once approved
   return root;
 }
 

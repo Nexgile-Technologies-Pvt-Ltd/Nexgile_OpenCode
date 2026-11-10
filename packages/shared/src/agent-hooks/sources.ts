@@ -7,7 +7,18 @@
  */
 
 import type { CustomAgentDefinition } from '../custom-agents/types.ts';
-import { appendHookRunRecord, loadRunnableHooks } from '../hooks/storage.ts';
+import { appendHookRunRecord, loadAllHooks, loadRunnableHooks } from '../hooks/storage.ts';
+import {
+  approveHookFingerprints,
+  computeHookFingerprint,
+  computeHooksJsonFingerprint,
+  describeHookCommand,
+  getHookApprovalState,
+  hooksJsonApprovalId,
+} from '../hooks/trust.ts';
+import { loadHooksJsonSnapshot } from '../hooks/session.ts';
+import { loadCustomAgentsFromDir } from '../custom-agents/storage.ts';
+import { getProjectAgentsDir } from '../nexgile-project/paths.ts';
 import { createAgentHookRunRecord, createShellHookRunRecord, runShellHookAction } from '../hooks/runner.ts';
 import { clampHookTimeout } from '../hooks/schema.ts';
 import { appendOutputLog } from '../output-logs/store.ts';
@@ -97,9 +108,116 @@ export function hooksFromCustomAgent(agent: CustomAgentDefinition | null | undef
   return hooks;
 }
 
+/** Approval id of a workspace agent's hook (MSH-15): next to hook-file ids, which never contain ":". */
+export function agentHookApprovalId(agentId: string, hookId: string): string {
+  return `agent:${agentId}/${hookId}`;
+}
+
+/** A workspace agent's hook as a project hook to approve (MSH-15). */
+function agentHookForApproval(agent: CustomAgentDefinition, hook: RunnableAgentHook): Pick<LoadedHook, 'id' | 'scope' | 'hook' | 'filePath'> & { scope: 'project' } {
+  return { id: agentHookApprovalId(agent.id, hook.id), scope: 'project', hook: toHookDefinition(hook), filePath: agent.filePath ?? '' };
+}
+
+/**
+ * A custom agent's hooks that may run: a workspace agent comes with the
+ * project, so its hooks need the user's approval like the project's hook files
+ * (MSH-15); user and built-in agents are the user's own.
+ */
+export function runnableCustomAgentHooks(projectRoot: string, agent: CustomAgentDefinition | null | undefined): RunnableAgentHook[] {
+  const hooks = hooksFromCustomAgent(agent);
+  if (!agent || agent.scope !== 'workspace') return hooks;
+  return hooks.filter(hook => getHookApprovalState(projectRoot, agentHookForApproval(agent, hook)) === 'approved');
+}
+
 /** Every hook for a session: hook files first (project, then global), then the selected agent's. */
 export function loadSessionAgentHooks(projectRoot: string, agent?: CustomAgentDefinition | null): RunnableAgentHook[] {
-  return [...loadAgentEventHookFiles(projectRoot), ...hooksFromCustomAgent(agent)];
+  return [...loadAgentEventHookFiles(projectRoot), ...runnableCustomAgentHooks(projectRoot, agent)];
+}
+
+/** Something in a project folder that runs only once the user approved it (MSH-15), for the review list. */
+export interface ApprovableProjectHook {
+  /** Approval id: the hook file id, `agent:<agent>/<hook>` or `hooks.json:<id>`. */
+  id: string;
+  name: string;
+  /** Hook files and agent hooks. */
+  trigger?: HookTrigger;
+  /** hooks.json hooks: the event name (`PreToolUse`, …). */
+  event?: string;
+  filePath: string;
+  enabled: boolean;
+  agentName?: string;
+  actionType: 'shell' | 'agent';
+  /** Shell hooks: the exact executable and arguments it runs. */
+  executable?: string;
+  args?: string[];
+  cwd?: string;
+  prompt?: string;
+  /** What the approval is bound to, as the hook is now. */
+  fingerprint: string;
+}
+
+function fromHookDefinition(projectRoot: string, entry: Pick<LoadedHook, 'id' | 'hook' | 'filePath'>, agentName?: string): ApprovableProjectHook {
+  const { hook } = entry;
+  const base = {
+    id: entry.id,
+    name: hook.name,
+    trigger: hook.trigger,
+    filePath: entry.filePath,
+    enabled: hook.enabled,
+    ...(agentName ? { agentName } : {}),
+    fingerprint: computeHookFingerprint(hook, projectRoot),
+  };
+  if (hook.action.type === 'shell') {
+    const { executable, args } = describeHookCommand(hook.action.command);
+    return { ...base, actionType: 'shell', executable, args, ...(hook.action.cwd ? { cwd: hook.action.cwd } : {}) };
+  }
+  return { ...base, actionType: 'agent', prompt: hook.action.prompt };
+}
+
+/**
+ * Everything in a project folder that needs the user's approval before it
+ * runs (MSH-15): its hook files, the hooks of its workspace agents and its
+ * hooks.json hooks. Read whatever the folder's trust, for the review list.
+ */
+export function listApprovableProjectHooks(projectRoot: string): ApprovableProjectHook[] {
+  const items: ApprovableProjectHook[] = loadAllHooks(projectRoot, { projectTrusted: true }).hooks
+    .filter(h => h.scope === 'project')
+    .map(h => fromHookDefinition(projectRoot, h));
+  try {
+    for (const agent of loadCustomAgentsFromDir(getProjectAgentsDir(projectRoot), 'workspace').agents) {
+      for (const hook of hooksFromCustomAgent(agent)) items.push(fromHookDefinition(projectRoot, agentHookForApproval(agent, hook), agent.name));
+    }
+  } catch {
+    // No agents folder, or unreadable: nothing to approve there
+  }
+  try {
+    for (const loaded of loadHooksJsonSnapshot(projectRoot, { projectTrusted: true }).hooks) {
+      if (loaded.scope !== 'project') continue;
+      const { hook } = loaded;
+      items.push({
+        id: hooksJsonApprovalId(hook.id),
+        name: hook.description || hook.id,
+        event: hook.event,
+        filePath: loaded.filePath,
+        enabled: hook.enabled,
+        fingerprint: computeHooksJsonFingerprint(hook, projectRoot),
+        ...(hook.type === 'agent'
+          ? { actionType: 'agent' as const, prompt: hook.prompt ?? '' }
+          : { actionType: 'shell' as const, executable: hook.command ?? '', args: hook.args, ...(hook.cwd ? { cwd: hook.cwd } : {}) }),
+      });
+    }
+  } catch {
+    // An unreadable hooks.json lists nothing (its issues show in the Hooks panel)
+  }
+  return items;
+}
+
+/** Approve the folder's project hooks as they are now: the listed approval ids, or all of them. */
+export function approveListedProjectHooks(projectRoot: string, ids?: readonly string[]): number {
+  const wanted = ids ? new Set(ids) : null;
+  const hooks = listApprovableProjectHooks(projectRoot).filter(h => !wanted || wanted.has(h.id));
+  approveHookFingerprints(projectRoot, hooks);
+  return hooks.length;
 }
 
 /** The hook as a hook-file definition, for the shared shell runner. */

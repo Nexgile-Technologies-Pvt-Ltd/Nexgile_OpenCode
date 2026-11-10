@@ -132,8 +132,8 @@ import type { AgentIgnoreSettingsView } from '@nexgile/shared/ignore';
 export type { AgentIgnoreSettingsView };
 // Hook types (renderer-safe: types only)
 import type { HookScope, HookFileScope, LoadedHook } from '@nexgile/shared/hooks/types';
-import type { HooksListResult, HookDetailResult, SaveHookPayload, HookRunResponse } from '@nexgile/shared/protocol';
-export type { HookScope, HookFileScope, LoadedHook, HooksListResult, HookDetailResult, SaveHookPayload, HookRunResponse };
+import type { HooksListResult, HookDetailResult, SaveHookPayload, HookRunResponse, HookTrustResult, HookTrustItem } from '@nexgile/shared/protocol';
+export type { HookScope, HookFileScope, LoadedHook, HooksListResult, HookDetailResult, SaveHookPayload, HookRunResponse, HookTrustResult, HookTrustItem };
 
 // Resource bundle types (cross-workspace export/import)
 import type { ExportResourcesOptions, ExportResult, ResourceImportMode, ResourceBundle, ResourceImportResult } from '@nexgile/shared/resources';
@@ -1387,6 +1387,11 @@ export interface ElectronAPI {
   deleteHook(workspaceId: string, scope: HookFileScope, id: string, workingDirectory?: string): Promise<void>
   setHookEnabled(workspaceId: string, scope: HookFileScope, id: string, enabled: boolean, workingDirectory?: string): Promise<void>
   runHook(workspaceId: string, scope: HookFileScope, id: string, workingDirectory?: string): Promise<HookRunResponse>
+  /** Project hook approvals (MSH-15) */
+  getHookTrust(workspaceId: string, workingDirectory?: string): Promise<HookTrustResult>
+  approveHooks(workspaceId: string, workingDirectory?: string, ids?: string[]): Promise<HookTrustResult>
+  setHooksNever(workspaceId: string, workingDirectory?: string): Promise<HookTrustResult>
+  revokeHookApprovals(workspaceId: string, workingDirectory?: string): Promise<HookTrustResult>
   onHooksChanged(callback: (workspaceId: string) => void): () => void
 
   // Language

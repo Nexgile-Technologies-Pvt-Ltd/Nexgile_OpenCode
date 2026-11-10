@@ -789,6 +789,10 @@ export const CHANNEL_MAP = {
   deleteHook: invoke(RPC_CHANNELS.hooks.DELETE),
   setHookEnabled: invoke(RPC_CHANNELS.hooks.SET_ENABLED),
   runHook: invoke(RPC_CHANNELS.hooks.RUN),
+  getHookTrust: invoke(RPC_CHANNELS.hooks.GET_TRUST),
+  approveHooks: invoke(RPC_CHANNELS.hooks.APPROVE),
+  setHooksNever: invoke(RPC_CHANNELS.hooks.NEVER),
+  revokeHookApprovals: invoke(RPC_CHANNELS.hooks.REVOKE),
   onHooksChanged: listener(RPC_CHANNELS.hooks.CHANGED),
 
   // Resources (cross-workspace export/import)

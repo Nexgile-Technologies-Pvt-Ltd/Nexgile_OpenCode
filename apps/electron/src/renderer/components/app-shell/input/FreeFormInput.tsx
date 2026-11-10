@@ -66,6 +66,7 @@ import { applySmartTypography } from '@/lib/smart-typography'
 import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
 import { FolderTrustBanner } from './FolderTrustBanner'
+import { HookReviewBanner } from './HookReviewBanner'
 import { ANTHROPIC_MODELS, getModelDisplayName, getModelContextWindow } from '@config/models'
 import {
   resolveEffectiveConnectionSlug,
@@ -2032,6 +2033,10 @@ export function FreeFormInput({
             flip the per-model supportsImages override on the spot. */}
         {hasWorkingFolder && workingDirectory && !folderTrusted && (
           <FolderTrustBanner folder={workingDirectory} onTrust={() => void handleTrustFolder()} />
+        )}
+        {/* Project hooks run only once approved (MSH-15) */}
+        {workspaceId && folderTrusted && (
+          <HookReviewBanner workspaceId={workspaceId} workingDirectory={workingDirectory} />
         )}
 
         {showVisionWarning && effectiveConnectionDetails && (

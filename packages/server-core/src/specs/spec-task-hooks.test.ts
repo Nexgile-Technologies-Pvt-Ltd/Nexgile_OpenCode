@@ -10,6 +10,7 @@ import { join } from 'path'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import { readRunLog } from '@nexgile/shared/tasks'
 import { getHooksHistoryPath } from '@nexgile/shared/hooks'
+import { approveAllProjectHooks } from '@nexgile/shared/hooks'
 import type { HookRunRecord } from '@nexgile/shared/hooks/types'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { TaskRunner, type ConductorSessionHost } from '../tasks/TaskRunner'
@@ -96,6 +97,7 @@ describe('Pre/Post Task Execution hooks (E7-4)', () => {
     const dir = join(root, '.nexgile', 'hooks')
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, `${id}.json`), JSON.stringify({ version: 1, ...hook }))
+    approveAllProjectHooks(root) // MSH-15: project hooks run once approved
   }
   const tasksMd = () => readFileSync(join(specDir, 'tasks.md'), 'utf-8')
   const marker = (id: string) => new RegExp(`- \\[(.)\\]\\*? ${id}\\.? `).exec(tasksMd())?.[1]

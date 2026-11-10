@@ -16,6 +16,7 @@ import {
 } from '../runtime.ts';
 import { loadAgentEventHookFiles, runConfirmedAgentStopHook } from '../sources.ts';
 import { getHooksHistoryPath } from '../../hooks/storage.ts';
+import { approveAllProjectHooks } from '../../hooks/storage.ts';
 import { resolveHookConfirm } from '../../hooks/types.ts';
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
 
@@ -99,6 +100,7 @@ describe('runConfirmedAgentStopHook', () => {
     for (const [id, hook] of Object.entries(hooks)) {
       writeFileSync(join(root, '.nexgile', 'hooks', `${id}.json`), JSON.stringify(hook));
     }
+    approveAllProjectHooks(root); // MSH-15: project hooks run once approved
     return root;
   }
 

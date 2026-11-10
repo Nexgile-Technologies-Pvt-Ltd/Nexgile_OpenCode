@@ -176,6 +176,7 @@ import { AutomationsListPanel } from "../automations/AutomationsListPanel"
 import { ProjectsListPanel } from "./ProjectsListPanel"
 import { HooksListPanel } from "./HooksListPanel"
 import { NewHookButton } from "../hooks-panel/NewHookButton"
+import { HookReviewDialog } from "../hooks-panel/HookReviewDialog"
 import { APP_EVENTS, AGENT_EVENTS, type AutomationFilterKind, AUTOMATION_TYPE_TO_FILTER_KIND } from "../automations/types"
 import { useAutomations } from "@/hooks/useAutomations"
 import { useProjects } from "@/hooks/useProjects"
@@ -1312,6 +1313,16 @@ function AppShellContent({
       console.error('[Chat] Failed to load skills:', err)
     })
   }, [activeWorkspaceId, activeSessionWorkingDirectory])
+
+  // Hook trust (MSH-15): review or revoke the focused chat's project hooks from the command palette
+  const [hookReviewOpen, setHookReviewOpen] = useState(false)
+  useAction('hooks.reviewWorkspaceHooks', () => setHookReviewOpen(true), { enabled: () => !!activeWorkspaceId })
+  useAction('hooks.revokeApproval', () => {
+    if (!activeWorkspaceId) return
+    window.electronAPI.revokeHookApprovals(activeWorkspaceId, activeSessionWorkingDirectory)
+      .then(() => toast.success(t('hooks.review.revokedToast')))
+      .catch((error) => toast.error(t('hooks.review.failed'), { description: error instanceof Error ? error.message : String(error) }))
+  }, { enabled: () => !!activeWorkspaceId })
 
   // Specs of the focused chat's project, for the composer's # menu (specsAtom)
   useSpecs(activeWorkspaceId, activeSessionWorkingDirectory)
@@ -3199,6 +3210,9 @@ function AppShellContent({
 
       {/* Command palette, Quick Open and Go to line — ⌘⇧P, ⌘P, Ctrl+G */}
       <CommandPalette />
+      {activeWorkspaceId && (
+        <HookReviewDialog open={hookReviewOpen} onOpenChange={setHookReviewOpen} workspaceId={activeWorkspaceId} workingDirectory={activeSessionWorkingDirectory} />
+      )}
 
       {/* nexgilecode://mcp/install confirmation (#69), loaded when a link arrives */}
       <McpInstallHost workspaceId={activeWorkspaceId} />

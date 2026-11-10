@@ -8,6 +8,7 @@ import { join } from 'path'
 import type { HookConfirmState, Message } from '@nexgile/core/types'
 import { respondHookConfirm } from './session-manager/hook-confirm.ts'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
+import { approveAllProjectHooks } from '@nexgile/shared/hooks'
 
 // Project hook files load only from trusted folders (#15): trust the temp folders.
 beforeAll(() => { addTrustedFolder(tmpdir()) })
@@ -23,6 +24,7 @@ function setup(hooks: Record<string, unknown>, options: HookConfirmState['option
   dirs.push(root)
   mkdirSync(join(root, '.nexgile', 'hooks'), { recursive: true })
   for (const [id, hook] of Object.entries(hooks)) writeFileSync(join(root, '.nexgile', 'hooks', `${id}.json`), JSON.stringify(hook))
+  approveAllProjectHooks(root) // MSH-15: project hooks run once approved
   const card: Message = {
     id: 'hookconfirm-1',
     role: 'info',

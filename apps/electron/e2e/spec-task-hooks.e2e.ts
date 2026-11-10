@@ -13,6 +13,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, systemPromptText, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, transcriptMessage } from './support/setup'
+import { approveProjectHooks } from './support/trust'
 
 const REPLY = 'Done with this step.'
 const IS_WINDOWS = process.platform === 'win32'
@@ -124,6 +125,8 @@ test('KR-87: Pre and Post Task Execution hooks run around each spec task', async
     action: { type: 'shell', command: IS_WINDOWS ? 'echo %NEXGILE_TASK_ID%:%NEXGILE_TASK_STATUS%>> task-log.txt' : 'echo "$NEXGILE_TASK_ID:$NEXGILE_TASK_STATUS" >> task-log.txt' },
   })
   writeHook(projectRoot, 'verify-task', { name: 'Verify task', trigger: 'postTaskExecution', action: { type: 'agent', prompt: 'Double-check the task you just finished against its tests.' } })
+  // Project hooks run once the user approved them (MSH-15)
+  await approveProjectHooks(window, projectRoot)
 
   // Run all Tasks
   const panel = await openSpecTasks(window, 'checkout')
@@ -169,6 +172,7 @@ test('KR-87: Pre and Post Task Execution hooks run around each spec task', async
     trigger: 'preTaskExecution',
     action: { type: 'shell', command: 'echo Commit your changes first 1>&2 && exit 3' },
   })
+  await approveProjectHooks(window, projectRoot)
   writeFileSync(tasksPath, `${readFileSync(tasksPath, 'utf-8')}- [ ] 3. Add a receipt email\n`)
   const row = panel.locator('[data-task-id="3"]')
   await expect(row).toHaveAttribute('data-status', 'not_started', { timeout: 15_000 })

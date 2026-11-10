@@ -1,11 +1,20 @@
 import { existsSync, watch, type FSWatcher } from 'fs'
 import { randomUUID } from 'crypto'
-import { RPC_CHANNELS, type HookDetailResult, type HookRunResponse, type HooksListResult, type SaveHookPayload } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type HookDetailResult, type HookRunResponse, type HooksListResult, type HookTrustResult, type SaveHookPayload } from '@nexgile/shared/protocol'
+import { isFolderTrusted } from '@nexgile/shared/config'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
+import { approveListedProjectHooks, listApprovableProjectHooks } from '@nexgile/shared/agent-hooks'
 import {
   appendHookRunRecord,
+  approveProjectHooks,
+  areProjectHooksNever,
   createAgentHookRunRecord,
+  forgetProjectHookApproval,
+  getApprovalStateByFingerprint,
+  getHookApprovalState,
+  revokeProjectHookApprovals,
+  setProjectHooksNever,
   createHookId,
   createShellHookRunRecord,
   deleteHookFile,
@@ -33,7 +42,26 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.hooks.DELETE,
   RPC_CHANNELS.hooks.SET_ENABLED,
   RPC_CHANNELS.hooks.RUN,
+  RPC_CHANNELS.hooks.GET_TRUST,
+  RPC_CHANNELS.hooks.APPROVE,
+  RPC_CHANNELS.hooks.NEVER,
+  RPC_CHANNELS.hooks.REVOKE,
 ] as const
+
+/** The folder's project hooks and their approval, for "Review hooks" (MSH-15). */
+function buildHookTrust(projectRoot: string): HookTrustResult {
+  const folderTrusted = isFolderTrusted(projectRoot)
+  return {
+    projectRoot,
+    folderTrusted,
+    never: areProjectHooksNever(projectRoot),
+    // Hook files, the hooks of workspace agents and hooks.json hooks
+    hooks: listApprovableProjectHooks(projectRoot).map(({ fingerprint, ...item }) => ({
+      ...item,
+      state: getApprovalStateByFingerprint(projectRoot, item.id, () => fingerprint),
+    })),
+  }
+}
 
 /** How long hooks:run waits for the run before answering `pending` (the RPC times out at 30s). */
 const RUN_RPC_WAIT_MS = 20_000
@@ -142,6 +170,8 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
       throw new Error(`A hook named "${id}" already exists`)
     }
     const saved = saveHookFile(projectRoot, scope, id, payload.hook)
+    // A project hook the user writes in the app is theirs: approve it as saved (MSH-15)
+    if (scope === 'project') approveProjectHooks(projectRoot, [saved])
     log?.info(`HOOKS_SAVE: ${saved.filePath}`)
     changed(workspaceId, projectRoot)
     return saved
@@ -149,7 +179,9 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
 
   server.handle(RPC_CHANNELS.hooks.DELETE, async (_ctx, workspaceId: string, scope: string, id: string, workingDirectory?: string) => {
     const { projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
-    const deleted = deleteHookFile(projectRoot, requireFileScope(scope), id)
+    const fileScope = requireFileScope(scope)
+    const deleted = deleteHookFile(projectRoot, fileScope, id)
+    if (fileScope === 'project') forgetProjectHookApproval(projectRoot, id)
     log?.info(`HOOKS_DELETE: ${scope}/${id}${deleted ? '' : ' (not found)'}`)
     changed(workspaceId, projectRoot)
   })
@@ -169,6 +201,16 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
     if (!loaded) throw new Error('Hook not found')
     if (!loaded.hook) throw new Error(`The hook file is not valid: ${loaded.issue?.messages.join('; ') ?? 'unknown error'}`)
     const hook = loaded.hook
+    // Project hooks run only once approved as they are now, also from the Run button (MSH-15)
+    if (hook.scope === 'project') {
+      if (!isFolderTrusted(projectRoot)) throw new Error('Trust this folder before running its hooks.')
+      const state = getHookApprovalState(projectRoot, hook)
+      if (state !== 'approved') {
+        throw new Error(state === 'never'
+          ? 'Hooks of this folder are set to Never. Review hooks to approve them.'
+          : 'This hook has not been approved, or it changed since it was. Review hooks to approve it.')
+      }
+    }
     const runId = randomUUID()
     const startedAt = Date.now()
 
@@ -221,5 +263,37 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
     ])
     if (waitTimer) clearTimeout(waitTimer)
     return finished ? { status: 'done', run: finished } : { status: 'pending', runId }
+  })
+
+  // MSH-15: review and decide on the folder's project hooks
+  server.handle(RPC_CHANNELS.hooks.GET_TRUST, async (_ctx, workspaceId: string, workingDirectory?: string): Promise<HookTrustResult> => {
+    const { projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
+    return buildHookTrust(projectRoot)
+  })
+
+  // Approve the listed project hooks (all of them when `ids` is omitted) as they are now
+  server.handle(RPC_CHANNELS.hooks.APPROVE, async (_ctx, workspaceId: string, workingDirectory?: string, ids?: string[]): Promise<HookTrustResult> => {
+    const { projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
+    const count = approveListedProjectHooks(projectRoot, ids)
+    log?.info(`HOOKS_APPROVE: ${count} project hook(s) in ${projectRoot}`)
+    changed(workspaceId, projectRoot)
+    return buildHookTrust(projectRoot)
+  })
+
+  server.handle(RPC_CHANNELS.hooks.NEVER, async (_ctx, workspaceId: string, workingDirectory?: string): Promise<HookTrustResult> => {
+    const { projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
+    setProjectHooksNever(projectRoot)
+    log?.info(`HOOKS_NEVER: ${projectRoot}`)
+    changed(workspaceId, projectRoot)
+    return buildHookTrust(projectRoot)
+  })
+
+  // Revoke Hook Approval: the folder's project hooks stop at their next run, and the user is asked again
+  server.handle(RPC_CHANNELS.hooks.REVOKE, async (_ctx, workspaceId: string, workingDirectory?: string): Promise<HookTrustResult> => {
+    const { projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
+    revokeProjectHookApprovals(projectRoot)
+    log?.info(`HOOKS_REVOKE: ${projectRoot}`)
+    changed(workspaceId, projectRoot)
+    return buildHookTrust(projectRoot)
   })
 }

@@ -12,7 +12,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
-import { trustFolder } from './support/trust'
+import { approveProjectHooks, trustFolder } from './support/trust'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt, transcriptMessage } from './support/setup'
 
@@ -68,6 +68,8 @@ test('KR-90: Agent Stop hooks ask with options before they run', async ({ launch
     confirm: { message: 'Ask the agent to review the change?', options: [{ label: 'Security review', value: 'security' }] },
     action: { type: 'agent', prompt: 'Review the change for {{confirm.value}} issues.' },
   }, null, 2))
+  // Project hooks run once the user approved them (MSH-15)
+  await approveProjectHooks(window, project)
 
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)

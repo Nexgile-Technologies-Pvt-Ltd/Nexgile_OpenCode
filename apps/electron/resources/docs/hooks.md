@@ -86,6 +86,36 @@ workspace's default working directory; without that, the workspace folder.
 A custom agent can carry hooks too, in its `hooks` field: they run only in
 chats that run as that agent (see [Custom agents](./custom-agents.md)).
 
+### Approval (project hooks)
+
+Project hooks (hook files in `.nexgile/hooks/`, the project's
+`.nexgile/hooks.json`, and the hooks of the project's custom agents) run only
+in a **trusted** folder, and only after the user **approved** them on this
+computer. A repository you clone runs none of its
+hooks until then. The chat shows **Review hooks**, which lists each hook's id,
+event and the exact executable and arguments (or the agent prompt): **Approve**
+lets them run, **Never** keeps the folder's project hooks off and stops asking.
+
+- An approval is bound to what the hook runs: its trigger, matcher, command (or
+  prompt), working directory, timeout and confirm options, plus the contents of
+  every script it runs: a program named by path (`./tools/check`), the script
+  an interpreter runs (`bash scripts/hook.sh`, `node tools/lint.js`) and any
+  word with a script extension. Files a hook only reads or writes (a log) are
+  not part of it.
+  Changing any of them stops the hook until it is approved again. The name,
+  description and the Enabled switch are not part of it.
+- **Revoke Hook Approval** (command palette, Hooks panel) forgets the folder's
+  decisions; running chats stop its hooks at their next event.
+- Hooks created or edited in the app are approved as they are saved. Global
+  hooks are the user's own and need no approval.
+- Decisions live in `~/.nexgile/hook-approvals.json` on this computer; it is
+  never exported, and the agent can't change it without asking.
+- A project hook can block a step, but never approve one: it cannot answer
+  "allow" for a tool call or a permission request.
+
+So a hook file the agent writes (see below) waits for the user's approval
+before it runs.
+
 The hook's **id** is the file name without `.json`. Use letters, digits, `.`,
 `_` and `-` (for example `lint-on-save.json`).
 

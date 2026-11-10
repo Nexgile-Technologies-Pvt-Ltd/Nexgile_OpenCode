@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentEvent } from '@nexgile/core/types';
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
+import { approveListedProjectHooks } from '../../agent-hooks/sources.ts';
 import { AgentHooksRuntime } from '../core/hooks-json-runtime.ts';
 import { buildHooksJsonSdkHooks } from '../claude-agent/hooks-json-sdk.ts';
 import { emptyHookOutcome } from '../../hooks/engine.ts';
@@ -23,12 +24,18 @@ afterEach(() => {
   }
 });
 
+/** Write `.nexgile/hooks.json` and approve its hooks as the user would (MSH-15). */
+function writeHooksJson(root: string, content: string): void {
+  writeFileSync(join(root, '.nexgile', 'hooks.json'), content);
+  approveListedProjectHooks(root);
+}
+
 /** A trusted project folder with this `.nexgile/hooks.json`. */
 function project(hooks: unknown[]): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'hooks-json-agent-')));
   dirs.push(root);
   mkdirSync(join(root, '.nexgile'));
-  writeFileSync(join(root, '.nexgile', 'hooks.json'), JSON.stringify({ version: 1, hooks }, null, 2));
+  writeHooksJson(root, JSON.stringify({ version: 1, hooks }, null, 2));
   addTrustedFolder(root);
   return root;
 }
@@ -95,7 +102,7 @@ describe('Quick start: typecheck before done', () => {
 
   it('blocks completion while types fail, and passes once they are fixed', async () => {
     const root = project([]);
-    writeFileSync(join(root, '.nexgile', 'hooks.json'), JSON.stringify({ version: 1, hooks: [quickStart(root)] }));
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [quickStart(root)] }));
     const agent = agentIn(root);
     scriptTurns(agent, (call) => {
       // The agent fixes the types on the turn the hook sent it back to
@@ -114,7 +121,7 @@ describe('Quick start: typecheck before done', () => {
 
   it('gives up after three blocks in a row and warns', async () => {
     const root = project([]);
-    writeFileSync(join(root, '.nexgile', 'hooks.json'), JSON.stringify({ version: 1, hooks: [quickStart(root)] }));
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [quickStart(root)] }));
     const agent = agentIn(root);
     scriptTurns(agent, () => undefined);
     const events = await collect(agent.chat('implement the feature'));
@@ -126,7 +133,7 @@ describe('Quick start: typecheck before done', () => {
 
   it('runs nothing from a folder the user has not trusted', async () => {
     const root = project([]);
-    writeFileSync(join(root, '.nexgile', 'hooks.json'), JSON.stringify({ version: 1, hooks: [quickStart(root)] }));
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [quickStart(root)] }));
     removeTrustedFolder(root);
     const agent = agentIn(root);
     scriptTurns(agent, () => undefined);
@@ -140,7 +147,7 @@ describe('events BaseAgent fires', () => {
   it('fires TaskStart, UserPromptSubmit, Stop, BeforeTaskComplete, TaskComplete and MessageDisplay with their payloads', async () => {
     const root = project([]);
     const hooks = ['TaskStart', 'UserPromptSubmit', 'MessageDisplay', 'BeforeTaskComplete', 'Stop', 'TaskComplete'].map(e => recorder(root, e.toLowerCase(), e));
-    writeFileSync(join(root, '.nexgile', 'hooks.json'), JSON.stringify({ version: 1, hooks }));
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks }));
     const agent = agentIn(root);
     scriptTurns(agent, () => [{ type: 'text_complete', text: 'All done', turnId: 't1', sdkMessageId: 'm1' } as AgentEvent]);
     await collect(agent.chat('fix the bug'));
@@ -196,7 +203,7 @@ describe('events BaseAgent fires', () => {
 
   it('fires StopFailure with the classified error', async () => {
     const root = project([]);
-    writeFileSync(join(root, '.nexgile', 'hooks.json'), JSON.stringify({ version: 1, hooks: [recorder(root, 'sf', 'StopFailure')] }));
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [recorder(root, 'sf', 'StopFailure')] }));
     const agent = agentIn(root);
     scriptTurns(agent, () => [{ type: 'error', message: 'Request failed: HTTP 429 Too Many Requests' } as AgentEvent]);
     await collect(agent.chat('go'));
@@ -207,7 +214,7 @@ describe('events BaseAgent fires', () => {
 
   it('fires CwdChanged, DirectoryAdded and SessionEnd', async () => {
     const root = project([]);
-    writeFileSync(join(root, '.nexgile', 'hooks.json'), JSON.stringify({ version: 1, hooks: [recorder(root, 'cwd', 'CwdChanged'), recorder(root, 'dir', 'DirectoryAdded'), recorder(root, 'end', 'SessionEnd')] }));
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [recorder(root, 'cwd', 'CwdChanged'), recorder(root, 'dir', 'DirectoryAdded'), recorder(root, 'end', 'SessionEnd')] }));
     const agent = agentIn(root);
     agent['hooksJson'].getSession();
     const sub = join(root, 'sub');
@@ -257,7 +264,7 @@ describe('file events against FileChanged', () => {
     const root = project([]);
     const file = join(root, 'a.ts');
     writeFileSync(file, 'one\n');
-    writeFileSync(join(root, '.nexgile', 'hooks.json'), JSON.stringify({ version: 1, hooks: [
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [
       recorder(root, 'watch-a', 'FileChanged', { matcher: { subjects: ['a.ts'] } }),
       recorder(root, 'saved', 'PostFileSave'),
     ] }));
@@ -291,7 +298,7 @@ describe('file events against FileChanged', () => {
 
   it('fires PostFileCreate and PostFileDelete for the agent tool, and nothing when the file is untouched', async () => {
     const root = project([]);
-    writeFileSync(join(root, '.nexgile', 'hooks.json'), JSON.stringify({ version: 1, hooks: [
+    writeHooksJson(root, JSON.stringify({ version: 1, hooks: [
       recorder(root, 'c', 'PostFileCreate'), recorder(root, 's', 'PostFileSave'), recorder(root, 'd', 'PostFileDelete'),
     ] }));
     const runtime = new AgentHooksRuntime({ getProjectRoot: () => root, getSessionId: () => 's', getMode: () => 'default', getCwd: () => root });

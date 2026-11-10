@@ -5,6 +5,7 @@ import { join } from 'path';
 import { FileHookDispatcher, fileHookAgentPrompt, hasFileHooks, type FileHookAgentRequest } from '../file-hook-dispatcher.ts';
 import type { HookRunRecord } from '../../hooks/types.ts';
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
+import { approveAllProjectHooks } from '../../hooks/storage.ts';
 
 // Project folders under the temp folder are trusted here: project hooks and steering load only
 // from trusted folders (issue #15, KR-130). The untrusted case has its own tests.
@@ -25,6 +26,7 @@ function project(hooks: Record<string, unknown>) {
   for (const [id, hook] of Object.entries(hooks)) {
     writeFileSync(join(root, '.nexgile', 'hooks', `${id}.json`), JSON.stringify({ version: 1, ...hook as object }));
   }
+  approveAllProjectHooks(root); // MSH-15: project hooks run once approved
   cleanups.push(() => {
     rmSync(root, { recursive: true, force: true });
     rmSync(workspace, { recursive: true, force: true });
