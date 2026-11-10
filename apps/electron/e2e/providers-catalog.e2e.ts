@@ -4,6 +4,8 @@
  * Each one is picked in the provider list, set up with its own fields, and the
  * OpenAI-compatible ones list their models with Refresh Models and chat end to end.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
 import { sendMessage } from './support/custom-endpoint'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
@@ -102,12 +104,19 @@ test('LM Studio lists the local server models with Refresh Models and chats', as
   // The tier pickers now offer the server's models (the first one, as none is the reference default)
   await expect(window.getByRole('button', { name: 'google/gemma-4' }).first()).toBeVisible()
 
+  // Speculative decoding: a draft model from the server's list, sent as draft_model
+  await window.getByLabel('Enable Speculative Decoding').check()
+  await expect(window.getByText('Draft model must be from the same model family for speculative decoding to work correctly.')).toBeVisible()
+  await window.getByRole('combobox', { name: 'Draft Model ID' }).click()
+  await window.getByRole('option', { name: 'qwen/qwen3-coder-30b' }).click()
+
   await finishOnboarding(window)
   await sendMessage(window, 'hi lm studio')
   await expect(window.getByRole('paragraph').filter({ hasText: 'Hello from LM Studio' })).toBeVisible({ timeout: 60_000 })
   const chat = llm.requests.filter(r => r.method === 'POST' && r.url === '/v1/chat/completions')
   expect(chat.length).toBeGreaterThan(0)
   expect(chat.every(r => r.body?.model === 'google/gemma-4')).toBe(true)
+  expect(chat.every(r => r.body?.draft_model === 'qwen/qwen3-coder-30b')).toBe(true)
   expect(pageErrors).toEqual([])
 })
 
@@ -159,7 +168,7 @@ test('Requesty sends its app headers and the key, at a custom base URL', async (
   expect(pageErrors).toEqual([])
 })
 
-test('GCP Vertex AI asks for a project and region, with Claude or Gemini models', async ({ launch }) => {
+test('GCP Vertex AI asks for a project and region, with Claude or Gemini models', async ({ launch, profile }) => {
   const { window, pageErrors } = await launch()
   await openProviderList(window)
   await pickProvider(window, 'GCP Vertex AI')
@@ -186,9 +195,18 @@ test('GCP Vertex AI asks for a project and region, with Claude or Gemini models'
   await window.locator('#vertex-credentials-json').fill('')
   await window.locator('#vertex-region').click()
   await window.getByRole('option', { name: 'europe-west4' }).click()
+  // 1M context window (Beta) is a Claude option, as in the reference
+  const oneM = window.getByLabel('Enable 1M context window (Beta)')
+  await expect(oneM).toBeVisible()
+  await expect(window.getByText('Extends context window to 1 million tokens for Claude Sonnet 4.x / Claude Opus 4.6')).toBeVisible()
   await window.getByRole('button', { name: 'Gemini', exact: true }).click()
+  await expect(oneM).toHaveCount(0)
   await window.getByRole('button', { name: 'Claude', exact: true }).click()
+  await oneM.check()
   await window.getByRole('button', { name: 'Continue' }).click()
   await expect(window.getByText("You're all set!")).toBeVisible({ timeout: 60_000 })
+  const config = JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')) as { llmConnections?: Array<{ providerPreset?: string; vertex?: Record<string, unknown> }> }
+  const vertex = config.llmConnections?.find(c => c.providerPreset === 'vertex')?.vertex
+  expect(vertex).toMatchObject({ family: 'claude', projectId: 'my-gcp-project', region: 'europe-west4', enable1MContext: true })
   expect(pageErrors).toEqual([])
 })

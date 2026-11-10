@@ -12,6 +12,7 @@ import { parseError } from '../errors.ts'
 import { runErrorDiagnostics } from '../diagnostics.ts'
 import { type AuthType, getDefaultLlmConnection, getLlmConnection } from '../../config/storage.ts'
 import { getModelContextWindow } from '../../config/models.ts'
+import { vertexUses1MContext } from '../../config/provider-catalog.ts'
 import { formatPreferencesForPrompt, getCoAuthorPreference } from '../../config/preferences.ts'
 import type { FileAttachment } from '../../utils/files.ts'
 import { debug } from '../../utils/debug.ts'
@@ -240,7 +241,11 @@ export async function* chatTurn(
     // Gated by enable1MContext in global config (~/.nexgile/config.json).
     // The interceptor also reads this to strip the SDK-injected beta header.
     const use1M = this.config.enable1MContext !== false;
-    const effectiveModel = use1M && getModelContextWindow(model) === 1_000_000
+    // Claude on Vertex AI (PRV-01): the connection's "Enable 1M context window (Beta)"
+    // asks for 1M on the Claude 4.x models that offer it there.
+    const vertexConnection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
+    const vertex1M = vertexUses1MContext(vertexConnection?.vertex, model);
+    const effectiveModel = (use1M && getModelContextWindow(model) === 1_000_000) || vertex1M
       ? `${model}[1m]`
       : model;
 

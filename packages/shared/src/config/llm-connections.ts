@@ -125,6 +125,11 @@ export interface CustomEndpointConfig {
    * `HTTP-Referer`/`X-Title` or Unbound's `X-Unbound-Metadata`).
    */
   headers?: Record<string, string>;
+  /**
+   * LM Studio speculative decoding (PRV-01): a draft model of the same family, sent
+   * as `draft_model` with every chat request.
+   */
+  draftModel?: string;
 }
 
 /**

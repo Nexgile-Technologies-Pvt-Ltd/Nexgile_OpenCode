@@ -10,6 +10,8 @@ import {
   findCatalogModel,
   getCatalogProvider,
   isCatalogProviderId,
+  VERTEX_1M_CONTEXT_MODEL_IDS,
+  vertexUses1MContext,
   parseProviderModelList,
 } from '../provider-catalog.ts'
 import { toCustomEndpointModel } from '../llm-connections.ts'
@@ -186,5 +188,18 @@ describe('toCustomEndpointModel', () => {
   it('leaves plain ids and bare definitions as ids', () => {
     expect(toCustomEndpointModel('qwen3-coder')).toBe('qwen3-coder')
     expect(toCustomEndpointModel({ id: 'm', name: 'm', shortName: 'm', description: '', provider: 'pi', contextWindow: 0 })).toBe('m')
+  })
+})
+
+describe('Vertex 1M context window (Beta)', () => {
+  const vertex = { family: 'claude' as const, projectId: 'p', region: 'us-east5', enable1MContext: true }
+  it('lists the reference\'s Claude models, and asks for 1M only for those with the switch on', () => {
+    expect([...VERTEX_1M_CONTEXT_MODEL_IDS]).toEqual(['claude-sonnet-4@20250514', 'claude-sonnet-4-5@20250929', 'claude-sonnet-4-6', 'claude-opus-4-6'])
+    expect(vertexUses1MContext(vertex, 'claude-sonnet-4-5@20250929')).toBe(true)
+    expect(vertexUses1MContext(vertex, 'claude-opus-4-6[1m]')).toBe(true)
+    expect(vertexUses1MContext(vertex, 'claude-opus-5')).toBe(false)
+    expect(vertexUses1MContext({ ...vertex, enable1MContext: false }, 'claude-sonnet-4-6')).toBe(false)
+    expect(vertexUses1MContext({ ...vertex, family: 'gemini' }, 'claude-sonnet-4-6')).toBe(false)
+    expect(vertexUses1MContext(undefined, 'claude-sonnet-4-6')).toBe(false)
   })
 })

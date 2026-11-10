@@ -86,7 +86,7 @@ function uniqueIds(ids: Array<string | null | undefined>): string[] {
  * `qwenBaseUrl` is the endpoint read from the Qwen credentials file (the RPC reads it).
  */
 export function resolveCatalogProviderSetup(
-  setup: Pick<LlmConnectionSetup, 'providerPreset' | 'baseUrl' | 'credential' | 'models' | 'defaultModel' | 'vertex' | 'vertexCredentialsJson' | 'credentialsPath'>,
+  setup: Pick<LlmConnectionSetup, 'providerPreset' | 'baseUrl' | 'credential' | 'models' | 'defaultModel' | 'vertex' | 'vertexCredentialsJson' | 'credentialsPath' | 'customEndpoint'>,
   options: { isNewConnection: boolean; qwenBaseUrl?: string } = { isNewConnection: true },
 ): CatalogSetupResolution | null {
   const provider = getCatalogProvider(setup.providerPreset)
@@ -128,6 +128,8 @@ export function resolveCatalogProviderSetup(
       projectId: vertex.projectId.trim(),
       region: vertex.region?.trim() || VERTEX_DEFAULT_REGION,
       ...(vertex.keyFile?.trim() ? { keyFile: vertex.keyFile.trim() } : {}),
+      // 1M context window (Beta): Claude only
+      ...(vertex.family !== 'gemini' && vertex.enable1MContext === true ? { enable1MContext: true } : {}),
     }
     const authType = setup.vertexCredentialsJson?.trim() ? 'service_account_file' as const : 'environment' as const
     if (config.family === 'gemini') {
@@ -210,6 +212,10 @@ export function resolveCatalogProviderSetup(
       customEndpoint: {
         api: 'openai-completions',
         ...(provider.headers ? { headers: { ...provider.headers } } : {}),
+        // LM Studio speculative decoding: the draft model the form chose
+        ...(provider.id === 'lmstudio' && setup.customEndpoint?.draftModel?.trim()
+          ? { draftModel: setup.customEndpoint.draftModel.trim() }
+          : {}),
       },
       models: resolvedModels,
       defaultModel: models[0],

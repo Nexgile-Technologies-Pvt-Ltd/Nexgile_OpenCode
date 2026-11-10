@@ -108,6 +108,20 @@ describe('resolveCatalogProviderSetup', () => {
     })
   })
 
+  it('LM Studio keeps the speculative decoding draft model; other providers never get one', () => {
+    const lm = updates({
+      providerPreset: 'lmstudio',
+      models: ['qwen/qwen3-coder-30b'],
+      customEndpoint: { api: 'openai-completions', draftModel: ' qwen/qwen3-0.6b ' },
+    })
+    expect(lm.customEndpoint).toEqual({ api: 'openai-completions', draftModel: 'qwen/qwen3-0.6b' })
+    // Turned off (no draft model sent): the saved one is cleared
+    expect(updates({ providerPreset: 'lmstudio', models: ['m'], customEndpoint: { api: 'openai-completions' } }).customEndpoint)
+      .toEqual({ api: 'openai-completions' })
+    expect(updates({ providerPreset: 'litellm', models: ['m'], customEndpoint: { api: 'openai-completions', draftModel: 'd' } }).customEndpoint)
+      .toEqual({ api: 'openai-completions' })
+  })
+
   it('LiteLLM works with or without a key', () => {
     expect(updates({ providerPreset: 'litellm' })).toMatchObject({ authType: 'none', baseUrl: 'http://localhost:4000/v1', defaultModel: 'claude-sonnet-5' })
     expect(updates({ providerPreset: 'litellm', credential: 'sk-litellm', baseUrl: 'https://llm.corp.example' })).toMatchObject({
@@ -146,6 +160,15 @@ describe('resolveCatalogProviderSetup', () => {
     })
     expect(u.models?.[0]).toMatchObject({ id: 'claude-opus-5', provider: 'anthropic', pricing: { input: 5, output: 25 } })
     expect(updates({ providerPreset: 'vertex', vertex: { family: 'claude', projectId: 'p', region: 'global' } }).defaultModel).toBe('claude-opus-5')
+  })
+
+  it('Vertex keeps "Enable 1M context window (Beta)" for Claude, never for Gemini', () => {
+    expect(updates({ providerPreset: 'vertex', vertex: { family: 'claude', projectId: 'p', region: 'us-east5', enable1MContext: true } }).vertex)
+      .toEqual({ family: 'claude', projectId: 'p', region: 'us-east5', enable1MContext: true })
+    expect(updates({ providerPreset: 'vertex', vertex: { family: 'claude', projectId: 'p', region: 'us-east5', enable1MContext: false } }).vertex)
+      .toEqual({ family: 'claude', projectId: 'p', region: 'us-east5' })
+    expect(updates({ providerPreset: 'vertex', vertex: { family: 'gemini', projectId: 'p', region: 'us-east5', enable1MContext: true }, models: ['pi/gemini-3-pro'] }).vertex)
+      .toEqual({ family: 'gemini', projectId: 'p', region: 'us-east5' })
   })
 
   it('a pasted credentials JSON makes Vertex use the stored service account', () => {

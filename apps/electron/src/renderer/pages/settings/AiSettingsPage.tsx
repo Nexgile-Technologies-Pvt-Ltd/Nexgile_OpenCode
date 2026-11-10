@@ -940,6 +940,7 @@ export default function AiSettingsPage() {
     vertex?: VertexConnectionConfig
     hasVertexCredentials?: boolean
     credentialsPath?: string
+    lmStudioDraftModel?: string
     connectionSlug?: string
   } | undefined>(undefined)
   const setFullscreenOverlayOpen = useSetAtom(fullscreenOverlayOpenAtom)
@@ -1239,6 +1240,7 @@ export default function AiSettingsPage() {
       vertex: connection.vertex,
       hasVertexCredentials: !!connection.vertex && connection.authType === 'service_account_file',
       credentialsPath: connection.credentialsPath,
+      lmStudioDraftModel: connection.customEndpoint?.draftModel,
       connectionSlug: connection.slug,
     })
 

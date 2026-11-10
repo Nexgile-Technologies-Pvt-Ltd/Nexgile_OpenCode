@@ -107,6 +107,7 @@ import {
   createSystemPromptOverride,
   type SystemPromptOverride,
 } from './system-prompt-override.ts';
+import { createRequestBodyExtension } from './request-body-extras.ts';
 import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS } from './compaction-wait.ts';
 import type { PiCompactResult, PiContextUsagePayload, PiIgnoreResultFilter, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
@@ -834,6 +835,8 @@ async function ensureSession(): Promise<AgentSession> {
     agentDir,
     settingsManager,
     systemPromptOverride,
+    // LM Studio speculative decoding and other per-connection body fields (PRV-01)
+    extraExtensions: [createRequestBodyExtension(() => initConfig?.customEndpoint)],
   });
 
   // Create the session — tools flow through customTools + allowlist (see comment above).
@@ -1238,6 +1241,7 @@ async function queryLlm(
         agentDir: ephemeralAgentDir,
         settingsManager: ephemeralSettings,
         systemPromptOverride: ephemeralPromptOverride,
+        extraExtensions: [createRequestBodyExtension(() => initConfig?.customEndpoint)],
       }),
     };
 

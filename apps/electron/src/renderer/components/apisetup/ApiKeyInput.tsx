@@ -46,6 +46,8 @@ import {
 import {
   CatalogKeyHelp,
   LmStudioHelp,
+  LmStudioDraftModelFields,
+  type LmStudioDraftValues,
   QwenCodeFields,
   RefreshModelsControl,
   VertexFields,
@@ -114,6 +116,8 @@ export interface ApiKeyInputProps {
     hasVertexCredentials?: boolean
     /** Qwen Code OAuth credentials file */
     credentialsPath?: string
+    /** LM Studio speculative decoding: the draft model of the connection being edited */
+    lmStudioDraftModel?: string
     /** Slug of the connection being edited: lets Refresh models use its stored key. */
     connectionSlug?: string
   }
@@ -295,8 +299,13 @@ export function ApiKeyInput({
     keyFile: initialValues?.vertex?.keyFile ?? '',
     projectId: initialValues?.vertex?.projectId ?? '',
     region: initialValues?.vertex?.region ?? VERTEX_DEFAULT_REGION,
+    enable1MContext: initialValues?.vertex?.enable1MContext === true,
   })
   const [refreshState, setRefreshState] = useState<RefreshModelsState>({ status: 'idle' })
+  const [lmDraft, setLmDraft] = useState<LmStudioDraftValues>(() => {
+    const saved = initialPreset === 'lmstudio' ? initialValues?.lmStudioDraftModel?.trim() : undefined
+    return { enabled: !!saved, draftModel: saved ?? '' }
+  })
   const refreshRequestRef = useRef(0)
 
   const isDisabled = disabled || status === 'validating'
@@ -612,10 +621,17 @@ export function ApiKeyInput({
           projectId: vertexValues.projectId.trim(),
           region: vertexValues.region || VERTEX_DEFAULT_REGION,
           ...(vertexValues.keyFile.trim() ? { keyFile: vertexValues.keyFile.trim() } : {}),
+          ...(vertexValues.family === 'claude' && vertexValues.enable1MContext ? { enable1MContext: true } : {}),
         }
       : undefined
     if (vertex && !vertex.projectId) {
       setModelError(t('apiSetup.provider.projectIdRequired'))
+      return
+    }
+
+    const draftModel = provider.id === 'lmstudio' && lmDraft.enabled ? lmDraft.draftModel.trim() : ''
+    if (provider.id === 'lmstudio' && lmDraft.enabled && !draftModel) {
+      setModelError(t('apiSetup.provider.lmStudioDraftModelRequired'))
       return
     }
 
@@ -634,7 +650,11 @@ export function ApiKeyInput({
           : 'openai',
       modelSelectionMode: 'userDefined3Tier',
       customEndpoint: isOpenAiCompat
-        ? { api: 'openai-completions', ...(provider.headers ? { headers: { ...provider.headers } } : {}) }
+        ? {
+            api: 'openai-completions',
+            ...(provider.headers ? { headers: { ...provider.headers } } : {}),
+            ...(draftModel ? { draftModel } : {}),
+          }
         : undefined,
       providerPreset: provider.id,
       vertex,
@@ -792,6 +812,18 @@ export function ApiKeyInput({
 
       {/* PRV-01 provider sections */}
       {activePreset === 'lmstudio' && <LmStudioHelp />}
+      {activePreset === 'lmstudio' && (
+        <LmStudioDraftModelFields
+          values={lmDraft}
+          onChange={(patch) => {
+            setLmDraft(v => ({ ...v, ...patch }))
+            setModelError(null)
+          }}
+          models={piModels.map(m => m.id)}
+          modelsListed={refreshState.status === 'success'}
+          disabled={isDisabled}
+        />
+      )}
       {catalog?.route === 'qwen-code' && (
         <QwenCodeFields path={qwenPath} onPathChange={setQwenPath} disabled={isDisabled} />
       )}

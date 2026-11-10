@@ -79,6 +79,8 @@ export function buildBackendRuntimeSignature(input: BackendRuntimeSignatureInput
                       : undefined,
                     maxTokens: connection.customEndpoint.maxTokens,
                     headers: connection.customEndpoint.headers,
+                    // LM Studio speculative decoding (PRV-01): sent with every request
+                    draftModel: connection.customEndpoint.draftModel,
                   })
                 : undefined,
               models: normalizeCustomModels(connection),

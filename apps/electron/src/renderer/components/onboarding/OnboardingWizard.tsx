@@ -78,6 +78,7 @@ interface OnboardingWizardProps {
     vertex?: VertexConnectionConfig
     hasVertexCredentials?: boolean
     credentialsPath?: string
+    lmStudioDraftModel?: string
     connectionSlug?: string
   }
 

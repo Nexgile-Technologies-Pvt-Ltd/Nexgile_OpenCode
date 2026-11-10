@@ -17,6 +17,8 @@ export interface CustomEndpointConfig {
   maxTokens?: number
   /** Extra headers on every request (provider presets such as Requesty or Unbound). */
   headers?: Record<string, string>
+  /** LM Studio speculative decoding: sent as `draft_model` in every chat request body. */
+  draftModel?: string
 }
 
 export interface CustomEndpointModelDefaults {

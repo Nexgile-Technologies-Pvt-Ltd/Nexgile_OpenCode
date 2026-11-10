@@ -172,6 +172,8 @@ export interface VertexFieldValues {
   keyFile: string
   projectId: string
   region: string
+  /** Claude only: "Enable 1M context window (Beta)" */
+  enable1MContext: boolean
 }
 
 /** GCP Vertex AI: setup steps, credentials JSON or key file, project id, region, and which models. */
@@ -220,6 +222,21 @@ export function VertexFields({
           ))}
         </div>
       </div>
+
+      {values.family === 'claude' && (
+        <div className="space-y-1">
+          <label className="flex items-center gap-2 text-label-sm text-secondary">
+            <input
+              type="checkbox"
+              checked={values.enable1MContext}
+              onChange={(e) => onChange({ enable1MContext: e.target.checked })}
+              disabled={disabled}
+            />
+            {t("apiSetup.provider.vertex1MContextBetaLabel")}
+          </label>
+          <p className="text-label-sm text-tertiary">{t("apiSetup.provider.vertex1MContextBetaDescription")}</p>
+        </div>
+      )}
 
       <div className="space-y-1.5">
         <Label htmlFor="vertex-credentials-json">{t("apiSetup.provider.googleCloudCredentials")}</Label>
@@ -273,6 +290,81 @@ export function VertexFields({
           </SelectContent>
         </Select>
       </div>
+    </div>
+  )
+}
+
+export interface LmStudioDraftValues {
+  enabled: boolean
+  draftModel: string
+}
+
+/**
+ * LM Studio speculative decoding (as the reference's LM Studio form): a smaller
+ * draft model of the same family proposes tokens the chosen model checks. Sent
+ * to LM Studio as `draft_model` with every chat request.
+ */
+export function LmStudioDraftModelFields({
+  values,
+  onChange,
+  models,
+  modelsListed,
+  disabled,
+}: {
+  values: LmStudioDraftValues
+  onChange: (patch: Partial<LmStudioDraftValues>) => void
+  /** Model ids the server listed (Refresh Models). */
+  models: string[]
+  /** True once a listing came back (empty or not). */
+  modelsListed: boolean
+  disabled?: boolean
+}) {
+  const { t } = useTranslation()
+  const listed = models.includes(values.draftModel) || !values.draftModel ? models : [values.draftModel, ...models]
+  return (
+    <div className="space-y-2" data-testid="lmstudio-draft-fields">
+      <label className="flex items-center gap-2 text-label-sm text-secondary">
+        <input
+          type="checkbox"
+          checked={values.enabled}
+          onChange={(e) => onChange({ enabled: e.target.checked })}
+          disabled={disabled}
+        />
+        {t("apiSetup.provider.lmStudioSpeculativeDecoding")}
+      </label>
+      {values.enabled && (
+        <div className="space-y-1.5">
+          <Label htmlFor="lmstudio-draft-model">{t("apiSetup.provider.lmStudioDraftModelId")}</Label>
+          {listed.length > 0 ? (
+            <Select value={values.draftModel || undefined} onValueChange={(draftModel) => onChange({ draftModel })} disabled={disabled}>
+              <SelectTrigger id="lmstudio-draft-model" className="w-full" aria-label={t("apiSetup.provider.lmStudioDraftModelId")}>
+                <SelectValue placeholder={t("apiSetup.provider.lmStudioSelectDraftModel")} />
+              </SelectTrigger>
+              <SelectContent className="z-floating-menu max-h-72">
+                {listed.map(id => (
+                  <SelectItem key={id} value={id}>{id}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <div className="field-surface rounded-md">
+              <Input
+                id="lmstudio-draft-model"
+                type="text"
+                value={values.draftModel}
+                onChange={(e) => onChange({ draftModel: e.target.value })}
+                placeholder={t("apiSetup.provider.lmStudioSelectDraftModel")}
+                className="border-0 bg-transparent shadow-none"
+                disabled={disabled}
+              />
+            </div>
+          )}
+          {modelsListed && models.length === 0 && (
+            <p className="text-label-sm text-warning">{t("apiSetup.provider.lmStudioNoDraftModelsFound")}</p>
+          )}
+          <p className="text-label-sm text-tertiary">{t("apiSetup.provider.lmStudioDraftModelDesc")}</p>
+        </div>
+      )}
     </div>
   )
 }

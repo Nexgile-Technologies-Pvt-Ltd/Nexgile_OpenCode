@@ -83,6 +83,7 @@ const CustomEndpointSchema = z.object({
   supportsImages: z.boolean().optional(),
   maxTokens: z.number().int().positive().optional(),
   headers: z.record(z.string(), z.string()).optional(),
+  draftModel: z.string().min(1).optional(),
 });
 
 const ProfileModelSettingsSchema = z.object({
@@ -122,6 +123,7 @@ const LlmConnectionSchema = z.object({
     projectId: z.string(),
     region: z.string(),
     keyFile: z.string().optional(),
+    enable1MContext: z.boolean().optional(),
   }).optional(),
   credentialsPath: z.string().min(1).optional(),
   createdAt: z.number(),

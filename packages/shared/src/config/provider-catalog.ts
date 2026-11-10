@@ -126,6 +126,22 @@ export interface VertexConnectionConfig {
   region: string
   /** Path of a service-account key file. Without it (and without stored JSON), application default credentials. */
   keyFile?: string
+  /** "Enable 1M context window (Beta)" for the Claude models that offer it on Vertex ({@link VERTEX_1M_CONTEXT_MODEL_IDS}). */
+  enable1MContext?: boolean
+}
+
+/** Claude models on Vertex AI with the 1M context window beta (as the reference's `VERTEX_1M_CONTEXT_MODEL_IDS`). */
+export const VERTEX_1M_CONTEXT_MODEL_IDS: readonly string[] = [
+  'claude-sonnet-4@20250514',
+  'claude-sonnet-4-5@20250929',
+  'claude-sonnet-4-6',
+  'claude-opus-4-6',
+]
+
+/** True when a Claude-on-Vertex request for `modelId` should ask for the 1M context window. */
+export function vertexUses1MContext(vertex: VertexConnectionConfig | undefined | null, modelId: string | undefined | null): boolean {
+  if (!vertex || vertex.family !== 'claude' || vertex.enable1MContext !== true || !modelId) return false
+  return VERTEX_1M_CONTEXT_MODEL_IDS.includes(modelId.replace(/\[1m\]$/, ''))
 }
 
 export const VERTEX_GEMINI_PI_PROVIDER = 'google-vertex'
