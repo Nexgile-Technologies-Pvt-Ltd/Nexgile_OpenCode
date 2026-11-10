@@ -5089,6 +5089,7 @@
   "slash.schedule.description": "Crea una tarea programada a partir de esta conversación, p. ej. /schedule every weekday at 9 resumir las incidencias nuevas",
   "slash.schedule.label": "Programar una tarea",
   "slash.section.commandFiles": "Custom commands",
+  "slash.section.mcpServer": "MCP · {{server}}",
   "slash.section.modes": "Modos",
   "slash.section.permissions": "Permisos",
   "slash.section.pluginCommands": "Comandos de plugins",

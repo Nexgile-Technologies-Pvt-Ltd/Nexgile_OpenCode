@@ -110,7 +110,7 @@ test('MCP prompts: listed last in /, arguments asked for, the prompt\'s messages
   await expect(transcriptMessage(window, 'Sure.')).toBeVisible({ timeout: 60_000 })
   await idle(window)
 
-  // AC: a server with two prompts shows them in `/`, last, under its name
+  // AC: a server with two prompts shows them in `/`, last, under "MCP · <server>"
   await clearComposer(window)
   await window.keyboard.type('/')
   const menu = window.getByRole('listbox', { name: 'Slash commands' })
@@ -120,7 +120,7 @@ test('MCP prompts: listed last in /, arguments asked for, the prompt\'s messages
   await expect(standup).toBeVisible()
   await expect(review).toHaveAttribute('aria-label', '/mcp__promptsrv__review <pr> [focus]')
   await expect(standup).toContainText('Write a standup update')
-  await expect(menu.getByText('Prompt server', { exact: true })).toBeVisible()
+  await expect(menu.getByText('MCP · Prompt server', { exact: true })).toBeVisible()
   const ids = await menu.locator('[data-slash-command]').evaluateAll(rows => rows.map(row => row.getAttribute('data-slash-command')))
   expect(ids.slice(-2)).toEqual(['mcp:promptsrv:standup', 'mcp:promptsrv:review'])
   await window.keyboard.type('mcp__promptsrv')

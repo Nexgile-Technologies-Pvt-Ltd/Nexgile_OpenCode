@@ -5097,6 +5097,7 @@
   "slash.schedule.description": "根据此对话创建计划任务，例如 /schedule every weekday at 9 汇总新问题",
   "slash.schedule.label": "计划任务",
   "slash.section.commandFiles": "Custom commands",
+  "slash.section.mcpServer": "MCP · {{server}}",
   "slash.section.modes": "模式",
   "slash.section.permissions": "权限",
   "slash.section.pluginCommands": "插件命令",

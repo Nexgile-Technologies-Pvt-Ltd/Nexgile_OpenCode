@@ -5131,6 +5131,7 @@
   "slash.schedule.description": "Utwórz zaplanowane zadanie z tej rozmowy, np. /schedule every weekday at 9 podsumuj nowe zgłoszenia",
   "slash.schedule.label": "Zaplanuj zadanie",
   "slash.section.commandFiles": "Custom commands",
+  "slash.section.mcpServer": "MCP · {{server}}",
   "slash.section.modes": "Tryby",
   "slash.section.permissions": "Uprawnienia",
   "slash.section.pluginCommands": "Polecenia wtyczek",

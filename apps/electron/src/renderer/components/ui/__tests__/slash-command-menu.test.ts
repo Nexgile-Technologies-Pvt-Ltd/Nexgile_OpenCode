@@ -145,7 +145,7 @@ describe('slash menu sections (E8-6)', () => {
     expect(unused[0]).toMatchObject({ label: '/btw', disabled: true, description: 'slash.commandFile.unused.reserved · slash.commandFile.origin.nexgile' })
     expect(unused[0]!.insertText).toBeUndefined()
     const mcp = sections.find(s => s.id === 'mcp:gh')!
-    expect(mcp.label).toBe('GitHub')
+    expect(mcp.label).toBe('slash.section.mcpServer')
     expect(mcp.items[0]).toMatchObject({ label: '/mcp__gh__summarize', hint: '<pr>', insertText: '/mcp__gh__summarize ', description: 'Summarize a PR' })
   })
 

@@ -5089,6 +5089,7 @@
   "slash.schedule.description": "Ütemezett feladat létrehozása ebből a beszélgetésből, pl. /schedule every weekday at 9 foglald össze az új issue-kat",
   "slash.schedule.label": "Feladat ütemezése",
   "slash.section.commandFiles": "Custom commands",
+  "slash.section.mcpServer": "MCP · {{server}}",
   "slash.section.modes": "Módok",
   "slash.section.permissions": "Engedélyek",
   "slash.section.pluginCommands": "Bővítményparancsok",

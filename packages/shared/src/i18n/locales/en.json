@@ -5089,6 +5089,7 @@
   "slash.schedule.description": "Create a scheduled task from this conversation, e.g. /schedule every weekday at 9 summarise new issues",
   "slash.schedule.label": "Schedule a task",
   "slash.section.commandFiles": "Custom commands",
+  "slash.section.mcpServer": "MCP · {{server}}",
   "slash.section.modes": "Modes",
   "slash.section.permissions": "Permissions",
   "slash.section.pluginCommands": "Plugin commands",

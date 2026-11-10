@@ -818,7 +818,8 @@ function customCommandSections(invocations: SlashInvocation[], mcpPrompts: McpPr
     unused: unused.length > 0 ? { id: 'unused-commands', label: t('slash.section.unusedCommands'), items: unused.map(item => fileItem(item, true)) } : null,
     mcp: mcpPrompts.filter(group => group.prompts.length > 0).map((group): SlashSection => ({
       id: `mcp:${group.sourceSlug}`,
-      label: group.sourceName,
+      // "MCP · <server>", the Coding Agent's header for a server's prompts
+      label: t('slash.section.mcpServer', { server: group.sourceName }),
       items: group.prompts.map((prompt): SlashCommand => {
         const name = mcpPromptCommandName(group.sourceSlug, prompt.name)
         const hint = mcpPromptArgumentHint(prompt.arguments)

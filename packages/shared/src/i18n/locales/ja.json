@@ -5097,6 +5097,7 @@
   "slash.schedule.description": "この会話からスケジュールされたタスクを作成します。例: /schedule every weekday at 9 新しい Issue を要約",
   "slash.schedule.label": "タスクをスケジュール",
   "slash.section.commandFiles": "Custom commands",
+  "slash.section.mcpServer": "MCP · {{server}}",
   "slash.section.modes": "モード",
   "slash.section.permissions": "権限",
   "slash.section.pluginCommands": "プラグインのコマンド",

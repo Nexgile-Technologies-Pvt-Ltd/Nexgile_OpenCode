@@ -5089,6 +5089,7 @@
   "slash.schedule.description": "Eine geplante Aufgabe aus dieser Unterhaltung erstellen, z. B. /schedule every weekday at 9 neue Issues zusammenfassen",
   "slash.schedule.label": "Aufgabe planen",
   "slash.section.commandFiles": "Custom commands",
+  "slash.section.mcpServer": "MCP · {{server}}",
   "slash.section.modes": "Modi",
   "slash.section.permissions": "Berechtigungen",
   "slash.section.pluginCommands": "Plugin-Befehle",
