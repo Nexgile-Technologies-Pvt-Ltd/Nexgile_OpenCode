@@ -44,7 +44,10 @@ test('runs actions, opens files and goes to a line from the palette', async ({ l
   mkdirSync(profile.configDir, { recursive: true })
   writeFileSync(join(profile.configDir, 'keybindings.json'), '[\n  { "key": "mod+alt+t", "command": "app.toggleTheme" }\n]\n')
 
-  const { window, pageErrors } = await launch()
+  const { app, window, pageErrors } = await launch()
+  // A laptop-sized window (1280x680, as on a 1080p screen at 150%): line 42 is below the fold
+  // when the file opens, so the editor has to scroll to it.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1280, 680))
   await setUpFakeModel(window, llm)
   await sendPrompt(window, 'Hello there')
   await expect(transcriptMessage(window, 'Noted.')).toBeVisible({ timeout: 60_000 })

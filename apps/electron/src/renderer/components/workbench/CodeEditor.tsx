@@ -36,7 +36,19 @@ function revealPosition(editor: monaco.editor.IStandaloneCodeEditor, request: Re
     editor.revealPositionInCenterIfOutsideViewport(position)
   }
   if (!request.preserveFocus) editor.focus()
+  // A file opened at a line is revealed while its editor is still getting its size (a new tab,
+  // the editor pane opening): scroll there again once the layout settles, unless the cursor moved.
+  const placed = editor.getPosition()
+  const layoutSub = editor.onDidLayoutChange(() => {
+    const current = editor.getPosition()
+    if (!placed || !current || !current.equals(placed)) return
+    editor.revealPositionInCenterIfOutsideViewport(position)
+  })
+  setTimeout(() => layoutSub.dispose(), REVEAL_SETTLE_MS)
 }
+
+/** How long after opening a file at a line the editor keeps it in view while its size settles. */
+const REVEAL_SETTLE_MS = 1500
 
 interface CodeEditorProps {
   groupId: string
