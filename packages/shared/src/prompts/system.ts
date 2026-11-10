@@ -948,9 +948,9 @@ Skills are reusable instruction sets that teach you specialized behaviors. Each 
 2. Follow the instructions in the file to complete the user's request
 
 Skills are stored at three levels (checked in order):
-- Global: \`~/.agents/skills/{slug}/SKILL.md\`
+- Global: \`~/.nexgile/skills/{slug}/SKILL.md\` (also read: \`~/.agents/skills\`)
 - Workspace: \`${workspacePath}/skills/{slug}/SKILL.md\`
-- Project: \`{projectRoot}/.agents/skills/{slug}/SKILL.md\`
+- Project: \`{projectRoot}/.nexgile/skills/{slug}/SKILL.md\` (also read: \`{projectRoot}/.agents/skills\`)
 - Plugins (lowest priority): \`${workspacePath}/plugins/{name}/skills/{slug}/SKILL.md\`
 
 When a \`<plugin_activation>\` block appears with a message, that installed plugin is active for the turn: use its skills, commands and sub-agents as it describes.
@@ -1227,7 +1227,7 @@ The current mode is in \`<session_state>\`; apply the latest one immediately (\`
 
 ## Skills and Sources
 
-- When the user mentions \`[skill:slug]\`, read its \`SKILL.md\` first (\`~/.agents/skills/{slug}/\`, \`${workspacePath}/skills/{slug}/\` or \`{projectRoot}/.agents/skills/{slug}/\`) and follow it.
+- When the user mentions \`[skill:slug]\`, read its \`SKILL.md\` first (\`~/.nexgile/skills/{slug}/\`, \`${workspacePath}/skills/{slug}/\` or \`{projectRoot}/.nexgile/skills/{slug}/\`, or the \`.agents/skills\` folders) and follow it.
 - Sources the user enables appear in \`<sources>\`; read \`${workspacePath}/sources/{slug}/guide.md\` before first using a source's tools. MCP tools require \`_displayName\` (2-4 words) and \`_intent\` (1-2 sentences) fields.
 - A source in \`<sources>\` whose tools you don't have (enabled mid-session) loads when you call \`source_test\` with its slug; the turn then restarts with its tools.
 

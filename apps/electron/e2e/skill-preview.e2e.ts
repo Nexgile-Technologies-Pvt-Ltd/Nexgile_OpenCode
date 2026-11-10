@@ -102,7 +102,7 @@ test('Skills Marketplace preview: SKILL.md, files, license, commit, scripts and 
     const folders = readdirSync(previews)
     expect(folders).toHaveLength(1)
     expect(readFileSync(join(previews, folders[0]!, 'scripts', 'fill.py'), 'utf-8')).toBe('print("fill")\n')
-    expect(existsSync(join(profile.home, '.agents', 'skills'))).toBe(false)
+    expect(existsSync(join(profile.configDir, 'skills'))).toBe(false)
     expect(listDir(join(workspaceRoot(profile.configDir), 'skills'))).toEqual(skillsBefore)
 
     // An unverified community skill says so
@@ -126,7 +126,7 @@ test('Skills Marketplace preview: SKILL.md, files, license, commit, scripts and 
     sources.repos['someone/meeting-notes'] = { 'SKILL.md': NOTES_MD }
     await detail.getByRole('button', { name: 'Retry' }).click()
     await expect(detail.getByTestId('skill-md')).toContainText('# Meeting notes')
-    expect(existsSync(join(profile.home, '.agents', 'skills'))).toBe(false)
+    expect(existsSync(join(profile.configDir, 'skills'))).toBe(false)
   } finally {
     await sources.close()
   }

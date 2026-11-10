@@ -188,7 +188,7 @@ export type SkillDetailResult =
   | { ok: true; detail: SkillDetail }
   | { ok: false; key: string; error: SkillsMarketplaceError }
 
-/** Where the marketplace installs a skill: `~/.agents/skills` or `<project>/.agents/skills` (SKL-03) */
+/** Where the marketplace installs a skill: `~/.nexgile/skills` or `<folder>/.nexgile/skills` (SKL-03, NAM-06; the older `.agents/skills` folders are still read) */
 export type MarketplaceInstallScope = 'global' | 'project'
 
 /** A marketplace-installed skill, read from its `.nexgile-skill.json` */

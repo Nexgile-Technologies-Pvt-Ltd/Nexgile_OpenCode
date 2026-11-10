@@ -19,7 +19,7 @@ import {
   type ReviewTarget,
 } from '@nexgile/shared/slash-commands/prompt-commands'
 import { resetSecurityScanCount } from './security-scan-tool'
-import { GLOBAL_AGENT_SKILLS_DIR, PROJECT_AGENT_SKILLS_DIR } from '@nexgile/shared/skills'
+import { PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir } from '@nexgile/shared/skills'
 
 /** Diff text the prompt carries at most; the agent runs the commands for the rest */
 export const REVIEW_DIFF_MAX = 60_000
@@ -155,8 +155,9 @@ export async function readChangeSet(root: string, target: ReviewTarget, ref?: st
 export async function expandPromptCommand(command: PromptCommandId, args: string, ctx: PromptCommandContext): Promise<string> {
   const root = ctx.projectRoot
   const paths = {
-    projectSkillsDir: ctx.hasProjectFolder ? join(root, PROJECT_AGENT_SKILLS_DIR) : null,
-    globalSkillsDir: ctx.globalSkillsDir ?? GLOBAL_AGENT_SKILLS_DIR,
+    // New skills go to the Coding Agent's locations (NAM-06)
+    projectSkillsDir: ctx.hasProjectFolder ? join(root, PROJECT_NEXGILE_SKILLS_DIR) : null,
+    globalSkillsDir: ctx.globalSkillsDir ?? globalNexgileSkillsDir(),
   }
   const appContext: string[] = []
   if (command === 'security-review' && ctx.sessionId) resetSecurityScanCount(ctx.sessionId)

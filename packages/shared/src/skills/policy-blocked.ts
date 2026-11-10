@@ -13,8 +13,8 @@ import { join } from 'path';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
 import {
-  GLOBAL_AGENT_SKILLS_DIR,
   PROJECT_AGENT_SKILLS_DIR,
+  globalSkillsDirs,
   isSkillForbiddenByPolicy,
   loadPluginSkills,
   loadSkillsFromDir,
@@ -34,7 +34,7 @@ export const POLICY_PROJECT_SKILL_DIRS = ['.nexgile/skills', PROJECT_AGENT_SKILL
 export interface PolicyBlockedOptions {
   workspaceRoot: string;
   projectRoot?: string;
-  /** Tests: the global skills folder */
+  /** Tests: the global skills folder (else both global folders, NAM-06) */
   globalSkillsDir?: string;
 }
 
@@ -53,7 +53,7 @@ export function listSkillsBlockedByPolicy(opts: PolicyBlockedOptions, policy: Sk
   if (!policy.allowProjectSkills) for (const skill of project) add(skill, 'projectSkills');
   const everywhere = [
     ...loadPluginSkills(opts.workspaceRoot),
-    ...loadSkillsFromDir(opts.globalSkillsDir ?? GLOBAL_AGENT_SKILLS_DIR, 'global'),
+    ...(opts.globalSkillsDir ? [opts.globalSkillsDir] : globalSkillsDirs()).flatMap(dir => loadSkillsFromDir(dir, 'global')),
     ...loadSkillsFromDir(getWorkspaceSkillsPath(opts.workspaceRoot), 'workspace'),
     ...project,
   ];

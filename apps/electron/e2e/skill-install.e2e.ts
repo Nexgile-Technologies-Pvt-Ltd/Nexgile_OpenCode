@@ -66,8 +66,11 @@ test('Skills Marketplace install: Folder scope, Modified locally + Update, confl
   mkdirSync(tmp, { recursive: true })
   const project = join(profile.home, 'project')
   mkdirSync(project, { recursive: true })
-  const globalSkills = join(profile.home, '.agents', 'skills')
-  const projectSkills = join(project, '.agents', 'skills')
+  // NAM-06: installs go to the config folder's skills and the folder's .nexgile/skills;
+  // the older ~/.agents/skills is still read
+  const globalSkills = join(profile.configDir, 'skills')
+  const projectSkills = join(project, '.nexgile', 'skills')
+  const olderGlobalSkills = join(profile.home, '.agents', 'skills')
   try {
     const { window } = await launch({ env: { ...sources.env(), TMPDIR: tmp } })
     await setUpFakeModel(window, llm)
@@ -83,9 +86,9 @@ test('Skills Marketplace install: Folder scope, Modified locally + Update, confl
     await startNewSession(window)
     await sendPrompt(window, 'hello')
 
-    // A skill of the person's own, named like a catalog skill
-    mkdirSync(join(globalSkills, 'docx'), { recursive: true })
-    writeFileSync(join(globalSkills, 'docx', 'SKILL.md'), '---\nname: docx\ndescription: My own docx skill\n---\n')
+    // A skill of the person's own, named like a catalog skill, in the older global folder
+    mkdirSync(join(olderGlobalSkills, 'docx'), { recursive: true })
+    writeFileSync(join(olderGlobalSkills, 'docx', 'SKILL.md'), '---\nname: docx\ndescription: My own docx skill\n---\n')
 
     await openMarketplace(window)
     const detail = window.getByTestId('skill-detail')
@@ -113,8 +116,9 @@ test('Skills Marketplace install: Folder scope, Modified locally + Update, confl
     const conflict = actions.getByTestId('skills-marketplace-error')
     await expect(conflict).toHaveAttribute('data-error-code', 'conflict')
     await expect(conflict).toContainText('A skill named "docx" already exists in global skills and was not installed from the marketplace. It was left untouched.')
-    expect(readFileSync(join(globalSkills, 'docx', 'SKILL.md'), 'utf-8')).toContain('My own docx skill')
-    expect(listDir(join(globalSkills, 'docx'))).toEqual(['SKILL.md'])
+    expect(readFileSync(join(olderGlobalSkills, 'docx', 'SKILL.md'), 'utf-8')).toContain('My own docx skill')
+    expect(listDir(join(olderGlobalSkills, 'docx'))).toEqual(['SKILL.md'])
+    expect(existsSync(join(globalSkills, 'docx'))).toBe(false)
     if (shots) await window.screenshot({ path: join(shots, 'skl03-conflict.png') })
     await detail.getByRole('button', { name: 'Back to marketplace' }).click()
 
@@ -164,7 +168,7 @@ test('Skills Marketplace install: Folder scope, Modified locally + Update, confl
     if (shots) await window.screenshot({ path: join(shots, 'skl03-from-url.png') })
     await actions.getByRole('button', { name: 'Install', exact: true }).click()
     await expect(detail.getByTestId('skills-marketplace-installed-scope')).toHaveText('Installed (Global)')
-    expect(listDir(globalSkills)).toEqual(['docx', 'notes'])
+    expect(listDir(globalSkills)).toEqual(['notes'])
     expect(listDir(join(globalSkills, 'notes'))).toEqual(['.nexgile-skill.json', 'SKILL.md', 'template.md'])
 
     // Uninstall asks first, then removes the folder
@@ -173,10 +177,11 @@ test('Skills Marketplace install: Folder scope, Modified locally + Update, confl
     await expect(confirm).toContainText('Remove "notes" from your Global skills? Its folder will be deleted.')
     await confirm.getByRole('button', { name: 'Uninstall' }).click()
     await expect(actions.getByRole('button', { name: 'Install', exact: true })).toBeVisible()
-    expect(listDir(globalSkills)).toEqual(['docx'])
+    expect(listDir(globalSkills)).toEqual([])
+    expect(listDir(olderGlobalSkills)).toEqual(['docx'])
     // The staging folder beside the skills folders is gone
-    expect(listDir(join(profile.home, '.agents'))).toEqual(['skills'])
-    expect(listDir(join(project, '.agents'))).toEqual(['skills'])
+    expect(existsSync(join(profile.configDir, '.skills-marketplace-tmp'))).toBe(false)
+    expect(listDir(join(project, '.nexgile'))).toEqual(['skills'])
   } finally {
     await sources.close()
   }

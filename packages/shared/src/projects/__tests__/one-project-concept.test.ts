@@ -128,7 +128,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
 
   it('the working folder, its hooks, skills and config files are called a folder', () => {
     expect(en['skillsList.projectBadge']).toBe('folder');
-    expect(en['skillInfo.sourceProject']).toBe('Folder (.agents/skills/)');
+    expect(en['skillInfo.sourceProject']).toBe('Folder (this folder only)');
     expect(en['hooks.review.none']).toBe('This folder has no hooks.');
     expect(en['settings.browser.sites.projectFile']).toBe("This folder's .nexgile/browser.json");
     expect(en['shortcuts.action.openProjectMcpConfig']).toBe('Edit Folder MCP');

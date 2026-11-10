@@ -257,7 +257,7 @@ test('editor commands: menu, /btw, /context, /goal, /spec, /import, /memory and 
   await window.screenshot({ path: test.info().outputPath('migrate-dry-run.png') })
   await expect(card.getByRole('note')).toBeVisible()
   await window.keyboard.press('Escape')
-  expect(existsSync(join(project, '.agents', 'skills', 'api-style'))).toBe(false)
+  expect(existsSync(join(project, '.nexgile', 'skills', 'api-style'))).toBe(false)
 
   // `/spec run checkout` asks first, then runs the open tasks
   await runCommand(window, '/spec run checkout')

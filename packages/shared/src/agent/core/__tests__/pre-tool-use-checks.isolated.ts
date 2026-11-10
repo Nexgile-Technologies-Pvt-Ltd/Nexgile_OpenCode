@@ -91,6 +91,8 @@ mock.module('../../../skills/types.ts', () => ({
 mock.module('../../../skills/storage.ts', () => ({
   GLOBAL_AGENT_SKILLS_DIR: '/Users/test/.agents/skills',
   PROJECT_AGENT_SKILLS_DIR: '.agents/skills',
+  globalSkillsDirs: () => ['/Users/test/.agents/skills', '/Users/test/.nexgile/skills'],
+  projectSkillsDirs: (root: string) => [`${root}/.agents/skills`, `${root}/.nexgile/skills`],
 }));
 
 let mockCraftAgentsCliFlag = false;

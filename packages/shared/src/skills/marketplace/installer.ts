@@ -13,7 +13,9 @@
  * - Install writes exactly what was previewed (the pinned commit).
  * - Update and uninstall refuse to discard local edits (`modified_locally`) unless forced.
  *
- * Scopes: Global = `~/.agents/skills/<name>`, Project = `<project>/.agents/skills/<name>`
+ * Scopes: Global = `~/.nexgile/skills/<name>`, Project = `<project>/.nexgile/skills/<name>` (NAM-06).
+ * Installs made before into `~/.agents/skills` and `<project>/.agents/skills` are still listed,
+ * updated and uninstalled where they are.
  * (a trusted folder only), the folders the skill loader reads (NAM-06 may rename them).
  */
 
@@ -21,7 +23,7 @@ import { createHash, randomBytes } from 'crypto';
 import { type Dirent, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
 import { isFolderTrusted } from '../../config/trusted-folders.ts';
-import { GLOBAL_AGENT_SKILLS_DIR, PROJECT_AGENT_SKILLS_DIR, invalidateSkillsCache } from '../storage.ts';
+import { GLOBAL_AGENT_SKILLS_DIR, PROJECT_AGENT_SKILLS_DIR, PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir, invalidateSkillsCache } from '../storage.ts';
 import { skillLocationKey } from './catalogs.ts';
 import { SOURCE_NAMES } from './types.ts';
 import {
@@ -191,28 +193,53 @@ export function isModifiedLocally(dir: string, marker: SkillMarker): boolean {
 export interface InstallerContext extends ResolvePreviewOptions {
   /** The session's folder: the target of a Project install (a trusted folder only) */
   projectRoot?: string;
-  /** Tests: the skills folders to use instead of `~/.agents/skills` and `<project>/.agents/skills` */
-  skillsDirs?: { global?: string; project?: (projectRoot: string) => string };
+  /**
+   * Tests: the skills folders to use instead of `~/.nexgile/skills` and `<project>/.nexgile/skills`,
+   * and the older folders still read (`~/.agents/skills`, `<project>/.agents/skills`). With
+   * `global`/`project` set and no `legacy*`, no older folder is read.
+   */
+  skillsDirs?: { global?: string; project?: (projectRoot: string) => string; legacyGlobal?: string; legacyProject?: (projectRoot: string) => string };
   /** Tests: skip the trusted-folder check */
   trustAllFolders?: boolean;
 }
 
 /** The skills folder of a scope; throws `unsupported` for a Project install without a trusted folder */
 export function marketplaceSkillsDir(scope: MarketplaceInstallScope, ctx: InstallerContext = {}): string {
-  if (scope === 'global') return ctx.skillsDirs?.global ?? GLOBAL_AGENT_SKILLS_DIR;
+  return marketplaceSkillsDirs(scope, ctx)[0]!;
+}
+
+/**
+ * Every skills folder of a scope, the one installs go to first, then the older one still read
+ * (NAM-06). Throws `unsupported` for a Project install without a trusted folder.
+ */
+export function marketplaceSkillsDirs(scope: MarketplaceInstallScope, ctx: InstallerContext = {}): string[] {
+  const dirs = ctx.skillsDirs;
+  const custom = dirs?.global !== undefined || dirs?.project !== undefined;
+  if (scope === 'global') {
+    const legacy = custom ? dirs?.legacyGlobal : GLOBAL_AGENT_SKILLS_DIR;
+    return uniqueDirs([dirs?.global ?? globalNexgileSkillsDir(), legacy]);
+  }
   const root = ctx.projectRoot;
   if (!root || !existsSync(root)) throw marketplaceFailure('unsupported', 'Open a folder in this chat before installing a skill into it.');
   if (!ctx.trustAllFolders && !isFolderTrusted(root)) {
     throw marketplaceFailure('unsupported', 'Skills can only be installed into a trusted folder. Trust this folder first.', { projectRoot: root });
   }
-  return ctx.skillsDirs?.project?.(root) ?? join(root, PROJECT_AGENT_SKILLS_DIR);
+  const legacy = custom ? dirs?.legacyProject?.(root) : join(root, PROJECT_AGENT_SKILLS_DIR);
+  return uniqueDirs([dirs?.project?.(root) ?? join(root, PROJECT_NEXGILE_SKILLS_DIR), legacy]);
+}
+
+function uniqueDirs(dirs: Array<string | undefined>): string[] {
+  const out: string[] = [];
+  for (const dir of dirs) if (dir && !out.some(other => resolve(other) === resolve(dir))) out.push(dir);
+  return out;
 }
 
 function scopes(ctx: InstallerContext): Array<{ scope: MarketplaceInstallScope; base: string }> {
-  const out: Array<{ scope: MarketplaceInstallScope; base: string }> = [{ scope: 'global', base: marketplaceSkillsDir('global', ctx) }];
+  const out: Array<{ scope: MarketplaceInstallScope; base: string }> = marketplaceSkillsDirs('global', ctx).map(base => ({ scope: 'global' as const, base }));
   try {
-    const project = marketplaceSkillsDir('project', ctx);
-    if (resolve(project) !== resolve(out[0]!.base)) out.push({ scope: 'project', base: project });
+    for (const base of marketplaceSkillsDirs('project', ctx)) {
+      if (!out.some(entry => resolve(entry.base) === resolve(base))) out.push({ scope: 'project', base });
+    }
   } catch {
     // No (trusted) project folder: global only
   }
@@ -294,9 +321,11 @@ export async function listMarketplaceInstalls(ctx: InstallerContext & { checkRem
 }
 
 function findInstalled(installKey: string, scope: MarketplaceInstallScope, ctx: InstallerContext): { dir: string; marker: SkillMarker; base: string } | undefined {
-  const base = marketplaceSkillsDir(scope, ctx);
-  const found = scanBase(base).find(entry => entry.marker.installKey === installKey);
-  return found ? { ...found, base } : undefined;
+  for (const base of marketplaceSkillsDirs(scope, ctx)) {
+    const found = scanBase(base).find(entry => entry.marker.installKey === installKey);
+    if (found) return { ...found, base };
+  }
+  return undefined;
 }
 
 /** A catalog entry rebuilt from a marker, for a skill the loaded catalog does not list */
@@ -422,7 +451,7 @@ export async function installMarketplaceSkill(req: SkillInstallRequest, ctx: Ins
   const key = typeof req?.key === 'string' ? req.key : '';
   try {
     const scope = checkScope(req);
-    const base = marketplaceSkillsDir(scope, ctx);
+    const [base, ...olderBases] = marketplaceSkillsDirs(scope, ctx);
     // The skills policy (SKL-04), before anything is fetched
     const decision = ctx.policy ?? currentSkillsPolicy();
     let pin = getPinnedPreview(key);
@@ -433,20 +462,22 @@ export async function installMarketplaceSkill(req: SkillInstallRequest, ctx: Ins
       pin = await pinSkill(skill, ctx);
     }
     assertInstallAllowed(decision, { ...pin.skill, name: pin.name });
-    const target = join(base, pin.name);
+    const target = join(base!, pin.name);
     assertTargetFree(target, pin.installKey, pin.name, scope);
+    // A skill of that name in the older folder of the scope (NAM-06) is left alone too
+    for (const older of olderBases) assertTargetFree(join(older, pin.name), pin.installKey, pin.name, scope);
 
     // The install scan of exactly what is written (SKL-04)
     const level = scanLevelOf(decision);
     const scan = await scanPinnedPreview(pin, level, ctx);
     enforceScanGate(scan, level, { acceptFindings: req.acceptFindings === true });
 
-    const tmpRoot = stagingRoot(base);
+    const tmpRoot = stagingRoot(base!);
     const staging = join(tmpRoot, randomName());
     try {
       const marker = stage(pin, staging, (ctx.now ?? Date.now)());
       writeMarker(staging, scan ? { ...marker, scan: storedScan(scan) } : marker);
-      mkdirSync(base, { recursive: true });
+      mkdirSync(base!, { recursive: true });
       // Checked again right before the move: a folder made meanwhile still wins
       assertTargetFree(target, pin.installKey, pin.name, scope);
       renameSync(staging, target);

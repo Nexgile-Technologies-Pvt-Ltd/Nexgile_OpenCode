@@ -299,7 +299,7 @@ describe('Settings → Skills data', () => {
     expect(view.skills.find(s => s.slug === 'release-notes')?.description).toBe('Use when writing release notes: "keep it short"');
     expect(() => createSkillStub({ name: 'release-notes', description: 'again', location: 'workspace', workspaceRoot })).toThrow('alreadyExists');
     const projectFile = createSkillStub({ name: 'repo-skill', description: 'd', location: 'project', workspaceRoot, projectRoot });
-    expect(projectFile).toBe(join(projectRoot, '.agents', 'skills', 'repo-skill', 'SKILL.md'));
+    expect(projectFile).toBe(join(projectRoot, '.nexgile', 'skills', 'repo-skill', 'SKILL.md'));
     expect(deleteSkillAt({ slug: 'release-notes', source: 'workspace', workspaceRoot })).toBe(true);
     expect(existsSync(join(workspaceRoot, 'skills', 'release-notes'))).toBe(false);
     expect(deleteSkillAt({ slug: '..', source: 'workspace', workspaceRoot })).toBe(false);

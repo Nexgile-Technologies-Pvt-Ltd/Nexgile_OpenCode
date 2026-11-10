@@ -15,7 +15,7 @@
  * Targets (project / `--user`):
  * - rules → `.nexgile/steering/` / `~/.nexgile/steering/` (steering files; the tool's front
  *   matter becomes `inclusion`);
- * - skills → `.agents/skills/` / `~/.agents/skills/`;
+ * - skills → `.nexgile/skills/` / `~/.nexgile/skills/` (NAM-06);
  * - commands → `.nexgile/commands/` / the global commands folder;
  * - agents → `.nexgile/agents/` / `~/.nexgile/agents/` (Markdown or JSON, kept as is);
  * - MCP servers → `.nexgile/mcp.json` / the user mcp.json, written turned off (`"disabled": true`,
@@ -29,7 +29,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, wri
 import { homedir } from 'os';
 import { basename, dirname, extname, join, relative, sep } from 'path';
 import matter from 'gray-matter';
-import { GLOBAL_AGENT_SKILLS_DIR, PROJECT_AGENT_SKILLS_DIR } from '../skills/storage.ts';
+import { PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir } from '../skills/storage.ts';
 import { getProjectMcpConfigPath, getUserMcpConfigPath, normalizeServerEntry, parseMcpConfig } from '../mcp-config/index.ts';
 import { stripJsonComments } from '../keybindings/format.ts';
 import { getGlobalAgentsDir, getGlobalSteeringDir } from '../nexgile-project/paths.ts';
@@ -102,10 +102,10 @@ export interface ImportContext {
 /** Where copies go, by scope */
 export function importTargets(ctx: ImportContext): ImportTargets {
   const defaults: ImportTargets = ctx.user
-    ? { steering: getGlobalSteeringDir(), skills: GLOBAL_AGENT_SKILLS_DIR, commands: globalCommandsDir(), agents: getGlobalAgentsDir(), mcpFile: getUserMcpConfigPath() }
+    ? { steering: getGlobalSteeringDir(), skills: globalNexgileSkillsDir(), commands: globalCommandsDir(), agents: getGlobalAgentsDir(), mcpFile: getUserMcpConfigPath() }
     : {
       steering: join(ctx.projectRoot, '.nexgile', 'steering'),
-      skills: join(ctx.projectRoot, PROJECT_AGENT_SKILLS_DIR),
+      skills: join(ctx.projectRoot, PROJECT_NEXGILE_SKILLS_DIR),
       commands: join(ctx.projectRoot, '.nexgile', 'commands'),
       agents: join(ctx.projectRoot, '.nexgile', 'agents'),
       mcpFile: getProjectMcpConfigPath(ctx.projectRoot),

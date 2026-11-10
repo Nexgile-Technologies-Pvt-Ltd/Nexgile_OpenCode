@@ -14,6 +14,7 @@ import {
 } from 'fs';
 import { homedir } from 'os';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
+import { resolveConfigDir } from '../config/paths.ts';
 import { join } from 'path';
 import matter from 'gray-matter';
 import type { LoadedSkill, SkillMetadata, SkillSource } from './types.ts';
@@ -34,11 +35,34 @@ import {
 // Agent Skills Paths (Issue #171)
 // ============================================================
 
-/** Global agent skills directory: ~/.agents/skills/ */
+/** Global agent skills directory: ~/.agents/skills/ (read; new skills go to ~/.nexgile/skills, NAM-06) */
 export const GLOBAL_AGENT_SKILLS_DIR = join(homedir(), '.agents', 'skills');
 
-/** Project-level agent skills relative directory name */
+/** Project-level agent skills relative directory name (read; new skills go to .nexgile/skills, NAM-06) */
 export const PROJECT_AGENT_SKILLS_DIR = '.agents/skills';
+
+// Skill locations (NAM-06, SKL-10): the Coding Agent keeps skills in `~/.nexgile/skills` and a
+// folder's `.nexgile/skills`. OpenCode reads those and the `.agents` ones it used before; within a
+// level the `.nexgile` skill wins a name. New skills (Settings, the marketplace, /create-skill,
+// /import, /migrate-to-skills) are written to the `.nexgile` locations.
+
+/** Folder-level Nexgile skills relative directory name: `<folder>/.nexgile/skills` */
+export const PROJECT_NEXGILE_SKILLS_DIR = '.nexgile/skills';
+
+/** Global Nexgile skills: `~/.nexgile/skills` (follows NEXGILE_CONFIG_DIR) */
+export function globalNexgileSkillsDir(): string {
+  return join(resolveConfigDir(), 'skills');
+}
+
+/** The global skill folders, lowest priority first: `~/.agents/skills`, then `~/.nexgile/skills` */
+export function globalSkillsDirs(): string[] {
+  return [GLOBAL_AGENT_SKILLS_DIR, globalNexgileSkillsDir()];
+}
+
+/** A folder's skill folders, lowest priority first: `.agents/skills`, then `.nexgile/skills` */
+export function projectSkillsDirs(projectRoot: string): string[] {
+  return [join(projectRoot, PROJECT_AGENT_SKILLS_DIR), join(projectRoot, PROJECT_NEXGILE_SKILLS_DIR)];
+}
 
 /**
  * Normalize requiredSources frontmatter to a clean string array.
@@ -272,9 +296,11 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
     skillsBySlug.set(skill.slug, skill);
   }
 
-  // 1. Global skills: ~/.agents/skills/
-  for (const skill of loadSkillsFromDir(GLOBAL_AGENT_SKILLS_DIR, 'global')) {
-    skillsBySlug.set(skill.slug, skill);
+  // 1. Global skills: ~/.agents/skills/, then ~/.nexgile/skills/ (wins a name)
+  for (const dir of globalSkillsDirs()) {
+    for (const skill of loadSkillsFromDir(dir, 'global')) {
+      skillsBySlug.set(skill.slug, skill);
+    }
   }
 
   // 2. Workspace skills (medium priority)
@@ -282,11 +308,12 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
     skillsBySlug.set(skill.slug, skill);
   }
 
-  // 3. Project skills (highest priority): {projectRoot}/.agents/skills/
+  // 3. Project skills (highest priority): {projectRoot}/.agents/skills/, then {projectRoot}/.nexgile/skills/ (wins a name)
   if (projectRoot) {
-    const projectSkillsDir = join(projectRoot, PROJECT_AGENT_SKILLS_DIR);
-    for (const skill of loadSkillsFromDir(projectSkillsDir, 'project')) {
-      skillsBySlug.set(skill.slug, skill);
+    for (const dir of projectSkillsDirs(projectRoot)) {
+      for (const skill of loadSkillsFromDir(dir, 'project')) {
+        skillsBySlug.set(skill.slug, skill);
+      }
     }
   }
 
@@ -308,9 +335,10 @@ export function loadSkillBySlug(workspaceRoot: string, slug: string, projectRoot
   const allowed = (skill: LoadedSkill | null) => (skill && !isSkillForbiddenByPolicy(skill, policy) ? skill : null);
   // Highest priority: project-level (only from a trusted folder, issue #15; not when the skills policy says no, SKL-04)
   if (projectRoot && policy.allowProjectSkills && isFolderTrusted(projectRoot)) {
-    const projectSkillsDir = join(projectRoot, PROJECT_AGENT_SKILLS_DIR);
-    const skill = loadSkillFromDir(projectSkillsDir, slug, 'project');
-    if (skill) return allowed(skill);
+    for (const dir of [...projectSkillsDirs(projectRoot)].reverse()) {
+      const skill = loadSkillFromDir(dir, slug, 'project');
+      if (skill) return allowed(skill);
+    }
   }
 
   // Medium priority: workspace
@@ -318,8 +346,10 @@ export function loadSkillBySlug(workspaceRoot: string, slug: string, projectRoot
   if (workspaceSkill) return allowed(workspaceSkill);
 
   // Low priority: global
-  const globalSkill = loadSkillFromDir(GLOBAL_AGENT_SKILLS_DIR, slug, 'global');
-  if (globalSkill) return allowed(globalSkill);
+  for (const dir of [...globalSkillsDirs()].reverse()) {
+    const globalSkill = loadSkillFromDir(dir, slug, 'global');
+    if (globalSkill) return allowed(globalSkill);
+  }
 
   // Lowest priority: enabled plugins
   return allowed(loadPluginSkills(workspaceRoot).find(skill => skill.slug === slug) ?? null);

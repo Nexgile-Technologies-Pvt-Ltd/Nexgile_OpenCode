@@ -14,7 +14,7 @@
  *
  * Rules and commands are this app's own (`.nexgile/steering/`, `.nexgile/commands/`) and the
  * other tools' that `/import` reads (each tool's front matter mapped as `/import` maps it). The
- * body is copied as written. Skills go to `.agents/skills/<name>/SKILL.md`, never over an
+ * body is copied as written. Skills go to `.nexgile/skills/<name>/SKILL.md` (NAM-06), never over an
  * existing skill.
  *
  * `planSkillMigration` only reads; `applySkillMigration` writes the ticked rows. Then, for this
@@ -26,7 +26,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
 import { basename, dirname, join, relative, sep } from 'path';
 import matter from 'gray-matter';
-import { PROJECT_AGENT_SKILLS_DIR } from '../skills/storage.ts';
+import { PROJECT_AGENT_SKILLS_DIR, PROJECT_NEXGILE_SKILLS_DIR } from '../skills/storage.ts';
 import { parseSteeringContent } from '../steering/storage.ts';
 import type { SteeringInclusion } from '../steering/types.ts';
 import { IMPORT_TOOLS, type ImportTool } from './editor-commands.ts';
@@ -177,8 +177,9 @@ export function planSkillMigration(projectRoot: string, options: { includeGlob?:
     if (names.has(name)) continue;
     names.add(name);
     const relativePath = relative(projectRoot, candidate.path).split(sep).join('/');
-    const target = join(projectRoot, PROJECT_AGENT_SKILLS_DIR, name, 'SKILL.md');
-    const status: MigrateItemStatus = existsSync(target) ? 'exists' : 'new';
+    // Written to .nexgile/skills (NAM-06); a skill of that name in .agents/skills counts as there too
+    const target = join(projectRoot, PROJECT_NEXGILE_SKILLS_DIR, name, 'SKILL.md');
+    const status: MigrateItemStatus = existsSync(target) || existsSync(join(projectRoot, PROJECT_AGENT_SKILLS_DIR, name, 'SKILL.md')) ? 'exists' : 'new';
     items.push({
       id: candidate.origin === 'nexgile' ? `${candidate.kind}:${name}` : `${candidate.origin}:${candidate.kind}:${name}`,
       kind: candidate.kind,

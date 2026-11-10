@@ -4,8 +4,9 @@
  * a skill of the same name in a higher folder hides. Loading skips these silently, so this is
  * the one place a person sees them.
  *
- * The folders are the ones `loadAllSkills` reads: enabled plugins, global (`~/.agents/skills`),
- * the workspace's `skills`, and the project's `.agents/skills` (trusted folders only).
+ * The folders are the ones `loadAllSkills` reads: enabled plugins, global (`~/.agents/skills`, then
+ * `~/.nexgile/skills`), the workspace's `skills`, and the folder's `.agents/skills`, then
+ * `.nexgile/skills` (trusted folders only, NAM-06).
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
@@ -14,7 +15,7 @@ import matter from 'gray-matter';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
-import { GLOBAL_AGENT_SKILLS_DIR, PROJECT_AGENT_SKILLS_DIR } from './storage.ts';
+import { globalSkillsDirs, projectSkillsDirs } from './storage.ts';
 import type { SkillSource } from './types.ts';
 import type { SkillProblem } from './settings-view.ts';
 
@@ -33,9 +34,9 @@ export function skillDirsFor(workspaceRoot: string, projectRoot?: string): Skill
   } catch {
     // No plugins
   }
-  dirs.push({ dir: GLOBAL_AGENT_SKILLS_DIR, source: 'global' });
+  for (const dir of globalSkillsDirs()) dirs.push({ dir, source: 'global' });
   dirs.push({ dir: getWorkspaceSkillsPath(workspaceRoot), source: 'workspace' });
-  if (projectRoot && isFolderTrusted(projectRoot)) dirs.push({ dir: join(projectRoot, PROJECT_AGENT_SKILLS_DIR), source: 'project' });
+  if (projectRoot && isFolderTrusted(projectRoot)) for (const dir of projectSkillsDirs(projectRoot)) dirs.push({ dir, source: 'project' });
   return dirs;
 }
 

@@ -109,7 +109,7 @@ describe('expandPromptCommand', () => {
   it('/create-skill names the project or the global skills folder', async () => {
     const root = tempDir()
     const project = await expandPromptCommand('create-skill', '--from-chat', { projectRoot: root, hasProjectFolder: true, globalSkillsDir: '/g/skills' })
-    expect(project).toContain(`this project's skills are in ${join(root, '.agents', 'skills')}`)
+    expect(project).toContain(`this project's skills are in ${join(root, '.nexgile', 'skills')}`)
     const global = await expandPromptCommand('create-skill', 'x', { projectRoot: root, hasProjectFolder: false, globalSkillsDir: '/g/skills' })
     expect(global).toContain('this chat has no project folder')
     expect(global).toContain('global ones are in /g/skills')

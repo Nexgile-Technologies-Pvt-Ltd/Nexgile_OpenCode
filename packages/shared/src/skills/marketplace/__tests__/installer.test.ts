@@ -89,7 +89,7 @@ beforeEach(() => {
     },
   };
   root = mkdtempSync(join(tmpdir(), 'skill-install-'));
-  globalDir = join(root, 'home/.agents/skills');
+  globalDir = join(root, 'home/.nexgile/skills');
   project = join(root, 'project');
   mkdirSync(project, { recursive: true });
   ctx = {
@@ -121,7 +121,7 @@ describe('installMarketplaceSkill', () => {
     expect(marker.commitSha).toBe(preview.ok ? preview.detail.commitSha : '');
     expect(Object.keys(marker.files).sort()).toEqual(['SKILL.md', 'scripts/fill.py']);
     // The staging folder beside the skills folder is gone
-    expect(listDir(join(root, 'home/.agents'))).toEqual(['skills']);
+    expect(listDir(join(root, 'home/.nexgile'))).toEqual(['skills']);
   });
 
   it('installs the previewed version even if the source changed after the preview', async () => {
@@ -135,8 +135,8 @@ describe('installMarketplaceSkill', () => {
 
   it('installs into the project folder and lists it as Project', async () => {
     const result = await installMarketplaceSkill({ key: PDF.key, scope: 'project' }, ctx);
-    expect(result).toMatchObject({ ok: true, scope: 'project', skillPath: join(project, '.agents/skills/pdf') });
-    expect(existsSync(join(project, '.agents/skills/pdf/SKILL.md'))).toBe(true);
+    expect(result).toMatchObject({ ok: true, scope: 'project', skillPath: join(project, '.nexgile/skills/pdf') });
+    expect(existsSync(join(project, '.nexgile/skills/pdf/SKILL.md'))).toBe(true);
     expect(listDir(globalDir)).toEqual([]);
     const states = await listMarketplaceInstalls(ctx);
     expect(states.map(s => [s.name, s.scope, s.modifiedLocally])).toEqual([['pdf', 'project', false]]);
@@ -144,12 +144,32 @@ describe('installMarketplaceSkill', () => {
     expect(annotated!.installed).toEqual(['project']);
   });
 
+  it('keeps working with installs in the older .agents/skills folders (NAM-06)', async () => {
+    const legacyGlobal = join(root, 'home/.agents/skills');
+    const legacyCtx: InstallerContext = { ...ctx, skillsDirs: { global: globalDir, legacyGlobal, project: p => join(p, '.nexgile/skills'), legacyProject: p => join(p, '.agents/skills') } };
+    // An install made before NAM-06, in ~/.agents/skills
+    const old = await installMarketplaceSkill({ key: PDF.key, scope: 'global' }, { ...ctx, skillsDirs: { global: legacyGlobal } });
+    expect(old.ok && old.skillPath).toBe(join(legacyGlobal, 'pdf'));
+    // Listed where it is, not installed a second time, uninstalled from there
+    const states = await listMarketplaceInstalls(legacyCtx);
+    expect(states.map(s => [s.name, s.scope, s.skillPath])).toEqual([['pdf', 'global', join(legacyGlobal, 'pdf')]]);
+    const again = await installMarketplaceSkill({ key: PDF.key, scope: 'global' }, legacyCtx);
+    expect(!again.ok && again.error.code).toBe('conflict');
+    expect(existsSync(join(globalDir, 'pdf'))).toBe(false);
+    const installKey = states[0]!.installKey;
+    expect((await uninstallMarketplaceSkill({ installKey, scope: 'global' }, legacyCtx)).ok).toBe(true);
+    expect(existsSync(join(legacyGlobal, 'pdf'))).toBe(false);
+    // A new install goes to the .nexgile folder; a folder install too
+    expect((await installMarketplaceSkill({ key: PDF.key, scope: 'global' }, legacyCtx)).ok && existsSync(join(globalDir, 'pdf/SKILL.md'))).toBe(true);
+    expect((await installMarketplaceSkill({ key: PDF.key, scope: 'project' }, legacyCtx)).ok && existsSync(join(project, '.nexgile/skills/pdf/SKILL.md'))).toBe(true);
+  });
+
   it('refuses Project without an open, trusted folder', async () => {
     const none = await installMarketplaceSkill({ key: PDF.key, scope: 'project' }, { ...ctx, projectRoot: undefined });
     expect(!none.ok && none.error.code).toBe('unsupported');
     const untrusted = await installMarketplaceSkill({ key: PDF.key, scope: 'project' }, { ...ctx, trustAllFolders: false });
     expect(!untrusted.ok && untrusted.error.code).toBe('unsupported');
-    expect(existsSync(join(project, '.agents'))).toBe(false);
+    expect(existsSync(join(project, '.nexgile'))).toBe(false);
   });
 
   it('never overwrites a same-named skill that did not come from the marketplace', async () => {
@@ -230,7 +250,7 @@ describe('Modified locally, Update and Uninstall', () => {
     const after = (await listMarketplaceInstalls({ ...ctx, checkRemote: true }))[0]!;
     expect(after.updateAvailable).toBe(false);
     expect(after.modifiedLocally).toBe(false);
-    expect(listDir(join(root, 'home/.agents'))).toEqual(['skills']);
+    expect(listDir(join(root, 'home/.nexgile'))).toEqual(['skills']);
   });
 
   it('refuses an update that renames the skill upstream', async () => {
@@ -252,7 +272,7 @@ describe('Modified locally, Update and Uninstall', () => {
     expect((await uninstallMarketplaceSkill({ installKey, scope: 'global', force: true }, ctx)).ok).toBe(true);
     expect(existsSync(join(globalDir, 'pdf'))).toBe(false);
     // The Project copy is a separate install and stays
-    expect(existsSync(join(project, '.agents/skills/pdf/SKILL.md'))).toBe(true);
+    expect(existsSync(join(project, '.nexgile/skills/pdf/SKILL.md'))).toBe(true);
     const missing = await uninstallMarketplaceSkill({ installKey, scope: 'global' }, ctx);
     expect(!missing.ok && missing.error.code).toBe('not_found');
   });

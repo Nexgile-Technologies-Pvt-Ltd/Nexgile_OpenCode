@@ -43,7 +43,7 @@ import {
 } from '../../config/cli-domains.ts';
 import { FEATURE_FLAGS } from '../../feature-flags.ts';
 import { AGENTS_PLUGIN_NAME } from '../../skills/types.ts';
-import { GLOBAL_AGENT_SKILLS_DIR, PROJECT_AGENT_SKILLS_DIR } from '../../skills/storage.ts';
+import { globalSkillsDirs, projectSkillsDirs } from '../../skills/storage.ts';
 import {
   shouldAllowToolInMode,
   isReadOnlyBashCommandWithConfig,
@@ -242,8 +242,8 @@ export function expandToolPaths(
  * The SDK resolves skills as `pluginName:skillSlug` where the plugin name is
  * read from `.claude-plugin/plugin.json` `name` field. Skills can live in 3 tiers:
  *   1. Workspace: {workspaceRoot}/skills/{slug}/ → plugin name from plugin.json
- *   2. Project:   {workingDir}/.agents/skills/{slug}/ → plugin name = ".agents"
- *   3. Global:    ~/.agents/skills/{slug}/ → plugin name = ".agents"
+ *   2. Project:   {workingDir}/.nexgile/skills/{slug}/ or .agents/skills/{slug}/ → plugin name = ".agents"
+ *   3. Global:    ~/.nexgile/skills/{slug}/ or ~/.agents/skills/{slug}/ → plugin name = ".agents"
  *
  * This function resolves the bare slug to the correct plugin prefix by checking
  * which directory actually contains the skill. It also handles re-qualifying
@@ -306,8 +306,8 @@ function resolveSkillPlugin(
 ): string {
   // Priority order matches loadAllSkills: project (highest) > workspace > global (lowest)
 
-  // 1. Project: {workingDir}/.agents/skills/{slug}/SKILL.md
-  if (workingDirectory && existsSync(join(workingDirectory, PROJECT_AGENT_SKILLS_DIR, bareSlug, 'SKILL.md'))) {
+  // 1. Project: {workingDir}/.nexgile/skills/{slug}/SKILL.md or .agents/skills (NAM-06)
+  if (workingDirectory && projectSkillsDirs(workingDirectory).some(dir => existsSync(join(dir, bareSlug, 'SKILL.md')))) {
     return `${AGENTS_PLUGIN_NAME}:${bareSlug}`;
   }
 
@@ -316,8 +316,8 @@ function resolveSkillPlugin(
     return `${workspaceSlug}:${bareSlug}`;
   }
 
-  // 3. Global: ~/.agents/skills/{slug}/SKILL.md
-  if (existsSync(join(GLOBAL_AGENT_SKILLS_DIR, bareSlug, 'SKILL.md'))) {
+  // 3. Global: ~/.nexgile/skills/{slug}/SKILL.md or ~/.agents/skills (NAM-06)
+  if (globalSkillsDirs().some(dir => existsSync(join(dir, bareSlug, 'SKILL.md')))) {
     return `${AGENTS_PLUGIN_NAME}:${bareSlug}`;
   }
 

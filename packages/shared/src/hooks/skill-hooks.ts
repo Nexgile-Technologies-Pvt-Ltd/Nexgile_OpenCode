@@ -15,7 +15,7 @@
 import { currentSkillsPolicy } from '../skills/policy-state.ts';
 import { join } from 'node:path';
 import type { LoadedSkill } from '../skills/types.ts';
-import { loadSkillsFromDir, PROJECT_AGENT_SKILLS_DIR } from '../skills/storage.ts';
+import { loadSkillsFromDir, projectSkillsDirs } from '../skills/storage.ts';
 import { parseClaudeHooksObject, type ClaudeHooksParseResult } from './claude-format.ts';
 
 /** The hooks a skill declares (none when its front matter has no `hooks`). */
@@ -31,17 +31,21 @@ export function loadSkillHooks(skill: LoadedSkill): ClaudeHooksParseResult {
   });
 }
 
-/** The hooks of the project's own skills (`.agents/skills`), for approval. */
+/** The hooks of the folder's own skills (`.agents/skills` and `.nexgile/skills`, NAM-06), for approval. */
 export function loadProjectSkillHooks(projectRoot: string): ClaudeHooksParseResult {
   const result: ClaudeHooksParseResult = { hooks: [], issues: [] };
   // The skills policy (SKL-04) can keep a repository's skills from loading: their hooks too
   if (!currentSkillsPolicy().allowProjectSkills) return result;
-  let skills: LoadedSkill[] = [];
-  try {
-    skills = loadSkillsFromDir(join(projectRoot, PROJECT_AGENT_SKILLS_DIR), 'project');
-  } catch {
-    return result;
+  // As loadAllSkills: a `.nexgile/skills` skill wins a name over a `.agents/skills` one
+  const bySlug = new Map<string, LoadedSkill>();
+  for (const dir of projectSkillsDirs(projectRoot)) {
+    try {
+      for (const skill of loadSkillsFromDir(dir, 'project')) bySlug.set(skill.slug, skill);
+    } catch {
+      // An unreadable folder adds nothing
+    }
   }
+  const skills = [...bySlug.values()];
   for (const skill of skills) {
     const loaded = loadSkillHooks(skill);
     result.hooks.push(...loaded.hooks);

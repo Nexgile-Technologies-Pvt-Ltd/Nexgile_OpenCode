@@ -25,6 +25,8 @@ import {
   skillExists,
   listSkillSlugs,
   deleteSkill,
+  globalNexgileSkillsDir,
+  loadSkillBySlug,
 } from '../storage.ts';
 
 // ============================================================
@@ -599,5 +601,38 @@ describe('deleteSkill', () => {
   it('should return false for non-existent skill', () => {
     const result = deleteSkill(workspaceRoot, 'nonexistent');
     expect(result).toBe(false);
+  });
+});
+
+// ============================================================
+// Tests: skill locations (NAM-06)
+// ============================================================
+
+describe('skill locations (NAM-06)', () => {
+  it('lists a skill in .nexgile/skills as a folder skill; .agents/skills still loads; .nexgile wins a name', () => {
+    createSkill(join(projectRoot, '.nexgile', 'skills'), 'nam06-new', { description: 'From .nexgile' });
+    createSkill(join(projectRoot, '.agents', 'skills'), 'nam06-old', { description: 'From .agents' });
+    createSkill(join(projectRoot, '.agents', 'skills'), 'nam06-both', { description: 'Older copy' });
+    createSkill(join(projectRoot, '.nexgile', 'skills'), 'nam06-both', { description: 'Newer copy' });
+
+    const skills = loadAllSkills(workspaceRoot, projectRoot);
+    const bySlug = new Map(skills.map(skill => [skill.slug, skill]));
+    expect(bySlug.get('nam06-new')?.source).toBe('project');
+    expect(bySlug.get('nam06-new')?.path).toBe(join(projectRoot, '.nexgile', 'skills', 'nam06-new'));
+    expect(bySlug.get('nam06-old')?.source).toBe('project');
+    expect(bySlug.get('nam06-both')?.metadata.description).toBe('Newer copy');
+    expect(loadSkillBySlug(workspaceRoot, 'nam06-both', projectRoot)?.metadata.description).toBe('Newer copy');
+  });
+
+  it('reads global skills from the config folder\'s skills folder', () => {
+    const slug = `nam06-global-${Date.now()}`;
+    const dir = createSkill(globalNexgileSkillsDir(), slug, { description: 'Global .nexgile skill' });
+    try {
+      const skill = loadAllSkills(workspaceRoot).find(item => item.slug === slug);
+      expect(skill?.source).toBe('global');
+      expect(skill?.metadata.description).toBe('Global .nexgile skill');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

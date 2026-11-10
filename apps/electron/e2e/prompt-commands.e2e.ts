@@ -97,7 +97,7 @@ test('prompt commands: /init, /review staged, /security-review, /create-skill --
       if (!name) return { content: 'SECURITY-NO-TOOL' }
       return { toolCalls: [{ name, arguments: { scope: 'uncommitted', base: null, commit: null } }] }
     }
-    if (user.includes('<command name="create-skill">')) return { content: 'SKILL-DRAFT: here is the draft. Write it to .agents/skills/refactor-cart/SKILL.md?' }
+    if (user.includes('<command name="create-skill">')) return { content: 'SKILL-DRAFT: here is the draft. Write it to .nexgile/skills/refactor-cart/SKILL.md?' }
     return undefined
   }
 
@@ -178,8 +178,8 @@ test('prompt commands: /init, /review staged, /security-review, /create-skill --
   await expect(transcriptMessage(window, 'SKILL-DRAFT')).toBeVisible({ timeout: 60_000 })
   const skill = lastUserText(turnWith('<command name="create-skill">')!.body)
   expect(skill).toContain('`--from-chat` means build the skill from this chat\'s work')
-  expect(skill).toContain(`this project's skills are in ${join(project, '.agents', 'skills')}`)
+  expect(skill).toContain(`this project's skills are in ${join(project, '.nexgile', 'skills')}`)
   expect(skill).toContain('Write nothing until they say yes')
-  expect(existsSync(join(project, '.agents', 'skills'))).toBe(false)
+  expect(existsSync(join(project, '.nexgile', 'skills'))).toBe(false)
   await window.screenshot({ path: test.info().outputPath('prompt-commands-create-skill.png') })
 })

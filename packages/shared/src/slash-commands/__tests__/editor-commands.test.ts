@@ -341,7 +341,7 @@ describe('/import plans', () => {
     expect(steering).toContain('src/**/*.ts')
     expect(steering).toContain('Prefer interfaces.')
     expect(readFileSync(join(root, '.nexgile/commands/deploy-notes.md'), 'utf-8')).toContain('Write notes for $1')
-    expect(existsSync(join(root, '.agents/skills/pdf/SKILL.md'))).toBe(true)
+    expect(existsSync(join(root, '.nexgile/skills/pdf/SKILL.md'))).toBe(true)
     expect(existsSync(join(root, '.nexgile/agents/helper.json'))).toBe(true)
     const mcp = JSON.parse(readFileSync(join(root, '.nexgile/mcp.json'), 'utf-8')).mcpServers
     expect(mcp.linear).toEqual({ command: 'npx', args: ['-y', 'linear-mcp'], disabled: true })
@@ -405,7 +405,7 @@ describe('/migrate-to-skills plans', () => {
     const kept = applySkillMigration(plan, ['rule:api-style', 'rule:release', 'command:deploy-notes', 'command:existing', 'cursor:rule:db'])
     expect(kept.written.map(w => w.id)).toEqual(['rule:api-style', 'rule:release', 'command:deploy-notes', 'cursor:rule:db'])
     expect(kept.errors.map(e => e.id)).toEqual(['command:existing'])
-    const skill = (name: string) => readFileSync(join(root, `.agents/skills/${name}/SKILL.md`), 'utf-8')
+    const skill = (name: string) => readFileSync(join(root, `.nexgile/skills/${name}/SKILL.md`), 'utf-8')
     expect(skill('api-style')).toContain('description: REST API conventions')
     expect(skill('api-style')).not.toContain('disable-model-invocation')
     expect(skill('api-style')).toContain('Plural names.')

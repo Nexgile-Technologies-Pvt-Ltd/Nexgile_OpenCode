@@ -20,7 +20,7 @@ import {
   type SkillsSettingsView,
 } from './settings-view.ts';
 import { buildSkillList } from './skill-list-builder.ts';
-import { GLOBAL_AGENT_SKILLS_DIR, PROJECT_AGENT_SKILLS_DIR, invalidateSkillsCache, loadAllSkills } from './storage.ts';
+import { PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir, invalidateSkillsCache, loadAllSkills } from './storage.ts';
 import { recordSkillScan } from './scans.ts';
 import { SKILL_UNUSED_DAYS, localDay, readSkillUsage, skillUsesInWindow } from './usage.ts';
 import type { SkillSource } from './types.ts';
@@ -84,10 +84,11 @@ export function buildSkillsSettingsView(input: SkillsSettingsInput): SkillsSetti
 
 /** The folder skills of a location are kept in, or null when it has none (no trusted folder). */
 export function skillLocationDir(location: SkillCreateLocation, workspaceRoot: string, projectRoot?: string): string | null {
-  if (location === 'global') return GLOBAL_AGENT_SKILLS_DIR;
+  // New skills go to the Coding Agent's locations (NAM-06): ~/.nexgile/skills, <folder>/.nexgile/skills
+  if (location === 'global') return globalNexgileSkillsDir();
   if (location === 'workspace') return getWorkspaceSkillsPath(workspaceRoot);
   if (!projectRoot || !isFolderTrusted(projectRoot)) return null;
-  return join(projectRoot, PROJECT_AGENT_SKILLS_DIR);
+  return join(projectRoot, PROJECT_NEXGILE_SKILLS_DIR);
 }
 
 /**

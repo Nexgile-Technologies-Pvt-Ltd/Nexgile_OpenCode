@@ -8,6 +8,10 @@ export * from './types.ts';
 export {
   GLOBAL_AGENT_SKILLS_DIR,
   PROJECT_AGENT_SKILLS_DIR,
+  PROJECT_NEXGILE_SKILLS_DIR,
+  globalNexgileSkillsDir,
+  globalSkillsDirs,
+  projectSkillsDirs,
   loadSkill,
   loadAllSkills,
   loadPluginSkills,
