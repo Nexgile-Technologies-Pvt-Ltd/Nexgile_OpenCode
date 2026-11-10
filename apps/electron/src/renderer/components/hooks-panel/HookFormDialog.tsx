@@ -35,7 +35,7 @@ import {
   type HookTrigger,
 } from '@nexgile/shared/hooks/types'
 import type { LoadedHook } from '../../../shared/types'
-import { confirmOptionsText, hookMatcherText, hookTriggerHint, hookTriggerLabel, parseConfirmOptionsField, parseMatcherField, triggerTakesMatcher } from './hook-format'
+import { confirmOptionsText, hookMatcherText, hookActionTypeName, hookEventLabel, hookTriggerHint, parseConfirmOptionsField, parseMatcherField, triggerTakesMatcher } from './hook-format'
 
 export interface HookFormDialogProps {
   open: boolean
@@ -191,7 +191,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
               </SelectTrigger>
               <SelectContent className="z-floating-menu">
                 {HOOK_TRIGGERS.map(tr => (
-                  <SelectItem key={tr} value={tr}>{hookTriggerLabel(t, tr)}</SelectItem>
+                  <SelectItem key={tr} value={tr}><span className="font-mono">{hookEventLabel(tr)}</span></SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -217,8 +217,8 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="z-floating-menu">
-                <SelectItem value="shell">{t('hooks.actionShell')}</SelectItem>
-                <SelectItem value="agent">{t('hooks.actionAgent')}</SelectItem>
+                <SelectItem value="shell"><span className="font-mono">{hookActionTypeName('shell')}</span> · {t('hooks.actionShell')}</SelectItem>
+                <SelectItem value="agent"><span className="font-mono">{hookActionTypeName('agent')}</span> · {t('hooks.actionAgent')}</SelectItem>
               </SelectContent>
             </Select>
           </Field>

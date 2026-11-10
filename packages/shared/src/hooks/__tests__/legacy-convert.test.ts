@@ -192,3 +192,17 @@ describe('the OpenCode extensions in the engine', () => {
     session.dispose();
   });
 });
+
+describe('hook vocabulary (NAM-03)', () => {
+  it('maps every form trigger to a hooks.json event name, the same map the migration uses', async () => {
+    const { HOOK_EVENT_NAMES, OPENCODE_HOOK_EVENT_EXTENSIONS } = await import('../events.ts');
+    const { HOOK_TRIGGERS, HOOK_TRIGGER_EVENT_NAMES } = await import('../types.ts');
+    const { HOOK_TRIGGER_EVENTS } = await import('../legacy-convert.ts');
+    expect(HOOK_TRIGGER_EVENTS).toEqual(HOOK_TRIGGER_EVENT_NAMES as typeof HOOK_TRIGGER_EVENTS);
+    for (const trigger of HOOK_TRIGGERS) {
+      const event = HOOK_TRIGGER_EVENT_NAMES[trigger];
+      // A reference event, or one of OpenCode's documented extensions under its own name
+      expect([...HOOK_EVENT_NAMES, ...OPENCODE_HOOK_EVENT_EXTENSIONS] as string[]).toContain(event);
+    }
+  });
+});

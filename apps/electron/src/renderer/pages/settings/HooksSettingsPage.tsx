@@ -41,7 +41,7 @@ import type { HooksSettingsPatch, HooksSettingsState } from '@nexgile/shared/pro
 import { useHooksList } from '@/components/hooks-panel/useHooksList'
 import { useHookTrust } from '@/components/hooks-panel/useHookTrust'
 import { HookReviewDialog } from '@/components/hooks-panel/HookReviewDialog'
-import { hookTriggerLabel } from '@/components/hooks-panel/hook-format'
+import { hookEventLabel } from '@/components/hooks-panel/hook-format'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -158,8 +158,8 @@ export default function HooksSettingsPage() {
     const fromFile = (loaded: LoadedHook): HookItem => ({
       key: `file/${loaded.scope}/${loaded.id}`,
       id: loaded.id,
-      // The hooks.json event the hook is (MSH-20); older hook files: their trigger
-      event: loaded.entry?.event ?? hookTriggerLabel(t, loaded.hook.trigger),
+      // The hooks.json event the hook is (MSH-20, NAM-03)
+      event: loaded.entry?.event ?? hookEventLabel(loaded.hook.trigger),
       description: loaded.hook.name,
       action: loaded.hook.action.type === 'shell' ? 'command' : 'agent',
       commandText: loaded.hook.action.type === 'shell' ? loaded.hook.action.command : loaded.hook.action.prompt,

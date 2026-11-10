@@ -25,7 +25,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Info_Badge } from '@/components/info/Info_Badge'
 import { useRegisterModal } from '@/context/ModalContext'
 import type { HookTrustItem, HookTrustResult } from '../../../shared/types'
-import { hookTriggerLabel } from './hook-format'
+import { hookActionTypeName, hookEventLabel } from './hook-format'
 import { useHookTrust } from './useHookTrust'
 
 /** The hooks.json action types a review names (MSH-13). */
@@ -117,14 +117,13 @@ export function HookReviewDialog({ open, onOpenChange, workspaceId, workingDirec
                         <dd className="text-secondary">{hook.agentName}</dd>
                       </>
                     )}
-                    {hook.actionType !== 'shell' && hook.actionType !== 'agent' && (
-                      <>
-                        <dt className="text-tertiary">{t('hooks.review.type')}</dt>
-                        <dd className="text-secondary">{t(REVIEW_TYPE_LABELS[hook.actionType])}</dd>
-                      </>
-                    )}
+                    {/* hooks.json's type names: command and agent as written there (NAM-03) */}
+                    <dt className="text-tertiary">{t('hooks.review.type')}</dt>
+                    <dd className={hook.actionType === 'shell' || hook.actionType === 'agent' ? 'font-mono text-secondary' : 'text-secondary'} data-testid="hook-review-type">
+                      {hook.actionType === 'shell' || hook.actionType === 'agent' ? hookActionTypeName(hook.actionType) : t(REVIEW_TYPE_LABELS[hook.actionType])}
+                    </dd>
                     <dt className="text-tertiary">{t('hooks.review.event')}</dt>
-                    <dd className="text-secondary">{hook.trigger ? hookTriggerLabel(t, hook.trigger) : hook.event}</dd>
+                    <dd className="text-secondary">{hook.event ?? (hook.trigger ? hookEventLabel(hook.trigger) : '')}</dd>
                     {hook.actionType === 'shell' ? (
                       <>
                         <dt className="text-tertiary">{t('hooks.review.executable')}</dt>

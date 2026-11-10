@@ -74,7 +74,7 @@ test('KR-93: starter hooks are added from the gallery and run', async ({ launch,
   await expect(dialog.getByRole('region', { name: 'Security' })).toBeVisible()
   const figma = dialog.getByRole('listitem', { name: 'Figma design check', exact: true })
   await expect(figma).toContainText('Needs: A Figma MCP server turned on in the session.')
-  await expect(figma).toContainText('File Save')
+  await expect(figma).toContainText('PostFileSave')
 
   // Each card can show the hooks.json entry it adds
   const security = dialog.getByRole('listitem', { name: 'Security scan', exact: true })

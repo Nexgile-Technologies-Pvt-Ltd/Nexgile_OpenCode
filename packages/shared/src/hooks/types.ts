@@ -73,6 +73,27 @@ export const FILE_HOOK_TRIGGERS: readonly HookTrigger[] = ['fileCreate', 'fileSa
 export const TOOL_HOOK_TRIGGERS: readonly HookTrigger[] = ['preToolUse', 'postToolUse'];
 
 /** Triggers that fire around spec tasks; their matcher is a list of spec name globs. */
+/**
+ * The hooks.json event each trigger of the Hooks panel's form is (NAM-03,
+ * MSH-20): the reference names, and the OpenCode extensions under their own.
+ * Browser-safe, so the panel shows these names.
+ */
+export const HOOK_TRIGGER_EVENT_NAMES: Readonly<Record<HookTrigger, string>> = {
+  sessionStart: 'TaskStart',
+  promptSubmit: 'UserPromptSubmit',
+  preToolUse: 'PreToolUse',
+  postToolUse: 'PostToolUse',
+  preCompact: 'PreCompact',
+  postCompact: 'PostCompact',
+  agentStop: 'Stop',
+  fileCreate: 'PostFileCreate',
+  fileSave: 'PostFileSave',
+  fileDelete: 'PostFileDelete',
+  preTaskExecution: 'preTaskExecution',
+  postTaskExecution: 'postTaskExecution',
+  manual: 'manual',
+};
+
 export const TASK_HOOK_TRIGGERS: readonly HookTrigger[] = ['preTaskExecution', 'postTaskExecution'];
 
 export function isHookTrigger(value: unknown): value is HookTrigger {

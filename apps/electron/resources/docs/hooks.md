@@ -333,8 +333,8 @@ The panel's form creates, edits, turns on and off, runs and deletes the
 command and agent hooks of these files. It edits the file as text: your
 comments, the other hooks and the fields the form does not show (`env`,
 `failureMode`, `matcher.excludeTools`, …) stay as you wrote them. Hooks of
-other types (prompt, verifier, http, mcp_tool), and events the form has no
-trigger for, are listed read-only; edit them in the file.
+other types (prompt, verifier, http, mcp_tool), and events the form does not
+offer, are listed read-only; edit them in the file.
 
 A custom agent can carry hooks too, in its `hooks` field: they run only in
 chats that run as that agent (see [Custom agents](./custom-agents.md)).
@@ -426,25 +426,32 @@ when it starts and whenever it loads a folder's hooks:
   the files stay in `hooks/`, do not run, and the panel shows the error with
   **Retry**. A migrated hook never runs twice.
 
-## The form's triggers
+## The form's events
 
-The Hooks panel's form names each event it can edit by its older trigger label:
+The Hooks panel, its form, the hook review and Settings → Hooks name every hook
+by its hooks.json event, and the form's two actions by their hooks.json types:
+`command` (run a command) and `agent` (ask the agent). The events the form can
+edit:
 
-| Trigger | Label | Event | Matcher | Can block |
-|---------|-------|-------|---------|-----------|
-| `promptSubmit` | Prompt Submit | UserPromptSubmit | — | yes |
-| `agentStop` | Agent Stop | Stop | — | yes (sends the agent back to work) |
-| `sessionStart` | Session Start | TaskStart | — | yes |
-| `preCompact` | Pre Compaction | PreCompact | — | yes |
-| `postCompact` | Post Compaction | PostCompact | — | |
-| `preToolUse` | Pre Tool Use | PreToolUse | tools | yes |
-| `postToolUse` | Post Tool Use | PostToolUse | tools | |
-| `fileCreate` | File Create | PostFileCreate | file globs | |
-| `fileSave` | File Save | PostFileSave | file globs | |
-| `fileDelete` | File Delete | PostFileDelete | file globs | |
-| `preTaskExecution` | Pre Task Execution | preTaskExecution | spec names | yes |
-| `postTaskExecution` | Post Task Execution | postTaskExecution | spec names | |
-| `manual` | Manual | manual | — | |
+| Event | Matcher | Can block | Older trigger (hook files) |
+|-------|---------|-----------|----------------------------|
+| `UserPromptSubmit` | — | yes | Prompt Submit (`promptSubmit`) |
+| `Stop` | — | yes (sends the agent back to work) | Agent Stop (`agentStop`) |
+| `TaskStart` | — | yes | Session Start (`sessionStart`) |
+| `PreCompact` | — | yes | Pre Compaction (`preCompact`) |
+| `PostCompact` | — | | Post Compaction (`postCompact`) |
+| `PreToolUse` | tools | yes | Pre Tool Use (`preToolUse`) |
+| `PostToolUse` | tools | | Post Tool Use (`postToolUse`) |
+| `PostFileCreate` | file globs | | File Create (`fileCreate`) |
+| `PostFileSave` | file globs | | File Save (`fileSave`) |
+| `PostFileDelete` | file globs | | File Delete (`fileDelete`) |
+| `preTaskExecution` | spec names | yes | Pre Task Execution (OpenCode extension) |
+| `postTaskExecution` | spec names | | Post Task Execution (OpenCode extension) |
+| `manual` | — | | Manual (OpenCode extension) |
+
+The last three are OpenCode-only events and keep their names (see
+[OpenCode extensions](#opencode-extensions)). The older trigger names appear
+only in the migration report, which says what each hook file had.
 
 A command hook follows the hooks.json contract above (event JSON on stdin,
 exit 2 blocks, a JSON answer hands the agent text). An agent hook hands the
@@ -458,18 +465,18 @@ run (**Run Task** or **Run all Tasks** on a spec's Tasks tab). The matcher
 a hook without one runs for every spec. Commands get `NEXGILE_SPEC_NAME`,
 `NEXGILE_TASK_ID`, `NEXGILE_TASK_TITLE` and `NEXGILE_TASK_ATTEMPT`.
 
-- **Pre Task Execution** runs before the task's chat starts, hook by hook. A
+- **`preTaskExecution`** runs before the task's chat starts, hook by hook. A
   command that fails (a non-zero exit or a timeout) stops the task: it fails
   without a retry, goes back to to-do in `tasks.md`, and the spec page says
   which hook stopped it and why. A command's output, and an agent hook's
   `prompt`, are added to the task's prompt as
   `<hook_output hook="…" trigger="preTaskExecution" spec="…" task="…">`.
-- **Post Task Execution** runs after the task is done or failed (not when the
+- **`postTaskExecution`** runs after the task is done or failed (not when the
   run was stopped, the task was skipped, or a Pre Task hook stopped it), with
   `NEXGILE_TASK_STATUS` (`done` or `failed`) and, for a failed task,
   `NEXGILE_TASK_REASON`. An agent hook's `prompt` goes to the task's chat as a
   follow-up turn; a command that fails sends its output to that chat so the
-  agent fixes it. Post Task hooks do not hold back the next task.
+  agent fixes it. `postTaskExecution` hooks do not hold back the next task.
 
 Each run of a panel hook (output, exit code, session, the spec task it ran
 for) is recorded in `hooks-history.jsonl` in the workspace folder and shown on
@@ -478,16 +485,16 @@ the hook's page.
 ## automations.json
 
 `automations.json` keeps working unchanged. Its agent-event entries map to hook
-triggers and are listed in the Hooks panel under **From automations.json**:
+events and are listed in the Hooks panel under **From automations.json**:
 
-| automations.json event | Hook trigger |
-|------------------------|--------------|
-| `UserPromptSubmit` | `promptSubmit` |
-| `Stop`, `SubagentStop` | `agentStop` |
-| `SessionStart` | `sessionStart` |
-| `PreCompact` | `preCompact` |
-| `PreToolUse` | `preToolUse` |
-| `PostToolUse`, `PostToolUseFailure` | `postToolUse` |
+| automations.json event | Hook event |
+|------------------------|------------|
+| `UserPromptSubmit` | `UserPromptSubmit` |
+| `Stop`, `SubagentStop` | `Stop` |
+| `SessionStart` | `TaskStart` |
+| `PreCompact` | `PreCompact` |
+| `PreToolUse` | `PreToolUse` |
+| `PostToolUse`, `PostToolUseFailure` | `PostToolUse` |
 
 **Convert to hook** adds an `automation-<id>` entry to the project's
 `hooks.json` (prompt actions become agent hooks, script actions command hooks;

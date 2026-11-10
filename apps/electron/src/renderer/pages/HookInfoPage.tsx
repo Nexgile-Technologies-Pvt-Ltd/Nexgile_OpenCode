@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Info_Alert, Info_Badge, Info_Page, Info_Section, Info_Table } from '@/components/info'
 import { HookFormDialog } from '@/components/hooks-panel/HookFormDialog'
-import { hookMatcherText, hookTriggerLabel } from '@/components/hooks-panel/hook-format'
+import { hookActionTypeName, hookEventLabel, hookMatcherText } from '@/components/hooks-panel/hook-format'
 import { formatShortRelativeTime } from '@/components/automations/utils'
 import { navigate, routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
@@ -219,14 +219,14 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
             <Info_Alert variant="info" icon={<AlertCircle />}>
               <Info_Alert.Description>
                 {automation.trigger
-                  ? t('hooks.automation.note', { event: automation.event, trigger: hookTriggerLabel(t, automation.trigger) })
+                  ? t('hooks.automation.note', { event: automation.event, trigger: hookEventLabel(automation.trigger) })
                   : t('hooks.automation.noTriggerNote', { event: automation.event })}
               </Info_Alert.Description>
             </Info_Alert>
             <Info_Section title={t('hooks.automation.entry')}>
               <Info_Table>
                 <Info_Table.Row label={t('hooks.automation.event')}><span className="font-mono text-mono-ui">{automation.event}</span></Info_Table.Row>
-                <Info_Table.Row label={t('hooks.detail.trigger')}>{automation.trigger ? hookTriggerLabel(t, automation.trigger) : t('hooks.noTrigger')}</Info_Table.Row>
+                <Info_Table.Row label={t('hooks.detail.trigger')}>{automation.trigger ? hookEventLabel(automation.trigger) : t('hooks.noTrigger')}</Info_Table.Row>
                 {automation.matcher && (
                   <Info_Table.Row label={t('hooks.detail.matcher')}><span className="font-mono text-mono-ui">{automation.matcher}</span></Info_Table.Row>
                 )}
@@ -302,7 +302,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
               <Info_Table>
                 <Info_Table.Row label={t('hooks.detail.trigger')}>
                   <span className="flex flex-wrap items-center gap-2">
-                    {hookTriggerLabel(t, def.trigger)}
+                    <span className="font-mono text-mono-ui">{loaded?.entry?.event ?? hookEventLabel(def.trigger)}</span>
                     {canHookTriggerBlock(def.trigger) && <Info_Badge color="muted">{t('hooks.detail.canBlock')}</Info_Badge>}
                   </span>
                 </Info_Table.Row>
@@ -310,7 +310,8 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                   {def.matcher ? <span className="font-mono text-mono-ui">{hookMatcherText(def.matcher)}</span> : <span className="text-tertiary">{t('hooks.detail.matchAll')}</span>}
                 </Info_Table.Row>
                 <Info_Table.Row label={t('hooks.detail.action')}>
-                  {def.action.type === 'shell' ? t('hooks.actionShell') : t('hooks.actionAgent')}
+                  <span className="font-mono text-mono-ui">{hookActionTypeName(def.action.type)}</span>
+                  {' · '}{def.action.type === 'shell' ? t('hooks.actionShell') : t('hooks.actionAgent')}
                 </Info_Table.Row>
                 {def.action.type === 'shell' ? (
                   <>

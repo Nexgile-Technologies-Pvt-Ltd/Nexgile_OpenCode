@@ -43,7 +43,7 @@ import { useHooksList } from '../hooks-panel/useHooksList'
 import { StarterHooksDialog } from '../hooks-panel/StarterHooksDialog'
 import { HookReviewDialog, HookStateBadge } from '../hooks-panel/HookReviewDialog'
 import { Button } from '@/components/ui/button'
-import { hookMatcherText, hookTriggerLabel } from '../hooks-panel/hook-format'
+import { hookEventLabel, hookMatcherText } from '../hooks-panel/hook-format'
 import { navigate, routes } from '@/lib/navigate'
 import { HookMigrationReport } from '../hooks-panel/HookMigrationReport'
 
@@ -189,7 +189,7 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
         rowId={key}
         icon={hook.hook.action.type === 'shell' ? <SquareTerminal /> : <Bot />}
         title={hook.hook.name}
-        subtitle={[hookTriggerLabel(t, hook.hook.trigger), matcher].filter(Boolean).join(' · ')}
+        subtitle={[hook.entry?.event ?? hookEventLabel(hook.hook.trigger), matcher].filter(Boolean).join(' · ')}
         badge={hook.untrusted
           ? <Info_Badge color="warning" className="shrink-0">{t('hooks.untrusted')}</Info_Badge>
           : hook.scope === 'project' && hook.approval && hook.approval !== 'approved' ? <HookStateBadge state={hook.approval} /> : undefined}
@@ -261,7 +261,7 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
       rowId={`automation/${entry.id}`}
       icon={<ListTodo />}
       title={entry.name}
-      subtitle={`${entry.event} → ${entry.trigger ? hookTriggerLabel(t, entry.trigger) : t('hooks.noTrigger')}`}
+      subtitle={`${entry.event} → ${entry.trigger ? hookEventLabel(entry.trigger) : t('hooks.noTrigger')}`}
       badge={entry.converted ? <Info_Badge color="success" className="shrink-0">{t('hooks.converted')}</Info_Badge> : undefined}
       selected={isSelected('automation', entry.id)}
       dimmed={!entry.enabled}

@@ -3,6 +3,7 @@
 import type { TFunction } from 'i18next'
 import {
   FILE_HOOK_TRIGGERS,
+  HOOK_TRIGGER_EVENT_NAMES,
   TASK_HOOK_TRIGGERS,
   TOOL_HOOK_TRIGGERS,
   type HookAction,
@@ -10,9 +11,23 @@ import {
   type HookTrigger,
 } from '@nexgile/shared/hooks/types'
 
-/** Translated trigger label ("Prompt Submit", "Manual", …). */
+/**
+ * The older trigger's own label ("Prompt Submit", "Manual", …). Only for
+ * saying what an older hook file had (the migration report); everything else
+ * shows the hook's event (`hookEventLabel`).
+ */
 export function hookTriggerLabel(t: TFunction, trigger: HookTrigger): string {
   return t(`hooks.trigger.${trigger}`)
+}
+
+/**
+ * What the hooks UI calls a trigger (NAM-03): its hooks.json event, the
+ * reference name (`UserPromptSubmit`, `Stop`, `PostFileSave`, …), or an
+ * OpenCode extension's own name (`manual`, `preTaskExecution`, …). Event names
+ * are identifiers and are not translated.
+ */
+export function hookEventLabel(trigger: HookTrigger): string {
+  return HOOK_TRIGGER_EVENT_NAMES[trigger]
 }
 
 /** The matcher as one line ("src/**\/*.ts, *.md"). */
@@ -40,6 +55,14 @@ export function hookTriggerHint(t: TFunction, trigger: HookTrigger, canBlock: bo
   if (trigger === 'preTaskExecution') return t('hooks.form.preTaskHint')
   if (trigger === 'postTaskExecution') return t('hooks.form.postTaskHint')
   return canBlock ? t('hooks.form.blockingHint') : undefined
+}
+
+/**
+ * The action's type as hooks.json names it (NAM-03): `command` for a command
+ * (the form's older `shell` action), `agent` for asking the agent.
+ */
+export function hookActionTypeName(type: HookAction['type']): 'command' | 'agent' {
+  return type === 'shell' ? 'command' : 'agent'
 }
 
 /** Short action summary for list rows. */

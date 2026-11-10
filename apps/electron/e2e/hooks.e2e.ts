@@ -102,8 +102,16 @@ test('hooks are created, listed, toggled and run from the Hooks panel; older hoo
   const dialog = window.getByRole('dialog')
   await expect(dialog.getByRole('heading', { name: 'New hook' })).toBeVisible()
   await dialog.getByLabel('Name').fill('Say hello')
-  await expect(dialog.getByRole('combobox', { name: 'Trigger' })).toHaveText(/Manual/)
-  await expect(dialog.getByRole('combobox', { name: 'Action' })).toHaveText(/Run a shell command/)
+  // NAM-03: the form names events and actions as hooks.json does
+  const eventSelect = dialog.getByRole('combobox', { name: 'Event' })
+  await expect(eventSelect).toHaveText('manual')
+  await eventSelect.click()
+  for (const event of ['UserPromptSubmit', 'Stop', 'TaskStart', 'PreToolUse', 'PostToolUse', 'PreCompact', 'PostCompact', 'PostFileCreate', 'PostFileSave', 'PostFileDelete', 'preTaskExecution', 'postTaskExecution', 'manual']) {
+    await expect(window.getByRole('option', { name: event, exact: true })).toBeVisible()
+  }
+  await expect(window.getByRole('option', { name: /Prompt Submit|Agent Stop|File Save/ })).toHaveCount(0)
+  await window.getByRole('option', { name: 'manual', exact: true }).click()
+  await expect(dialog.getByRole('combobox', { name: 'Action' })).toHaveText('command · Run a command')
   await dialog.getByLabel('Command').fill('echo hook-ran')
   await dialog.getByLabel('Timeout (seconds)').fill('30')
   await dialog.getByRole('button', { name: 'Create hook' }).click()
@@ -124,10 +132,11 @@ test('hooks are created, listed, toggled and run from the Hooks panel; older hoo
   // Its detail page shows the hook's fields
   await expect(window.getByRole('heading', { name: 'Say hello' })).toBeVisible()
   await expect(window.getByText('echo hook-ran').first()).toBeVisible()
+  await expect(window.getByText('command · Run a command').first()).toBeVisible()
 
-  // KR-18: it is listed under Workspace with its trigger; toggling Enabled rewrites its entry
+  // KR-18: it is listed under Workspace with its event; toggling Enabled rewrites its entry
   const row = hookRow(window, 'Workspace', 'Say hello')
-  await expect(row).toContainText('Manual')
+  await expect(row).toContainText('manual')
   const rowSwitch = row.getByRole('switch', { name: 'Enabled' })
   await expect(rowSwitch).toBeChecked()
   await rowSwitch.click()
@@ -153,7 +162,7 @@ test('hooks are created, listed, toggled and run from the Hooks panel; older hoo
   await expect(window.getByRole('alert')).toContainText('Unknown event "onSave"')
 
   // A global hook is listed under Global
-  await expect(hookRow(window, 'Global', 'Global hello')).toContainText('File Save')
+  await expect(hookRow(window, 'Global', 'Global hello')).toContainText('PostFileSave')
 
   // MSH-15: a hook written outside the app runs only once approved (Review Workspace Hooks → Approve)
   await expect(hookRow(window, 'Workspace', 'Ask the agent')).toContainText('Needs approval')
@@ -162,6 +171,10 @@ test('hooks are created, listed, toggled and run from the Hooks panel; older hoo
   const review = window.getByTestId('hook-review-dialog')
   await expect(review.locator('[data-hook-review="hooks.json:ask-agent"]')).toContainText(AGENT_PROMPT)
   await expect(review.locator('[data-hook-review="hooks.json:ask-agent"]')).toContainText('Needs approval')
+  // NAM-03: the review names the event and the hooks.json type
+  await expect(review.locator('[data-hook-review="hooks.json:ask-agent"] [data-testid="hook-review-type"]')).toHaveText('agent')
+  await expect(review.locator('[data-hook-review="hooks.json:say-hello"] [data-testid="hook-review-type"]')).toHaveText('command')
+  await expect(review.locator('[data-hook-review="hooks.json:say-hello"]')).toContainText('manual')
   await expect(review.locator('[data-hook-review="hooks.json:say-hello"]')).toContainText('Approved')
   await review.getByRole('button', { name: 'Approve' }).click()
   await expect(review).toBeHidden()
@@ -180,7 +193,7 @@ test('hooks are created, listed, toggled and run from the Hooks panel; older hoo
   // automations.json: the agent-event entry shows under "From automations.json"; Convert adds a hooks.json entry
   const automationRow = hookRow(window, 'From automations.json', 'Guard shell')
   await expect(automationRow).toContainText('PreToolUse')
-  await expect(automationRow).toContainText('Pre Tool Use')
+  await expect(automationRow).toContainText('PreToolUse → PreToolUse')
   await automationRow.getByRole('button').first().click()
   await expect(window.getByLabel('hooks.json preview')).toContainText('"id": "automation-guard1"')
   await window.getByRole('button', { name: 'Convert to hook' }).click()
@@ -195,7 +208,7 @@ test('hooks are created, listed, toggled and run from the Hooks panel; older hoo
   // The automation itself is kept
   expect(readJson(automationsPath).automations.PreToolUse[0].id).toBe('guard1')
   await expect(window.getByRole('heading', { name: 'Guard shell' })).toBeVisible()
-  await expect(hookRow(window, 'Workspace', 'Guard shell')).toContainText('Pre Tool Use')
+  await expect(hookRow(window, 'Workspace', 'Guard shell')).toContainText('PreToolUse')
   await expect(hookRow(window, 'From automations.json', 'Guard shell')).toContainText('Converted')
 
   // An app-event automation still loads: the Automations view lists it

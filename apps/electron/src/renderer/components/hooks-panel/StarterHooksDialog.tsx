@@ -34,7 +34,7 @@ import {
 } from '@nexgile/shared/hooks/gallery'
 import type { HookFileScope } from '@nexgile/shared/hooks/types'
 import { useHooksList } from './useHooksList'
-import { hookMatcherText, hookTriggerLabel } from './hook-format'
+import { hookActionTypeName, hookEventLabel, hookMatcherText } from './hook-format'
 
 export interface StarterHooksDialogProps {
   open: boolean
@@ -131,8 +131,8 @@ export function StarterHooksDialog({ open, onOpenChange, workspaceId, workingDir
                               </p>
                               <p className="mt-1 text-label-sm text-tertiary">
                                 {[
-                                  hookTriggerLabel(t, definition.trigger),
-                                  definition.action.type === 'shell' ? t('hooks.actionShell') : t('hooks.actionAgent'),
+                                  hookEventLabel(definition.trigger),
+                                  hookActionTypeName(definition.action.type),
                                   definition.confirm ? t('hooks.detail.confirmYes') : null,
                                 ].filter(Boolean).join(' · ')}
                               </p>

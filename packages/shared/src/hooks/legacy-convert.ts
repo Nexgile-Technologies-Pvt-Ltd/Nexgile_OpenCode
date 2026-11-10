@@ -22,6 +22,7 @@ import { CATEGORY_TOOLS } from './matcher.ts';
 import { clampHookTimeout, hookMatcherList } from './schema.ts';
 import { splitShellWords } from './trust.ts';
 import {
+  HOOK_TRIGGER_EVENT_NAMES,
   isFileHookTrigger,
   isTaskHookTrigger,
   isToolHookTrigger,
@@ -35,21 +36,7 @@ import {
 // ============================================================================
 
 /** Table 1.3.1: each older trigger's hooks.json event (OpenCode-only events keep their names). */
-export const HOOK_TRIGGER_EVENTS: Readonly<Record<HookTrigger, HookEventName>> = {
-  sessionStart: 'TaskStart',
-  promptSubmit: 'UserPromptSubmit',
-  preToolUse: 'PreToolUse',
-  postToolUse: 'PostToolUse',
-  preCompact: 'PreCompact',
-  postCompact: 'PostCompact',
-  agentStop: 'Stop',
-  fileCreate: 'PostFileCreate',
-  fileSave: 'PostFileSave',
-  fileDelete: 'PostFileDelete',
-  preTaskExecution: 'preTaskExecution',
-  postTaskExecution: 'postTaskExecution',
-  manual: 'manual',
-};
+export const HOOK_TRIGGER_EVENTS = HOOK_TRIGGER_EVENT_NAMES as Readonly<Record<HookTrigger, HookEventName>>;
 
 /** The older trigger of a hooks.json event (null: an event the Hooks panel's form has no trigger for). */
 export function hookTriggerForEvent(event: HookEventName): HookTrigger | null {

@@ -144,8 +144,8 @@ test('KR-90: the hook form sets the question and options of an Agent Stop hook',
   await dialog.getByLabel('Name').fill('Deploy check')
   // Only Agent Stop hooks can ask first
   await expect(dialog.getByRole('switch', { name: 'Ask before running' })).toHaveCount(0)
-  await dialog.getByRole('combobox', { name: 'Trigger' }).click()
-  await window.getByRole('option', { name: 'Agent Stop' }).click()
+  await dialog.getByRole('combobox', { name: 'Event' }).click()
+  await window.getByRole('option', { name: 'Stop', exact: true }).click()
   await dialog.getByRole('switch', { name: 'Ask before running' }).click()
   await dialog.getByLabel('Question').fill('Deploy to which environment?')
   await dialog.getByLabel('Options').fill('Staging, Production=prod')
