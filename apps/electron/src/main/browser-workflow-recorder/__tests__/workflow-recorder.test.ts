@@ -10,7 +10,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import matter from 'gray-matter'
 import type { RecordedStep } from '../../../shared/browser-workflow-types'
-import { WorkflowRecorder, buildWorkflowSkill, describeStep, mergeStep, parseReportedStep, saveWorkflowSkill, workflowSlug, type RecordableContents } from '..'
+import { WorkflowRecorder, buildWorkflowSkill, isAppPageUrl, isRecordablePageUrl, describeStep, mergeStep, parseReportedStep, saveWorkflowSkill, workflowSlug, type RecordableContents } from '..'
 import { WORKFLOW_SIGNAL_PREFIX } from '../capture-script'
 
 const button = { role: 'button', name: 'Search', selector: '#go' }
@@ -172,6 +172,44 @@ describe('recording a tab', () => {
     expect(first.listenerCount('did-navigate')).toBe(0)
     second.emit('destroyed')
     expect(recorder.isRecording).toBe(false)
+  })
+
+  it('leaves out the app\'s own new-tab page (QA 2026-11-10 item 18)', () => {
+    const recorder = new WorkflowRecorder()
+    // A new tab shows the app's empty page, from its files in a build or the dev server
+    const tab = new FakeTab('file:///C:/Program%20Files/Nexgile%20Code/resources/app.asar/dist/renderer/browser-empty-state.html')
+    recorder.start('tab-1', tab)
+    expect(recorder.status().steps).toEqual([])
+    expect(tab.scripts).toHaveLength(0) // nothing listens on the app's page
+    tab.report(tab.signal(), { type: 'click', target: button })
+    tab.url = 'https://shop.example/'
+    tab.emit('did-navigate', {}, tab.url)
+    tab.emit('dom-ready')
+    tab.report(tab.signal(), { type: 'click', target: button })
+    // Back to a new tab page and its clicks: not recorded
+    tab.url = 'http://localhost:5173/browser-empty-state.html'
+    tab.emit('did-navigate', {}, tab.url)
+    tab.report(tab.signal(), { type: 'click', target: field })
+    expect(recorder.stop().map(step => describeStep(step))).toEqual([
+      'Go to https://shop.example/',
+      'Click the button "Search" (`#go`)',
+    ])
+  })
+
+  it('tells the app\'s pages from the user\'s', () => {
+    expect(isAppPageUrl('file:///opt/Nexgile%20Code/resources/app.asar/dist/renderer/browser-empty-state.html')).toBe(true)
+    expect(isAppPageUrl('http://localhost:5173/browser-empty-state.html')).toBe(true)
+    expect(isAppPageUrl('https://example.com/browser-empty-state.html.backup')).toBe(false)
+    expect(isRecordablePageUrl('https://example.com/')).toBe(true)
+    expect(isRecordablePageUrl('file:///home/me/report.html')).toBe(true)
+    expect(isRecordablePageUrl('about:blank')).toBe(false)
+    expect(isRecordablePageUrl('data:text/html,hi')).toBe(false)
+    // The handler adds the app's renderer folder
+    const recorder = new WorkflowRecorder(Date.now, url => url.startsWith('file:///app/dist/renderer/'))
+    const tab = new FakeTab('file:///app/dist/renderer/other-page.html')
+    recorder.start('tab-1', tab)
+    expect(recorder.status().steps).toEqual([])
+    recorder.stop()
   })
 
   it('accepts only well-formed steps', () => {

@@ -9,7 +9,7 @@ import { join } from 'path'
 import type { SaveWorkflowRequest, SaveWorkflowResult } from '../../shared/browser-workflow-types'
 import { buildWorkflowSkill, workflowSlug } from '../../shared/browser-workflow-steps'
 
-export { WorkflowRecorder, parseReportedStep, type RecordableContents } from './recorder'
+export { WorkflowRecorder, isAppPageUrl, isRecordablePageUrl, parseReportedStep, type RecordableContents } from './recorder'
 export { buildWorkflowSkill, describeStep, mergeStep, workflowSlug } from '../../shared/browser-workflow-steps'
 export { WORKFLOW_SIGNAL_PREFIX } from './capture-script'
 

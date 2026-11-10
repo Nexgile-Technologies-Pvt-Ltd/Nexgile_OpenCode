@@ -8,6 +8,7 @@ import { randomBytes } from 'crypto'
 import type { RecordedStep, RecordedTarget, WorkflowRecordingStatus } from '../../shared/browser-workflow-types'
 import { buildCaptureScript, STOP_CAPTURE_SCRIPT, WORKFLOW_RECORDER_WORLD_ID, WORKFLOW_SIGNAL_PREFIX } from './capture-script'
 import { mergeStep } from '../../shared/browser-workflow-steps'
+import { BROWSER_EMPTY_STATE_PAGE } from '../browser-pane-manager/constants'
 
 type Listener = (...args: any[]) => void
 
@@ -82,10 +83,40 @@ function consoleText(args: any[]): string {
   return typeof details?.message === 'string' ? details.message : ''
 }
 
+/**
+ * The app's own pages a tab can show, like the new-tab page (`browser-empty-state.html`, loaded
+ * from the app's files or the dev server). They are not part of anyone's workflow.
+ */
+export function isAppPageUrl(url: string): boolean {
+  let path = url
+  try {
+    path = decodeURIComponent(new URL(url).pathname)
+  } catch {
+    // not a URL: match the text
+  }
+  return path.endsWith(`/${BROWSER_EMPTY_STATE_PAGE}`) || path.endsWith(`\\${BROWSER_EMPTY_STATE_PAGE}`) || path === BROWSER_EMPTY_STATE_PAGE
+}
+
+/** Pages a recording covers: web and local file pages, but not the app's own pages (QA 2026-11-10 item 18). */
+export function isRecordablePageUrl(url: string, isAppPage: (url: string) => boolean = isAppPageUrl): boolean {
+  return /^(https?|file):/i.test(url) && !isAppPage(url)
+}
+
 export class WorkflowRecorder {
   private recording: Recording | null = null
 
-  constructor(private readonly now: () => number = Date.now) {}
+  /**
+   * @param isAppPage also counts as the app's own pages (the handler adds the app's renderer
+   *   folder, wherever it is installed)
+   */
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly isAppPage: (url: string) => boolean = isAppPageUrl,
+  ) {}
+
+  private recordable(url: string): boolean {
+    return isRecordablePageUrl(url, (u) => isAppPageUrl(u) || this.isAppPage(u))
+  }
 
   get isRecording(): boolean {
     return this.recording !== null
@@ -110,8 +141,9 @@ export class WorkflowRecorder {
       if (this.recording !== recording) return
       recording.steps = mergeStep(recording.steps, step)
     }
+    const currentUrl = () => (contents.isDestroyed() ? '' : contents.getURL())
     const inject = () => {
-      if (contents.isDestroyed()) return
+      if (contents.isDestroyed() || !this.recordable(currentUrl())) return
       void contents.executeJavaScriptInIsolatedWorld(WORKFLOW_RECORDER_WORLD_ID, [{ code: buildCaptureScript(signal) }]).catch(() => {})
     }
     const listen = (event: string, listener: Listener) => {
@@ -124,18 +156,21 @@ export class WorkflowRecorder {
       if (!message.startsWith(signal)) return
       try {
         const step = parseReportedStep(JSON.parse(message.slice(signal.length)), this.now())
-        if (step) add(step)
+        // A step reported from a page left behind for one of the app's own is not the user's
+        if (step && this.recordable(currentUrl())) add(step)
       } catch {
         // not a step
       }
     })
-    listen('did-navigate', (_event: unknown, url: string) => add({ type: 'navigate', url: String(url), at: this.now() }))
+    listen('did-navigate', (_event: unknown, url: string) => {
+      if (this.recordable(String(url))) add({ type: 'navigate', url: String(url), at: this.now() })
+    })
     listen('dom-ready', inject)
     listen('destroyed', () => { if (this.recording === recording) this.stop() })
 
     // Start from the page the tab is on
-    const url = contents.isDestroyed() ? '' : contents.getURL()
-    if (/^https?:|^file:/i.test(url)) recording.steps = [{ type: 'navigate', url, at: 0 }]
+    const url = currentUrl()
+    if (this.recordable(url)) recording.steps = [{ type: 'navigate', url, at: 0 }]
     inject()
     return this.status()
   }

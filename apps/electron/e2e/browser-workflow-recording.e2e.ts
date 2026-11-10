@@ -192,3 +192,40 @@ test('Record works after the tab it pointed at was closed while the pane was shu
   await window.getByRole('button', { name: 'Stop', exact: true }).click()
   expect(running.pageErrors).toEqual([])
 })
+
+test('a recording started on a new tab leaves out the app\'s own empty page (QA 2026-11-10 item 18)', async ({ launch }) => {
+  llm = await startFakeLlmServer({ reply: 'ok' })
+  const running = await launch()
+  const { window } = running
+  await setUpCustomEndpoint(window, llm.baseUrl)
+  await sendMessage(window, 'hello')
+  await expect(visible(window.getByText('ok', { exact: true }))).toBeVisible()
+
+  // A fresh tab shows the app's empty page; Record starts there
+  await window.getByRole('button', { name: 'Browser', exact: true }).click()
+  await expect(window.getByRole('button', { name: 'Record a workflow' })).toBeEnabled()
+  const instanceId = await window.evaluate(async () => {
+    const list: Array<{ id: string }> = await (globalThis as any).electronAPI.browserPane.list()
+    return list[0]?.id ?? ''
+  })
+  await expect.poll(() => running.app.evaluate(({ webContents }) =>
+    webContents.getAllWebContents().some(contents => contents.getURL().includes('browser-empty-state.html'))), { timeout: 15_000 }).toBe(true)
+  await window.getByRole('button', { name: 'Record a workflow' }).click()
+  await expect(window.getByRole('status', { name: 'Recording a workflow' })).toContainText('Steps: 0')
+
+  // Then the user goes to the site and does something there
+  await expect.poll(() => window.evaluate(async ([id, url]) => {
+    try { await (globalThis as any).electronAPI.browserPane.navigate(id, url); return true } catch { return false }
+  }, [instanceId, siteUrl] as const), { timeout: 15_000 }).toBe(true)
+  const page = await browserPage(running, siteUrl)
+  await page.getByLabel('Gift wrap').check()
+  await expect(window.getByRole('status', { name: 'Recording a workflow' })).toContainText('Steps: 2')
+  await window.getByRole('button', { name: 'Stop', exact: true }).click()
+
+  const steps = window.getByRole('dialog').getByRole('list', { name: 'Recorded steps' }).getByRole('listitem')
+  await expect(steps).toHaveText([
+    `1.Go to ${siteUrl}`,
+    '2.Tick the checkbox "Gift wrap"',
+  ])
+  expect(running.pageErrors).toEqual([])
+})

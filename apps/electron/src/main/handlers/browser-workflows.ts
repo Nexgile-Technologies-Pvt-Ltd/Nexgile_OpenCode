@@ -8,6 +8,8 @@ import type { RpcServer } from '@nexgile/server-core/transport'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getWorkspaceSkillsPath } from '@nexgile/shared/workspaces'
 import { invalidateSkillsCache } from '@nexgile/shared/skills'
+import { join } from 'path'
+import { fileURLToPath } from 'url'
 import { WorkflowRecorder, saveWorkflowSkill } from '../browser-workflow-recorder'
 import type { HandlerDeps } from './handler-deps'
 
@@ -19,7 +21,9 @@ export const HANDLED_CHANNELS = [
 ] as const
 
 export function registerBrowserWorkflowHandlers(server: RpcServer, deps: HandlerDeps): void {
-  const recorder = new WorkflowRecorder()
+  // The app's own pages load from its renderer folder (next to the main bundle), wherever it is installed
+  const rendererDir = join(__dirname, 'renderer')
+  const recorder = new WorkflowRecorder(Date.now, url => isUnderFolder(url, rendererDir))
 
   server.handle(RPC_CHANNELS.browserWorkflow.START, (_ctx, instanceId: string) => {
     const contents = deps.browserPaneManager?.instances.get(instanceId)?.pageView.webContents
@@ -45,4 +49,16 @@ export function registerBrowserWorkflowHandlers(server: RpcServer, deps: Handler
     deps.platform.logger.info(`[browser-workflow] saved ${result.slug} (${request.steps.length} steps) in ${workspace.rootPath}`)
     return result
   })
+}
+
+/** Whether `url` is a file: URL inside `folder`. */
+export function isUnderFolder(url: string, folder: string): boolean {
+  if (!/^file:/i.test(url)) return false
+  try {
+    const path = fileURLToPath(url)
+    const prefix = folder.endsWith('/') || folder.endsWith('\\') ? folder : `${folder}${process.platform === 'win32' ? '\\' : '/'}`
+    return process.platform === 'win32' ? path.toLowerCase().startsWith(prefix.toLowerCase()) : path.startsWith(prefix)
+  } catch {
+    return false
+  }
 }
