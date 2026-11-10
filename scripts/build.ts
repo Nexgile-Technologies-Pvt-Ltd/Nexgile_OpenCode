@@ -1,7 +1,7 @@
 /**
  * Build a desktop installer for one platform (issue #5).
  *
- *   bun run build [--platform darwin|win32|linux] [--arch x64|arm64] [--release] [--install]
+ *   bun run build [--platform darwin|win32|linux] [--arch x64|arm64] [--release] [--install] [--taa]
  *
  * Defaults to the host platform and architecture. Output goes to
  * apps/electron/release/ (installers, .blockmap files and the electron-updater
@@ -43,12 +43,15 @@ import {
   verifySubprocessServersExist,
 } from './build/common'
 import { describePlan, planSigning, releaseSigningArgs, type Env } from './release/signing'
+import { editionChildEnv } from './build/edition'
 
 export interface BuildArgs {
   platform: Platform
   arch: Arch
   release: boolean
   install: boolean
+  /** PRV-07: build the TAA edition (scripts/build/edition.ts) */
+  taa: boolean
 }
 
 export function parseBuildArgs(argv: string[], host: { platform: string; arch: string } = process): BuildArgs {
@@ -57,6 +60,7 @@ export function parseBuildArgs(argv: string[], host: { platform: string; arch: s
     arch: host.arch as Arch,
     release: false,
     install: false,
+    taa: false,
   }
   for (let i = 0; i < argv.length; i++) {
     const raw = argv[i]!
@@ -67,6 +71,7 @@ export function parseBuildArgs(argv: string[], host: { platform: string; arch: s
       case '--arch': args.arch = value() as Arch; break
       case '--release': args.release = true; break
       case '--install': args.install = true; break
+      case '--taa': args.taa = true; break
       default: throw new Error(`Unknown option ${raw}`)
     }
   }
@@ -121,6 +126,9 @@ async function main(): Promise<void> {
   await downloadBun(config)
   await downloadUv(config)
 
+  // PRV-07: the edition is fixed here; the child builds trust NEXGILE_EDITION only with this source
+  Object.assign(process.env, editionChildEnv(args.taa ? 'taa' : 'standard'))
+  console.log(`Edition: ${args.taa ? 'taa' : 'standard'}`)
   await buildElectronApp(config)
 
   copyPiAgentServer(config)

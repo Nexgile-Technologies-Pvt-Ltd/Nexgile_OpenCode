@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'path'
 import { productionCsp } from './vite/production-csp'
+import { editionViteDefine, resolveBuildEdition } from '../../scripts/build/edition'
 
 // NOTE: Source map upload to Sentry is intentionally disabled.
 // To re-enable, uncomment the sentryVitePlugin below and add SENTRY_AUTH_TOKEN,
@@ -36,6 +37,8 @@ export default defineConfig({
     //   },
     // }),
   ],
+  // PRV-07: standard or TAA, baked in at build time (scripts/build/edition.ts)
+  define: editionViteDefine(resolveBuildEdition(process.argv, process.env)),
   root: resolve(__dirname, 'src/renderer'),
   base: './',
   build: {

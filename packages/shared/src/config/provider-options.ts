@@ -15,6 +15,8 @@
  * through `applyProviderOptionsToPayload` (pi-agent-server request-body-extras).
  */
 
+import { NEXGILE_EDITION, TAA_OPENROUTER_IGNORED_PROVIDERS, isTaaRestrictedEndpointProvider, type NexgileEdition } from './taa.ts'
+
 // ============================================================
 // Types
 // ============================================================
@@ -287,6 +289,8 @@ export interface PayloadContext {
   providerOptions?: ProviderOptions
   /** Ollama `num_ctx` of the custom endpoint. */
   numCtx?: number
+  /** The build's edition (PRV-07); tests pass one. */
+  edition?: NexgileEdition
 }
 
 type JsonObject = Record<string, unknown>
@@ -338,6 +342,22 @@ function applyBedrock(body: JsonObject, options: BedrockProviderOptions): JsonOb
  * undefined when nothing changes. Recognizes a Bedrock Converse input (`modelId`
  * + `messages`) and a Chat Completions body (`model` + `messages`).
  */
+/**
+ * OpenRouter routing in a TAA build (PRV-07): no Chinese-domiciled host in `order` or
+ * `only`, and those hosts in `ignore`, so OpenRouter's load balancing never picks one.
+ */
+export function taaOpenRouterRouting(provider: JsonObject): JsonObject {
+  const allowed = (list: unknown) => Array.isArray(list) ? list.filter(slug => typeof slug === 'string' && !isTaaRestrictedEndpointProvider(slug)) : undefined
+  const next: JsonObject = { ...provider }
+  const order = allowed(provider.order)
+  if (order) next.order = order
+  const only = allowed(provider.only)
+  if (only) next.only = only
+  const ignore = Array.isArray(provider.ignore) ? provider.ignore.filter((slug): slug is string => typeof slug === 'string') : []
+  next.ignore = [...new Set([...ignore, ...TAA_OPENROUTER_IGNORED_PROVIDERS])]
+  return next
+}
+
 export function applyProviderOptionsToPayload(payload: unknown, context: PayloadContext): unknown {
   if (!isObject(payload) || !Array.isArray(payload.messages)) return undefined
   const options = context.providerOptions
@@ -353,6 +373,9 @@ export function applyProviderOptionsToPayload(payload: unknown, context: Payload
       order: options.openRouter.order,
       ...(typeof options.openRouter.allowFallbacks === 'boolean' ? { allow_fallbacks: options.openRouter.allowFallbacks } : {}),
     }
+  }
+  if (context.provider === 'openrouter' && (context.edition ?? NEXGILE_EDITION) === 'taa') {
+    extras.provider = taaOpenRouterRouting(isObject(extras.provider) ? extras.provider : isObject(payload.provider) ? payload.provider : {})
   }
   const numCtx = normalizeNumCtx(context.numCtx)
   if (numCtx) {

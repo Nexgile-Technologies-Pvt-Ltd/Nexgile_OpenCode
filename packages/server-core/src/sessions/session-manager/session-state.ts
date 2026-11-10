@@ -7,7 +7,7 @@
 
 import { unregisterSessionScopedToolCallbacks, AbortReason } from '@nexgile/shared/agent'
 import { resolveSessionConnection, cleanupSourceRuntimeArtifacts } from '@nexgile/shared/agent/backend'
-import { getLlmConnection } from '@nexgile/shared/config'
+import { getLlmConnection, assertAllowedInEdition } from '@nexgile/shared/config'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import {
@@ -369,6 +369,8 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
   if (model && !isAutoModel(model) && !isModelAllowed(managedSettings, model)) {
     throw new Error(modelNotAllowedMessage(managedSettings, model)!)
   }
+  // PRV-07: nor a model the build's edition leaves out
+  if (model && !isAutoModel(model)) assertAllowedInEdition(null, model)
   const managed = this.sessions.get(sessionId)
   if (managed) {
     managed.model = model ?? undefined

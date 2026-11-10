@@ -33,6 +33,7 @@ import {
 
 import type { CustomEndpointApi, CustomEndpointConfig } from '@config/llm-connections'
 import { CLOUDFLARE_AI_GATEWAY_PROVIDER, CLOUDFLARE_AI_GATEWAY_URL_EXAMPLE, parseCloudflareGatewayUrl } from '@config/cloudflare-gateway'
+import { isProviderExcludedInEdition, isTaaEdition } from '@config/taa'
 import {
   PROVIDER_CATALOG,
   QWEN_CODE_DEFAULT_CREDENTIALS_PATH,
@@ -218,7 +219,8 @@ const ANTHROPIC_PRESETS: Preset[] = [
   { key: 'opencode-go', label: 'OpenCode Go', url: 'https://opencode.ai/zen/go/v1', placeholder: 'Paste your key here...' },
   ...CATALOG_PRESETS,
   { key: 'custom', label: 'Custom', url: '', placeholder: 'Paste your key here...' },
-]
+  // PRV-07: a TAA build offers no Chinese-domiciled provider (DeepSeek, z.ai, Minimax, Kimi, Moonshot AI)
+].filter(preset => !isProviderExcludedInEdition(preset.key))
 
 /**
  * Presets without a Pi SDK provider entry that nonetheless expose a known
@@ -250,6 +252,8 @@ const COMPAT_ANTHROPIC_DEFAULTS = 'claude-opus-5-5, claude-opus-4-8, claude-sonn
 const COMPAT_OPENAI_DEFAULTS = 'openai/gpt-5.2-codex, openai/gpt-5.1-codex-mini'
 const COMPAT_MINIMAX_DEFAULTS = 'MiniMax-M2.5, MiniMax-M2.5-highspeed'
 const COMPAT_KIMI_DEFAULTS = 'k3, kimi-for-coding, kimi-for-coding-highspeed'
+/** The model an Ollama connection starts with; a TAA build suggests no Chinese-origin model (PRV-07). */
+const OLLAMA_DEFAULT_MODEL = isTaaEdition ? 'gpt-oss:20b' : 'qwen3-coder'
 
 /** Above this many presets the provider list gets a "Search providers" field. */
 const PRESET_SEARCH_MIN_COUNT = 8
@@ -549,7 +553,7 @@ export function ApiKeyInput({
     // Pre-fill recommended model for Ollama; clear for all others
     // (Default provider presets hide the field entirely, others default to provider model IDs when empty)
     if (preset.key === 'ollama') {
-      setConnectionDefaultModel('qwen3-coder')
+      setConnectionDefaultModel(OLLAMA_DEFAULT_MODEL)
     } else if (preset.key === 'openrouter' || preset.key === 'vercel-ai-gateway') {
       setConnectionDefaultModel(providerType === 'openai' ? COMPAT_OPENAI_DEFAULTS : COMPAT_ANTHROPIC_DEFAULTS)
     } else if (preset.key === 'minimax-global' || preset.key === 'minimax-cn') {
@@ -587,7 +591,7 @@ export function ApiKeyInput({
     setModelError(null)
     if (!connectionDefaultModel.trim()) {
       if (presetKey === 'ollama') {
-        setConnectionDefaultModel('qwen3-coder')
+        setConnectionDefaultModel(OLLAMA_DEFAULT_MODEL)
       } else if (presetKey === 'manifest') {
         setConnectionDefaultModel('auto')
       } else if (presetKey === 'minimax-global' || presetKey === 'minimax-cn') {

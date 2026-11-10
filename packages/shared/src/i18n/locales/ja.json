@@ -3562,6 +3562,7 @@
   "settings.ai.modelDesc": "新規チャットのAIモデル",
   "settings.ai.noConnections": "接続が設定されていません。接続を追加して開始してください。",
   "settings.ai.notAuthenticated": "未認証",
+  "settings.ai.notInThisEdition": "このエディションでは利用できません",
   "settings.ai.performance": "パフォーマンス",
   "settings.ai.performanceDesc": "コストとキャッシュのオプションです。",
   "settings.ai.profiles.addFailed": "プロファイルを追加できませんでした",

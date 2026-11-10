@@ -17,6 +17,7 @@ import { getProviders, getModels } from '@earendil-works/pi-ai/compat';
 import type { Model, Api } from '@earendil-works/pi-ai';
 import type { ModelDefinition } from './models.ts';
 import { fromPiProviderId, toPiProviderId } from './pi-provider-ids.ts';
+import { isModelExcludedInEdition, isProviderExcludedInEdition } from './taa.ts';
 
 // ============================================
 // PI MODEL DISCOVERY
@@ -72,6 +73,8 @@ const PI_EXCLUDED_MODEL_PREFIXES: string[] = [
 
 function isExcludedPiModel(modelId: string): boolean {
   if (PI_EXCLUDED_MODELS.has(modelId)) return true;
+  // PRV-07: a TAA build leaves out Chinese-origin models of every catalog (OpenRouter, Vercel AI Gateway, …)
+  if (isModelExcludedInEdition(modelId)) return true;
   return PI_EXCLUDED_MODEL_PREFIXES.some(prefix => modelId.startsWith(prefix));
 }
 
@@ -90,6 +93,8 @@ function isBareBedrockClaudeModel(modelId: string): boolean {
  * Get Pi models for a specific auth provider directly from the Pi SDK.
  */
 export function getPiModelsForAuthProvider(piAuthProvider: string): ModelDefinition[] {
+  // PRV-07: a provider the edition leaves out has no models
+  if (isProviderExcludedInEdition(piAuthProvider)) return [];
   try {
     const models = getModels(toPiProviderId(piAuthProvider) as Parameters<typeof getModels>[0]);
     if (models.length > 0) {
@@ -113,6 +118,7 @@ export function getPiModelsForAuthProvider(piAuthProvider: string): ModelDefinit
 export function getAllPiModels(): ModelDefinition[] {
   const allModels: ModelDefinition[] = [];
   for (const provider of getProviders()) {
+    if (isProviderExcludedInEdition(fromPiProviderId(provider))) continue;
     try {
       const models = getModels(provider);
       allModels.push(...models
@@ -187,6 +193,8 @@ export function getPiApiKeyProviders(): PiProviderInfo[] {
   return getProviders()
     .map(fromPiProviderId)
     .filter(p => !PI_EXCLUDED_PROVIDERS.has(p))
+    // PRV-07: not offered in a TAA build
+    .filter(p => !isProviderExcludedInEdition(p))
     .map(p => {
       const display = PI_PROVIDER_DISPLAY[p];
       return {

@@ -3,6 +3,7 @@ import type { ModelRegistry as PiModelRegistry } from '@earendil-works/pi-coding
 // Re-export from shared so the auth-aware mini-model denylist has a single
 // source of truth (also used by `getMiniModel()` at selection time).
 export { isDeniedMiniModelId } from '../../shared/src/config/llm-connections.ts';
+import { assertAllowedInEdition, type NexgileEdition, NEXGILE_EDITION } from '../../shared/src/config/taa.ts';
 
 // Re-export the PiModel type used by callers
 type PiModel<T = any> = ReturnType<PiModelRegistry['find']>;
@@ -17,6 +18,21 @@ type PiModel<T = any> = ReturnType<PiModelRegistry['find']>;
  * 4. Common provider fallback list (includes 'custom-endpoint')
  */
 export function resolvePiModel(
+  modelRegistry: PiModelRegistry,
+  modelId: string,
+  piAuthProvider?: string,
+  preferCustomEndpoint?: boolean,
+  edition: NexgileEdition = NEXGILE_EDITION,
+): PiModel | undefined {
+  // PRV-07: the subprocess refuses what the edition leaves out too (the main process refuses first)
+  assertAllowedInEdition({ piAuthProvider }, modelId, edition);
+  const model = findPiModel(modelRegistry, modelId, piAuthProvider, preferCustomEndpoint);
+  if (model && model.id !== modelId) assertAllowedInEdition(null, model.id, edition);
+  if (model) assertAllowedInEdition({ piAuthProvider: (model as { provider?: string }).provider }, null, edition);
+  return model;
+}
+
+function findPiModel(
   modelRegistry: PiModelRegistry,
   modelId: string,
   piAuthProvider?: string,

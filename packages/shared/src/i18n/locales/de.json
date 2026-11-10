@@ -3562,6 +3562,7 @@
   "settings.ai.modelDesc": "KI-Modell für neue Chats",
   "settings.ai.noConnections": "Keine Verbindungen konfiguriert. Fügen Sie eine Verbindung hinzu, um zu beginnen.",
   "settings.ai.notAuthenticated": "Nicht authentifiziert",
+  "settings.ai.notInThisEdition": "In dieser Edition nicht verfügbar",
   "settings.ai.performance": "Leistung",
   "settings.ai.performanceDesc": "Kosten- und Caching-Optionen.",
   "settings.ai.profiles.addFailed": "Profil konnte nicht hinzugefügt werden",

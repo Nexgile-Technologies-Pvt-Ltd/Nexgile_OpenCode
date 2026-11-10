@@ -72,6 +72,7 @@ Sentry.init({
 // the system prompt's "Preferred language" line, and the native menu.
 import { setupI18n, i18n, SUPPORTED_LANGUAGE_CODES, type LanguageCode } from '@nexgile/shared/i18n'
 import { getPersistedUiLanguage, setPersistedUiLanguage } from '@nexgile/shared/config'
+import { editionSentinel } from '@nexgile/shared/config/taa'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { ChromeBrowserBridge, defaultExtensionInstallDir } from './chrome-extension'
 import { setChromeBrowserBridge } from './chrome-extension/instance'
@@ -155,6 +156,9 @@ if (legacyUserDataMigrationResult.status === 'failed') {
 } else {
   mainLog.info(`[config] legacy userData migration ${legacyUserDataMigrationResult.status}`, legacyUserDataMigrationResult)
 }
+
+// PRV-07: which edition this build is (baked in at build time, never read from the environment)
+mainLog.info(`[edition] ${editionSentinel}`)
 
 // Diagnostic: report main-process i18n hydration result. We log here (not inline
 // at the hydration site above) because mainLog is only available after this point.

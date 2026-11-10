@@ -32,6 +32,7 @@ import {
   VERTEX_CLAUDE_DEFAULT_MODEL_ID,
   VERTEX_CLAUDE_MODELS,
 } from './provider-catalog-models.ts'
+import { NEXGILE_EDITION, editionDefaultModelId, filterModelsForEdition, isProviderExcludedInEdition, type NexgileEdition } from './taa.ts'
 
 export type CatalogProviderId =
   | 'baseten'
@@ -199,7 +200,8 @@ export function foundryEndpointUrl(foundry: Pick<FoundryConnectionConfig, 'resou
   return foundry?.resource ? `https://${foundry.resource}.services.ai.azure.com/anthropic` : ''
 }
 
-export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
+/** Every catalog provider, whatever the edition (tests and {@link catalogForEdition}). */
+export const FULL_PROVIDER_CATALOG: readonly CatalogProvider[] = [
   {
     id: 'baseten',
     label: 'Baseten',
@@ -327,6 +329,34 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
   },
 ]
 
+/**
+ * The catalog of an edition (PRV-07). The standard edition gets every entry; the TAA
+ * edition drops Qwen Code, removes the Chinese-origin models from the static registries
+ * (SambaNova's DeepSeek, Qwen and MiniMax rows) and moves a default that pointed at one
+ * of them to the first model left.
+ */
+export function catalogForEdition(providers: readonly CatalogProvider[], edition: NexgileEdition): readonly CatalogProvider[] {
+  if (edition !== 'taa') return providers
+  return providers
+    .filter(p => !isProviderExcludedInEdition(p.id, edition))
+    .map(p => {
+      if (p.models.kind === 'static') {
+        const models = filterModelsForEdition(p.models.models, edition)
+        if (models.length === p.models.models.length) return p
+        const defaultModelId = editionDefaultModelId(p.models.defaultModelId, catalogPickerModels(models), edition) ?? models[0]?.id ?? ''
+        return { ...p, models: { kind: 'static' as const, models, defaultModelId } }
+      }
+      if (p.models.kind === 'fetch' && p.models.defaultModelId) {
+        const defaultModelId = editionDefaultModelId(p.models.defaultModelId, [], edition)
+        return { ...p, models: { kind: 'fetch' as const, ...(defaultModelId ? { defaultModelId } : {}) } }
+      }
+      return p
+    })
+}
+
+/** The providers this build offers (every one in the standard edition). */
+export const PROVIDER_CATALOG: readonly CatalogProvider[] = catalogForEdition(FULL_PROVIDER_CATALOG, NEXGILE_EDITION)
+
 const BY_ID = new Map<string, CatalogProvider>(PROVIDER_CATALOG.map(p => [p.id, p]))
 
 export function getCatalogProvider(id: string | undefined | null): CatalogProvider | undefined {
@@ -427,7 +457,8 @@ export async function fetchCatalogProviderModels(
     if (!response.ok) {
       throw new Error(`${provider.label} models request failed: ${response.status} ${response.statusText}`.trim())
     }
-    return parseProviderModelList(await response.json())
+    // PRV-07: a TAA build never lists a Chinese-origin model from a fetched catalog
+    return filterModelsForEdition(parseProviderModelList(await response.json()))
   } finally {
     clearTimeout(timer)
   }

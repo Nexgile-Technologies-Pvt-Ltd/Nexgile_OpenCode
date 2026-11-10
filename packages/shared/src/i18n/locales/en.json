@@ -3562,6 +3562,7 @@
   "settings.ai.modelDesc": "AI model for new chats",
   "settings.ai.noConnections": "No connections configured. Add a connection to get started.",
   "settings.ai.notAuthenticated": "Not authenticated",
+  "settings.ai.notInThisEdition": "Not available in this edition",
   "settings.ai.performance": "Performance",
   "settings.ai.performanceDesc": "Cost and caching options.",
   "settings.ai.profiles.addFailed": "Failed to add profile",

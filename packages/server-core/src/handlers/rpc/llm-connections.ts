@@ -8,7 +8,7 @@ import {
   validateStoredBackendConnection,
 } from '@nexgile/shared/agent/backend'
 import { getModelRefreshService } from '@nexgile/server-core/model-fetchers'
-import { parseTestConnectionError, createBuiltInConnection, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey, resolveCatalogProviderSetup, catalogStaticPickerModels } from '@nexgile/server-core/domain'
+import { parseTestConnectionError, createBuiltInConnection, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey, resolveCatalogProviderSetup, catalogStaticPickerModels, editionSetupError, connectionForEdition } from '@nexgile/server-core/domain'
 import { homedir } from 'node:os'
 import { fetchCatalogProviderModels, getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
 import { qwenCodeBaseUrl, readQwenCodeCredentials, validateVertexCredentialsJson } from '@nexgile/shared/config/provider-credentials'
@@ -95,6 +95,14 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       if (setup.vertex?.keyFile?.trim().startsWith('~')) {
         setup = { ...setup, vertex: { ...setup.vertex, keyFile: expandHome(setup.vertex.keyFile.trim()) } }
       }
+      // PRV-07: a TAA build sets up no connection to a provider or model it leaves out
+      const editionError = editionSetupError({
+        piAuthProvider: setup.piAuthProvider ?? getLlmConnection(setup.slug)?.piAuthProvider,
+        providerPreset: setup.providerPreset,
+        baseUrl: setup.baseUrl,
+        models: [setup.defaultModel, ...(setup.models ?? [])],
+      })
+      if (editionError) return { success: false, error: editionError }
 
       // Ensure connection exists in config
       let connection = getLlmConnection(setup.slug)
@@ -421,6 +429,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   // and validate credentials via runMiniCompletion(). Same code path as actual chat.
   server.handle(RPC_CHANNELS.settings.TEST_LLM_CONNECTION_SETUP, async (_ctx, params: import('@nexgile/shared/protocol').TestLlmConnectionParams): Promise<import('@nexgile/shared/protocol').TestLlmConnectionResult> => {
     const { provider, apiKey, baseUrl, model, piAuthProvider, customEndpoint, connectionSlug, providerPreset } = params
+    // PRV-07: nor tests one
+    const editionError = editionSetupError({ piAuthProvider, providerPreset, baseUrl, models: [model] })
+    if (editionError) return { success: false, error: editionError }
     const catalogProvider = getCatalogProvider(providerPreset)
     const allowEmptyApiKey = !setupTestRequiresApiKey(baseUrl) || (!!catalogProvider && catalogProvider.apiKey !== 'required')
 
@@ -535,7 +546,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     const { toPiProviderId } = await import('@nexgile/shared/config')
     try {
       // The preset key is Craft's id: Azure OpenAI is `azure` in the Pi SDK, OpenAI EU/US are `openai`
-      const models = getModels(toPiProviderId(provider) as Parameters<typeof getModels>[0])
+      const { filterModelsForEdition, isProviderExcludedInEdition } = await import('@nexgile/shared/config/taa')
+      // PRV-07: a TAA build lists no Chinese-domiciled provider's models, and no Chinese-origin model of any catalog
+      const models = isProviderExcludedInEdition(provider) ? [] : filterModelsForEdition(getModels(toPiProviderId(provider) as Parameters<typeof getModels>[0]))
       const sorted = [...models].sort((a, b) => b.cost.output - a.cost.output || b.cost.input - a.cost.input)
       return {
         models: sorted.map(m => ({
@@ -558,8 +571,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   // ============================================================
 
   // List all LLM connections (includes built-in and custom)
+  // PRV-07: a TAA build lists no Chinese-origin model a standard build may have saved
   server.handle(RPC_CHANNELS.llmConnections.LIST, async (): Promise<LlmConnection[]> => {
-    return getLlmConnections()
+    return getLlmConnections().map(conn => connectionForEdition(conn))
   })
 
   // List all LLM connections with authentication status
@@ -572,7 +586,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       // Check if credentials exist for this connection
       const hasCredentials = await credentialManager.hasLlmCredentials(conn.slug, conn.authType)
       return {
-        ...conn,
+        ...connectionForEdition(conn),
         isAuthenticated: conn.authType === 'none' || hasCredentials,
         isDefault: conn.slug === defaultSlug,
       }
@@ -581,7 +595,8 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
 
   // Get a specific LLM connection by slug
   server.handle(RPC_CHANNELS.llmConnections.GET, async (_ctx, slug: string): Promise<LlmConnection | null> => {
-    return getLlmConnection(slug)
+    const connection = getLlmConnection(slug)
+    return connection ? connectionForEdition(connection) : null
   })
 
   // Get stored API key for an LLM connection (masked — for edit form display only)
@@ -597,6 +612,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   // If connection.slug exists and is found, updates it; otherwise creates new
   server.handle(RPC_CHANNELS.llmConnections.SAVE, async (_ctx, connection: LlmConnection): Promise<{ success: boolean; error?: string; code?: ProfileErrorCode }> => {
     try {
+      // PRV-07: a TAA build saves no connection to a provider or model it leaves out
+      const editionError = editionSetupError({ ...connection, models: [connection.defaultModel, ...(connection.models ?? [])] })
+      if (editionError) return { success: false, error: editionError }
       // Check if this is an update or create
       const existing = getLlmConnection(connection.slug)
       if (existing) {
@@ -716,6 +734,10 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   // Set global default LLM connection
   server.handle(RPC_CHANNELS.llmConnections.SET_DEFAULT, async (_ctx, slug: string): Promise<{ success: boolean; error?: string }> => {
     try {
+      // PRV-07: nor makes one the default
+      const target = getLlmConnection(slug)
+      const editionError = target ? editionSetupError(target) : null
+      if (editionError) return { success: false, error: editionError }
       const success = setDefaultLlmConnection(slug)
       if (success) {
         deps.platform.logger?.info(`Global default LLM connection set to: ${slug}`)
@@ -740,6 +762,8 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         if (!connection) {
           return { success: false, error: 'Connection not found' }
         }
+        const editionError = editionSetupError(connection)
+        if (editionError) return { success: false, error: editionError }
       }
 
       const { loadWorkspaceConfig, saveWorkspaceConfig } = await import('@nexgile/shared/workspaces')

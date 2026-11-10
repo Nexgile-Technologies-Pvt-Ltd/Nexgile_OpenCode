@@ -405,7 +405,7 @@ describe('versions and build arguments', () => {
 
   it('builds for the host platform only', () => {
     const host = { platform: 'linux', arch: 'x64' }
-    expect(parseBuildArgs([], host)).toEqual({ platform: 'linux', arch: 'x64', release: false, install: false })
+    expect(parseBuildArgs([], host)).toEqual({ platform: 'linux', arch: 'x64', release: false, install: false, taa: false })
     expect(parseBuildArgs(['--platform=linux', '--arch', 'arm64', '--release'], host)).toMatchObject({ arch: 'arm64', release: true })
     expect(() => parseBuildArgs(['--platform=darwin'], host)).toThrow(/Build darwin installers on darwin/)
     expect(() => parseBuildArgs(['--arch=ia32'], host)).toThrow(/Unsupported architecture/)

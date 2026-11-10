@@ -4,8 +4,9 @@
  */
 
 import { spawn } from "bun";
-import { copyFileSync, existsSync, readFileSync, statSync, mkdirSync } from "fs";
+import { copyFileSync, existsSync, readFileSync, statSync, mkdirSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
+import { EDITION_MARKER_FILE, editionBunDefineArgs, editionDefineFlag, editionMarker, resolveBuildEdition, type BuildEdition } from "./build/edition";
 
 const ROOT_DIR = join(import.meta.dir, "..");
 const DIST_DIR = join(ROOT_DIR, "apps/electron/dist");
@@ -230,7 +231,7 @@ async function buildCodemodeRuntime(): Promise<void> {
 
 // Build the Pi Agent Server (subprocess for Pi SDK sessions)
 // Optional: skips if package directory is missing (e.g., not synced to OSS).
-async function buildPiAgentServer(): Promise<void> {
+async function buildPiAgentServer(edition: BuildEdition): Promise<void> {
   if (!existsSync(join(PI_AGENT_SERVER_DIR, "src"))) {
     console.log("⏭️  Pi agent server skipped (package not found)");
     return;
@@ -255,6 +256,8 @@ async function buildPiAgentServer(): Promise<void> {
       "--target", "bun",
       "--format", "esm",
       "--external", "koffi",
+      // PRV-07: the edition is baked into the Pi agent server too
+      ...editionBunDefineArgs(edition),
     ],
     cwd: ROOT_DIR,
     stdout: "inherit",
@@ -288,8 +291,12 @@ async function main(): Promise<void> {
   // Verify session tools core exists (shared utilities for session-scoped tools)
   verifySessionToolsCore();
 
+  // PRV-07: standard or TAA, fixed at build time (scripts/build/edition.ts)
+  const edition = resolveBuildEdition(process.argv, process.env);
+  console.log(`🏷️  Building the ${edition} edition`);
+
   // Build Pi agent server (subprocess for Pi SDK sessions)
-  await buildPiAgentServer();
+  await buildPiAgentServer(edition);
 
   // Build unified network interceptor (CJS bundle for Node.js --require)
   await buildInterceptor();
@@ -300,7 +307,7 @@ async function main(): Promise<void> {
   // Tool-script sandbox worker + wasm (Call MCP tools as code, MCP-09)
   await buildCodemodeRuntime();
 
-  const buildDefines = getBuildDefines();
+  const buildDefines = [...getBuildDefines(), editionDefineFlag(edition)];
 
   console.log("🔨 Building main process...");
 
@@ -360,6 +367,9 @@ async function main(): Promise<void> {
     console.error("❌ Build verification failed:", verification.error);
     process.exit(1);
   }
+
+  // PRV-07: the marker that proves which edition this build is
+  writeFileSync(join(DIST_DIR, EDITION_MARKER_FILE), editionMarker(edition));
 
   console.log("✅ Build complete and verified");
   process.exit(0);

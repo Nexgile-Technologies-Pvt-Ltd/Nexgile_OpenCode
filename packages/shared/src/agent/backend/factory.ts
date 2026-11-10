@@ -37,6 +37,7 @@ import {
   isValidProviderAuthCombination,
 } from '../../config/llm-connections.ts';
 import { parseValidationError, type LlmValidationResult } from '../../config/llm-validation.ts';
+import { assertAllowedInEdition } from '../../config/taa.ts';
 import type { ModelFetchResult } from '../../config/model-fetcher.ts';
 // Model resolution utilities
 import { getModelProvider, DEFAULT_MODEL, normalizeDeprecatedModelId, AUTO_MODEL_ID } from '../../config/models.ts';
@@ -162,6 +163,10 @@ export function createBackendFromResolvedContext(args: {
   providerOptions?: BackendProviderOptions;
 }): AgentBackend {
   const { context, coreConfig, hostRuntime, providerOptions } = args;
+  // PRV-07: the enforcement point of record. A TAA build refuses a connection to a
+  // Chinese-domiciled provider, or a Chinese-origin model, even when a saved or imported
+  // connection still names one (the settings and pickers already hide them).
+  assertAllowedInEdition(context.connection, context.resolvedModel);
   const { driver, resolvedPaths } = resolveDriverRuntime(context.provider, hostRuntime);
 
   const buildArgs = {
@@ -567,6 +572,7 @@ export function createBackendFromConnection(
     });
   }
 
+  assertAllowedInEdition(connection, context.resolvedModel);
   const config = createConfigFromConnection(connection, {
     ...baseConfig,
     model: context.resolvedModel,

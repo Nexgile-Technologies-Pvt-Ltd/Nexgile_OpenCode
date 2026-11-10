@@ -68,6 +68,7 @@ import { getModelsForProviderType, resolveMidStreamBehavior, type CustomEndpoint
 import type { FoundryConnectionConfig, VertexConnectionConfig } from '@config/provider-catalog'
 import { toast } from 'sonner'
 import { validateProfileName, isProfileErrorCode, type ProfileErrorCode } from '@nexgile/shared/config/profile-settings'
+import { connectionEditionBlock } from '@nexgile/shared/config/taa'
 import { Skeleton } from '@/components/ui/skeleton'
 import { loadAiSettings } from './ai-settings-loader'
 import { TerminalCommandTimeoutSection } from './TerminalCommandTimeoutSection'
@@ -336,6 +337,8 @@ function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, 
 
     // Auth status
     if (!connection.isAuthenticated) parts.push(t("settings.ai.notAuthenticated"))
+    // PRV-07: a saved connection a TAA build refuses
+    if (connectionEditionBlock(connection)) parts.push(t("settings.ai.notInThisEdition"))
 
     return parts.join(' · ')
   }

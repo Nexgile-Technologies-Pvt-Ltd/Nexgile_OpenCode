@@ -3562,6 +3562,7 @@
   "settings.ai.modelDesc": "AI modell az új csevegésekhez",
   "settings.ai.noConnections": "Nincs beállított kapcsolat. Adjon hozzá egy kapcsolatot a kezdéshez.",
   "settings.ai.notAuthenticated": "Nincs hitelesítve",
+  "settings.ai.notInThisEdition": "Ebben a kiadásban nem érhető el",
   "settings.ai.performance": "Teljesítmény",
   "settings.ai.performanceDesc": "Költség- és gyorsítótárazási lehetőségek.",
   "settings.ai.profiles.addFailed": "A profil hozzáadása sikertelen",

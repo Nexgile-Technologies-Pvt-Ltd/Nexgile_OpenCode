@@ -3598,6 +3598,7 @@
   "settings.ai.modelDesc": "Model AI dla nowych czatów",
   "settings.ai.noConnections": "Brak skonfigurowanych połączeń. Dodaj połączenie, aby zacząć.",
   "settings.ai.notAuthenticated": "Nieuwierzytelniony",
+  "settings.ai.notInThisEdition": "Niedostępne w tej edycji",
   "settings.ai.performance": "Wydajność",
   "settings.ai.performanceDesc": "Opcje kosztów i buforowania.",
   "settings.ai.profiles.addFailed": "Nie udało się dodać profilu",

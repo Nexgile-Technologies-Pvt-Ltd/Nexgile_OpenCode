@@ -225,3 +225,29 @@ To try a dry-run release in the app, serve the folder and point the app at it:
 cd dist/release-site && python3 -m http.server 8787
 NEXGILE_SITE_URL=http://127.0.0.1:8787 <run an older build of the app>
 ```
+
+## TAA edition
+
+The same source builds two editions (PRV-07). The **standard** edition has every
+provider and model. The **TAA** edition leaves out the providers of companies
+domiciled in China (DeepSeek, Moonshot AI and Kimi, Minimax, z.ai, Qwen Code and
+the Pi SDK's Qwen, Xiaomi and Ant Ling plans), every Chinese-origin model in the
+fetched and built-in model lists (`taaRestrictedModelIdPattern` in
+`packages/shared/src/config/taa.ts`), and OpenRouter routes through
+Chinese-domiciled hosts. A saved connection to one of them is refused with
+"… is not available in this edition of Nexgile Code".
+
+```bash
+bun run electron:build:taa          # the app in apps/electron/dist
+bun run build --taa                 # an installer
+cat apps/electron/dist/.nexgile-edition   # nexgile-edition:taa
+```
+
+The edition is baked into the bundles at build time. Nothing reads it at run
+time, so no environment variable or managed setting on an installed build can
+change it. When building, `NEXGILE_EDITION=taa` alone in a shell or `.env` is
+ignored with a warning; only `--taa` or the scripts above make a TAA build. The
+main process logs `[edition] nexgile-edition:<edition>` at startup.
+
+Both editions read the same update feed, so publish TAA installers to their own
+feed; an update from the standard feed would turn a TAA install into a standard one.

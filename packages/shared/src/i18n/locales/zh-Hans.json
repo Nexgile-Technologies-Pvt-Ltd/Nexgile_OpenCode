@@ -3562,6 +3562,7 @@
   "settings.ai.modelDesc": "新聊天的 AI 模型",
   "settings.ai.noConnections": "未配置连接。添加连接以开始。",
   "settings.ai.notAuthenticated": "未认证",
+  "settings.ai.notInThisEdition": "此版本不可用",
   "settings.ai.performance": "性能",
   "settings.ai.performanceDesc": "成本和缓存选项。",
   "settings.ai.profiles.addFailed": "添加配置文件失败",
