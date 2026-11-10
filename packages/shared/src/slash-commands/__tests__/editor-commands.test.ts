@@ -57,7 +57,7 @@ describe('editor command list', () => {
     expect(EDITOR_SLASH_COMMANDS.map(c => [c.id, c.description, c.argumentHint])).toEqual([
       ['btw', 'Ask a side question without interrupting the task', '<question>'],
       ['context', 'Show what is filling the context window', ''],
-      ['memory', 'Show, edit or forget what Nexgile remembers about this project', '[<name> | edit <name> | forget <name> | open | help]'],
+      ['memory', 'Show, edit or forget what Nexgile remembers', '[<name> | edit <name> | forget <name> | open | help]'],
       ['goal', 'Keep working until a condition is met, checked by a separate model [condition | clear]', '<condition> | clear'],
       ['batch', 'Plan a large change as parallel tasks, each in its own worktree with a draft PR', '<description of the change>'],
       ['import', "Copy another tool's rules, skills, commands, agents and MCP servers (Claude Code, Cursor, GitHub Copilot and others) into .nexgile", '[claude|cursor|kiro|windsurf|copilot|roo|cline|kilo|codex|gemini|opencode|junie|all] [--dry-run] [--user]'],

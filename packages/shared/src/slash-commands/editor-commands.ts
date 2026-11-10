@@ -66,7 +66,7 @@ export const IMPORT_COMMAND_ARGUMENTS = `[${[...IMPORT_TOOLS, 'all'].join('|')}]
 export const EDITOR_SLASH_COMMANDS: readonly EditorSlashCommand[] = [
   { id: 'btw', description: 'Ask a side question without interrupting the task', argumentHint: '<question>' },
   { id: 'context', description: 'Show what is filling the context window', argumentHint: '' },
-  { id: 'memory', description: 'Show, edit or forget what Nexgile remembers about this project', argumentHint: '[<name> | edit <name> | forget <name> | open | help]' },
+  { id: 'memory', description: 'Show, edit or forget what Nexgile remembers', argumentHint: '[<name> | edit <name> | forget <name> | open | help]' },
   { id: 'goal', description: 'Keep working until a condition is met, checked by a separate model [condition | clear]', argumentHint: '<condition> | clear' },
   { id: 'batch', description: 'Plan a large change as parallel tasks, each in its own worktree with a draft PR', argumentHint: '<description of the change>' },
   { id: 'import', description: "Copy another tool's rules, skills, commands, agents and MCP servers (Claude Code, Cursor, GitHub Copilot and others) into .nexgile", argumentHint: IMPORT_COMMAND_ARGUMENTS },

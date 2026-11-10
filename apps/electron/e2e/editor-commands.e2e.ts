@@ -114,7 +114,7 @@ test('editor commands: menu, /btw, /context, /goal, /spec, /import, /memory and 
   const expected: Array<[string, string, string]> = [
     ['btw', '<question>', 'Ask a side question without interrupting the task'],
     ['context', '', 'Show what is filling the context window'],
-    ['memory', '[<name> | edit <name> | forget <name> | open | help]', 'Show, edit or forget what Nexgile remembers about this project'],
+    ['memory', '[<name> | edit <name> | forget <name> | open | help]', 'Show, edit or forget what Nexgile remembers'],
     ['goal', '<condition> | clear', 'Keep working until a condition is met, checked by a separate model [condition | clear]'],
     ['batch', '<description of the change>', 'Plan a large change as parallel tasks, each in its own worktree with a draft PR'],
     ['import', '[claude|cursor|kiro|windsurf|copilot|roo|cline|kilo|codex|gemini|opencode|junie|all] [--dry-run] [--user]', 'Copy another tool\'s rules, skills, commands, agents and MCP servers (Claude Code, Cursor, GitHub Copilot and others) into .nexgile'],
