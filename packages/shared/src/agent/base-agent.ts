@@ -118,6 +118,7 @@ import { canHookApproveToolCall } from '../hooks/trust.ts';
 import { runToolScript, scriptToolsFromPool, type ScriptTool } from './tool-script/run-tool-script.ts';
 import { checkScriptedToolCall, type ScriptCallCheckDeps } from './tool-script/check-call.ts';
 import { isMcpServerAllowedInMode } from '../modes/tool-groups.ts';
+import { mcpServerNamesLookup } from '../sources/server-names.ts';
 import { extractWorkspaceSlug } from '../utils/workspace.ts';
 import type { PermissionRemember } from './core/permission-remember.ts';
 
@@ -890,7 +891,9 @@ export abstract class BaseAgent implements AgentBackend {
     const pool = this.config.mcpPool;
     if (!pool) return [];
     const mode = this.getMode();
-    return scriptToolsFromPool(pool, slug => isMcpServerAllowedInMode(mode, slug));
+    // A mode limited to some MCP servers (by slug, mcp.json name or display name: MCP-10)
+    const serverNames = mcpServerNamesLookup(this.config.workspace.rootPath);
+    return scriptToolsFromPool(pool, slug => isMcpServerAllowedInMode(mode, slug, serverNames(slug)));
   }
 
   /**

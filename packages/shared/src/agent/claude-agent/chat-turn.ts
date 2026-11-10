@@ -27,6 +27,7 @@ import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { claudeDisallowedToolsForMode, isMcpServerAllowedInMode, isToolOfferedInMode } from '../../modes/tool-groups.ts'
 import type { ToolServer } from '../backend/claude/live-mcp-servers.ts'
+import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { runSupervisedReview } from '../core/supervised-review.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
@@ -160,13 +161,15 @@ export async function* chatTurn(
     // Regular agents: full set including preferences, docs, and user sources
 
     // Build per-source proxy servers from centralized MCP pool (if available)
-    // A mode without the mcp group gets no source servers; one with `allowedMcpServers` only those.
+    // A mode without the mcp group gets no source servers; one with `allowedMcpServers` only those
+    // (by slug, mcp.json name or display name: MCP-10).
     // Call MCP tools as code (MCP-09): the MCP sources' tools are replaced by one run_tool_script
     // tool, read per turn so a change reaches the session at its next turn.
     const toolScripting = !miniConfig.enabled && getMcpToolSettings().toolScripting;
+    const serverNames = mcpServerNamesLookup(this.workspaceRootPath);
     const sourceProxies: Record<string, ToolServer> = Object.fromEntries(
       Object.entries(this.config.mcpPool ? createSourceProxyServers(this.config.mcpPool, { skipMcpSources: toolScripting }) : {})
-        .filter(([slug]) => isMcpServerAllowedInMode(sessionMode, slug)),
+        .filter(([slug]) => isMcpServerAllowedInMode(sessionMode, slug, serverNames(slug))),
     );
     if (toolScripting && isToolOfferedInMode(sessionMode, RUN_TOOL_SCRIPT_TOOL_NAME)) {
       const scriptTools = this.toolScriptTools();

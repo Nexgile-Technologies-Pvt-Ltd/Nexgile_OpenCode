@@ -85,6 +85,7 @@ import {
 import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
 import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
 import { evaluateSessionModeToolUse } from '../../modes/policy.ts';
+import { mcpServerNamesOf } from '../../sources/server-names.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
 
@@ -965,6 +966,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     workingDirectory: workingDirectory ?? workspaceRootPath,
     plansFolderPath,
     projectRoot: resolveNexgileProjectRoot({ workspaceRootPath, workingDirectory }),
+    mcpServerNames: (slug) => mcpServerNamesOf(workspaceRootPath, slug),
   });
   if (modeDecision.type === 'block') {
     onDebug?.(`Mode: blocking ${toolName} — ${modeDecision.reason}`);

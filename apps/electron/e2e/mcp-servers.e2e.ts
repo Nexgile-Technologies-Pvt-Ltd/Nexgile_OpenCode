@@ -18,6 +18,10 @@
  * 401 offers Authenticate: the browser sign-in for an OAuth server, an access token for a bearer
  * server; the server then starts.
  *
+ * MCP-10 (#175): in a mode limited to `playwright` (Tester), only the playwright server's tools are
+ * offered, matched by its mcp.json name even when its slug differs, and a forced call to another
+ * server is refused (it never reaches the server); Code offers both again. Pi and Claude.
+ *
  * Pi runs against the fake OpenAI-compatible model and Claude against the fake Anthropic API; what
  * the agent was offered is read from the requests they recorded.
  */
@@ -101,7 +105,7 @@ function writeWorkspaceMcp(root: string, servers: Record<string, unknown>): void
 const row = (window: Page, slug: string) => window.locator(`[data-testid="mcp-server-row"][data-slug="${slug}"]`)
 
 async function screenshot(window: Page, name: string): Promise<void> {
-  if (SCREENSHOTS) await window.screenshot({ path: join(SCREENSHOTS, `${name.startsWith('mcp0') ? name : `mcp04-${name}`}.png`) })
+  if (SCREENSHOTS) await window.screenshot({ path: join(SCREENSHOTS, `${/^mcp\d/.test(name) ? name : `mcp04-${name}`}.png`) })
 }
 
 /** The first agent request (it offers tools) whose last user message contains `text`. */
@@ -507,5 +511,137 @@ test('MCP-06: plain-language errors with Show details, and Authenticate for OAut
     expect(pageErrors).toEqual([])
   } finally {
     await remote.close()
+  }
+})
+
+const modeChip = (window: Page) => window.getByRole('button', { name: 'Mode', exact: true })
+
+async function pickMode(window: Page, slug: string): Promise<void> {
+  await modeChip(window).click()
+  await window.getByRole('listbox', { name: 'Mode' }).locator(`[data-mode-option="${slug}"]`).click()
+}
+
+/**
+ * Two stdio servers: `team-db`, and `playwright`, whose slug is not its name because an older,
+ * switched-off source already has the slug `playwright`.
+ */
+function writePlaywrightAndTeamDb(home: string, root: string, markers: { teamDb: string; playwright: string }): void {
+  const old = join(root, 'sources', 'playwright')
+  mkdirSync(old, { recursive: true })
+  writeFileSync(join(old, 'config.json'), JSON.stringify({
+    id: 'playwright_old', slug: 'playwright', name: 'Old browser source', type: 'mcp', provider: 'custom', enabled: false,
+    mcp: { transport: 'stdio', command: 'nexgile-no-such-mcp-command' },
+  }))
+  const teamDbDir = join(home, 'team-db-server')
+  const playwrightDir = join(home, 'playwright-server')
+  mkdirSync(teamDbDir, { recursive: true })
+  mkdirSync(playwrightDir, { recursive: true })
+  writeWorkspaceMcp(root, {
+    'team-db': { command: process.execPath, args: [writeServer(teamDbDir), markers.teamDb], env: { ELECTRON_RUN_AS_NODE: '1' } },
+    playwright: { command: process.execPath, args: [writeServer(playwrightDir), markers.playwright], env: { ELECTRON_RUN_AS_NODE: '1' } },
+  })
+}
+
+/** The slug the sync gave the mcp.json server `name`. */
+async function slugOfMcpJsonServer(root: string, name: string): Promise<string> {
+  let slug = ''
+  await expect.poll(() => {
+    for (const dir of readdirSync(join(root, 'sources'))) {
+      const path = join(root, 'sources', dir, 'config.json')
+      if (existsSync(path) && readJson(path).mcpJson?.name === name) slug = dir
+    }
+    return slug
+  }, { timeout: 30_000 }).not.toBe('')
+  return slug
+}
+
+function enableSourcesForNewSessions(root: string, slugs: string[]): void {
+  const configPath = join(root, 'config.json')
+  const config = readJson(configPath)
+  config.defaults = { ...(config.defaults ?? {}), enabledSourceSlugs: slugs }
+  writeFileSync(configPath, JSON.stringify(config, null, 2))
+}
+
+test('MCP-10: a mode limited to playwright is offered only that server\'s tools and a forced call to another is refused (Pi)', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const { window, pageErrors } = await launch()
+  await setUpFakeModel(window, llm)
+  const root = workspaceRoot(profile.configDir)
+  const markers = { teamDb: join(profile.home, 'team-db.log'), playwright: join(profile.home, 'playwright.log') }
+  writePlaywrightAndTeamDb(profile.home, root, markers)
+  const playwright = await slugOfMcpJsonServer(root, 'playwright')
+  expect(playwright).not.toBe('playwright')
+  await slugOfMcpJsonServer(root, 'team-db')
+  enableSourcesForNewSessions(root, [playwright, 'team-db'])
+  const playwrightTool = `mcp__${playwright}__query`
+  const sourceTools = (names: string[]) => names.filter(n => n.startsWith('mcp__team-db__') || n.startsWith(`mcp__${playwright}__`)).sort()
+
+  // Tester (allowedMcpServers: ["playwright"]): only the playwright server's tool
+  await startNewSession(window)
+  await pickMode(window, 'tester')
+  await expect(modeChip(window)).toContainText('Tester')
+  await sendPrompt(window, 'hello TESTER_TURN')
+  const testerRequest = await agentRequest('TESTER_TURN')
+  expect(sourceTools(offeredTools(testerRequest))).toEqual([playwrightTool])
+
+  // A forced call to team-db is refused and never reaches the server: Pi was never given the
+  // tool, so its loop answers that it does not exist (the permission pipeline would refuse it too,
+  // with the mode's reason: modes/__tests__/mode-mcp-servers.test.ts)
+  triggers.TESTER_FORCED = [{ name: TOOL, arguments: { sql: 'select 1' } }]
+  await sendPrompt(window, 'call TESTER_FORCED')
+  let forcedResult = ''
+  await expect.poll(() => {
+    const done = llm.requests.find(r => r.body?.stream === true && lastUserText(r.body).includes('TESTER_FORCED') && toolResultTexts(r.body).length > 0)
+    forcedResult = done ? toolResultTexts(done.body).join('\n') : ''
+    return forcedResult
+  }, { timeout: 90_000 }).toContain(`Tool ${TOOL} not found`)
+  expect(existsSync(markers.teamDb) ? (readFileSync(markers.teamDb, 'utf-8').match(/call/g) ?? []).length : 0).toBe(0)
+  await screenshot(window, 'mcp10-tester-refused')
+
+  // Code (no list): both servers again
+  await startNewSession(window)
+  await pickMode(window, 'code')
+  await sendPrompt(window, 'hello CODE_TURN')
+  expect(sourceTools(offeredTools(await agentRequest('CODE_TURN')))).toEqual([TOOL, playwrightTool].sort())
+  expect(pageErrors).toEqual([])
+})
+
+test('MCP-10: a mode limited to playwright gets only that server on the Claude backend', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const anthropic: FakeAnthropicServer = await startFakeAnthropicServer('echo unused')
+  try {
+    const first = await launch()
+    await setUpFakeModel(first.window, llm)
+    const configPath = join(profile.configDir, 'config.json')
+    const config = readJson(configPath)
+    const connection = config.llmConnections[0]
+    Object.assign(connection, { providerType: 'anthropic', authType: 'api_key', baseUrl: anthropic.url, defaultModel: 'claude-sonnet-4-5', models: ['claude-sonnet-4-5'] })
+    delete connection.customEndpoint
+    writeFileSync(configPath, JSON.stringify(config, null, 2))
+    const root = workspaceRoot(profile.configDir)
+    writePlaywrightAndTeamDb(profile.home, root, { teamDb: join(profile.home, 'team-db.log'), playwright: join(profile.home, 'playwright.log') })
+    await first.app.close()
+
+    const { window, pageErrors } = await launch({ env: { NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' } })
+    const playwright = await slugOfMcpJsonServer(root, 'playwright')
+    enableSourcesForNewSessions(root, [playwright, 'team-db'])
+    const toolsFor = (prompt: string) => anthropic.requests
+      .filter(r => Array.isArray(r.tools) && r.tools.length > 0 && JSON.stringify(r.messages ?? []).includes(prompt))
+      .map(r => (r.tools as any[]).map(t => t?.name as string).filter(n => n.startsWith('mcp__team-db__') || n.startsWith(`mcp__${playwright}__`)).sort())
+
+    await startNewSession(window)
+    await pickMode(window, 'tester')
+    await sendPrompt(window, 'Claude CLAUDE_TESTER')
+    await expect.poll(() => toolsFor('CLAUDE_TESTER').length, { timeout: 90_000 }).toBeGreaterThan(0)
+    for (const tools of toolsFor('CLAUDE_TESTER')) expect(tools).toEqual([`mcp__${playwright}__query`])
+
+    await startNewSession(window)
+    await pickMode(window, 'code')
+    await sendPrompt(window, 'Claude CLAUDE_CODE')
+    await expect.poll(() => toolsFor('CLAUDE_CODE').length, { timeout: 90_000 }).toBeGreaterThan(0)
+    expect(toolsFor('CLAUDE_CODE')[0]).toEqual([TOOL, `mcp__${playwright}__query`].sort())
+    expect(pageErrors).toEqual([])
+  } finally {
+    await anthropic.close()
   }
 })

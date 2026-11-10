@@ -6,6 +6,7 @@
  */
 
 import { isToolOfferedInMode, piDisabledToolsForMode } from '../../modes/tool-groups.ts'
+import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { getProxyEnvVars } from '../../config/proxy-env.ts'
@@ -300,9 +301,11 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
   }
 
   // The session's mode (MSH-01) offers only its groups' tools
+  // (a mode limited to some MCP servers, only theirs: MCP-10)
   const mode = this.getMode();
+  const serverNames = mcpServerNamesLookup(this.config.workspace.rootPath);
   return [...sessionToolDefs, ...mcpToolDefsFor(this)]
-    .filter(def => isToolOfferedInMode(mode, def.name));
+    .filter(def => isToolOfferedInMode(mode, def.name, serverNames));
 }
 
 /**

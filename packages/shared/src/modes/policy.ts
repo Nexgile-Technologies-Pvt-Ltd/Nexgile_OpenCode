@@ -10,7 +10,14 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { isPlanningModeSlug, resolveSessionMode } from './builtin.ts';
 import { currentGitBranch, protectedPushReason } from './git-push-guard.ts';
-import { classifyModeTool, isToolOfferedInMode } from './tool-groups.ts';
+import {
+  classifyModeTool,
+  isToolOfferedInMode,
+  modeListsMcpServer,
+  sourceSlugOfAppToolCall,
+  sourceSlugOfTool,
+  type McpServerNamesLookup,
+} from './tool-groups.ts';
 import { getGroupName, getGroupOptions, type ModeConfig } from './types.ts';
 
 const sessionModes = new Map<string, ModeConfig>();
@@ -38,6 +45,14 @@ export interface ModeToolCheckContext {
    * directory: patterns such as Spec's `^\.nexgile/specs/…` match against it too.
    */
   projectRoot?: string;
+  /** The names of a source's MCP server besides its slug, for `allowedMcpServers` (MCP-10). */
+  mcpServerNames?: McpServerNamesLookup;
+}
+
+/** The servers a mode is limited to, for a refusal ("playwright, github"). */
+function allowedServersText(mode: ModeConfig): string {
+  const allowed = mode.allowedMcpServers ?? [];
+  return allowed.length > 0 ? allowed.join(', ') : 'none';
 }
 
 /** Modes that never push to a protected branch (the Shipper). */
@@ -90,10 +105,26 @@ export function evaluateModeToolUse(
   input: Record<string, unknown>,
   ctx: ModeToolCheckContext = {},
 ): ModeToolDecision {
-  if (!isToolOfferedInMode(mode, toolName)) {
+  if (!isToolOfferedInMode(mode, toolName, ctx.mcpServerNames)) {
+    // A tool of an MCP server the mode leaves out of `allowedMcpServers` (MCP-10)
+    const slug = sourceSlugOfTool(toolName);
+    if (slug && mode.allowedMcpServers && classifyModeTool(toolName) === 'mcp' && !modeListsMcpServer(mode, slug, ctx.mcpServerNames?.(slug))) {
+      return {
+        type: 'block',
+        reason: `Tool "${toolName}" belongs to the MCP server "${slug}", which ${mode.name} mode does not use (it uses only these MCP servers: ${allowedServersText(mode)}). Continue with the tools this mode has, or ask the user to switch modes.`,
+      };
+    }
     return {
       type: 'block',
       reason: `Tool "${toolName}" is not allowed in ${mode.name} mode. Continue with the tools this mode has, or ask the user to switch modes.`,
+    };
+  }
+  // Resources and prompts of an MCP server the mode leaves out (MCP-10)
+  const reached = sourceSlugOfAppToolCall(toolName, input);
+  if (reached && !modeListsMcpServer(mode, reached, ctx.mcpServerNames?.(reached))) {
+    return {
+      type: 'block',
+      reason: `The MCP server "${reached}" is not used in ${mode.name} mode (it uses only these MCP servers: ${allowedServersText(mode)}). Continue with the tools this mode has, or ask the user to switch modes.`,
     };
   }
   const cls = classifyModeTool(toolName);

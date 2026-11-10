@@ -9,7 +9,7 @@
  */
 
 import type { ModeConfig } from './types.ts';
-import { modeGroupNames } from './tool-groups.ts';
+import { modeAllowsBrowserTools, modeGroupNames } from './tool-groups.ts';
 
 /**
  * The modes' instructions name the Coding Agent's tools; these are this app's.
@@ -35,8 +35,19 @@ function toolGroupsLine(mode: ModeConfig): string {
   parts.push(groups.has('read') ? 'read files' : 'no file reading');
   parts.push(groups.has('edit') ? 'edit files' : 'no file edits');
   parts.push(groups.has('command') ? 'run commands' : 'no commands');
-  parts.push(groups.has('mcp') ? 'use MCP sources and the browser' : 'no MCP sources');
+  parts.push(groups.has('mcp') ? mcpPart(mode) : 'no MCP sources');
   return `Tools in this mode: ${parts.join(', ')}.`;
+}
+
+/** The mcp group's part of the line; a mode limited to some MCP servers names them (MCP-10). */
+function mcpPart(mode: ModeConfig): string {
+  const allowed = mode.allowedMcpServers;
+  if (!allowed) return 'use MCP sources and the browser';
+  if (allowed.length === 0) return 'no MCP sources or browser';
+  const browser = modeAllowsBrowserTools(mode)
+    ? ' (playwright is also the built-in browser)'
+    : ', not the browser';
+  return `MCP sources only from the servers ${allowed.join(', ')}${browser}`;
 }
 
 function modeBody(mode: ModeConfig, extras?: ModePromptExtras): string {

@@ -130,11 +130,63 @@ export function sourceSlugOfTool(toolName: string): string | null {
   return null;
 }
 
-/** True when the mode may use this MCP server (its `allowedMcpServers`, if any). */
-export function isMcpServerAllowedInMode(mode: Pick<ModeConfig, 'groups' | 'allowedMcpServers'>, slug: string): boolean {
-  if (!modeGroupNames(mode).has('mcp')) return false;
+/**
+ * The names a mode's `allowedMcpServers` may give a source's server besides its slug: its name in
+ * the mcp.json that declares it (the name the Coding Agent's modes use) and its display name.
+ * Node callers build it with `sources/server-names.ts` `mcpServerNamesOf`.
+ */
+export type McpServerNamesLookup = (slug: string) => readonly string[];
+
+/**
+ * The server name a mode's `allowedMcpServers` lists to keep this app's built-in browser tools
+ * (MCP-10): the Coding Agent's browser is its `playwright` server, so a mode limited to
+ * `["playwright"]` (Tester) keeps the browser and one that leaves it out does not.
+ */
+export const BROWSER_MCP_SERVER_NAME = 'playwright';
+
+const normalizeServerName = (name: string) => name.trim().toLowerCase();
+
+/** True when the mode's `allowedMcpServers` (if any) lists the server by its slug or one of its names. */
+export function modeListsMcpServer(
+  mode: Pick<ModeConfig, 'allowedMcpServers'>,
+  slug: string,
+  names: readonly string[] = [],
+): boolean {
   if (!mode.allowedMcpServers) return true;
-  return mode.allowedMcpServers.some(allowed => allowed.toLowerCase() === slug.toLowerCase());
+  const keys = new Set([slug, ...names].map(normalizeServerName));
+  return mode.allowedMcpServers.some(allowed => keys.has(normalizeServerName(allowed)));
+}
+
+/** True when the mode may use this MCP server: the `mcp` group, and its `allowedMcpServers` (if any). */
+export function isMcpServerAllowedInMode(
+  mode: Pick<ModeConfig, 'groups' | 'allowedMcpServers'>,
+  slug: string,
+  names?: readonly string[],
+): boolean {
+  if (!modeGroupNames(mode).has('mcp')) return false;
+  return modeListsMcpServer(mode, slug, names);
+}
+
+/** True when the mode's `allowedMcpServers` (if any) keeps the browser tools (lists `playwright`). */
+export function modeAllowsBrowserTools(mode: Pick<ModeConfig, 'allowedMcpServers'>): boolean {
+  return modeListsMcpServer(mode, BROWSER_MCP_SERVER_NAME);
+}
+
+/** True for this app's browser tools (`browser_tool`, `browser_request_takeover`, …). */
+export function isBrowserAppTool(toolName: string): boolean {
+  return appToolName(toolName).startsWith('browser_');
+}
+
+/** App tools that reach one MCP server, named by their `sourceSlug` input (resources and prompts). */
+export const SOURCE_SLUG_APP_TOOLS: ReadonlySet<string> = new Set([
+  'source_list_resources', 'source_read_resource', 'source_list_prompts', 'source_get_prompt',
+]);
+
+/** The MCP server an app tool call reaches through its `sourceSlug` input, if it is one of those. */
+export function sourceSlugOfAppToolCall(toolName: string, input: Record<string, unknown>): string | null {
+  if (!SOURCE_SLUG_APP_TOOLS.has(appToolName(toolName))) return null;
+  const slug = input.sourceSlug;
+  return typeof slug === 'string' && slug.trim() ? slug.trim() : null;
 }
 
 /**
@@ -198,7 +250,7 @@ export function toolInModeList(toolName: string, names: readonly string[]): bool
  * the call's input). The same rule decides which tools the model is offered and which
  * calls the permission pipeline refuses.
  */
-export function isToolOfferedInMode(mode: ModeConfig, toolName: string): boolean {
+export function isToolOfferedInMode(mode: ModeConfig, toolName: string, serverNames?: McpServerNamesLookup): boolean {
   if (mode.disallowedTools && toolInModeList(toolName, mode.disallowedTools)) return false;
   if (PLANNING_ONLY_APP_TOOLS.has(appToolName(toolName))) return isPlanningModeSlug(mode.slug);
   if (COORDINATOR_ONLY_APP_TOOLS.has(appToolName(toolName))) return mode.slug === COORDINATOR_MODE_SLUG;
@@ -212,8 +264,11 @@ export function isToolOfferedInMode(mode: ModeConfig, toolName: string): boolean
   const allowed = cls === 'unknown' ? modeHasEveryGroup(mode) : groups.has(cls);
   if (!allowed) return false;
   if (cls === 'mcp') {
+    // A mode limited to some MCP servers (`allowedMcpServers`, MCP-10) is offered only their
+    // tools, and the browser only when it lists `playwright`
     const slug = sourceSlugOfTool(toolName);
-    if (slug && !isMcpServerAllowedInMode(mode, slug)) return false;
+    if (slug && !isMcpServerAllowedInMode(mode, slug, serverNames?.(slug))) return false;
+    if (!slug && isBrowserAppTool(toolName) && !modeAllowsBrowserTools(mode)) return false;
   }
   if (mode.tools && !toolInModeList(toolName, mode.tools)) return false;
   return true;
