@@ -405,6 +405,38 @@ describe('ThreadRunner with worktrees', () => {
     expect(threadState(get(project.slug, clean.id))).toBe('finished')
   })
 
+  it('a message to an open thread whose worktree went to make room brings it back first, never the checkout', async () => {
+    const small = new ThreadWorktrees({ base, hooksBase: join(dir, 'hooks'), maxPerRepo: 1 })
+    const one = new ThreadRunner(
+      { sessions: sessions.api, settings: () => ({ ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3 }), changed: () => {}, isFolderTrusted: () => true, worktrees: small },
+      (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+    )
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const a = add(project.slug, 'First')
+    await one.schedule('ws', project.id)
+    const firstPlace = get(project.slug, a.id).worktree!
+    writeFileSync(join(firstPlace, 'notes.md'), 'kept\n')
+    sessions.end(sessions.created[0]!.id)
+    // B needs the only place: A is idle, so its worktree goes (snapshotted).
+    const b = add(project.slug, 'Second')
+    await one.schedule('ws', project.id)
+    expect(get(project.slug, a.id).worktreeRemovedAt).toBeDefined()
+    expect(existsSync(firstPlace)).toBe(false)
+    sessions.end(sessions.created[1]!.id)
+
+    // The person writes to A: its worktree comes back (B's goes) before the words reach it.
+    expect(await one.sendFromPerson('ws', project.id, a.id, 'One more thing')).toBe('resumed')
+    const aSession = sessions.created[0]!.id
+    for (let i = 0; i < 100 && !(sessions.sent.get(aSession) ?? []).includes('One more thing'); i++) await new Promise(r => setTimeout(r, 20))
+    expect(sessions.sent.get(aSession)).toContain('One more thing')
+    expect(existsSync(firstPlace)).toBe(true)
+    expect(readFileSync(join(firstPlace, 'notes.md'), 'utf8')).toBe('kept\n')
+    expect(get(project.slug, a.id).worktreeRemovedAt).toBeUndefined()
+    expect(get(project.slug, b.id).worktreeRemovedAt).toBeDefined()
+    // Nothing of A's ever ran in the person's checkout.
+    expect(existsSync(join(repo, 'notes.md'))).toBe(false)
+  })
+
   it('works in the folder itself while the repository has no commit to branch from', async () => {
     const fresh = join(dir, 'fresh')
     mkdirSync(fresh)

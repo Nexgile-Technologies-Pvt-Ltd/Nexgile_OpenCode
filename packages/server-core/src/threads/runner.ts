@@ -479,12 +479,16 @@ export class ThreadRunner {
     live.offActivity = this.host.sessions.onSessionActivity(sessionId, () => this.activity(sessionId))
   }
 
-  /** Sends a thread's own chat a message: it works again and reports when the turn ends. */
+  /**
+   * Sends a thread's own chat a message: it works again and reports when the turn ends. THR-05: a
+   * worktree Max Worktrees took away comes back first (set up again), at the same path its
+   * chat works in, so the message never runs in a folder that is gone.
+   */
   private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string): void {
     const sessionId = thread.sessionId!
     // A thread this process did not start (the app was restarted) is taken up again.
     if (!this.bySession.has(sessionId)) {
-      this.attach(workspaceId, project, thread, sessionId, thread.worktree && !thread.worktreeRemovedAt ? (thread.workDir ?? thread.worktree) : this.prPlace(project, thread))
+      this.attach(workspaceId, project, thread, sessionId, thread.worktree ? (thread.workDir ?? thread.worktree) : this.prPlace(project, thread))
     }
     this.patch(project, thread.id, th => {
       th.running = true
@@ -492,9 +496,60 @@ export class ThreadRunner {
       th.lastActivityAt = new Date().toISOString()
     })
     this.host.changed(workspaceId, project.config.id)
-    void Promise.resolve()
+    void this.worktreeBack(workspaceId, project, thread.id)
       .then(() => this.host.sessions.sendMessage(sessionId, message))
       .catch((error: unknown) => this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) }))
+  }
+
+  /**
+   * THR-05: a thread whose worktree was removed to make room (Max Worktrees) while it was still
+   * open gets it back before it works again: room is made, it is reopened on its branch with the
+   * changes saved when it went, and the setup command runs (awaited). Throws when it cannot.
+   */
+  private async worktreeBack(workspaceId: string, project: LoadedProject, threadId: string): Promise<void> {
+    const { config } = project
+    const thread = this.threadOf(project, threadId)
+    if (!thread.worktree || !thread.worktreeRemovedAt) return
+    const folder = (thread.folder || config.workingDirectory || '').trim()
+    const repoRoot = folder ? await this.worktrees.repoRootOf(expandPath(folder)) : null
+    if (repoRoot && !(await this.makeWorktreeRoom(workspaceId, project, thread, repoRoot))) {
+      throw new Error('Its worktree was removed to make room, and Max Worktrees is reached for this repository with no other worktree that can go. Resolve a thread, then write to it again.')
+    }
+    await this.worktrees.reopen({ projectId: config.id, thread })
+    const current = this.patch(project, threadId, th => {
+      th.worktreeRemovedAt = undefined
+      th.snapshotRef = undefined
+      th.setup = undefined
+    }) ?? thread
+    this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} got its worktree back before working again`)
+    this.host.changed(workspaceId, config.id)
+    const command = config.environment?.setupCommand?.trim()
+    if (command) {
+      this.startSetup(workspaceId, project, current, command, false)
+      await this.settingUp.get(`${config.id}/${threadId}`)
+    }
+  }
+
+  /** Max Worktrees: the worktrees of resolved, then idle, threads of this project go first. False: no room. */
+  private async makeWorktreeRoom(workspaceId: string, project: LoadedProject, thread: ThreadRecord, repoRoot: string): Promise<boolean> {
+    const { workspaceRootPath: root, config } = project
+    const others = readThreadsIndex(root, config.slug).threads
+      .filter(th => th.id !== thread.id && th.worktree && !th.worktreeRemovedAt)
+      .map(th => ({ ...th, pinned: isPinned(th) }))
+    const room = await this.worktrees.makeRoom(repoRoot, config.id, others)
+    if (room.removed.length) {
+      const at = new Date().toISOString()
+      updateThreads(root, config.slug, threads => {
+        for (const { thread: gone, snapshotRef } of room.removed) {
+          const th = threads.find(t => t.id === gone.id)
+          if (!th) continue
+          th.worktreeRemovedAt = at
+          th.snapshotRef = snapshotRef
+        }
+      })
+      this.host.changed(workspaceId, config.id)
+    }
+    return room.room
   }
 
   // ─── Starting ─────────────────────────────────────────────────────────────
@@ -567,23 +622,7 @@ export class ThreadRunner {
     let current = thread
     if (!current.worktree || !existsSync(current.worktree)) {
       // Max Worktrees: the worktrees of resolved, then idle, threads of this project go first.
-      const others = readThreadsIndex(root, config.slug).threads
-        .filter(th => th.id !== thread.id && th.worktree && !th.worktreeRemovedAt)
-        .map(th => ({ ...th, pinned: isPinned(th) }))
-      const room = await this.worktrees.makeRoom(repoRoot, config.id, others)
-      if (room.removed.length) {
-        const at = new Date().toISOString()
-        updateThreads(root, config.slug, threads => {
-          for (const { thread: gone, snapshotRef } of room.removed) {
-            const th = threads.find(t => t.id === gone.id)
-            if (!th) continue
-            th.worktreeRemovedAt = at
-            th.snapshotRef = snapshotRef
-          }
-        })
-        this.host.changed(workspaceId, config.id)
-      }
-      if (!room.room) {
+      if (!(await this.makeWorktreeRoom(workspaceId, project, thread, repoRoot))) {
         this.host.log?.warn(`[threads] ${config.slug}: thread ${thread.id} waits: Max Worktrees reached for ${repoRoot} and no worktree can go`)
         return { kind: 'wait' }
       }
@@ -807,13 +846,15 @@ export class ThreadRunner {
       }
     })
     if (!working) {
-      const live = this.attach(workspaceId, project, thread, sessionId, thread.worktree && !thread.worktreeRemovedAt ? (thread.workDir ?? thread.worktree) : thread.folder || undefined)
+      // Its worktree's path (THR-05: brought back first when Max Worktrees took it), never the
+      // person's own checkout.
+      const live = this.attach(workspaceId, project, thread, sessionId, thread.worktree ? (thread.workDir ?? thread.worktree) : thread.folder || undefined)
       live.report = undefined
       this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} carries on with the person's words`)
     }
     this.host.changed(workspaceId, config.id)
     // A send resolves once the turn it starts ends: not awaited.
-    void this.sendToThread(root, config.slug, threadId, sessionId, words).catch((error: unknown) => {
+    void (working ? Promise.resolve() : this.worktreeBack(workspaceId, project, threadId)).then(() => this.sendToThread(root, config.slug, threadId, sessionId, words)).catch((error: unknown) => {
       if (working || !this.bySession.has(sessionId)) return
       this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
     })
