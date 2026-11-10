@@ -120,6 +120,16 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
   }
 
   const callbacks: ConfigWatcherCallbacks = {
+    // hooks.json ConfigChange (MSH-12): every open session of the workspace is asked; one refusal holds the change
+    confirmConfigChange: async (source, file) => {
+      const asks: Promise<boolean>[] = []
+      for (const [, managed] of this.sessions) {
+        if (managed.workspace.rootPath !== workspaceRootPath || !managed.agent?.confirmConfigChange) continue
+        asks.push(managed.agent.confirmConfigChange(source, file).catch(() => true))
+      }
+      const answers = await Promise.all(asks)
+      return answers.every(Boolean)
+    },
     onMcpConfigChange: () => syncMcpJson(),
     onSourcesListChange: async (sources: LoadedSource[]) => {
       sessionLog.info(`Sources list changed in ${workspaceRootPath} (${sources.length} sources)`)

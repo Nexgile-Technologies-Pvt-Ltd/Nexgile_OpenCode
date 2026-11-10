@@ -587,6 +587,11 @@ export class ClaudeAgent extends BaseAgent {
     return turnControl.guardLargeMcpToolOutput.call(this, input)
   }
 
+  /** The SDK asks before an automatic condense; its PreCompact callback runs the hooks.json hooks. */
+  protected override firesAutoPreCompactItself(): boolean {
+    return true
+  }
+
   agentPostToolUseHook(input: SdkAutomationInput): Promise<{
     continue: boolean;
     hookSpecificOutput?: { hookEventName: 'PostToolUse' | 'PostToolUseFailure'; additionalContext: string };

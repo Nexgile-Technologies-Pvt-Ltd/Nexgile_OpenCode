@@ -10,3 +10,10 @@ export * from './storage.ts';
 export * from './runner.ts';
 export * from './automations-compat.ts';
 export * from './gallery.ts';
+// hooks.json (MSH-12): the file format, the 39 events, the engine and a session's runtime
+export * from './events.ts';
+export * from './hooks-file.ts';
+export * from './engine.ts';
+export * from './session.ts';
+export * from './file-changes.ts';
+export * from './payload-helpers.ts';

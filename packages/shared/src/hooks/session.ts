@@ -1,0 +1,414 @@
+/**
+ * One session's `hooks.json` hooks (MSH-12).
+ *
+ * - **Snapshot.** The session reads the global and the project hooks.json once,
+ *   when it starts, and keeps them to the end: an edit applies to the next
+ *   session (or to this one when it is reopened). Taking trust away is the
+ *   exception: a project hook checks that its folder is still trusted at
+ *   every run, so revoking trust stops it at its next hook.
+ * - **Payload.** Every hook gets the event's envelope (`version`, `event`,
+ *   `hook_event_name`, `session`, `workspace`) plus the event's own key.
+ * - **Completion budget.** BeforeTaskComplete, SubagentStop, TeammateIdle and
+ *   Stop blocks are honoured three times in a row, counted together; the
+ *   fourth is bypassed with a warning.
+ * - **FileChanged.** Files a FileChanged hook names in `matcher.subjects` are
+ *   watched for the session's life, whoever changes them.
+ */
+
+import { unwatchFile, watchFile, type Stats } from 'node:fs';
+import { basename, isAbsolute, join, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { isFolderTrusted } from '../config/trusted-folders.ts';
+import {
+  BARE_PAYLOAD_HOOK_EVENTS,
+  COMPLETION_HOOK_EVENTS,
+  HOOK_COMPLETION_BLOCK_BUDGET,
+  HOOK_COMPLETION_BYPASS_WARNING,
+  type HookEventName,
+} from './events.ts';
+import {
+  emptyHookOutcome,
+  logHookRun,
+  runHooksJsonHooks,
+  selectHooksForEvent,
+  type HookAnswerInterpreter,
+  type HookCommandRunner,
+  type HookEventContext,
+  type HookEventOutcomeWithExtras,
+  type HookRunReport,
+  type HookToolContext,
+} from './engine.ts';
+import {
+  getGlobalHooksJsonPath,
+  getProjectHooksJsonPath,
+  loadHooksJsonFile,
+  type HooksJsonIssue,
+  type LoadedHooksJsonHook,
+} from './hooks-file.ts';
+
+/** The hooks a session runs, and why some did not load. */
+export interface HooksJsonSnapshot {
+  hooks: LoadedHooksJsonHook[];
+  issues: HooksJsonIssue[];
+  takenAt: number;
+}
+
+/** Extra hook sources (Claude Code settings, skills, plugins: MSH-16, COW-01) register here. */
+export type HookSourceLoader = (projectRoot: string, options: { projectTrusted: boolean }) => { hooks: LoadedHooksJsonHook[]; issues: HooksJsonIssue[] };
+const extraSources: Array<{ name: string; load: HookSourceLoader }> = [];
+
+/** Add a source of hooks to every snapshot (idempotent by name). */
+export function registerHookSource(name: string, load: HookSourceLoader): void {
+  const existing = extraSources.findIndex(source => source.name === name);
+  if (existing >= 0) extraSources[existing] = { name, load };
+  else extraSources.push({ name, load });
+}
+
+/**
+ * The global then the project hooks.json, plus the registered sources. Project
+ * hooks of a folder the user has not trusted are listed with `untrusted`, and
+ * never run.
+ */
+export function loadHooksJsonSnapshot(projectRoot: string, options: { projectTrusted?: boolean } = {}): HooksJsonSnapshot {
+  const projectTrusted = options.projectTrusted ?? isFolderTrusted(projectRoot);
+  const globalPath = getGlobalHooksJsonPath();
+  const projectPath = getProjectHooksJsonPath(projectRoot);
+  const global = loadHooksJsonFile(globalPath, 'global');
+  const project = resolve(projectPath) === resolve(globalPath) ? { hooks: [], issues: [] } : loadHooksJsonFile(projectPath, 'project');
+  const hooks = [
+    ...global.hooks,
+    ...project.hooks.map(h => (projectTrusted ? h : { ...h, untrusted: true })),
+  ];
+  const issues = [...global.issues, ...project.issues];
+  for (const source of extraSources) {
+    try {
+      const extra = source.load(projectRoot, { projectTrusted });
+      hooks.push(...extra.hooks);
+      issues.push(...extra.issues);
+    } catch (error) {
+      issues.push({ scope: 'global', filePath: source.name, level: 'error', message: `Could not load hooks from ${source.name}: ${error instanceof Error ? error.message : String(error)}` });
+    }
+  }
+  return { hooks, issues, takenAt: Date.now() };
+}
+
+// ============================================================================
+// Payload and environment
+// ============================================================================
+
+export interface HookSessionIdentity {
+  sessionId: string;
+  /** The session this one was spawned from (a sub-agent or a spawned session). */
+  parentSessionId?: string;
+  rootSessionId?: string;
+  isSubtask?: boolean;
+  mode?: string;
+}
+
+/** The envelope every hook reads, plus the event's own fields. */
+export function buildHookPayload(
+  event: HookEventName,
+  loaded: LoadedHooksJsonHook,
+  identity: HookSessionIdentity & { instanceId: string },
+  workspace: { root: string; trusted: boolean },
+  fields: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const hookEventName = loaded.origin.claudeEvent ?? event;
+  if (BARE_PAYLOAD_HOOK_EVENTS.has(event)) return { event, hook_event_name: hookEventName, ...fields };
+  return {
+    version: 1,
+    event,
+    hook_event_name: hookEventName,
+    session: {
+      taskId: identity.sessionId,
+      instanceId: identity.instanceId,
+      rootTaskId: identity.rootSessionId ?? identity.parentSessionId ?? identity.sessionId,
+      ...(identity.parentSessionId ? { parentTaskId: identity.parentSessionId } : {}),
+      isSubtask: !!identity.isSubtask,
+      mode: identity.mode ?? 'default',
+    },
+    workspace: { root: workspace.root, scopeTrust: workspace.trusted ? 'trusted' : 'untrusted' },
+    ...fields,
+  };
+}
+
+/** The NEXGILE_HOOK_* variables of one run. */
+export function hookIdentityEnv(
+  event: HookEventName,
+  loaded: LoadedHooksJsonHook,
+  identity: HookSessionIdentity,
+  projectRoot: string,
+): Record<string, string> {
+  return {
+    NEXGILE_HOOK_EVENT: event,
+    NEXGILE_HOOK_ID: loaded.hook.id,
+    NEXGILE_HOOK_SCOPE: loaded.scope,
+    NEXGILE_HOOK_TASK_ID: identity.sessionId,
+    NEXGILE_HOOK_DEPTH: identity.isSubtask ? '1' : '0',
+    NEXGILE_WORKSPACE_ROOT: projectRoot,
+    CLAUDE_PROJECT_DIR: projectRoot,
+  };
+}
+
+/**
+ * The environment a hook runs with. MSH-12 passes the app's environment on;
+ * contract.ts (MSH-14) replaces this with the sanitized one.
+ */
+export type HookEnvBuilder = (base: Record<string, string>, loaded: LoadedHooksJsonHook) => Record<string, string>;
+
+const defaultEnvBuilder: HookEnvBuilder = (base, loaded) => {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
+  return { ...env, ...base, ...loaded.hook.env };
+};
+
+let envBuilder: HookEnvBuilder = defaultEnvBuilder;
+let answerInterpreter: HookAnswerInterpreter | undefined;
+
+/** Install the hook contract (MSH-14): environment and JSON answers. */
+export function installHookContract(contract: { env?: HookEnvBuilder; interpret?: HookAnswerInterpreter }): void {
+  if (contract.env) envBuilder = contract.env;
+  if (contract.interpret) answerInterpreter = contract.interpret;
+}
+
+// ============================================================================
+// Session
+// ============================================================================
+
+export interface HookEmitInput {
+  subject?: string;
+  tool?: HookToolContext;
+  /** The file of a file event or FileChanged (absolute). */
+  filePath?: string;
+  /** The event's own payload keys (`start`, `prompt`, `tool`, …). */
+  fields?: Record<string, unknown>;
+  signal?: AbortSignal;
+}
+
+export interface HookSessionOptions extends HookSessionIdentity {
+  projectRoot: string;
+  /** The session's mode at the time of an event (its agent). */
+  getMode?: () => string | undefined;
+  /** Test seams. */
+  loadSnapshot?: (projectRoot: string) => HooksJsonSnapshot;
+  runCommand?: HookCommandRunner;
+  isProjectTrusted?: (projectRoot: string) => boolean;
+  /** Called with each run (default: the Output panel's Hooks channel). */
+  onRun?: (report: HookRunReport) => void;
+  /** Notices raised outside a turn (FileChanged hooks). */
+  onNotice?: (notice: string) => void;
+  /** Interval of the FileChanged watcher (ms). */
+  fileWatchIntervalMs?: number;
+}
+
+export class HookSession {
+  private snapshot: HooksJsonSnapshot | null = null;
+  private readonly instanceId = randomUUID().slice(0, 8);
+  private completionBlocks = 0;
+  private readonly watched = new Map<string, (curr: Stats, prev: Stats) => void>();
+  private readonly fileQueues = new Map<string, Promise<void>>();
+  private disposed = false;
+
+  constructor(private readonly options: HookSessionOptions) {}
+
+  get projectRoot(): string {
+    return this.options.projectRoot;
+  }
+
+  /** The hooks this session runs (read on first use, then kept). */
+  getSnapshot(): HooksJsonSnapshot {
+    if (!this.snapshot) {
+      this.snapshot = (this.options.loadSnapshot ?? ((root: string) => loadHooksJsonSnapshot(root, { projectTrusted: this.isTrusted() })))(this.options.projectRoot);
+      this.syncFileWatches();
+    }
+    return this.snapshot;
+  }
+
+  /** Read the hook files again (a reopened session). */
+  reload(): void {
+    this.snapshot = null;
+    this.getSnapshot();
+  }
+
+  private isTrusted(): boolean {
+    try {
+      return (this.options.isProjectTrusted ?? isFolderTrusted)(this.options.projectRoot);
+    } catch {
+      return false;
+    }
+  }
+
+  private context(event: HookEventName, input: HookEmitInput): HookEventContext {
+    const mode = this.options.getMode?.() ?? this.options.mode;
+    return {
+      event,
+      ...(input.subject !== undefined ? { subject: input.subject } : {}),
+      ...(input.tool ? { tool: input.tool } : {}),
+      ...(input.filePath ? { filePath: input.filePath } : {}),
+      ...(mode ? { mode } : {}),
+    };
+  }
+
+  /** The hooks an event would run (cheap: nothing runs). */
+  hooksFor(event: HookEventName, input: HookEmitInput = {}): LoadedHooksJsonHook[] {
+    return selectHooksForEvent(this.getSnapshot().hooks, this.context(event, input), this.options.projectRoot);
+  }
+
+  /** True when some hook of the event exists at all (matcher not checked). */
+  hasHooksForEvent(event: HookEventName): boolean {
+    return this.getSnapshot().hooks.some(h => h.hook.event === event && h.hook.enabled && !h.untrusted);
+  }
+
+  /** Run an event's hooks. Never throws. */
+  async emit(event: HookEventName, input: HookEmitInput = {}): Promise<HookEventOutcomeWithExtras> {
+    if (this.disposed) return { ...emptyHookOutcome(event), extras: [] };
+    let hooks: LoadedHooksJsonHook[];
+    try {
+      hooks = this.hooksFor(event, input);
+    } catch {
+      return { ...emptyHookOutcome(event), extras: [] };
+    }
+    if (hooks.length === 0) {
+      if (COMPLETION_HOOK_EVENTS.has(event)) this.completionBlocks = 0;
+      return { ...emptyHookOutcome(event), extras: [] };
+    }
+    const ctx = this.context(event, input);
+    const identity = { ...this.options, instanceId: this.instanceId, mode: ctx.mode };
+    const projectRoot = this.options.projectRoot;
+    const trusted = this.isTrusted();
+    let outcome: HookEventOutcomeWithExtras;
+    try {
+      outcome = await runHooksJsonHooks(hooks, ctx, {
+        projectRoot,
+        payloadFor: loaded => buildHookPayload(event, loaded, identity, { root: projectRoot, trusted }, input.fields),
+        envFor: loaded => envBuilder(hookIdentityEnv(event, loaded, identity, projectRoot), loaded),
+        ...(input.filePath ? { filePathArg: isAbsolute(input.filePath) ? input.filePath : resolve(projectRoot, input.filePath) } : {}),
+        ...(input.signal ? { signal: input.signal } : {}),
+        ...(this.options.runCommand ? { runCommand: this.options.runCommand } : {}),
+        ...(answerInterpreter ? { interpret: answerInterpreter } : {}),
+        // Trust is read at each run: revoking it stops project hooks at their next run
+        mayRun: loaded => loaded.scope !== 'project' || this.isTrusted(),
+        onRun: report => {
+          try {
+            (this.options.onRun ?? logHookRun)(report);
+          } catch {
+            // Recording never breaks a run
+          }
+        },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return { ...emptyHookOutcome(event), notices: [`${event} hooks failed: ${message}`], extras: [] };
+    }
+
+    if (COMPLETION_HOOK_EVENTS.has(event)) {
+      if (outcome.blocked) {
+        this.completionBlocks++;
+        if (this.completionBlocks > HOOK_COMPLETION_BLOCK_BUDGET) {
+          const warning = HOOK_COMPLETION_BYPASS_WARNING.replace('{count}', String(this.completionBlocks));
+          this.completionBlocks = 0;
+          return { ...outcome, blocked: false, reason: undefined, blockedBy: undefined, notices: [...outcome.notices, warning] };
+        }
+      } else {
+        this.completionBlocks = 0;
+      }
+    }
+    return outcome;
+  }
+
+  /** Completion blocks in a row so far (tests). */
+  getCompletionBlockCount(): number {
+    return this.completionBlocks;
+  }
+
+  /** A new user message starts a new run of completion blocks. */
+  resetCompletionBudget(): void {
+    this.completionBlocks = 0;
+  }
+
+  // ==========================================================================
+  // FileChanged
+  // ==========================================================================
+
+  /** The files FileChanged hooks watch (absolute). */
+  watchedFiles(): string[] {
+    return [...this.watched.keys()];
+  }
+
+  private wantedWatches(): Set<string> {
+    const wanted = new Set<string>();
+    for (const loaded of this.snapshot?.hooks ?? []) {
+      if (loaded.hook.event !== 'FileChanged' || !loaded.hook.enabled || loaded.untrusted) continue;
+      for (const subject of loaded.hook.matcher.subjects ?? []) {
+        wanted.add(isAbsolute(subject) ? subject : join(this.options.projectRoot, subject));
+      }
+    }
+    for (const extra of this.extraWatches) wanted.add(extra);
+    return wanted;
+  }
+
+  private extraWatches = new Set<string>();
+
+  /** Files hooks asked to watch (`hookSpecificOutput.watchPaths`, MSH-14): each list replaces the one before. */
+  setExtraWatchPaths(paths: readonly string[], baseDir = this.options.projectRoot): void {
+    this.extraWatches = new Set(paths.map(p => (isAbsolute(p) ? p : resolve(baseDir, p))));
+    this.syncFileWatches();
+  }
+
+  private syncFileWatches(): void {
+    if (this.disposed) return;
+    const wanted = this.wantedWatches();
+    for (const [path, listener] of this.watched) {
+      if (!wanted.has(path)) {
+        unwatchFile(path, listener);
+        this.watched.delete(path);
+      }
+    }
+    for (const path of wanted) {
+      if (this.watched.has(path)) continue;
+      const listener = (curr: Stats, prev: Stats) => {
+        if (curr.mtimeMs === prev.mtimeMs && curr.size === prev.size && curr.ino === prev.ino) return;
+        const change = prev.mtimeMs === 0 && curr.mtimeMs !== 0 ? 'add' : curr.mtimeMs === 0 ? 'unlink' : 'change';
+        this.queueFileChanged(path, change);
+      };
+      // Polling follows the path, not the inode: an editor's atomic save (write + rename) is seen
+      watchFile(path, { interval: this.options.fileWatchIntervalMs ?? 500, persistent: false }, listener);
+      this.watched.set(path, listener);
+    }
+  }
+
+  /** One run at a time per file; a change during a run makes one more run after it. */
+  private queueFileChanged(absolutePath: string, change: 'add' | 'change' | 'unlink'): void {
+    const previous = this.fileQueues.get(absolutePath) ?? Promise.resolve();
+    const next = previous.then(async () => {
+      if (this.disposed) return;
+      const outcome = await this.emitFileChanged(absolutePath, change);
+      for (const notice of outcome.notices) this.options.onNotice?.(notice);
+    });
+    this.fileQueues.set(absolutePath, next.catch(() => {}));
+  }
+
+  /** Fire FileChanged for a file (the watcher calls this; exported for tests). */
+  emitFileChanged(absolutePath: string, change: 'add' | 'change' | 'unlink'): Promise<HookEventOutcomeWithExtras> {
+    const relative = hookRelativePathOrAbsolute(absolutePath, this.options.projectRoot);
+    return this.emit('FileChanged', {
+      filePath: absolutePath,
+      subject: basename(absolutePath),
+      fields: { file: { path: relative, absolutePath, change } },
+    });
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    for (const [path, listener] of this.watched) unwatchFile(path, listener);
+    this.watched.clear();
+  }
+}
+
+function hookRelativePathOrAbsolute(absolutePath: string, projectRoot: string): string {
+  const root = resolve(projectRoot);
+  const path = resolve(absolutePath);
+  if (path === root) return '.';
+  if (path.startsWith(root + '/') || path.startsWith(root + '\\')) return path.slice(root.length + 1).replace(/\\/g, '/');
+  return path;
+}

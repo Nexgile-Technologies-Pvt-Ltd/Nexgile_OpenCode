@@ -1,0 +1,587 @@
+/**
+ * Hook engine for `hooks.json` (MSH-12): which hooks an event runs, how a
+ * command hook runs, and what its exit code means.
+ *
+ * - A command hook is argv: `command` + `args`, never a shell string. It gets
+ *   one JSON document on stdin (the payload, payload.ts) unless `passStdin` is
+ *   false, and runs in the project root (or its `cwd`).
+ * - Exit 0 is fine. Exit 2 blocks, with stderr as the reason, on an event that
+ *   can block; on PostToolUse / PostToolUseFailure the stderr is handed to the
+ *   agent instead, and on the file events it is shown to the user only. Any
+ *   other exit, a timeout or a spawn failure is a broken hook, handled by its
+ *   `failureMode`: `warn` (default) tells the user and carries on, `block`
+ *   blocks like exit 2 where the event can block, `ignore` says nothing.
+ * - An agent hook hands the running agent its `prompt` as an instruction, after
+ *   the turn's tool results (file events and post-tool events only).
+ *
+ * JSON answers, `updatedInput`, the hook's environment and the full matcher
+ * vocabulary are MSH-14 (contract.ts builds on this module).
+ */
+
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { basename, isAbsolute, resolve } from 'node:path';
+import { appendOutputLog } from '../output-logs/store.ts';
+import { matchesAnyGlob } from '../utils/glob-match.ts';
+import { canonicalToolName, hookRelativePath } from './matcher.ts';
+import {
+  canHookEventBlock,
+  FILE_HOOK_EVENTS,
+  hookEventHasSubject,
+  POST_TOOL_HOOK_EVENTS,
+  TOOL_HOOK_EVENTS,
+  type HookEventName,
+} from './events.ts';
+import type { LoadedHooksJsonHook } from './hooks-file.ts';
+
+/** Exit code that means "block" (Claude Code's and the Coding Agent's). */
+export const HOOK_BLOCK_EXIT_CODE = 2;
+/** Cap for stdout / stderr read from a hook. */
+export const HOOK_STDOUT_MAX_BYTES = 1_048_576;
+/** Cap for text handed to the agent from one hook (head + tail). */
+export const HOOK_AGENT_OUTPUT_MAX_CHARS = 32 * 1024;
+const KILL_GRACE_MS = 2_000;
+
+// ============================================================================
+// What happened
+// ============================================================================
+
+/** The tool an event is about. */
+export interface HookToolContext {
+  name: string;
+  input?: Record<string, unknown>;
+  toolUseId?: string;
+  /** Files the call names, absolute or relative to the project root. */
+  paths?: string[];
+}
+
+/** What an event is about, for matching and for the hook's arguments. */
+export interface HookEventContext {
+  event: HookEventName;
+  /** The event's subject (events.ts `HOOK_EVENT_SUBJECTS`). */
+  subject?: string;
+  tool?: HookToolContext;
+  /** The one file of a file event or FileChanged (absolute or project-relative). */
+  filePath?: string;
+  /** The session's mode (OpenCode: its agent, `default` without one). */
+  mode?: string;
+}
+
+// ============================================================================
+// Matching
+// ============================================================================
+
+/** Whether one entry of a hook's `tools` / `excludeTools` names the tool (either backend's spelling). */
+export function matchesHookToolEntry(entry: string, toolName: string): boolean {
+  const pattern = entry.trim();
+  if (!pattern) return false;
+  if (pattern === '*') return true;
+  return pattern === toolName || canonicalToolName(pattern) === canonicalToolName(toolName);
+}
+
+function relativeTo(projectRoot: string, path: string): string {
+  return hookRelativePath(path, projectRoot);
+}
+
+/**
+ * Whether a hooks.json hook's matcher matches the event. `paths` are globs
+ * against the project-relative files of the call (or the one file of a file
+ * event); `subjects` must name the event's subject (an event without one never
+ * matches them). Does not look at `enabled` or the event name.
+ */
+export function matchesHooksJsonMatcher(hook: LoadedHooksJsonHook, ctx: HookEventContext, projectRoot: string): boolean {
+  const { matcher } = hook.hook;
+  const isToolEvent = TOOL_HOOK_EVENTS.has(ctx.event) || FILE_HOOK_EVENTS.has(ctx.event) || ctx.event === 'PostToolBatch';
+
+  if (matcher.subjects?.length) {
+    if (!hookEventHasSubject(ctx.event)) return false;
+    if (ctx.event === 'FileChanged') {
+      if (!ctx.filePath) return false;
+      const rel = relativeTo(projectRoot, ctx.filePath);
+      const name = basename(rel);
+      if (!matcher.subjects.some(subject => subject === name || relativeTo(projectRoot, subject) === rel)) return false;
+    } else if (!ctx.subject || !matcher.subjects.includes(ctx.subject)) {
+      return false;
+    }
+  }
+
+  if (isToolEvent) {
+    if (matcher.tools?.length) {
+      if (!ctx.tool) return false;
+      if (!matcher.tools.some(entry => matchesHookToolEntry(entry, ctx.tool!.name))) return false;
+    }
+    if (matcher.excludeTools?.length && ctx.tool && matcher.excludeTools.some(entry => matchesHookToolEntry(entry, ctx.tool!.name))) {
+      return false;
+    }
+    if (matcher.paths?.length) {
+      const files = FILE_HOOK_EVENTS.has(ctx.event)
+        ? (ctx.filePath ? [ctx.filePath] : [])
+        : (ctx.tool?.paths ?? []);
+      if (files.length === 0) return false;
+      if (!files.some(file => matchesAnyGlob(relativeTo(projectRoot, file), matcher.paths!))) return false;
+    }
+  }
+
+  if (matcher.modes?.length && !matchesHookModes(matcher.modes, ctx.mode)) return false;
+  return true;
+}
+
+/** `modes` (MSH-14): the session's mode must be listed. */
+export function matchesHookModes(modes: readonly string[], mode: string | undefined): boolean {
+  return modes.includes(mode ?? 'default');
+}
+
+/** The enabled hooks of `event` whose matcher matches, in order (global first, then project). */
+export function selectHooksForEvent(
+  hooks: readonly LoadedHooksJsonHook[],
+  ctx: HookEventContext,
+  projectRoot: string,
+): LoadedHooksJsonHook[] {
+  return hooks.filter(loaded =>
+    loaded.hook.enabled
+    && !loaded.untrusted
+    && loaded.hook.event === ctx.event
+    && matchesHooksJsonMatcher(loaded, ctx, projectRoot),
+  );
+}
+
+// ============================================================================
+// Running a command
+// ============================================================================
+
+export interface HookCommandSpec {
+  command: string;
+  args: string[];
+  cwd: string;
+  env: Record<string, string>;
+  /** Written to stdin, then stdin is closed. Undefined: stdin is closed at once. */
+  stdin?: string;
+  timeoutMs: number;
+  signal?: AbortSignal;
+}
+
+export interface HookCommandResult {
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+  aborted: boolean;
+  /** Spawn failure (command not found, …). */
+  error?: string;
+  durationMs: number;
+}
+
+export type HookCommandRunner = (spec: HookCommandSpec) => Promise<HookCommandResult>;
+
+function killTree(child: ChildProcess, signal: NodeJS.Signals): void {
+  if (child.pid === undefined || child.exitCode !== null) return;
+  if (process.platform === 'win32') {
+    try {
+      spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+    } catch {
+      child.kill(signal);
+    }
+    return;
+  }
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    child.kill(signal);
+  }
+}
+
+/**
+ * `command` as spawned: a path with a separator is resolved against the
+ * working directory; a bare name is looked up on PATH by the OS.
+ */
+export function resolveHookExecutable(command: string, cwd: string): string {
+  if (isAbsolute(command)) return command;
+  if (command.includes('/') || command.includes('\\')) return resolve(cwd, command);
+  return command;
+}
+
+/** Run argv with a timeout, stdin and capped output. Never throws. */
+export const runHookCommand: HookCommandRunner = (spec) => {
+  const started = Date.now();
+  return new Promise<HookCommandResult>((resolvePromise) => {
+    let child: ChildProcess;
+    const executable = resolveHookExecutable(spec.command, spec.cwd);
+    // Windows runs .cmd / .bat files only through cmd.exe
+    const viaShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(executable);
+    try {
+      child = spawn(executable, spec.args, {
+        cwd: spec.cwd,
+        env: spec.env,
+        shell: viaShell,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        detached: process.platform !== 'win32',
+        windowsHide: true,
+      });
+    } catch (error) {
+      resolvePromise({ exitCode: null, stdout: '', stderr: '', timedOut: false, aborted: false, error: error instanceof Error ? error.message : String(error), durationMs: Date.now() - started });
+      return;
+    }
+
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    let aborted = false;
+    let settled = false;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+    const capture = (current: string, chunk: Buffer) =>
+      current.length >= HOOK_STDOUT_MAX_BYTES ? current : (current + chunk.toString('utf-8')).slice(0, HOOK_STDOUT_MAX_BYTES);
+    child.stdout?.on('data', (chunk: Buffer) => { stdout = capture(stdout, chunk); });
+    child.stderr?.on('data', (chunk: Buffer) => { stderr = capture(stderr, chunk); });
+    child.stdin?.on('error', () => { /* a hook that does not read stdin closes it early */ });
+    if (spec.stdin !== undefined) child.stdin?.end(spec.stdin);
+    else child.stdin?.end();
+
+    const stop = () => {
+      killTree(child, 'SIGTERM');
+      killTimer = setTimeout(() => killTree(child, 'SIGKILL'), KILL_GRACE_MS);
+      killTimer.unref?.();
+    };
+    const timer = setTimeout(() => { timedOut = true; stop(); }, spec.timeoutMs);
+    const onAbort = () => { aborted = true; stop(); };
+    if (spec.signal) {
+      if (spec.signal.aborted) onAbort();
+      else spec.signal.addEventListener('abort', onAbort, { once: true });
+    }
+    const settle = (exitCode: number | null, error?: string) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (killTimer && !timedOut && !aborted) clearTimeout(killTimer);
+      spec.signal?.removeEventListener('abort', onAbort);
+      resolvePromise({
+        exitCode: timedOut || aborted ? null : exitCode,
+        stdout,
+        stderr,
+        timedOut,
+        aborted,
+        ...(error ? { error } : {}),
+        durationMs: Date.now() - started,
+      });
+    };
+    child.on('error', error => settle(null, error.message));
+    child.on('close', code => settle(code));
+  });
+};
+
+// ============================================================================
+// Outcome
+// ============================================================================
+
+export type HookRunStatus = 'ok' | 'blocked' | 'failed' | 'timed_out' | 'cancelled';
+
+/** One hook's run, for the Output panel and tests. */
+export interface HookRunReport {
+  hookId: string;
+  scope: LoadedHooksJsonHook['scope'];
+  event: HookEventName;
+  type: LoadedHooksJsonHook['hook']['type'];
+  status: HookRunStatus;
+  exitCode: number | null;
+  durationMs: number;
+  stdout: string;
+  stderr: string;
+  /** What became of the run, in words (block reason, warning, context handed over). */
+  note?: string;
+  /** The display name of where it came from (a plugin, a skill, Claude format). */
+  origin?: string;
+}
+
+export interface HookEventOutcome {
+  event: HookEventName;
+  /** A hook refused what was about to happen (only on an event that can block). */
+  blocked: boolean;
+  /** Why, for the agent and the user. */
+  reason?: string;
+  /** The hook that blocked. */
+  blockedBy?: string;
+  /** Text for the agent (already formatted and escaped), in hook order. */
+  agentContext: string[];
+  /** Notices for the user: warnings about broken hooks, what file hooks reported. */
+  notices: string[];
+  runs: HookRunReport[];
+}
+
+export function emptyHookOutcome(event: HookEventName): HookEventOutcome {
+  return { event, blocked: false, agentContext: [], notices: [], runs: [] };
+}
+
+/**
+ * Text that reaches the agent from a hook: markup escaped, so a
+ * `<user_message>` or `<system-reminder>` a hook prints never reads as the
+ * user's message or the app's own block.
+ */
+export function escapeHookText(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+}
+
+/** At most HOOK_AGENT_OUTPUT_MAX_CHARS characters: the head and the tail. */
+export function capHookOutput(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= HOOK_AGENT_OUTPUT_MAX_CHARS) return trimmed;
+  const half = Math.floor(HOOK_AGENT_OUTPUT_MAX_CHARS / 2);
+  return `${trimmed.slice(0, half)}\n… (${trimmed.length - 2 * half} characters left out) …\n${trimmed.slice(-half)}`;
+}
+
+/** One block of hook context for the agent. */
+export function formatHookContext(loaded: LoadedHooksJsonHook, event: HookEventName, text: string): string {
+  return `<hook_context hook="${escapeAttr(loaded.hook.id)}" scope="${loaded.scope}" event="${event}">\n${escapeHookText(capHookOutput(text))}\n</hook_context>`;
+}
+
+function escapeAttr(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Where a hook came from, for messages. */
+export function describeHookOrigin(loaded: LoadedHooksJsonHook): string {
+  if (loaded.origin.plugin) return `plugin ${loaded.origin.plugin}`;
+  if (loaded.origin.skill) return `skill ${loaded.origin.skill}`;
+  return loaded.scope;
+}
+
+// ============================================================================
+// Running an event
+// ============================================================================
+
+/** Everything a run needs besides the hooks. */
+export interface HookExecution {
+  projectRoot: string;
+  /** The payload of one hook (payload.ts builds it per hook: `hook_event_name` differs per origin). */
+  payloadFor: (loaded: LoadedHooksJsonHook) => Record<string, unknown>;
+  /** The environment of one hook. */
+  envFor: (loaded: LoadedHooksJsonHook) => Record<string, string>;
+  /** The absolute path `{{filePath}}` stands for (file events, FileChanged). */
+  filePathArg?: string;
+  signal?: AbortSignal;
+  runCommand?: HookCommandRunner;
+  /** Called with each finished run (Output panel, history). */
+  onRun?: (report: HookRunReport, loaded: LoadedHooksJsonHook) => void;
+  /**
+   * Interpret a command's stdout and exit code (MSH-14: JSON answers). Returns
+   * null to fall back to the exit-code contract alone.
+   */
+  interpret?: HookAnswerInterpreter;
+  /** Still allowed to run (trust revoked mid-session stops project hooks at their next run). */
+  mayRun?: (loaded: LoadedHooksJsonHook) => boolean;
+}
+
+/** What one command's answer did to the outcome (contract.ts fills it from JSON). */
+export interface HookAnswerEffect {
+  /** A refusal on an event that can block (exit 2, `decision: "deny"`, `continue: false`, …). */
+  block?: { reason: string };
+  /** Text for the agent. */
+  agentContext?: string;
+  /** A notice for the user (`systemMessage`). */
+  notice?: string;
+  /** Anything else the event reads (permission decision, rewrite, …): kept for the caller. */
+  extra?: Record<string, unknown>;
+  /** The answer was malformed: a broken hook. */
+  invalid?: string;
+}
+
+export type HookAnswerInterpreter = (
+  loaded: LoadedHooksJsonHook,
+  event: HookEventName,
+  result: HookCommandResult,
+) => HookAnswerEffect | null;
+
+/** Extra answers collected by the interpreter, per hook, in order. */
+export interface HookEventOutcomeWithExtras extends HookEventOutcome {
+  extras: Array<{ hook: LoadedHooksJsonHook; extra: Record<string, unknown> }>;
+}
+
+function substituteFilePath(args: string[], filePath: string | undefined): string[] {
+  if (!filePath) return args;
+  return args.map(arg => (arg === '{{filePath}}' ? filePath : arg));
+}
+
+function hookCwd(projectRoot: string, cwd: string | undefined): string {
+  const dir = cwd ? (isAbsolute(cwd) ? cwd : resolve(projectRoot, cwd)) : projectRoot;
+  try {
+    return existsSync(dir) && statSync(dir).isDirectory() ? dir : projectRoot;
+  } catch {
+    return projectRoot;
+  }
+}
+
+/** The exit-code contract alone (no JSON): exit 2 blocks, other exits are broken hooks. */
+export function interpretExitCode(event: HookEventName, result: HookCommandResult): HookAnswerEffect {
+  if (result.exitCode === 0) return {};
+  if (result.exitCode === HOOK_BLOCK_EXIT_CODE) {
+    const stderr = result.stderr.trim();
+    if (POST_TOOL_HOOK_EVENTS.has(event)) return stderr ? { agentContext: stderr } : {};
+    if (FILE_HOOK_EVENTS.has(event)) return { notice: stderr || 'exited 2' };
+    if (canHookEventBlock(event)) return { block: { reason: stderr } };
+    return { notice: stderr || 'exited 2 (this event cannot block)' };
+  }
+  return { invalid: brokenReason(result) };
+}
+
+function brokenReason(result: HookCommandResult): string {
+  if (result.timedOut) return 'timed out';
+  if (result.error) return `could not run: ${result.error}`;
+  const stderr = result.stderr.trim();
+  return `exited ${result.exitCode ?? 'without a code'}${stderr ? `: ${stderr.split('\n').slice(-5).join('\n')}` : ''}`;
+}
+
+/**
+ * Run the given hooks (already selected for the event) in order. On an event
+ * that can block, the first refusal ends the run: a refused call is refused.
+ */
+/** Payloads over this size are shrunk (docs: "Reading the payload"). */
+export const HOOK_PAYLOAD_MAX_BYTES = 256 * 1024;
+/** Values a guard reads, kept when a payload is shrunk. */
+const KEPT_PAYLOAD_PATHS = new Set(['tool.name', 'tool.arguments.path', 'tool.arguments.file_path', 'tool.arguments.notebook_path', 'file.path', 'file.absolutePath']);
+
+/**
+ * The payload as stdin JSON. One over 256 KB is shrunk, not replaced: its
+ * largest string values become `"[elided <n> bytes]"` until it fits, and it
+ * gains `payloadElided: true`. `tool.name` and the paths a hook matched on
+ * always survive.
+ */
+export function serializeHookPayload(payload: Record<string, unknown>, maxBytes = HOOK_PAYLOAD_MAX_BYTES): string {
+  const text = JSON.stringify(payload);
+  if (Buffer.byteLength(text) <= maxBytes) return text;
+  const copy = JSON.parse(text) as Record<string, unknown>;
+  const leaves: Array<{ parent: Record<string, unknown> | unknown[]; key: string | number; bytes: number }> = [];
+  const walk = (value: unknown, path: string, parent: Record<string, unknown> | unknown[] | null, key: string | number) => {
+    if (typeof value === 'string') {
+      if (parent && !KEPT_PAYLOAD_PATHS.has(path)) leaves.push({ parent, key, bytes: Buffer.byteLength(value) });
+    } else if (Array.isArray(value)) {
+      value.forEach((item, i) => walk(item, `${path}[]`, value, i));
+    } else if (value && typeof value === 'object') {
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) walk(v, path ? `${path}.${k}` : k, value as Record<string, unknown>, k);
+    }
+  };
+  walk(copy, '', null, '');
+  leaves.sort((a, b) => b.bytes - a.bytes);
+  copy.payloadElided = true;
+  let size = Buffer.byteLength(JSON.stringify(copy));
+  for (const leaf of leaves) {
+    if (size <= maxBytes) break;
+    const replacement = `[elided ${leaf.bytes} bytes]`;
+    (leaf.parent as Record<string | number, unknown>)[leaf.key] = replacement;
+    size -= leaf.bytes - Buffer.byteLength(replacement);
+  }
+  return JSON.stringify(copy);
+}
+
+export async function runHooksJsonHooks(
+  hooks: readonly LoadedHooksJsonHook[],
+  ctx: HookEventContext,
+  exec: HookExecution,
+): Promise<HookEventOutcomeWithExtras> {
+  const outcome: HookEventOutcomeWithExtras = { ...emptyHookOutcome(ctx.event), extras: [] };
+  const runCommand = exec.runCommand ?? runHookCommand;
+  const canBlock = canHookEventBlock(ctx.event);
+
+  for (const loaded of hooks) {
+    if (exec.signal?.aborted) break;
+    if (exec.mayRun && !exec.mayRun(loaded)) continue;
+    const { hook } = loaded;
+    const label = `Hook "${hook.id}" (${describeHookOrigin(loaded)}, ${ctx.event})`;
+
+    if (hook.type === 'agent') {
+      const relative = exec.filePathArg ? hookRelativePath(exec.filePathArg, exec.projectRoot) : undefined;
+      const prompt = (hook.prompt ?? '').replace(/\{\{filePath\}\}/g, relative ?? '').trim();
+      const files = relative ? `: ${relative}` : '';
+      if (prompt) outcome.agentContext.push(`<hook_instruction hook="${escapeAttr(hook.id)}" scope="${loaded.scope}" event="${ctx.event}">Hook "${escapeHookText(hook.id)}" (${loaded.scope}, ${ctx.event}${escapeHookText(files)}) asks: ${escapeHookText(prompt)}</hook_instruction>`);
+      const report: HookRunReport = { hookId: hook.id, scope: loaded.scope, event: ctx.event, type: hook.type, status: 'ok', exitCode: null, durationMs: 0, stdout: '', stderr: '', note: 'instruction handed to the agent' };
+      outcome.runs.push(report);
+      exec.onRun?.(report, loaded);
+      continue;
+    }
+
+    const payload = exec.payloadFor(loaded);
+    const result = await runCommand({
+      command: hook.command ?? '',
+      args: substituteFilePath(hook.args, exec.filePathArg),
+      cwd: hookCwd(exec.projectRoot, hook.cwd),
+      env: exec.envFor(loaded),
+      ...(hook.passStdin ? { stdin: serializeHookPayload(payload) } : {}),
+      timeoutMs: hook.timeoutMs,
+      ...(exec.signal ? { signal: exec.signal } : {}),
+    });
+
+    const report: HookRunReport = {
+      hookId: hook.id,
+      scope: loaded.scope,
+      event: ctx.event,
+      type: hook.type,
+      status: result.aborted ? 'cancelled' : result.timedOut ? 'timed_out' : result.exitCode === 0 ? 'ok' : 'failed',
+      exitCode: result.exitCode,
+      durationMs: result.durationMs,
+      stdout: result.stdout.slice(0, 4000),
+      stderr: result.stderr.slice(0, 4000),
+      ...(loaded.origin.format === 'claude' || loaded.origin.plugin || loaded.origin.skill ? { origin: describeHookOrigin(loaded) } : {}),
+    };
+
+    if (result.aborted) {
+      report.note = 'cancelled';
+      outcome.runs.push(report);
+      exec.onRun?.(report, loaded);
+      break;
+    }
+
+    const effect = (exec.interpret?.(loaded, ctx.event, result)) ?? interpretExitCode(ctx.event, result);
+    let blockReason: string | undefined;
+
+    if (effect.invalid !== undefined) {
+      // A broken hook: its failure mode decides
+      report.status = result.timedOut ? 'timed_out' : 'failed';
+      if (hook.failureMode === 'block' && canBlock) {
+        blockReason = `${label} failed and its failure mode blocks: ${effect.invalid}`;
+      } else if (hook.failureMode !== 'ignore') {
+        outcome.notices.push(`${label} failed: ${effect.invalid}`);
+        report.note = `broken hook: ${effect.invalid}`;
+      } else {
+        report.note = `broken hook (ignored): ${effect.invalid}`;
+      }
+    } else {
+      if (effect.block && canBlock) blockReason = effect.block.reason || `${label} blocked this`;
+      if (effect.agentContext?.trim()) outcome.agentContext.push(formatHookContext(loaded, ctx.event, effect.agentContext));
+      if (effect.notice?.trim()) outcome.notices.push(`${label}: ${effect.notice.trim()}`);
+      if (effect.extra && Object.keys(effect.extra).length > 0) outcome.extras.push({ hook: loaded, extra: effect.extra });
+    }
+
+    if (blockReason !== undefined) {
+      report.status = 'blocked';
+      report.note = `blocked: ${blockReason}`;
+      outcome.blocked = true;
+      outcome.reason = blockReason;
+      outcome.blockedBy = hook.id;
+      outcome.runs.push(report);
+      exec.onRun?.(report, loaded);
+      break;
+    }
+    if (!report.note && effect.agentContext?.trim()) report.note = 'context handed to the agent';
+    outcome.runs.push(report);
+    exec.onRun?.(report, loaded);
+  }
+  return outcome;
+}
+
+/** One Output-panel line for a run. */
+export function describeHookRun(report: HookRunReport): { level: 'info' | 'warn' | 'error'; message: string } {
+  const head = `${report.event} hook "${report.hookId}" (${report.origin ?? report.scope})`;
+  const what = report.type === 'agent'
+    ? 'handed the agent its instruction'
+    : report.status === 'timed_out'
+      ? `timed out after ${report.durationMs} ms`
+      : report.status === 'cancelled'
+        ? 'was cancelled'
+        : `exited ${report.exitCode ?? 'without a code'} in ${report.durationMs} ms`;
+  const output = [report.stdout.trim(), report.stderr.trim()].filter(Boolean).join('\n');
+  const level = report.status === 'ok' ? 'info' : report.status === 'blocked' ? 'warn' : 'error';
+  return { level, message: `${head} ${what}${report.note ? ` — ${report.note}` : ''}${output ? `\n${output}` : ''}` };
+}
+
+/** Mirror a run into the Output panel's Hooks channel (never throws). */
+export function logHookRun(report: HookRunReport): void {
+  const { level, message } = describeHookRun(report);
+  appendOutputLog({ channel: 'hooks', level, source: report.hookId, message });
+}

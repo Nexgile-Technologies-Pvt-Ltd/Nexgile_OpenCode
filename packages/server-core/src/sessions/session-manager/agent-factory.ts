@@ -798,6 +798,10 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       reviewFiles?: string[];
     }) => {
       sessionLog.info(`Permission request for session ${managed.id}:`, request.command)
+      // hooks.json PermissionRequest / Notification hooks (MSH-12) run beside the card
+      if (request.type !== 'supervised_review') {
+        managed.agent?.notePermissionRequest?.({ requestId: request.requestId, toolName: request.toolName, ...(request.command ? { command: request.command } : {}), ...(request.type ? { type: request.type } : {}) })
+      }
       let brokerMetadata: {
         commandHash?: string
         approvalTtlSeconds?: number

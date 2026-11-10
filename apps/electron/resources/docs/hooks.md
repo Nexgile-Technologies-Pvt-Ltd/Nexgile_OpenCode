@@ -5,6 +5,74 @@ submitted, a tool is about to run, a file is saved, the agent stops, and so on.
 They are JSON files, one hook per file (like Kiro's `.kiro/hooks/<id>.json`), and
 are listed in the app under **Customize → Hooks**.
 
+## hooks.json (the Coding Agent's format)
+
+Hooks can also be written in one `hooks.json` file per scope, in the same format
+as the Nexgile Coding Agent:
+
+| File | Scope | Runs |
+|------|-------|------|
+| `~/.nexgile/hooks.json` | Your machine | In every workspace |
+| `<project root>/.nexgile/hooks.json` | One project | Only once the folder is trusted |
+
+```jsonc
+{
+  "version": 1,
+  "hooks": [
+    {
+      // Typecheck before the agent may say it's finished
+      "id": "typecheck-before-done",
+      "event": "BeforeTaskComplete",
+      "command": "sh",
+      "args": ["-c", "pnpm check-types 1>&2 || exit 2"],
+      "timeoutMs": 120000
+    }
+  ]
+}
+```
+
+- **Fields:** `id` (lowercase letters, digits, `.`, `_`, `-`, at most 64), `event`,
+  `description`, `enabled`, `type` (`command`, or `agent` on the file and
+  post-tool events), `command` + `args` (run directly, never through a shell),
+  `cwd`, `env`, `timeoutMs` (default 10 s; at most 120 s for a project file,
+  600 s for the global one), `matcher` (`tools`, `excludeTools`, `paths`, `modes`,
+  `subjects`), `failureMode` (`block`, `warn`, `ignore`), `enforcement`
+  (`security` in the global file only: a broken hook then blocks) and `passStdin`.
+  Comments and trailing commas are allowed; at most 64 hooks per file.
+- **Events:** the 39 events of the Coding Agent: TaskStart, UserPromptSubmit,
+  UserPromptExpansion, InstructionsLoaded, MessageDisplay, PreToolUse,
+  PermissionRequest, PostToolUse, PostToolUseFailure, PostToolBatch,
+  PostFileCreate/Save/Delete, Notification, PreCompact, PostCompact,
+  SubagentStart, SubagentStop, TeammateIdle, Stop, TeamTaskCreated,
+  TeamTaskCompleted, BeforeTaskComplete, TaskComplete, TaskAbort,
+  PermissionDenied, StopFailure, SessionEnd, ConfigChange, CwdChanged,
+  DirectoryAdded, FileChanged, Elicitation, ElicitationResult, Setup,
+  ThreadCreated, ThreadReported, WorktreeCreate and WorktreeRemove (PostToolBatch,
+  TeammateIdle, the team events, PermissionDenied, Elicitation and the worktree
+  events come from Claude sessions). OpenCode's trigger names (`sessionStart`,
+  `promptSubmit`, `agentStop`, `fileSave`, …) and Claude Code's `SessionStart`,
+  `TaskCreated`, `TaskCompleted` are read as the matching event.
+- **Contract:** each hook gets the event's JSON payload on stdin (`version`,
+  `event`, `hook_event_name`, `session`, `workspace`, plus the event's own key).
+  Exit 0 is fine; exit 2 blocks on an event that can block and its stderr is the
+  reason the agent gets (on PostToolUse it goes to the agent with the result);
+  any other exit is a broken hook, handled by `failureMode`. Variables:
+  `NEXGILE_HOOK_EVENT`, `NEXGILE_HOOK_ID`, `NEXGILE_HOOK_SCOPE`,
+  `NEXGILE_HOOK_TASK_ID`, `NEXGILE_WORKSPACE_ROOT`, `CLAUDE_PROJECT_DIR`.
+- **Blocking:** TaskStart, UserPromptSubmit, UserPromptExpansion, PreToolUse
+  (before any approval card), PermissionRequest, PreCompact, ConfigChange,
+  Elicitation and the completion events. A BeforeTaskComplete, Stop or
+  SubagentStop block sends the agent back to work; three blocks in a row are
+  honoured, the fourth is bypassed with a warning.
+- **File events:** PostFileCreate, PostFileSave and PostFileDelete fire only for
+  the agent's own file tools (Write, Edit, MultiEdit, NotebookEdit), once per
+  file it changed. A file anyone changes on disk, you in your editor included,
+  fires FileChanged for the files a FileChanged hook names in `matcher.subjects`.
+- **Snapshot:** a session reads its hooks once, when it starts; edits apply to
+  the next session. Revoking trust in a folder stops its project hooks at once.
+
+Hook files in `.nexgile/hooks/<id>.json` (below) keep working as before.
+
 ## Where hook files live
 
 | Scope | Location | Applies to |

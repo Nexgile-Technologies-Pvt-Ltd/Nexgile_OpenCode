@@ -19,7 +19,7 @@ import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve as resolvePath, sep as pathSep } from 'node:path';
 import { homedir } from 'node:os';
 
 import type { AgentEvent } from '@nexgile/core/types';
@@ -100,9 +100,23 @@ import type { CustomAgentDefinition } from '../custom-agents/types.ts';
 import { hookMatchesEvent, runAgentHooks, type AgentHookEvent, type AgentHookOutcome, type AgentHookTrigger } from '../agent-hooks/runtime.ts';
 import { createAgentHookShellRunner, loadSessionAgentHooks, recordAgentHookRuns } from '../agent-hooks/sources.ts';
 import { GoalTurnRecorder, runGoalCheck, type SessionGoalHandler } from './goal-check.ts';
+import { AgentHooksRuntime } from './core/hooks-json-runtime.ts';
+import type { HookEventName } from '../hooks/events.ts';
+import type { HookEmitInput } from '../hooks/session.ts';
+import type { HookEventOutcomeWithExtras } from '../hooks/engine.ts';
+import { classifyStopFailure } from '../hooks/payload-helpers.ts';
 
 /** Follow-up turns Agent Stop hooks may start after one user message. */
 const MAX_AGENT_STOP_FOLLOW_UPS = 3;
+/** A hook's reason as the agent reads it: markup escaped, so it never reads as the user's words. */
+function escapeHookReason(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+}
+
+/** A Notification hook runs once a permission card has waited this long (ms). */
+const NOTIFICATION_DELAY_MS = 2_000;
+/** SessionEnd hooks get this long in all (ms). */
+const SESSION_END_BUDGET_MS = 1_500;
 
 // ============================================================
 // Mini Agent Configuration
@@ -241,6 +255,14 @@ export abstract class BaseAgent implements AgentBackend {
   private sessionStartHooksDone = false;
   /** Set by abort/forceAbort: an interrupted turn does not run Agent Stop hooks. */
   private turnInterrupted = false;
+  /** hooks.json (MSH-12): the session's hooks, read once when it starts. */
+  private _hooksJson: AgentHooksRuntime | null = null;
+  /** TaskStart ran (and let the session start). */
+  private taskStartDone = false;
+  /** Notices from hooks.json hooks waiting to be shown in the chat. */
+  /** The last context occupancy a turn reported (PreCompact / PostCompact payloads). */
+  protected lastContextUsage: import('@nexgile/core/types').ContextUsageSnapshot | null = null;
+  private pendingHookNotices: string[] = [];
 
   // ============================================================
   // Core Modules (protected for subclass access)
@@ -613,6 +635,7 @@ export abstract class BaseAgent implements AgentBackend {
 
   /** True when an enabled hook of `trigger` matches the tool (cheap: no command runs). */
   hasAgentHooksFor(trigger: 'preToolUse' | 'postToolUse', toolName: string): boolean {
+    if (trigger === 'postToolUse' && this.hooksJson.hasPostToolHooks(toolName)) return true;
     try {
       const agent = this.getCustomAgentId() ? this.resolveCustomAgent() : null;
       return loadSessionAgentHooks(this.getNexgileProjectRoot(), agent)
@@ -620,6 +643,131 @@ export abstract class BaseAgent implements AgentBackend {
     } catch {
       return false;
     }
+  }
+
+  // ============================================================
+  // hooks.json hooks (MSH-12)
+  // ============================================================
+
+  /** The session's hooks.json hooks (global and project, read once per session). */
+  protected get hooksJson(): AgentHooksRuntime {
+    if (!this._hooksJson) {
+      this._hooksJson = new AgentHooksRuntime({
+        getProjectRoot: () => this.getNexgileProjectRoot(),
+        getSessionId: () => this._sessionId,
+        getMode: () => this._modeSlug,
+        getCwd: () => this.config.session?.workingDirectory ?? this.workingDirectory,
+        ...(this.config.session?.parentSessionId ? { parentSessionId: this.config.session.parentSessionId, isSubtask: true } : {}),
+        debug: (message) => this.debug(message),
+        onNotice: (notice) => this.debug(`[hooks.json] ${notice}`),
+      });
+    }
+    return this._hooksJson;
+  }
+
+  /** Run a hooks.json event (any of the 39, or an OpenCode extension). Never throws. */
+  async emitHookEvent(event: HookEventName, input: HookEmitInput = {}): Promise<HookEventOutcomeWithExtras> {
+    const outcome = await this.hooksJson.emit(event, input);
+    this.queueHookNotices(outcome.notices);
+    return outcome;
+  }
+
+  /** The context occupancy a PreCompact payload reports, when the backend has told us. */
+  protected contextUsageFields(): { contextTokens?: number; contextWindow?: number } {
+    const usage = this.lastContextUsage;
+    return {
+      ...(typeof usage?.usedTokens === 'number' ? { contextTokens: usage.usedTokens } : {}),
+      ...(typeof usage?.limitTokens === 'number' ? { contextWindow: usage.limitTokens } : {}),
+    };
+  }
+
+  /**
+   * True when the backend runs an automatic condense's PreCompact hooks itself
+   * (Claude: the SDK asks before it summarizes, and a hook can refuse). Then
+   * the shared loop does not fire them a second time.
+   */
+  protected firesAutoPreCompactItself(): boolean {
+    return false;
+  }
+
+  /**
+   * hooks.json ConfigChange (MSH-12): a configuration file changed on disk.
+   * Resolves false when a hook refuses it (the app keeps what it had loaded).
+   */
+  async confirmConfigChange(source: 'user_settings' | 'project_settings' | 'skills', file: string): Promise<boolean> {
+    if (!this.hooksJson.hasHooks('ConfigChange')) return true;
+    const outcome = await this.hooksJson.emit('ConfigChange', { subject: source, fields: { config: { source, file } } });
+    if (outcome.blocked) this.debug(`[hooks.json] ConfigChange hook "${outcome.blockedBy}" kept the loaded version of ${file}: ${outcome.reason ?? ''}`);
+    return !outcome.blocked;
+  }
+
+  /** True when the session has a hooks.json hook of this event. */
+  hasHooksJsonEvent(event: HookEventName): boolean {
+    return this.hooksJson.hasHooks(event);
+  }
+
+  /** Notices for the chat from hooks.json hooks (shown with the turn's next event). */
+  protected queueHookNotices(notices: readonly string[]): void {
+    for (const notice of notices) if (notice.trim()) this.pendingHookNotices.push(notice.trim());
+  }
+
+  /** The waiting notices as chat events (and forget them). */
+  protected drainHookNoticeEvents(): AgentEvent[] {
+    return this.pendingHookNotices.splice(0).map(message => ({ type: 'info' as const, message }));
+  }
+
+  /**
+   * hooks.json PreToolUse hooks, before the permission pipeline (MSH-12): a
+   * refusal (exit 2, or a broken hook whose failure mode blocks) stops the call
+   * before any approval; its reason is the call's error for the agent. Never throws.
+   */
+  async runHooksJsonPreToolUse(
+    toolName: string,
+    input: Record<string, unknown>,
+    toolUseId?: string,
+    signal?: AbortSignal,
+  ): Promise<{ blockReason: string | null; context: string | null; outcome: HookEventOutcomeWithExtras | null }> {
+    const result = await this.hooksJson.preToolUse(toolName, input, toolUseId, signal);
+    if (result.outcome) this.queueHookNotices(result.outcome.notices);
+    return result;
+  }
+
+  /**
+   * A permission card is on screen (MSH-12): PermissionRequest hooks run beside
+   * it (a refusal answers it with a deny), and after about two seconds
+   * unanswered the Notification hooks run. The card stays the user's: an
+   * answer they give first wins.
+   */
+  notePermissionRequest(request: { requestId: string; toolName: string; command?: string; type?: string }): void {
+    const isPending = () => this.isPermissionRequestPending(request.requestId);
+    const tool = this.hooksJson.toolContext(request.toolName, request.command ? { command: request.command } : undefined);
+    if (this.hooksJson.hasHooks('PermissionRequest')) {
+      void this.emitHookEvent('PermissionRequest', {
+        tool,
+        fields: { permission: { ask: request.type ?? 'tool', tool: { kind: 'tool_use', name: request.toolName, arguments: tool.input ?? {} } } },
+      }).then(outcome => {
+        if (outcome.blocked && isPending()) {
+          this.debug(`[hooks.json] PermissionRequest hook "${outcome.blockedBy}" refused ${request.toolName}`);
+          this.respondToPermission(request.requestId, false);
+        }
+      }).catch(() => {});
+    }
+    if (this.hooksJson.hasHooks('Notification')) {
+      const timer = setTimeout(() => {
+        if (!isPending()) return;
+        void this.emitHookEvent('Notification', {
+          subject: 'permission',
+          fields: { notification: { reason: 'permission', ask: request.type ?? 'tool', isSubtask: !!this.config.session?.parentSessionId, message: 'Nexgile Code is waiting for your approval.' } },
+        });
+      }, NOTIFICATION_DELAY_MS);
+      timer.unref?.();
+    }
+  }
+
+  /** True while a permission request waits for an answer (both backends keep a `pendingPermissions` map). */
+  protected isPermissionRequestPending(requestId: string): boolean {
+    const pending = (this as unknown as { pendingPermissions?: Map<string, unknown> }).pendingPermissions;
+    return pending instanceof Map ? pending.has(requestId) : false;
   }
 
   /**
@@ -651,6 +799,23 @@ export abstract class BaseAgent implements AgentBackend {
    * to fix), or null. Never throws.
    */
   async runPostToolUseHooks(
+    toolName: string,
+    input: Record<string, unknown> | undefined,
+    output: string,
+    isError: boolean,
+    signal?: AbortSignal,
+    toolUseId?: string,
+  ): Promise<string | null> {
+    // hooks.json (MSH-12): PostToolUse / PostToolUseFailure, then the agent file tool's file events
+    const fromHooksJson = await this.hooksJson.postToolUse(toolName, input, output, isError, toolUseId, signal);
+    this.queueHookNotices(fromHooksJson.notices);
+    const legacy = await this.runLegacyPostToolUseHooks(toolName, input, output, isError, signal);
+    const parts = [fromHooksJson.context, legacy].filter((part): part is string => !!part);
+    return parts.length ? parts.join('\n') : null;
+  }
+
+  /** The hook files' Post Tool Use hooks (`.nexgile/hooks/<id>.json`, E7-2). */
+  private async runLegacyPostToolUseHooks(
     toolName: string,
     input: Record<string, unknown> | undefined,
     output: string,
@@ -820,6 +985,10 @@ export abstract class BaseAgent implements AgentBackend {
    * Also updates PermissionManager and persists to session config.
    */
   updateWorkingDirectory(path: string): void {
+    const previous = this.config.session?.workingDirectory ?? this.workingDirectory;
+    if (previous && previous !== path && this._hooksJson?.hasHooks('CwdChanged')) {
+      void this.emitHookEvent('CwdChanged', { fields: { cwdChange: { oldCwd: previous, newCwd: path } } });
+    }
     this.workingDirectory = path;
     // Persist to session config for storage and consistency with ClaudeAgent
     if (this.config.session) {
@@ -835,6 +1004,13 @@ export abstract class BaseAgent implements AgentBackend {
    * them (the Claude SDK's query, the Pi subprocess) override this to pass the change on.
    */
   updateAdditionalDirectories(dirs: string[]): void {
+    const before = new Set(this.config.session?.additionalDirectories ?? []);
+    if (this._hooksJson?.hasHooks('DirectoryAdded')) {
+      for (const directory of dirs) {
+        if (before.has(directory)) continue;
+        void this.emitHookEvent('DirectoryAdded', { subject: 'workspace_folder', fields: { directoryAdded: { directory, source: 'workspace_folder' } } });
+      }
+    }
     if (this.config.session) {
       this.config.session.additionalDirectories = dirs.length > 0 ? [...dirs] : undefined;
     }
@@ -1161,6 +1337,17 @@ ${formattedMessages}
    * Subclasses MUST call super.destroy() and add provider-specific cleanup.
    */
   destroy(): void {
+    // hooks.json SessionEnd (MSH-12): best effort, 1.5 s in all, never awaited
+    if (this._hooksJson) {
+      const hooksJson = this._hooksJson;
+      this._hooksJson = null;
+      if (hooksJson.hasHooks('SessionEnd')) {
+        void hooksJson.emit('SessionEnd', { subject: 'other', fields: { sessionEnd: { reason: 'other' } }, signal: AbortSignal.timeout(SESSION_END_BUDGET_MS) })
+          .finally(() => hooksJson.dispose());
+      } else {
+        hooksJson.dispose();
+      }
+    }
     setSessionAgentToolPolicy(this._sessionId, null);
     setSessionMode(this._sessionId, null);
     this.stopConfigWatcher();
@@ -1364,6 +1551,18 @@ ${formattedMessages}
     const isCompactCommand = /^\/compact(\s|$)/i.test(cleanMessage.trim());
     this.turnInterrupted = false;
     const hookContextParts: string[] = [];
+
+    // hooks.json (MSH-12): TaskStart once per session (can stop it), then UserPromptSubmit and one
+    // UserPromptExpansion per skill the message expands (each can refuse the message).
+    const hooksJsonGate = await this.runHooksJsonMessageGate(message, cleanMessage, attachments, skillPaths, isCompactCommand);
+    yield* this.drainHookNoticeEvents();
+    if (hooksJsonGate.refusal) {
+      yield { type: 'error', message: hooksJsonGate.refusal };
+      yield { type: 'complete' };
+      return;
+    }
+    hookContextParts.push(...hooksJsonGate.context);
+
     if (isCompactCommand) {
       const preCompact = await this.runAgentHookEvent('preCompact');
       this.queueHookContext(preCompact?.context);
@@ -1405,11 +1604,16 @@ ${formattedMessages}
       // `/goal`: the turn's evidence for the judge, and the goal follow-ups this request had
       const goalRecorder = new GoalTurnRecorder();
       let goalContinuations = 0;
+      let hooksJsonFollowUps = 0;
       for (;;) {
         let completeEvent: AgentEvent | null = null;
-        const isFirstPass = followUps === 0;
+        const isFirstPass = followUps === 0 && hooksJsonFollowUps === 0;
         // /compact ran its Pre Compaction hooks before the turn; the status event must not repeat them
         let compacting = isCompactCommand && isFirstPass;
+        let lastAssistantText = '';
+        let messageDisplayIndex = 0;
+        let turnError: string | null = null;
+        let preCompactTokens: number | null = isCompactCommand && isFirstPass ? (this.lastContextUsage?.usedTokens ?? null) : null;
         for await (const event of this.chatImpl(turnMessage, isFirstPass ? attachments : undefined, isFirstPass ? options : undefined)) {
           if (event.type === 'complete') {
             // Held back until the Agent Stop hooks have run
@@ -1419,16 +1623,68 @@ ${formattedMessages}
           if (event.type === 'status' && /^compacting/i.test(event.message) && !compacting) {
             compacting = true;
             this.queueHookContext((await this.runAgentHookEvent('preCompact'))?.context);
+            // An automatic condense is already under way: its PreCompact hooks observe it
+            preCompactTokens = this.lastContextUsage?.usedTokens ?? null;
+            if (!this.firesAutoPreCompactItself()) await this.emitHookEvent('PreCompact', { subject: 'auto', fields: { compact: { trigger: 'auto', cause: 'threshold', ...this.contextUsageFields() } } });
           } else if (event.type === 'info' && /^compacted/i.test(event.message)) {
             compacting = false;
             this.queueHookContext((await this.runAgentHookEvent('postCompact'))?.context);
+            const trigger = event.compactionTrigger ?? (isCompactCommand ? 'manual' : 'auto');
+            const postCompact = await this.emitHookEvent('PostCompact', {
+              subject: trigger,
+              fields: {
+                compact: {
+                  trigger,
+                  cause: trigger === 'manual' ? 'button' : 'threshold',
+                  summary: '',
+                  ...(preCompactTokens !== null ? { prevContextTokens: preCompactTokens } : {}),
+                  ...(typeof this.lastContextUsage?.usedTokens === 'number' && this.lastContextUsage.usedTokens !== preCompactTokens ? { newContextTokens: this.lastContextUsage.usedTokens } : {}),
+                },
+              },
+            });
+            this.queueHookContext(postCompact.agentContext.join('\n') || null);
+          } else if (event.type === 'context_usage') {
+            this.lastContextUsage = event.contextUsage;
+          } else if (event.type === 'text_complete' && !event.parentToolUseId) {
+            if (!event.isIntermediate) lastAssistantText = event.text;
+            // hooks.json MessageDisplay (MSH-12): the reply's completed lines as the chat shows them
+            if (this.hooksJson.hasHooks('MessageDisplay')) {
+              void this.emitHookEvent('MessageDisplay', {
+                fields: {
+                  display: {
+                    turnId: event.turnId ?? '',
+                    messageId: event.sdkMessageId ?? '',
+                    index: messageDisplayIndex++,
+                    final: !event.isIntermediate,
+                    delta: event.text.split('\n'),
+                  },
+                },
+              });
+            }
+          } else if (event.type === 'error') {
+            turnError = event.message;
+          } else if (event.type === 'typed_error') {
+            turnError = event.error.message ?? event.error.title ?? 'error';
           }
           this.observeEventForSteering(event);
           goalRecorder.observe(event);
+          yield* this.drainHookNoticeEvents();
           yield event;
         }
+        yield* this.drainHookNoticeEvents();
         if (!completeEvent) return;
-        if (isCompactCommand || this.turnInterrupted) {
+        if (this.turnInterrupted) {
+          await this.emitHookEvent('TaskAbort', { fields: { abort: { reason: 'user_stop' } } });
+          yield* this.drainHookNoticeEvents();
+          yield completeEvent;
+          return;
+        }
+        if (turnError !== null) {
+          const failure = classifyStopFailure(turnError);
+          await this.emitHookEvent('StopFailure', { subject: failure.error, fields: { stopFailure: { ...failure, message: turnError } } });
+          yield* this.drainHookNoticeEvents();
+        }
+        if (isCompactCommand) {
           yield completeEvent;
           return;
         }
@@ -1445,6 +1701,22 @@ ${formattedMessages}
             ...queued,
           ].join('\n\n');
           continue;
+        }
+        // hooks.json (MSH-12): BeforeTaskComplete, then Stop; a block sends the agent back to work
+        // (three blocks in a row, the fourth is bypassed with a warning), then TaskComplete.
+        if (turnError === null) {
+          const completion = await this.runHooksJsonCompletion(lastAssistantText, hooksJsonFollowUps > 0);
+          yield* this.drainHookNoticeEvents();
+          if (completion.blocked && !this.turnInterrupted) {
+            hooksJsonFollowUps++;
+            yield { type: 'info', message: `${completion.event} hook "${completion.blockedBy ?? '?'}" asked the agent to keep working` };
+            const queued = this.pendingHookContext.splice(0);
+            turnMessage = [
+              `<hook_follow_up event="${completion.event}">\nA configured ${completion.event} hook kept you working. Its reason:\n${escapeHookReason(completion.reason ?? '')}\n</hook_follow_up>`,
+              ...queued,
+            ].join('\n\n');
+            continue;
+          }
         }
         // `/goal` (MSH-09): a separate model checks the condition; the agent keeps working until it holds
         if (!this.isMiniAgent() && !this.turnInterrupted && this.goalHandler?.getActiveCondition()) {
@@ -1493,6 +1765,70 @@ ${formattedMessages}
     }
   }
 
+  /**
+   * hooks.json before a message goes out (MSH-12): TaskStart on the session's
+   * first message (subject `new`, or `resume` for a reopened session),
+   * UserPromptSubmit, and UserPromptExpansion for each skill the message
+   * expands. Returns the refusal to show, or the context for the agent.
+   */
+  private async runHooksJsonMessageGate(
+    rawMessage: string,
+    cleanMessage: string,
+    attachments: FileAttachment[] | undefined,
+    skillPaths: Map<string, string>,
+    isCompactCommand: boolean,
+  ): Promise<{ refusal: string | null; context: string[] }> {
+    const context: string[] = [];
+    if (!this.taskStartDone) {
+      const reason = this.isFirstMessageOfSession() ? 'new' : 'resume';
+      const start = await this.emitHookEvent('TaskStart', { subject: reason, fields: { start: { reason } } });
+      if (start.blocked) {
+        return { refusal: `A TaskStart hook ("${start.blockedBy}") stopped this session from starting: ${start.reason}`, context };
+      }
+      this.taskStartDone = true;
+      context.push(...start.agentContext);
+    }
+    this.hooksJson.getSession().resetCompletionBudget();
+    if (isCompactCommand) {
+      const preCompact = await this.emitHookEvent('PreCompact', { subject: 'manual', fields: { compact: { trigger: 'manual', cause: 'button', ...this.contextUsageFields() } } });
+      if (preCompact.blocked) return { refusal: `A PreCompact hook ("${preCompact.blockedBy}") cancelled the condense: ${preCompact.reason}`, context };
+      return { refusal: null, context };
+    }
+    const submit = await this.emitHookEvent('UserPromptSubmit', {
+      fields: { prompt: { text: cleanMessage, images: (attachments ?? []).filter(a => a.type === 'image').length } },
+    });
+    if (submit.blocked) return { refusal: `A UserPromptSubmit hook ("${submit.blockedBy}") blocked this message: ${submit.reason}`, context };
+    context.push(...submit.agentContext);
+    for (const name of skillPaths.keys()) {
+      const expansion = await this.emitHookEvent('UserPromptExpansion', {
+        subject: name,
+        fields: { expansion: { name, args: '', kind: 'skill', source: 'project', file: skillPaths.get(name), prompt: rawMessage } },
+      });
+      if (expansion.blocked) return { refusal: `A UserPromptExpansion hook blocked /${name} in this message: ${expansion.reason}`, context };
+      context.push(...expansion.agentContext);
+    }
+    return { refusal: null, context };
+  }
+
+  /**
+   * hooks.json at the end of a turn (MSH-12): BeforeTaskComplete, then Stop
+   * (subject `completion`), then TaskComplete. Returns the block that sends the
+   * agent back to work, if any.
+   */
+  private async runHooksJsonCompletion(result: string, stopHookActive: boolean): Promise<{ blocked: boolean; event?: HookEventName; reason?: string; blockedBy?: string }> {
+    const before = await this.emitHookEvent('BeforeTaskComplete', { fields: { completion: { result, stopHookActive } } });
+    if (before.blocked) return { blocked: true, event: 'BeforeTaskComplete', reason: before.reason, blockedBy: before.blockedBy };
+    this.queueHookContext(before.agentContext.join('\n') || null);
+    const stop = await this.emitHookEvent('Stop', {
+      subject: 'completion',
+      fields: { stop: { reason: 'completion', lastAssistantMessage: result, stopHookActive } },
+    });
+    if (stop.blocked) return { blocked: true, event: 'Stop', reason: stop.reason, blockedBy: stop.blockedBy };
+    this.queueHookContext(stop.agentContext.join('\n') || null);
+    await this.emitHookEvent('TaskComplete', { fields: { completion: { result } } });
+    return { blocked: false };
+  }
+
   // ============================================================
   // Steering (shared across backends)
   // ============================================================
@@ -1534,10 +1870,42 @@ ${formattedMessages}
       if (result.included.length > 0) {
         this.debug(`[steering] ${result.included.map(i => `${i.name}(${i.reason.kind}${i.sent ? '' : ', unchanged'})`).join(', ')}`);
       }
+      this.emitInstructionsLoaded(result.included.filter(i => i.sent), projectRoot);
       return result.text;
     } catch (error) {
       this.debug(`[steering] Failed to build steering context: ${error instanceof Error ? error.message : String(error)}`);
       return null;
+    }
+  }
+
+  /** True from a condense until the steering it dropped has been sent again (InstructionsLoaded `compact`). */
+  private steeringResentAfterCompact = false;
+
+  /**
+   * hooks.json InstructionsLoaded (MSH-12): once for each instruction file that
+   * newly reached the agent (a steering file, AGENTS.md). Observational.
+   */
+  private emitInstructionsLoaded(sent: Array<{ path: string; reason: { kind: string; files?: string[] } }>, projectRoot: string): void {
+    const afterCompact = this.steeringResentAfterCompact;
+    this.steeringResentAfterCompact = false;
+    if (sent.length === 0 || !this.hooksJson.hasHooks('InstructionsLoaded')) return;
+    const root = resolvePath(projectRoot);
+    for (const item of sent) {
+      const file = resolvePath(item.path);
+      const inProject = file === root || file.startsWith(root + pathSep);
+      const memoryType = /\.local\.md$/i.test(file) ? 'Local' : inProject ? 'Project' : 'User';
+      const triggerFile = item.reason.files?.[0];
+      const loadReason = afterCompact
+        ? 'compact'
+        : item.reason.kind === 'fileMatch'
+          ? 'path_glob_match'
+          : item.reason.kind === 'agents-md' && item.reason.files?.length
+            ? 'nested_traversal'
+            : 'session_start';
+      void this.emitHookEvent('InstructionsLoaded', {
+        subject: loadReason,
+        fields: { instructions: { file, memoryType, loadReason, ...(triggerFile ? { triggerFile } : {}) } },
+      });
     }
   }
 
@@ -1557,6 +1925,7 @@ ${formattedMessages}
     } else if (event.type === 'info' && event.compactionTrigger) {
       // The summary may have dropped steering sent earlier: send it again on the next message
       this.steeringShown.clear();
+      this.steeringResentAfterCompact = true;
     }
   }
 

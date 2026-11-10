@@ -1,0 +1,219 @@
+/**
+ * The `hooks.json` hooks of one agent session (MSH-12), shared by both
+ * backends: BaseAgent owns one and calls it at each event.
+ *
+ * - Tool events: `preToolUse` runs before the permission pipeline (a deny
+ *   stops the call before any approval); `postToolUse` runs PostToolUse or
+ *   PostToolUseFailure, then one file event per file the agent's own file tool
+ *   created, changed or deleted (PostFileCreate / PostFileSave /
+ *   PostFileDelete). A file the user saves in an editor fires FileChanged
+ *   instead (HookSession watches the files FileChanged hooks name).
+ * - Everything else goes through `emit`.
+ */
+
+import { isAbsolute, resolve } from 'node:path';
+import {
+  captureAgentFileStates,
+  diffAgentFileStates,
+  FILE_CHANGE_EVENTS,
+  isAgentFileTool,
+  toolFilePaths,
+  type FileState,
+} from '../../hooks/file-changes.ts';
+import { HookSession, type HookEmitInput, type HookSessionOptions } from '../../hooks/session.ts';
+import type { HookEventName } from '../../hooks/events.ts';
+import type { HookEventOutcomeWithExtras, HookToolContext } from '../../hooks/engine.ts';
+import { hookRelativePath } from '../../hooks/matcher.ts';
+
+export interface AgentHooksRuntimeDeps {
+  getProjectRoot: () => string;
+  getSessionId: () => string;
+  /** The session's mode (its mode slug: code, chat, plan or a custom mode). */
+  getMode: () => string;
+  /** The directory relative tool paths are resolved against. */
+  getCwd: () => string;
+  parentSessionId?: string;
+  isSubtask?: boolean;
+  debug?: (message: string) => void;
+  /** Test seam: options passed to the HookSession. */
+  sessionOptions?: Partial<HookSessionOptions>;
+  /** Notices raised outside a turn (FileChanged). */
+  onNotice?: (notice: string) => void;
+}
+
+/** What a PreToolUse run decided. */
+export interface HooksJsonPreToolUseResult {
+  blockReason: string | null;
+  context: string | null;
+  outcome: HookEventOutcomeWithExtras | null;
+}
+
+const MAX_PENDING_FILE_STATES = 200;
+
+export class AgentHooksRuntime {
+  private session: HookSession | null = null;
+  private readonly fileStates = new Map<string, Map<string, FileState>>();
+
+  constructor(private readonly deps: AgentHooksRuntimeDeps) {}
+
+  /** The session's hooks (the snapshot is taken on first use and kept). */
+  getSession(): HookSession {
+    if (!this.session) {
+      this.session = new HookSession({
+        sessionId: this.deps.getSessionId(),
+        projectRoot: this.deps.getProjectRoot(),
+        getMode: this.deps.getMode,
+        ...(this.deps.parentSessionId ? { parentSessionId: this.deps.parentSessionId } : {}),
+        ...(this.deps.isSubtask ? { isSubtask: true } : {}),
+        ...(this.deps.onNotice ? { onNotice: this.deps.onNotice } : {}),
+        ...this.deps.sessionOptions,
+      });
+      // Take the snapshot now: it is what this session runs to its end
+      this.session.getSnapshot();
+    }
+    return this.session;
+  }
+
+  /** Run an event's hooks. Never throws. */
+  async emit(event: HookEventName, input: HookEmitInput = {}): Promise<HookEventOutcomeWithExtras> {
+    return this.getSession().emit(event, input);
+  }
+
+  hasHooks(event: HookEventName): boolean {
+    try {
+      return this.getSession().hasHooksForEvent(event);
+    } catch {
+      return false;
+    }
+  }
+
+  /** The tool context of a call: name, arguments and the files it names. */
+  toolContext(toolName: string, input: Record<string, unknown> | undefined, toolUseId?: string): HookToolContext {
+    return {
+      name: toolName,
+      ...(input ? { input } : {}),
+      ...(toolUseId ? { toolUseId } : {}),
+      paths: toolFilePaths(input, this.deps.getCwd()),
+    };
+  }
+
+  private toolPayload(tool: HookToolContext): Record<string, unknown> {
+    return { kind: 'tool_use', name: tool.name, ...(tool.toolUseId ? { toolUseId: tool.toolUseId } : {}), arguments: tool.input ?? {} };
+  }
+
+  private fileStateKey(toolName: string, input: Record<string, unknown> | undefined, toolUseId?: string): string {
+    if (toolUseId) return toolUseId;
+    try {
+      return `${toolName}\0${JSON.stringify(input ?? {})}`;
+    } catch {
+      return toolName;
+    }
+  }
+
+  /**
+   * PreToolUse, before the permission pipeline: a refusal blocks the call (its
+   * reason goes to the agent). Also notes the files an agent file tool is
+   * about to change, when file-event hooks exist.
+   */
+  async preToolUse(toolName: string, input: Record<string, unknown>, toolUseId?: string, signal?: AbortSignal): Promise<HooksJsonPreToolUseResult> {
+    try {
+      const session = this.getSession();
+      if (isAgentFileTool(toolName) && Object.values(FILE_CHANGE_EVENTS).some(event => session.hasHooksForEvent(event))) {
+        const states = captureAgentFileStates(toolName, input, this.deps.getCwd(), this.deps.getProjectRoot());
+        if (states) {
+          this.fileStates.set(this.fileStateKey(toolName, input, toolUseId), states);
+          if (this.fileStates.size > MAX_PENDING_FILE_STATES) {
+            const oldest = this.fileStates.keys().next().value;
+            if (oldest !== undefined) this.fileStates.delete(oldest);
+          }
+        }
+      }
+      if (!session.hasHooksForEvent('PreToolUse')) return { blockReason: null, context: null, outcome: null };
+      const tool = this.toolContext(toolName, input, toolUseId);
+      const outcome = await session.emit('PreToolUse', { tool, fields: { tool: this.toolPayload(tool) }, ...(signal ? { signal } : {}) });
+      return {
+        blockReason: outcome.blocked ? (outcome.reason || `A PreToolUse hook ("${outcome.blockedBy ?? '?'}") refused this call`) : null,
+        context: outcome.agentContext.length ? outcome.agentContext.join('\n') : null,
+        outcome,
+      };
+    } catch (error) {
+      this.deps.debug?.(`[hooks.json] PreToolUse failed: ${error instanceof Error ? error.message : String(error)}`);
+      return { blockReason: null, context: null, outcome: null };
+    }
+  }
+
+  /** True when a post-tool or file-event hook may run for this tool (Pi asks before sending the result back). */
+  hasPostToolHooks(toolName: string): boolean {
+    try {
+      const session = this.getSession();
+      if (session.hasHooksForEvent('PostToolUse') || session.hasHooksForEvent('PostToolUseFailure')) return true;
+      return isAgentFileTool(toolName) && Object.values(FILE_CHANGE_EVENTS).some(event => session.hasHooksForEvent(event));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * PostToolUse or PostToolUseFailure, then the file events of an agent file
+   * tool. Returns the text for the agent (or null) and the notices for the user.
+   */
+  async postToolUse(
+    toolName: string,
+    input: Record<string, unknown> | undefined,
+    output: string,
+    isError: boolean,
+    toolUseId?: string,
+    signal?: AbortSignal,
+  ): Promise<{ context: string | null; notices: string[] }> {
+    const parts: string[] = [];
+    const notices: string[] = [];
+    try {
+      const session = this.getSession();
+      const event: HookEventName = isError ? 'PostToolUseFailure' : 'PostToolUse';
+      const tool = this.toolContext(toolName, input, toolUseId);
+      if (session.hasHooksForEvent(event)) {
+        const outcome = await session.emit(event, {
+          tool,
+          fields: {
+            tool: this.toolPayload(tool),
+            result: isError ? { outcome: 'failed', error: output.slice(0, 4000), output: output.slice(0, 4000) } : { outcome: 'ok' },
+          },
+          ...(signal ? { signal } : {}),
+        });
+        parts.push(...outcome.agentContext);
+        notices.push(...outcome.notices);
+      }
+
+      const key = this.fileStateKey(toolName, input, toolUseId);
+      const before = this.fileStates.get(key);
+      if (before) {
+        this.fileStates.delete(key);
+        const projectRoot = this.deps.getProjectRoot();
+        for (const { path, change } of diffAgentFileStates(before)) {
+          const fileEvent = FILE_CHANGE_EVENTS[change];
+          const absolutePath = isAbsolute(path) ? path : resolve(projectRoot, path);
+          const outcome = await session.emit(fileEvent, {
+            tool,
+            filePath: absolutePath,
+            fields: {
+              file: { path: hookRelativePath(absolutePath, projectRoot), absolutePath, change },
+              tool: { name: toolName, ...(toolUseId ? { toolUseId } : {}) },
+            },
+            ...(signal ? { signal } : {}),
+          });
+          parts.push(...outcome.agentContext);
+          notices.push(...outcome.notices);
+        }
+      }
+    } catch (error) {
+      this.deps.debug?.(`[hooks.json] post-tool hooks failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return { context: parts.length ? parts.join('\n') : null, notices };
+  }
+
+  dispose(): void {
+    this.session?.dispose();
+    this.session = null;
+    this.fileStates.clear();
+  }
+}

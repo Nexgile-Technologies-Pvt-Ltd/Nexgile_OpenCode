@@ -604,7 +604,7 @@ export class PiAgent extends BaseAgent {
     output: string;
     isError: boolean;
   }): Promise<void> {
-    const context = await this.runPostToolUseHooks(req.toolName, req.input, req.output, req.isError, this.turnAbort.signal);
+    const context = await this.runPostToolUseHooks(req.toolName, req.input, req.output, req.isError, this.turnAbort.signal, req.toolCallId);
     this.send({ type: 'post_tool_use_response', requestId: req.requestId, ...(context ? { context } : {}) });
   }
 

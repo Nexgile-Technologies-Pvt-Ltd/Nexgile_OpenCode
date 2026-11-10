@@ -322,6 +322,7 @@ export async function agentPostToolUseHook(this: ClaudeAgent, input: SdkAutomati
     }
   }
   const toolInput = input.tool_input && typeof input.tool_input === 'object' ? input.tool_input as Record<string, unknown> : undefined;
-  const context = await this.runPostToolUseHooks(input.tool_name, toolInput, output, event === 'PostToolUseFailure');
+  const toolUseId = typeof (input as { tool_use_id?: unknown }).tool_use_id === 'string' ? (input as { tool_use_id: string }).tool_use_id : undefined;
+  const context = await this.runPostToolUseHooks(input.tool_name, toolInput, output, event === 'PostToolUseFailure', undefined, toolUseId);
   return context ? { continue: true, hookSpecificOutput: { hookEventName: event, additionalContext: context } } : { continue: true };
 }

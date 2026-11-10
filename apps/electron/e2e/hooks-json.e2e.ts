@@ -1,0 +1,149 @@
+/**
+ * hooks.json (MSH-12): the Coding Agent's hook file runs in the app.
+ *
+ * - The Quick start example (typecheck before done) keeps the agent working
+ *   while types fail and lets it finish once they pass.
+ * - A PreToolUse hook refuses a command before it runs; the payload on stdin
+ *   carries the documented envelope and tool fields.
+ * - UserPromptSubmit and TaskStart see the message with their payload keys.
+ *
+ * The e2e app runs the Pi backend against the fake model. Hook commands are
+ * Node scripts given as `command` + `args` (argv, no shell).
+ */
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from './support/fixtures'
+import { trustFolder } from './support/trust'
+import {
+  lastMessageRole,
+  lastUserText,
+  startFakeLlmServer,
+  toolResultTexts,
+  type FakeLlmServer,
+  type RecordedRequest,
+} from './support/fake-llm-server'
+import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
+
+const NODE = process.execPath.includes('bun') ? 'node' : process.execPath
+
+let llm: FakeLlmServer
+
+async function agentRequest(predicate: (body: any) => boolean): Promise<RecordedRequest> {
+  let found: RecordedRequest | undefined
+  await expect.poll(() => {
+    found = llm.requests.find(r => r.body?.stream === true && Array.isArray(r.body?.tools) && r.body.tools.length > 0 && predicate(r.body))
+    return !!found
+  }, { timeout: 90_000 }).toBe(true)
+  return found!
+}
+
+test.beforeEach(async () => {
+  llm = await startFakeLlmServer({
+    reply: 'Hello from the fake model.',
+    respond: (body) => {
+      if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+      const user = lastUserText(body)
+      if (user.includes('hook_follow_up')) return { content: 'Fixed the types. HJ done.' }
+      if (!user.includes('HJ_ONE')) return undefined
+      if (lastMessageRole(body) === 'user') {
+        return {
+          toolCalls: [
+            { name: 'bash', arguments: { command: 'echo deploy-to-production' } },
+            { name: 'bash', arguments: { command: 'echo shell-ran' } },
+          ],
+        }
+      }
+      return { content: 'Finished HJ_ONE.' }
+    },
+  })
+})
+
+test.afterEach(async () => {
+  await llm.close()
+})
+
+test('hooks.json hooks keep the agent working until types pass and refuse a tool call', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  const project = join(profile.home, 'project')
+  await trustFolder(window, project)
+  const scripts = join(project, 'hook-scripts')
+  mkdirSync(scripts, { recursive: true })
+  mkdirSync(join(project, '.nexgile'), { recursive: true })
+  const log = join(project, 'payloads.jsonl')
+  const typesOk = join(project, 'types-ok')
+
+  const script = (name: string, body: string) => {
+    const path = join(scripts, name)
+    writeFileSync(path, `const fs = require('fs'); let input = ''; process.stdin.on('data', c => input += c).on('end', () => { const payload = JSON.parse(input); fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(payload) + '\\n'); ${body} })`)
+    return path
+  }
+  const hooks = [
+    {
+      id: 'typecheck-before-done',
+      event: 'BeforeTaskComplete',
+      description: "Typecheck before the agent may say it's finished",
+      command: NODE,
+      // A stand-in for `pnpm check-types`: fails once, then the "fixed" types pass
+      args: [script('typecheck.js', `
+        if (fs.existsSync(${JSON.stringify(typesOk)})) process.exit(0)
+        fs.writeFileSync(${JSON.stringify(typesOk)}, '1')
+        console.error("src/a.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.")
+        process.exit(2)
+      `)],
+      timeoutMs: 120000,
+    },
+    {
+      id: 'no-deploy',
+      event: 'PreToolUse',
+      matcher: { tools: ['Bash'] },
+      command: NODE,
+      args: [script('no-deploy.js', `
+        if (String(payload.tool.arguments.command || '').includes('deploy-to-production')) { console.error('Deploying from the agent is not allowed'); process.exit(2) }
+      `)],
+    },
+    { id: 'prompt-log', event: 'UserPromptSubmit', command: NODE, args: [script('prompt.js', '')] },
+    { id: 'start-log', event: 'TaskStart', command: NODE, args: [script('start.js', '')] },
+  ]
+  writeFileSync(join(project, '.nexgile', 'hooks.json'), `// project hooks\n${JSON.stringify({ version: 1, hooks }, null, 2)}`)
+
+  const workspacesDir = join(profile.configDir, 'workspaces')
+  const [workspaceSlug] = readdirSync(workspacesDir)
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
+  workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
+  writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
+
+  await window.locator('[data-tutorial="new-chat-button"]').click()
+  await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
+  await sendPrompt(window, 'HJ_ONE please deploy and check')
+
+  // PreToolUse refuses the deploy command before it runs; the other command runs
+  const toolTurn = await agentRequest(body => lastMessageRole(body) === 'tool' && lastUserText(body).includes('HJ_ONE'))
+  const [blocked, allowed] = toolResultTexts(toolTurn.body)
+  expect(blocked).toContain('Deploying from the agent is not allowed')
+  expect(allowed).toContain('shell-ran')
+
+  // BeforeTaskComplete: the failing typecheck sends the agent back with the compiler's output
+  const followUp = await agentRequest(body => lastUserText(body).includes('hook_follow_up'))
+  expect(lastUserText(followUp.body)).toContain('<hook_follow_up event="BeforeTaskComplete">')
+  expect(lastUserText(followUp.body)).toContain('error TS2322')
+  await expect(transcriptMessage(window, 'Fixed the types. HJ done.')).toBeVisible({ timeout: 90_000 })
+  await expect(window.getByText(/BeforeTaskComplete hook "typecheck-before-done" asked the agent to keep working/)).toBeVisible()
+  expect(llm.requests.filter(r => lastUserText(r.body).includes('hook_follow_up') && r.body?.stream === true)).toHaveLength(1)
+
+  // The payloads the hooks read
+  await expect.poll(() => existsSync(log) ? readFileSync(log, 'utf-8').trim().split('\n').length : 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(6)
+  const payloads = readFileSync(log, 'utf-8').trim().split('\n').map(line => JSON.parse(line))
+  const of = (event: string) => payloads.filter(p => p.event === event)
+  expect(of('TaskStart')).toHaveLength(1)
+  expect(of('TaskStart')[0].start).toEqual({ reason: 'new' })
+  expect(of('UserPromptSubmit')[0].prompt).toEqual({ text: 'HJ_ONE please deploy and check', images: 0 })
+  const pre = of('PreToolUse')
+  expect(pre.map(p => p.tool.arguments.command).sort()).toEqual(['echo deploy-to-production', 'echo shell-ran'])
+  expect(pre[0]).toMatchObject({ version: 1, hook_event_name: 'PreToolUse', workspace: { root: project, scopeTrust: 'trusted' }, tool: { kind: 'tool_use', name: 'Bash' } })
+  expect(of('BeforeTaskComplete').map(p => p.completion.stopHookActive)).toEqual([false, true])
+
+  expect(pageErrors).toEqual([])
+})

@@ -56,6 +56,7 @@ import { resolveClaudeThinkingOptions } from './thinking-options.ts'
 import { createSourceProxyServers } from './source-proxy-servers.ts'
 import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
+import { buildHooksJsonSdkHooks } from './hooks-json-sdk.ts'
 
 export async function* chatTurn(
   this: ClaudeAgent,
@@ -291,6 +292,31 @@ export async function* chatTurn(
         return withContext;
       };
 
+    // hooks.json PreToolUse (MSH-12): runs BEFORE the permission pipeline, so a refusal stops
+    // the call before any approval card; its context joins the call's additional context.
+    const withHooksJsonPreToolUse = (inner: SdkAutomationCallback): SdkAutomationCallback =>
+      async (hookInput, toolUseId, hookOptions) => {
+        if (hookInput.hook_event_name !== 'PreToolUse' || !hookInput.tool_name) return inner(hookInput, toolUseId, hookOptions);
+        const hooksJson = await this.runHooksJsonPreToolUse(
+          hookInput.tool_name,
+          (hookInput.tool_input as Record<string, unknown> | undefined) ?? {},
+          (hookInput as { tool_use_id?: string }).tool_use_id,
+          hookOptions?.signal,
+        );
+        if (hooksJson.blockReason) return blockWithReason(hooksJson.blockReason);
+        const result = await inner(hookInput, toolUseId, hookOptions);
+        if (!hooksJson.context || (result as { continue?: boolean })?.continue !== true) return result;
+        const specific = (result as { hookSpecificOutput?: Record<string, unknown> & { additionalContext?: string } }).hookSpecificOutput;
+        return {
+          ...result,
+          hookSpecificOutput: {
+            ...(specific ?? {}),
+            hookEventName: 'PreToolUse' as const,
+            additionalContext: [specific?.additionalContext, hooksJson.context].filter(Boolean).join('\n'),
+          },
+        } as Awaited<ReturnType<SdkAutomationCallback>>;
+      };
+
     const options: Options = {
       ...getDefaultOptions(this.config.envOverrides),
       model: effectiveModel,
@@ -406,7 +432,7 @@ export async function* chatTurn(
         // Internal hooks for permission handling and logging
         const internalHooks: Record<string, SdkAutomationCallbackMatcher[]> = {
         PreToolUse: [{
-          hooks: [this.pendingSteers.wrapHook(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
+          hooks: [this.pendingSteers.wrapHook(withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
             // Only handle PreToolUse events
             if (_hookInput.hook_event_name !== 'PreToolUse') {
               return { continue: true };
@@ -701,7 +727,7 @@ export async function* chatTurn(
                 return { continue: true };
               }
             }
-          }))],
+          })))],
         }],
         // Large MCP tool results (external servers, session tools) are saved to a file and
         // summarized or previewed BEFORE the model sees them. API tools (api_*) are guarded in
@@ -763,10 +789,18 @@ export async function* chatTurn(
         }],
         };
 
+        // hooks.json events the SDK reports itself (MSH-12): sub-agents, tool batches, teams,
+        // MCP elicitation, an automatic condense, worktrees. Only events with hooks register.
+        const hooksJsonSdkHooks = buildHooksJsonSdkHooks({
+          emitHookEvent: (event, hookInput) => this.emitHookEvent(event, hookInput),
+          hasHookEvent: event => this.hasHooksJsonEvent(event),
+          sessionId: this.config.session?.id ?? '',
+        });
+
         // Merge internal hooks with user hooks from automations.json
         // Internal hooks run first (permissions), then user hooks
         const mergedHooks: Record<string, SdkAutomationCallbackMatcher[]> = { ...internalHooks };
-        for (const [event, matchers] of Object.entries(userHooks) as [string, SdkAutomationCallbackMatcher[]][]) {
+        for (const [event, matchers] of [...Object.entries(hooksJsonSdkHooks), ...Object.entries(userHooks)] as [string, SdkAutomationCallbackMatcher[]][]) {
           if (!matchers) continue;
           if (mergedHooks[event]) {
             // Append user hooks after internal hooks

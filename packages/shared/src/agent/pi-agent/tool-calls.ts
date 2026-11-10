@@ -34,6 +34,9 @@ import type { PiAgent } from '../pi-agent.ts'
  * Handle a pre_tool_use_request from the subprocess.
  * Runs the centralized permission pipeline and sends the decision back.
  */
+/** The hooks.json PreToolUse context of each call already checked, per agent (a proxy tool asks twice). */
+const hooksJsonPreToolRuns = new WeakMap<object, Map<string, string | null>>();
+
 export async function handlePreToolUseRequest(
   this: PiAgent,
   req: {
@@ -67,6 +70,28 @@ export async function handlePreToolUseRequest(
     tool_name: toolName,
     tool_input: input,
   });
+
+  // hooks.json PreToolUse (MSH-12), before the permission pipeline: a refusal stops the call
+  // before any approval. A proxy tool's second approval (same call id) does not run them again.
+  let hooksJsonContext: string | null = null;
+  const hooksJsonEarlier = toolCallId ? hooksJsonPreToolRuns.get(this)?.get(toolCallId) : undefined;
+  if (hooksJsonEarlier === undefined) {
+    const hooksJson = await this.runHooksJsonPreToolUse(toolName, input, toolCallId, turnSignal);
+    if (hooksJson.blockReason) {
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: hooksJson.blockReason });
+      return;
+    }
+    hooksJsonContext = hooksJson.context;
+    if (toolCallId) {
+      let runs = hooksJsonPreToolRuns.get(this);
+      if (!runs) hooksJsonPreToolRuns.set(this, (runs = new Map()));
+      runs.set(toolCallId, hooksJsonContext);
+      if (runs.size > 500) {
+        const oldest = runs.keys().next().value;
+        if (oldest !== undefined) runs.delete(oldest);
+      }
+    }
+  }
 
   const rootPath = this.config.workspace.rootPath ?? this.workingDirectory;
   const workspaceSlug = extractWorkspaceSlug(rootPath, this.config.workspace.id);
@@ -231,14 +256,15 @@ export async function handlePreToolUseRequest(
       return false;
     }
     const postToolHooks = this.hasAgentHooksFor('postToolUse', toolName);
+    const joined = [hooksJsonContext, context].filter(Boolean).join('\n');
     if (toolCallId) {
-      this.preToolHooksRunByCallId.set(toolCallId, { context, postToolHooks });
+      this.preToolHooksRunByCallId.set(toolCallId, { context: joined || null, postToolHooks });
       if (this.preToolHooksRunByCallId.size > 500) {
         const oldest = this.preToolHooksRunByCallId.keys().next().value;
         if (oldest !== undefined) this.preToolHooksRunByCallId.delete(oldest);
       }
     }
-    hookFields = { ...(context ? { hookContext: context } : {}), ...(postToolHooks ? { postToolHooks: true } : {}) };
+    hookFields = { ...(joined ? { hookContext: joined } : {}), ...(postToolHooks ? { postToolHooks: true } : {}) };
     return true;
   };
 
