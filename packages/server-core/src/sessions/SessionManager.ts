@@ -76,6 +76,7 @@ import * as readState from './session-manager/read-state'
 import * as titles from './session-manager/titles'
 import * as messageEdits from './session-manager/message-edits'
 import * as checkpoints from './session-manager/checkpoints'
+import * as editorCommands from './session-manager/editor-commands'
 import * as sendMessageModule from './session-manager/send-message'
 import * as turnLifecycle from './session-manager/turn-lifecycle'
 import * as backgroundTasks from './session-manager/background-tasks'
@@ -1141,6 +1142,14 @@ export class SessionManager implements ISessionManager {
 
   generateTitle(managed: ManagedSession, userMessage: string): Promise<void> {
     return titles.generateTitle.call(this, managed, userMessage)
+  }
+
+  /** Editor commands (MSH-09): `/btw`, `/context`, `/goal`, `/batch`, `/import`, `/migrate-to-skills` */
+  runEditorCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(
+    sessionId: string,
+    request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }>,
+  ): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]> {
+    return editorCommands.runEditorCommand.call(this, sessionId, request) as Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
   }
 
   runSessionMiniCompletion(sessionId: string, prompt: string, purpose: string): Promise<string | null> {

@@ -15,8 +15,14 @@
  * When a message names more than one, the order is: workflow run, agent,
  * plugin command or skill, steering file, sub-agent command.
  *
+ * Editor commands (`/btw`, `/context`, `/memory`, `/goal`, `/batch`, `/import`, `/spec`,
+ * `/migrate-to-skills`, MSH-09) are caught in the composer before send: editor-commands.ts.
+ *
  * Pure data and helpers: safe to import in the renderer.
  */
+
+export * from './editor-commands.ts';
+import { EDITOR_COMMAND_IDS } from './editor-commands.ts';
 
 export interface SubagentCommand {
   /** Text after the slash. */
@@ -99,7 +105,8 @@ export function resolveBuiltinSlashCommand(text: string, steeringNames: readonly
   const parsed = parseSlashCommandText(text);
   if (!parsed || parsed.name.includes(':')) return null;
   const key = parsed.name.toLowerCase();
-  const steering = steeringNames.find(name => name.toLowerCase() === key);
+  // A steering file named like an editor command (`/btw`, `/goal`…) never replaces it
+  const steering = (EDITOR_COMMAND_IDS as readonly string[]).includes(key) ? undefined : steeringNames.find(name => name.toLowerCase() === key);
   if (steering) {
     return {
       kind: 'steering',

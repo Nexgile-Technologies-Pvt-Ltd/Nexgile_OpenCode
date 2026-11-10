@@ -25,6 +25,8 @@ import type { SessionConfig as Session } from '../../sessions/storage.ts';
 import type { SourceManager } from '../core/source-manager.ts';
 import type { GuardedModeCheck } from '../core/guarded-mode.ts';
 import type { SubagentModelPicker } from '../core/subagent-model.ts';
+import type { SessionGoalHandler } from '../goal-check.ts';
+import type { LLMQueryRequest, LLMQueryResult } from '../llm-tool.ts';
 
 // Import AbortReason and RecoveryMessage from core module (single source of truth)
 import { AbortReason, type RecoveryMessage } from '../core/index.ts';
@@ -478,6 +480,12 @@ export interface AgentBackend {
   runMiniCompletion(prompt: string): Promise<string | null>;
 
   /**
+   * One tool-less model call with a system prompt and an optional model (call_llm, `/btw`,
+   * `/goal` and `/batch` planning). Honors `request.model` and `request.systemPrompt`.
+   */
+  queryLlm(request: LLMQueryRequest): Promise<LLMQueryResult>;
+
+  /**
    * Clean up resources (MCP connections, watchers, etc.)
    */
   destroy(): void;
@@ -577,6 +585,9 @@ export interface AgentBackend {
 
   /** Supervised mode (#35): pause after each step that edits files until the user reviews. */
   setSupervised(enabled: boolean): void;
+
+  /** `/goal` (MSH-09): the session's goal, checked by a separate model at each completion. */
+  setGoalHandler(handler: SessionGoalHandler | null): void;
 
   /** Cycle to next permission mode */
   cyclePermissionMode(): PermissionMode;

@@ -414,7 +414,9 @@ export interface ElectronAPI {
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'restoreCheckpoint' | 'revertLatestTurn' }>): Promise<import('@nexgile/shared/protocol').CheckpointRestoreOutcome>
   /** Multi-root (E2-10): returns the folders the session kept */
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'setAdditionalDirectories' }>): Promise<{ dirs: string[] }>
-  sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'markPendingPlanExecutionDispatched' | 'continueInNewSession' | 'listCheckpoints' | 'previewCheckpointRestore' | 'restoreCheckpoint' | 'revertLatestTurn' | 'setAdditionalDirectories' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
+  /** Editor commands (MSH-09): the result for the request's kind */
+  sessionCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(sessionId: string, command: { type: 'editorCommand'; request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }> }): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
+  sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'markPendingPlanExecutionDispatched' | 'continueInNewSession' | 'listCheckpoints' | 'previewCheckpointRestore' | 'restoreCheckpoint' | 'revertLatestTurn' | 'setAdditionalDirectories' | 'editorCommand' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
 
   // Server info (the embedded local server's home directory)
   getServerHomeDir(): Promise<string>

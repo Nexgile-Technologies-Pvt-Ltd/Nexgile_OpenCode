@@ -80,4 +80,30 @@ describe('slash menu sections (E8-6)', () => {
     // "skill" names no skill: the id prefix does not match every skill
     expect(ids('skill')).not.toContain('skill:commit')
   })
+
+  // MSH-09: the editor commands, with their descriptions and argument hints
+  it('lists the editor commands first under Commands, with description and argument hint', () => {
+    const sections = buildSlashSections(input({ editorCommands: true }), t)
+    const commands = items('commands', sections)
+    expect(commands.map(c => c.id)).toEqual([
+      'editor:btw', 'editor:context', 'editor:memory', 'editor:goal', 'editor:batch', 'editor:import', 'editor:spec', 'editor:migrate-to-skills', 'compact', 'schedule',
+    ])
+    expect(commands[0]).toMatchObject({
+      label: '/btw',
+      hint: '<question>',
+      description: 'Ask a side question without interrupting the task',
+      insertText: '/btw ',
+      showDescriptionLine: true,
+    })
+    expect(commands.find(c => c.id === 'editor:goal')).toMatchObject({ hint: '<condition> | clear' })
+    expect(commands.find(c => c.id === 'editor:spec')).toMatchObject({ hint: 'new|run|start|analyze|sync|view|trace <name>' })
+    expect(commands.find(c => c.id === 'editor:context')!.hint).toBeUndefined()
+    // Not offered where no session's chat page can run them
+    expect(items('commands').map(c => c.id)).toEqual(['compact', 'schedule'])
+  })
+
+  it('a steering file named like an editor command does not shadow it', () => {
+    const sections = buildSlashSections(input({ editorCommands: true, steering: [{ name: 'btw' }, { name: 'api-style' }] }), t)
+    expect(items('steering', sections).map(c => c.id)).toEqual(['steering:api-style'])
+  })
 })

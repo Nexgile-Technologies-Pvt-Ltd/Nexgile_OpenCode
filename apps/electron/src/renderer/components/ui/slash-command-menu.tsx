@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from 'cmdk'
-import { Bot, CalendarClock, Check, Compass, Minimize2, Puzzle, Rocket, Sparkles, SquareSlash, Workflow } from 'lucide-react'
+import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Compass, Download, FileText, Gauge, Layers, MessageCircleQuestion, Minimize2, Puzzle, Rocket, Sparkles, SquareSlash, Target, Workflow } from 'lucide-react'
 import { Icon_Folder } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import {
@@ -15,7 +15,7 @@ import {
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
 import { DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER, isPermissionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
-import { SUBAGENT_COMMANDS } from '@nexgile/shared/slash-commands'
+import { EDITOR_COMMAND_IDS, EDITOR_SLASH_COMMANDS, SUBAGENT_COMMANDS, type EditorCommandId } from '@nexgile/shared/slash-commands'
 import type { SlashInvocation } from '@nexgile/shared/plugins/types'
 
 // ============================================================================
@@ -32,7 +32,10 @@ export type AgentSlashCommandId = `agent:${string}`
  */
 export type TypedSlashCommandId = `skill:${string}` | `command:${string}` | `steering:${string}` | `subagent:${string}`
 
-export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run' | 'schedule' | AgentSlashCommandId | TypedSlashCommandId
+/** Editor commands (MSH-09): `/btw`, `/context`… type `/name ` and are caught by the composer on send */
+export type EditorSlashCommandId = `editor:${EditorCommandId}`
+
+export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run' | 'schedule' | AgentSlashCommandId | TypedSlashCommandId | EditorSlashCommandId
 
 /** The agent id of an `agent:<id>` command, or null for other commands. */
 export function agentIdFromSlashCommand(commandId: SlashCommandId): string | null {
@@ -70,6 +73,8 @@ export interface SlashCommand {
   hint?: string
   /** What the typed filter matches besides the label and description (default: the id) */
   match?: string
+  /** Show the description on a second line (editor commands, MSH-09) */
+  showDescriptionLine?: boolean
 }
 
 /** Folder item for the slash menu */
@@ -231,6 +236,20 @@ function CommandItemContent({ command, isActive, showDescription = false }: { co
   const description = showDescription && isMode && Object.hasOwn(MODE_DESCRIPTION_KEYS, command.id)
     ? t(MODE_DESCRIPTION_KEYS[command.id as PermissionMode])
     : null
+  if (command.showDescriptionLine && command.description) {
+    return (
+      <>
+        <div className="shrink-0 self-start pt-0.5 text-secondary">{command.icon}</div>
+        <div className="flex-1 min-w-0" title={[`${label}${command.hint ? ` ${command.hint}` : ''}`, command.description].join('\n')}>
+          <div className="truncate">
+            {label}
+            {command.hint && <span className="text-tertiary ml-1.5">{command.hint}</span>}
+          </div>
+          <div className="truncate text-[11px] leading-4 text-tertiary">{command.description}</div>
+        </div>
+      </>
+    )
+  }
   return (
     <>
       <div className="shrink-0 text-secondary">{command.icon}</div>
@@ -510,7 +529,7 @@ export function InlineSlashCommand({
       ref={menuRef}
       data-inline-menu
       className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, INLINE_MENU_ORIGIN, className)}
-      style={{ left: Math.round(position.x) - 10, bottom: bottomPosition, minWidth: 220, maxWidth: 260 }}
+      style={{ left: Math.round(position.x) - 10, bottom: bottomPosition, minWidth: 220, maxWidth: 320 }}
     >
       {/* Keep the keyboard in the composer when an entry is clicked: what the user types right after picking one follows the command */}
       <div ref={listRef} className={MENU_LIST_STYLE} role="listbox" aria-label="Slash commands" onMouseDown={(e) => e.preventDefault()}>
@@ -634,6 +653,8 @@ export interface UseInlineSlashCommandOptions {
   steering?: SlashSteeringItem[]
   /** Offer the sub-agent commands (`/context-gatherer`, `/general-task-execution`) */
   subagents?: boolean
+  /** Offer the editor commands (`/btw`, `/context`…, MSH-09): only where a session's chat page runs them */
+  editorCommands?: boolean
 }
 
 export interface UseInlineSlashCommandReturn {
@@ -660,6 +681,40 @@ export interface SlashSectionsInput {
   invocations: SlashInvocation[]
   steering: SlashSteeringItem[]
   subagents: boolean
+  editorCommands?: boolean
+}
+
+const EDITOR_COMMAND_ICONS: Record<EditorCommandId, React.ComponentType<{ className?: string }>> = {
+  btw: MessageCircleQuestion,
+  context: Gauge,
+  memory: Brain,
+  goal: Target,
+  batch: Layers,
+  import: Download,
+  spec: FileText,
+  'migrate-to-skills': ArrowRightLeft,
+}
+
+/** The editor commands as `/` menu entries (labels and descriptions from `slash.editor.<id>.*`) */
+export function editorSlashCommands(t: (key: string, options?: Record<string, unknown>) => string): SlashCommand[] {
+  return EDITOR_SLASH_COMMANDS.map((command): SlashCommand => {
+    const Icon = EDITOR_COMMAND_ICONS[command.id]
+    return {
+      id: `editor:${command.id}`,
+      label: `/${command.id}`,
+      description: t(`slash.editor.${command.id}.description`, { defaultValue: command.description }),
+      ...(command.argumentHint ? { hint: command.argumentHint } : {}),
+      match: command.id,
+      icon: <Icon className={MENU_ICON_SIZE} />,
+      insertText: `/${command.id} `,
+      showDescriptionLine: true,
+    }
+  })
+}
+
+/** Whether a name is an editor command's (a steering file with that name is left out of the menu) */
+function isEditorCommandName(name: string): boolean {
+  return (EDITOR_COMMAND_IDS as readonly string[]).includes(name.toLowerCase())
 }
 
 /**
@@ -667,10 +722,12 @@ export interface SlashSectionsInput {
  * commands and recent folders (empty sections are left out). Exported for tests.
  */
 export function buildSlashSections(
-  { modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents }: SlashSectionsInput,
+  { modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering: allSteering, subagents, editorCommands = false }: SlashSectionsInput,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): SlashSection[] {
   const result: SlashSection[] = []
+  // A steering file named like an editor command never replaces it (MSH-09)
+  const steering = allSteering.filter(file => !isEditorCommandName(file.name))
 
   // Modes section
   result.push({
@@ -788,7 +845,13 @@ export function buildSlashSections(
   result.push({
     id: 'commands',
     label: 'Commands',
-    items: workflowsEnabled ? [compactCommand, scheduleCommand, workflowRunCommand] : [compactCommand, scheduleCommand],
+    items: [
+      // Editor commands first (MSH-09), then /compact, /schedule and the workflow runner
+      ...(editorCommands ? editorSlashCommands(t) : []),
+      compactCommand,
+      scheduleCommand,
+      ...(workflowsEnabled ? [workflowRunCommand] : []),
+    ],
   })
 
   // Recent folders section - sorted alphabetically by folder name, show all
@@ -832,6 +895,7 @@ export function useInlineSlashCommand({
   invocations = EMPTY_INVOCATIONS,
   steering = EMPTY_STEERING,
   subagents = true,
+  editorCommands = false,
 }: UseInlineSlashCommandOptions): UseInlineSlashCommandReturn {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = React.useState(false)
@@ -846,8 +910,8 @@ export function useInlineSlashCommand({
 
   // Build sections from commands and folders
   const sections = React.useMemo(
-    () => buildSlashSections({ modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents }, t),
-    [modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents, t],
+    () => buildSlashSections({ modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents, editorCommands }, t),
+    [modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents, editorCommands, t],
   )
 
   const handleInputChange = React.useCallback((value: string, cursorPosition: number) => {

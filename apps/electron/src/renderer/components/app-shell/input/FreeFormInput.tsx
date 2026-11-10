@@ -42,12 +42,13 @@ import {
   useContextArgumentMenu,
   useContextProviderStatuses,
 } from '@/components/ui/context-provider-menu'
-import { useAtomValue, useStore } from 'jotai'
+import { useAtomValue, useSetAtom, useStore } from 'jotai'
 import { sessionAtomFamily, sessionMetaMapAtom } from '@/atoms/sessions'
 import { projectsAtom } from '@/atoms/projects'
 import { buildScheduleDraft, type ScheduleDraft } from '@nexgile/shared/automations/schedule-text'
-import { parseSlashCommandText } from '@nexgile/shared/slash-commands'
+import { parseEditorCommand, parseSlashCommandText } from '@nexgile/shared/slash-commands'
 import { ScheduleTaskDialog } from '@/components/automations/ScheduleTaskDialog'
+import { dispatchEditorCommandAtom } from '@/atoms/editor-commands'
 import { specsAtom } from '@/atoms/specs'
 import { useSteeringList } from '@/components/app-shell/SteeringListPanel'
 import type { LabelConfig } from '@nexgile/shared/labels'
@@ -985,6 +986,8 @@ export function FreeFormInput({
     }
   }, [workspaceId, customAgents, customAgentList, t])
 
+  const dispatchEditorCommand = useSetAtom(dispatchEditorCommandAtom)
+
   const handleSlashCommand = React.useCallback((commandId: SlashCommandId) => {
     const slashAgentId = agentIdFromSlashCommand(commandId)
     if (slashAgentId) onAgentChange?.(slashAgentId)
@@ -1065,6 +1068,8 @@ export function FreeFormInput({
     agents: slashAgents,
     invocations: slashSources.invocations,
     steering: slashSources.steering,
+    // Editor commands (MSH-09) run in a session's chat page
+    editorCommands: !!sessionId,
   })
 
   // Handle mention selection (sources, skills, files)
@@ -1445,6 +1450,19 @@ export function FreeFormInput({
       return true
     }
 
+    // Editor commands (MSH-09: `/btw`, `/context`, `/memory`, `/goal`, `/batch`, `/import`, `/spec`,
+    // `/migrate-to-skills`) are caught here, before the session's queue and the agent: they open a
+    // pane or a card and are never sent as a message
+    const editorCommand = sessionId ? parseEditorCommand(input) : null
+    if (editorCommand && sessionId) {
+      dispatchEditorCommand({ sessionId, command: editorCommand })
+      setInput('')
+      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+      onInputChange?.('')
+      prevInputValueRef.current = ''
+      return true
+    }
+
     // `/agent-id` on its own selects that agent (KR-49); with a message after it the server
     // selects the agent and sends the rest
     const agentCommand = /^\/([a-z0-9][a-z0-9_-]*)$/.exec(input.trim())
@@ -1492,7 +1510,7 @@ export function FreeFormInput({
     })
 
     return true
-  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, homeDir, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore])
+  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, homeDir, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore, dispatchEditorCommand])
 
   // Listen for craft:submit-input events (simulate pressing the Send button)
   React.useEffect(() => {

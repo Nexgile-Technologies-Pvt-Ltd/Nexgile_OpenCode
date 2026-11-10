@@ -99,6 +99,7 @@ import type { ModeConfig } from '../modes/types.ts';
 import type { CustomAgentDefinition } from '../custom-agents/types.ts';
 import { hookMatchesEvent, runAgentHooks, type AgentHookEvent, type AgentHookOutcome, type AgentHookTrigger } from '../agent-hooks/runtime.ts';
 import { createAgentHookShellRunner, loadSessionAgentHooks, recordAgentHookRuns } from '../agent-hooks/sources.ts';
+import { GoalTurnRecorder, runGoalCheck, type SessionGoalHandler } from './goal-check.ts';
 
 /** Follow-up turns Agent Stop hooks may start after one user message. */
 const MAX_AGENT_STOP_FOLLOW_UPS = 3;
@@ -742,6 +743,13 @@ export abstract class BaseAgent implements AgentBackend {
   /** Turn Supervised mode on or off (takes effect at the next step). */
   setSupervised(enabled: boolean): void {
     this.supervisedReview.setEnabled(enabled);
+  }
+
+  /** `/goal` (MSH-09): the session's goal, which a separate model checks at each completion. */
+  private goalHandler: SessionGoalHandler | null = null;
+
+  setGoalHandler(handler: SessionGoalHandler | null): void {
+    this.goalHandler = handler;
   }
 
   isSupervised(): boolean {
@@ -1394,6 +1402,9 @@ ${formattedMessages}
     try {
       let turnMessage = effectiveMessage;
       let followUps = 0;
+      // `/goal`: the turn's evidence for the judge, and the goal follow-ups this request had
+      const goalRecorder = new GoalTurnRecorder();
+      let goalContinuations = 0;
       for (;;) {
         let completeEvent: AgentEvent | null = null;
         const isFirstPass = followUps === 0;
@@ -1413,6 +1424,7 @@ ${formattedMessages}
             this.queueHookContext((await this.runAgentHookEvent('postCompact'))?.context);
           }
           this.observeEventForSteering(event);
+          goalRecorder.observe(event);
           yield event;
         }
         if (!completeEvent) return;
@@ -1433,6 +1445,29 @@ ${formattedMessages}
             ...queued,
           ].join('\n\n');
           continue;
+        }
+        // `/goal` (MSH-09): a separate model checks the condition; the agent keeps working until it holds
+        if (!this.isMiniAgent() && !this.turnInterrupted && this.goalHandler?.getActiveCondition()) {
+          yield { type: 'status', message: 'Checking the goal...' };
+          const goal = await runGoalCheck({
+            handler: this.goalHandler,
+            evidence: goalRecorder.evidence(),
+            continuations: goalContinuations,
+            query: request => this.queryLlm(request),
+          });
+          goalRecorder.reset();
+          if (goal.kind === 'met') {
+            yield { type: 'info', message: goal.reason ? `Goal met: ${goal.reason}` : 'Goal met' };
+          } else if (goal.kind === 'exhausted') {
+            yield { type: 'info', message: `Goal not met after ${goalContinuations} follow-ups, stopping: ${goal.reason}` };
+          } else if (goal.kind === 'error') {
+            yield { type: 'info', message: `The goal could not be checked: ${goal.error}` };
+          } else if (goal.kind === 'continue' && !this.turnInterrupted) {
+            goalContinuations++;
+            yield { type: 'info', message: `Goal not met yet (${goal.attempt}): ${goal.reason}` };
+            turnMessage = [goal.followUp, ...this.pendingHookContext.splice(0)].join('\n\n');
+            continue;
+          }
         }
         // Agent Stop hooks that ask first (E7-5): a card after the turn; the user's choice runs them
         for (const confirm of agentStop?.confirms ?? []) {

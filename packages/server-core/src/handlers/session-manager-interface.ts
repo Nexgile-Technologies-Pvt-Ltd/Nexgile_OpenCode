@@ -189,6 +189,11 @@ export interface ISessionManager {
   isWaitingForPerson(sessionId: string): boolean
   addMessageAnnotation(sessionId: string, messageId: string, annotation: AnnotationV1): void
   removeMessageAnnotation(sessionId: string, messageId: string, annotationId: string): void
+  /** Editor commands (MSH-09): `/btw`, `/context`, `/goal`, `/batch`, `/import`, `/migrate-to-skills` */
+  runEditorCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(
+    sessionId: string,
+    request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }>,
+  ): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
   /** Per-prompt checkpoints (KR-107/108), in transcript order. */
   listSessionCheckpoints(sessionId: string): Promise<import('@nexgile/shared/protocol').SessionCheckpoint[]>
   previewCheckpointRestore(sessionId: string, messageId: string): Promise<import('@nexgile/shared/protocol').CheckpointRestorePreview>

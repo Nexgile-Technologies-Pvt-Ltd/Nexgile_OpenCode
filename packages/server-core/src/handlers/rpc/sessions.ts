@@ -437,6 +437,11 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         return sessionManager.restoreCheckpoint(sessionId, command.messageId)
       case 'revertLatestTurn':
         return sessionManager.revertLatestTurn(sessionId)
+      case 'editorCommand':
+        if (!command.request || typeof command.request.kind !== 'string') {
+          throw new Error('editorCommand needs a request')
+        }
+        return sessionManager.runEditorCommand(sessionId, command.request)
       default: {
         const _exhaustive: never = command
         throw new Error(`Unknown session command: ${JSON.stringify(command)}`)

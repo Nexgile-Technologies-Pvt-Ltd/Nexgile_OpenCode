@@ -5,6 +5,9 @@
  * Extracted from MainContentPanel for consistency with other pages.
  */
 
+import { btwPaneSessionsAtom } from '@/atoms/editor-commands'
+import { BtwPane } from '@/components/editor-commands/BtwPane'
+import { EditorCommandHost } from '@/components/editor-commands/EditorCommandHost'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
@@ -93,6 +96,13 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   const closeSourceControl = React.useCallback(
     () => toggleSourceControl({ sessionId, open: false }),
     [toggleSourceControl, sessionId],
+  )
+
+  // `/btw` side questions (MSH-09), beside the transcript
+  const btwPaneOpen = useAtomValue(btwPaneSessionsAtom).has(sessionId)
+  const sendEditorCommandMessage = React.useCallback(
+    (text: string) => onSendMessage(sessionId, text),
+    [onSendMessage, sessionId],
   )
 
   // The session's terminal, under the transcript (desktop only; the shell runs in the main process)
@@ -560,6 +570,13 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
         onPrCardOpenChange={prWatch.onCardOpenChange}
       />
       <TaskUpdateStatusBar />
+      {/* Editor commands typed in this session's composer (MSH-09) */}
+      <EditorCommandHost
+        sessionId={sessionId}
+        workspaceId={activeWorkspaceId ?? null}
+        workingDirectory={workingDirectory}
+        onSendMessage={sendEditorCommandMessage}
+      />
       <div className="flex-1 flex min-h-0">
       <div className={cn("flex-1 flex flex-col min-h-0 min-w-0", browserDockOpen && browserDockExpanded && "hidden")}>
         <ChatDisplay
@@ -619,6 +636,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
           </React.Suspense>
         )}
       </div>
+      {/* `/btw` side questions (MSH-09), beside the transcript */}
+      {btwPaneOpen && <BtwPane sessionId={sessionId} />}
       {/* The session's browser, docked beside the transcript (title bar globe) */}
       {browserDockOpen && (
         <BrowserDock sessionId={sessionId} onClose={closeBrowserDock} />

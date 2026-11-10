@@ -725,6 +725,8 @@ export type SessionCommand =
   | { type: 'restoreCheckpoint'; messageId: string }
   /** Undo the file changes of the latest turn, keeping the conversation (KR-108). Returns `CheckpointRestoreOutcome`. */
   | { type: 'revertLatestTurn' }
+  /** Editor commands (MSH-09: `/btw`, `/context`, `/goal`, `/batch`, `/import`, `/migrate-to-skills`). Returns `EditorCommandResultMap[kind]`. */
+  | { type: 'editorCommand'; request: import('./editor-commands').EditorCommandRequest }
 
 // ---------------------------------------------------------------------------
 // Checkpoints (KR-107 Restore, KR-108 Revert)

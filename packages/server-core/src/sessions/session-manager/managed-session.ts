@@ -192,6 +192,8 @@ export interface ManagedSession {
   memoryEnabled?: boolean
   /** Supervised mode (#35): pause after each step that edits files until the user reviews. */
   supervised?: boolean
+  /** `/goal` (MSH-09): loaded from the session folder's goal.json on first use (null = none) */
+  goal?: import('@nexgile/shared/slash-commands/goal').SessionGoal | null
   // Sub-agent spawned by another session: reads the parent's memory, never writes it
   memoryReadOnly?: boolean
   // Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent; undefined = default)

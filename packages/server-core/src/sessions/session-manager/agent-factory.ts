@@ -5,6 +5,7 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
+import { createGoalHandler } from './editor-commands'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { join } from 'path'
@@ -1642,6 +1643,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     }
     // Supervised mode (#35) lives on the agent; a rebuilt agent gets it back.
     managed.agent!.setSupervised(managed.supervised === true)
+    // `/goal` (MSH-09): the judge reads the session's goal at each completion
+    managed.agent!.setGoalHandler(createGoalHandler(managed))
     managed.backendRuntimeSignature = runtimeSignature
     managed.backendRestartSignature = restartSignature
     end()

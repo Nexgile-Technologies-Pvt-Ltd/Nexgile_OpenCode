@@ -12,6 +12,7 @@ import type { LoadedSkill } from '../skills/types.ts';
 import { readPluginMarkdownFile } from './manifest.ts';
 import { getPluginSourceSlugs } from './activation.ts';
 import type { LoadedPlugin, SlashInvocation, SlashInvocationResolution } from './types.ts';
+import { isReservedSlashCommandName } from '../slash-commands/editor-commands.ts';
 
 /** `/name` or `/plugin:name`, then optional arguments */
 const SLASH_PATTERN = /^\/([a-z0-9][\w-]*)(?::([\w-]+))?(?:\s+([\s\S]*))?$/i;
@@ -35,6 +36,8 @@ export function listSlashInvocations(plugins: LoadedPlugin[], skills: LoadedSkil
     }
   }
   for (const skill of skills) {
+    // A skill named like a built-in or editor command (`/btw`, `/compact`…) never replaces it
+    if (isReservedSlashCommandName(skill.slug)) continue;
     items.push({
       kind: 'skill',
       name: skill.slug,
@@ -113,6 +116,7 @@ export function resolveSlashInvocation(
     return null;
   }
 
+  if (isReservedSlashCommandName(first)) return null;
   const skill = skills.find(s => s.slug === first);
   if (!skill) return null;
   return { kind: 'skill', skillSlug: skill.slug, pluginName: skill.pluginName, arguments: args, prompt: `[skill:${skill.slug}]${args ? ` ${args}` : ''}` };

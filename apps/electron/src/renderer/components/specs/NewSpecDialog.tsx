@@ -37,6 +37,8 @@ export interface NewSpecDialogProps {
   workspaceId: string
   /** Working directory of the project the spec goes into (the active session's) */
   workingDirectory?: string
+  /** Name to start with (`/spec new <name>`, MSH-09) */
+  initialName?: string
 }
 
 /** The first prompt of a new spec's session: write its documents, one at a time. */
@@ -58,7 +60,7 @@ export function buildWriteSpecPrompt(
   return t('specs.prompt.writeFeature', { mention, request })
 }
 
-export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirectory }: NewSpecDialogProps) {
+export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirectory, initialName }: NewSpecDialogProps) {
   const { t } = useTranslation()
   const startSpecSession = useStartSpecSession()
   const [type, setType] = React.useState<SpecType>('feature')
@@ -76,12 +78,12 @@ export function NewSpecDialog({ open, onOpenChange, workspaceId, workingDirector
     setType('feature')
     setFlow('requirements-first')
     setDesignLevel('high-level')
-    setName('')
+    setName(initialName ?? '')
     setDescription('')
     setSubmitting(false)
     const timer = setTimeout(() => nameRef.current?.focus(), 0)
     return () => clearTimeout(timer)
-  }, [open])
+  }, [open, initialName])
 
   const canSubmit = name.trim().length > 0 && !submitting
 
