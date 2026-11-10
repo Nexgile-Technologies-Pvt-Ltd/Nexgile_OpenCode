@@ -126,7 +126,9 @@ test('KR-90: Agent Stop hooks ask with options before they run', async ({ launch
 })
 
 test('KR-90: the hook form sets the question and options of an Agent Stop hook', async ({ launch, profile }) => {
-  const { window, pageErrors } = await launch()
+  const { app, window, pageErrors } = await launch()
+  // The app's smallest window: the long form scrolls inside the dialog, so "Create hook" stays reachable.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(800, 600))
   await completeOnboardingWithFakeLlm(window, llm)
   await openCustomizeEntry(window, 'Hooks')
 
