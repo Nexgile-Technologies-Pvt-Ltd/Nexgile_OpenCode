@@ -153,7 +153,7 @@ export async function runSlashCommandForAgent(this: SessionManager, managed: Man
   }
   if (isPromptCommandId(key)) {
     const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
-    const prompt = await expandPromptCommand(key, args, { projectRoot, hasProjectFolder: projectRoot !== resolve(managed.workspace.rootPath) })
+    const prompt = await expandPromptCommand(key, args, { sessionId: managed.id, projectRoot, hasProjectFolder: projectRoot !== resolve(managed.workspace.rootPath) })
     return { ok: true, name: key, prompt }
   }
   return { ok: false, error: `There is no /${name} command. ${modelCommandList(files)}` }

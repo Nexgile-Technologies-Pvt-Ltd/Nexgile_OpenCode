@@ -446,10 +446,11 @@ export async function sendMessage(
       const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
       builtinSlash = resolveBuiltinSlashCommand(message, loadEffectiveSteeringFiles({ projectRoot }).map(file => file.name))
       if (builtinSlash) sessionLog.info(`sendMessage: /${builtinSlash.kind === 'steering' ? builtinSlash.name : builtinSlash.kind === 'prompt' ? builtinSlash.command : builtinSlash.command.id} (${builtinSlash.kind})`)
-      // `/init`, `/review`, `/security-review`, `/create-skill` (MSH-08): the prompt is built from
-      // what the app finds in the project (change set, scanner findings, instruction files)
+      // `/init`, `/review`, `/security-review`, `/create-skill` (MSH-08): the reference app's prompt,
+      // plus where skills go and the change set `/review` reads
       if (builtinSlash?.kind === 'prompt') {
         builtinAgentMessage = await expandPromptCommand(builtinSlash.command, builtinSlash.args, {
+          sessionId: managed.id,
           projectRoot,
           hasProjectFolder: projectRoot !== resolve(managed.workspace.rootPath),
         })

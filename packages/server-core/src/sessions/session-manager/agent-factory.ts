@@ -6,6 +6,8 @@
  */
 
 import { runSlashCommandForAgent } from './slash-command-files'
+import { runSecurityScanForAgent } from './security-scan-tool'
+import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { createGoalHandler } from './editor-commands'
 import { EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
@@ -1191,6 +1193,9 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // switch_mode (MSH-02): this session only; hidden modes are refused
       switchModeFn: async (modeSlug: string) => this.switchSessionModeFromAgent(managed.id, modeSlug),
       runSlashCommandFn: (name: string, args: string) => runSlashCommandForAgent.call(this, managed, name, args),
+      // security_scan (MSH-08): the diff scan `/security-review` calls, on this session's project
+      securityScanFn: async (args: { scope: string; base?: string | null; commit?: string | null }) =>
+        runSecurityScanForAgent(managed.id, resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory }), args),
       // archive_session — archive/unarchive ANOTHER session by ID. Scoped to the
       // invoking session's workspace and blocked mid-turn (guard logic lives in
       // archive-guards.ts so it is unit-testable); delegates to the existing

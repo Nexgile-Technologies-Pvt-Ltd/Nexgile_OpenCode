@@ -155,6 +155,7 @@ export type {
   ListSessionsResult,
   SwitchModeResult,
   RunSlashCommandResult,
+  SecurityScanToolResult,
   BackgroundTaskInfo,
   SendAgentMessageResult,
   ResolvedLabelsResult,
@@ -253,6 +254,7 @@ export {
   // Modes
   handleSwitchMode,
   handleRunSlashCommand,
+  handleSecurityScan,
   handlePlanExit,
   PLAN_FILE_EXTENSIONS,
   // SubmitPlan

@@ -1,32 +1,24 @@
 /**
  * Built-in prompt commands (MSH-08): `/init`, `/review`, `/security-review`, `/create-skill`.
  *
- * The chat shows the command as typed; the model gets the prompt built by
- * `@nexgile/shared/slash-commands/prompt-commands`, filled in here with what the app found in the
- * project: the change set to review (read with git, never through a shell), the built-in
- * scanner's findings, the project's instruction files and where skills go.
+ * The chat shows the command as typed; the model gets the reference app's prompt for it, built by
+ * `@nexgile/shared/slash-commands/prompt-commands`, plus where skills go and, for `/review`, the
+ * change set the app read with git (never through a shell). `/security-review` gets its scanner
+ * findings from the `security_scan` session tool.
  */
 
 import { execFile } from 'child_process'
-import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
-import { join, relative, resolve } from 'path'
+import { readFileSync, statSync } from 'fs'
+import { join } from 'path'
 import {
-  REVIEW_TARGETS,
-  buildCreateSkillPrompt,
-  buildInitPrompt,
-  buildReviewPrompt,
-  buildSecurityReviewPrompt,
-  describeReviewTarget,
-  parseCreateSkillArgs,
+  buildPromptCommandMessage,
+  formatReviewChangeSet,
   parseReviewArgs,
-  parseSecurityReviewArgs,
-  type InitContext,
   type PromptCommandId,
   type ReviewChangeSet,
   type ReviewTarget,
-  type SecurityScanSummary,
 } from '@nexgile/shared/slash-commands/prompt-commands'
-import { scanProjectCode } from '@nexgile/shared/security-scan/code-scan'
+import { resetSecurityScanCount } from './security-scan-tool'
 import { GLOBAL_AGENT_SKILLS_DIR, PROJECT_AGENT_SKILLS_DIR } from '@nexgile/shared/skills'
 
 /** Diff text the prompt carries at most; the agent runs the commands for the rest */
@@ -35,6 +27,8 @@ const GIT_TIMEOUT_MS = 15_000
 const UNTRACKED_FILE_MAX = 20_000
 
 export interface PromptCommandContext {
+  /** The session the command runs in (a `/security-review` run restarts its scan count) */
+  sessionId?: string
   /** The session's project folder (working directory) */
   projectRoot: string
   /** Whether the session has a project folder of its own (not the workspace folder) */
@@ -59,14 +53,6 @@ function firstLine(text: string): string {
 
 function nameStatusLines(output: string): string[] {
   return output.split('\n').map(line => line.trim()).filter(Boolean).map(line => line.replace(/\t+/g, ' '))
-}
-
-/** Files of name-status lines ("M\tpath", "R100\told\tnew") */
-function filesOf(lines: string[]): string[] {
-  return lines.map(line => {
-    const parts = line.split(' ')
-    return parts[parts.length - 1]!
-  })
 }
 
 /** The default branch to compare a branch against */
@@ -165,85 +151,18 @@ export async function readChangeSet(root: string, target: ReviewTarget, ref?: st
   }
 }
 
-/** `/security-review`'s scan: a review target scans its changed files, a path that path, else the project */
-async function securityScan(root: string, scope: string): Promise<{ scan: SecurityScanSummary; changeSet?: ReviewChangeSet }> {
-  const first = scope.split(/\s+/)[0]?.toLowerCase() ?? ''
-  if ((REVIEW_TARGETS as readonly string[]).includes(first) && first !== 'pr') {
-    const changeSet = await readChangeSet(root, first as ReviewTarget, scope.split(/\s+/)[1])
-    const files = filesOf(changeSet.files).map(f => f.replace(/ \(untracked\)$/, ''))
-    const result = scanProjectCode(root, { files })
-    const label = describeReviewTarget(changeSet.target, changeSet.ref)
-    return {
-      changeSet,
-      scan: { scope: `the files in ${label}`, fileCount: result.fileCount, findings: result.findings, omitted: result.omitted, ...(changeSet.error ? { error: changeSet.error } : {}) },
-    }
-  }
-  if (scope) {
-    const target = resolve(root, scope)
-    const rel = relative(root, target)
-    if (!rel.startsWith('..') && existsSync(target)) {
-      if (statSync(target).isFile()) {
-        const result = scanProjectCode(root, { files: [rel] })
-        return { scan: { scope: rel, fileCount: result.fileCount, findings: result.findings, omitted: result.omitted } }
-      }
-      const result = scanProjectCode(target)
-      const prefix = rel ? `${rel.split('\\').join('/')}/` : ''
-      return {
-        scan: {
-          scope: rel ? `the folder ${rel}` : 'the whole project',
-          fileCount: result.fileCount,
-          findings: result.findings.map(f => ({ ...f, file: prefix + f.file })),
-          omitted: result.omitted,
-        },
-      }
-    }
-  }
-  const result = scanProjectCode(root)
-  return { scan: { scope: result.truncated ? 'the first files of the project' : 'the whole project', fileCount: result.fileCount, findings: result.findings, omitted: result.omitted } }
-}
-
-const INSTRUCTION_FILES = ['CLAUDE.md', 'GEMINI.md', '.cursorrules', '.cursor/rules', '.github/copilot-instructions.md', '.windsurfrules', '.clinerules', '.roo/rules', '.nexgile/steering']
-
-export function readInitContext(root: string): InitContext {
-  const agentsMd = existsSync(join(root, 'AGENTS.md')) ? 'AGENTS.md' : null
-  const instructionFiles = INSTRUCTION_FILES.filter(file => existsSync(join(root, file)))
-  let topLevel: string[] = []
-  try {
-    topLevel = readdirSync(root, { withFileTypes: true })
-      .filter(entry => entry.name !== '.git' && entry.name !== 'node_modules')
-      .map(entry => (entry.isDirectory() ? `${entry.name}/` : entry.name))
-      .sort()
-      .slice(0, 80)
-  } catch {
-    // unreadable folder: the agent explores it itself
-  }
-  return { agentsMd, instructionFiles, topLevel }
-}
-
-/** The message the model gets for a prompt command */
+/** The message the model gets for a prompt command: the reference prompt plus what the app read */
 export async function expandPromptCommand(command: PromptCommandId, args: string, ctx: PromptCommandContext): Promise<string> {
   const root = ctx.projectRoot
-  switch (command) {
-    case 'init':
-      return buildInitPrompt(args, readInitContext(root))
-    case 'review': {
-      const parsed = parseReviewArgs(args)
-      return buildReviewPrompt(parsed, await readChangeSet(root, parsed.target, parsed.ref))
-    }
-    case 'security-review': {
-      const parsed = parseSecurityReviewArgs(args)
-      let found: Awaited<ReturnType<typeof securityScan>>
-      try {
-        found = await securityScan(root, parsed.scope)
-      } catch (error) {
-        found = { scan: { scope: parsed.scope || 'the project', fileCount: 0, findings: [], omitted: 0, error: error instanceof Error ? error.message : String(error) } }
-      }
-      return buildSecurityReviewPrompt(parsed, found.scan, found.changeSet)
-    }
-    case 'create-skill':
-      return buildCreateSkillPrompt(parseCreateSkillArgs(args), {
-        projectSkillsDir: ctx.hasProjectFolder ? join(root, PROJECT_AGENT_SKILLS_DIR) : null,
-        globalSkillsDir: ctx.globalSkillsDir ?? GLOBAL_AGENT_SKILLS_DIR,
-      })
+  const paths = {
+    projectSkillsDir: ctx.hasProjectFolder ? join(root, PROJECT_AGENT_SKILLS_DIR) : null,
+    globalSkillsDir: ctx.globalSkillsDir ?? GLOBAL_AGENT_SKILLS_DIR,
   }
+  const appContext: string[] = []
+  if (command === 'security-review' && ctx.sessionId) resetSecurityScanCount(ctx.sessionId)
+  if (command === 'review') {
+    const parsed = parseReviewArgs(args)
+    appContext.push(formatReviewChangeSet(await readChangeSet(root, parsed.target, parsed.ref)))
+  }
+  return buildPromptCommandMessage(command, args, paths, appContext)
 }

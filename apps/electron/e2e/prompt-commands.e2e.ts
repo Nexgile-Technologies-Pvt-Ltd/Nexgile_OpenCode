@@ -1,11 +1,13 @@
 /**
  * Built-in prompt commands (MSH-08): `/init`, `/review`, `/security-review`, `/create-skill`.
  *
- * - The `/` menu lists them with descriptions and argument hints.
- * - `/init` in a repo without AGENTS.md has the agent create one starting with "# AGENTS.md".
+ * - The `/` menu lists them with the Coding Agent's descriptions and argument hints.
+ * - Each sends the Coding Agent's prompt verbatim in a `<command>` block, with host notes.
+ * - `/init` in a repo without AGENTS.md has the agent create one.
  * - `/review staged` gives the model only the staged changes.
- * - `/security-review quick` gives the model scanner findings with severities.
- * - `/create-skill --from-chat` asks the model to draft from the chat and ask before writing.
+ * - `/security-review` has the model call `security_scan`, which returns the findings on the
+ *   changed lines with severities.
+ * - `/create-skill --from-chat` names the skill folders and asks before writing.
  * - A project command file or steering file named `review` does not replace `/review`.
  * - The transcript shows each command as typed.
  */
@@ -14,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
+import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer, transcriptMessage } from './support/setup'
 
 const AWS_KEY = ['AKIA', 'IOSFODNN7EXAMPLE'].join('')
@@ -59,7 +61,7 @@ const agentTurns = () => llm.requests.filter(r => r.body?.stream === true && Arr
 /** The model's last request whose user message holds `marker` */
 const turnWith = (marker: string) => agentTurns().filter(r => lastUserText(r.body).includes(marker)).pop()
 
-test('prompt commands: /init, /review staged, /security-review quick, /create-skill --from-chat', async ({ launch, profile }) => {
+test('prompt commands: /init, /review staged, /security-review, /create-skill --from-chat', async ({ launch, profile }) => {
   test.setTimeout(300_000)
   const project = join(profile.home, 'shop')
   // A repo with a commit, one staged change, one unstaged change and a planted key
@@ -80,13 +82,22 @@ test('prompt commands: /init, /review staged, /security-review quick, /create-sk
   respond = (body) => {
     if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
     const user = lastUserText(body)
-    if (lastMessageRole(body) === 'tool') return { content: 'INIT-DONE: I wrote AGENTS.md.' }
+    const afterTool = lastMessageRole(body) === 'tool'
     if (user.includes('<command name="init">')) {
+      if (afterTool) return { content: 'INIT-DONE: I wrote AGENTS.md.' }
       return { toolCalls: [{ name: 'bash', arguments: { command: "printf '# AGENTS.md\\n\\nRun the tests with bun test.\\n' > AGENTS.md" } }] }
     }
-    if (user.includes('<command name="review"')) return { content: 'REVIEW-DONE: [Low] src/cart.ts:1 — total changed.' }
-    if (user.includes('<command name="security-review"')) return { content: 'SECURITY-DONE: [Critical] src/config.ts:1 — AWS key in the code.' }
-    if (user.includes('<command name="create-skill"')) return { content: 'SKILL-DRAFT: here is the draft. Write it to .agents/skills/refactor-cart/SKILL.md?' }
+    if (user.includes('<command name="review">')) return { content: 'REVIEW-DONE: [Low] src/cart.ts:1 — total changed.' }
+    if (user.includes('<command name="security-review">')) {
+      if (afterTool) {
+        const scan = toolResultTexts(body).pop() ?? ''
+        return { content: scan.includes('"rule": "secret.aws-access-key"') && scan.includes('"severity": "critical"') ? 'SECURITY-DONE: [Critical] src/config.ts:1 — AWS key in the code.' : `SECURITY-NO-FINDING: ${scan.slice(0, 300)}` }
+      }
+      const name = offeredToolName(body, /security_scan$/)
+      if (!name) return { content: 'SECURITY-NO-TOOL' }
+      return { toolCalls: [{ name, arguments: { scope: 'uncommitted', base: null, commit: null } }] }
+    }
+    if (user.includes('<command name="create-skill">')) return { content: 'SKILL-DRAFT: here is the draft. Write it to .agents/skills/refactor-cart/SKILL.md?' }
     return undefined
   }
 
@@ -113,6 +124,8 @@ test('prompt commands: /init, /review staged, /security-review quick, /create-sk
     await expect(menu.locator(`[data-slash-command="prompt:${id}"]`)).toBeVisible()
   }
   await expect(menu.locator('[data-slash-command="prompt:review"]')).toContainText('[uncommitted|staged|unpushed|branch|commit|pr] [guidance]')
+  await expect(menu.locator('[data-slash-command="prompt:review"]')).toContainText('Review code changes [uncommitted, staged, unpushed, branch, commit, pr]')
+  await expect(menu.locator('[data-slash-command="prompt:init"]')).toContainText('Analyze codebase and create concise AGENTS.md files for AI assistants')
   await window.keyboard.type('review')
   // One /review to choose; the project file is only listed as not used (MSH-10)
   await expect(menu.locator('[role="option"]:not([aria-disabled="true"])').filter({ hasText: /^\/review\b/ })).toHaveCount(1)
@@ -121,11 +134,13 @@ test('prompt commands: /init, /review staged, /security-review quick, /create-sk
   await window.screenshot({ path: test.info().outputPath('prompt-commands-menu.png') })
   await window.keyboard.press('Escape')
 
-  // /init: the agent is asked to create AGENTS.md starting with "# AGENTS.md", and does
+  // /init: the Coding Agent's prompt, verbatim; the agent creates AGENTS.md
   expect(existsSync(join(project, 'AGENTS.md'))).toBe(false)
   await send(window, '/init')
   await expect(transcriptMessage(window, 'INIT-DONE: I wrote AGENTS.md.')).toBeVisible({ timeout: 90_000 })
-  expect(lastUserText(turnWith('<command name="init">')!.body)).toContain('The file starts with the line "# AGENTS.md".')
+  const init = lastUserText(turnWith('<command name="init">')!.body)
+  expect(init).toContain('<command name="init">\nDescription: Analyze codebase and create concise AGENTS.md files for AI assistants\n\n<task>\nPlease analyze this codebase and create an AGENTS.md file containing:')
+  expect(init).toContain('<host_notes>')
   expect(readFileSync(join(project, 'AGENTS.md'), 'utf-8')).toMatch(/^# AGENTS\.md\n/)
   // The transcript shows the command as typed
   await expect(transcriptMessage(window, '/init')).toBeVisible()
@@ -134,7 +149,9 @@ test('prompt commands: /init, /review staged, /security-review quick, /create-sk
   // /review staged: only the staged diff; the command file and steering file named review are not used
   await send(window, '/review staged')
   await expect(transcriptMessage(window, 'REVIEW-DONE')).toBeVisible({ timeout: 60_000 })
-  const review = JSON.stringify(turnWith('<command name="review"')!.body)
+  const review = JSON.stringify(turnWith('<command name="review">')!.body)
+  expect(review).toContain('## User input\\n\\nstaged\\n')
+  expect(review).toContain('<app_change_set>')
   expect(review).toContain('STAGED-CHANGE-5d1')
   expect(review).not.toContain('UNSTAGED-CHANGE-8a2')
   expect(review).not.toContain('COMMAND-FILE-REVIEW')
@@ -142,23 +159,27 @@ test('prompt commands: /init, /review staged, /security-review quick, /create-sk
   await expect(transcriptMessage(window, '/review staged')).toBeVisible()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible({ timeout: 30_000 })
 
-  // /security-review quick: scanner findings with severities reach the model
-  await send(window, '/security-review quick')
+  // /security-review: the model calls security_scan, which finds the planted key on a changed line
+  await send(window, '/security-review uncommitted quick')
   await expect(transcriptMessage(window, 'SECURITY-DONE')).toBeVisible({ timeout: 60_000 })
-  const security = lastUserText(turnWith('<command name="security-review"')!.body)
-  expect(security).toContain('<command name="security-review" depth="quick">')
-  expect(security).toContain('- [Critical] src/config.ts:1 (secret.aws-access-key): AWS access key in the code')
-  expect(security).toContain('[Critical|High|Medium|Low]')
+  const security = lastUserText(turnWith('<command name="security-review">')!.body)
+  expect(security).toContain('call security_scan exactly ONCE')
+  expect(security).toContain("security_scan is this app's security_scan tool")
+  const scanTurn = agentTurns().filter(r => lastUserText(r.body).includes('<command name="security-review">') && lastMessageRole(r.body) === 'tool').pop()!
+  const scan = toolResultTexts(scanTurn.body).pop()!
+  expect(scan).toContain('<untrusted_scanner_output>')
+  expect(scan).toContain('"path": "src/config.ts"')
+  expect(scan).not.toContain('UNSTAGED-CHANGE-8a2')
   await window.screenshot({ path: test.info().outputPath('prompt-commands-security.png') })
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible({ timeout: 30_000 })
 
   // /create-skill --from-chat: drafts from the chat and asks before writing; nothing is written
   await send(window, '/create-skill --from-chat')
   await expect(transcriptMessage(window, 'SKILL-DRAFT')).toBeVisible({ timeout: 60_000 })
-  const skill = lastUserText(turnWith('<command name="create-skill"')!.body)
-  expect(skill).toContain('Draft it from this chat')
-  expect(skill).toContain(`${join(project, '.agents', 'skills')}/<slug>/SKILL.md`)
-  expect(skill).toContain('Do not write any file until the user says yes')
+  const skill = lastUserText(turnWith('<command name="create-skill">')!.body)
+  expect(skill).toContain('`--from-chat` means build the skill from this chat\'s work')
+  expect(skill).toContain(`this project's skills are in ${join(project, '.agents', 'skills')}`)
+  expect(skill).toContain('Write nothing until they say yes')
   expect(existsSync(join(project, '.agents', 'skills'))).toBe(false)
   await window.screenshot({ path: test.info().outputPath('prompt-commands-create-skill.png') })
 })

@@ -73,6 +73,8 @@ export interface SessionScopedToolCallbacks {
   switchModeFn?: (modeSlug: string, reason?: string) => Promise<import('@nexgile/session-tools-core').SwitchModeResult>;
   /** Run a slash command for the model (MSH-10 `run_slash_command`) */
   runSlashCommandFn?: (name: string, args: string) => Promise<import('@nexgile/session-tools-core').RunSlashCommandResult>;
+  /** Scan a diff scope of the session's project (MSH-08 `security_scan`) */
+  securityScanFn?: (args: { scope: string; base?: string | null; commit?: string | null }) => Promise<import('@nexgile/session-tools-core').SecurityScanToolResult>;
   /** Archive (archived=true) or unarchive (archived=false) a session by ID. */
   archiveSessionFn?: (sessionId: string, archived: boolean) => void | Promise<void>;
   /** Get detailed info about a session (defaults to current). */

@@ -118,7 +118,7 @@ describe('run_slash_command', () => {
   it('runs built-in prompt commands and MCP prompts', async () => {
     const m = manager()
     const review = await runSlashCommandForAgent.call(m as never, session(), 'review', 'staged')
-    expect(review.ok && review.prompt).toContain('<command name="review" target="staged">')
+    expect(review.ok && review.prompt).toContain('<command name="review">')
     const mcp = await runSlashCommandForAgent.call(m as never, session({ mcpPool: fakePool([]) }), 'mcp__gh__summarize', '7')
     expect(mcp.ok && mcp.prompt).toContain('Summarize PR 7')
   })

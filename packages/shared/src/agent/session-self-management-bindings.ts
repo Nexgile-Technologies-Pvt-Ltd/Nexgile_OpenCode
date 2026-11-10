@@ -71,6 +71,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'securityScan', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.securityScanFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'archiveSession', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.archiveSessionFn;

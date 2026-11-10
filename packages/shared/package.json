@@ -87,6 +87,7 @@
     "./security-scan": "./src/security-scan/index.ts",
     "./security-scan/types": "./src/security-scan/types.ts",
     "./security-scan/code-scan": "./src/security-scan/code-scan.ts",
+    "./security-scan/diff-scan": "./src/security-scan/diff-scan.ts",
     "./workspaces": "./src/workspaces/index.ts",
     "./utils": "./src/utils/index.ts",
     "./utils/toolNames": "./src/utils/toolNames.ts",

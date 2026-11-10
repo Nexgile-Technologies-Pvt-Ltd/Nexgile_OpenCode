@@ -1,13 +1,14 @@
 /**
- * MSH-08 prompt commands: the change sets `/review` reads with git, `/security-review`'s scan and
- * the context `/init` and `/create-skill` get.
+ * MSH-08 prompt commands: the change sets `/review` reads with git, the messages the model gets,
+ * and the `security_scan` tool `/security-review` calls.
  */
 import { afterEach, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { expandPromptCommand, readChangeSet, readInitContext } from './session-manager/prompt-commands'
+import { expandPromptCommand, readChangeSet } from './session-manager/prompt-commands'
+import { runSecurityScanForAgent } from './session-manager/security-scan-tool'
 
 const AWS_KEY = ['AKIA', 'IOSFODNN7EXAMPLE'].join('')
 const dirs: string[] = []
@@ -85,45 +86,53 @@ describe('readChangeSet', () => {
 })
 
 describe('expandPromptCommand', () => {
-  it('/review staged reviews only the staged diff', async () => {
+  it('/review staged sends the reference prompt and the staged diff the app read', async () => {
     const prompt = await expandPromptCommand('review', 'staged', { projectRoot: repo(), hasProjectFolder: true })
-    expect(prompt).toContain('<command name="review" target="staged">')
+    expect(prompt).toStartWith('/review staged\n\n<command name="review">\nDescription: Review code changes [uncommitted, staged, unpushed, branch, commit, pr]')
+    expect(prompt).toContain('<app_change_set>')
     expect(prompt).toContain('STAGED-CHANGE')
     expect(prompt).not.toContain('UNSTAGED-CHANGE')
   })
 
-  it('/security-review quick lists scanner findings with severities', async () => {
-    const root = repo()
-    write(root, 'src/config.ts', `export const key = "${AWS_KEY}"\n`)
-    const prompt = await expandPromptCommand('security-review', 'quick', { projectRoot: root, hasProjectFolder: true })
-    expect(prompt).toContain('<command name="security-review" depth="quick">')
-    expect(prompt).toContain('- [Critical] src/config.ts:1 (secret.aws-access-key)')
-    expect(prompt).toContain('checked the whole project (4 files)')
-    // A review target scans only its files
-    const staged = await expandPromptCommand('security-review', 'staged', { projectRoot: root, hasProjectFolder: true })
-    expect(staged).toContain('checked the files in the staged changes only')
-    expect(staged).not.toContain('src/config.ts')
-    expect(staged).toContain('<change_set>')
-    // A folder scope
-    const folder = await expandPromptCommand('security-review', 'src', { projectRoot: root, hasProjectFolder: true })
-    expect(folder).toContain('- [Critical] src/config.ts:1')
+  it('/security-review sends the reference prompt; the scan is the security_scan tool', async () => {
+    const prompt = await expandPromptCommand('security-review', 'staged quick', { projectRoot: repo(), hasProjectFolder: true })
+    expect(prompt).toContain('<command name="security-review">')
+    expect(prompt).toContain('call security_scan exactly ONCE')
+    expect(prompt).not.toContain('<app_change_set>')
   })
 
-  it('/init knows whether AGENTS.md exists and which instruction files there are', async () => {
-    const root = repo()
-    write(root, 'CLAUDE.md', '# notes')
-    expect(readInitContext(root)).toEqual({ agentsMd: null, instructionFiles: ['CLAUDE.md'], topLevel: ['CLAUDE.md', 'src/'] })
-    const prompt = await expandPromptCommand('init', '', { projectRoot: root, hasProjectFolder: true })
-    expect(prompt).toContain('The file starts with the line "# AGENTS.md".')
-    write(root, 'AGENTS.md', '# AGENTS.md\n')
-    expect(await expandPromptCommand('init', '', { projectRoot: root, hasProjectFolder: true })).toContain("improve the project's AGENTS.md")
+  it('/init sends the reference prompt', async () => {
+    const prompt = await expandPromptCommand('init', '', { projectRoot: repo(), hasProjectFolder: true })
+    expect(prompt).toContain('Please analyze this codebase and create an AGENTS.md file containing:')
   })
 
-  it('/create-skill writes to the project or the global skills folder', async () => {
+  it('/create-skill names the project or the global skills folder', async () => {
     const root = tempDir()
     const project = await expandPromptCommand('create-skill', '--from-chat', { projectRoot: root, hasProjectFolder: true, globalSkillsDir: '/g/skills' })
-    expect(project).toContain(`${join(root, '.agents', 'skills')}/<slug>/SKILL.md`)
+    expect(project).toContain(`this project's skills are in ${join(root, '.agents', 'skills')}`)
     const global = await expandPromptCommand('create-skill', 'x', { projectRoot: root, hasProjectFolder: false, globalSkillsDir: '/g/skills' })
-    expect(global).toContain('/g/skills/<slug>/SKILL.md')
+    expect(global).toContain('this chat has no project folder')
+    expect(global).toContain('global ones are in /g/skills')
+  })
+})
+
+describe('security_scan', () => {
+  it('scans the staged diff and allows 4 scans per /security-review run', async () => {
+    const root = repo()
+    write(root, 'src/config.ts', `export const key = "${AWS_KEY}"\n`)
+    git(root, 'add', 'src/config.ts')
+    const sessionId = `s-${Date.now()}`
+    await expandPromptCommand('security-review', 'staged', { sessionId, projectRoot: root, hasProjectFolder: true })
+    const first = runSecurityScanForAgent(sessionId, root, { scope: 'staged' })
+    expect(first.ok && first.text).toContain('"rule": "secret.aws-access-key"')
+    expect(first.ok && first.text).toContain('<untrusted_scanner_output>')
+    for (let i = 0; i < 3; i++) runSecurityScanForAgent(sessionId, root, { scope: 'staged' })
+    const fifth = runSecurityScanForAgent(sessionId, root, { scope: 'staged' })
+    expect(fifth.ok && fifth.text).toContain('call_limit_reached')
+    // A new run starts the count again
+    await expandPromptCommand('security-review', 'staged', { sessionId, projectRoot: root, hasProjectFolder: true })
+    const again = runSecurityScanForAgent(sessionId, root, { scope: 'staged' })
+    expect(again.ok && again.text).toContain('"status": "ok"')
+    expect(runSecurityScanForAgent(sessionId, root, { scope: 'pr' })).toEqual({ ok: false, error: expect.stringContaining('Unknown scope') })
   })
 })

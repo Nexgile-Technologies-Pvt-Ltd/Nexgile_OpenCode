@@ -8,6 +8,7 @@
 // Modes (switch_mode, plan_exit)
 export { handleSwitchMode, handlePlanExit, PLAN_FILE_EXTENSIONS } from './modes.ts';
 export { handleRunSlashCommand, type RunSlashCommandArgs } from './run-slash-command.ts';
+export { handleSecurityScan, type SecurityScanToolArgs } from './security-scan.ts';
 export type { SwitchModeArgs, PlanExitArgs } from './modes.ts';
 
 // SubmitPlan

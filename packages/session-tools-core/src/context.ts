@@ -345,6 +345,12 @@ export interface SessionToolContext {
    */
   runSlashCommand?(name: string, args: string): Promise<RunSlashCommandResult>;
 
+  /**
+   * Run the security scan over one diff scope of the session's project (MSH-08 `security_scan`,
+   * called by `/security-review`). Injected by backend (SessionManager).
+   */
+  securityScan?(args: { scope: string; base?: string | null; commit?: string | null }): Promise<SecurityScanToolResult>;
+
   /** Archive (archived=true) or unarchive (archived=false) another session by ID. Injected by backend. */
   archiveSession?(sessionId: string, archived: boolean): void | Promise<void>;
 
@@ -1330,6 +1336,11 @@ export interface OfficeToolCallbacks {
 /** What `runSlashCommand` gave: the command's expanded instructions, or why it refused. */
 export type RunSlashCommandResult =
   | { ok: true; name: string; prompt: string; mode?: string }
+  | { ok: false; error: string };
+
+/** What `securityScan` gave: the scan wrapped in `<untrusted_scanner_output>`, or why it refused. */
+export type SecurityScanToolResult =
+  | { ok: true; text: string }
   | { ok: false; error: string };
 
 /** What `switchMode` did: the mode's display name, or why it refused. */
