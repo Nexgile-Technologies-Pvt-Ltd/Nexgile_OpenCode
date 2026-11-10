@@ -227,7 +227,9 @@ export function buildClaudeSubprocessEnv(
     // `ANTHROPIC_DEFAULT_OPUS_MODEL` or else `claude-opus-4-8` (Claude Code 2.1.316), whatever the
     // connection's own model is called, and the endpoint may not serve it: every turn after the switch
     // would fail. There the refusal ends the turn with its explanation instead. An explicit value wins.
-    if (env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK === undefined && isThirdPartyBaseUrl(env.ANTHROPIC_BASE_URL)) {
+    // On Microsoft Foundry (COW-03) models are deployment names, so that model is no deployment either.
+    if (env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK === undefined
+        && (isThirdPartyBaseUrl(env.ANTHROPIC_BASE_URL) || env.CLAUDE_CODE_USE_FOUNDRY === '1')) {
         env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK = '1';
     }
     // An organization model allow-list (managed settings, issue #79) must hold for that fallback

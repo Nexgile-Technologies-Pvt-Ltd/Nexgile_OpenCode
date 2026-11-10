@@ -23,13 +23,14 @@ function provider(id: string) {
 }
 
 describe('PRV-01 provider catalog', () => {
-  it('lists the ten providers with the reference labels', () => {
+  it('lists the ten providers with the reference labels, and Microsoft Foundry (COW-03)', () => {
     expect(PROVIDER_CATALOG.map(p => [p.id, p.label])).toEqual([
       ['baseten', 'Baseten'],
       ['fireworks', 'Fireworks AI'],
       ['vertex', 'GCP Vertex AI'],
       ['litellm', 'LiteLLM'],
       ['lmstudio', 'LM Studio'],
+      ['microsoft-foundry', 'Microsoft Foundry'],
       ['poe', 'Poe'],
       ['qwen-code', 'Qwen Code'],
       ['requesty', 'Requesty'],

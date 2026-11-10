@@ -18,7 +18,7 @@ import {
 } from './models';
 import type { CredentialManager } from '../credentials/manager.ts';
 import type { ProfileModelSettings } from './profile-settings.ts';
-import type { VertexConnectionConfig } from './provider-catalog.ts';
+import type { FoundryConnectionConfig, VertexConnectionConfig } from './provider-catalog.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isModelAllowed } from '../managed-settings/match.ts';
 
@@ -275,6 +275,14 @@ export interface LlmConnection {
 
   /** GCP Vertex AI settings (PRV-01). A pasted credentials JSON is in the credential store. */
   vertex?: VertexConnectionConfig;
+
+  /**
+   * Microsoft Foundry settings (COW-03): Claude deployments of a Foundry resource, run by
+   * the Claude Agent SDK (`providerType: 'anthropic'`). Models are deployment names. With
+   * `authType: 'api_key'` the resource key is in the credential store; with `environment`
+   * the SDK signs in with Microsoft Entra ID.
+   */
+  foundry?: FoundryConnectionConfig;
 
   /**
    * OAuth credentials file the connection reads its token from (Qwen Code:
@@ -1171,11 +1179,24 @@ const CLAUDE_VERTEX_ENV_KEYS = [
   'GOOGLE_APPLICATION_CREDENTIALS',
 ] as const
 
+/** Env the Claude Agent SDK reads for Claude on Microsoft Foundry (COW-03). */
+const CLAUDE_FOUNDRY_ENV_KEYS = [
+  'CLAUDE_CODE_USE_FOUNDRY',
+  'ANTHROPIC_FOUNDRY_RESOURCE',
+  'ANTHROPIC_FOUNDRY_BASE_URL',
+  'ANTHROPIC_FOUNDRY_API_KEY',
+  // Model aliases the CLI resolves for its own requests (memory selection, subagents)
+  'ANTHROPIC_DEFAULT_OPUS_MODEL',
+  'ANTHROPIC_DEFAULT_SONNET_MODEL',
+  'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+] as const
+
 const MANAGED_ANTHROPIC_AUTH_ENV_KEYS = [
   'ANTHROPIC_API_KEY',
   'CLAUDE_CODE_OAUTH_TOKEN',
   'ANTHROPIC_BASE_URL',
   ...CLAUDE_VERTEX_ENV_KEYS,
+  ...CLAUDE_FOUNDRY_ENV_KEYS,
   ...CLAUDE_BEDROCK_ROUTING_ENV_KEYS,
   'AWS_REGION',
   'AWS_ACCESS_KEY_ID',
@@ -1216,6 +1237,20 @@ export function resetClaudeVertexEnvVars(
   targetEnv: Record<string, string | undefined> = process.env,
 ): void {
   for (const key of CLAUDE_VERTEX_ENV_KEYS) {
+    const original = MANAGED_ANTHROPIC_AUTH_ENV_BASELINE[key]
+    if (original === undefined) delete targetEnv[key]
+    else targetEnv[key] = original
+  }
+}
+
+/**
+ * Put the Claude-on-Foundry env (COW-03) back to what the app started with, so a
+ * Foundry connection never routes a later Claude session of another connection.
+ */
+export function resetClaudeFoundryEnvVars(
+  targetEnv: Record<string, string | undefined> = process.env,
+): void {
+  for (const key of CLAUDE_FOUNDRY_ENV_KEYS) {
     const original = MANAGED_ANTHROPIC_AUTH_ENV_BASELINE[key]
     if (original === undefined) delete targetEnv[key]
     else targetEnv[key] = original
@@ -1278,6 +1313,31 @@ export async function resolveAuthEnvVars(
   // OpenAI (Codex), Copilot, and Pi handle auth internally in their postInit()
   if (!isAnthropicProvider(connection.providerType)) {
     return { envVars, success: true };
+  }
+
+  // Claude on Microsoft Foundry (COW-03): the SDK sends requests to the resource's
+  // Anthropic endpoint, with its key or, without one, a Microsoft Entra ID token.
+  if (connection.foundry) {
+    const foundry = connection.foundry;
+    const foundryEnv: Record<string, string> = { CLAUDE_CODE_USE_FOUNDRY: '1' };
+    if (foundry.baseUrl?.trim()) foundryEnv.ANTHROPIC_FOUNDRY_BASE_URL = foundry.baseUrl.trim();
+    else if (foundry.resource?.trim()) foundryEnv.ANTHROPIC_FOUNDRY_RESOURCE = foundry.resource.trim();
+    else return { envVars: {}, success: false, warning: `No Microsoft Foundry resource for: ${connectionSlug}` };
+    if (connection.authType === 'api_key') {
+      const apiKey = await credentialManager.getLlmApiKey(connectionSlug);
+      if (!apiKey) return { envVars: {}, success: false, warning: `No API key found for: ${connectionSlug}` };
+      foundryEnv.ANTHROPIC_FOUNDRY_API_KEY = apiKey;
+    }
+    // Models are deployment names, so the CLI's own requests on the opus, sonnet and haiku
+    // aliases (e.g. memory selection on Sonnet) go to deployments too: best, balanced, fast.
+    const deployments = (connection.models ?? []).map(m => typeof m === 'string' ? m : m.id).filter(Boolean);
+    const best = connection.defaultModel || deployments[0];
+    if (best) {
+      foundryEnv.ANTHROPIC_DEFAULT_OPUS_MODEL = best;
+      foundryEnv.ANTHROPIC_DEFAULT_SONNET_MODEL = deployments.length >= 3 ? deployments[1]! : best;
+      foundryEnv.ANTHROPIC_DEFAULT_HAIKU_MODEL = deployments[deployments.length - 1] ?? best;
+    }
+    return { envVars: foundryEnv, success: true };
   }
 
   // Claude on Vertex AI (PRV-01): the SDK signs requests with Google credentials —

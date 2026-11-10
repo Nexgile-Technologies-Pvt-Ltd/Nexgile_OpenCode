@@ -5,7 +5,7 @@
  * records it. Anything else gets a short text reply. `toolUse` can pick another
  * tool call first (e.g. an MCP source's tool).
  */
-import { createServer, type Server } from 'node:http'
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 export interface FakeAnthropicServer {
@@ -14,6 +14,8 @@ export interface FakeAnthropicServer {
   results: string[]
   /** Every /v1/messages request body, in order. */
   requests: any[]
+  /** The path and headers of each of `requests`, in the same order. */
+  requestMeta: Array<{ path: string; headers: IncomingHttpHeaders }>
   close(): Promise<void>
 }
 
@@ -27,6 +29,7 @@ export interface FakeAnthropicOptions {
 export async function startFakeAnthropicServer(command: string, options: FakeAnthropicOptions = {}): Promise<FakeAnthropicServer> {
   const results: string[] = []
   const requests: any[] = []
+  const requestMeta: FakeAnthropicServer['requestMeta'] = []
   let counter = 0
   const server: Server = createServer((req, res) => {
     let raw = ''
@@ -43,8 +46,11 @@ export async function startFakeAnthropicServer(command: string, options: FakeAnt
         return
       }
       requests.push(body)
+      requestMeta.push({ path, headers: req.headers })
       const messages: any[] = Array.isArray(body.messages) ? body.messages : []
-      const last = messages[messages.length - 1]
+      // Newer models get the CLI's reminders as trailing `system` messages: the turn is the last other one
+      const conversation = messages.filter((m: any) => m?.role !== 'system')
+      const last = conversation[conversation.length - 1]
       const toolResult = Array.isArray(last?.content) ? last.content.find((c: any) => c?.type === 'tool_result') : undefined
       const offersBash = Array.isArray(body.tools) && body.tools.some((t: any) => t?.name === 'Bash')
       let block: any
@@ -95,6 +101,7 @@ export async function startFakeAnthropicServer(command: string, options: FakeAnt
     url: `http://127.0.0.1:${port}`,
     results,
     requests,
+    requestMeta,
     close: () => new Promise<void>(resolve => server.close(() => resolve())),
   }
 }

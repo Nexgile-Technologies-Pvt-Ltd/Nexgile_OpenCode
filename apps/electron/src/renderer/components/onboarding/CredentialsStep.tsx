@@ -18,7 +18,7 @@ import {
   type OAuthStatus,
 } from "../apisetup"
 import type { CustomEndpointApi } from '@config/llm-connections'
-import type { VertexConnectionConfig } from '@config/provider-catalog'
+import type { FoundryConnectionConfig, VertexConnectionConfig } from '@config/provider-catalog'
 
 export type CredentialStatus = ApiKeyStatus | OAuthStatus
 
@@ -45,6 +45,7 @@ interface CredentialsStepProps {
     customApi?: CustomEndpointApi
     vertex?: VertexConnectionConfig
     hasVertexCredentials?: boolean
+    foundry?: FoundryConnectionConfig
     credentialsPath?: string
     lmStudioDraftModel?: string
     connectionSlug?: string

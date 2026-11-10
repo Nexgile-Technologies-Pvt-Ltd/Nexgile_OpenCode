@@ -21,7 +21,15 @@ export interface LlmValidationConfig {
   oauthToken?: string;
   /** Custom base URL for Anthropic-compatible endpoints */
   baseUrl?: string;
+  /**
+   * The connection's own routing env (`resolveAuthEnvVars`) for a cloud route such as
+   * Microsoft Foundry or Vertex AI; the Anthropic key, token and base URL are then cleared.
+   */
+  routeEnv?: Record<string, string>;
 }
+
+/** Selection vars of the Claude Agent SDK's cloud routes; one route's test must never take another's. */
+const CLAUDE_ROUTE_SELECTION_ENV_KEYS = ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'] as const;
 
 export interface LlmValidationResult {
   success: boolean;
@@ -41,7 +49,7 @@ export interface LlmValidationResult {
 export async function validateAnthropicConnection(
   config: LlmValidationConfig
 ): Promise<LlmValidationResult> {
-  debug('[llm-validation] Validating connection', { model: config.model, hasApiKey: !!config.apiKey, hasOAuth: !!config.oauthToken, baseUrl: config.baseUrl });
+  debug('[llm-validation] Validating connection', { model: config.model, hasApiKey: !!config.apiKey, hasOAuth: !!config.oauthToken, baseUrl: config.baseUrl, routeEnvKeys: config.routeEnv ? Object.keys(config.routeEnv) : undefined });
 
   // Build env overrides for credentials — avoids mutating process.env
   const envOverrides: Record<string, string> = {};
@@ -58,6 +66,14 @@ export async function validateAnthropicConnection(
 
   if (config.baseUrl) {
     envOverrides.ANTHROPIC_BASE_URL = config.baseUrl;
+  }
+
+  if (config.routeEnv) {
+    envOverrides.ANTHROPIC_API_KEY = '';
+    envOverrides.CLAUDE_CODE_OAUTH_TOKEN = '';
+    envOverrides.ANTHROPIC_BASE_URL = '';
+    for (const key of CLAUDE_ROUTE_SELECTION_ENV_KEYS) envOverrides[key] = '';
+    Object.assign(envOverrides, config.routeEnv);
   }
 
   const abortController = new AbortController();

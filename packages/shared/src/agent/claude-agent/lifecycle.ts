@@ -8,7 +8,7 @@
 import type { PostInitResult } from '../backend/types.ts'
 import { getLlmConnection } from '../../config/storage.ts'
 import { getValidClaudeOAuthToken } from '../../auth/state.ts'
-import { clearClaudeBedrockRoutingEnvVars, resetClaudeVertexEnvVars, resolveAuthEnvVars } from '../../config/llm-connections.ts'
+import { clearClaudeBedrockRoutingEnvVars, resetClaudeFoundryEnvVars, resetClaudeVertexEnvVars, resolveAuthEnvVars } from '../../config/llm-connections.ts'
 // Registers the Vertex credentials-file writer resolveAuthEnvVars uses (PRV-01).
 import '../../config/provider-credentials.ts'
 import { loadProjectById, buildProjectPromptContext } from '../../projects/storage.ts'
@@ -64,6 +64,7 @@ export async function postInit(this: ClaudeAgent): Promise<PostInitResult> {
   delete process.env.ANTHROPIC_BASE_URL;
   clearClaudeBedrockRoutingEnvVars();
   resetClaudeVertexEnvVars();
+  resetClaudeFoundryEnvVars();
 
   // Resolve auth env vars via shared utility
   const manager = getCredentialManager();

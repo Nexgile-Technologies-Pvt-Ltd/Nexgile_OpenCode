@@ -20,6 +20,8 @@ describe('resolveCatalogProviderSetup', () => {
   it('ignores setups that are not for a catalog provider', () => {
     expect(resolveCatalogProviderSetup({ providerPreset: undefined })).toBeNull()
     expect(resolveCatalogProviderSetup({ providerPreset: 'openrouter' })).toBeNull()
+    // COW-03: Azure OpenAI keeps its own (Pi) setup; Microsoft Foundry is a separate provider
+    expect(resolveCatalogProviderSetup({ providerPreset: 'azure-openai-responses' })).toBeNull()
   })
 
   it('Fireworks AI and Baseten use their Pi SDK providers', () => {
@@ -197,6 +199,61 @@ describe('resolveCatalogProviderSetup', () => {
   it('Vertex needs a project id', () => {
     expect(resolve({ providerPreset: 'vertex', vertex: { family: 'claude', projectId: ' ', region: 'us-east5' } }))
       .toEqual({ ok: false, error: 'Enter your Google Cloud project ID.' })
+  })
+
+  // COW-03: Claude deployments of a Microsoft Foundry resource, on the Claude Agent SDK
+  it('Microsoft Foundry runs Claude deployments on the Claude Agent SDK with a key', () => {
+    expect(updates({
+      providerPreset: 'microsoft-foundry',
+      credential: 'foundry-key',
+      models: ['claude-opus-5-5', 'team-sonnet'],
+      foundry: { resource: 'contoso-ai', auth: 'api_key' },
+    })).toMatchObject({
+      providerType: 'anthropic',
+      authType: 'api_key',
+      providerPreset: 'microsoft-foundry',
+      name: 'Microsoft Foundry',
+      piAuthProvider: undefined,
+      baseUrl: undefined,
+      customEndpoint: undefined,
+      vertex: undefined,
+      foundry: { resource: 'contoso-ai', auth: 'api_key' },
+      defaultModel: 'claude-opus-5-5',
+      // A deployment named after a model gets its limits and prices; another name stays as typed
+      models: [
+        expect.objectContaining({ id: 'claude-opus-5-5', provider: 'anthropic', contextWindow: 1_000_000, pricing: expect.objectContaining({ input: 4, output: 20 }) }),
+        'team-sonnet',
+      ],
+    })
+  })
+
+  it('Microsoft Foundry signs in with Entra ID without a key, and takes an endpoint URL', () => {
+    expect(updates({
+      providerPreset: 'microsoft-foundry',
+      models: ['claude-sonnet-5'],
+      foundry: { baseUrl: 'https://contoso-ai.services.ai.azure.com/anthropic/v1/messages', auth: 'entra_id' },
+    })).toMatchObject({
+      providerType: 'anthropic',
+      authType: 'environment',
+      foundry: { baseUrl: 'https://contoso-ai.services.ai.azure.com/anthropic', auth: 'entra_id' },
+    })
+  })
+
+  it('Microsoft Foundry needs a resource, a deployment, and a key for a new key connection', () => {
+    const base = { providerPreset: 'microsoft-foundry', credential: 'k', models: ['claude-sonnet-5'] }
+    expect(resolve({ ...base, foundry: { resource: 'not a name', auth: 'api_key' } }))
+      .toEqual({ ok: false, error: 'Enter your Microsoft Foundry resource name or endpoint.' })
+    expect(resolve({ ...base, models: [], foundry: { resource: 'contoso-ai', auth: 'api_key' } }))
+      .toEqual({ ok: false, error: 'Enter the name of a Claude deployment.' })
+    expect(resolve({ ...base, credential: undefined, foundry: { resource: 'contoso-ai', auth: 'api_key' } }))
+      .toEqual({ ok: false, error: 'Enter your Microsoft Foundry API key, or sign in with Microsoft Entra ID.' })
+    // Editing keeps the stored key
+    expect(resolve({ ...base, credential: undefined, foundry: { resource: 'contoso-ai', auth: 'api_key' } }, { isNewConnection: false }).ok).toBe(true)
+  })
+
+  it('other routes clear the Foundry settings', () => {
+    expect(updates({ providerPreset: 'lmstudio', models: ['m'] })).toMatchObject({ foundry: undefined })
+    expect(updates({ providerPreset: 'vertex', vertex: { family: 'claude', projectId: 'p', region: 'us-east5' } })).toMatchObject({ foundry: undefined })
   })
 
   it('keeps the name of an edited connection and clears fields of other routes', () => {

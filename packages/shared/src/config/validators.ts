@@ -125,6 +125,11 @@ const LlmConnectionSchema = z.object({
     keyFile: z.string().optional(),
     enable1MContext: z.boolean().optional(),
   }).optional(),
+  foundry: z.object({
+    resource: z.string().optional(),
+    baseUrl: z.string().optional(),
+    auth: z.enum(['api_key', 'entra_id']),
+  }).optional(),
   credentialsPath: z.string().min(1).optional(),
   createdAt: z.number(),
   // Allow additional fields (codexPath, awsRegion, gcpProjectId, etc.)

@@ -13,10 +13,12 @@ import {
   catalogBaseUrl,
   catalogPickerModels,
   getCatalogProvider,
+  parseFoundryEndpoint,
   VERTEX_DEFAULT_REGION,
   VERTEX_GEMINI_PI_PROVIDER,
   type CatalogModel,
   type CatalogProvider,
+  type FoundryConnectionConfig,
   type VertexConnectionConfig,
 } from '@nexgile/shared/config/provider-catalog'
 import type { LlmConnectionSetup } from '@nexgile/shared/protocol'
@@ -26,7 +28,7 @@ export type CatalogConnectionUpdates = Pick<
   'providerType' | 'authType' | 'providerPreset'
 > & Partial<Pick<
   LlmConnection,
-  'name' | 'baseUrl' | 'piAuthProvider' | 'customEndpoint' | 'models' | 'defaultModel' | 'modelSelectionMode' | 'vertex' | 'credentialsPath'
+  'name' | 'baseUrl' | 'piAuthProvider' | 'customEndpoint' | 'models' | 'defaultModel' | 'modelSelectionMode' | 'vertex' | 'foundry' | 'credentialsPath'
 >>
 
 export type CatalogSetupResolution =
@@ -86,7 +88,7 @@ function uniqueIds(ids: Array<string | null | undefined>): string[] {
  * `qwenBaseUrl` is the endpoint read from the Qwen credentials file (the RPC reads it).
  */
 export function resolveCatalogProviderSetup(
-  setup: Pick<LlmConnectionSetup, 'providerPreset' | 'baseUrl' | 'credential' | 'models' | 'defaultModel' | 'vertex' | 'vertexCredentialsJson' | 'credentialsPath' | 'customEndpoint'>,
+  setup: Pick<LlmConnectionSetup, 'providerPreset' | 'baseUrl' | 'credential' | 'models' | 'defaultModel' | 'vertex' | 'vertexCredentialsJson' | 'foundry' | 'credentialsPath' | 'customEndpoint'>,
   options: { isNewConnection: boolean; qwenBaseUrl?: string } = { isNewConnection: true },
 ): CatalogSetupResolution | null {
   const provider = getCatalogProvider(setup.providerPreset)
@@ -115,6 +117,7 @@ export function resolveCatalogProviderSetup(
         models: chosen,
         defaultModel: chosen[0],
         vertex: undefined,
+        foundry: undefined,
         credentialsPath: undefined,
       },
     }
@@ -147,6 +150,7 @@ export function resolveCatalogProviderSetup(
           models: chosen,
           defaultModel: chosen[0],
           vertex: config,
+          foundry: undefined,
           credentialsPath: undefined,
         },
       }
@@ -166,6 +170,36 @@ export function resolveCatalogProviderSetup(
         models,
         defaultModel: claude[0],
         vertex: config,
+        foundry: undefined,
+        credentialsPath: undefined,
+      },
+    }
+  }
+
+  if (provider.route === 'foundry') {
+    // Claude on Microsoft Foundry (COW-03): models are the resource's deployment names.
+    const endpoint = parseFoundryEndpoint(setup.foundry?.baseUrl ?? setup.foundry?.resource)
+    if (!endpoint) return { ok: false, error: 'Enter your Microsoft Foundry resource name or endpoint.' }
+    if (chosen.length === 0) return { ok: false, error: 'Enter the name of a Claude deployment.' }
+    const auth = setup.foundry?.auth === 'entra_id' ? 'entra_id' as const : 'api_key' as const
+    if (auth === 'api_key' && !setup.credential?.trim() && options.isNewConnection) {
+      return { ok: false, error: 'Enter your Microsoft Foundry API key, or sign in with Microsoft Entra ID.' }
+    }
+    const foundry: FoundryConnectionConfig = { ...endpoint, auth }
+    return {
+      ok: true,
+      provider,
+      updates: {
+        ...common,
+        providerType: 'anthropic',
+        authType: auth === 'api_key' ? 'api_key' : 'environment',
+        piAuthProvider: undefined,
+        baseUrl: undefined,
+        customEndpoint: undefined,
+        models: resolveModels(provider, chosen, staticRegistry, 'anthropic'),
+        defaultModel: chosen[0],
+        vertex: undefined,
+        foundry,
         credentialsPath: undefined,
       },
     }
@@ -190,6 +224,7 @@ export function resolveCatalogProviderSetup(
         models: resolvedModels,
         defaultModel: models[0],
         vertex: undefined,
+        foundry: undefined,
         credentialsPath: setup.credentialsPath?.trim() || undefined,
       },
     }
@@ -220,6 +255,7 @@ export function resolveCatalogProviderSetup(
       models: resolvedModels,
       defaultModel: models[0],
       vertex: undefined,
+      foundry: undefined,
       credentialsPath: undefined,
     },
   }

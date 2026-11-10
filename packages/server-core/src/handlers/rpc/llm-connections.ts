@@ -232,6 +232,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         // Switched to a provider outside the catalog: drop the preset's own settings
         updates.providerPreset = undefined
         updates.vertex = undefined
+        updates.foundry = undefined
         updates.credentialsPath = undefined
       }
 

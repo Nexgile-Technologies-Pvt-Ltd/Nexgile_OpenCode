@@ -126,6 +126,17 @@ export const anthropicDriver: ProviderDriver = {
       return { success: true };
     }
 
+    // Claude on Microsoft Foundry (COW-03) or Vertex AI (PRV-01): test with the env a session
+    // gets, so a Foundry key, an Entra ID sign-in or Google credentials are what is checked.
+    if (connection.foundry || connection.vertex) {
+      const { resolveAuthEnvVars } = await import('../../../../config/llm-connections.ts');
+      const { getValidClaudeOAuthToken } = await import('../../../../auth/state.ts');
+      const resolved = await resolveAuthEnvVars(connection, slug, credentialManager, getValidClaudeOAuthToken);
+      if (!resolved.success) return { success: false, error: resolved.warning ?? 'Could not retrieve credentials' };
+      const routed = await validateAnthropicConnection({ model: connection.defaultModel!, routeEnv: resolved.envVars });
+      return routed.success ? { success: true } : { success: false, error: routed.error };
+    }
+
     let apiKey: string | null = null;
     let oauthToken: string | null = null;
 

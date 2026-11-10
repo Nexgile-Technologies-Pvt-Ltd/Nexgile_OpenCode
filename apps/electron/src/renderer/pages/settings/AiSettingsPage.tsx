@@ -63,7 +63,7 @@ import { findMentionMatches } from '@/lib/mentions'
 import type { LoadedSkill, LoadedSource } from '../../../shared/types'
 import { getModelShortName, type ModelDefinition } from '@config/models'
 import { getModelsForProviderType, resolveMidStreamBehavior, type CustomEndpointApi, type MidStreamBehavior } from '@config/llm-connections'
-import type { VertexConnectionConfig } from '@config/provider-catalog'
+import type { FoundryConnectionConfig, VertexConnectionConfig } from '@config/provider-catalog'
 import { toast } from 'sonner'
 import { validateProfileName, isProfileErrorCode, type ProfileErrorCode } from '@nexgile/shared/config/profile-settings'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -940,6 +940,7 @@ export default function AiSettingsPage() {
     customApi?: CustomEndpointApi
     vertex?: VertexConnectionConfig
     hasVertexCredentials?: boolean
+    foundry?: FoundryConnectionConfig
     credentialsPath?: string
     lmStudioDraftModel?: string
     connectionSlug?: string
@@ -1243,6 +1244,7 @@ export default function AiSettingsPage() {
       customApi: connection.customEndpoint?.api,
       vertex: connection.vertex,
       hasVertexCredentials: !!connection.vertex && connection.authType === 'service_account_file',
+      foundry: connection.foundry,
       credentialsPath: connection.credentialsPath,
       lmStudioDraftModel: connection.customEndpoint?.draftModel,
       connectionSlug: connection.slug,

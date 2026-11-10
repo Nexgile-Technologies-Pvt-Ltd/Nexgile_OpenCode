@@ -68,3 +68,15 @@ export const VERTEX_CLAUDE_MODELS: CatalogModel[] = [
 ]
 
 export const VERTEX_CLAUDE_DEFAULT_MODEL_ID = 'claude-opus-5'
+
+/**
+ * Claude models on Microsoft Foundry (COW-03): the Vertex rows Foundry serves, under their
+ * Anthropic ids, which are also the names Foundry gives a deployment by default. A deployment
+ * named after one of them gets its context window, output limit and prices; any other name is
+ * kept as typed.
+ */
+export const FOUNDRY_CLAUDE_MODELS: CatalogModel[] = VERTEX_CLAUDE_MODELS
+  .map(model => ({ ...model, id: model.id.replace(/@\d{8}$/, '') }))
+  .filter(model => !/^claude-3|^claude-(sonnet|opus)-4$/.test(model.id))
+
+export const FOUNDRY_CLAUDE_DEFAULT_MODEL_ID = 'claude-sonnet-5'

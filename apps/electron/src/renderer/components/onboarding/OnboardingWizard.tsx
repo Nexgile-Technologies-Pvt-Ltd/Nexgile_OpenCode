@@ -8,7 +8,7 @@ import { CompletionStep } from "./CompletionStep"
 import { GitBashWarning, type GitBashStatus } from "./GitBashWarning"
 import type { ApiKeySubmitData } from "../apisetup"
 import type { CustomEndpointApi } from '@config/llm-connections'
-import type { VertexConnectionConfig } from '@config/provider-catalog'
+import type { FoundryConnectionConfig, VertexConnectionConfig } from '@config/provider-catalog'
 
 export type OnboardingStep =
   | 'welcome'
@@ -77,6 +77,7 @@ interface OnboardingWizardProps {
     customApi?: CustomEndpointApi
     vertex?: VertexConnectionConfig
     hasVertexCredentials?: boolean
+    foundry?: FoundryConnectionConfig
     credentialsPath?: string
     lmStudioDraftModel?: string
     connectionSlug?: string

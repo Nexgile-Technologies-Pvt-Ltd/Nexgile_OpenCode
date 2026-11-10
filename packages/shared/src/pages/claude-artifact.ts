@@ -174,6 +174,9 @@ export const CLAUDE_AUTH_ENV_KEYS = [
   'CLAUDE_CODE_USE_BEDROCK',
   'CLAUDE_CODE_USE_VERTEX',
   'CLAUDE_CODE_USE_FOUNDRY',
+  'ANTHROPIC_FOUNDRY_API_KEY',
+  'ANTHROPIC_FOUNDRY_BASE_URL',
+  'ANTHROPIC_FOUNDRY_RESOURCE',
 ] as const;
 
 /** Inherited when Craft itself runs inside a Claude Code session; they would make the CLI that session's child. */

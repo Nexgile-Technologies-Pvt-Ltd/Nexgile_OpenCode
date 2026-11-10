@@ -1,13 +1,13 @@
 /**
  * Provider catalog (PRV-01): the ten providers of the Coding Agent that OpenCode
  * did not have (Qwen Code, GCP Vertex AI, LM Studio, Requesty, LiteLLM, SambaNova,
- * Fireworks AI, Baseten, Unbound, Poe).
+ * Fireworks AI, Baseten, Unbound, Poe), and Microsoft Foundry for Claude (COW-03).
  *
  * Renderer-safe: no Pi SDK and no Node imports. The setup form (ApiKeyInput), the
  * setup RPC and the runtime all read the same entries, so a provider's label, base
  * URL, headers and models cannot drift between the screen and the requests.
  *
- * Each provider takes one of four routes:
+ * Each provider takes one of five routes:
  * - `pi`: a provider the Pi SDK knows (Fireworks AI, Baseten); its own catalog
  *   gives the models, prices and context windows.
  * - `openai-compat`: an OpenAI-compatible endpoint (`pi_compat` connection with
@@ -17,9 +17,14 @@
  *   through the Claude Agent SDK's Vertex support.
  * - `qwen-code`: OpenAI-compatible with the token read from Qwen Code's OAuth
  *   credentials file.
+ * - `foundry`: Claude deployments of a Microsoft Foundry resource, through the
+ *   Claude Agent SDK's Foundry support (`CLAUDE_CODE_USE_FOUNDRY`), with an API key
+ *   or Microsoft Entra ID.
  */
 
 import {
+  FOUNDRY_CLAUDE_DEFAULT_MODEL_ID,
+  FOUNDRY_CLAUDE_MODELS,
   QWEN_CODE_DEFAULT_MODEL_ID,
   QWEN_CODE_MODELS,
   SAMBANOVA_DEFAULT_MODEL_ID,
@@ -33,6 +38,7 @@ export type CatalogProviderId =
   | 'fireworks'
   | 'litellm'
   | 'lmstudio'
+  | 'microsoft-foundry'
   | 'poe'
   | 'qwen-code'
   | 'requesty'
@@ -55,7 +61,7 @@ export interface CatalogModel {
   deprecated?: boolean
 }
 
-export type CatalogRoute = 'pi' | 'openai-compat' | 'vertex' | 'qwen-code'
+export type CatalogRoute = 'pi' | 'openai-compat' | 'vertex' | 'qwen-code' | 'foundry'
 
 /**
  * How the base URL is set:
@@ -146,6 +152,53 @@ export function vertexUses1MContext(vertex: VertexConnectionConfig | undefined |
 
 export const VERTEX_GEMINI_PI_PROVIDER = 'google-vertex'
 
+/** How a Microsoft Foundry connection signs in: its resource key, or Microsoft Entra ID. */
+export type FoundryAuthMethod = 'api_key' | 'entra_id'
+
+/**
+ * Microsoft Foundry settings kept on the connection (COW-03). One of `resource` and
+ * `baseUrl` is set: the resource name (requests go to
+ * `https://<resource>.services.ai.azure.com/anthropic`) or the endpoint as entered. The key,
+ * with `auth: 'api_key'`, is in the credential store; with `entra_id` the Claude Agent SDK
+ * signs in with the Azure credential chain (`az login`, environment, managed identity).
+ */
+export interface FoundryConnectionConfig {
+  resource?: string
+  baseUrl?: string
+  auth: FoundryAuthMethod
+}
+
+/** A Foundry resource name, as Azure allows it. */
+const FOUNDRY_RESOURCE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?$/
+
+/**
+ * The resource or endpoint typed in the Foundry form, as connection settings. A resource
+ * name stays a name; a URL loses a trailing `/v1/messages`, `/v1` or `/`, and the resource
+ * endpoint `https://<resource>.services.ai.azure.com` gets the Claude path `/anthropic`.
+ */
+export function parseFoundryEndpoint(input: string | undefined | null): Pick<FoundryConnectionConfig, 'resource' | 'baseUrl'> | null {
+  const value = input?.trim()
+  if (!value) return null
+  if (!value.includes('/') && !value.includes('.')) return FOUNDRY_RESOURCE.test(value) ? { resource: value } : null
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+  if (url.search || url.hash || url.username || url.password) return null
+  let path = url.pathname.replace(/\/+$/, '').replace(/\/v1(\/messages)?$/, '')
+  if (!path && /\.services\.ai\.azure\.com$/i.test(url.hostname)) path = '/anthropic'
+  return { baseUrl: `${url.protocol}//${url.host}${path}` }
+}
+
+/** The endpoint a Foundry connection sends requests to, for display. */
+export function foundryEndpointUrl(foundry: Pick<FoundryConnectionConfig, 'resource' | 'baseUrl'> | undefined | null): string {
+  if (foundry?.baseUrl) return foundry.baseUrl
+  return foundry?.resource ? `https://${foundry.resource}.services.ai.azure.com/anthropic` : ''
+}
+
 export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
   {
     id: 'baseten',
@@ -201,6 +254,16 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     baseUrlLabelKey: 'apiSetup.provider.lmStudioBaseUrl',
     apiKey: 'none',
     models: { kind: 'fetch', defaultModelId: 'mistralai/devstral-small-2505' },
+  },
+  {
+    id: 'microsoft-foundry',
+    label: 'Microsoft Foundry',
+    route: 'foundry',
+    baseUrlMode: 'fixed',
+    apiKey: 'required',
+    keyName: 'Foundry',
+    getApiKey: { url: 'https://ai.azure.com/' },
+    models: { kind: 'static', models: FOUNDRY_CLAUDE_MODELS, defaultModelId: FOUNDRY_CLAUDE_DEFAULT_MODEL_ID },
   },
   {
     id: 'poe',
@@ -307,7 +370,7 @@ export function catalogPickerModels(models: readonly CatalogModel[]): CatalogMod
   return current.length > 0 ? current : [...models]
 }
 
-/** A model of a provider's static registry (Claude on Vertex, SambaNova, Qwen Code). */
+/** A model of a provider's static registry (Claude on Vertex or Foundry, SambaNova, Qwen Code). */
 export function findCatalogModel(providerId: string | undefined, modelId: string): CatalogModel | undefined {
   const provider = getCatalogProvider(providerId)
   if (!provider || provider.models.kind !== 'static') return undefined

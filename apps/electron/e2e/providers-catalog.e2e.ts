@@ -1,6 +1,7 @@
 /**
  * PRV-01: the providers the Coding Agent had and OpenCode did not (LM Studio, LiteLLM,
- * Requesty, Unbound, Poe, SambaNova, Fireworks AI, Baseten, Qwen Code, GCP Vertex AI).
+ * Requesty, Unbound, Poe, SambaNova, Fireworks AI, Baseten, Qwen Code, GCP Vertex AI), and
+ * Microsoft Foundry (COW-03, chats in microsoft-foundry.e2e.ts).
  * Each one is picked in the provider list, set up with its own fields, and the
  * OpenAI-compatible ones list their models with Refresh Models and chat end to end.
  */
@@ -17,6 +18,7 @@ const CATALOG_LABELS = [
   'GCP Vertex AI',
   'LiteLLM',
   'LM Studio',
+  'Microsoft Foundry',
   'Poe',
   'Qwen Code',
   'Requesty',

@@ -39,8 +39,11 @@ import {
   VERTEX_DEFAULT_REGION,
   VERTEX_GEMINI_PI_PROVIDER,
   catalogBaseUrl,
+  foundryEndpointUrl,
   getCatalogProvider,
+  parseFoundryEndpoint,
   type CatalogProvider,
+  type FoundryConnectionConfig,
   type VertexConnectionConfig,
 } from '@config/provider-catalog'
 import {
@@ -51,6 +54,8 @@ import {
   QwenCodeFields,
   RefreshModelsControl,
   VertexFields,
+  FoundryFields,
+  type FoundryFieldValues,
   type RefreshModelsState,
   type VertexFieldValues,
 } from "./CatalogProviderFields"
@@ -84,6 +89,8 @@ export interface ApiKeySubmitData {
   vertex?: VertexConnectionConfig
   /** Pasted service-account / ADC JSON for Vertex (kept in the credential store) */
   vertexCredentialsJson?: string
+  /** Microsoft Foundry settings (COW-03); the key, if any, is `apiKey` */
+  foundry?: FoundryConnectionConfig
   /** Qwen Code OAuth credentials file */
   credentialsPath?: string
 }
@@ -114,6 +121,8 @@ export interface ApiKeyInputProps {
     vertex?: VertexConnectionConfig
     /** The connection already has a Vertex credentials JSON stored */
     hasVertexCredentials?: boolean
+    /** Microsoft Foundry settings of the connection being edited */
+    foundry?: FoundryConnectionConfig
     /** Qwen Code OAuth credentials file */
     credentialsPath?: string
     /** LM Studio speculative decoding: the draft model of the connection being edited */
@@ -310,6 +319,11 @@ export function ApiKeyInput({
     region: initialValues?.vertex?.region ?? VERTEX_DEFAULT_REGION,
     enable1MContext: initialValues?.vertex?.enable1MContext === true,
   })
+  const [foundryValues, setFoundryValues] = useState<FoundryFieldValues>({
+    endpoint: initialPreset === 'microsoft-foundry' ? foundryEndpointUrl(initialValues?.foundry) : '',
+    auth: initialValues?.foundry?.auth ?? 'api_key',
+    deployments: initialPreset === 'microsoft-foundry' ? (initialValues?.models ?? []).join(', ') : '',
+  })
   const [refreshState, setRefreshState] = useState<RefreshModelsState>({ status: 'idle' })
   const [lmDraft, setLmDraft] = useState<LmStudioDraftValues>(() => {
     const saved = initialPreset === 'lmstudio' ? initialValues?.lmStudioDraftModel?.trim() : undefined
@@ -325,7 +339,8 @@ export function ApiKeyInput({
   const isPiApiKeyFlow = providerType === 'pi_api_key'
   const isBedrock = activePreset === 'amazon-bedrock'
   const catalog = getCatalogProvider(activePreset)
-  const showsApiKey = !isBedrock && catalog?.apiKey !== 'none'
+  const isFoundry = catalog?.route === 'foundry'
+  const showsApiKey = !isBedrock && catalog?.apiKey !== 'none' && !(isFoundry && foundryValues.auth === 'entra_id')
   const showsBaseUrlField = !catalog
     || catalog.baseUrlMode === 'editable'
     || (catalog.baseUrlMode === 'custom-toggle' && useCustomBaseUrl)
@@ -333,7 +348,8 @@ export function ApiKeyInput({
   const modelListKey = catalog
     ? catalog.route === 'vertex'
       ? (vertexValues.family === 'gemini' ? VERTEX_GEMINI_PI_PROVIDER : catalog.id)
-      : catalog.models.kind === 'fetch' ? '' : (catalog.piAuthProvider ?? catalog.id)
+      // Foundry models are deployment names the user typed; the registry only adds metadata
+      : catalog.models.kind === 'fetch' || catalog.route === 'foundry' ? '' : (catalog.piAuthProvider ?? catalog.id)
     : activePreset
   // Hide endpoint/model fields for providers with well-known endpoints handled by the SDK
   const DEFAULT_ENDPOINT_PROVIDERS = new Set(['anthropic', 'openai', 'pi', 'google'])
@@ -610,6 +626,10 @@ export function ApiKeyInput({
 
   /** PRV-01 providers: the server builds the connection from `providerPreset` (catalog-provider-setup.ts). */
   const submitCatalogProvider = (provider: CatalogProvider) => {
+    if (provider.route === 'foundry') {
+      submitFoundry(provider)
+      return
+    }
     let models: string[]
     if (hasPiModels) {
       if (!bestModel || !defaultModel || !cheapModel) {
@@ -672,6 +692,33 @@ export function ApiKeyInput({
       vertex,
       vertexCredentialsJson: vertex && vertexValues.credentialsJson.trim() ? vertexValues.credentialsJson.trim() : undefined,
       credentialsPath: provider.route === 'qwen-code' ? (qwenPath.trim() || QWEN_CODE_DEFAULT_CREDENTIALS_PATH) : undefined,
+    })
+  }
+
+  /** Microsoft Foundry (COW-03): resource or endpoint, sign-in, and deployment names. */
+  const submitFoundry = (provider: CatalogProvider) => {
+    const endpoint = parseFoundryEndpoint(foundryValues.endpoint)
+    if (!endpoint) {
+      setModelError(t('apiSetup.provider.foundryEndpointRequired'))
+      return
+    }
+    const deployments = [...new Set(parseModelList(foundryValues.deployments))]
+    if (deployments.length === 0) {
+      setModelError(t('apiSetup.provider.foundryDeploymentRequired'))
+      return
+    }
+    const key = foundryValues.auth === 'api_key' ? apiKey.trim() : ''
+    if (foundryValues.auth === 'api_key' && !key && !connectionSlug) {
+      setModelError(t('apiSetup.provider.foundryApiKeyRequired'))
+      return
+    }
+    onSubmit({
+      apiKey: key,
+      connectionDefaultModel: deployments[0],
+      models: deployments,
+      modelSelectionMode: 'userDefined3Tier',
+      providerPreset: provider.id,
+      foundry: { ...endpoint, auth: foundryValues.auth },
     })
   }
 
@@ -893,6 +940,17 @@ export function ApiKeyInput({
           }}
           disabled={isDisabled}
           hasStoredCredentials={initialValues?.hasVertexCredentials && initialPreset === 'vertex'}
+        />
+      )}
+      {isFoundry && (
+        <FoundryFields
+          values={foundryValues}
+          onChange={(patch) => {
+            setFoundryValues(v => ({ ...v, ...patch }))
+            setModelError(null)
+          }}
+          disabled={isDisabled}
+          error={modelError}
         />
       )}
       {catalog?.models.kind === 'fetch' && (
@@ -1137,7 +1195,7 @@ export function ApiKeyInput({
             </>
           )}
         </div>
-      ) : !isDefaultProviderPreset && (
+      ) : !isDefaultProviderPreset && !isFoundry && (
         <div className="space-y-2">
           <Label htmlFor="connection-default-model" className="font-normal text-secondary">
             Default Model{' '}

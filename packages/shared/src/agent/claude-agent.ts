@@ -476,7 +476,9 @@ export class ClaudeAgent extends BaseAgent {
   /** Whether this session talks to Anthropic directly, where the Agent tool's model aliases resolve. */
   usesFirstPartyClaude(): boolean {
     const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
-    return connection?.providerType === 'anthropic' && (connection.authType === 'oauth' || connection.authType === 'api_key');
+    // A Microsoft Foundry key is `api_key` too, but its models are deployment names (COW-03).
+    return connection?.providerType === 'anthropic' && !connection.foundry
+      && (connection.authType === 'oauth' || connection.authType === 'api_key');
   }
 
   respondToPermission(requestId: string, allowed: boolean, alwaysAllow: boolean = false): void {

@@ -193,19 +193,21 @@ export function apiSetupMethodToConnectionSetup(
         providerPreset: options.providerPreset,
         vertex: options.vertex,
         vertexCredentialsJson: options.vertexCredentialsJson,
+        foundry: options.foundry,
         credentialsPath: options.credentialsPath,
       }
   }
 }
 
 /** PRV-01 catalog provider fields of a setup (provider-catalog.ts). */
-type CatalogSetupFields = Pick<ApiKeySubmitData, 'providerPreset' | 'vertex' | 'vertexCredentialsJson' | 'credentialsPath'>
+type CatalogSetupFields = Pick<ApiKeySubmitData, 'providerPreset' | 'vertex' | 'vertexCredentialsJson' | 'foundry' | 'credentialsPath'>
 
 function catalogSetupFields(data: ApiKeySubmitData): CatalogSetupFields {
   return {
     providerPreset: data.providerPreset,
     vertex: data.vertex,
     vertexCredentialsJson: data.vertexCredentialsJson,
+    foundry: data.foundry,
     credentialsPath: data.credentialsPath,
   }
 }
@@ -301,6 +303,7 @@ export function useOnboarding({
         providerPreset: options?.providerPreset,
         vertex: options?.vertex,
         vertexCredentialsJson: options?.vertexCredentialsJson,
+        foundry: options?.foundry,
         credentialsPath: options?.credentialsPath,
       }, connectionSlugOverride ?? editingSlug, existingSlugs)
       // Use new unified API
@@ -410,10 +413,11 @@ export function useOnboarding({
     const catalogFields = catalogSetupFields(data)
 
     try {
-      // GCP Vertex AI and Qwen Code authenticate from files or the cloud SDK, not a key:
-      // save without a test chat, as for Bedrock (the server checks the settings).
-      if (catalogProvider && (catalogProvider.route === 'vertex' || catalogProvider.route === 'qwen-code')) {
-        const saved = await handleSaveConfig(undefined, {
+      // GCP Vertex AI and Qwen Code authenticate from files or the cloud SDK, not a key, and
+      // Microsoft Foundry with a key or Microsoft Entra ID: save without a test chat, as for
+      // Bedrock (the server checks the settings; Test connection runs the connection's own route).
+      if (catalogProvider && (catalogProvider.route === 'vertex' || catalogProvider.route === 'qwen-code' || catalogProvider.route === 'foundry')) {
+        const saved = await handleSaveConfig(catalogProvider.route === 'foundry' ? (data.apiKey.trim() || undefined) : undefined, {
           baseUrl: data.baseUrl,
           connectionDefaultModel: data.connectionDefaultModel,
           models: data.models,

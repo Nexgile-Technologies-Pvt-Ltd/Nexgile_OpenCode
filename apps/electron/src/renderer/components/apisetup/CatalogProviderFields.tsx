@@ -1,7 +1,7 @@
 /**
  * Setup-form parts of the PRV-01 catalog providers (provider-catalog.ts): the
- * "Get … API Key" link, Refresh models, and the Qwen Code and GCP Vertex AI
- * sections. ApiKeyInput owns the state; these only render it.
+ * "Get … API Key" link, Refresh models, and the Qwen Code, GCP Vertex AI and
+ * Microsoft Foundry sections. ApiKeyInput owns the state; these only render it.
  */
 
 import { useTranslation, Trans } from "react-i18next"
@@ -21,6 +21,7 @@ import {
   QWEN_CODE_DEFAULT_CREDENTIALS_PATH,
   VERTEX_REGIONS,
   type CatalogProvider,
+  type FoundryAuthMethod,
   type VertexModelFamily,
 } from "@config/provider-catalog"
 
@@ -290,6 +291,101 @@ export function VertexFields({
           </SelectContent>
         </Select>
       </div>
+    </div>
+  )
+}
+
+export interface FoundryFieldValues {
+  /** Resource name or endpoint URL, as typed */
+  endpoint: string
+  auth: FoundryAuthMethod
+  /** Comma-separated deployment names; the first is the default */
+  deployments: string
+}
+
+/**
+ * Microsoft Foundry (COW-03): Claude deployments of a Foundry resource, signed in with the
+ * resource key (the API key field above) or Microsoft Entra ID.
+ */
+export function FoundryFields({
+  values,
+  onChange,
+  disabled,
+  error,
+}: {
+  values: FoundryFieldValues
+  onChange: (patch: Partial<FoundryFieldValues>) => void
+  disabled?: boolean
+  error?: string | null
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className="space-y-4" data-testid="foundry-fields">
+      <div className="rounded-md bg-foreground-2 p-3 text-label-sm text-tertiary space-y-1">
+        <div>{t("apiSetup.provider.foundrySetup.title")}</div>
+        <div><TextLink url="https://learn.microsoft.com/azure/ai-foundry/foundry-models/how-to/use-foundry-models-claude">{t("apiSetup.provider.foundrySetup.step1")}</TextLink></div>
+        <div><TextLink url="https://code.claude.com/docs/en/microsoft-foundry">{t("apiSetup.provider.foundrySetup.step2")}</TextLink></div>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="foundry-endpoint">{t("apiSetup.provider.foundryEndpoint")}</Label>
+        <div className="field-surface rounded-md">
+          <Input
+            id="foundry-endpoint"
+            type="text"
+            value={values.endpoint}
+            onChange={(e) => onChange({ endpoint: e.target.value })}
+            placeholder={t("apiSetup.provider.foundryEndpointPlaceholder")}
+            className="border-0 bg-transparent shadow-none"
+            disabled={disabled}
+          />
+        </div>
+        <p className="text-label-sm text-tertiary">{t("apiSetup.provider.foundryEndpointHint")}</p>
+      </div>
+
+      <div className="space-y-2">
+        <Label>{t("apiSetup.provider.foundryAuth")}</Label>
+        <div className={cn("flex gap-0.5 rounded-md bg-fill-hover p-0.5 bg-foreground-2", disabled && "opacity-50 pointer-events-none")}>
+          {([
+            { value: 'api_key' as const, label: t("apiSetup.provider.foundryAuthApiKey") },
+            { value: 'entra_id' as const, label: t("apiSetup.provider.foundryAuthEntraId") },
+          ]).map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              disabled={disabled}
+              onClick={() => onChange({ auth: value })}
+              aria-pressed={values.auth === value}
+              className={cn(
+                "flex-1 rounded-sm py-1 text-label-sm font-medium transition-colors duration-micro ease-out-subtle hover:duration-instant",
+                values.auth === value ? "bg-raised text-foreground shadow-elev-1" : "text-secondary hover:text-foreground",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {values.auth === 'entra_id' && (
+          <p className="text-label-sm text-tertiary">{t("apiSetup.provider.foundryEntraIdHint")}</p>
+        )}
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="foundry-deployments">{t("apiSetup.provider.foundryDeployments")}</Label>
+        <div className={cn("field-surface rounded-md", error && "ring-1 ring-destructive/40")}>
+          <Input
+            id="foundry-deployments"
+            type="text"
+            value={values.deployments}
+            onChange={(e) => onChange({ deployments: e.target.value })}
+            placeholder={t("apiSetup.provider.foundryDeploymentsPlaceholder")}
+            className="border-0 bg-transparent shadow-none"
+            disabled={disabled}
+          />
+        </div>
+        <p className="text-label-sm text-tertiary">{t("apiSetup.provider.foundryDeploymentsHint")}</p>
+      </div>
+      {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
     </div>
   )
 }

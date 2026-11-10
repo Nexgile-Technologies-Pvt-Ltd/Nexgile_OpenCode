@@ -21,7 +21,7 @@ import type { ThinkingLevel } from '../agent/thinking-levels'
 import type { BoundPr, PrMonitorState } from './pr-watch'
 import type { BtwExchange, BtwUsage } from '../slash-commands/btw'
 import type { CustomEndpointConfig } from '../config/llm-connections'
-import type { VertexConnectionConfig } from '../config/provider-catalog'
+import type { FoundryConnectionConfig, VertexConnectionConfig } from '../config/provider-catalog'
 import type {
   AuthRequest as SharedAuthRequest,
   CredentialInputMode as SharedCredentialInputMode,
@@ -953,6 +953,8 @@ export interface LlmConnectionSetup {
   vertex?: VertexConnectionConfig
   /** Pasted Vertex credentials JSON; kept in the credential store, never in config.json. */
   vertexCredentialsJson?: string
+  /** Microsoft Foundry settings (providerPreset 'microsoft-foundry'); the key travels as `credential`. */
+  foundry?: FoundryConnectionConfig
   /** Qwen Code OAuth credentials file (providerPreset 'qwen-code'). */
   credentialsPath?: string
 }

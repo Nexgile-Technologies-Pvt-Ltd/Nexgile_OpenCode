@@ -81,6 +81,10 @@ class ModelRefreshService {
     if (connection.vertex && connection.providerType === 'anthropic') {
       return
     }
+    // Claude on Microsoft Foundry (COW-03): the models are the deployment names entered at setup
+    if (connection.foundry) {
+      return
+    }
 
     const providerType = connection.providerType as FetchableProvider
     const fetcher = this.fetchers[providerType]

@@ -210,6 +210,7 @@ Pick these in the provider list of **I use other provider** (onboarding) or **Se
 | **Fireworks AI**, **Baseten** | API key | The Pi SDK catalog |
 | **Qwen Code** | The OAuth credentials file the official Qwen client writes (default `~/.qwen/oauth_creds.json`); the token is refreshed when it expires. The free tier has been discontinued. | Built-in list |
 | **GCP Vertex AI** | Project ID and region, plus a credentials JSON, a key file path, or application default credentials (`gcloud auth application-default login`) | Claude (Claude Agent SDK, built-in list with prices) or Gemini (Pi SDK) |
+| **Microsoft Foundry** | Resource name or endpoint (`https://<resource>.services.ai.azure.com/anthropic`), then the resource key or **Microsoft Entra ID** (your Azure sign-in: `az login`, environment or managed identity) | Claude deployments by name (Claude Agent SDK); a deployment named after a Claude model gets its prices and context window. Azure OpenAI stays a separate provider. |
 
 Requesty and Unbound receive the app's name (`HTTP-Referer`, `X-Title`) with each request, as they ask.
 
