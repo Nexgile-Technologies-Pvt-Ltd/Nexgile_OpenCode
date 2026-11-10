@@ -54,12 +54,54 @@ export interface PluginCatalogEntry extends CatalogEntryBase {
   pluginName?: string;
 }
 
+/** Live MCP registries (MCP-01): the official MCP Registry and Smithery */
+export type LiveRegistryId = 'mcp-registry' | 'smithery';
+
+/** Marketplace categories (MCP-01) */
+export type McpMarketplaceCategory =
+  | 'development'
+  | 'productivity'
+  | 'data'
+  | 'web'
+  | 'monitoring'
+  | 'design'
+  | 'reference'
+  | 'community';
+
+/** A value a server needs from the user: an environment variable (local servers) or a header (remote servers) */
+export interface McpEntryInput {
+  kind: 'env' | 'header';
+  name: string;
+  description?: string;
+  isRequired: boolean;
+  /** Stored in the credential store, never in a config file */
+  isSecret: boolean;
+  /** Default or template value from the registry */
+  default?: string;
+}
+
 export interface McpCatalogEntry extends CatalogEntryBase {
   kind: 'mcp';
   /** Same shape as an .mcp.json server entry */
   mcp: PluginMcpServerEntry;
   /** What the user has to do after adding it (sign in, set a key…) */
   setup?: string;
+  /** The registry vouches for it (Smithery's verified flag, or a registry file's `verified`) */
+  verified?: boolean;
+  /** Marketplace categories; derived from tags, name and description when a registry gives none */
+  categories?: McpMarketplaceCategory[];
+  /** The server's name in its live registry (`io.github.acme/postgres`, `neon/postgres`) */
+  sourceName?: string;
+  /** Source repository URL */
+  repository?: string;
+  /** What runs it: a local Node, Python or Docker process, or a remote server */
+  runtime?: 'node' | 'python' | 'docker' | 'remote';
+  /** Environment variables or headers the server takes */
+  inputs?: McpEntryInput[];
+  /** The registry package a local server runs (official MCP Registry) */
+  package?: { registryType: string; identifier: string; version?: string };
+  /** Smithery: how many people use it */
+  useCount?: number;
 }
 
 export interface ApiCatalogEntry extends CatalogEntryBase {
@@ -93,6 +135,8 @@ export interface CatalogSettings {
   registries: CatalogRegistryConfig[];
   /** Show the curated registry that ships with the app (default true) */
   includeBuiltin: boolean;
+  /** Live MCP registries the user turned off or on (MCP-01; default on) */
+  liveRegistries?: Partial<Record<LiveRegistryId, boolean>>;
 }
 
 /**
@@ -116,6 +160,13 @@ export interface ManagedCatalogSettings {
   includeCuratedMarketplaces?: boolean;
   /** Forbidden marketplaces (#64): ids, `owner/repo`, Git URLs or folder paths */
   blockedMarketplaces?: string[];
+  /** false hides the live MCP registries, the MCP Registry and Smithery (MCP-01) */
+  includeLiveRegistries?: boolean;
+  /**
+   * MCP servers hidden from the marketplace (MCP-01), as in managed settings'
+   * `allowedMcpServers`: `name:`, `url:` or `command:` followed by a glob, or a bare glob
+   */
+  blockedMcpServers?: string[];
   /** Where the managed settings were read from */
   path?: string;
 }
@@ -127,14 +178,19 @@ export interface CatalogSettingsView {
   /** Effective value after managed settings */
   includeBuiltin: boolean;
   allowCustomRegistries: boolean;
+  /** The live MCP registries may be used (MCP-01) */
+  includeLiveRegistries: boolean;
 }
 
 export interface CatalogRegistryStatus {
   id: string;
   name: string;
   url?: string;
-  /** 'marketplace': a plugin marketplace from a Git repository (#64); default: a registry file */
-  kind?: 'registry' | 'marketplace';
+  /**
+   * 'marketplace': a plugin marketplace from a Git repository (#64); 'live': a
+   * live MCP registry searched page by page (MCP-01); default: a registry file
+   */
+  kind?: 'registry' | 'marketplace' | 'live';
   /** Marketplaces: the commit the local copy is at */
   commit?: string;
   /** The curated registry that ships with the app */
@@ -255,4 +311,45 @@ export interface MarketplacesView {
   managedPath?: string;
   /** The marketplace the call added or changed */
   changedId?: string;
+}
+
+// ============================================================
+// MCP marketplace (MCP-01)
+// ============================================================
+
+export interface McpMarketplaceQuery {
+  query?: string;
+  category?: McpMarketplaceCategory;
+  /** From the previous page: continue the live registries */
+  cursor?: string;
+  /** Ask the registries again instead of answering from the cache */
+  refresh?: boolean;
+}
+
+/** How one registry answered: `unreachable` = no answer at all (offline), `error` = it answered with an error */
+export interface McpMarketplaceSourceStatus {
+  id: string;
+  name: string;
+  kind: 'live' | 'curated' | 'registry';
+  state: 'ok' | 'error' | 'unreachable';
+  error?: string;
+  /** Its entries are the copy saved when it last answered */
+  fromCache?: boolean;
+  fetchedAt?: number;
+}
+
+/**
+ * - ok: every live registry answered
+ * - degraded: some did not
+ * - offline: none answered at all (no network)
+ * - unavailable: none answered with results (all returned errors)
+ */
+export type McpMarketplaceStatus = 'ok' | 'degraded' | 'offline' | 'unavailable';
+
+export interface McpMarketplacePage {
+  entries: CatalogListingEntry[];
+  sources: McpMarketplaceSourceStatus[];
+  status: McpMarketplaceStatus;
+  /** Pass to the next call for more; absent at the end */
+  nextCursor?: string;
 }

@@ -99,7 +99,9 @@ describe('registries (KR-120)', () => {
   it('lists the curated registry offline and adds a file registry', async () => {
     const { registryPath } = makeRegistry();
     let registries = await loadCatalogRegistries({ configDir });
-    expect(registries.map(r => r.status.id)).toEqual([BUILTIN_REGISTRY_ID]);
+    // The live MCP registries (MCP-01) list no entries here: the MCP marketplace searches them
+    expect(registries.map(r => r.status.id)).toEqual(['mcp-registry', 'smithery', BUILTIN_REGISTRY_ID]);
+    expect(registries.filter(r => r.status.kind === 'live').every(r => r.entries.length === 0)).toBe(true);
 
     const added = addCatalogRegistry('Acme', pathToFileURL(registryPath).href, configDir);
     expect(added.id).toBe('acme');

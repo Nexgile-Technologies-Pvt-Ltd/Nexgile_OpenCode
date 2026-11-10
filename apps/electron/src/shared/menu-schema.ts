@@ -415,6 +415,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   labels: 'Tag',
   plugins: 'Puzzle',
   directory: 'Store',
+  'mcp-marketplace': 'Server',
   office: 'FileSpreadsheet',
   enterprise: 'Activity',
   account: 'BadgeCheck',

@@ -35,6 +35,7 @@ import {
   FolderKanban,
   PanelsTopLeft,
   Briefcase,
+  Store,
 } from "lucide-react"
 // SessionStatusIcons no longer used - icons come from dynamic sessionStatuses
 import { SourceAvatar } from "@/components/ui/source-avatar"
@@ -1071,6 +1072,7 @@ function AppShellContent({
   useAction('mcp.openUserConfig', () => openMcpConfig('user'))
   useAction('mcp.openWorkspaceConfig', () => openMcpConfig('workspace'))
   useAction('mcp.openProjectConfig', () => openMcpConfig('project'))
+  useAction('mcp.openMarketplace', () => navigate(routes.view.settings('mcp-marketplace')))
 
   // Terminal toggle (Ctrl+`) - the focused session's terminal panel
   useAction('view.toggleTerminal', () => {
@@ -2612,6 +2614,15 @@ function AppShellContent({
                       onOpenSearch={() => setSearchActive(true)}
                     />
                     )
+                  )}
+                  {/* MCP marketplace (MCP-01): on the All and MCP sources lists */}
+                  {isSourcesNavigation(navState) && activeWorkspace && (!sourceFilter || (sourceFilter.kind === 'type' && sourceFilter.sourceType === 'mcp')) && (
+                    <HeaderIconButton
+                      icon={<Store className="h-4 w-4" />}
+                      tooltip={t("mcpMarketplace.browseButton")}
+                      aria-label={t("mcpMarketplace.browseButton")}
+                      onClick={() => navigate(routes.view.settings('mcp-marketplace'))}
+                    />
                   )}
                   {/* Add Source button (only for sources mode) - uses filter-aware edit config */}
                   {isSourcesNavigation(navState) && activeWorkspace && (

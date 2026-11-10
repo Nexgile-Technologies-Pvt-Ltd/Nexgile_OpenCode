@@ -23,7 +23,11 @@ import {
   loadCatalogRegistries,
   removeCatalogRegistry,
   setCatalogRegistryEnabled,
+  searchMcpMarketplace,
+  MCP_MARKETPLACE_CATEGORIES,
   type CatalogInstallResult,
+  type McpMarketplacePage,
+  type McpMarketplaceQuery,
   type CatalogListing,
   type CatalogSettingsView,
 } from '@nexgile/shared/catalog'
@@ -35,6 +39,7 @@ import { broadcastPluginChanges } from './plugins'
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.catalog.LIST,
   RPC_CHANNELS.catalog.INSTALL,
+  RPC_CHANNELS.catalog.SEARCH_MCP,
   RPC_CHANNELS.catalog.GET_SETTINGS,
   RPC_CHANNELS.catalog.ADD_REGISTRY,
   RPC_CHANNELS.catalog.REMOVE_REGISTRY,
@@ -54,10 +59,12 @@ export function registerCatalogHandlers(server: RpcServer, deps: HandlerDeps): v
     return buildCatalogListing(workspace.rootPath, registries)
   })
 
-  server.handle(RPC_CHANNELS.catalog.INSTALL, async (_ctx, workspaceId: string, registryId: string, entryId: string, options?: { acceptScan?: string }): Promise<CatalogInstallResult> => {
+  server.handle(RPC_CHANNELS.catalog.INSTALL, async (_ctx, workspaceId: string, registryId: string, entryId: string, options?: { acceptScan?: string; sourceName?: string }): Promise<CatalogInstallResult> => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) return { success: false, error: 'Workspace not found' }
-    const found = await findCatalogEntry(String(registryId), String(entryId))
+    // A live MCP registry entry (MCP-01) is looked up by its registry name when no recent search listed it
+    const sourceName = typeof options?.sourceName === 'string' && options.sourceName.trim() ? options.sourceName.trim() : undefined
+    const found = await findCatalogEntry(String(registryId), String(entryId), undefined, { sourceName })
     if (!found) return { success: false, error: 'Catalog entry not found' }
     const acceptScan = typeof options?.acceptScan === 'string' && options.acceptScan ? options.acceptScan : undefined
     const result = await installCatalogEntry(workspace.rootPath, found.registry.id, found.entry, { acceptScan })
@@ -70,6 +77,21 @@ export function registerCatalogHandlers(server: RpcServer, deps: HandlerDeps): v
       }
     }
     return result
+  })
+
+  // The MCP marketplace (MCP-01): live registries merged with the catalog's MCP servers
+  server.handle(RPC_CHANNELS.catalog.SEARCH_MCP, async (_ctx, workspaceId: string, query?: McpMarketplaceQuery): Promise<McpMarketplacePage> => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    const category = typeof query?.category === 'string' && (MCP_MARKETPLACE_CATEGORIES as readonly string[]).includes(query.category) ? query.category : undefined
+    const page = await searchMcpMarketplace(workspace?.rootPath ?? null, {
+      query: typeof query?.query === 'string' ? query.query.slice(0, 200) : undefined,
+      category,
+      cursor: typeof query?.cursor === 'string' ? query.cursor : undefined,
+      refresh: !!query?.refresh,
+    })
+    const failed = page.sources.filter(s => s.state !== 'ok')
+    if (failed.length > 0) deps.platform.logger?.info(`CATALOG_MCP_SEARCH: ${page.status}: ${failed.map(s => `${s.id} ${s.state}${s.error ? ` (${s.error})` : ''}`).join('; ')}`)
+    return page
   })
 
   server.handle(RPC_CHANNELS.catalog.GET_SETTINGS, async (): Promise<CatalogSettingsView> => getCatalogSettingsView())

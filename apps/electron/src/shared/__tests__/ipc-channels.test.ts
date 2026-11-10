@@ -107,6 +107,7 @@ const EXPECTED_CHANNELS: string[] = [
   'catalog:install',
   'catalog:list',
   'catalog:removeRegistry',
+  'catalog:searchMcp',
   'catalog:setRegistryEnabled',
   'chatContext:checkFiles',
   'chatContext:resolve',

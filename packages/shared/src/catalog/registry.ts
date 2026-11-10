@@ -14,6 +14,16 @@ import type { ApiSourceConfig } from '../sources/types.ts';
 import { BUILTIN_REGISTRY_ID, BUILTIN_REGISTRY_NAME, getBuiltinRegistry } from './builtin.ts';
 import { ID_PATTERN, isRegistryConfig, readManagedCatalogSettings } from './managed.ts';
 import { loadMarketplaceRegistries, marketplaceStateKey } from '../marketplaces/catalog.ts';
+import {
+  LIVE_REGISTRY_IDS,
+  LIVE_REGISTRY_NAMES,
+  enabledLiveRegistries,
+  fetchLiveEntry,
+  findRecentLiveEntry,
+  isLiveRegistryId,
+  isMcpEntryBlocked,
+  liveRegistryUrl,
+} from './live.ts';
 
 export { MANAGED_CATALOG_ENV, MANAGED_CATALOG_FILE, readManagedCatalogSettings } from './managed.ts';
 import type {
@@ -24,6 +34,8 @@ import type {
   CatalogRegistryStatus,
   CatalogSettings,
   CatalogSettingsView,
+  LiveRegistryId,
+  McpMarketplaceCategory,
 } from './types.ts';
 
 const FETCH_TIMEOUT_MS = 15_000;
@@ -67,6 +79,7 @@ function strRecord(value: unknown): Record<string, string> | undefined {
 
 const API_AUTH_TYPES = new Set(['bearer', 'header', 'query', 'basic', 'oauth', 'none']);
 const MCP_AUTH_TYPES = new Set(['oauth', 'bearer', 'none']);
+const MCP_CATEGORIES = new Set(['development', 'productivity', 'data', 'web', 'monitoring', 'design', 'reference', 'community']);
 
 /** Validate one registry entry; returns null (with a reason) for an entry the app cannot use */
 export function parseCatalogEntry(raw: unknown, impliedKind?: CatalogEntryKind): { entry: CatalogEntry | null; error?: string } {
@@ -114,11 +127,14 @@ export function parseCatalogEntry(raw: unknown, impliedKind?: CatalogEntryKind):
     if (!command && !url) return { entry: null, error: `MCP server "${id}" needs a command or a url` };
     const type = str(m.type) ?? str(m.transport);
     const authType = str(m.authType);
+    const categories = strList(r.categories)?.filter((c): c is McpMarketplaceCategory => MCP_CATEGORIES.has(c));
     return {
       entry: {
         ...base,
         kind,
         setup: str(r.setup),
+        ...(r.verified === true ? { verified: true } : {}),
+        ...(categories && categories.length > 0 ? { categories } : {}),
         mcp: command
           ? { type: 'stdio', command, args: strList(m.args), env: strRecord(m.env) }
           : {
@@ -200,9 +216,13 @@ function settingsPath(configDir: string): string {
 export function readCatalogSettings(configDir: string = CONFIG_DIR): CatalogSettings {
   try {
     const raw = readJson(settingsPath(configDir)) as Partial<CatalogSettings>;
+    const live = raw.liveRegistries && typeof raw.liveRegistries === 'object' ? raw.liveRegistries as Record<string, unknown> : null;
+    const liveRegistries: Partial<Record<LiveRegistryId, boolean>> = {};
+    for (const id of LIVE_REGISTRY_IDS) if (typeof live?.[id] === 'boolean') liveRegistries[id] = live[id] as boolean;
     return {
       includeBuiltin: raw.includeBuiltin !== false,
       registries: Array.isArray(raw.registries) ? raw.registries.filter(isRegistryConfig) : [],
+      ...(Object.keys(liveRegistries).length > 0 ? { liveRegistries } : {}),
     };
   } catch {
     return { ...DEFAULT_SETTINGS, registries: [] };
@@ -222,6 +242,7 @@ export function getCatalogSettingsView(configDir: string = CONFIG_DIR): CatalogS
     managed,
     includeBuiltin: managed?.includeBuiltin ?? settings.includeBuiltin,
     allowCustomRegistries: managed?.allowCustomRegistries ?? true,
+    includeLiveRegistries: managed?.includeLiveRegistries ?? true,
   };
 }
 
@@ -229,9 +250,10 @@ export function getCatalogSettingsView(configDir: string = CONFIG_DIR): CatalogS
 export function toRegistryId(name: string, taken: Iterable<string>): string {
   const used = new Set(taken);
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'registry';
-  let id = base === BUILTIN_REGISTRY_ID ? `${base}-2` : base;
+  const reserved = (value: string) => value === BUILTIN_REGISTRY_ID || isLiveRegistryId(value);
+  let id = reserved(base) ? `${base}-2` : base;
   let n = 2;
-  while (used.has(id) || id === BUILTIN_REGISTRY_ID) id = `${base}-${n++}`;
+  while (used.has(id) || reserved(id)) id = `${base}-${n++}`;
   return id;
 }
 
@@ -268,6 +290,10 @@ export function setCatalogRegistryEnabled(id: string, enabled: boolean, configDi
   const settings = readCatalogSettings(configDir);
   if (id === BUILTIN_REGISTRY_ID) {
     writeCatalogSettings({ ...settings, includeBuiltin: enabled }, configDir);
+    return true;
+  }
+  if (isLiveRegistryId(id)) {
+    writeCatalogSettings({ ...settings, liveRegistries: { ...settings.liveRegistries, [id]: enabled } }, configDir);
     return true;
   }
   if (!settings.registries.some(r => r.id === id)) return false;
@@ -374,6 +400,25 @@ export async function loadCatalogRegistries(options: { refresh?: boolean; config
     loadMarketplaceRegistries({ configDir, refresh: options.refresh }),
   ]);
   loaded.push(...marketplaces);
+  // Live MCP registries (MCP-01): searched page by page in the MCP marketplace, so no entries here
+  if (view.includeLiveRegistries) {
+    const enabledLive = new Set(enabledLiveRegistries(view));
+    for (const id of LIVE_REGISTRY_IDS) {
+      loaded.push({
+        status: {
+          id,
+          name: LIVE_REGISTRY_NAMES[id],
+          url: liveRegistryUrl(id),
+          kind: 'live',
+          builtin: false,
+          managed: false,
+          enabled: enabledLive.has(id),
+          entryCount: 0,
+        },
+        entries: [],
+      });
+    }
+  }
   const builtin = getBuiltinRegistry();
   loaded.push({
     status: {
@@ -390,10 +435,38 @@ export async function loadCatalogRegistries(options: { refresh?: boolean; config
   return loaded;
 }
 
-/** Find an entry by registry and id */
-export async function findCatalogEntry(registryId: string, entryId: string, configDir?: string): Promise<{ entry: CatalogEntry; registry: CatalogRegistryStatus } | null> {
+/**
+ * Find an entry by registry and id. A live MCP registry's entry comes from a
+ * recent search, else from the registry by `sourceName` (its name there).
+ * Entries the organization hides are not found.
+ */
+export async function findCatalogEntry(
+  registryId: string,
+  entryId: string,
+  configDir?: string,
+  options: { sourceName?: string } = {},
+): Promise<{ entry: CatalogEntry; registry: CatalogRegistryStatus } | null> {
+  if (isLiveRegistryId(registryId)) {
+    const view = getCatalogSettingsView(configDir ?? CONFIG_DIR);
+    if (!enabledLiveRegistries(view).includes(registryId)) return null;
+    let entry = findRecentLiveEntry(registryId, entryId);
+    if (!entry && options.sourceName) {
+      try {
+        entry = await fetchLiveEntry(registryId, options.sourceName);
+      } catch {
+        entry = null;
+      }
+    }
+    if (!entry || entry.id !== entryId || isMcpEntryBlocked(entry, view.managed?.blockedMcpServers ?? [])) return null;
+    return {
+      entry,
+      registry: { id: registryId, name: LIVE_REGISTRY_NAMES[registryId], url: liveRegistryUrl(registryId), kind: 'live', builtin: false, managed: false, enabled: true, entryCount: 0 },
+    };
+  }
   const registries = await loadCatalogRegistries({ configDir });
   const registry = registries.find(r => r.status.id === registryId);
   const entry = registry?.entries.find(e => e.id === entryId);
-  return registry && entry ? { entry, registry: registry.status } : null;
+  if (!registry || !entry) return null;
+  if (entry.kind === 'mcp' && isMcpEntryBlocked(entry, getCatalogSettingsView(configDir ?? CONFIG_DIR).managed?.blockedMcpServers ?? [])) return null;
+  return { entry, registry: registry.status };
 }

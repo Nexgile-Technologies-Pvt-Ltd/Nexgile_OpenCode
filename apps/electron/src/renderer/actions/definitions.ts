@@ -76,6 +76,14 @@ export const actions = {
     defaultHotkey: null,
     category: 'General',
   },
+  // MCP marketplace (MCP-01): servers from the MCP Registry and Smithery
+  'mcp.openMarketplace': {
+    id: 'mcp.openMarketplace',
+    label: 'Add MCP Servers',
+    description: 'Browse the MCP Registry and Smithery and add servers without editing JSON',
+    defaultHotkey: null,
+    category: 'General',
+  },
   'app.keyboardShortcuts': {
     id: 'app.keyboardShortcuts',
     label: 'Keyboard Shortcuts',

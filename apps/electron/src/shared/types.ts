@@ -111,6 +111,8 @@ import type {
   CatalogListingEntry,
   CatalogRegistryStatus,
   CatalogSettingsView,
+  McpMarketplacePage,
+  McpMarketplaceQuery,
   MarketplacesView,
 } from '@nexgile/shared/catalog/types';
 export type { CatalogEntry, CatalogInstallResult, CatalogListing, CatalogListingEntry, CatalogRegistryStatus, CatalogSettingsView, MarketplacesView };
@@ -769,7 +771,9 @@ export interface ElectronAPI {
   decideProjectMcp(workspaceId: string, projectRoot: string, decision: 'approve' | 'disable'): Promise<ProjectMcpReview>
   onProjectMcpChanged(callback: (workspaceId: string) => void): () => void
   listCatalog(workspaceId: string, options?: { refresh?: boolean }): Promise<CatalogListing>
-  installCatalogEntry(workspaceId: string, registryId: string, entryId: string, options?: { acceptScan?: string }): Promise<CatalogInstallResult>
+  installCatalogEntry(workspaceId: string, registryId: string, entryId: string, options?: { acceptScan?: string; sourceName?: string }): Promise<CatalogInstallResult>
+  /** The MCP marketplace (MCP-01): live registries merged with the catalog's MCP servers */
+  searchMcpMarketplace(workspaceId: string, query?: McpMarketplaceQuery): Promise<McpMarketplacePage>
   getCatalogSettings(): Promise<CatalogSettingsView>
   addCatalogRegistry(name: string, url: string): Promise<CatalogSettingsView>
   removeCatalogRegistry(registryId: string): Promise<CatalogSettingsView>

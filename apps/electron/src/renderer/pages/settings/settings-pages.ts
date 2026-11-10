@@ -26,6 +26,7 @@ import PermissionsSettingsPage from './PermissionsSettingsPage'
 import LabelsSettingsPage from './LabelsSettingsPage'
 import PluginsSettingsPage from './PluginsSettingsPage'
 import DirectorySettingsPage from './DirectorySettingsPage'
+import McpMarketplacePage from './McpMarketplacePage'
 import ShortcutsPage from './ShortcutsPage'
 import PreferencesPage from './PreferencesPage'
 import EnterpriseSettingsPage from './EnterpriseSettingsPage'
@@ -51,6 +52,7 @@ export const SETTINGS_PAGE_COMPONENTS: Record<SettingsSubpage, ComponentType> = 
   labels: LabelsSettingsPage,
   plugins: PluginsSettingsPage,
   directory: DirectorySettingsPage,
+  'mcp-marketplace': McpMarketplacePage,
   shortcuts: ShortcutsPage,
   output: OutputSettingsPage,
   preferences: PreferencesPage,

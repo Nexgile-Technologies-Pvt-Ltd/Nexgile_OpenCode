@@ -33,7 +33,7 @@ import {
   SettingsSegmentedControl,
 } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
-import { routes } from '@/lib/navigate'
+import { navigate, routes } from '@/lib/navigate'
 import { useDirectoryFilter, type DirectoryFilter } from '@/lib/directory-navigation'
 import { useReviewedInstall } from '@/components/settings/SecurityScanReview'
 import { cn } from '@/lib/utils'
@@ -209,9 +209,12 @@ function RegistryRow({ registry, onChanged }: { registry: CatalogRegistryStatus;
   const origin = registry.builtin
     ? t('settings.directory.builtinRegistry')
     : registry.url ?? ''
-  const status = registry.error
-    ? (registry.fromCache ? t('settings.directory.registryCached', { error: registry.error }) : t('settings.directory.registryError', { error: registry.error }))
-    : t('settings.directory.registryEntries', { count: registry.entryCount })
+  // Live MCP registries (MCP-01) are searched in the MCP marketplace, not loaded whole
+  const status = registry.kind === 'live'
+    ? t('settings.directory.liveRegistry')
+    : registry.error
+      ? (registry.fromCache ? t('settings.directory.registryCached', { error: registry.error }) : t('settings.directory.registryError', { error: registry.error }))
+      : t('settings.directory.registryEntries', { count: registry.entryCount })
 
   return (
     <div className="flex items-center">
@@ -225,7 +228,17 @@ function RegistryRow({ registry, onChanged }: { registry: CatalogRegistryStatus;
           onCheckedChange={(enabled) => void run(() => window.electronAPI.setCatalogRegistryEnabled(registry.id, enabled))}
         />
       </div>
-      {!registry.builtin && !registry.managed && (
+      {registry.kind === 'live' && registry.enabled && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mr-4"
+          onClick={() => navigate(routes.view.settings('mcp-marketplace'))}
+        >
+          {t('mcpMarketplace.browseButton')}
+        </Button>
+      )}
+      {!registry.builtin && !registry.managed && registry.kind !== 'live' && (
         <Button
           variant="ghost"
           size="sm"

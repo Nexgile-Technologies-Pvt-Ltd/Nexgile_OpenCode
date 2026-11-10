@@ -18,6 +18,7 @@ import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
 import { useMcpServerAllowed } from '@/hooks/useManagedSettings'
 import { useAtomValue } from 'jotai'
 import { projectMcpReviewsAtom, reviewForProjectRoot } from '@/atoms/project-mcp'
+import { navigate, routes } from '@/lib/navigate'
 
 /** Source type, shown as the row's trailing meta (MCP · API · Folder) */
 const SOURCE_TYPE_LABEL_KEYS: Record<string, string> = {
@@ -117,6 +118,12 @@ export function SourcesListPanel({
                 workspaceRootPath
               )}
             />
+          )}
+          {/* MCP marketplace (MCP-01) */}
+          {(!sourceFilter || (sourceFilter.kind === 'type' && sourceFilter.sourceType === 'mcp')) && (
+            <Button variant="ghost" onClick={() => navigate(routes.view.settings('mcp-marketplace'))}>
+              {t('mcpMarketplace.browseButton')}
+            </Button>
           )}
         </EntityListEmptyScreen>
       }

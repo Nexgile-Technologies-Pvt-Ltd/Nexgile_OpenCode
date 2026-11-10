@@ -87,7 +87,7 @@ function guideFor(entry: McpCatalogEntry | ApiCatalogEntry): string {
 }
 
 /** Workspace sources added from a catalog entry, keyed by `{registryId}/{entryId}` */
-function catalogSources(workspaceRoot: string): Map<string, string> {
+export function catalogSourceSlugs(workspaceRoot: string): Map<string, string> {
   const map = new Map<string, string>();
   for (const source of loadWorkspaceSources(workspaceRoot)) {
     if (source.config.catalog && !map.has(source.config.catalog)) map.set(source.config.catalog, source.config.slug);
@@ -101,7 +101,7 @@ export function addCatalogConnector(
   registryId: string,
   entry: McpCatalogEntry | ApiCatalogEntry,
 ): CatalogInstallResult {
-  const existing = catalogSources(workspaceRoot).get(catalogKey(registryId, entry.id));
+  const existing = catalogSourceSlugs(workspaceRoot).get(catalogKey(registryId, entry.id));
   if (existing) return { success: true, kind: entry.kind, sourceSlug: existing };
   const slug = generateSourceSlug(workspaceRoot, entry.id);
   const config = catalogEntryToSourceConfig(registryId, entry, slug);
@@ -156,7 +156,7 @@ export async function installCatalogEntry(
 /** The catalog with each entry's state in a workspace (installed, update available) */
 export function buildCatalogListing(workspaceRoot: string, registries: LoadedRegistry[]): CatalogListing {
   const plugins = readPluginState(workspaceRoot).plugins;
-  const sources = catalogSources(workspaceRoot);
+  const sources = catalogSourceSlugs(workspaceRoot);
   const entries: CatalogListingEntry[] = [];
   for (const registry of registries) {
     for (const entry of registry.entries) {

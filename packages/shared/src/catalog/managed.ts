@@ -78,6 +78,10 @@ export function readManagedCatalogSettings(configDir: string = CONFIG_DIR): Mana
         blockedMarketplaces: Array.isArray(raw.blockedMarketplaces)
           ? (raw.blockedMarketplaces as unknown[]).filter((b): b is string => typeof b === 'string' && !!b.trim()).map(b => b.trim())
           : undefined,
+        includeLiveRegistries: bool('includeLiveRegistries'),
+        blockedMcpServers: Array.isArray(raw.blockedMcpServers)
+          ? (raw.blockedMcpServers as unknown[]).filter((b): b is string => typeof b === 'string' && !!b.trim()).map(b => b.trim())
+          : undefined,
       };
     } catch {
       continue;

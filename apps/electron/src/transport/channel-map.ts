@@ -347,6 +347,7 @@ export const CHANNEL_MAP = {
   onProjectMcpChanged: listener(RPC_CHANNELS.mcpConfig.PROJECT_CHANGED),
   listCatalog: invoke(RPC_CHANNELS.catalog.LIST),
   installCatalogEntry: invoke(RPC_CHANNELS.catalog.INSTALL),
+  searchMcpMarketplace: invoke(RPC_CHANNELS.catalog.SEARCH_MCP),
   getCatalogSettings: invoke(RPC_CHANNELS.catalog.GET_SETTINGS),
   addCatalogRegistry: invoke(RPC_CHANNELS.catalog.ADD_REGISTRY),
   removeCatalogRegistry: invoke(RPC_CHANNELS.catalog.REMOVE_REGISTRY),

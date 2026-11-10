@@ -44,6 +44,7 @@ export const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'mcp.openUserConfig': 'shortcuts.action.openUserMcpConfig',
   'mcp.openWorkspaceConfig': 'shortcuts.action.openWorkspaceMcpConfig',
   'mcp.openProjectConfig': 'shortcuts.action.openProjectMcpConfig',
+  'mcp.openMarketplace': 'shortcuts.action.openMcpMarketplace',
   'view.toggleSourceControl': 'shortcuts.action.toggleSourceControl',
   'view.toggleTerminal': 'shortcuts.action.toggleTerminal',
   'view.toggleStatusBar': 'shortcuts.action.toggleStatusBar',

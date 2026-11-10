@@ -404,8 +404,10 @@ export const RPC_CHANNELS = {
   catalog: {
     /** (workspaceId, { refresh? }) → CatalogListing */
     LIST: 'catalog:list',
-    /** (workspaceId, registryId, entryId) → CatalogInstallResult */
+    /** (workspaceId, registryId, entryId, { acceptScan?, sourceName? }) → CatalogInstallResult */
     INSTALL: 'catalog:install',
+    /** (workspaceId, McpMarketplaceQuery) → McpMarketplacePage: the MCP marketplace (MCP-01) */
+    SEARCH_MCP: 'catalog:searchMcp',
     /** () → CatalogSettingsView */
     GET_SETTINGS: 'catalog:getSettings',
     /** (name, url) → CatalogSettingsView */
