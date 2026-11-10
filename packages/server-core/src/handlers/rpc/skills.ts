@@ -1,7 +1,7 @@
 import { join } from 'path'
 import { existsSync, readdirSync, statSync } from 'fs'
 import { RPC_CHANNELS, type SkillFile } from '@nexgile/shared/protocol'
-import type { SkillDetailResult, SkillsMarketplacePage, SkillsMarketplaceQuery } from '@nexgile/shared/skills/marketplace/types'
+import type { MarketplaceInstallState, SkillDetailResult, SkillInstallRequest, SkillInstallResult, SkillResolveUrlResult, SkillsMarketplacePage, SkillsMarketplaceQuery } from '@nexgile/shared/skills/marketplace/types'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -20,6 +20,11 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.skills.MARKETPLACE_SEARCH,
   RPC_CHANNELS.skills.MARKETPLACE_SET_GITHUB_TOKEN,
   RPC_CHANNELS.skills.MARKETPLACE_DETAIL,
+  RPC_CHANNELS.skills.MARKETPLACE_INSTALL,
+  RPC_CHANNELS.skills.MARKETPLACE_UPDATE,
+  RPC_CHANNELS.skills.MARKETPLACE_UNINSTALL,
+  RPC_CHANNELS.skills.MARKETPLACE_INSTALLED,
+  RPC_CHANNELS.skills.MARKETPLACE_RESOLVE_URL,
 ] as const
 
 const GITHUB_TOKEN_ID = { type: 'github_token' } as const
@@ -41,6 +46,11 @@ async function pushSkillsChanged(server: RpcServer, workspaceId: string, workspa
 }
 
 const OVERRIDE_SCOPES = new Set(['machine', 'workspace'])
+
+/** The session's folder from the app, when it exists on this server (a Project install's target) */
+function existingFolder(dir: unknown): string | undefined {
+  return typeof dir === 'string' && dir && existsSync(dir) ? dir : undefined
+}
 const CREATE_LOCATIONS = new Set(['workspace', 'global', 'project'])
 
 /** The context window of the default connection's model: what the automatic skill list size assumes. */
@@ -230,7 +240,7 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
   // Skills Marketplace (SKL-01): one page of the Official or Community tab
   server.handle(RPC_CHANNELS.skills.MARKETPLACE_SEARCH, async (_ctx, workspaceId: string, query: SkillsMarketplaceQuery): Promise<SkillsMarketplacePage> => {
     const tab = query?.tab === 'community' ? 'community' : 'official'
-    const { searchSkillsMarketplace, markInstalledSkills, rememberMarketplaceSkills } = await import('@nexgile/shared/skills/marketplace')
+    const { searchSkillsMarketplace, markInstalledSkills, rememberMarketplaceSkills, listMarketplaceInstalls, annotateMarketplaceInstalls } = await import('@nexgile/shared/skills/marketplace')
     const githubToken = await readGithubToken()
     const result = await searchSkillsMarketplace({
       tab,
@@ -249,6 +259,8 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
       const installed = loadAllSkills(workspace.rootPath, workingDirectory)
       skills = markInstalledSkills(skills, installed.map(skill => ({ slug: skill.slug, name: skill.metadata.name, source: skill.source })))
     }
+    // Marketplace installs (SKL-03): their scopes, and Modified locally, by location
+    skills = annotateMarketplaceInstalls(skills, await listMarketplaceInstalls({ projectRoot: existingFolder(query?.workingDirectory) }))
     return { tab, ...result, skills, githubToken: !!githubToken }
   })
 
@@ -263,8 +275,35 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
   })
 
   // Skill detail preview (SKL-02): pinned to a commit, files downloaded to a temp folder only
-  server.handle(RPC_CHANNELS.skills.MARKETPLACE_DETAIL, async (_ctx, key: string): Promise<SkillDetailResult> => {
-    const { resolveSkillDetail } = await import('@nexgile/shared/skills/marketplace')
-    return resolveSkillDetail(typeof key === 'string' ? key : '', { token: await readGithubToken() })
+  server.handle(RPC_CHANNELS.skills.MARKETPLACE_DETAIL, async (_ctx, key: string, workingDirectory?: string): Promise<SkillDetailResult> => {
+    const { resolveSkillDetail, findMarketplaceSkill } = await import('@nexgile/shared/skills/marketplace')
+    const id = typeof key === 'string' ? key : ''
+    // An installed skill whose catalog did not load is found through its marker
+    if (id) findMarketplaceSkill(id, { projectRoot: existingFolder(workingDirectory) })
+    return resolveSkillDetail(id, { token: await readGithubToken() })
+  })
+
+  // Install / update / uninstall a marketplace skill (SKL-03); the windows then see the new skill list
+  const runInstallOp = async (op: 'install' | 'update' | 'uninstall', workspaceId: string, request: SkillInstallRequest): Promise<SkillInstallResult> => {
+    const marketplace = await import('@nexgile/shared/skills/marketplace')
+    const fn = op === 'install' ? marketplace.installMarketplaceSkill : op === 'update' ? marketplace.updateMarketplaceSkill : marketplace.uninstallMarketplaceSkill
+    const result = await fn(request, { projectRoot: existingFolder(request?.workingDirectory), token: await readGithubToken() })
+    deps.platform.logger?.info(`SKILLS_MARKETPLACE_${op.toUpperCase()}: ${result.ok ? `${result.name} (${result.scope}) ${result.skillPath}` : `${result.key} failed: ${result.error.code}`}`)
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (result.ok && workspace) await pushSkillsChanged(server, workspace.id, workspace.rootPath)
+    return result
+  }
+  server.handle(RPC_CHANNELS.skills.MARKETPLACE_INSTALL, (_ctx, workspaceId: string, request: SkillInstallRequest) => runInstallOp('install', workspaceId, request))
+  server.handle(RPC_CHANNELS.skills.MARKETPLACE_UPDATE, (_ctx, workspaceId: string, request: SkillInstallRequest) => runInstallOp('update', workspaceId, request))
+  server.handle(RPC_CHANNELS.skills.MARKETPLACE_UNINSTALL, (_ctx, workspaceId: string, request: SkillInstallRequest) => runInstallOp('uninstall', workspaceId, request))
+
+  server.handle(RPC_CHANNELS.skills.MARKETPLACE_INSTALLED, async (_ctx, _workspaceId: string, options?: { workingDirectory?: string; checkRemote?: boolean }): Promise<MarketplaceInstallState[]> => {
+    const { listMarketplaceInstalls } = await import('@nexgile/shared/skills/marketplace')
+    return listMarketplaceInstalls({ projectRoot: existingFolder(options?.workingDirectory), checkRemote: options?.checkRemote === true, token: await readGithubToken() })
+  })
+
+  server.handle(RPC_CHANNELS.skills.MARKETPLACE_RESOLVE_URL, async (_ctx, url: string): Promise<SkillResolveUrlResult> => {
+    const { resolveGitHubSkillUrl } = await import('@nexgile/shared/skills/marketplace')
+    return resolveGitHubSkillUrl(typeof url === 'string' ? url.slice(0, 2000) : '', { token: await readGithubToken() })
   })
 }

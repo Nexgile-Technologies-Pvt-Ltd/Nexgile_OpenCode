@@ -264,6 +264,7 @@ export async function resolveSkillDetail(key: string, opts: ResolvePreviewOption
         commitSha: resolved.commitSha,
         warnings: resolved.warnings,
         installKey: resolved.installKey,
+        treeSha: resolved.treeSha,
       },
     };
   } catch (error) {

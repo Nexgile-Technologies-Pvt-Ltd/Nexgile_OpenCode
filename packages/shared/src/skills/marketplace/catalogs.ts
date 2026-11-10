@@ -25,6 +25,7 @@ import { join } from 'path';
 import matter from 'gray-matter';
 import { CONFIG_DIR } from '../../config/paths.ts';
 import { SMITHERY_REGISTRY_ID, liveRegistryUrl } from '../../catalog/live.ts';
+import { SOURCE_NAMES } from './types.ts';
 import type {
   MarketplaceSkill,
   SkillsCatalogSourceId,
@@ -62,12 +63,6 @@ export const OFFICIAL_COLLECTIONS: readonly OfficialCollection[] = [
   { id: 'vercel', name: 'Vercel', owner: 'vercel-labs', repo: 'agent-skills', path: 'skills' },
 ];
 
-export const SOURCE_NAMES: Record<SkillsCatalogSourceId, string> = {
-  anthropic: 'Anthropic',
-  vercel: 'Vercel',
-  smithery: 'Smithery',
-  github: 'GitHub',
-};
 
 const TAB_SOURCES: Record<SkillsMarketplaceTab, SkillsCatalogSourceId[]> = {
   official: ['anthropic', 'vercel'],

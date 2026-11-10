@@ -9,7 +9,17 @@ export type SkillsMarketplaceTab = 'official' | 'community'
 
 export type SkillsCatalogTier = 'official' | 'community'
 
-export type SkillsCatalogSourceId = 'anthropic' | 'vercel' | 'smithery' | 'github'
+/** `github-url`: a skill added from a GitHub folder link (SKL-03) */
+export type SkillsCatalogSourceId = 'anthropic' | 'vercel' | 'smithery' | 'github' | 'github-url'
+
+/** Display names of the sources (brand names, not translated) */
+export const SOURCE_NAMES: Record<SkillsCatalogSourceId, string> = {
+  anthropic: 'Anthropic',
+  vercel: 'Vercel',
+  smithery: 'Smithery',
+  github: 'GitHub',
+  'github-url': 'GitHub',
+}
 
 /** Where an installed copy of a skill lives (the scopes of `LoadedSkill.source`) */
 export type MarketplaceSkillInstallScope = 'global' | 'workspace' | 'project' | 'plugin'
@@ -42,6 +52,10 @@ export interface MarketplaceSkill {
   categories?: string[]
   /** Scopes where a skill of the same name is installed */
   installed?: MarketplaceSkillInstallScope[]
+  /** A marketplace install of it has a newer version at its source (SKL-03, after Check for updates) */
+  updateAvailable?: boolean
+  /** A marketplace install of it was edited since it was installed (SKL-03) */
+  modifiedLocally?: boolean
 }
 
 export type SkillsCatalogSourceState = 'ok' | 'error' | 'unreachable' | 'rate_limited'
@@ -148,8 +162,53 @@ export interface SkillDetail {
   warnings: SkillPreviewWarning[]
   /** `github:<owner>/<repo>/<path>`: the skill's install identity */
   installKey: string
+  /** Git tree sha of the folder at `commitSha`: an install with another one has an update (SKL-03) */
+  treeSha: string
 }
 
 export type SkillDetailResult =
   | { ok: true; detail: SkillDetail }
   | { ok: false; key: string; error: SkillsMarketplaceError }
+
+/** Where the marketplace installs a skill: `~/.agents/skills` or `<project>/.agents/skills` (SKL-03) */
+export type MarketplaceInstallScope = 'global' | 'project'
+
+/** A marketplace-installed skill, read from its `.nexgile-skill.json` */
+export interface MarketplaceInstallState {
+  /** The catalog key it was installed from */
+  key: string
+  /** `github:<owner>/<repo>/<path>` */
+  installKey: string
+  name: string
+  displayName: string
+  scope: MarketplaceInstallScope
+  sourceId: SkillsCatalogSourceId
+  location: string
+  /** Absolute path of the installed folder */
+  skillPath: string
+  commitSha: string
+  treeSha: string
+  installedAt: string
+  /** The source now has a different version; absent = not checked */
+  updateAvailable?: boolean
+  /** Files on disk differ from what was installed */
+  modifiedLocally: boolean
+}
+
+export interface SkillInstallRequest {
+  /** Install: the catalog key (the host resolves the location) */
+  key?: string
+  /** Update / uninstall: the installed skill's `installKey` */
+  installKey?: string
+  scope: MarketplaceInstallScope
+  /** The session's folder, for a Project install */
+  workingDirectory?: string
+  /** Update / uninstall: go ahead although the files were modified locally */
+  force?: boolean
+}
+
+export type SkillInstallResult =
+  | { ok: true; key: string; installKey: string; name: string; scope: MarketplaceInstallScope; skillPath: string; action: 'install' | 'update' | 'uninstall' }
+  | { ok: false; key: string; error: SkillsMarketplaceError }
+
+export type SkillResolveUrlResult = { ok: true; skill: MarketplaceSkill } | { ok: false; error: SkillsMarketplaceError }

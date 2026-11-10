@@ -5,7 +5,12 @@
  * Community tab: Smithery's skill registry and GitHub repositories tagged
  * `agent-skills`, with the notice that community skills are not reviewed.
  * Installed tab: the skills this workspace already has (global, workspace,
- * project and plugin skills).
+ * project and plugin skills), led by the ones installed from the marketplace with
+ * Check for updates (SKL-03).
+ *
+ * Opening a skill shows its preview (SKL-02) with Install to Global or Project,
+ * Update and Uninstall (SKL-03). The Community tab also takes a GitHub folder link
+ * (Add from GitHub URL), which opens the same preview.
  *
  * Search, Load more, Refresh, badges (Official, Verified, Installed, by author)
  * and the error states: some sources down (degraded), no network (offline),
@@ -17,7 +22,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
-import { ArrowLeft, BadgeCheck, CheckCircle2, ExternalLink, FolderGit2, RefreshCw, Search, ShieldCheck, Star, Users, WifiOff, Zap } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, CheckCircle2, ExternalLink, FolderGit2, Link2, PenLine, RefreshCw, Search, ShieldCheck, Star, Users, WifiOff, Zap } from 'lucide-react'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -31,10 +36,16 @@ import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { LoadedSkill } from '../../../shared/types'
-import { SCOPE_LABEL_KEYS, SkillDetailView } from './SkillDetailView'
+import { SCOPE_LABEL_KEYS, SkillDetailView, SkillsErrorNotice } from './SkillDetailView'
+import { INSTALL_SCOPE_LABEL_KEYS, InstallBadges, SkillInstallActions, type SkillOp, type SkillOpStatus } from './SkillInstallActions'
+import { SOURCE_NAMES } from '@nexgile/shared/skills/marketplace/types'
 import type {
+  MarketplaceInstallScope,
+  MarketplaceInstallState,
   MarketplaceSkill,
   SkillDetailResult,
+  SkillInstallRequest,
+  SkillsMarketplaceError,
   SkillsCatalogSourceStatus,
   SkillsMarketplacePage as MarketplacePage,
   SkillsMarketplaceTab,
@@ -138,6 +149,13 @@ function SkillRow({ skill, onOpen }: { skill: MarketplaceSkill; onOpen: () => vo
               {t('skillsMarketplace.badge.installed', { scopes: installed.map(scope => t(SCOPE_LABEL_KEYS[scope])).join(', ') })}
             </Badge>
           )}
+          {skill.updateAvailable && <Badge tone="accent" testId="skills-marketplace-update-available">{t('skillsMarketplace.badge.updateAvailable')}</Badge>}
+          {skill.modifiedLocally && (
+            <Badge testId="skills-marketplace-modified">
+              <PenLine className="size-3" aria-hidden />
+              {t('skillsMarketplace.badge.modifiedLocally')}
+            </Badge>
+          )}
         </span>
         {skill.description && <span className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2 block')}>{skill.description}</span>}
         <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-tertiary" data-testid="skills-marketplace-source">
@@ -192,6 +210,110 @@ function InstalledRow({ skill }: { skill: LoadedSkill }) {
         <span className="mt-0.5 block truncate font-mono text-caption text-tertiary" title={skill.path}>{skill.path}</span>
       </span>
     </button>
+  )
+}
+
+/** The catalog entry an installed marketplace skill came from (its key is resolved by the host) */
+function skillFromInstall(state: MarketplaceInstallState): MarketplaceSkill {
+  const official = state.sourceId === 'anthropic' || state.sourceId === 'vercel'
+  return {
+    key: state.key,
+    id: state.key,
+    sourceId: state.sourceId,
+    sourceName: SOURCE_NAMES[state.sourceId] ?? state.sourceId,
+    tier: official ? 'official' : 'community',
+    kind: 'skill',
+    name: state.name,
+    displayName: state.displayName || state.name,
+    description: '',
+    location: state.location,
+    locationKey: state.installKey,
+  }
+}
+
+/** A skill installed from the marketplace: scope, Update available, Modified locally; opens its preview */
+function MarketplaceInstallRow({ state, onOpen }: { state: MarketplaceInstallState; onOpen: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <button
+      type="button"
+      className={cn(settingsUI.cardPadding, 'flex w-full items-start gap-3 text-left hover:bg-fill-hover')}
+      aria-label={t('skillsMarketplace.openDetails', { name: state.displayName || state.name })}
+      data-testid="skills-marketplace-install-row"
+      data-scope={state.scope}
+      onClick={onOpen}
+    >
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-fill-hover text-secondary" aria-hidden>
+        <Zap className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className={settingsUI.label}>{state.displayName || state.name}</span>
+          <InstallBadges states={[state]} />
+        </span>
+        <span className="mt-0.5 block text-caption text-tertiary">{t('skillsMarketplace.fromSource', { name: SOURCE_NAMES[state.sourceId] ?? state.sourceId })}</span>
+        <span className="mt-0.5 block truncate font-mono text-caption text-tertiary" title={state.skillPath}>{state.skillPath}</span>
+      </span>
+    </button>
+  )
+}
+
+/** Add from GitHub URL (SKL-03): a GitHub folder link opens the same preview as a catalog skill */
+function AddFromUrl({ onResolved }: { onResolved: (skill: MarketplaceSkill) => void }) {
+  const { t } = useTranslation()
+  const inputId = React.useId()
+  const [url, setUrl] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState<SkillsMarketplaceError | null>(null)
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!url.trim() || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await window.electronAPI.resolveSkillGithubUrl(url.trim())
+      if (result.ok) {
+        setUrl('')
+        onResolved(result.skill)
+      } else {
+        setError(result.error)
+      }
+    } catch (err) {
+      setError({ code: 'network', message: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form className="mb-3 flex flex-col gap-1.5" onSubmit={(event) => void submit(event)} data-testid="skills-marketplace-add-url">
+      <label htmlFor={inputId} className="flex items-center gap-1.5 text-label-sm font-medium">
+        <Link2 className="size-3.5" aria-hidden />
+        {t('skillsMarketplace.addFromUrl.label')}
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          id={inputId}
+          value={url}
+          onChange={(e) => { setUrl(e.target.value); setError(null) }}
+          placeholder={t('skillsMarketplace.addFromUrl.placeholder')}
+          className="min-w-64 flex-1"
+          spellCheck={false}
+          autoComplete="off"
+        />
+        <Button type="submit" size="sm" variant="secondary" disabled={busy || !url.trim()}>
+          {busy ? <Spinner className="text-sm" /> : null}
+          {busy ? t('skillsMarketplace.addFromUrl.adding') : t('skillsMarketplace.addFromUrl.add')}
+        </Button>
+      </div>
+      <p className="m-0 text-caption text-tertiary">{t('skillsMarketplace.addFromUrl.hint')}</p>
+      {error && (
+        <SkillsErrorNotice
+          error={error}
+          headline={error.code === 'unsupported' ? t('skillsMarketplace.errors.linkRefused') : undefined}
+          onDismiss={() => setError(null)}
+        />
+      )}
+    </form>
   )
 }
 
@@ -314,10 +436,11 @@ function GithubTokenSection({ hasToken, onChanged }: { hasToken: boolean; onChan
 
 export default function SkillsMarketplacePage() {
   const { t } = useTranslation()
-  const { activeWorkspaceId } = useAppShellContext()
+  const { activeWorkspaceId, activeSessionWorkingDirectory } = useAppShellContext()
   const sessionId = useAtomValue(activeSessionIdAtom)
   const sessionMeta = useAtomValue(sessionMetaMapAtom)
-  const workingDirectory = sessionId ? sessionMeta.get(sessionId)?.workingDirectory : undefined
+  // The session's folder: what a Project install targets
+  const workingDirectory = activeSessionWorkingDirectory ?? (sessionId ? sessionMeta.get(sessionId)?.workingDirectory : undefined)
   const installedSkills = useAtomValue(skillsAtom)
   const online = useOnline()
   const [tab, setTab] = React.useState<Tab>('official')
@@ -342,7 +465,7 @@ export default function SkillsMarketplacePage() {
     setDetailLoading(true)
     setDetail(undefined)
     try {
-      const result = await window.electronAPI.getSkillsMarketplaceDetail(skill.key)
+      const result = await window.electronAPI.getSkillsMarketplaceDetail(skill.key, workingDirectory)
       if (request === detailRequestRef.current) setDetail(result)
     } catch (error) {
       if (request === detailRequestRef.current) {
@@ -351,7 +474,7 @@ export default function SkillsMarketplacePage() {
     } finally {
       if (request === detailRequestRef.current) setDetailLoading(false)
     }
-  }, [])
+  }, [workingDirectory])
 
   const openDetail = (skill: MarketplaceSkill) => {
     setOpenSkill(skill)
@@ -363,6 +486,36 @@ export default function SkillsMarketplacePage() {
     setOpenSkill(null)
     setDetail(undefined)
     setDetailLoading(false)
+  }
+
+  // Marketplace installs (SKL-03): read from their markers; Check for updates asks GitHub
+  const [installs, setInstalls] = React.useState<MarketplaceInstallState[]>([])
+  const [checkingUpdates, setCheckingUpdates] = React.useState(false)
+  const [opStatus, setOpStatus] = React.useState<Record<string, SkillOpStatus>>({})
+
+  const loadInstalls = React.useCallback(async (checkRemote = false) => {
+    if (!activeWorkspaceId) return
+    try {
+      const next = await window.electronAPI.getMarketplaceSkillInstalls(activeWorkspaceId, { ...(workingDirectory ? { workingDirectory } : {}), checkRemote })
+      // A local reread keeps what the last check found, while the install is unchanged
+      setInstalls(current => checkRemote ? next : next.map(state => {
+        if (state.updateAvailable !== undefined) return state
+        const before = current.find(c => c.installKey === state.installKey && c.scope === state.scope && c.treeSha === state.treeSha)
+        return before?.updateAvailable !== undefined ? { ...state, updateAvailable: before.updateAvailable } : state
+      }))
+    } catch (error) {
+      if (checkRemote) toast.error(t('skillsMarketplace.loadFailed'), { description: error instanceof Error ? error.message : String(error) })
+    }
+  }, [activeWorkspaceId, workingDirectory, t])
+
+  // Reread on opening a preview or the Installed tab: files may have been edited since
+  const openSkillKey = openSkill?.key
+  React.useEffect(() => { void loadInstalls() }, [loadInstalls, tab, openSkillKey])
+
+  const checkForUpdates = async () => {
+    setCheckingUpdates(true)
+    await loadInstalls(true)
+    setCheckingUpdates(false)
   }
 
   const load = React.useCallback(async (options: { refresh?: boolean } = {}) => {
@@ -424,6 +577,31 @@ export default function SkillsMarketplacePage() {
     setRefreshing(false)
   }
 
+  const runOp = async (op: SkillOp, skillKey: string, request: SkillInstallRequest) => {
+    if (!activeWorkspaceId) return
+    setOpStatus(current => ({ ...current, [skillKey]: { state: 'running', op } }))
+    const fail = (error: SkillsMarketplaceError) => setOpStatus(current => ({ ...current, [skillKey]: { state: 'failed', op, scope: request.scope, error } }))
+    try {
+      const body: SkillInstallRequest = { ...request, ...(workingDirectory ? { workingDirectory } : {}) }
+      const result = op === 'install'
+        ? await window.electronAPI.installMarketplaceSkill(activeWorkspaceId, body)
+        : op === 'update'
+          ? await window.electronAPI.updateMarketplaceSkill(activeWorkspaceId, body)
+          : await window.electronAPI.uninstallMarketplaceSkill(activeWorkspaceId, body)
+      if (!result.ok) return fail(result.error)
+      setOpStatus(current => {
+        const { [skillKey]: _done, ...rest } = current
+        return rest
+      })
+      const scope = t(INSTALL_SCOPE_LABEL_KEYS[result.scope])
+      toast.success(t(`skillsMarketplace.toast.${op}`, { name: result.name, scope }))
+      await loadInstalls()
+      if (catalogTab) void load()
+    } catch (error) {
+      fail({ code: op === 'install' ? 'installation' : 'network', message: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
   const filteredInstalled = React.useMemo(() => {
     const q = query.trim().toLowerCase()
     const list = q
@@ -431,6 +609,18 @@ export default function SkillsMarketplacePage() {
       : installedSkills
     return [...list].sort((a, b) => a.metadata.name.localeCompare(b.metadata.name))
   }, [installedSkills, query])
+
+  const openSkillInstalls = React.useMemo(() => {
+    if (!openSkill) return []
+    const installKey = detail?.ok ? detail.detail.installKey : undefined
+    return installs.filter(state => state.key === openSkill.key || (installKey !== undefined && state.installKey === installKey))
+  }, [installs, openSkill, detail])
+
+  const filteredMarketplaceInstalls = React.useMemo(() => {
+    const q = query.trim().toLowerCase()
+    const list = q ? installs.filter(s => `${s.displayName} ${s.name}`.toLowerCase().includes(q)) : installs
+    return [...list].sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name) || a.scope.localeCompare(b.scope))
+  }, [installs, query])
 
   const refreshButton = tab === 'installed' ? undefined : (
     <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={refreshing}>
@@ -452,6 +642,23 @@ export default function SkillsMarketplacePage() {
           loading={detailLoading}
           onBack={closeDetail}
           onRetry={() => void loadDetail(openSkill)}
+          badges={openSkillInstalls.length > 0 ? <InstallBadges states={openSkillInstalls} detail={detail?.ok ? detail.detail : undefined} /> : undefined}
+          actions={(loaded) => (
+            <SkillInstallActions
+              key={loaded.installKey}
+              detail={loaded}
+              installed={openSkillInstalls}
+              hasProject={!!workingDirectory}
+              status={opStatus[openSkill.key]}
+              onInstall={(scope: MarketplaceInstallScope) => void runOp('install', openSkill.key, { key: openSkill.key, scope })}
+              onUpdate={(state, force) => void runOp('update', openSkill.key, { installKey: state.installKey, scope: state.scope, ...(force ? { force } : {}) })}
+              onUninstall={(state, force) => void runOp('uninstall', openSkill.key, { installKey: state.installKey, scope: state.scope, ...(force ? { force } : {}) })}
+              onDismissError={() => setOpStatus(current => {
+                const { [openSkill.key]: _dismissed, ...rest } = current
+                return rest
+              })}
+            />
+          )}
         />
       ) : (<>
       <div className="-mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -485,6 +692,7 @@ export default function SkillsMarketplacePage() {
             {t('skillsMarketplace.community.notReviewed')}
           </div>
         )}
+        {tab === 'community' && <AddFromUrl onResolved={openDetail} />}
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <div className="relative min-w-48 flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-tertiary" aria-hidden />
@@ -503,6 +711,30 @@ export default function SkillsMarketplacePage() {
           )}
         </div>
 
+        {tab === 'installed' && (
+          <div className="mb-4" data-testid="skills-marketplace-installs">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="m-0 text-label font-medium">{t('skillsMarketplace.installed.marketplaceTitle')}</h3>
+                <p className={cn(settingsUI.description, 'm-0')}>{t('skillsMarketplace.installed.marketplaceDescription')}</p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={() => void checkForUpdates()} disabled={checkingUpdates || installs.length === 0}>
+                {checkingUpdates ? <Spinner className="text-sm" /> : <RefreshCw aria-hidden />}
+                {checkingUpdates ? t('skillsMarketplace.installed.checking') : t('skillsMarketplace.installed.checkUpdates')}
+              </Button>
+            </div>
+            <SettingsCard>
+              {filteredMarketplaceInstalls.length === 0 ? (
+                <div className="px-6 py-6 text-center text-label text-secondary" data-testid="skills-marketplace-installs-empty">
+                  {query.trim() && installs.length > 0 ? t('skillsMarketplace.noMatches') : t('skillsMarketplace.installed.noMarketplace')}
+                </div>
+              ) : filteredMarketplaceInstalls.map(state => (
+                <MarketplaceInstallRow key={`${state.scope}/${state.installKey}`} state={state} onOpen={() => openDetail(skillFromInstall(state))} />
+              ))}
+            </SettingsCard>
+            <h3 className="mb-2 mt-4 text-label font-medium">{t('skillsMarketplace.installed.allTitle')}</h3>
+          </div>
+        )}
         {tab === 'installed' ? (
           filteredInstalled.length === 0 ? (
             <SettingsCard>

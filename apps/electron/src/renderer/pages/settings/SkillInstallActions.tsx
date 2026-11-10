@@ -1,0 +1,189 @@
+/**
+ * SkillInstallActions (SKL-03, #180): Install to Global or Project, Update / Up to date,
+ * Uninstall (asks first), and "Discard local changes?" when an update or uninstall would
+ * discard the person's edits. Errors (conflict, network, rate limit, …) show under the buttons.
+ *
+ * Mirrors the action box of the Coding Agent's `SkillDetailView.tsx`.
+ */
+
+import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { AlertTriangle, CheckCircle2, PenLine } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { SkillsErrorNotice } from './SkillDetailView'
+import type {
+  MarketplaceInstallScope,
+  MarketplaceInstallState,
+  SkillDetail,
+  SkillsMarketplaceError,
+} from '@nexgile/shared/skills/marketplace/types'
+
+export type SkillOp = 'install' | 'update' | 'uninstall'
+
+export type SkillOpStatus =
+  | { state: 'running'; op: SkillOp }
+  | { state: 'failed'; op: SkillOp; scope: MarketplaceInstallScope; error: SkillsMarketplaceError }
+
+export const INSTALL_SCOPE_LABEL_KEYS: Record<MarketplaceInstallScope, string> = {
+  global: 'skillsMarketplace.scope.global',
+  project: 'skillsMarketplace.scope.project',
+}
+
+/** The badges an installed marketplace skill gets: Installed (scope), Update available, Modified locally */
+export function InstallBadges({ states, detail }: { states: MarketplaceInstallState[]; detail?: SkillDetail }) {
+  const { t } = useTranslation()
+  if (states.length === 0) return null
+  const updateAvailable = states.some(state => state.updateAvailable ?? (detail ? detail.treeSha !== state.treeSha : false))
+  return (
+    <>
+      {states.map(state => (
+        <span key={state.scope} className="inline-flex items-center gap-1 rounded-sm bg-success/10 px-1.5 py-px text-caption text-success" data-testid="skills-marketplace-installed-scope">
+          <CheckCircle2 className="size-3" aria-hidden />
+          {t('skillsMarketplace.badge.installedIn', { scope: t(INSTALL_SCOPE_LABEL_KEYS[state.scope]) })}
+        </span>
+      ))}
+      {updateAvailable && (
+        <span className="inline-flex items-center gap-1 rounded-sm bg-accent/10 px-1.5 py-px text-caption text-accent" data-testid="skills-marketplace-update-available">
+          {t('skillsMarketplace.badge.updateAvailable')}
+        </span>
+      )}
+      {states.some(state => state.modifiedLocally) && (
+        <span className="inline-flex items-center gap-1 rounded-sm bg-warning/10 px-1.5 py-px text-caption text-warning" data-testid="skills-marketplace-modified">
+          <PenLine className="size-3" aria-hidden />
+          {t('skillsMarketplace.badge.modifiedLocally')}
+        </span>
+      )}
+    </>
+  )
+}
+
+export interface SkillInstallActionsProps {
+  detail: SkillDetail
+  /** Install states of this skill, one per scope it is installed in */
+  installed: MarketplaceInstallState[]
+  /** A Project install needs the session's folder */
+  hasProject: boolean
+  status: SkillOpStatus | undefined
+  onInstall: (scope: MarketplaceInstallScope) => void
+  onUpdate: (state: MarketplaceInstallState, force?: boolean) => void
+  onUninstall: (state: MarketplaceInstallState, force?: boolean) => void
+  onDismissError: () => void
+}
+
+export function SkillInstallActions({ detail, installed, hasProject, status, onInstall, onUpdate, onUninstall, onDismissError }: SkillInstallActionsProps) {
+  const { t } = useTranslation()
+  const scopeId = React.useId()
+  const [scope, setScope] = React.useState<MarketplaceInstallScope>(() =>
+    installed.length === 1 && (installed[0]!.scope === 'global' || hasProject) ? installed[0]!.scope : 'global')
+  const [confirmUninstall, setConfirmUninstall] = React.useState(false)
+  const installedHere = installed.find(state => state.scope === scope)
+  const busy = status?.state === 'running'
+  const failed = status?.state === 'failed' ? status : undefined
+  const needsForce = failed?.error.code === 'modified_locally' ? failed : undefined
+  const upToDate = installedHere ? (installedHere.updateAvailable === undefined ? detail.treeSha === installedHere.treeSha : !installedHere.updateAvailable) : false
+  const scopeLabel = (s: MarketplaceInstallScope) => t(INSTALL_SCOPE_LABEL_KEYS[s])
+
+  return (
+    <div className="flex flex-col gap-2 rounded-[8px] border border-border/60 p-3" data-testid="skill-install-actions">
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor={scopeId} className="text-label-sm font-medium">{t('skillsMarketplace.detail.scopeLabel')}</label>
+        <select
+          id={scopeId}
+          value={scope}
+          disabled={busy}
+          onChange={(event) => setScope(event.target.value as MarketplaceInstallScope)}
+          className="h-7 rounded-[6px] border border-border bg-background px-1.5 text-label-sm"
+        >
+          <option value="global">{scopeLabel('global')}</option>
+          <option value="project" disabled={!hasProject}>{scopeLabel('project')}</option>
+        </select>
+      </div>
+      {!hasProject && <p className="m-0 text-caption text-tertiary">{t('skillsMarketplace.detail.projectUnavailable')}</p>}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {!installedHere && (
+          <Button size="sm" disabled={busy} aria-busy={busy && status?.op === 'install'} onClick={() => onInstall(scope)}>
+            {busy && status?.op === 'install' ? t('skillsMarketplace.detail.installing') : t('skillsMarketplace.detail.install')}
+          </Button>
+        )}
+        {installedHere && (
+          <>
+            <span className="text-label-sm text-secondary" data-testid="skill-installed-in">{t('skillsMarketplace.detail.installedIn', { scope: scopeLabel(scope) })}</span>
+            <Button size="sm" disabled={busy || upToDate} aria-busy={busy && status?.op === 'update'} onClick={() => onUpdate(installedHere)}>
+              {busy && status?.op === 'update'
+                ? t('skillsMarketplace.detail.updating')
+                : upToDate ? t('skillsMarketplace.detail.upToDate') : t('skillsMarketplace.detail.update')}
+            </Button>
+            <Button size="sm" variant="secondary" disabled={busy} aria-busy={busy && status?.op === 'uninstall'} onClick={() => setConfirmUninstall(true)}>
+              {busy && status?.op === 'uninstall' ? t('skillsMarketplace.detail.uninstalling') : t('skillsMarketplace.detail.uninstall')}
+            </Button>
+          </>
+        )}
+      </div>
+
+      {failed && !needsForce && (
+        <SkillsErrorNotice error={failed.error} onDismiss={onDismissError}>
+          {failed.error.code !== 'conflict' && failed.error.code !== 'validation' && (
+            <Button variant="secondary" size="sm" onClick={() => {
+              if (failed.op === 'install') onInstall(failed.scope)
+              else if (installedHere) (failed.op === 'update' ? onUpdate : onUninstall)(installedHere)
+            }}>
+              {t('skillsMarketplace.retry')}
+            </Button>
+          )}
+        </SkillsErrorNotice>
+      )}
+
+      <Dialog open={confirmUninstall} onOpenChange={setConfirmUninstall}>
+        <DialogContent className="sm:max-w-[440px]" data-testid="skill-uninstall-dialog">
+          <DialogHeader>
+            <DialogTitle>{t('skillsMarketplace.uninstallDialog.title')}</DialogTitle>
+            <DialogDescription>
+              {t('skillsMarketplace.uninstallDialog.description', { name: detail.skill.displayName || detail.skill.name, scope: scopeLabel(scope) })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setConfirmUninstall(false)}>{t('skillsMarketplace.uninstallDialog.cancel')}</Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setConfirmUninstall(false)
+                if (installedHere) onUninstall(installedHere)
+              }}
+            >
+              {t('skillsMarketplace.uninstallDialog.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Update or uninstall would discard the person's own edits: ask first */}
+      <Dialog open={!!needsForce} onOpenChange={(open) => { if (!open) onDismissError() }}>
+        <DialogContent className="sm:max-w-[440px]" data-testid="skill-modified-dialog">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="size-4 text-warning" aria-hidden />
+              {t('skillsMarketplace.modifiedDialog.title')}
+            </DialogTitle>
+            <DialogDescription>{t('skillsMarketplace.modifiedDialog.description')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={onDismissError}>{t('skillsMarketplace.modifiedDialog.cancel')}</Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                const target = installed.find(state => state.scope === needsForce?.scope)
+                if (!needsForce || !target) return onDismissError()
+                if (needsForce.op === 'update') onUpdate(target, true)
+                else onUninstall(target, true)
+              }}
+            >
+              {t('skillsMarketplace.modifiedDialog.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

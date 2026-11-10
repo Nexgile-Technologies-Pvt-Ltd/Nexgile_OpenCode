@@ -1336,6 +1336,17 @@ function AppShellContent({
       console.error('[Chat] Failed to load skills:', err)
     })
   }, [activeWorkspaceId, activeSessionWorkingDirectory])
+  // The pushed list has no project skills: with a session folder, read them again with it
+  // (a marketplace install into the project, SKL-03, must show up)
+  React.useEffect(() => {
+    if (!activeWorkspaceId || !activeSessionWorkingDirectory) return
+    return window.electronAPI.onSkillsChanged((workspaceId) => {
+      if (workspaceId !== activeWorkspaceId) return
+      window.electronAPI.getSkills(activeWorkspaceId, activeSessionWorkingDirectory).then((loaded) => {
+        setSkills(loaded || [])
+      }).catch(() => {})
+    })
+  }, [activeWorkspaceId, activeSessionWorkingDirectory])
 
   // Hook trust (MSH-15): review or revoke the focused chat's project hooks from the command palette
   const [hookReviewOpen, setHookReviewOpen] = useState(false)

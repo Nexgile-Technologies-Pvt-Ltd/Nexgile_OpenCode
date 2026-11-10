@@ -348,6 +348,14 @@ export const RPC_CHANNELS = {
     MARKETPLACE_SET_GITHUB_TOKEN: 'skills:marketplaceSetGithubToken',
     /** (key) → SkillDetailResult: preview a catalog skill, pinned to a commit and downloaded to a temp folder (SKL-02) */
     MARKETPLACE_DETAIL: 'skills:marketplaceDetail',
+    /** (workspaceId, SkillInstallRequest) → SkillInstallResult: install / update / uninstall a marketplace skill (SKL-03) */
+    MARKETPLACE_INSTALL: 'skills:marketplaceInstall',
+    MARKETPLACE_UPDATE: 'skills:marketplaceUpdate',
+    MARKETPLACE_UNINSTALL: 'skills:marketplaceUninstall',
+    /** (workspaceId, { workingDirectory?, checkRemote? }) → MarketplaceInstallState[] */
+    MARKETPLACE_INSTALLED: 'skills:marketplaceInstalled',
+    /** (url) → SkillResolveUrlResult: Add from GitHub URL */
+    MARKETPLACE_RESOLVE_URL: 'skills:marketplaceResolveUrl',
   },
   /** Plugin packages (#62): bundles of skills, sources, commands and agents */
   plugins: {

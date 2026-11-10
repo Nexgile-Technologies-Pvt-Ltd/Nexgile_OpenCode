@@ -121,7 +121,7 @@ import type {
   McpInstalledItem,
   MarketplacesView,
 } from '@nexgile/shared/catalog/types';
-import type { SkillDetailResult, SkillsMarketplacePage, SkillsMarketplaceQuery } from '@nexgile/shared/skills/marketplace/types';
+import type { MarketplaceInstallState, SkillDetailResult, SkillInstallRequest, SkillInstallResult, SkillResolveUrlResult, SkillsMarketplacePage, SkillsMarketplaceQuery } from '@nexgile/shared/skills/marketplace/types';
 export type { CatalogEntry, CatalogInstallResult, CatalogListing, CatalogListingEntry, CatalogRegistryStatus, CatalogSettingsView, MarketplacesView };
 import type { McpInstallPreview, McpInstallResult, ProjectMcpReview } from '@nexgile/shared/mcp-config/types';
 export type { McpInstallPreview, McpInstallResult, ProjectMcpReview };
@@ -733,7 +733,15 @@ export interface ElectronAPI {
   /** Save (or with null, remove) the optional GitHub token the marketplace sends to GitHub */
   setSkillsMarketplaceGithubToken(token: string | null): Promise<{ githubToken: boolean }>
   /** Preview a catalog skill by key (SKL-02): SKILL.md, files, license, pinned commit; nothing installed */
-  getSkillsMarketplaceDetail(key: string): Promise<SkillDetailResult>
+  getSkillsMarketplaceDetail(key: string, workingDirectory?: string): Promise<SkillDetailResult>
+  /** Install, update or uninstall a marketplace skill in Global or Project (SKL-03) */
+  installMarketplaceSkill(workspaceId: string, request: SkillInstallRequest): Promise<SkillInstallResult>
+  updateMarketplaceSkill(workspaceId: string, request: SkillInstallRequest): Promise<SkillInstallResult>
+  uninstallMarketplaceSkill(workspaceId: string, request: SkillInstallRequest): Promise<SkillInstallResult>
+  /** Marketplace-installed skills; `checkRemote` asks GitHub for updates (Check for updates) */
+  getMarketplaceSkillInstalls(workspaceId: string, options: { workingDirectory?: string; checkRemote?: boolean }): Promise<MarketplaceInstallState[]>
+  /** Add from GitHub URL: a GitHub folder link → a catalog entry to preview */
+  resolveSkillGithubUrl(url: string): Promise<SkillResolveUrlResult>
   getSkillFiles?(workspaceId: string, skillSlug: string): Promise<SkillFile[]>
   deleteSkill(workspaceId: string, skillSlug: string): Promise<void>
   openSkillInEditor(workspaceId: string, skillSlug: string): Promise<void>
