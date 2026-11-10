@@ -209,6 +209,15 @@ const COMPAT_OPENAI_DEFAULTS = 'openai/gpt-5.2-codex, openai/gpt-5.1-codex-mini'
 const COMPAT_MINIMAX_DEFAULTS = 'MiniMax-M2.5, MiniMax-M2.5-highspeed'
 const COMPAT_KIMI_DEFAULTS = 'k3, kimi-for-coding, kimi-for-coding-highspeed'
 
+/** Above this many presets the provider list gets a "Search providers" field. */
+const PRESET_SEARCH_MIN_COUNT = 8
+
+/** Presets whose label contains the query (case-insensitive); all of them for an empty query. */
+export function filterPresets<T extends { label: string }>(presets: T[], query: string): T[] {
+  const needle = query.trim().toLowerCase()
+  return needle ? presets.filter(p => p.label.toLowerCase().includes(needle)) : presets
+}
+
 function getPresetsForProvider(providerType: 'anthropic' | 'openai' | 'pi' | 'google' | 'pi_api_key'): Preset[] {
   if (providerType === 'pi_api_key') return ANTHROPIC_PRESETS
   if (providerType === 'google') return GOOGLE_PRESETS
@@ -306,6 +315,9 @@ export function ApiKeyInput({
     const saved = initialPreset === 'lmstudio' ? initialValues?.lmStudioDraftModel?.trim() : undefined
     return { enabled: !!saved, draftModel: saved ?? '' }
   })
+  // "Search providers" in the provider list (as the reference's provider picker)
+  const [presetMenuOpen, setPresetMenuOpen] = useState(false)
+  const [presetQuery, setPresetQuery] = useState('')
   const refreshRequestRef = useRef(0)
 
   const isDisabled = disabled || status === 'validating'
@@ -716,7 +728,13 @@ export function ApiKeyInput({
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <Label htmlFor="base-url">Endpoint</Label>
-          <DropdownMenu>
+          <DropdownMenu
+            open={presetMenuOpen}
+            onOpenChange={(open) => {
+              setPresetMenuOpen(open)
+              if (!open) setPresetQuery('')
+            }}
+          >
             <DropdownMenuTrigger
               disabled={isDisabled}
               className="motion-press flex h-control-sm items-center gap-1 rounded-full pl-2.5 pr-2 text-label-sm font-medium text-secondary ring-1 ring-inset ring-border hover:bg-fill-hover hover:text-foreground data-[state=open]:bg-fill-hover data-[state=open]:text-foreground"
@@ -724,8 +742,42 @@ export function ApiKeyInput({
               {presets.find(p => p.key === activePreset)?.label}
               <ChevronDown className="size-2.5 text-tertiary" />
             </DropdownMenuTrigger>
-            <StyledDropdownMenuContent align="end" className="z-floating-menu">
-              {presets.map((preset) => (
+            <StyledDropdownMenuContent align="end" className="z-floating-menu max-h-[min(420px,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto">
+              {presets.length > PRESET_SEARCH_MIN_COUNT && (
+                <div className="px-1 pb-1.5 mb-1 border-b border-subtle">
+                  <div className="field-surface flex h-control items-center rounded-md px-2">
+                    <input
+                      type="text"
+                      value={presetQuery}
+                      onChange={(e) => setPresetQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowDown') {
+                          // Hand the keyboard to the menu's own navigation
+                          e.preventDefault()
+                          const menu = (e.target as HTMLElement).closest('[role="menu"]')
+                          ;(menu?.querySelector('[role="menuitem"]') as HTMLElement | null)?.focus()
+                          return
+                        }
+                        const matches = filterPresets(presets, presetQuery)
+                        if (e.key === 'Enter' && matches.length > 0) {
+                          e.preventDefault()
+                          handlePresetSelect(matches[0])
+                          setPresetMenuOpen(false)
+                          setPresetQuery('')
+                          return
+                        }
+                        // Typing goes to the field, not to the menu's typeahead
+                        if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation()
+                      }}
+                      placeholder={t("apiSetup.provider.searchProviders")}
+                      aria-label={t("apiSetup.provider.searchProviders")}
+                      className="w-full bg-transparent text-label text-foreground placeholder:text-tertiary outline-none"
+                      autoFocus
+                    />
+                  </div>
+                </div>
+              )}
+              {filterPresets(presets, presetQuery).map((preset) => (
                 <StyledDropdownMenuItem
                   key={preset.key}
                   onClick={() => handlePresetSelect(preset)}
@@ -735,6 +787,11 @@ export function ApiKeyInput({
                   <Check className={cn("size-3", activePreset === preset.key ? "opacity-100" : "opacity-0")} />
                 </StyledDropdownMenuItem>
               ))}
+              {filterPresets(presets, presetQuery).length === 0 && (
+                <div className="px-3 py-2 text-label-sm text-tertiary" role="status">
+                  {t("apiSetup.provider.noProviderMatchFound")}
+                </div>
+              )}
             </StyledDropdownMenuContent>
           </DropdownMenu>
         </div>

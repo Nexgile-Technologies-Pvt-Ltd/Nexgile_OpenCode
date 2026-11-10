@@ -52,6 +52,32 @@ async function finishOnboarding(window: Page): Promise<void> {
   await expect(window.getByRole('button', { name: /^Permissions:/ })).toBeVisible()
 }
 
+test('Search providers narrows the provider list, says when nothing matches, and Enter picks the match', async ({ launch }) => {
+  const { window, pageErrors } = await launch()
+  await openProviderList(window)
+  const search = window.getByRole('textbox', { name: 'Search providers' })
+  await expect(search).toBeFocused()
+
+  await search.fill('studio')
+  await expect(window.getByRole('menuitem')).toHaveText(['Google AI Studio', 'LM Studio'])
+  await search.fill('nothing like this')
+  await expect(window.getByRole('menuitem')).toHaveCount(0)
+  await expect(window.getByText('No providers found')).toBeVisible()
+
+  await search.fill('samba')
+  await search.press('Enter')
+  await expect(window.getByRole('menu')).toHaveCount(0)
+  await expect(window.getByText('SambaNova API Key', { exact: true })).toBeVisible()
+
+  // Reopened, the list is whole again
+  await window.getByRole('button', { name: 'SambaNova', exact: true }).click()
+  await expect(window.getByRole('textbox', { name: 'Search providers' })).toHaveValue('')
+  for (const label of ['Anthropic', 'LM Studio', 'Groq', 'Custom']) {
+    await expect(window.getByRole('menuitem', { name: label, exact: true })).toBeVisible()
+  }
+  expect(pageErrors).toEqual([])
+})
+
 test('the provider list has every new provider, and existing ones keep their labels', async ({ launch }) => {
   const { window, pageErrors } = await launch()
   await openProviderList(window)
