@@ -264,13 +264,16 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
     const workspace = workspaceOf(workspaceId)
     const project = getThreadsService().project(workspace.id, projectIdOrSlug)
     const raw = project.config.workingDirectory?.trim()
-    let folder: { path: string; isGit: boolean } | null = null
+    let folder: { path: string; isGit: boolean; branches?: { default: string; names: string[] } } | null = null
     if (raw) {
       const { expandPath } = await import('@nexgile/shared/utils')
       const { existsSync } = await import('node:fs')
       const { findGitRoot } = await import('../../services/project-folder-check')
       const path = expandPath(raw)
-      folder = { path, isGit: existsSync(path) && findGitRoot(path) !== null }
+      const isGit = existsSync(path) && findGitRoot(path) !== null
+      // THR-05: the Base branch picker's choices (read from the repository, no fetch).
+      const branches = isGit ? await getThreadsService().runner.worktrees.branchChoices(path).catch(() => null) : null
+      folder = { path, isGit, ...(branches ? { branches } : {}) }
     }
     return { keepAwakeAvailable: sessionRuntimeHooks.keepThreadsAwake !== null, folder }
   })

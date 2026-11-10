@@ -108,6 +108,9 @@ export const issueThreadsSettingSchema = z.object({
 }).strict()
 export type IssueThreadsSetting = z.infer<typeof issueThreadsSettingSchema>
 
+/** The longest **Base branch** name. */
+export const BASE_BRANCH_MAX = 200
+
 const atOnce = z.number().int().min(THREADS_SETTING_LIMITS.maxAtOnce.min).max(THREADS_SETTING_LIMITS.maxAtOnce.max)
 
 /** `config.json` `threadSettings`, as stored: every field optional. */
@@ -138,6 +141,11 @@ export const projectThreadSettingsSchema = z.object({
   notifications: projectNotificationsSchema.partial().strict().optional(),
   /** **New issues start threads**. Absent: off. */
   issueThreads: issueThreadsSettingSchema.optional(),
+  /**
+   * THR-05: **Base branch** (Folders): the branch new thread worktrees start from, by its name
+   * (`develop`; `origin/develop` is used when the remote has it). Absent: the default branch.
+   */
+  baseBranch: z.string().trim().min(1).max(BASE_BRANCH_MAX).regex(/^(?!-)(?!.*\.\.)[^\s~^:?*[\\]+$/, 'not a branch name').optional(),
 }).strict()
 export type StoredProjectThreadSettings = z.infer<typeof projectThreadSettingsSchema>
 
@@ -157,6 +165,8 @@ export interface ProjectThreadSettings {
   approvals: ThreadApprovals
   notifications: ProjectNotifications
   issueThreads: IssueThreadsSetting
+  /** THR-05: the branch new thread worktrees start from; null: the repository's default branch. */
+  baseBranch: string | null
 }
 
 export const DEFAULT_PROJECT_NOTIFICATIONS: ProjectNotifications = {
@@ -216,6 +226,7 @@ export function projectThreadSettings(config: SettingsSource): ProjectThreadSett
     approvals: { ...stored.approvals },
     notifications: { ...DEFAULT_PROJECT_NOTIFICATIONS, ...stored.notifications },
     issueThreads: stored.issueThreads ?? { on: false },
+    baseBranch: stored.baseBranch ?? null,
   }
 }
 

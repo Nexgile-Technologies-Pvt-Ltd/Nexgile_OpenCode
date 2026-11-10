@@ -640,7 +640,7 @@ export class ThreadRunner {
           })
           made = null
         } else {
-          made = await this.worktrees.prepare({ projectId: config.id, threadId: thread.id, title: thread.title, folder })
+          made = await this.worktrees.prepare({ projectId: config.id, threadId: thread.id, title: thread.title, folder, baseBranch: projectThreadSettings(config).baseBranch })
         }
       } catch (error) {
         return { kind: 'failed', detail: error instanceof Error ? error.message : String(error) }

@@ -32,8 +32,16 @@ describe('projectThreadSettings (THR-21)', () => {
       approvals: {},
       notifications: DEFAULT_PROJECT_NOTIFICATIONS,
       issueThreads: { on: false },
+      baseBranch: null,
     })
     expect(threadsRunInAutoMode(settings.approvals)).toBe(true)
+  })
+
+  it('THR-05: keeps a base branch by name and refuses one that is no branch name', () => {
+    expect(projectThreadSettings({ threadSettings: { baseBranch: 'develop' } }).baseBranch).toBe('develop')
+    expect(applyProjectThreadSettingsPatch({}, { baseBranch: 'release/2.0' }).baseBranch).toBe('release/2.0')
+    for (const bad of ['-x', 'a b', 'a..b', 'x~1', '']) expect(() => applyProjectThreadSettingsPatch({}, { baseBranch: bad })).toThrow()
+    expect(applyProjectThreadSettingsPatch({ baseBranch: 'develop' }, { baseBranch: null }).baseBranch).toBeUndefined()
   })
 
   it('keeps what the project chose and drops a field that is not valid', () => {

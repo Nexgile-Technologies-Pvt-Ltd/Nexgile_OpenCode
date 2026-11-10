@@ -232,12 +232,12 @@ export class ThreadWorktrees {
    * folder itself when it is not in git. The project folder may be a subfolder of the
    * repository: the thread then works in the same subfolder of its worktree.
    */
-  async prepare(request: { projectId: string; threadId: string; title: string; folder: string }): Promise<ThreadWorkplace> {
+  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null }): Promise<ThreadWorkplace> {
     const repoRoot = await this.repoRootOf(request.folder)
     if (!repoRoot) return { kind: 'folder', folder: request.folder }
     const worktree = join(this.base, threadWorktreeName(basename(repoRoot), request.threadId))
     if (existsSync(worktree)) throw new Error(`${worktree} already exists`)
-    const base = await resolveBase(repoRoot)
+    const base = request.baseBranch ? await this.namedBase(repoRoot, request.baseBranch) : await resolveBase(repoRoot)
     const branch = await this.freeBranch(repoRoot, request.projectId, request.title)
     mkdirSync(this.base, { recursive: true })
     // --no-track: the thread's branch never pushes to its base by accident.
@@ -247,6 +247,39 @@ export class ThreadWorktrees {
     if (!locked.ok) this.log(`could not lock ${worktree}: ${gitReason(locked.stderr)}`)
     await this.copyIncluded(repoRoot, worktree)
     return { kind: 'worktree', repoRoot, worktree, workDir: this.workDirIn(repoRoot, worktree, request.folder), branch, base }
+  }
+
+  /**
+   * THR-05: the project's **Base branch**, by name: `origin/<name>` when the remote has it
+   * (fetched first, best effort), else the local branch. Throws when the repository has neither.
+   */
+  async namedBase(repoRoot: string, name: string): Promise<string> {
+    const branch = name.trim().replace(/^origin\//, '')
+    const valid = await git(repoRoot, ['check-ref-format', '--branch', branch])
+    if (!branch || branch.startsWith('-') || !valid.ok) throw new Error(`"${name}" is not a branch name: change the base branch in Project settings > Folders`)
+    await git(repoRoot, ['fetch', '--quiet', 'origin', branch], { timeoutMs: FETCH_TIMEOUT_MS })
+    for (const ref of [`origin/${branch}`, branch]) {
+      const found = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
+      if (found.ok && found.stdout.trim()) return ref
+    }
+    throw new Error(`The base branch "${branch}" is not in ${repoRoot}, locally or on origin: change it in Project settings > Folders`)
+  }
+
+  /** THR-05: what the **Base branch** picker offers: the default branch threads start from, and every local and `origin` branch by name. */
+  async branchChoices(folder: string): Promise<{ default: string; names: string[] } | null> {
+    const repoRoot = await this.repoRootOf(folder)
+    if (!repoRoot) return null
+    const listed = await git(repoRoot, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin'])
+    const names = new Set<string>()
+    for (const ref of listed.ok ? listed.stdout.split('\n') : []) {
+      const name = ref.trim().replace(/^refs\/heads\//, '').replace(/^refs\/remotes\/origin\//, '')
+      if (name && name !== 'HEAD' && !ref.startsWith('refs/heads/nexgile/thread-')) names.add(name)
+    }
+    const head = await git(repoRoot, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
+    const current = await git(repoRoot, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
+    const fallback = ['main', 'master'].find(n => names.has(n))
+    const def = (head.ok && head.stdout.trim().replace(/^origin\//, '')) || fallback || (current.ok ? current.stdout.trim() : '') || 'HEAD'
+    return { default: def, names: [...names].filter(n => !n.startsWith('nexgile/thread-')).sort((a, b) => a.localeCompare(b)) }
   }
 
   /** The folder `folder` (inside `repoRoot`) is in `worktree`. */

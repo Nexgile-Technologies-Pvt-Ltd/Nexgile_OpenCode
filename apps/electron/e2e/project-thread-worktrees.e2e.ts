@@ -170,5 +170,17 @@ test('two threads edit the same file in worktrees of their own; resolve keeps un
   await expect.poll(() => existsSync(join(worktreeB, 'app.txt')) && readFileSync(join(worktreeB, 'app.txt'), 'utf8')).toBe('B\n')
   await expect(row(window, 'Edit B').locator('[data-thread-state]')).toHaveText('Finished')
   await screenshot(window, 'thr05-4-reopened')
+
+  // Base branch (Project settings > Folders): new worktrees start from the branch chosen there.
+  git(folder, ['branch', 'develop'])
+  await tab(window, 'Settings').click()
+  await window.getByRole('navigation', { name: 'Settings pages' }).getByRole('button', { name: 'Folders' }).click()
+  const baseBranch = window.getByTestId('project-settings-base-branch')
+  await expect(baseBranch.getByRole('button', { name: 'Base branch' })).toContainText('Default branch (main)')
+  await baseBranch.getByRole('button', { name: 'Base branch' }).click()
+  await window.getByRole('button', { name: 'develop', exact: true }).click()
+  await expect(window.getByTestId('project-settings-folder-kind')).toHaveText('Git repository · Threads start from develop')
+  await expect(baseBranch.getByRole('button', { name: 'Base branch' })).toContainText('develop')
+  await screenshot(window, 'thr05-5-base-branch')
   expect(pageErrors).toEqual([])
 })

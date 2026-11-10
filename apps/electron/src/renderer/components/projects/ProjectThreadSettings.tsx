@@ -534,6 +534,34 @@ function WorktreeDiskUse({ workspaceId, projectSlug }: { workspaceId: string; pr
   )
 }
 
+/** THR-05 **Base branch**: what new thread worktrees start from (the default branch unless chosen). */
+function BaseBranchSetting({ branches, value, readOnly, onSave }: {
+  branches: { default: string; names: string[] }
+  value: string | null
+  readOnly: boolean
+  onSave: (next: string | null) => Promise<boolean>
+}) {
+  const { t } = useTranslation()
+  const labelId = useId()
+  // A branch saved earlier that the repository no longer lists stays a choice, so it shows.
+  const names = value && !branches.names.includes(value) ? [...branches.names, value] : branches.names
+  const options = [
+    { value: '', label: t('projectSettings.folders.baseBranch.default', { branch: branches.default }) },
+    ...names.map(name => ({ value: name, label: name })),
+  ]
+  return (
+    <Block label={t('projectSettings.folders.baseBranch.label')} hint={t('projectSettings.folders.baseBranch.hint')} labelId={labelId} testId="project-settings-base-branch">
+      <SettingsMenuSelect
+        aria-label={t('projectSettings.folders.baseBranch.label')}
+        value={value ?? ''}
+        options={options}
+        disabled={readOnly}
+        onValueChange={(next) => { void onSave(next || null) }}
+      />
+    </Block>
+  )
+}
+
 /** **New issues start threads** and **Only issues with this label**. */
 function IssueThreadsSetting({ settings, hasGitFolder, onSave }: {
   settings: ProjectThreadSettings
@@ -602,7 +630,9 @@ export function ProjectFoldersSection({ workspaceId, project, threadsEnabled, re
               {folder && (
                 <div className="text-label-sm text-tertiary" data-testid="project-settings-folder-kind">
                   {folder.isGit
-                    ? `${t('projectSettings.folders.git')} · ${t('projectSettings.folders.defaultBranch')}`
+                    ? `${t('projectSettings.folders.git')} · ${settings.baseBranch
+                      ? t('projectSettings.folders.fromBranch', { branch: settings.baseBranch })
+                      : t('projectSettings.folders.defaultBranch')}`
                     : t('projectSettings.folders.plain')}
                 </div>
               )}
@@ -613,6 +643,9 @@ export function ProjectFoldersSection({ workspaceId, project, threadsEnabled, re
         )}
         {threadsEnabled && (
           <div className="divide-y divide-separator border-t border-separator">
+            {folder?.isGit && folder.branches && (
+              <BaseBranchSetting branches={folder.branches} value={settings.baseBranch} readOnly={readOnly} onSave={(baseBranch) => save({ baseBranch })} />
+            )}
             <WorktreeDiskUse workspaceId={workspaceId} projectSlug={project.config.slug} />
             <IssueThreadsSetting settings={settings} hasGitFolder={!!folder?.isGit} onSave={save} />
           </div>

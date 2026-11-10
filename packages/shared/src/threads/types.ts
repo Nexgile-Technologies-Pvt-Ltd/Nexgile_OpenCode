@@ -489,8 +489,12 @@ export interface ThreadMarksPatch {
 export interface ProjectThreadsSettingsInfo {
   /** Whether this computer can be kept awake while threads work (false on a headless server). */
   keepAwakeAvailable: boolean
-  /** The project's folder and whether it is a git repository; null without a folder. */
-  folder: { path: string; isGit: boolean } | null
+  /**
+   * The project's folder and whether it is a git repository; null without a folder. THR-05:
+   * `branches`: for a repository, the default branch threads start from and the branches the
+   * **Base branch** picker offers (local and `origin`'s, by name).
+   */
+  folder: { path: string; isGit: boolean; branches?: { default: string; names: string[] } } | null
 }
 
 /** Pushed on `threads:changed` when a project's chat or threads change. */

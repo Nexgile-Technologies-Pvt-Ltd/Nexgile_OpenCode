@@ -437,6 +437,37 @@ describe('ThreadRunner with worktrees', () => {
     expect(existsSync(join(repo, 'notes.md'))).toBe(false)
   })
 
+  it('starts new worktrees from the project\'s base branch, and lists the branches to choose from', async () => {
+    sh(repo, ['checkout', '-q', '-b', 'develop'])
+    writeFileSync(join(repo, 'dev.ts'), 'export const dev = true\n')
+    sh(repo, ['add', '.'])
+    sh(repo, ['commit', '-qm', 'dev'])
+    sh(repo, ['push', '-q', 'origin', 'develop'])
+    sh(repo, ['checkout', '-q', 'main'])
+    sh(repo, ['branch', '-q', 'local-only'])
+    expect(await worktrees.branchChoices(repo)).toEqual({ default: 'main', names: ['develop', 'local-only', 'main'] })
+
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    updateProject(root, project.slug, { threadSettings: { baseBranch: 'develop' } })
+    const th = add(project.slug, 'On develop')
+    await runner.schedule('ws', project.id)
+    const rec = get(project.slug, th.id)
+    expect(rec.base).toBe('origin/develop')
+    expect(existsSync(join(rec.worktree!, 'dev.ts'))).toBe(true)
+
+    // A local-only branch is used as it is; one the repository lacks fails the thread with why.
+    updateProject(root, project.slug, { threadSettings: { baseBranch: 'local-only' } })
+    const local = add(project.slug, 'On local')
+    await runner.schedule('ws', project.id)
+    expect(get(project.slug, local.id).base).toBe('local-only')
+    updateProject(root, project.slug, { threadSettings: { baseBranch: 'gone' } })
+    const missing = add(project.slug, 'Nowhere')
+    await runner.schedule('ws', project.id)
+    const failed = get(project.slug, missing.id)
+    expect(failed.lastReport?.report.outcome).toBe('failed')
+    expect(failed.lastReport?.report.summary).toContain('The base branch "gone" is not in')
+  })
+
   it('works in the folder itself while the repository has no commit to branch from', async () => {
     const fresh = join(dir, 'fresh')
     mkdirSync(fresh)
