@@ -52,6 +52,8 @@ import { sessionAtomFamily, sessionMetaMapAtom } from '@/atoms/sessions'
 import { projectsAtom } from '@/atoms/projects'
 import { buildScheduleDraft, type ScheduleDraft } from '@nexgile/shared/automations/schedule-text'
 import { parseEditorCommand, parseSlashCommandText } from '@nexgile/shared/slash-commands'
+import { buildMcpPromptCommandText, mcpPromptMissingArguments } from '@nexgile/shared/slash-commands/mcp-prompts'
+import { McpPromptArgumentsDialog, type McpPromptArgumentsRequest } from './McpPromptArgumentsDialog'
 import { ScheduleTaskDialog } from '@/components/automations/ScheduleTaskDialog'
 import { dispatchEditorCommandAtom } from '@/atoms/editor-commands'
 import { specsAtom } from '@/atoms/specs'
@@ -1015,7 +1017,25 @@ export function FreeFormInput({
 
   const dispatchEditorCommand = useSetAtom(dispatchEditorCommandAtom)
 
+  // The session's MCP prompts (MSH-10), read when the `/` menu opens or `/mcp__` is typed:
+  // sources connect with the agent
+  const [mcpPrompts, setMcpPrompts] = React.useState<McpPromptGroup[]>([])
+  const mcpPromptsRef = React.useRef(mcpPrompts)
+  mcpPromptsRef.current = mcpPrompts
+  // A prompt whose arguments are being asked for (MCP-08)
+  const [mcpArgsRequest, setMcpArgsRequest] = React.useState<McpPromptArgumentsRequest | null>(null)
+
   const handleSlashCommand = React.useCallback((commandId: SlashCommandId) => {
+    // An MCP prompt with arguments (MCP-08): its command is typed, and its arguments asked for
+    if (commandId.startsWith('mcp:')) {
+      const rest = commandId.slice('mcp:'.length)
+      const sourceSlug = rest.slice(0, rest.indexOf(':'))
+      const promptName = rest.slice(rest.indexOf(':') + 1)
+      const group = mcpPromptsRef.current.find(g => g.sourceSlug === sourceSlug)
+      const prompt = group?.prompts.find(p => p.name === promptName)
+      if (group && prompt?.arguments?.length) setMcpArgsRequest({ sourceSlug, sourceName: group.sourceName, prompt, values: {} })
+      return
+    }
     const slashAgentId = agentIdFromSlashCommand(commandId)
     const slashModeSlug = modeSlugFromSlashCommand(commandId)
     if (slashModeSlug) onModeChange?.(slashModeSlug)
@@ -1091,8 +1111,6 @@ export function FreeFormInput({
     () => slashSources.invocations.filter(inv => inv.kind !== 'skill' || isProjectToolOn(projectTools, 'skills', inv.skillSlug ?? inv.name)),
     [slashSources.invocations, projectTools],
   )
-  // The session's MCP prompts (MSH-10), read when the `/` menu opens: sources connect with the agent
-  const [mcpPrompts, setMcpPrompts] = React.useState<McpPromptGroup[]>([])
   // The session's modes as `/slug` commands (MSH-04), where the composer can switch them
   const modeText = useModeText()
   const slashSessionModes = React.useMemo<SlashModeItem[]>(
@@ -1119,8 +1137,10 @@ export function FreeFormInput({
     mcpPrompts,
   })
   const slashMenuOpen = inlineSlash.isOpen
+  // Typing a prompt's command reads the list too, so Send can check its arguments (MCP-08)
+  const typingMcpPrompt = input.trimStart().startsWith('/mcp__')
   React.useEffect(() => {
-    if (!slashMenuOpen || !sessionId || !window.electronAPI?.sessionCommand) return
+    if (!(slashMenuOpen || typingMcpPrompt) || !sessionId || !window.electronAPI?.sessionCommand) return
     let cancelled = false
     window.electronAPI.sessionCommand(sessionId, { type: 'editorCommand', request: { kind: 'mcpPrompts' } })
       .then((groups) => {
@@ -1129,7 +1149,7 @@ export function FreeFormInput({
       })
       .catch(() => {})
     return () => { cancelled = true }
-  }, [slashMenuOpen, sessionId])
+  }, [slashMenuOpen, typingMcpPrompt, sessionId])
 
   // Handle mention selection (sources, skills, files)
   const handleMentionSelect = React.useCallback((item: MentionItem) => {
@@ -1525,6 +1545,13 @@ export function FreeFormInput({
       return true
     }
 
+    // An MCP prompt sent without a required argument (MCP-08): ask for it; the draft stays
+    const mcpMissing = sessionId ? mcpPromptMissingArguments(input.trim(), mcpPrompts) : null
+    if (mcpMissing) {
+      setMcpArgsRequest({ sourceSlug: mcpMissing.group.sourceSlug, sourceName: mcpMissing.group.sourceName, prompt: mcpMissing.prompt, values: mcpMissing.values })
+      return false
+    }
+
     // `/agent-id` on its own selects that agent (KR-49); with a message after it the server
     // selects the agent and sends the rest
     const agentCommand = /^\/([a-z0-9][a-z0-9_-]*)$/.exec(input.trim())
@@ -1572,7 +1599,23 @@ export function FreeFormInput({
     })
 
     return true
-  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, homeDir, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore, dispatchEditorCommand])
+  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, homeDir, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore, dispatchEditorCommand, mcpPrompts])
+
+  // Run an MCP prompt with the arguments its dialog asked for (MCP-08): the host gets its messages
+  const runMcpPromptWithArguments = React.useCallback((values: Record<string, string>) => {
+    const request = mcpArgsRequest
+    setMcpArgsRequest(null)
+    if (!request || disabled || disableSend) return
+    const text = buildMcpPromptCommandText(request.sourceSlug, request.prompt.name, values, request.prompt.arguments)
+    onSubmit(text, attachments.length > 0 ? attachments : undefined)
+    setInput('')
+    setAttachments([])
+    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+    onInputChange?.('')
+    onAttachmentsChange?.([])
+    prevInputValueRef.current = ''
+    requestAnimationFrame(() => richInputRef.current?.focus())
+  }, [mcpArgsRequest, disabled, disableSend, onSubmit, attachments, onInputChange, onAttachmentsChange, richInputRef])
 
   // Listen for craft:submit-input events (simulate pressing the Send button)
   React.useEffect(() => {
@@ -1794,6 +1837,8 @@ export function FreeFormInput({
     syncToParent(newValue)
     setTimeout(() => {
       if (document.activeElement?.getAttribute('contenteditable') === 'true') return
+      // A dialog the command opened (an MCP prompt's arguments, MCP-08) keeps the focus
+      if (document.activeElement?.closest('[role="dialog"]')) return
       richInputRef.current?.focus()
       richInputRef.current?.setSelectionRange(cursor, cursor)
     }, 0)
@@ -1836,6 +1881,8 @@ export function FreeFormInput({
     syncToParent(newValue)
     setTimeout(() => {
       if (document.activeElement?.getAttribute('contenteditable') === 'true') return
+      // A dialog the command opened (an MCP prompt's arguments, MCP-08) keeps the focus
+      if (document.activeElement?.closest('[role="dialog"]')) return
       richInputRef.current?.focus()
       richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
     }, 0)
@@ -1888,6 +1935,8 @@ export function FreeFormInput({
     syncToParent(value)
     setTimeout(() => {
       if (document.activeElement?.getAttribute('contenteditable') === 'true') return
+      // A dialog the command opened (an MCP prompt's arguments, MCP-08) keeps the focus
+      if (document.activeElement?.closest('[role="dialog"]')) return
       richInputRef.current?.focus()
       richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
     }, 0)
@@ -2276,6 +2325,14 @@ export function FreeFormInput({
               disabled={disabled}
             />
           )}
+          <McpPromptArgumentsDialog
+            request={mcpArgsRequest}
+            onCancel={() => {
+              setMcpArgsRequest(null)
+              requestAnimationFrame(() => richInputRef.current?.focus())
+            }}
+            onRun={runMcpPromptWithArguments}
+          />
           {workspaceId && (
             <ScheduleTaskDialog
               draft={scheduleDraft}

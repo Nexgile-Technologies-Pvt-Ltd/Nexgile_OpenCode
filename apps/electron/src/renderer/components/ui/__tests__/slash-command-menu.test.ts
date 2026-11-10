@@ -135,7 +135,7 @@ describe('slash menu sections (E8-6)', () => {
     ]
     const mcpPrompts = [{ sourceSlug: 'gh', sourceName: 'GitHub', prompts: [{ name: 'summarize', description: 'Summarize a PR', arguments: [{ name: 'pr', required: true }] }] }]
     const sections = buildSlashSections(input({ invocations: [...invocations, ...files], mcpPrompts }), t)
-    expect(sections.map(s => s.id)).toEqual(['modes', 'agents', 'subagents', 'skills', 'plugin-commands', 'command-files', 'mcp:gh', 'commands', 'unused-commands', 'folders'])
+    expect(sections.map(s => s.id)).toEqual(['modes', 'agents', 'subagents', 'skills', 'plugin-commands', 'command-files', 'commands', 'unused-commands', 'folders', 'mcp:gh'])
     expect(items('command-files', sections)[0]).toMatchObject({ id: 'file:deploy-notes', label: '/deploy-notes', hint: '<version>', insertText: '/deploy-notes ', description: 'Release notes · slash.commandFile.origin.nexgile' })
     // A global file replaces the built-in /review; a command file takes a steering file's name
     expect(items('commands', sections).map(c => c.id)).not.toContain('prompt:review')
@@ -147,6 +147,22 @@ describe('slash menu sections (E8-6)', () => {
     const mcp = sections.find(s => s.id === 'mcp:gh')!
     expect(mcp.label).toBe('GitHub')
     expect(mcp.items[0]).toMatchObject({ label: '/mcp__gh__summarize', hint: '<pr>', insertText: '/mcp__gh__summarize ', description: 'Summarize a PR' })
+  })
+
+  // MCP-08: a server's prompts are listed last, under its name; one without a description says where it is from
+  it('lists every prompt of a server last, with a fallback description', () => {
+    const mcpPrompts = [
+      { sourceSlug: 'gh', sourceName: 'GitHub', prompts: [{ name: 'summarize', description: 'Summarize a PR', arguments: [{ name: 'pr', required: true }, { name: 'tone' }] }, { name: 'standup' }] },
+      { sourceSlug: 'linear', sourceName: 'Linear', prompts: [] },
+    ]
+    const sections = buildSlashSections(input({ mcpPrompts }), t)
+    expect(sections.at(-1)!.id).toBe('mcp:gh')
+    expect(sections.find(s => s.id === 'mcp:linear')).toBeUndefined()
+    expect(items('mcp:gh', sections).map(item => [item.id, item.label, item.hint, item.description])).toEqual([
+      ['mcp:gh:summarize', '/mcp__gh__summarize', '<pr> [tone]', 'Summarize a PR'],
+      ['mcp:gh:standup', '/mcp__gh__standup', undefined, 'slash.mcpPrompt.menuDescription'],
+    ])
+    expect(filterSections(sections, 'standup').flatMap(s => s.items.map(i => i.id))).toEqual(['mcp:gh:standup'])
   })
 })
 

@@ -5,17 +5,62 @@
  * Pure: safe to import in the renderer.
  */
 
+/** Inside double quotes, `\"` is a quote and `\\` a backslash (any other backslash stays) */
+function unescapeDoubleQuoted(value: string): string {
+  return value.replace(/\\(["\\])/g, '$1');
+}
+
 /** `key=value` pairs (quotes allowed) and the remaining positional arguments */
 export function parseNamedArguments(args: string): { named: Record<string, string>; positional: string[] } {
   const named: Record<string, string> = {};
   const positional: string[] = [];
-  const re = /([A-Za-z_][\w-]*)=(?:"([^"]*)"|'([^']*)'|(\S*))|"([^"]*)"|'([^']*)'|(\S+)/g;
+  const re = /([A-Za-z_][\w-]*)=(?:"((?:[^"\\]|\\[\s\S])*)"|'([^']*)'|(\S*))|"((?:[^"\\]|\\[\s\S])*)"|'([^']*)'|(\S+)/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(args)) !== null) {
-    if (m[1]) named[m[1]] = m[2] ?? m[3] ?? m[4] ?? '';
-    else positional.push(m[5] ?? m[6] ?? m[7] ?? '');
+    if (m[1]) named[m[1]] = m[2] !== undefined ? unescapeDoubleQuoted(m[2]) : m[3] ?? m[4] ?? '';
+    else positional.push(m[5] !== undefined ? unescapeDoubleQuoted(m[5]) : m[6] ?? m[7] ?? '');
   }
   return { named, positional };
+}
+
+/** A value as one argument word: bare when it is one, else double-quoted with `"` and `\` escaped */
+export function quoteArgumentValue(value: string): string {
+  if (value && !/[\s"'\\]/.test(value)) return value;
+  return `"${value.replace(/(["\\])/g, '\\$1')}"`;
+}
+
+/**
+ * The message that runs a prompt with `values` (MCP-08): `/mcp__<source>__<prompt> name="value" …`,
+ * in the order the prompt declares its arguments. `parseMcpPromptCommand` + `mapMcpPromptArguments`
+ * read it back to the same values.
+ */
+export function buildMcpPromptCommandText(sourceSlug: string, promptName: string, values: Record<string, string>, specs: readonly McpPromptArgumentSpec[] = []): string {
+  const names = [...specs.map(spec => spec.name), ...Object.keys(values).filter(name => !specs.some(spec => spec.name === name))];
+  const args = names.filter(name => values[name]).map(name => `${name}=${quoteArgumentValue(values[name]!)}`);
+  return [`/${mcpPromptCommandName(sourceSlug, promptName)}`, ...args].join(' ');
+}
+
+/** What the `/` menu and the composer know of a source's prompts (`McpPromptGroup` in the protocol) */
+export interface McpPromptGroupLike {
+  sourceSlug: string;
+  sourceName: string;
+  prompts: Array<{ name: string; title?: string; description?: string; arguments?: Array<McpPromptArgumentSpec & { description?: string }> }>;
+}
+
+/**
+ * A typed `/mcp__<source>__<prompt> …` whose prompt is known and lacks a required argument:
+ * the composer asks for the arguments instead of sending (MCP-08). Null when the text is not
+ * such a command, the prompt is unknown (the host then says why it could not run), or nothing
+ * required is missing.
+ */
+export function mcpPromptMissingArguments<G extends McpPromptGroupLike>(text: string, groups: readonly G[]): { group: G; prompt: G['prompts'][number]; values: Record<string, string>; missing: string[] } | null {
+  const command = parseMcpPromptCommand(text);
+  if (!command) return null;
+  const group = groups.find(g => g.sourceSlug === command.sourceSlug);
+  const prompt = group?.prompts.find(p => p.name === command.promptName);
+  if (!group || !prompt) return null;
+  const { values, missing } = mapMcpPromptArguments(command.args, prompt.arguments ?? []);
+  return missing.length > 0 ? { group, prompt, values, missing } : null;
 }
 
 /** `/mcp__<source>__<prompt>`: how an MCP server's prompt is typed */

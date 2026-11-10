@@ -824,12 +824,12 @@ function customCommandSections(invocations: SlashInvocation[], mcpPrompts: McpPr
         return {
           id: `mcp:${group.sourceSlug}:${prompt.name}`,
           label: `/${name}`,
-          description: prompt.description ?? prompt.title ?? '',
+          description: prompt.description ?? prompt.title ?? t('slash.mcpPrompt.menuDescription', { server: group.sourceName }),
           ...(hint ? { hint } : {}),
           match: `${name} ${prompt.name} ${group.sourceName}`,
           icon: <Puzzle className={MENU_ICON_SIZE} />,
           insertText: `/${name} `,
-          showDescriptionLine: !!(prompt.description ?? prompt.title),
+          showDescriptionLine: true,
         }
       }),
     })),
@@ -949,7 +949,6 @@ export function buildSlashSections(
   // Command files and MCP prompts (MSH-10)
   const custom = customCommandSections(invocations, mcpPrompts, t)
   if (custom.used) result.push(custom.used)
-  result.push(...custom.mcp)
 
   // Steering files: `/name` adds the file to the turn
   if (steering.length > 0) {
@@ -1025,6 +1024,9 @@ export function buildSlashSections(
       })),
     })
   }
+
+  // MCP prompts come last, one section per server (MCP-08, as the Coding Agent lists them)
+  result.push(...custom.mcp)
 
   return result
 }
