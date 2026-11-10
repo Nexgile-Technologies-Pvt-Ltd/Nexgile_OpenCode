@@ -243,4 +243,25 @@ describe('ProjectCoordinator', () => {
       expect(readProjectChat(root, wrote.slug).some(e => e.kind === 'event')).toBe(false)
     })
   })
+
+  // THR-04
+  it('is woken when a thread reports, and refuses a mode a thread cannot run in', async () => {
+    const project = newProject()
+    let refusal = ''
+    sessions.script = async (_wake, sessionId) => {
+      await coordinator.toolCallbacksFor(sessionId)!.startThread({ title: 'x', task: 'y', mode: 'nonsense' }).catch((e: Error) => { refusal = e.message })
+      return { text: COORDINATOR_NO_REPLY }
+    }
+    coordinator.postMessage('ws', project.slug, 'Do it in nonsense mode')
+    await coordinator.idle('ws', project.id)
+    expect(refusal).toContain('no mode "nonsense"')
+
+    sessions.script = async () => ({ text: '“Health” needs the STRIPE_KEY secret from you.' })
+    coordinator.threadReported('ws', project.id, { id: 'thr_1', title: 'Health' }, {
+      outcome: 'blocked', summary: 'Needs a key.', asked: '', did: '', assumed: [], couldNotReach: [], waitsOn: 'STRIPE_KEY', doneWhen: [],
+    })
+    await coordinator.idle('ws', project.id)
+    expect(sessions.wakes.at(-1)).toContain('source="thread" kind="thread_report" thread="thr_1"')
+    expect(readProjectChat(root, project.slug).at(-1)).toMatchObject({ kind: 'coordinator_message', text: '“Health” needs the STRIPE_KEY secret from you.' })
+  })
 })

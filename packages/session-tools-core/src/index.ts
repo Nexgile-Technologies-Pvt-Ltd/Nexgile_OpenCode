@@ -173,6 +173,8 @@ export type {
   UpdateFolderInstructionsResult,
   // Threads tools (THR-03)
   ThreadsToolCallbacks,
+  ThreadReportToolCallbacks,
+  ReportToProjectToolInput,
   StartThreadToolInput,
   StartThreadToolResult,
   ThreadListToolRow,

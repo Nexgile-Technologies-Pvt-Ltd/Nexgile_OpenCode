@@ -34,12 +34,15 @@ import {
   updateThreadsIndex,
   type CoordinatorWakeEvent,
   type ProjectChatEntry,
+  threadReportEventText,
   type ThreadRecord,
+  type ThreadReport,
 } from '@nexgile/shared/threads'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { StartThreadToolInput, StartThreadToolResult, ThreadListToolRow, ThreadsToolCallbacks } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { findGitRoot } from '../services/project-folder-check'
+import { threadModeSlug } from './runner'
 
 /** What the coordinator needs of the session manager. */
 export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'>
@@ -157,6 +160,26 @@ export class ProjectCoordinator {
     this.host.changed(workspaceId, config.id)
     this.enqueue(workspaceId, project, { kind: 'system', type: FIRST_OPEN_EVENT, at, text: firstOpenEventText(folder) })
     return { firstLook: true }
+  }
+
+  /**
+   * A thread reported (THR-04): the coordinator is woken for it, as data. Its report is in the
+   * chat already, so it posts only what adds to it (or NO_REPLY).
+   */
+  threadReported(workspaceId: string, projectIdOrSlug: string, thread: Pick<ThreadRecord, 'id' | 'title'>, report: ThreadReport): void {
+    let project: LoadedProject
+    try {
+      project = this.resolve(workspaceId, projectIdOrSlug)
+    } catch {
+      return
+    }
+    this.enqueue(workspaceId, project, {
+      kind: 'thread',
+      type: 'thread_report',
+      at: new Date().toISOString(),
+      threadId: thread.id,
+      text: threadReportEventText(thread, report),
+    })
   }
 
   /** The tools of a coordinator session, or null when the session is no project's coordinator. */
@@ -316,6 +339,7 @@ export class ProjectCoordinator {
     const task = input.task?.trim()
     if (!title) throw new Error('A thread needs a title')
     if (!task) throw new Error('A thread needs a task')
+    if (input.mode && threadModeSlug(input.mode) !== input.mode) throw new Error(`There is no mode "${input.mode}" a thread can run in`)
     const chat = readProjectChat(root, config.slug)
     const persons = new Set(chat.filter(e => e.kind === 'user_message').map(e => e.id))
     // Its card sits under the person's message: the one named, else the one this turn answers.

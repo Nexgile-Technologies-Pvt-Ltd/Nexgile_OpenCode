@@ -806,6 +806,7 @@ export const CHANNEL_MAP = {
   'threads.checkGitHubCli': invoke(RPC_CHANNELS.threads.CHECK_GITHUB_CLI),
   'threads.sendMessage': invoke(RPC_CHANNELS.threads.SEND_MESSAGE),
   'threads.openProject': invoke(RPC_CHANNELS.threads.OPEN_PROJECT),
+  'threads.stopThread': invoke(RPC_CHANNELS.threads.STOP_THREAD),
 
   // Pages
   getPages: invoke(RPC_CHANNELS.pages.GET),

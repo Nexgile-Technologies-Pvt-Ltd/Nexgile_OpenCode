@@ -1,0 +1,221 @@
+/**
+ * THR-04 (#145): running a project's threads. With a limit of 3 the 4th thread is Queued and
+ * starts when one stops; each report shows under its card with Finished / Blocked / Failed /
+ * Stopped; a thread started in Chat mode runs in Chat.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { getThreadReportCallbacks, isThreadSession } from '@nexgile/shared/agent'
+import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
+import { appendProjectChatEntry, newThreadsId, orderProjectChat, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord, type ThreadReport } from '@nexgile/shared/threads'
+import { threadState } from '@nexgile/shared/threads/state'
+import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
+import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { fallbackReport, reportFromTool, ThreadRunner, threadModeSlug, type ThreadRunnerSessions } from './runner'
+
+class FakeSessions {
+  readonly created: Array<CreateSessionOptions & { id: string }> = []
+  readonly sent = new Map<string, string>()
+  readonly cancelled: string[] = []
+  waiting = new Set<string>()
+  private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  private readonly activity = new Map<string, () => void>()
+
+  readonly api = {
+    createSession: async (_ws: string, options?: CreateSessionOptions) => {
+      const id = `s${this.created.length + 1}`
+      this.created.push({ ...options!, id })
+      return { id } as never
+    },
+    sendMessage: async (sessionId: string, message: string) => { this.sent.set(sessionId, message) },
+    onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
+      this.complete.add(listener)
+      return () => { this.complete.delete(listener) }
+    },
+    onSessionActivity: (sessionId: string, listener: () => void) => {
+      this.activity.set(sessionId, listener)
+      return () => { this.activity.delete(sessionId) }
+    },
+    cancelProcessing: async (sessionId: string) => {
+      this.cancelled.push(sessionId)
+      this.end(sessionId, 'interrupted')
+    },
+    isWaitingForPerson: (sessionId: string) => this.waiting.has(sessionId),
+  } as unknown as ThreadRunnerSessions
+
+  end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string) {
+    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
+  }
+
+  poke(sessionId: string) { this.activity.get(sessionId)?.() }
+}
+
+let dir: string
+let root: string
+let folder: string
+let sessions: FakeSessions
+let settings: ThreadsSettings
+let trusted: boolean
+let runner: ThreadRunner
+const reports: Array<{ title: string; outcome: string }> = []
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'runner-'))
+  root = join(dir, 'workspace')
+  folder = join(dir, 'shop')
+  mkdirSync(folder, { recursive: true })
+  sessions = new FakeSessions()
+  settings = { ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3 }
+  trusted = true
+  reports.length = 0
+  runner = new ThreadRunner(
+    {
+      sessions: sessions.api,
+      settings: () => settings,
+      changed: () => {},
+      isFolderTrusted: () => trusted,
+      onReport: (_ws, _p, thread, report) => { reports.push({ title: thread.title, outcome: report.outcome }) },
+    },
+    (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+  )
+})
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+})
+
+let clock = 0
+function addThreads(slug: string, titles: string[], over: Partial<ThreadRecord> = {}): ThreadRecord[] {
+  const made = titles.map(title => ({
+    id: newThreadsId('thr'), title, task: `Do ${title}`, createdAt: new Date(Date.UTC(2026, 10, 10, 0, 0, clock++)).toISOString(),
+    folder, isolation: 'worktree' as const, waitsFor: [], doneWhen: [], labels: [], ...over,
+  }))
+  updateThreads(root, slug, threads => { threads.push(...made) })
+  for (const th of made) appendProjectChatEntry(root, slug, { id: newThreadsId('msg'), at: th.createdAt, kind: 'thread_card', threadId: th.id, title: th.title })
+  return made
+}
+
+const states = (slug: string) => Object.fromEntries(readThreadsIndex(root, slug).threads.map(th => [th.title, threadState(th)]))
+const thread = (slug: string, title: string) => readThreadsIndex(root, slug).threads.find(th => th.title === title)!
+
+describe('ThreadRunner', () => {
+  it('with limit 3, the 4th thread is Queued and starts when one stops', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['One', 'Two', 'Three', 'Four'])
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ One: 'working', Two: 'working', Three: 'working', Four: 'queued' })
+    expect(sessions.created.map(s => s.name)).toEqual(['One', 'Two', 'Three'])
+    expect(sessions.created[0]).toMatchObject({ modeSlug: 'code', projectId: project.id, workingDirectory: folder })
+    expect(sessions.sent.get('s1')).toContain('<task>\nDo One\n</task>')
+    expect(isThreadSession('s1')).toBe(true)
+
+    await runner.stop('ws', project.id, thread(project.slug, 'One').id)
+    await runner.schedule('ws', project.id)
+    expect(sessions.cancelled).toEqual(['s1'])
+    expect(states(project.slug)).toEqual({ One: 'stopped', Two: 'working', Three: 'working', Four: 'working' })
+    expect(sessions.created.map(s => s.name)).toEqual(['One', 'Two', 'Three', 'Four'])
+    expect(thread(project.slug, 'One').stopped?.reason).toBe('person')
+  })
+
+  it('puts each report under its card: Finished, Blocked, Failed and Stopped', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Done', 'Stuck', 'Broken', 'Halted'])
+    settings = { ...settings, maxAtOnce: 4 }
+    await runner.schedule('ws', project.id)
+    const [done, stuck, broken, halted] = sessions.created.map(s => s.id)
+
+    // No report: the turn's last message is the result.
+    sessions.end(done!, 'complete', 'Added GET /health; the test passes.')
+    // report_to_project
+    await getThreadReportCallbacks(stuck!)!.report({ outcome: 'blocked', summary: 'Needs the API key.', did: 'Read the client.', waits_on: 'The STRIPE_KEY secret' })
+    sessions.end(stuck!, 'complete', 'Blocked.')
+    sessions.end(broken!, 'error')
+    await runner.stop('ws', project.id, thread(project.slug, 'Halted').id)
+    await runner.schedule('ws', project.id)
+
+    expect(states(project.slug)).toEqual({ Done: 'finished', Stuck: 'blocked', Broken: 'failed', Halted: 'stopped' })
+    expect(thread(project.slug, 'Done').lastReport?.report.summary).toBe('Added GET /health; the test passes.')
+    expect(thread(project.slug, 'Stuck').lastReport?.report).toMatchObject({ outcome: 'blocked', waitsOn: 'The STRIPE_KEY secret', asked: 'Do Stuck' })
+    expect(halted).toBeDefined()
+
+    // Each report right under its card.
+    const chat = orderProjectChat(readProjectChat(root, project.slug))
+    for (const title of ['Done', 'Stuck', 'Broken', 'Halted']) {
+      const id = thread(project.slug, title).id
+      const at = chat.findIndex(e => e.kind === 'thread_card' && e.threadId === id)
+      expect(chat[at + 1]).toMatchObject({ kind: 'thread_report', threadId: id })
+    }
+    expect(reports.map(r => `${r.title}:${r.outcome}`).sort()).toEqual(['Broken:failed', 'Done:finished', 'Halted:stopped', 'Stuck:blocked'])
+  })
+
+  it('runs a thread started in Chat mode in Chat, and an unknown mode in Code', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Answer'], { mode: 'chat' })
+    addThreads(project.slug, ['Odd'], { mode: 'nonsense' })
+    await runner.schedule('ws', project.id)
+    expect(sessions.created.map(s => [s.name, s.modeSlug])).toEqual([['Answer', 'chat'], ['Odd', 'code']])
+    expect(sessions.sent.get('s1')).toContain('You run in Chat mode')
+    expect(threadModeSlug('coordinator')).toBe('code')
+  })
+
+  it('keeps threads Queued while the folder is not trusted, and starts them once it is', async () => {
+    trusted = false
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Wait'])
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ Wait: 'queued' })
+    trusted = true
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ Wait: 'working' })
+  })
+
+  it('frees the place of a thread that waits on the person', async () => {
+    settings = { ...settings, maxAtOnce: 1 }
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Asks', 'Next'])
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ Asks: 'working', Next: 'queued' })
+    sessions.waiting.add('s1')
+    sessions.poke('s1')
+    await Bun.sleep(200)
+    await runner.schedule('ws', project.id)
+    expect(states(project.slug)).toEqual({ Asks: 'needs_you', Next: 'working' })
+  })
+
+  it('takes a Queued thread out of the queue when stopped, and marks threads a closed app cut off', async () => {
+    settings = { ...settings, maxAtOnce: 1 }
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Was running'], { sessionId: 'old', running: true })
+    addThreads(project.slug, ['Queued one', 'Last'])
+    await runner.schedule('ws', project.id)
+    expect(thread(project.slug, 'Was running').stopped?.reason).toBe('app_closed')
+    expect(states(project.slug)).toMatchObject({ 'Queued one': 'working', Last: 'queued' })
+    await runner.stop('ws', project.id, thread(project.slug, 'Last').id)
+    expect(states(project.slug).Last).toBe('stopped')
+    expect(readProjectChat(root, project.slug).filter(e => e.kind === 'thread_report')).toHaveLength(2)
+  })
+})
+
+describe('reports', () => {
+  const th = { task: 'Add GET /health' }
+  it('reads report_to_project', () => {
+    const report: ThreadReport = reportFromTool(th, {
+      outcome: 'finished', summary: ' Done. ', did: 'Added it.', assumed: ['bun', ''], could_not_reach: [], done_when: [{ line: 'GET /health returns 200', met: true, how: 'curl' }],
+    })
+    expect(report).toEqual({ outcome: 'finished', summary: 'Done.', asked: 'Add GET /health', did: 'Added it.', assumed: ['bun'], couldNotReach: [], doneWhen: [{ line: 'GET /health returns 200', met: true, how: 'curl' }] })
+    expect(() => reportFromTool(th, { outcome: 'finished', summary: ' ', did: '' })).toThrow('summary')
+    expect(() => reportFromTool(th, { outcome: 'stopped' as never, summary: 'x', did: '' })).toThrow('outcome')
+  })
+
+  it('falls back by how the turn ended', () => {
+    expect(fallbackReport(th, { reason: 'complete', finalText: 'All done.' }, false)).toMatchObject({ outcome: 'finished', summary: 'All done.' })
+    expect(fallbackReport(th, { reason: 'interrupted' }, false).outcome).toBe('stopped')
+    expect(fallbackReport(th, { reason: 'complete' }, true).outcome).toBe('stopped')
+    expect(fallbackReport(th, { reason: 'error' }, false).outcome).toBe('failed')
+    expect(fallbackReport(th, { reason: 'timeout' }, false).outcome).toBe('failed')
+  })
+})

@@ -13,15 +13,18 @@
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ArrowUp, FolderLock, FolderX, Loader2, MessagesSquare, Telescope } from 'lucide-react'
+import { AlertTriangle, ArrowUp, FolderLock, FolderX, Loader2, MessagesSquare, Square, Telescope } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge, Info_Section } from '@/components/info'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import type { ProjectChatEntry, ProjectThreadsState, ThreadRecord } from '@nexgile/shared/threads/types'
+import type { ProjectChatEntry, ProjectThreadsState, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREAD_STATES, THREAD_STATE_LABEL_KEYS, countThreadStates, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
+
+/** The states a thread can be stopped in (THR-04): Working, Queued, Needs you. */
+const STOPPABLE: ReadonlySet<ThreadState> = new Set(['working', 'queued', 'needs_you'])
 
 /** The badge color of each state: amber when it needs you, red when it failed. */
 export const THREAD_STATE_COLORS: Record<ThreadState, BadgeColor> = {
@@ -132,7 +135,11 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
   const chat = orderProjectChat(state.chat)
   return (
     <div className="space-y-3" data-testid="project-chat">
-      <ThreadFolderNotice state={state} onTrusted={reload} />
+      <ThreadFolderNotice state={state} onTrusted={() => {
+        void reload()
+        // Queued threads start now that the folder is trusted (THR-04).
+        void window.electronAPI.threads.openProject(workspaceId, projectSlug).catch(() => {})
+      }} />
       <Info_Section title={t('threads.tab.chat')}>
         {chat.length === 0 ? (
           <div className="flex items-start gap-2 px-3.5 py-6 text-label text-tertiary">
@@ -141,7 +148,14 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
           </div>
         ) : (
           <ol className="space-y-2 px-3.5 py-3" data-testid="project-chat-entries">
-            {chat.map(entry => <ChatEntry key={entry.id} entry={entry} thread={'threadId' in entry ? threads.get(entry.threadId) : undefined} />)}
+            {chat.map(entry => (
+              <ChatEntry
+                key={entry.id}
+                entry={entry}
+                thread={'threadId' in entry ? threads.get(entry.threadId) : undefined}
+                onStop={(threadId) => stopThread(workspaceId, projectSlug, threadId, t)}
+              />
+            ))}
           </ol>
         )}
         {state.coordinatorWorking && (
@@ -202,7 +216,24 @@ function ChatComposer({ workspaceId, projectSlug }: { workspaceId: string; proje
   )
 }
 
-function ChatEntry({ entry, thread }: { entry: ProjectChatEntry; thread?: ThreadRecord }) {
+/** Stop on a thread's card (THR-04). */
+async function stopThread(workspaceId: string, projectSlug: string, threadId: string, t: (key: string) => string): Promise<void> {
+  try {
+    await window.electronAPI.threads.stopThread(workspaceId, projectSlug, threadId)
+  } catch (err) {
+    toast.error(t('threads.card.stopFailed'), { description: err instanceof Error ? err.message : String(err) })
+  }
+}
+
+/** The outcome badge color of a report. */
+const OUTCOME_COLORS: Record<ThreadReport['outcome'], BadgeColor> = {
+  finished: 'success',
+  blocked: 'warning',
+  failed: 'destructive',
+  stopped: 'default',
+}
+
+function ChatEntry({ entry, thread, onStop }: { entry: ProjectChatEntry; thread?: ThreadRecord; onStop: (threadId: string) => void }) {
   const { t } = useTranslation()
   switch (entry.kind) {
     case 'user_message':
@@ -222,15 +253,26 @@ function ChatEntry({ entry, thread }: { entry: ProjectChatEntry; thread?: Thread
     case 'thread_card':
       return (
         <li className="flex items-center gap-2 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" data-chat-kind="thread-card" data-thread-id={entry.threadId} data-reply-to={entry.replyTo}>
-          <span className="truncate font-medium">{thread?.title ?? entry.title}</span>
+          <span className="min-w-0 truncate font-medium">{thread?.title ?? entry.title}</span>
           {thread && <ThreadStateBadge thread={thread} />}
+          {thread?.mode && thread.mode !== 'code' && (
+            <Info_Badge color="muted" data-thread-mode={thread.mode}>{t('threads.card.mode', { mode: thread.mode === 'chat' ? t('threads.card.modeChat') : thread.mode })}</Info_Badge>
+          )}
+          {thread && STOPPABLE.has(threadState(thread)) && (
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => onStop(thread.id)} data-testid="thread-stop">
+              <Square className="size-3" aria-hidden="true" />
+              {t('threads.card.stop')}
+            </Button>
+          )}
         </li>
       )
     case 'thread_report':
       return (
-        <li className="ml-4 rounded-md bg-fill-hover px-3 py-2 text-label" data-chat-kind="thread-report" data-thread-id={entry.threadId}>
-          <div className="font-medium">{t(THREAD_STATE_LABEL_KEYS[entry.report.outcome])}</div>
-          <div className="whitespace-pre-wrap text-secondary">{entry.report.summary}</div>
+        <li className="ml-4 space-y-1 rounded-md bg-fill-hover px-3 py-2 text-label" data-chat-kind="thread-report" data-thread-id={entry.threadId} data-outcome={entry.report.outcome}>
+          <Info_Badge color={OUTCOME_COLORS[entry.report.outcome]} dot>{t(THREAD_STATE_LABEL_KEYS[entry.report.outcome])}</Info_Badge>
+          <div className="whitespace-pre-wrap">{entry.report.summary}</div>
+          {entry.report.did && <div className="whitespace-pre-wrap text-secondary">{entry.report.did}</div>}
+          {entry.report.waitsOn && <div className="text-secondary">{t('threads.report.waitsOn', { what: entry.report.waitsOn })}</div>}
         </li>
       )
     case 'event':

@@ -1,9 +1,9 @@
 /** THR-03 (#144): the coordinator's start_thread and list_threads handlers. */
 
 import { describe, expect, it } from 'bun:test';
-import { handleListThreads, handleStartThread } from './threads.ts';
+import { handleListThreads, handleReportToProject, handleStartThread } from './threads.ts';
 import type { SessionToolContext, StartThreadToolInput, ThreadsToolCallbacks } from '../context.ts';
-import { SESSION_TOOL_DEFS } from '../tool-defs.ts';
+import { getSessionToolDefs, SESSION_TOOL_DEFS } from '../tool-defs.ts';
 
 function ctxWith(threads?: Partial<ThreadsToolCallbacks>): SessionToolContext {
   return { threads } as unknown as SessionToolContext;
@@ -55,5 +55,27 @@ describe('threads handlers', () => {
     expect(list?.readOnly).toBe(true);
     expect(start!.inputSchema.safeParse({ title: 'A', task: 'B' }).success).toBe(true);
     expect(start!.inputSchema.safeParse({ title: 'A' }).success).toBe(false);
+  });
+
+  // THR-04: a thread reports back to its project.
+  it('report_to_project records the report in a thread, and refuses elsewhere', async () => {
+    const refused = await handleReportToProject({} as SessionToolContext, { outcome: 'finished', summary: 'x', did: '' });
+    expect(refused.isError).toBe(true);
+    const seen: unknown[] = [];
+    const ctx = { threadReport: { report: async (input: unknown) => { seen.push(input); return { message: 'Report recorded (blocked).' }; } } } as unknown as SessionToolContext;
+    const input = { outcome: 'blocked' as const, summary: 'Needs a key.', did: 'Read the code.', waits_on: 'STRIPE_KEY' };
+    const result = await handleReportToProject(ctx, input);
+    expect(result.isError).toBeFalsy();
+    expect(result.content[0]!.text).toBe('Report recorded (blocked).');
+    expect(seen).toEqual([input]);
+  });
+
+  it('offers report_to_project only to a thread session', () => {
+    expect(getSessionToolDefs().some(d => d.name === 'report_to_project')).toBe(false);
+    expect(getSessionToolDefs({ includeThreadReport: true }).some(d => d.name === 'report_to_project')).toBe(true);
+    expect(getSessionToolDefs({ includeThreadReport: true, profile: 'coding', hasProject: true }).some(d => d.name === 'report_to_project')).toBe(true);
+    const schema = SESSION_TOOL_DEFS.find(d => d.name === 'report_to_project')!.inputSchema;
+    expect(schema.safeParse({ outcome: 'finished', summary: 'Done.', did: 'x' }).success).toBe(true);
+    expect(schema.safeParse({ outcome: 'stopped', summary: 'Done.', did: 'x' }).success).toBe(false);
   });
 });

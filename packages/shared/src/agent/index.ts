@@ -23,6 +23,9 @@ export {
   mergeSessionScopedToolCallbacks,
   setOfficeToolCallbacks,
   getOfficeToolCallbacks,
+  setThreadReportCallbacks,
+  getThreadReportCallbacks,
+  isThreadSession,
   // Types
   type SessionScopedToolCallbacks,
   type BrowserPaneFns,

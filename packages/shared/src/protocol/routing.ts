@@ -809,6 +809,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.CHECK_GITHUB_CLI,
   RPC_CHANNELS.threads.SEND_MESSAGE,
   RPC_CHANNELS.threads.OPEN_PROJECT,
+  RPC_CHANNELS.threads.STOP_THREAD,
 
   // pages — workspace pages (mini dashboards)
   RPC_CHANNELS.pages.GET,

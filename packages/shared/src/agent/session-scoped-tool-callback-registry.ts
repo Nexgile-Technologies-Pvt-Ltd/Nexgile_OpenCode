@@ -180,6 +180,30 @@ export interface SessionScopedToolCallbacks {
   office?: import('@nexgile/session-tools-core').OfficeToolCallbacks;
 }
 
+// THR-04: the sessions that run a project's thread, and how each reports. Kept apart from the
+// per-agent callbacks above (which an agent's disposal clears): a thread keeps its tool across
+// agent restarts, and the tool list reads it before the first turn.
+const threadReportCallbacks = new Map<string, import('@nexgile/session-tools-core').ThreadReportToolCallbacks>();
+
+/** Mark (or, with undefined, unmark) a session as one of a project's threads. */
+export function setThreadReportCallbacks(
+  sessionId: string,
+  callbacks: import('@nexgile/session-tools-core').ThreadReportToolCallbacks | undefined,
+): void {
+  if (callbacks) threadReportCallbacks.set(sessionId, callbacks);
+  else threadReportCallbacks.delete(sessionId);
+}
+
+/** How a thread's session reports (`report_to_project`); undefined for any other session. */
+export function getThreadReportCallbacks(sessionId: string): import('@nexgile/session-tools-core').ThreadReportToolCallbacks | undefined {
+  return threadReportCallbacks.get(sessionId);
+}
+
+/** Whether the session runs one of a project's threads (it is offered `report_to_project`). */
+export function isThreadSession(sessionId: string | undefined): boolean {
+  return !!sessionId && threadReportCallbacks.has(sessionId);
+}
+
 // The desktop app's Office bridge is app-wide (one set of connected documents for every session).
 let officeToolCallbacks: import('@nexgile/session-tools-core').OfficeToolCallbacks | undefined;
 

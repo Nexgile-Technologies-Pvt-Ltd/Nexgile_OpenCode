@@ -18,12 +18,13 @@ import { summarizeProjectThreads, type ProjectThreadsSummary } from '@nexgile/sh
 import type { ProjectThreadsChangedEvent, ProjectThreadsState } from '@nexgile/shared/threads/types'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
+import { ThreadRunner, type ThreadRunnerSessions } from './runner'
 
 export interface ThreadsServiceHost {
   /** The workspace's folder, or null when there is no such workspace. */
   resolveWorkspaceRoot(workspaceId: string): string | null
-  /** THR-03: the sessions the coordinator runs in (absent: no coordinator, e.g. in some tests). */
-  sessions?: CoordinatorSessions
+  /** THR-03/04: the sessions the coordinator and the threads run in (absent: neither, e.g. in some tests). */
+  sessions?: CoordinatorSessions & ThreadRunnerSessions
   /** The `threads.*` settings as they are now. */
   settings?: () => ThreadsSettings
   /** A project's chat or threads changed: the page reloads them. */
@@ -36,6 +37,7 @@ export type ThreadFolderRefusal = { reason: 'no_folder' } | { reason: 'untrusted
 
 export class ThreadsService {
   private coordinatorInstance: ProjectCoordinator | null = null
+  private runnerInstance: ThreadRunner | null = null
 
   constructor(readonly host: ThreadsServiceHost) {}
 
@@ -50,12 +52,36 @@ export class ThreadsService {
           settings: () => this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS,
           changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
           isFolderTrusted,
+          // THR-04: a started thread runs as soon as it has a place.
+          onThreadStarted: (workspaceId, project) => { void this.runner.schedule(workspaceId, project.config.id) },
           log: this.host.log,
         },
         (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
       )
     }
     return this.coordinatorInstance
+  }
+
+  /** Runs the projects' threads (THR-04). Throws when this host runs no sessions. */
+  get runner(): ThreadRunner {
+    if (!this.runnerInstance) {
+      const sessions = this.host.sessions
+      if (!sessions) throw new Error('This server runs no threads')
+      this.runnerInstance = new ThreadRunner(
+        {
+          sessions,
+          settings: () => this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS,
+          changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
+          isFolderTrusted,
+          onReport: (workspaceId, project, thread, report) => {
+            this.coordinatorIfStarted?.threadReported(workspaceId, project.config.id, thread, report)
+          },
+          log: this.host.log,
+        },
+        (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
+      )
+    }
+    return this.runnerInstance
   }
 
   /** The coordinator, only once something made it (its tools look it up per call). */

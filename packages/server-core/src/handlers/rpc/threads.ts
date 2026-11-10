@@ -21,6 +21,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.CHECK_GITHUB_CLI,
   RPC_CHANNELS.threads.SEND_MESSAGE,
   RPC_CHANNELS.threads.OPEN_PROJECT,
+  RPC_CHANNELS.threads.STOP_THREAD,
 ] as const
 
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -83,6 +84,17 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   server.handle(RPC_CHANNELS.threads.OPEN_PROJECT, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    return getThreadsService().coordinator.firstOpen(workspace.id, projectIdOrSlug)
+    const service = getThreadsService()
+    const result = service.coordinator.firstOpen(workspace.id, projectIdOrSlug)
+    // THR-04: Queued threads start once they have a place (after a restart, or once the folder is trusted).
+    void service.runner.schedule(workspace.id, projectIdOrSlug)
+    return result
+  })
+
+  // THR-04: Stop on a thread's card. A Working thread is interrupted; a Queued one leaves the queue.
+  server.handle(RPC_CHANNELS.threads.STOP_THREAD, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    await getThreadsService().runner.stop(workspace.id, projectIdOrSlug, threadId)
   })
 }

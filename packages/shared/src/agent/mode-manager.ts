@@ -2134,6 +2134,8 @@ export function shouldAllowToolInMode(
         includeDecide: true,
         // Same for the read-only Office add-in tools (office_list_documents / office_get_context).
         includeOffice: true,
+        // A thread's report (THR-04) only records it: allowed in every mode a thread runs in.
+        includeThreadReport: true,
       });
 
       if (safeAllowedSessionTools.has(toolName)) {

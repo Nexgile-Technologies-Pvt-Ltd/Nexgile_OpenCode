@@ -1001,6 +1001,8 @@ export const RPC_CHANNELS = {
     // THR-03: the person's message to the coordinator, and a project page opening (its first look)
     SEND_MESSAGE: 'threads:sendMessage',
     OPEN_PROJECT: 'threads:openProject',
+    /** THR-04: Stop on a thread's card. */
+    STOP_THREAD: 'threads:stopThread',
   },
   pages: {
     GET: 'pages:get',

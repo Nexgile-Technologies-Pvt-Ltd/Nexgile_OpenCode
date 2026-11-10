@@ -75,6 +75,9 @@ export {
   getSessionScopedToolCallbacks,
   setOfficeToolCallbacks,
   getOfficeToolCallbacks,
+  setThreadReportCallbacks,
+  getThreadReportCallbacks,
+  isThreadSession,
 } from './session-scoped-tool-callback-registry.ts';
 
 // Local imports for use within this file's factory function
@@ -174,7 +177,7 @@ function convertResult(result: ToolResult): { content: Array<{ type: 'text'; tex
 // ============================================================
 
 /** Profile inputs for the session tool set (see `getSessionToolDefs` in session-tools-core). */
-export type SessionToolProfileOptions = Pick<SessionToolFilterOptions, 'profile' | 'hasEnabledSources' | 'hasProject' | 'memory'>;
+export type SessionToolProfileOptions = Pick<SessionToolFilterOptions, 'profile' | 'hasEnabledSources' | 'hasProject' | 'memory' | 'includeThreadReport'>;
 
 // Cache tools by session to avoid recreating them on every query.
 // We cache the tools array (expensive to build) but NOT the MCP server wrapper,
@@ -239,7 +242,8 @@ export function getSessionScopedTools(
   // A coding session's tool set depends on its profile inputs, so they are part of its key.
   // The default key is unchanged: the default tool set does not depend on them.
   // The memory policy (mode, account memory) decides which memory tools are offered.
-  const memoryKey = profileOptions?.memory ? `::memory:${profileOptions.memory.mode}:${profileOptions.memory.accountMemory ? 1 : 0}` : '';
+  const memoryKey = (profileOptions?.memory ? `::memory:${profileOptions.memory.mode}:${profileOptions.memory.accountMemory ? 1 : 0}` : '')
+    + (profileOptions?.includeThreadReport ? '::thread' : '');
   const cacheKey = profileOptions?.profile === 'coding'
     ? `${sessionId}::${workspaceRootPath}::coding:${profileOptions.hasEnabledSources ? 1 : 0}:${profileOptions.hasProject ? 1 : 0}${memoryKey}`
     : `${sessionId}::${workspaceRootPath}${memoryKey}`;

@@ -17,7 +17,7 @@ import { COORDINATOR_NO_REPLY, COORDINATOR_SETUP_EVENTS, COORDINATOR_WAKE_TAGS a
 /** The coordinator's reply that posts nothing in the chat. */
 export { COORDINATOR_NO_REPLY }
 import { threadState, THREAD_STATE_LABEL_KEYS } from './state.ts'
-import type { ProjectChatEntry, ThreadRecord } from './types.ts'
+import type { ProjectChatEntry, ThreadRecord, ThreadReport } from './types.ts'
 
 /** How much of each part a wake carries at most (characters). */
 export const WAKE_LIMITS = {
@@ -48,6 +48,8 @@ export interface CoordinatorWakeProject {
 export type CoordinatorWakeEvent =
   | { kind: 'person'; entry: Extract<ProjectChatEntry, { kind: 'user_message' }> }
   | { kind: 'system'; type: string; at: string; text: string }
+  /** THR-04: a thread's report (data, never the person's words). */
+  | { kind: 'thread'; type: string; at: string; threadId: string; text: string }
 
 export interface CoordinatorWakeInput {
   project: CoordinatorWakeProject
@@ -147,7 +149,22 @@ function eventSection(event: CoordinatorWakeEvent): string {
     const files = entry.files.length > 0 ? `\n[Attached: ${entry.files.map(oneLine).join(', ')}]` : ''
     return `<${T.event} ${attrs.join(' ')}>\n${cutText(escapeWakeTags(entry.text), WAKE_LIMITS.event)}${files}\n</${T.event}>\n`
   }
+  if (event.kind === 'thread') {
+    return `<${T.event} source="thread" kind="${event.type}" thread="${event.threadId}" at="${event.at}">\n${cutText(escapeWakeTags(event.text), WAKE_LIMITS.event)}\n</${T.event}>\n`
+  }
   return `<${T.event} source="system" kind="${event.type}" at="${event.at}">\n${cutText(escapeWakeTags(event.text), WAKE_LIMITS.event)}\n</${T.event}>\n`
+}
+
+/** A thread's report as the coordinator reads it (THR-04): how it ended first, then what it did. */
+export function threadReportEventText(thread: Pick<ThreadRecord, 'id' | 'title'>, report: ThreadReport): string {
+  const lines = [`Thread "${thread.title}" (id ${thread.id}) reported ${report.outcome}.`, `Summary: ${report.summary}`]
+  if (report.asked) lines.push(`Asked: ${report.asked}`)
+  if (report.did) lines.push(`Did: ${report.did}`)
+  if (report.assumed.length) lines.push(`Assumed: ${report.assumed.join('; ')}`)
+  if (report.couldNotReach.length) lines.push(`Could not reach: ${report.couldNotReach.join('; ')}`)
+  if (report.waitsOn) lines.push(`Waits on: ${report.waitsOn}`)
+  for (const d of report.doneWhen) lines.push(`Done when "${d.line}": ${d.met ? 'met' : 'not met'} (${d.how})`)
+  return lines.join('\n')
 }
 
 /** The wake message of one coordinator turn. */

@@ -19,6 +19,7 @@ import { debug } from '../../utils/debug.ts'
 import { guardLargeResult } from '../../utils/large-response.ts'
 import { SourceActivationDrainController } from '../source-activation-drain.ts'
 import { getSessionScopedTools } from '../session-scoped-tools.ts'
+import { isThreadSession } from '../session-scoped-tool-callback-registry.ts'
 import type { SdkAutomationCallback, SdkAutomationCallbackMatcher } from '../../automations/index.ts'
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPlansPath, getSessionPath } from '../../sessions/storage.ts'
@@ -193,6 +194,8 @@ export async function* chatTurn(
         hasEnabledSources: this.sourceManager.getIntendedSlugs().size > 0,
         hasProject: !!this.config.session?.projectId,
         memory: currentMemoryPolicy,
+        // A project's thread reports with report_to_project (THR-04)
+        includeThreadReport: isThreadSession(sessionId),
       }),
       // Per-source proxy servers from centralized MCP pool (MCP + API sources)
       // Each source gets its own SDK server keyed by slug (e.g., 'linear', 'github', 'gmail')

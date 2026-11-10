@@ -643,6 +643,7 @@ const EXPECTED_CHANNELS: string[] = [
   'threads:sendMessage',
   'threads:setSettings',
   'threads:settingsChanged',
+  'threads:stopThread',
   'toolIcons:getMappings',
   'tools:getBrowserToolEnabled',
   'tools:getComputerUseSettings',

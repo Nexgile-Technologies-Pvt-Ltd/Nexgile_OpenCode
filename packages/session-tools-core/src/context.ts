@@ -442,6 +442,11 @@ export interface SessionToolContext {
    * any other session.
    */
   threads?: ThreadsToolCallbacks;
+  /**
+   * THR-04: `report_to_project`, a thread's report to its project. Wired by the backend only for
+   * a session that runs one of a project's threads; absent in any other session.
+   */
+  threadReport?: ThreadReportToolCallbacks;
 
   // ============================================================
   // Office add-ins (office_list_documents / office_get_context /
@@ -870,6 +875,23 @@ export interface ThreadListToolRow {
 export interface ThreadsToolCallbacks {
   startThread(input: StartThreadToolInput): Promise<StartThreadToolResult>;
   listThreads(): Promise<ThreadListToolRow[]>;
+}
+
+/** What `report_to_project` is given (the Coding Agent's report fields used here). */
+export interface ReportToProjectToolInput {
+  outcome: 'finished' | 'blocked' | 'failed';
+  summary: string;
+  asked?: string | null;
+  did: string;
+  assumed?: string[];
+  could_not_reach?: string[];
+  waits_on?: string | null;
+  done_when?: Array<{ line: string; met: boolean; how: string }>;
+}
+
+export interface ThreadReportToolCallbacks {
+  /** Records the thread's report; it shows under the thread's card when the turn ends. */
+  report(input: ReportToProjectToolInput): Promise<{ message: string }>;
 }
 
 // ============================================================

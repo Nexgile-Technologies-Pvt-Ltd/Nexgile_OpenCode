@@ -1280,6 +1280,8 @@ export interface ElectronAPI {
     sendMessage(workspaceId: string, projectIdOrSlug: string, text: string): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry>
     /** THR-03: the project page opened; a new project's first open may take a first look. */
     openProject(workspaceId: string, projectIdOrSlug: string): Promise<{ firstLook: boolean }>
+    /** THR-04: stop a thread (a Working one is interrupted, a Queued one leaves the queue). */
+    stopThread(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void>
   }
 
   // Settings > Browser (BRW-01)
