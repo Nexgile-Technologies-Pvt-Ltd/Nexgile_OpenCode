@@ -211,7 +211,7 @@ test('asks to review a repository\'s MCP servers and starts none before Approve'
   await startNewSession(window)
   await sendPrompt(window, 'after restart')
   // Edit Project MCP opens the session folder's .nexgile/mcp.json in the editor.
-  await runCommand(window, 'Edit Project MCP')
+  await runCommand(window, 'Edit Folder MCP')
   await expect(window.getByTestId('workbench').getByRole('tab', { name: /mcp\.json/ })).toHaveAttribute('aria-selected', 'true')
   await expect.poll(() => window.getByTestId('workbench-code-editor').first().locator('.view-lines').innerText()).toContain('team-db')
   await screenshot(window, 'edit-project-mcp')

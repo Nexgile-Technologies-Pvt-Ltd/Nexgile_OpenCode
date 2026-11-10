@@ -68,11 +68,11 @@ export const actions = {
     defaultHotkey: null,
     category: 'General',
   },
-  // Project MCP servers (MCP-03): the folder's .nexgile/mcp.json
+  // Folder MCP servers (MCP-03): the working folder's .nexgile/mcp.json
   'mcp.openProjectConfig': {
     id: 'mcp.openProjectConfig',
-    label: 'Edit Project MCP',
-    description: "Open the project folder's .nexgile/mcp.json in the editor",
+    label: 'Edit Folder MCP',
+    description: "Open the working folder's .nexgile/mcp.json in the editor",
     defaultHotkey: null,
     category: 'General',
   },
@@ -95,14 +95,14 @@ export const actions = {
   'hooks.reviewWorkspaceHooks': {
     id: 'hooks.reviewWorkspaceHooks',
     label: 'Review Workspace Hooks',
-    description: "Approve or turn off this folder's project hooks",
+    description: "Approve or turn off this folder's hooks",
     defaultHotkey: null,
     category: 'General',
   },
   'hooks.revokeApproval': {
     id: 'hooks.revokeApproval',
     label: 'Revoke Hook Approval',
-    description: "Stop this folder's project hooks until they are approved again",
+    description: "Stop this folder's hooks until they are approved again",
     defaultHotkey: null,
     category: 'General',
   },

@@ -37,7 +37,7 @@ test('every Settings > Browser control is shown, persists across a restart and g
   const dialog = first.window.getByRole('dialog')
 
   for (const label of CONTROLS) await expect(toggle(first.window, label)).toBeChecked()
-  for (const text of ['Chromium', 'Test accounts', 'Saved sign-ins', 'Sites', "This project's .nexgile/browser.json", 'Import cookies']) {
+  for (const text of ['Chromium', 'Test accounts', 'Saved sign-ins', 'Sites', "This folder's .nexgile/browser.json", 'Import cookies']) {
     await expect(dialog.getByText(text, { exact: true }).first()).toBeVisible()
   }
   await dialog.getByRole('button', { name: 'Which browser will be used?' }).click()
@@ -119,7 +119,7 @@ test('a project .nexgile/browser.json applies only once approved, and a change l
   writeFileSync(wsConfigPath, JSON.stringify(wsConfig, null, 2))
 
   const { window, pageErrors } = await launch()
-  const status = () => window.getByRole('dialog').getByRole('status', { name: "This project's .nexgile/browser.json" })
+  const status = () => window.getByRole('dialog').getByRole('status', { name: "This folder's .nexgile/browser.json" })
   const dialog = window.getByRole('dialog')
 
   // A cloned repo's file in a folder that is not trusted: only its blocks apply

@@ -127,7 +127,7 @@ test('custom commands: command files, other tools\' folders, MCP prompts and run
   const menu = window.getByRole('listbox', { name: 'Slash commands' })
   const deploy = menu.locator('[data-slash-command="file:deploy-notes"]')
   await expect(deploy).toHaveAttribute('aria-label', '/deploy-notes <version>')
-  await expect(deploy).toContainText('Write release notes · Project · .nexgile/commands/deploy-notes.md')
+  await expect(deploy).toContainText('Write release notes · Folder · .nexgile/commands/deploy-notes.md')
   await expect(menu.locator('[data-slash-command="file:explain"]')).toContainText('Claude Code · .claude/commands/explain.md')
   const unused = menu.locator('[data-slash-command^="file:btw@"]')
   await expect(unused).toContainText('Not used: /btw is a built-in command')

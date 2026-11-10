@@ -4,7 +4,7 @@
  * A fake MCP Registry (NEXGILE_MCP_REGISTRY_URL) serves a local server that needs an API key
  * and a remote one. The test checks:
  * - Install opens the install dialog: runtime requirement and whether it is installed, Install
- *   to Global or This project, and the credentials fields;
+ *   to Global or This folder, and the credentials fields;
  * - the secret goes to the credential store, never into mcp.json;
  * - a newer registry version shows Update available, and Update changes the package version;
  * - Uninstall removes the server from the file it was installed to;
@@ -135,7 +135,7 @@ test('installs, updates and uninstalls marketplace servers, with secrets kept ou
     })
     await setUpFakeModel(window, llm)
 
-    // The workspace works in a project folder: "This project" is that folder.
+    // The workspace works in a project folder: "This folder" is that folder.
     const root = readJson(join(profile.configDir, 'config.json')).workspaces[0].rootPath as string
     const repo = join(profile.home, 'team-repo')
     mkdirSync(join(repo, '.git'), { recursive: true })
@@ -190,11 +190,11 @@ test('installs, updates and uninstalls marketplace servers, with secrets kept ou
     await expect.poll(() => existsSync(source), { timeout: 15_000 }).toBe(true)
     expect(readFileSync(source, 'utf-8')).not.toContain(SECRET)
 
-    // A remote server installed to This project (no credentials to ask for).
+    // A remote server installed to This folder (no credentials to ask for).
     await row(window, 'Notes Remote').getByRole('button', { name: 'Install Notes Remote' }).click()
     await expect(dialog.getByTestId('mcp-marketplace-runtime')).toContainText('Runs remotely')
     await expect(dialog.getByTestId('mcp-marketplace-credentials')).toHaveCount(0)
-    await dialog.getByRole('radio', { name: /This project/ }).check()
+    await dialog.getByRole('radio', { name: /This folder/ }).check()
     await dialog.getByRole('button', { name: 'Install', exact: true }).click()
     await expect(dialog).toBeHidden()
     await expect(row(window, 'Notes Remote')).toHaveAttribute('data-state', 'installed')

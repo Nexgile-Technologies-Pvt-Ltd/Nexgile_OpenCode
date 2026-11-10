@@ -114,12 +114,12 @@ test('item 14: the Specs panel keeps its own folder when the focused chat has no
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [d] })) as typeof dialog.showOpenDialog
   }, dir)
 
-  // A chat without a folder: no project folder, and the empty state no longer points at the
+  // A chat without a folder: no working folder, and the empty state no longer points at the
   // workspace's config folder
   await openCustomizeEntry(window, 'Specs')
   await expect(window.getByText('No specs yet')).toBeVisible()
-  await expect(folderName).toHaveText('No project folder')
-  await expect(window.getByText(/No project folder is open/)).toBeVisible()
+  await expect(folderName).toHaveText('No working folder')
+  await expect(window.getByText(/No working folder is open/)).toBeVisible()
   await expect(window.getByText(/They live in/)).toHaveCount(0)
 
   // A chat in the project: the panel follows it

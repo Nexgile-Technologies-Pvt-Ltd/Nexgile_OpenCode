@@ -1,0 +1,107 @@
+/**
+ * NAM-05 (issue #201): one "project" concept. An OpenCode Project runs threads; there is
+ * no separate "Threads project".
+ *
+ * - Thread data (THR-01: records under `{workspace}/projects/{slug}/threads/` and a
+ *   `threads` setting on the project) is added to the existing project. A project keeps
+ *   its sessions, files and settings when that happens, and today's code keeps fields it
+ *   does not know.
+ * - The UI says "project" only for an OpenCode Project. The working folder, a folder's
+ *   hooks, skills and config files, and other tools' projects are named otherwise.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import {
+  createProject,
+  getProjectPath,
+  listProjectAssets,
+  loadProjectById,
+  loadWorkspaceProjects,
+  updateProject,
+  uploadProjectAsset,
+} from '../storage.ts';
+import { setProjectToolSwitch } from '../tools.ts';
+import { createSession, listSessions } from '../../sessions/storage.ts';
+
+let tempDir: string;
+let root: string;
+
+beforeEach(() => {
+  tempDir = mkdtempSync(join(tmpdir(), 'one-project-'));
+  root = join(tempDir, 'workspace');
+  mkdirSync(root, { recursive: true });
+});
+
+afterEach(() => {
+  if (existsSync(tempDir)) rmSync(tempDir, { recursive: true, force: true });
+});
+
+describe('a project keeps its sessions, files and settings when threads are turned on (NAM-05)', () => {
+  it('thread records and a threads setting are added to the same project, not a second one', async () => {
+    const project = createProject(root, { name: 'Release', workingDirectory: '/code/app', details: 'Ship v2' });
+    updateProject(root, project.slug, { color: '#6366f1', tools: setProjectToolSwitch(undefined, 'sources', 'slack', false) });
+    uploadProjectAsset(root, project.slug, { filename: 'notes.md', text: '# Notes' });
+    const session = await createSession(root, { name: 'Draft notes', projectId: project.id });
+    const filesBefore = listProjectAssets(root, project.slug).map(a => a.filename);
+
+    // Threads turned on: records under the project folder and a setting on the project (THR-01).
+    const dir = getProjectPath(root, project.slug);
+    mkdirSync(join(dir, 'threads'), { recursive: true });
+    writeFileSync(join(dir, 'threads', 'chat.jsonl'), '{"role":"user","text":"hello"}\n');
+    const configPath = join(dir, 'config.json');
+    writeFileSync(configPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, 'utf-8')), threads: { enabled: true } }, null, 2));
+
+    // Still one project, with its settings, files and sessions.
+    const projects = loadWorkspaceProjects(root);
+    expect(projects).toHaveLength(1);
+    const loaded = loadProjectById(root, project.id)!;
+    expect(loaded.config).toMatchObject({ name: 'Release', workingDirectory: '/code/app', details: 'Ship v2', color: '#6366f1' });
+    expect(loaded.config.tools?.sources?.switches).toEqual({ slack: false });
+    expect(listProjectAssets(root, project.slug).map(a => a.filename)).toEqual(filesBefore);
+    expect(listSessions(root).find(s => s.id === session.id)?.projectId).toBe(project.id);
+
+    // Changing a setting today keeps the threads setting it does not know.
+    updateProject(root, project.slug, { name: 'Release 2' });
+    const after = JSON.parse(readFileSync(configPath, 'utf-8'));
+    expect(after).toMatchObject({ name: 'Release 2', threads: { enabled: true }, details: 'Ship v2' });
+    expect(existsSync(join(dir, 'threads', 'chat.jsonl'))).toBe(true);
+  });
+});
+
+describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
+  const en = JSON.parse(readFileSync(join(import.meta.dir, '../../i18n/locales/en.json'), 'utf-8')) as Record<string, string>;
+  // Screens about OpenCode Projects: every `project…` key group (projectInfo, projectUsage, …) plus these.
+  // Anything else that says "project" names a different thing.
+  const PROJECT_AREAS = new Set([
+    'automations', 'historyView', 'kanban', 'newProject', 'pages', 'searchPalette', 'sessionMenu',
+    'sidebar', 'sidebarMenu', 'tasks', 'toast',
+  ]);
+  const isProjectArea = (key: string) => {
+    const area = key.split('.')[0]!;
+    return PROJECT_AREAS.has(area) || area.startsWith('project');
+  };
+  const PROJECT_KEYS = new Set([
+    'settings.ai.chatStarters.promptPlaceholder', 'settings.appearance.projectColorTreatment',
+    'settings.appearance.projectColorTreatmentDesc', 'settings.labels.aboutText1',
+  ]);
+
+  it('no other screen calls something a project', () => {
+    const offenders = Object.entries(en)
+      // A cloud provider's "project ID" (Google Cloud) is that provider's word, not ours
+      .filter(([key, value]) => /\bprojects?\b(?!\s+ID\b)/i.test(value))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.'))
+      .map(([key, value]) => `${key}: ${value}`);
+    expect(offenders).toEqual([]);
+  });
+
+  it('the working folder, its hooks, skills and config files are called a folder', () => {
+    expect(en['skillsList.projectBadge']).toBe('folder');
+    expect(en['skillInfo.sourceProject']).toBe('Folder (.agents/skills/)');
+    expect(en['hooks.review.none']).toBe('This folder has no hooks.');
+    expect(en['settings.browser.sites.projectFile']).toBe("This folder's .nexgile/browser.json");
+    expect(en['shortcuts.action.openProjectMcpConfig']).toBe('Edit Folder MCP');
+    expect(en['specs.folder.none']).toBe('No working folder');
+  });
+});

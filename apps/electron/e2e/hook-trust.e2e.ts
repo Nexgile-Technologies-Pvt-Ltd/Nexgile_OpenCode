@@ -79,7 +79,7 @@ test('MSH-15: project hooks run only once approved; a changed script, Revoke and
 
   // The chat asks for a review, and the hook does not run until approved
   const banner = window.getByTestId('hook-review-banner')
-  await expect(banner).toContainText("This folder has 1 project hook that hasn't been approved", { timeout: 30_000 })
+  await expect(banner).toContainText("This folder has 1 hook that hasn't been approved", { timeout: 30_000 })
   expect(await hookRanFor(window, 'ONE')).toBe(false)
 
   // Review hooks: id, event, the exact executable and arguments
@@ -113,7 +113,7 @@ test('MSH-15: project hooks run only once approved; a changed script, Revoke and
   await window.keyboard.type('revoke hook approval')
   await expect(palette.getByRole('option').first()).toHaveAttribute('data-action-id', 'hooks.revokeApproval')
   await window.keyboard.press('Enter')
-  await expect(window.getByText('Hook approval revoked: project hooks stop at their next run')).toBeVisible()
+  await expect(window.getByText("Hook approval revoked: this folder's hooks stop at their next run")).toBeVisible()
   await expect(banner).toBeVisible({ timeout: 30_000 })
   expect(await hookRanFor(window, 'FIVE')).toBe(false)
 
