@@ -527,6 +527,11 @@ export function formatProjectContextForPrompt(ctx: ProjectPromptContext): string
   const lines: string[] = [];
   lines.push('');
   lines.push(`<project_context project="${escapePromptXmlAttr(ctx.name)}">`);
+  if (ctx.goal?.trim()) {
+    // The one line the project's work aims at (PRJ-02).
+    lines.push(`Goal: ${sanitizeProjectLine(ctx.goal.trim())}`);
+    lines.push('');
+  }
   if (ctx.description?.trim()) {
     lines.push(sanitizeProjectBodyText(ctx.description.trim()));
     lines.push('');

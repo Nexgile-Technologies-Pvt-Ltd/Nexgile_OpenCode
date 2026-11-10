@@ -64,8 +64,14 @@ export interface ProjectConfig {
   description?: string;
   /** Absolute path bound to this project; new sessions inherit it when not overridden */
   workingDirectory?: string;
-  /** Free-form text injected into the system prompt as project context */
+  /**
+   * The project's Instructions (labelled "Instructions" since PRJ-02; the field keeps its
+   * old name): injected into the system prompt of every new session. At most
+   * PROJECT_INSTRUCTIONS_MAX (16,000) characters on save.
+   */
   details?: string;
+  /** One line the work in the project aims at (PRJ-02): shown in the page header, given to the agent. */
+  goal?: string;
   /** Optional color theme ID for project-branded UI */
   colorTheme?: string;
   /** Optional accent color (hex, e.g. "#6366f1") shown on bound sessions in the SessionList */
@@ -161,6 +167,7 @@ export interface CreateProjectInput {
   description?: string;
   workingDirectory?: string;
   details?: string;
+  goal?: string;
   colorTheme?: string;
   color?: string;
   /** Files copied into `assets/` when the project is made (New project → Files). */
@@ -241,6 +248,8 @@ export interface LoadedProject {
  */
 export interface ProjectPromptContext {
   name: string;
+  /** The project's one-line goal (PRJ-02). */
+  goal?: string;
   description?: string;
   details?: string;
   assetsPath: string;

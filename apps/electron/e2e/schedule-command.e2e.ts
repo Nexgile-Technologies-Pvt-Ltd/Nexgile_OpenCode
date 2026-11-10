@@ -98,6 +98,7 @@ test('/schedule in a project takes the prompt from the conversation and belongs 
 
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: /^Start from scratch/ }).click()
   await window.getByPlaceholder('Project name').fill('Release')
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Release' })).toBeVisible()
@@ -128,7 +129,7 @@ test('/schedule in a project takes the prompt from the conversation and belongs 
   // On the project's Scheduled tab.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.locator('[data-panel-route="projects"]').getByRole('button', { name: 'Release' }).first().click()
-  await window.getByRole('button', { name: 'Scheduled', exact: true }).click()
+  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
   await expect(window.getByRole('list', { name: 'Scheduled tasks' }).getByText(/^Next run:/)).toBeVisible()
   await shot(window, '05-project-scheduled-tab')
 

@@ -112,3 +112,15 @@ export type {
   SaveSessionOutputInput,
   FolderPick,
 } from './library.ts';
+
+// Instructions limit and Goal (PRJ-02)
+export {
+  PROJECT_INSTRUCTIONS_MAX,
+  instructionsOverBy,
+  ProjectInstructionsTooLongError,
+  assertProjectInstructionsLength,
+  normalizeProjectGoal,
+  INSTRUCTIONS_TEMPLATE_PARTS,
+  buildInstructionsTemplate,
+} from './instructions.ts';
+export type { InstructionsTemplatePart } from './instructions.ts';

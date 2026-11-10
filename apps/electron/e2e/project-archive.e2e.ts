@@ -65,7 +65,7 @@ test('archives a project, pauses its schedule, unarchives it and deletes it safe
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
 
-  await window.getByRole('button', { name: 'Scheduled', exact: true }).click()
+  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
   await window.getByRole('button', { name: 'New scheduled task' }).click()
   const dialog = window.getByRole('dialog')
   await dialog.getByPlaceholder('Weekly status report').fill(TASK)
@@ -79,7 +79,8 @@ test('archives a project, pauses its schedule, unarchives it and deletes it safe
   // Archive from the project page: banner, badge, task paused, folder kept.
   await window.getByRole('button', { name: 'Archive', exact: true }).click()
   await expect(window.getByText('This project is archived')).toBeVisible()
-  await expect(list.getByText('Paused')).toBeVisible()
+  // PRJ-06 shows a turned-off task's next run as "Off" (and its switch off).
+  await expect(list.getByText('Off', { exact: true })).toBeVisible()
   await expect.poll(() => readSchedules(profile.configDir)[0]?.enabled).toBe(false)
   expect(projectFolders(profile.configDir)).toHaveLength(1)
   await shot(window, '01-archived-project-page')
@@ -106,7 +107,7 @@ test('archives a project, pauses its schedule, unarchives it and deletes it safe
   await page.getByRole('button', { name: PROJECT }).first().click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
   await expect(window.getByText('This project is archived')).toHaveCount(0)
-  await window.getByRole('button', { name: 'Scheduled', exact: true }).click()
+  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
   await expect(list.getByText(/^Next run:/)).toBeVisible()
 
   // Delete: the confirmation lists what is removed and what stays.

@@ -75,7 +75,7 @@ test('Scheduled tasks tab: schedule in words, Run now, Edit, History, templates,
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
-  await window.getByRole('button', { name: 'Scheduled', exact: true }).click()
+  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
   const id = projectId(profile.configDir)
 
   // Starting from a template fills the form; the task is listed with its schedule in words.
@@ -126,7 +126,7 @@ test('Scheduled tasks tab: schedule in words, Run now, Edit, History, templates,
   // Edit changes the prompt and schedule in place: same id, same project, still on.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: new RegExp(`^${PROJECT} `) }).last().click()
-  await window.getByRole('button', { name: 'Scheduled', exact: true }).click()
+  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
   const [firstSaved] = readSchedules(profile.configDir)
   await window.getByRole('button', { name: `Edit ${TEMPLATE}`, exact: true }).click()
   await expect(dialog.getByRole('heading', { name: 'Edit scheduled task' })).toBeVisible()

@@ -58,6 +58,7 @@
     "./projects": "./src/projects/index.ts",
     "./projects/types": "./src/projects/types.ts",
     "./projects/environment": "./src/projects/environment.ts",
+    "./projects/instructions": "./src/projects/instructions.ts",
     "./memory": "./src/memory/index.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",

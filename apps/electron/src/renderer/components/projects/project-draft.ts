@@ -7,6 +7,7 @@
  */
 
 import type { CreateProjectInput, ProjectFolderCheck } from '@nexgile/shared/projects/types'
+import { instructionsOverBy, normalizeProjectGoal } from '@nexgile/shared/projects/instructions'
 
 /** Cowork's three choices behind New project. */
 export type NewProjectMode = 'scratch' | 'folder' | 'import'
@@ -19,8 +20,10 @@ export interface ProjectDraft {
   name: string
   /** The project's folder; required for "Use an existing folder", optional otherwise. */
   workingDirectory: string
-  /** Instructions (stored as the project's `details`). */
+  /** Instructions (stored as the project's `details`), at most 16,000 characters. */
   details: string
+  /** The one-line Goal (PRJ-02); optional. Absent in drafts saved before it existed. */
+  goal?: string
   /** Files picked with Add files…, by absolute path; copied into the project on Create. */
   files: string[]
   /** "Import from project": the project whose instructions, files and links are copied. */
@@ -40,6 +43,7 @@ export function isDraftWorthKeeping(draft: ProjectDraft | null | undefined): dra
     draft.name.trim().length > 0 ||
     draft.workingDirectory.trim().length > 0 ||
     draft.details.trim().length > 0 ||
+    (draft.goal ?? '').trim().length > 0 ||
     draft.files.length > 0 ||
     !!draft.sourceProjectId
   )
@@ -73,6 +77,7 @@ export type CreateBlocker =
   | 'source-required'
   | 'folder-unchecked'
   | 'folder-unreadable'
+  | 'instructions-too-long'
 
 /**
  * Create needs a name, a folder for "Use an existing folder", a source for "Import from
@@ -81,6 +86,7 @@ export type CreateBlocker =
  */
 export function createBlocker(draft: ProjectDraft, check: ProjectFolderCheck | null, checkedPath: string | null): CreateBlocker | null {
   if (!draft.name.trim()) return 'name-required'
+  if (instructionsOverBy(draft.details) > 0) return 'instructions-too-long'
   const folder = draft.workingDirectory.trim()
   if (draft.mode === 'folder' && !folder) return 'folder-required'
   if (draft.mode === 'import' && !draft.sourceProjectId) return 'source-required'
@@ -95,8 +101,10 @@ export function createBlocker(draft: ProjectDraft, check: ProjectFolderCheck | n
 export function buildCreateProjectInput(draft: ProjectDraft): CreateProjectInput {
   const folder = draft.workingDirectory.trim()
   const details = draft.details.trim()
+  const goal = normalizeProjectGoal(draft.goal)
   return {
     name: draft.name.trim(),
+    ...(goal ? { goal } : {}),
     ...(folder ? { workingDirectory: folder } : {}),
     ...(details ? { details } : {}),
     ...(draft.files.length > 0
@@ -128,6 +136,7 @@ export function parseProjectDraft(value: unknown): ProjectDraft | null {
     name: str(v.name),
     workingDirectory: str(v.workingDirectory),
     details: str(v.details),
+    ...(str(v.goal) ? { goal: str(v.goal) } : {}),
     files: Array.isArray(v.files) ? v.files.filter((f): f is string => typeof f === 'string') : [],
     ...(typeof v.sourceProjectId === 'string' && v.sourceProjectId ? { sourceProjectId: v.sourceProjectId } : {}),
     savedAt: typeof v.savedAt === 'number' ? v.savedAt : 0,

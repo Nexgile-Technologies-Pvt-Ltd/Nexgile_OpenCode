@@ -46,6 +46,7 @@ import { useRegisterModal } from '@/context/ModalContext'
 import { projectsAtom } from '@/atoms/projects'
 import { projectDraftsAtom, readDraft } from '@/atoms/project-drafts'
 import type { LoadedProject, ProjectConfig, ProjectFolderCheck, ProjectFolderProblem } from '@nexgile/shared/projects/types'
+import { PROJECT_INSTRUCTIONS_MAX, instructionsOverBy } from '@nexgile/shared/projects/instructions'
 import {
   addDraftFiles,
   buildCreateProjectInput,
@@ -80,7 +81,7 @@ function cleanError(err: unknown): string {
 const FOLDER_CHECK_DEBOUNCE_MS = 350
 
 export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, onCreated }: CreateProjectDialogProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const projects = useAtomValue(projectsAtom)
   const [drafts, setDrafts] = useAtom(projectDraftsAtom)
   const storedDraft = readDraft(drafts, workspaceId)
@@ -223,6 +224,7 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
 
   const source = draft.sourceProjectId ? projects.find(p => p.config.id === draft.sourceProjectId) ?? null : null
   const blocker = createBlocker(draft, check, checkedPath)
+  const instructionsOver = instructionsOverBy(draft.details)
   const canCreate = !blocker && !creating && !checking && !!workspaceId
 
   const handleCreate = async () => {
@@ -332,6 +334,14 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
               />
             </Field>
 
+            <Field label={t('projectInfo.goal')} hint={t('projectInfo.goalHint')}>
+              <Input
+                value={draft.goal ?? ''}
+                onChange={(e) => update({ goal: e.target.value })}
+                placeholder={t('projectInfo.goalPlaceholder')}
+              />
+            </Field>
+
             {draft.mode === 'import' && (
               <ImportSummary
                 workspaceId={workspaceId}
@@ -372,8 +382,18 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
                 value={draft.details}
                 onChange={(e) => update({ details: e.target.value })}
                 rows={5}
-                placeholder={t('projectInfo.detailsPlaceholder')}
+                className="max-h-[30vh] overflow-y-auto"
+                placeholder={t('projectInstructions.placeholder')}
+                aria-invalid={instructionsOver > 0}
               />
+              {instructionsOver > 0 && (
+                <div role="alert" className="mt-1 text-label-sm text-destructive">
+                  {t('projectInstructions.tooLong', {
+                    max: PROJECT_INSTRUCTIONS_MAX.toLocaleString(i18n.resolvedLanguage),
+                    over: instructionsOver.toLocaleString(i18n.resolvedLanguage),
+                  })}
+                </div>
+              )}
             </Field>
 
             <div>

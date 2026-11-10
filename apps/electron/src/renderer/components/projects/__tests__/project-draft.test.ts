@@ -49,6 +49,20 @@ describe('createBlocker', () => {
   })
 })
 
+describe('Instructions limit and Goal (PRJ-02)', () => {
+  it('blocks Create while the instructions are over 16,000 characters', () => {
+    expect(createBlocker(draft({ name: 'App', details: 'x'.repeat(16_001) }), null, null)).toBe('instructions-too-long')
+    expect(createBlocker(draft({ name: 'App', details: 'x'.repeat(16_000) }), null, null)).toBeNull()
+  })
+
+  it('sends the goal as one line, keeps it in drafts, and leaves an empty one out', () => {
+    expect(buildCreateProjectInput(draft({ name: 'App', goal: ' Ship\n v2 ' }))).toEqual({ name: 'App', goal: 'Ship v2' })
+    expect(buildCreateProjectInput(draft({ name: 'App', goal: '  ' }))).toEqual({ name: 'App' })
+    expect(isDraftWorthKeeping(draft({ goal: 'Ship v2' }))).toBe(true)
+    expect(parseProjectDraft({ mode: 'scratch', goal: 'Ship v2', savedAt: 1 })).toMatchObject({ goal: 'Ship v2' })
+  })
+})
+
 describe('drafts', () => {
   it('keeps a form only when something was typed or picked', () => {
     expect(isDraftWorthKeeping(emptyProjectDraft('folder'))).toBe(false)

@@ -38,6 +38,7 @@ import type {
 } from './types.ts';
 import type { MemoryMode } from '@nexgile/session-tools-core';
 import { listProjectLibraryFilesForPrompt } from './library.ts';
+import { assertProjectInstructionsLength, normalizeProjectGoal } from './instructions.ts';
 
 // ============================================================
 // Directory Utilities
@@ -304,8 +305,10 @@ export function createProject(
   workspaceRootPath: string,
   input: CreateProjectInput,
 ): ProjectConfig {
+  assertProjectInstructionsLength(input.details);
   const slug = generateProjectSlug(workspaceRootPath, input.name);
   const now = Date.now();
+  const goal = normalizeProjectGoal(input.goal);
 
   const config: ProjectConfig = {
     id: `proj_${randomUUID().slice(0, 8)}`,
@@ -314,6 +317,7 @@ export function createProject(
     description: input.description,
     workingDirectory: input.workingDirectory,
     details: input.details,
+    ...(goal ? { goal } : {}),
     colorTheme: input.colorTheme,
     ...(input.color ? { color: input.color } : {}),
     createdAt: now,
@@ -414,6 +418,12 @@ export function updateProject(
   if (!existing) {
     throw new Error(`Project not found: ${projectSlug}`);
   }
+  // New Instructions over the limit are refused; a patch that leaves them alone never is,
+  // so a project saved before the limit keeps its text (PRJ-02).
+  if (typeof patch.details === 'string' && patch.details !== existing.details) {
+    assertProjectInstructionsLength(patch.details);
+  }
+  if ('goal' in patch) patch = { ...patch, goal: normalizeProjectGoal(patch.goal) };
 
   const updated: ProjectConfig = {
     ...existing,
@@ -738,6 +748,7 @@ export function buildProjectPromptContext(
   }));
   return {
     name: project.config.name,
+    ...(project.config.goal ? { goal: project.config.goal } : {}),
     description: project.config.description,
     details: project.config.details,
     assetsPath: getProjectAssetsPath(workspaceRootPath, slug),

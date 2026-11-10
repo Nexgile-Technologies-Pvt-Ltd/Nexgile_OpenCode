@@ -82,6 +82,7 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
       description: input.description,
       workingDirectory,
       details: input.details?.trim() || undefined,
+      goal: input.goal,
       colorTheme: input.colorTheme,
       color: input.color,
       assets: input.assets,

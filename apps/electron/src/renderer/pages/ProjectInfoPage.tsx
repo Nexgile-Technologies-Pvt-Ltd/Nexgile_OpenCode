@@ -1,15 +1,16 @@
 /**
  * ProjectInfoPage
  *
- * Workspace-project detail page with tabs: Sessions, Scheduled, Context (Files and Links), Memory, Settings.
- * No provider selection, no plugin marketplace.
+ * Workspace-project detail page. Its sections follow Cowork's (PRJ-02): Sessions,
+ * Instructions, Context (folder, files, links), Scheduled tasks, Memory, Settings. An
+ * optional Goal shows in the header. No provider selection, no plugin marketplace.
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useAtomValue } from 'jotai'
-import { Archive, ArchiveRestore, ExternalLink, FolderKanban, FolderOpen, Link2, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ExternalLink, FolderKanban, FolderOpen, Link2, Plus, Target, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useActiveWorkspace, useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
@@ -22,7 +23,6 @@ import {
   Info_Table,
 } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { PROJECT_COLOR_PALETTE } from '@/utils/project-colors'
@@ -31,6 +31,7 @@ import { ProjectSchedulesSection } from '@/components/projects/ProjectSchedules'
 import { ProjectMemorySection } from '@/components/projects/ProjectMemory'
 import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
 import { ProjectEnvironmentSection, ProjectRunBar } from '@/components/projects/ProjectEnvironment'
+import { ProjectInstructionsSection } from '@/components/projects/ProjectInstructions'
 import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
 import type { LoadedProject, ProjectContextUrl } from '@nexgile/shared/projects/types'
@@ -39,7 +40,7 @@ interface ProjectInfoPageProps {
   projectSlug: string
 }
 
-type TabKey = 'sessions' | 'schedules' | 'context' | 'memory' | 'settings'
+type TabKey = 'sessions' | 'instructions' | 'context' | 'schedules' | 'memory' | 'settings'
 
 export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const { t } = useTranslation()
@@ -55,7 +56,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const [editName, setEditName] = useState('')
   const [editDescription, setEditDescription] = useState('')
   const [editWorkingDir, setEditWorkingDir] = useState('')
-  const [editDetails, setEditDetails] = useState('')
+  const [editGoal, setEditGoal] = useState('')
   const [editColor, setEditColor] = useState<string>('')
   const [saving, setSaving] = useState(false)
   const [newUrl, setNewUrl] = useState('')
@@ -79,7 +80,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
       setEditName(loaded.config.name)
       setEditDescription(loaded.config.description ?? '')
       setEditWorkingDir(loaded.config.workingDirectory ?? '')
-      setEditDetails(loaded.config.details ?? '')
+      setEditGoal(loaded.config.goal ?? '')
       setEditColor(loaded.config.color ?? '')
     } catch (err) {
       console.error('[ProjectInfoPage] Failed to load project:', err)
@@ -174,6 +175,21 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     }
   }, [])
 
+  // Context → Folder: a picked folder is saved at once (Settings keeps the typed field).
+  const handleChooseFolder = useCallback(async () => {
+    if (!workspaceId || !project) return
+    try {
+      const picked = await window.electronAPI.openFolderDialog?.()
+      if (typeof picked !== 'string' || !picked.trim()) return
+      await window.electronAPI.updateProject(workspaceId, project.config.slug, { workingDirectory: picked })
+      setEditWorkingDir(picked)
+      toast.success(t('projectInfo.folderSaved'))
+    } catch (err) {
+      console.error('[ProjectInfoPage] Choose folder failed:', err)
+      toast.error(t('projectInfo.saveFailed'))
+    }
+  }, [workspaceId, project, t])
+
   const handleSaveSettings = useCallback(async () => {
     if (!workspaceId || !project) return
     setSaving(true)
@@ -181,8 +197,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
       await window.electronAPI.updateProject(workspaceId, project.config.slug, {
         name: editName.trim() || project.config.name,
         description: editDescription.trim() || undefined,
+        goal: editGoal.trim() || undefined,
         workingDirectory: editWorkingDir.trim() || undefined,
-        details: editDetails.trim() || undefined,
         color: editColor.trim() || undefined,
       })
       toast.success(t('projectInfo.saved'))
@@ -192,7 +208,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     } finally {
       setSaving(false)
     }
-  }, [workspaceId, project, editName, editDescription, editWorkingDir, editDetails, editColor, t])
+  }, [workspaceId, project, editName, editDescription, editGoal, editWorkingDir, editColor, t])
 
   // Archive / Unarchive / Delete (PRJ-04). Delete is offered only while not archived.
   const projectActions = useProjectActions(workspaceId, {
@@ -222,8 +238,19 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
               </div>
             }
             title={project.config.name}
-            tagline={project.config.description ?? t('projectInfo.taglineFallback')}
-            meta={archived ? <Info_Badge>{t('projectArchive.archivedBadge')}</Info_Badge> : undefined}
+            tagline={project.config.description ?? (project.config.goal ? null : t('projectInfo.taglineFallback'))}
+            meta={archived || project.config.goal ? (
+              <>
+                {archived && <Info_Badge>{t('projectArchive.archivedBadge')}</Info_Badge>}
+                {project.config.goal && (
+                  <span className="inline-flex min-w-0 items-center gap-1 text-foreground" data-testid="project-goal">
+                    <Target className="size-3.5 shrink-0 text-tertiary" aria-hidden />
+                    <span className="sr-only">{t('projectInfo.goal')}: </span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{project.config.goal}</span>
+                  </span>
+                )}
+              </>
+            ) : undefined}
             actions={
               archived ? (
                 <Button size="md" variant="secondary" onClick={() => void projectActions.unarchive(project)}>
@@ -254,11 +281,14 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             <TabButton active={tab === 'sessions'} onClick={() => setTab('sessions')}>
               {t('projectInfo.tabSessions')}
             </TabButton>
-            <TabButton active={tab === 'schedules'} onClick={() => setTab('schedules')}>
-              {t('projectSchedules.tab')}
+            <TabButton active={tab === 'instructions'} onClick={() => setTab('instructions')}>
+              {t('projectInstructions.tab')}
             </TabButton>
             <TabButton active={tab === 'context'} onClick={() => setTab('context')}>
               {t('projectInfo.tabContext')}
+            </TabButton>
+            <TabButton active={tab === 'schedules'} onClick={() => setTab('schedules')}>
+              {t('projectSchedules.tab')}
             </TabButton>
             <TabButton active={tab === 'memory'} onClick={() => setTab('memory')}>
               {t('projectMemory.tab')}
@@ -312,9 +342,48 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             />
           )}
 
-          {/* Context tab: Files (the project's Library, PRJ-05) and Links */}
+          {/* Instructions tab (PRJ-02): stored as `details`, at most 16,000 characters */}
+          {tab === 'instructions' && workspaceId && (
+            <ProjectInstructionsSection
+              workspaceId={workspaceId}
+              projectSlug={project.config.slug}
+              saved={project.config.details ?? ''}
+              readOnly={archived}
+            />
+          )}
+
+          {/* Context tab: the Folder, Files (the project's Library, PRJ-05) and Links */}
           {tab === 'context' && workspaceId && (
             <>
+            <Info_Section
+              title={t('projectInfo.folderTitle')}
+              description={t('newProject.folderHint')}
+              actions={
+                <Button size="md" variant="secondary" onClick={() => { void handleChooseFolder() }} disabled={archived}>
+                  <FolderOpen className="size-3.5" />
+                  {t('newProject.chooseFolder')}
+                </Button>
+              }
+            >
+              {project.config.workingDirectory ? (
+                <div className="flex min-h-11 items-center gap-3 px-3.5 py-2">
+                  <span className="min-w-0 flex-1 truncate font-mono text-mono-ui text-foreground" data-testid="project-folder">
+                    {project.config.workingDirectory}
+                  </span>
+                  <IconButton
+                    size="sm"
+                    aria-label={t('projectInfo.openFolder')}
+                    tooltip
+                    icon={<ExternalLink className="size-3.5" />}
+                    // eslint-disable-next-line craft-links/no-direct-file-open -- a folder: opens in the file manager, nothing to preview in-app
+                    onClick={() => window.electronAPI.openFile(project.config.workingDirectory!)}
+                  />
+                </div>
+              ) : (
+                <div className="px-3.5 py-4 text-label text-tertiary">{t('projectInfo.noFolder')}</div>
+              )}
+            </Info_Section>
+
             <ProjectLibrarySection workspaceId={workspaceId} projectSlug={project.config.slug} />
 
             {/* Saved web pages, next to the files (issue #60, CW-58) */}
@@ -404,6 +473,13 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                     placeholder={project.config.name}
                   />
                 </Field>
+                <Field label={t('projectInfo.goal')} hint={t('projectInfo.goalHint')}>
+                  <Input
+                    value={editGoal}
+                    onChange={(e) => setEditGoal(e.target.value)}
+                    placeholder={t('projectInfo.goalPlaceholder')}
+                  />
+                </Field>
                 <Field label={t('projectInfo.description')}>
                   <Input
                     value={editDescription}
@@ -436,17 +512,6 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                     onClear={() => setEditColor('')}
                     clearLabel={t('projectInfo.colorClear')}
                     customAriaLabel={t('projectInfo.colorCustom')}
-                  />
-                </Field>
-                <Field
-                  label={t('projectInfo.details')}
-                  hint={t('projectInfo.detailsHelpText')}
-                >
-                  <Textarea
-                    value={editDetails}
-                    onChange={(e) => setEditDetails(e.target.value)}
-                    rows={6}
-                    placeholder={t('projectInfo.detailsPlaceholder')}
                   />
                 </Field>
                 <div className="flex items-center justify-between gap-3 pt-2">

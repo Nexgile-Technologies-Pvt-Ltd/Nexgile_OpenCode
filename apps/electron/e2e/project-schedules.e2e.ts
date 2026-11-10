@@ -56,7 +56,7 @@ test('creates a schedule on a project page, runs it on its cron in that project,
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
 
-  await window.getByRole('button', { name: 'Scheduled', exact: true }).click()
+  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
   await expect(window.getByText('No scheduled tasks in this project yet.')).toBeVisible()
 
   // An impossible schedule is refused with the reason, and nothing is saved.
@@ -97,7 +97,7 @@ test('creates a schedule on a project page, runs it on its cron in that project,
   await expect(window.getByText('No sessions yet', { exact: false })).toHaveCount(0, { timeout: 30_000 })
 
   // The task's own page names the project and links back to it.
-  await window.getByRole('button', { name: 'Scheduled', exact: true }).click()
+  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
   await list.getByText(TASK).click()
   const projectLink = window.getByRole('button', { name: PROJECT, exact: true }).last()
   await expect(projectLink).toBeVisible()
@@ -105,7 +105,7 @@ test('creates a schedule on a project page, runs it on its cron in that project,
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
 
   // Pausing it from the project page turns it off in automations.json.
-  await window.getByRole('button', { name: 'Scheduled', exact: true }).click()
+  await window.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
   await window.getByRole('switch', { name: `Run ${TASK} on schedule` }).click()
   await expect(list.getByText('Off', { exact: true })).toBeVisible()
   await expect.poll(() => readSchedules(profile.configDir)[0]?.enabled).toBe(false)
