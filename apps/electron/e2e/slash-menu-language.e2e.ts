@@ -60,7 +60,7 @@ test('Slash menu headers change with the app language', async ({ launch, profile
   await window.locator('[data-tutorial="new-chat-button"]').first().click()
 
   const english = await headersOf(await openSlashMenu(window, 'Slash commands'))
-  expect(english).toEqual(['Permissions', 'Modes', 'Sub-agents', 'Custom commands', 'Commands', 'Commands not used', 'Recent folders'])
+  expect(english).toEqual(['Commands', 'Modes', 'More commands', 'Permissions', 'Sub-agents', 'Commands not used', 'Recent folders'])
   await window.keyboard.press('Escape')
 
   // Settings → Appearance → Language: Deutsch
@@ -76,7 +76,7 @@ test('Slash menu headers change with the app language', async ({ launch, profile
 
   const menu = await openSlashMenu(window, 'Slash-Befehle')
   const german = await headersOf(menu)
-  expect(german).toEqual(['Berechtigungen', 'Modi', 'Sub-Agenten', 'Eigene Befehle', 'Befehle', 'Nicht verwendete Befehle', 'Zuletzt verwendete Ordner'])
+  expect(german).toEqual(['Befehle', 'Modi', 'Weitere Befehle', 'Berechtigungen', 'Sub-Agenten', 'Nicht verwendete Befehle', 'Zuletzt verwendete Ordner'])
   await expect(menu.getByRole('option', { name: 'Kontext komprimieren' })).toBeAttached()
   await expect(window.getByText('Mit @ Skills und Dateien einfügen', { exact: true })).toBeVisible()
   await window.screenshot({ path: test.info().outputPath('bug02-slash-menu-de.png') })

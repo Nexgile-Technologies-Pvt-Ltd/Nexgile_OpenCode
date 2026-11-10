@@ -108,7 +108,8 @@ test('the / menu lists and runs skills, plugin commands, steering, sub-agents an
   await window.keyboard.press('Escape')
   await expect(window.getByRole('navigation', { name: 'Settings' })).toBeHidden()
 
-  // CW-31: `/` lists modes, agents, sub-agents, skills, plugin commands, steering and commands
+  // CW-31 / MSH-18: `/` lists the commands (skills and plugin commands among them), then permissions,
+  // agents, sub-agents and steering
   await newChat(window)
   // Project steering and agent settings load once the folder is trusted
   await window.getByRole('button', { name: 'Trust folder' }).click()
@@ -117,12 +118,17 @@ test('the / menu lists and runs skills, plugin commands, steering, sub-agents an
   await window.keyboard.type('/')
   const menu = slashMenu(window)
   await expect(menu).toBeVisible()
-  for (const section of ['Permissions', 'Agents', 'Sub-agents', 'Skills', 'Plugin commands', 'Steering', 'Commands']) {
+  for (const section of ['Commands', 'Permissions', 'Agents', 'Sub-agents', 'Steering']) {
     await expect(menu.getByText(section, { exact: true })).toBeVisible()
   }
-  for (const name of ['Writer /writer', 'Context gatherer /context-gatherer', 'General task execution /general-task-execution', 'Draft Notes /draft-notes', 'release-helper:notes /release-helper:notes [version]', 'api-style /api-style', 'Compact Context', 'Explore']) {
+  for (const name of ['Writer /writer', 'Context gatherer /context-gatherer', 'General task execution /general-task-execution', 'api-style /api-style', 'Compact Context', 'Explore']) {
     await expect(menu.getByRole('option', { name, exact: true })).toBeVisible()
   }
+  // Skills and plugin commands are `/name` rows under Commands, with their description and argument hint
+  await expect(menu.locator('[data-slash-command="skill:draft-notes"]')).toContainText('/draft-notes')
+  await expect(menu.locator('[data-slash-command="skill:draft-notes"]')).toContainText('Draft release notes from merged changes')
+  await expect(menu.locator('[data-slash-command="command:release-helper:notes"]')).toHaveAttribute('aria-label', '/release-helper:notes [version]')
+  await expect(menu.locator('[data-slash-command="command:release-helper:notes"]')).toContainText('Draft notes for a version')
   // Typing narrows the list, `plugin:` included
   await window.keyboard.type('release-helper:')
   await expect(menu.getByRole('option')).toHaveCount(1)
@@ -136,7 +142,7 @@ test('the / menu lists and runs skills, plugin commands, steering, sub-agents an
   await expect(transcriptMessage(window, '/release-helper:notes v3.1')).toBeVisible()
 
   // KR-48: a skill runs as /skill-name
-  before = await runFromMenu(window, 'draft', /Draft Notes/, '/draft-notes', 'for 2.0 SKILL_TURN')
+  before = await runFromMenu(window, 'draft', /\/draft-notes/, '/draft-notes', 'for 2.0 SKILL_TURN')
   const skill = await agentRequest('SKILL_TURN', before)
   expect(lastUserText(skill.body)).toContain('Mentioned skill: Draft Notes (slug: draft-notes)')
   expect(lastUserText(skill.body)).not.toContain('/draft-notes for 2.0')

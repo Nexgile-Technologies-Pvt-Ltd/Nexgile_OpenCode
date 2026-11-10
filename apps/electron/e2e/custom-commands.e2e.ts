@@ -175,7 +175,7 @@ test('custom commands: command files, other tools\' folders, MCP prompts and run
   const prompt = menu.locator('[data-slash-command="mcp:promptsrv:summarize"]')
   await expect(prompt).toBeVisible({ timeout: 30_000 })
   await expect(prompt).toHaveAttribute('aria-label', '/mcp__promptsrv__summarize <pr> [tone]')
-  await expect(menu.getByText('Prompt server', { exact: true })).toBeVisible()
+  await expect(menu.getByText('MCP · Prompt server', { exact: true })).toBeVisible()
   await window.screenshot({ path: test.info().outputPath('custom-commands-mcp.png') })
   await window.keyboard.press('Escape')
   await send(window, '/mcp__promptsrv__summarize 42 tone=short')

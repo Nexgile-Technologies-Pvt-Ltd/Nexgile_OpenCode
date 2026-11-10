@@ -2,7 +2,7 @@
  * MCP-08 (#173): MCP prompts in the `/` menu.
  *
  * A stdio MCP server offers two prompts: `standup` (no arguments) and `review(pr, focus?)`.
- * - Both are listed in `/`, last, under the server's name.
+ * - Both are listed in `/` under "MCP · <server>", after the app's commands and modes (MSH-18 order).
  * - Choosing `review` asks for its arguments; Run sends the prompt, and the model gets the
  *   messages the server returned (one `[role]` block per message).
  * - Sending a typed `/mcp__…__review` without its required argument asks for it and keeps
@@ -78,7 +78,7 @@ const turns = () => llm.requests.filter(r => r.body?.stream === true && Array.is
 const turnWith = (marker: string) => turns().filter(r => lastUserText(r.body).includes(marker)).pop()
 const idle = (window: Page) => expect(window.getByRole('button', { name: 'Send message' })).toBeVisible({ timeout: 60_000 })
 
-test('MCP prompts: listed last in /, arguments asked for, the prompt\'s messages sent', async ({ launch, profile }) => {
+test('MCP prompts: listed in / under their server, arguments asked for, the prompt\'s messages sent', async ({ launch, profile }) => {
   test.setTimeout(240_000)
   respond = (body) => {
     if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
@@ -110,7 +110,8 @@ test('MCP prompts: listed last in /, arguments asked for, the prompt\'s messages
   await expect(transcriptMessage(window, 'Sure.')).toBeVisible({ timeout: 60_000 })
   await idle(window)
 
-  // AC: a server with two prompts shows them in `/`, last, under "MCP · <server>"
+  // AC: a server with two prompts shows them in `/` under "MCP · <server>", after Commands, Modes
+  // and More commands and before Permissions (the Coding Agent's order, MSH-18)
   await clearComposer(window)
   await window.keyboard.type('/')
   const menu = window.getByRole('listbox', { name: 'Slash commands' })
@@ -122,7 +123,9 @@ test('MCP prompts: listed last in /, arguments asked for, the prompt\'s messages
   await expect(standup).toContainText('Write a standup update')
   await expect(menu.getByText('MCP · Prompt server', { exact: true })).toBeVisible()
   const ids = await menu.locator('[data-slash-command]').evaluateAll(rows => rows.map(row => row.getAttribute('data-slash-command')))
-  expect(ids.slice(-2)).toEqual(['mcp:promptsrv:standup', 'mcp:promptsrv:review'])
+  expect(ids.filter(id => id?.startsWith('mcp:'))).toEqual(['mcp:promptsrv:standup', 'mcp:promptsrv:review'])
+  const sectionIds = await menu.locator('[data-slash-section]').evaluateAll(rows => rows.map(row => row.getAttribute('data-slash-section')))
+  expect(sectionIds.indexOf('mcp:promptsrv')).toBe(sectionIds.indexOf('modes') - 1)
   await window.keyboard.type('mcp__promptsrv')
   if (shots) await window.screenshot({ path: join(shots, 'mcp08-slash-menu.png') })
 

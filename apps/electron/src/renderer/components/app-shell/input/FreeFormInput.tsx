@@ -1148,7 +1148,9 @@ export function FreeFormInput({
   })
   const slashMenuOpen = inlineSlash.isOpen
   // Typing a prompt's command reads the list too, so Send can check its arguments (MCP-08)
-  const typingMcpPrompt = input.trimStart().startsWith('/mcp__')
+  // …and so does any `/word` being typed: a search with no match yet closes the menu, and the
+  // prompts it is waiting for must still arrive (`/mcp` before the list came back)
+  const typingMcpPrompt = input.trimStart().startsWith('/mcp__') || /^\/\S*$/.test(input.trimStart())
   React.useEffect(() => {
     if (!(slashMenuOpen || typingMcpPrompt) || !sessionId || !window.electronAPI?.sessionCommand) return
     let cancelled = false

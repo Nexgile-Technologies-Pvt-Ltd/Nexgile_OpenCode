@@ -5,6 +5,7 @@ import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Compass, Download, Fi
 import { matchModesForSlash } from '@nexgile/shared/modes'
 import { Icon_Folder } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
+import { fuzzyMatch } from '@/lib/fuzzy-match'
 import {
   INLINE_MENU_FOOTER,
   INLINE_MENU_ITEM,
@@ -182,6 +183,7 @@ const compactCommand: SlashCommand = {
   id: 'compact',
   label: 'Compact Context',
   description: 'Summarize conversation context to free up token budget',
+  match: 'compact',
   icon: <Minimize2 className={MENU_ICON_SIZE} />,
 }
 
@@ -217,13 +219,7 @@ const MODE_DESCRIPTION_KEYS: Record<PermissionMode, string> = {
 // ============================================================================
 
 function filterCommands(commands: SlashCommand[], filter: string): SlashCommand[] {
-  if (!filter) return commands
-  const lowerFilter = filter.toLowerCase()
-  return commands.filter(
-    cmd =>
-      cmd.label.toLowerCase().includes(lowerFilter) ||
-      cmd.id.toLowerCase().includes(lowerFilter)
-  )
+  return filter ? rankSlashItems(commands, filter) : commands
 }
 
 /** Check if an item is a folder */
@@ -231,22 +227,60 @@ function isFolder(item: SlashCommand | SlashFolderItem): item is SlashFolderItem
   return 'type' in item && item.type === 'folder'
 }
 
-/** Filter sections by label/id, keeping sections grouped */
+/** The name a typed `/name` is compared with: the first word of `match`, else the label, without its `/` */
+function itemName(item: SlashCommand | SlashFolderItem): string {
+  const name = !isFolder(item) && item.match ? item.match.split(/\s+/)[0]! : item.label
+  return name.replace(/^\//, '')
+}
+
+/**
+ * What the typed filter is matched against: a command's name (`match`), as the Coding Agent
+ * matches on the name only; without one, its label and id; a folder's name and path.
+ */
+function itemTexts(item: SlashCommand | SlashFolderItem): string[] {
+  if (isFolder(item)) return [item.label, item.path]
+  return item.match ? [item.match] : [item.label, item.id]
+}
+
+/**
+ * A section's items matching `filter` (MSH-18, the Coding Agent's fzf search): characters in order,
+ * best fuzzy score first; a name typed in full comes before everything, then one that differs from
+ * it only in case (the reference's `exactFirst`); equal ones keep the list order.
+ */
+export function rankSlashItems<T extends SlashCommand | SlashFolderItem>(items: readonly T[], filter: string): T[] {
+  const lower = filter.toLowerCase()
+  return items
+    .map((item, index) => {
+      const name = itemName(item)
+      const exact = name === filter ? 0 : name.toLowerCase() === lower ? 1 : 2
+      let score = -Infinity
+      for (const text of itemTexts(item)) {
+        const match = fuzzyMatch(filter, text)
+        if (match && match.score > score) score = match.score
+      }
+      return { item, index, exact, score }
+    })
+    .filter(entry => entry.exact < 2 || entry.score > -Infinity)
+    .sort((a, b) => a.exact - b.exact || b.score - a.score || a.index - b.index)
+    .map(entry => entry.item)
+}
+
+/**
+ * Filter sections by a typed `/name`, keeping sections grouped (MSH-18). A section holding the
+ * name typed in full moves to the top, so Enter runs exactly that command.
+ */
 export function filterSections(sections: SlashSection[], filter: string): SlashSection[] {
   if (!filter) return sections
-  const lowerFilter = filter.toLowerCase()
-
-  // Filter items within each section, keeping section structure
-  return sections
+  const lower = filter.toLowerCase()
+  const filtered = sections
     .map(section => ({
       ...section,
-      items: section.filterItems ? section.filterItems(filter) : section.items.filter(item =>
-        item.label.toLowerCase().includes(lowerFilter) ||
-        (('match' in item && item.match) ? item.match : item.id).toLowerCase().includes(lowerFilter) ||
-        item.description?.toLowerCase().includes(lowerFilter)
-      ),
+      items: section.filterItems ? section.filterItems(filter) : rankSlashItems(section.items, filter),
     }))
     .filter(section => section.items.length > 0)
+  const exact = filtered.findIndex(section => section.items.some(item => itemName(item).toLowerCase() === lower))
+  if (exact > 0) filtered.unshift(...filtered.splice(exact, 1))
+  return filtered
 }
 
 /** Flatten sections into a single array of items */
@@ -568,7 +602,7 @@ export function InlineSlashCommand({
         {filteredSections.map((section, sectionIndex) => (
           <React.Fragment key={section.id}>
             {/* Section header */}
-            <div className={MENU_SECTION_HEADER}>
+            <div className={MENU_SECTION_HEADER} data-slash-section={section.id}>
               {section.label}
             </div>
 
@@ -799,8 +833,8 @@ function commandFileUnusedReason(item: SlashInvocation, t: Translate): string {
   }
 }
 
-/** Command files (used ones to run, unused ones with the reason) and MCP prompts by server (MSH-10) */
-function customCommandSections(invocations: SlashInvocation[], mcpPrompts: McpPromptGroup[], t: Translate): { used: SlashSection | null; unused: SlashSection | null; mcp: SlashSection[] } {
+/** Command files (used ones to run, listed under Commands; unused ones with the reason) and MCP prompts by server (MSH-10) */
+function customCommandSections(invocations: SlashInvocation[], mcpPrompts: McpPromptGroup[], t: Translate): { used: SlashCommand[]; unused: SlashSection | null; mcp: SlashSection[] } {
   const files = invocations.filter(item => item.kind === 'file')
   const used = files.filter(item => !item.commandFile?.unused)
   const unused = files.filter(item => item.commandFile?.unused)
@@ -817,7 +851,7 @@ function customCommandSections(invocations: SlashInvocation[], mcpPrompts: McpPr
     ...(disabled ? { disabled: true } : { insertText: `/${item.name} ` }),
   })
   return {
-    used: used.length > 0 ? { id: 'command-files', label: t('slash.section.commandFiles'), items: used.map(item => fileItem(item, false)) } : null,
+    used: used.map(item => fileItem(item, false)),
     unused: unused.length > 0 ? { id: 'unused-commands', label: t('slash.section.unusedCommands'), items: unused.map(item => fileItem(item, true)) } : null,
     mcp: mcpPrompts.filter(group => group.prompts.length > 0).map((group): SlashSection => ({
       id: `mcp:${group.sourceSlug}`,
@@ -841,9 +875,17 @@ function customCommandSections(invocations: SlashInvocation[], mcpPrompts: McpPr
   }
 }
 
+/** The chat's own UI commands listed first under Commands, in the Coding Agent's order (`/btw`, `/context`) */
+const LEADING_EDITOR_COMMANDS: readonly string[] = ['btw', 'context']
+/** Listed last under "More commands", as the Coding Agent lists `/memory` */
+const TRAILING_EDITOR_COMMANDS: readonly string[] = ['memory']
+
 /**
- * The inline `/` menu's sections: modes, agents, sub-agents, skills, plugin commands, steering,
- * commands and recent folders (empty sections are left out). Exported for tests.
+ * The inline `/` menu's sections (MSH-18), in the Coding Agent's order: Commands (the chat's own
+ * `/btw`, `/context` and `/compact`, then the other built-in commands, command files, skills and
+ * plugin commands), Modes, More commands (`/memory`) and each MCP server's prompts; then the
+ * sections only this app has: Permissions, Agents, Sub-agents, Steering, unused command files and
+ * recent folders. Empty sections are left out. Exported for tests.
  */
 export function buildSlashSections(
   { modes, sessionModes = [], recentFolders, homeDir, workflowsEnabled, agents, invocations, steering: allSteering, subagents, editorCommands = false, mcpPrompts = [] }: SlashSectionsInput,
@@ -854,15 +896,60 @@ export function buildSlashSections(
   // …and a command file of the same name takes it too (MSH-10)
   const commandFileNames = new Set(invocations.filter(item => item.kind === 'file' && !item.commandFile?.unused).map(item => item.name.toLowerCase()))
   const steering = allSteering.filter(file => !isCommandNameSteeringCannotTake(file.name) && !commandFileNames.has(file.name.toLowerCase()))
+  const custom = customCommandSections(invocations, mcpPrompts, t)
 
-  // Permissions section (NAM-01: "Mode" is the agent role; permission levels are "Permissions")
+  // Commands. "Run workflow" types `/workflow-run ` for the user to name the workflow
+  // and its key="value" params; the server starts the run when the message is sent.
+  const workflowRunCommand: SlashCommand = {
+    id: 'workflow-run',
+    label: t('workflows.runCommand'),
+    description: t('workflows.runCommandDesc'),
+    match: 'workflow-run',
+    icon: <Workflow className={MENU_ICON_SIZE} />,
+    insertText: '/workflow-run ',
+  }
+  // "/schedule" (COW-02) types `/schedule ` for an optional schedule and task; sending it opens
+  // the new scheduled task form filled from the text and the conversation (nothing goes to the agent).
+  const scheduleCommand: SlashCommand = {
+    id: 'schedule',
+    label: t('slash.schedule.label'),
+    description: t('slash.schedule.description'),
+    hint: '/schedule',
+    match: 'schedule',
+    icon: <CalendarClock className={MENU_ICON_SIZE} />,
+    insertText: '/schedule ',
+  }
+  const editor = editorCommands ? editorSlashCommands(t) : []
+  const editorNamed = (names: readonly string[]) => names.flatMap(name => editor.filter(item => item.id === `editor:${name}`))
+  // Skills (KR-48) and plugin commands (CW-31): `/name` rows, typed as `/name ` for the user to add arguments
+  const invocationItem = (item: SlashInvocation, icon: React.ReactNode, idPrefix: 'skill' | 'command'): SlashCommand => ({
+    id: `${idPrefix}:${item.name}`,
+    label: `/${item.name}`,
+    description: item.description || (item.label !== item.name ? item.label : ''),
+    ...(item.argumentHint ? { hint: item.argumentHint } : {}),
+    match: item.name,
+    icon,
+    insertText: `/${item.name} `,
+    showDescriptionLine: !!(item.description || item.label !== item.name),
+  })
   result.push({
-    id: 'modes',
-    label: t('slash.section.permissions'),
-    items: permissionModeCommandsFor(modes),
+    id: 'commands',
+    label: t('slash.section.commands'),
+    items: [
+      ...editorNamed(LEADING_EDITOR_COMMANDS),
+      { ...compactCommand, label: t('slash.compact.label'), description: t('slash.compact.description') },
+      ...editor.filter(item => ![...LEADING_EDITOR_COMMANDS, ...TRAILING_EDITOR_COMMANDS].some(name => item.id === `editor:${name}`)),
+      // A global command file can replace a prompt command (MSH-10): then only the file is listed
+      ...promptSlashCommands(t).filter(item => !custom.used.some(file => file.label === item.label)),
+      ...custom.used,
+      ...invocations.filter(item => item.kind === 'skill').map(item => invocationItem(item, <Sparkles className={MENU_ICON_SIZE} />, 'skill')),
+      ...invocations.filter(item => item.kind === 'command').map(item => invocationItem(item, <Puzzle className={MENU_ICON_SIZE} />, 'command')),
+      scheduleCommand,
+      ...(workflowsEnabled ? [workflowRunCommand] : []),
+    ],
   })
 
-  // Modes section (MSH-04): `/slug` switches the session's mode; typed text is matched on slug
+  // Modes (MSH-04): `/slug` switches the session's mode; typed text is matched on slug
   // and name, an exact slug first (Coding Agent `context-mentions.ts`)
   if (sessionModes.length > 0) {
     const modeItem = (mode: SlashModeItem): SlashCommand => ({
@@ -882,7 +969,23 @@ export function buildSlashSections(
     })
   }
 
-  // Agents section: each custom agent is a `/agent-id` command
+  // More commands: `/memory`, last so it never moves a row a bare `/` and the arrow keys reached
+  const trailing = editorNamed(TRAILING_EDITOR_COMMANDS)
+  if (trailing.length > 0) result.push({ id: 'more-commands', label: t('slash.section.moreCommands'), items: trailing })
+
+  // MCP prompts, one section per server (MCP-08, as the Coding Agent lists them)
+  result.push(...custom.mcp)
+
+  // ── Only in this app (after the Coding Agent's sections) ──
+
+  // Permissions (NAM-01: "Mode" is the agent role; permission levels are "Permissions")
+  result.push({
+    id: 'modes',
+    label: t('slash.section.permissions'),
+    items: permissionModeCommandsFor(modes),
+  })
+
+  // Agents: each custom agent is a `/agent-id` command
   if (agents.length > 0) {
     result.push({
       id: 'agents',
@@ -900,7 +1003,7 @@ export function buildSlashSections(
     })
   }
 
-  // Sub-agents section (KR-47): Kiro's sub-agent commands hand the request to a sub-agent
+  // Sub-agents (KR-47): Kiro's sub-agent commands hand the request to a sub-agent
   if (subagents) {
     result.push({
       id: 'subagents',
@@ -916,44 +1019,6 @@ export function buildSlashSections(
       })),
     })
   }
-
-  // Skills (KR-48) and plugin commands (CW-31): typed as `/name ` for the user to add arguments
-  const skillItems = invocations.filter(item => item.kind === 'skill')
-  if (skillItems.length > 0) {
-    result.push({
-      id: 'skills',
-      label: t('slash.section.skills'),
-      items: skillItems.map((item): SlashCommand => ({
-        id: `skill:${item.name}`,
-        label: item.label,
-        description: item.description ?? '',
-        hint: `/${item.name}`,
-        match: item.name,
-        icon: <Sparkles className={MENU_ICON_SIZE} />,
-        insertText: `/${item.name} `,
-      })),
-    })
-  }
-  const commandItems = invocations.filter(item => item.kind === 'command')
-  if (commandItems.length > 0) {
-    result.push({
-      id: 'plugin-commands',
-      label: t('slash.section.pluginCommands'),
-      items: commandItems.map((item): SlashCommand => ({
-        id: `command:${item.name}`,
-        label: item.label,
-        description: item.description ?? '',
-        hint: item.argumentHint ? `/${item.name} ${item.argumentHint}` : `/${item.name}`,
-        match: item.name,
-        icon: <Puzzle className={MENU_ICON_SIZE} />,
-        insertText: `/${item.name} `,
-      })),
-    })
-  }
-
-  // Command files and MCP prompts (MSH-10)
-  const custom = customCommandSections(invocations, mcpPrompts, t)
-  if (custom.used) result.push(custom.used)
 
   // Steering files: `/name` adds the file to the turn
   if (steering.length > 0) {
@@ -972,43 +1037,10 @@ export function buildSlashSections(
     })
   }
 
-  // Commands section. "Run workflow" types `/workflow-run ` for the user to name the workflow
-  // and its key="value" params; the server starts the run when the message is sent.
-  const workflowRunCommand: SlashCommand = {
-    id: 'workflow-run',
-    label: t('workflows.runCommand'),
-    description: t('workflows.runCommandDesc'),
-    icon: <Workflow className={MENU_ICON_SIZE} />,
-    insertText: '/workflow-run ',
-  }
-  // "/schedule" (COW-02) types `/schedule ` for an optional schedule and task; sending it opens
-  // the new scheduled task form filled from the text and the conversation (nothing goes to the agent).
-  const scheduleCommand: SlashCommand = {
-    id: 'schedule',
-    label: t('slash.schedule.label'),
-    description: t('slash.schedule.description'),
-    hint: '/schedule',
-    match: 'schedule',
-    icon: <CalendarClock className={MENU_ICON_SIZE} />,
-    insertText: '/schedule ',
-  }
-  result.push({
-    id: 'commands',
-    label: t('slash.section.commands'),
-    items: [
-      // Prompt commands (MSH-08) and editor commands (MSH-09) first, then /compact, /schedule and
-      // the workflow runner
-      // A global command file can replace a prompt command (MSH-10): then only the file is listed
-      ...promptSlashCommands(t).filter(item => !custom.used?.items.some(file => file.label === item.label)),
-      ...(editorCommands ? editorSlashCommands(t) : []),
-      { ...compactCommand, label: t('slash.compact.label'), description: t('slash.compact.description') },
-      scheduleCommand,
-      ...(workflowsEnabled ? [workflowRunCommand] : []),
-    ],
-  })
+  // Command files that are not used, with the reason (MSH-10)
   if (custom.unused) result.push(custom.unused)
 
-  // Recent folders section - sorted alphabetically by folder name, show all
+  // Recent folders, sorted by folder name
   if (recentFolders.length > 0) {
     const sortedFolders = [...recentFolders]
       .sort((a, b) => {
@@ -1029,9 +1061,6 @@ export function buildSlashSections(
       })),
     })
   }
-
-  // MCP prompts come last, one section per server (MCP-08, as the Coding Agent lists them)
-  result.push(...custom.mcp)
 
   return result
 }
