@@ -1183,6 +1183,10 @@ export interface ElectronAPI {
     closeSession(id: string): Promise<void>
     /** Take over, Give back, Done, Skip, or the panel closing on one of the agent's sessions (BRW-03) */
     takeover(id: string, action: import('@nexgile/shared/protocol').BrowserTakeoverPanelAction): Promise<void>
+    /** The page's issues for the Browser panel's list, oldest first (BRW-06) */
+    diagnostics(id: string): Promise<import('@nexgile/shared/protocol').BrowserDiagnostic[]>
+    /** Clear all issues of a browser's list (BRW-06) */
+    clearDiagnostics(id: string): Promise<void>
     list(): Promise<BrowserInstanceInfo[]>
     navigate(id: string, url: string): Promise<{ url: string; title: string }>
     goBack(id: string): Promise<void>

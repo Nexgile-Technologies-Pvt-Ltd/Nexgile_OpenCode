@@ -15,6 +15,7 @@ import {
 } from './constants'
 import { originOf } from './sign-in-popups'
 import { noteUserInput } from './takeover'
+import { PAGE_SPEED_SCRIPT, consoleDiagnostic, notePageSpeedSignal } from './diagnostics'
 import type { BrowserInstance, BrowserConsoleEntry } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 import { WORKFLOW_SIGNAL_PREFIX } from '../browser-workflow-recorder/capture-script'
@@ -101,6 +102,8 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
   })
 
   pageWc.on('dom-ready', () => {
+    // Page speed for the page-health line (BRW-06); never on the app's own empty page
+    if (!instance.onInternalPage) void pageWc.executeJavaScript(PAGE_SPEED_SCRIPT).catch(() => {})
     this.installThemeObserver(instance)
     void this.extractThemeColor(instance)
   })
@@ -216,7 +219,9 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     mainLog.warn(`[browser-pane] did-fail-load id=${instance.id} code=${errorCode} url=${validatedURL} error=${errorDescription}`)
   })
 
-  pageWc.on('console-message', (_event, level, message) => {
+  pageWc.on('console-message', (_event, level, message, line, sourceId) => {
+    // The page-speed script's reports (BRW-06) are not the page's console
+    if (notePageSpeedSignal(instance, pageWc.id, message)) return
     if (message.startsWith(THEME_COLOR_SIGNAL_PREFIX)) {
       const payload = message.slice(THEME_COLOR_SIGNAL_PREFIX.length)
       const delimiterIdx = payload.indexOf(':')
@@ -246,6 +251,9 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     if (instance.consoleLogs.length > MAX_CONSOLE_LOG_ENTRIES) {
       instance.consoleLogs.splice(0, instance.consoleLogs.length - MAX_CONSOLE_LOG_ENTRIES)
     }
+    // An error or warning is one of the page's issues (BRW-06)
+    const issue = consoleDiagnostic(level, message, { url: sourceId, line })
+    if (issue) this.recordDiagnostic(instance, { ...issue, pageUrl: pageWc.getURL() || undefined })
 
     if (level >= 2) {
       mainLog.warn(`[browser-pane] console id=${instance.id} level=${level}: ${message}`)
@@ -380,6 +388,9 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
     workspaceId: instance.workspaceId,
     panelRequest: instance.panelRequest,
     browserSession: instance.browserSession,
+    // The issues list (BRW-06) reads the issues again when this changes
+    diagnosticsRevision: instance.diagnosticsRevision,
+    issueCount: instance.diagnostics.length,
     ...(instance.takeover
       ? { takeover: { kind: instance.takeover.kind, reason: instance.takeover.reason, since: instance.takeover.since, expiresAt: instance.takeover.expiresAt } }
       : {}),

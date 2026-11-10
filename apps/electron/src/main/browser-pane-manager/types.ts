@@ -82,6 +82,15 @@ export interface BrowserInstance {
   themeObserverToken: string | null
   consoleLogs: BrowserConsoleEntry[]
   networkLogs: BrowserNetworkEntry[]
+  /** The page's issues for the Browser panel's list, oldest first (BRW-06). */
+  diagnostics: import('@nexgile/shared/protocol').BrowserDiagnostic[]
+  /** Bumped when `diagnostics` changes; the panel reads them again. */
+  diagnosticsRevision: number
+  diagnosticsEmitTimer: ReturnType<typeof setTimeout> | null
+  /** What the agent's next page-health line counts (BRW-06). */
+  pageHealth: import('@nexgile/shared/protocol').PageHealthTally
+  /** The page's Web Vitals, for the page-health line (BRW-06). Keyed by the page's webContents id. */
+  pageSpeed: import('@nexgile/shared/protocol').PageSpeedTally<number>
   downloads: BrowserDownloadEntry[]
   lastLaunchToken: string | null
   /** Background throttling is off: the hidden page keeps painting (agent control, or a capture). */

@@ -1,7 +1,8 @@
 /**
  * BRW-03: Take over, give back and browser_request_takeover, on the agent's side. While the user
  * has a browser session, the agent's calls wait; a request shows the user a reason and waits for
- * Done or Skip; a security check is handed over through the same takeover state.
+ * Done or Skip; a security check is handed over through the same takeover state. Every result
+ * that reaches a page ends with the page-health line (BRW-06).
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
@@ -9,7 +10,7 @@ import { BrowserRequestTakeoverSchema } from '@nexgile/session-tools-core'
 import type { BrowserPaneFns } from '../browser-tools'
 import { createBrowserTools } from '../browser-tools'
 import { executeBrowserTakeoverRequest, executeBrowserToolCommand } from '../browser-tool-runtime'
-import { formatPageHealthSince } from '../browser-page-health'
+import { PageHealthTally, formatPageHealth } from '../../protocol/browser-page-health'
 import {
   browserTakeoverMinutes,
   normalizeBrowserTakeoverReason,
@@ -41,7 +42,10 @@ function browser() {
   }
   const status = (): BrowserTakeoverStatus => ({ exists: state.exists, takeover: state.takeover && { ...state.takeover }, ended: state.ended && { ...state.ended } })
   const fail = async (): Promise<never> => { throw new Error('not used') }
+  /** What the page did since the last result: the test notes issues here, as the main process does. */
+  const health = new PageHealthTally()
   const fns: BrowserPaneFns = {
+    takePageHealth: async () => formatPageHealth(health.take()),
     openPanel: async () => ({ instanceId: 'b1' }),
     navigate: async (url: string) => { calls.push(`navigate ${url}`); return { url, title: 'Page' } },
     snapshot: async () => { calls.push('snapshot'); return { url: 'http://127.0.0.1/app', title: 'App', nodes: [{ ref: '@e1', role: 'button', name: 'Continue' }] } },
@@ -89,7 +93,7 @@ function browser() {
       }
     },
   }
-  return { state, calls, actions, fns, end, setOnPoll: (fn: () => void) => { onPoll = fn } }
+  return { state, calls, actions, fns, end, health, setOnPoll: (fn: () => void) => { onPoll = fn } }
 }
 
 describe('takeover helpers', () => {
@@ -109,16 +113,25 @@ describe('takeover helpers', () => {
     expect(BrowserRequestTakeoverSchema.safeParse({}).success).toBe(false)
   })
 
-  it('the page-health line counts errors and failed requests since the takeover began', () => {
-    const line = formatPageHealthSince({
-      label: 'Page health while the user had the page',
-      since: 100,
-      console: [{ timestamp: 50, level: 'error', message: 'old' }, { timestamp: 150, level: 'error', message: 'new' }, { timestamp: 160, level: 'warn', message: 'warn' }],
-      network: [{ timestamp: 170, method: 'POST', url: 'https://app.example/api/save?x=1', status: 500, ok: false }, { timestamp: 180, method: 'GET', url: 'https://app.example/ok', status: 200, ok: true }],
-      pageUrl: 'https://app.example/page',
-    })
-    expect(line).toBe('Page health while the user had the page: 1 console error, 1 failed request (POST /api/save?x=1 500).')
-    expect(formatPageHealthSince({ label: 'Page health', since: 0, console: [], network: [] })).toBe('Page health: no errors.')
+  it('every result that reaches a page ends with the page-health line; one that reaches none has none (BRW-06)', async () => {
+    const b = browser()
+    b.health.note({ level: 'error', kind: 'console', text: 'boom', pageUrl: 'http://127.0.0.1/app' })
+    b.health.note({ level: 'error', kind: 'request', text: '', url: 'http://127.0.0.1/missing.js', method: 'GET', status: 404, pageUrl: 'http://127.0.0.1/app' })
+    const snapshot = await executeBrowserToolCommand({ command: 'snapshot', fns: b.fns, sessionId: 's1' })
+    expect(snapshot.output).toEndWith('\n\nPage health since the last step: 1 console error, 1 failed request (GET /missing.js 404).')
+    // The count starts again with each result
+    const again = await executeBrowserToolCommand({ command: ['snapshot'], fns: b.fns, sessionId: 's1' })
+    expect(again.output).toEndWith('\n\nPage health since the last step: no errors.')
+
+    b.health.note({ level: 'error', kind: 'page-error', text: 'Uncaught Error: x' })
+    for (const command of ['--help', 'windows', 'release']) {
+      const result = await executeBrowserToolCommand({ command, fns: b.fns, sessionId: 's1' })
+      expect(result.output).not.toContain('Page health')
+    }
+    // ...and the page error waits for the next result that reaches a page
+    const batch = await executeBrowserToolCommand({ command: 'snapshot; snapshot', fns: b.fns, sessionId: 's1' })
+    expect(batch.output.match(/Page health/g)?.length).toBe(1)
+    expect(batch.output).toEndWith('Page health since the last step: 1 page error.')
   })
 })
 
@@ -171,7 +184,12 @@ describe('the agent waits while the user has the browser (Take over)', () => {
 describe('browser_request_takeover', () => {
   it('Done: the result says so, with a fresh snapshot and the page-health line', async () => {
     const b = browser()
-    b.setOnPoll(() => b.end('done', 'panel'))
+    b.setOnPoll(() => {
+      // While the user has the page, it logs an error and a request fails
+      b.health.note({ level: 'error', kind: 'console', text: 'while the user had it' })
+      b.health.note({ level: 'error', kind: 'request', text: '', url: 'http://127.0.0.1/api/items', method: 'GET', status: 500, pageUrl: 'http://127.0.0.1/app' })
+      b.end('done', 'panel')
+    })
     const result = await executeBrowserTakeoverRequest({ reason: 'Sign in with your SSO account', timeoutMinutes: 5, fns: b.fns })
     const request = b.actions.find(a => a.op === 'request') as Extract<BrowserTakeoverAction, { op: 'request' }>
     expect(request.reason).toBe('Sign in with your SSO account')
@@ -179,7 +197,7 @@ describe('browser_request_takeover', () => {
     expect(result.output).toStartWith('The user took over browser session "main" and pressed Done. What you asked: Sign in with your SSO account\n\nThe page may have changed while they drove it; the snapshot below is current. Continue from it.')
     expect(b.calls).toContain('snapshot')
     expect(result.output).toContain('@e1')
-    expect(result.output).toContain('Page health while the user had the page: 1 console error, 1 failed request (GET /api/items 500).')
+    expect(result.output).toEndWith('Page health since the last step: 1 console error, 1 failed request (GET /api/items 500).')
     expect(b.state.ended).toBeNull()
   })
 

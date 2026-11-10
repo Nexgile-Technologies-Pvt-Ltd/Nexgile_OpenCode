@@ -1342,6 +1342,131 @@ describe('BrowserPaneManager', () => {
     })
   })
 
+  describe('browser issues and page health (BRW-06)', () => {
+    const electron = () => require('electron') as any
+    const network = () => {
+      const results = electron().session.fromPartition.mock.results
+      for (let i = results.length - 1; i >= 0; i--) {
+        const ses = results[i].value
+        const before = ses.webRequest.onBeforeRequest.mock.calls[0]?.[0]
+        if (before) return { before, completed: ses.webRequest.onCompleted.mock.calls[0][0], failed: ses.webRequest.onErrorOccurred.mock.calls[0][0] }
+      }
+      throw new Error('no partition observers registered')
+    }
+    /** A session's browser, on a site (past the app's empty page). */
+    const onSite = async (sessionId: string, url = 'http://127.0.0.1:4780/broken') => {
+      const id = manager.createForSession(sessionId)
+      const instance = (manager as any).instances.get(id)
+      const wc = instance.pageView.webContents
+      wc._emit('did-start-navigation', url, false, true)
+      await wc.loadURL(url)
+      wc._emit('did-navigate', url)
+      instance.onInternalPage = false
+      instance.currentUrl = url
+      return { id, instance, wc }
+    }
+    let requestId = 1000
+    const request = (wc: any, url: string, outcome: { statusCode?: number; error?: string }, method = 'GET') => {
+      const { before, completed, failed } = network()
+      const details = { id: ++requestId, url, webContentsId: wc.id, method, resourceType: 'script', ...outcome }
+      before(details, () => {})
+      if (outcome.error) failed(details)
+      else completed(details)
+    }
+
+    it('lists a 404, a page exception and a console error, and the next result\'s line counts them once', async () => {
+      const { id, wc } = await onSite('sess-health')
+      wc._emit('console-message', 3, 'Fixture: console error on load', 4, 'http://127.0.0.1:4780/app.js')
+      wc._emit('console-message', 3, 'Uncaught Error: Fixture: uncaught error on load', 12, 'http://127.0.0.1:4780/broken')
+      // Chrome's own line for the 404 is that request: never a console error as well
+      wc._emit('console-message', 3, 'Failed to load resource: the server responded with a status of 404 (Not Found)', 0, 'http://127.0.0.1:4780/missing.js')
+      wc._emit('console-message', 2, 'deprecated API', 1, 'http://127.0.0.1:4780/app.js')
+      wc._emit('console-message', 1, 'just info', 1, '')
+      wc._emit('console-message', 2, '%cElectron Security Warning (Insecure Content-Security-Policy) font-weight: bold;', 1, '')
+      request(wc, 'http://127.0.0.1:4780/missing.js', { statusCode: 404 })
+      request(wc, 'http://127.0.0.1:4780/api/items?fail=1', { statusCode: 500 })
+      request(wc, 'http://127.0.0.1:4780/ok.js', { statusCode: 200 })
+
+      const issues = manager.getDiagnostics(id)
+      expect(issues.map(i => [i.kind, i.level, i.kind === 'request' ? `${i.method} ${i.url} ${i.status}` : i.text])).toEqual([
+        ['console', 'error', 'Fixture: console error on load'],
+        ['page-error', 'error', 'Uncaught Error: Fixture: uncaught error on load'],
+        ['console', 'warning', 'deprecated API'],
+        ['request', 'error', 'GET http://127.0.0.1:4780/missing.js 404'],
+        ['request', 'error', 'GET http://127.0.0.1:4780/api/items?fail=1 500'],
+      ])
+      expect(issues[1]!.source).toEqual({ url: 'http://127.0.0.1:4780/broken', line: 12 })
+      expect(issues.every(i => typeof i.id === 'number' && typeof i.at === 'number' && i.pageUrl === 'http://127.0.0.1:4780/broken')).toBe(true)
+
+      expect(manager.takePageHealth('sess-health')).toBe(
+        'Page health since the last step: 1 console error, 1 page error, 2 failed requests (GET /missing.js 404, GET /api/items?fail=1 500).',
+      )
+      // Each line starts the count again; the panel's list keeps them
+      expect(manager.takePageHealth('sess-health')).toBe('Page health since the last step: no errors.')
+      expect(manager.getDiagnostics(id)).toHaveLength(5)
+      expect(manager.takePageHealth('sess-no-browser')).toBeNull()
+    })
+
+    it('a request that got no response counts, an aborted one does not, and the favicon is listed but never counted', async () => {
+      const { id, wc } = await onSite('sess-net')
+      request(wc, 'http://127.0.0.1:9/api', { error: 'net::ERR_CONNECTION_REFUSED' }, 'POST')
+      request(wc, 'http://127.0.0.1:4780/cancelled', { error: 'net::ERR_ABORTED' })
+      request(wc, 'http://127.0.0.1:4780/favicon.ico', { statusCode: 404 })
+      expect(manager.getDiagnostics(id).map(i => i.url)).toEqual(['http://127.0.0.1:9/api', 'http://127.0.0.1:4780/favicon.ico'])
+      expect(manager.takePageHealth('sess-net')).toBe('Page health since the last step: 1 failed request (POST http://127.0.0.1:9/api net::ERR_CONNECTION_REFUSED).')
+    })
+
+    it('the page\'s speed ends the line when it is poor, and its reports are not console lines', async () => {
+      const { id, instance, wc } = await onSite('sess-speed', 'http://127.0.0.1:4780/slow')
+      const report = (name: string, value: number) => wc._emit('console-message', 0, `__nexgile_page_speed__:${JSON.stringify({ load: 'l1', url: 'http://127.0.0.1:4780/slow', name, value })}`, 1, '')
+      report('LCP', 900)
+      expect(manager.takePageHealth('sess-speed')).toBe('Page health since the last step: no errors.')
+      report('LCP', 4540)
+      report('CLS', 0.2667)
+      expect(manager.takePageHealth('sess-speed')).toBe(
+        'Page health since the last step: no errors. Page speed of /slow (measured in this browser, not a real device or network): LCP 4.5 s (poor), CLS 0.27 (poor).',
+      )
+      expect(manager.getConsoleLogs(id)).toEqual([])
+      expect(manager.getDiagnostics(id)).toEqual([])
+      expect(instance.pageSpeed).toBeDefined()
+    })
+
+    it('Clear all empties the list and tells the panel; the remote path takes the line', async () => {
+      const { id, wc } = await onSite('sess-clear')
+      const events: any[] = []
+      manager.onStateChange(info => events.push(info))
+      wc._emit('console-message', 3, 'boom', 1, '')
+      await Bun.sleep(300)
+      const revision = events.filter(e => e.id === id).at(-1)?.diagnosticsRevision
+      expect(revision).toBeGreaterThan(0)
+      expect(events.filter(e => e.id === id).at(-1)?.issueCount).toBe(1)
+
+      manager.clearDiagnostics(id)
+      expect(manager.getDiagnostics(id)).toEqual([])
+      await Bun.sleep(300)
+      expect(events.filter(e => e.id === id).at(-1)?.diagnosticsRevision).toBeGreaterThan(revision)
+
+      const remoteId = await manager.dispatchCapability({ v: 1, method: 'createForSession', args: ['s', {}], sessionId: 'remote-h', workspaceId: 'ws-r' } as any) as string
+      expect(typeof remoteId).toBe('string')
+      const line = await manager.dispatchCapability({ v: 1, method: 'takePageHealth', args: ['s', undefined], sessionId: 'remote-h', workspaceId: 'ws-r' } as any)
+      expect(line).toBe('Page health since the last step: no errors.')
+    })
+
+    it('finds the file of the session\'s folder a dev server serves as is', () => {
+      const { locateSourceFile } = require('../browser-pane-manager/diagnostics') as typeof import('../browser-pane-manager/diagnostics')
+      const nodeFs = require('fs') as typeof import('fs')
+      const nodePath = require('path') as typeof import('path')
+      const folder = nodeFs.mkdtempSync(nodePath.join(require('os').tmpdir(), 'brw06-'))
+      nodeFs.mkdirSync(nodePath.join(folder, 'src'))
+      nodeFs.writeFileSync(nodePath.join(folder, 'src', 'App.tsx'), 'x')
+      expect(locateSourceFile('http://localhost:5173/src/App.tsx?t=1', folder)).toBe(nodePath.join(folder, 'src', 'App.tsx'))
+      expect(locateSourceFile('http://localhost:5173/src/Missing.tsx', folder)).toBeUndefined()
+      expect(locateSourceFile('https://cdn.example.com/src/App.tsx', folder)).toBeUndefined()
+      expect(locateSourceFile('http://localhost:5173/../etc/passwd', folder)).toBeUndefined()
+      expect(locateSourceFile('http://localhost:5173/src/App.tsx', null)).toBeUndefined()
+    })
+  })
+
   it('annotates the elements on screen, not the first ones in the document', async () => {
     manager.createInstance('annotate-viewport')
     const instance = (manager as any).instances.get('annotate-viewport')

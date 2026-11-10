@@ -88,7 +88,7 @@ test('the agent asks the user to take over; Done, Skip, and Take over then Give 
   const done = llm.toolResult(2)!
   expect(done.startsWith('The user took over browser session "main" and pressed Done. What you asked: Sign in to the test site with your own account.')).toBe(true)
   expect(done).toContain('Allowed home')
-  expect(done).toContain('Page health while the user had the page: 1 console error')
+  expect(done.split('\n').at(-1)).toBe('Page health since the last step: 1 console error.')
 
   // The second request: Skip
   await expect(banner.locator('[data-takeover-reason]')).toHaveText('Approve the payment on your phone.', { timeout: 30_000 })

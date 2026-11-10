@@ -24,7 +24,6 @@ import {
   normalizeBrowserTakeoverReason,
   type BrowserTakeoverStatus,
 } from '../protocol/browser-takeover.ts';
-import { formatPageHealthSince } from './browser-page-health.ts';
 
 export interface BrowserCommandImage {
   data: string;
@@ -808,8 +807,22 @@ export async function executeBrowserToolCommand(args: {
     ...(ended ? [browserSessionStartsOverNote(name, ended.reason)] : []),
     ...(handedBack ? [handedBack] : []),
   ];
-  if (notes.length === 0) return result;
-  return { ...result, output: `${notes.join('\n\n')}\n\n${result.output}` };
+  // Every result that reaches a page ends with what went wrong there since the last one (BRW-06)
+  const health = fns.takePageHealth && reachesPage(args.command) ? await fns.takePageHealth().catch(() => null) : null;
+  if (notes.length === 0 && !health) return result;
+  const output = [...notes, result.output, ...(health ? [health] : [])].join('\n\n');
+  return { ...result, output };
+}
+
+/** Commands whose result reaches no page, so it has no page-health line. */
+const NO_PAGE_COMMANDS = new Set(['--help', '-h', 'help', 'release', 'close', 'hide', 'windows']);
+
+/** Whether a call (one command or a batch) acts on or reads a page. */
+function reachesPage(command: string | string[]): boolean {
+  const names = Array.isArray(command)
+    ? [command[0]]
+    : splitBatchCommands(command.trim()).map(part => tokenizeCommand(part)[0]);
+  return names.some(name => !!name && !NO_PAGE_COMMANDS.has(name.toLowerCase()));
 }
 
 function isHelpCommand(command: string | string[]): boolean {
@@ -913,17 +926,9 @@ export async function executeBrowserTakeoverRequest(args: {
   } catch (error) {
     parts.push(`(No snapshot: ${error instanceof Error ? error.message : String(error)}. Take one before going on.)`);
   }
-  try {
-    const [consoleLogs, networkLogs, windows] = await Promise.all([
-      fns.getConsoleLogs({ level: 'all', limit: 500 }),
-      fns.getNetworkLogs({ limit: 500, status: 'all' }),
-      fns.listWindows().catch(() => []),
-    ]);
-    const pageUrl = windows.find(w => (w.browserSession ?? DEFAULT_BROWSER_SESSION) === name)?.url;
-    parts.push(formatPageHealthSince({ label: 'Page health while the user had the page', since: ended.since, console: consoleLogs, network: networkLogs, pageUrl }));
-  } catch {
-    // The result stands without the line
-  }
+  // What the page did while the user had it: the session's page-health line (BRW-06)
+  const health = fns.takePageHealth ? await fns.takePageHealth().catch(() => null) : null;
+  if (health) parts.push(health);
   return { output: parts.join('\n\n') };
 }
 

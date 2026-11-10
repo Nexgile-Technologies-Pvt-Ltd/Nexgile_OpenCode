@@ -191,6 +191,12 @@ export interface BrowserPaneFns {
    * where the user cannot take over (the user's Chrome through the extension).
    */
   takeover?: (action: BrowserTakeoverAction) => Promise<BrowserTakeoverStatus>;
+  /**
+   * The "Page health since the last step" line of this browser session (BRW-06): console errors,
+   * uncaught page errors, failed and blocked requests and poor page speed since the last line,
+   * which starts the count again. Null without a browser; missing where nothing counts them.
+   */
+  takePageHealth?: () => Promise<string | null>;
 }
 
 // ============================================================================

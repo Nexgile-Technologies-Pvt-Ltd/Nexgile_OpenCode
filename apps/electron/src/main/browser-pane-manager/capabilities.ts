@@ -125,6 +125,10 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
     case 'handBackBrowserForSession':
       this.handBackBrowserForSession(ownerKey)
       return undefined
+    case 'takePageHealth': {
+      const [, browserSession] = args as [string, string | undefined]
+      return this.takePageHealth(ownerKey, browserSession)
+    }
     case 'takeBrowserSessionEnd': {
       const [, browserSession, options] = args as [string, string | undefined, { consume?: boolean } | undefined]
       return this.takeBrowserSessionEnd(ownerKey, browserSession, options)

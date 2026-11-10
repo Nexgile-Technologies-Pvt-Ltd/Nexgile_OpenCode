@@ -2,7 +2,8 @@
  * A local web server with two "sites" for browser end-to-end tests: the same server answers as
  * `http://127.0.0.1:<port>` and as `http://localhost:<port>`, so a test can allow one host and
  * block the other without network access. It records the Host of every request, so a test can
- * check that a refused site was never contacted.
+ * check that a refused site was never contacted. `/broken` logs a console error, loads a missing
+ * script (`/missing…` answers 404) and throws on load.
  */
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -34,7 +35,20 @@ export async function startSiteServer(): Promise<SiteServer> {
       res.end()
       return
     }
+    if (path.startsWith('/missing')) {
+      res.writeHead(404, { 'content-type': 'text/plain' })
+      res.end('not found')
+      return
+    }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    if (path === '/broken') {
+      // A page with a console error, a 404 and an uncaught exception on load (BRW-06)
+      res.end(page('Broken page', `
+        <script>console.error('Fixture: console error on load')</script>
+        <script src="/missing.js"></script>
+        <script>throw new Error('Fixture: uncaught error on load')</script>`))
+      return
+    }
     if (path === '/' || path.startsWith('/home')) {
       res.end(page('Allowed home', `
         <a id="link-blocked" href="${other}/secret">Secret link</a>

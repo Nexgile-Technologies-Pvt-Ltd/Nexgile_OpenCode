@@ -33,6 +33,10 @@ export function destroyInstance(this: BrowserPaneManager, id: string): void {
     clearTimeout(instance.inPageThemeTimer)
     instance.inPageThemeTimer = null
   }
+  if (instance.diagnosticsEmitTimer) {
+    clearTimeout(instance.diagnosticsEmitTimer)
+    instance.diagnosticsEmitTimer = null
+  }
   instance.themeObserverToken = null
   instance.pendingShowOnReady = false
   instance.pendingShowToken += 1

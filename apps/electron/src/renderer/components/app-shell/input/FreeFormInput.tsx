@@ -702,11 +702,14 @@ export function FreeFormInput({
   // Listen for craft:insert-text events (generic mechanism for inserting text into input)
   // Used by components that want to pre-fill the input with text
   React.useEffect(() => {
-    const handleInsertText = (e: CustomEvent<{ text: string; sessionId?: string }>) => {
+    const handleInsertText = (e: CustomEvent<{ text: string; sessionId?: string; append?: boolean }>) => {
       const targetSessionId = e.detail?.sessionId
       if (!shouldHandleScopedInputEvent({ sessionId, isFocusedPanel, targetSessionId })) return
 
-      const text = coerceInputText(e.detail?.text)
+      // `append` keeps what the user already typed (the Browser panel's Send to chat, BRW-06)
+      const inserted = coerceInputText(e.detail?.text)
+      const current = e.detail?.append ? inputRef.current.trimEnd() : ''
+      const text = current ? `${current}\n\n${inserted}` : inserted
       setInput(text)
       syncToParent(text)
       // Focus the input after inserting

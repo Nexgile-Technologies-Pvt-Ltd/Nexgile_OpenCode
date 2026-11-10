@@ -66,11 +66,12 @@ import * as sessionObservers from './browser-pane-manager/session-observers'
 import * as windowListeners from './browser-pane-manager/window-listeners'
 import * as sitePolicy from './browser-pane-manager/site-policy'
 import * as takeoverModule from './browser-pane-manager/takeover'
+import * as diagnosticsModule from './browser-pane-manager/diagnostics'
 import type { BrowserSitePolicy, CompiledSitePolicy, SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
 import type { WebContents } from 'electron'
 import { getBrowserSettings } from '@nexgile/shared/config/storage'
 import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
-import { DEFAULT_BROWSER_SESSION, namedSessionPartition, normalizeBrowserSessionName, type BrowserSessionEndReason, type BrowserTakeoverAction, type BrowserTakeoverPanelAction, type BrowserTakeoverStatus } from '@nexgile/shared/protocol'
+import { DEFAULT_BROWSER_SESSION, PageHealthTally, PageSpeedTally, type BrowserDiagnostic, type BrowserDiagnosticFacts, namedSessionPartition, normalizeBrowserSessionName, type BrowserSessionEndReason, type BrowserTakeoverAction, type BrowserTakeoverPanelAction, type BrowserTakeoverStatus } from '@nexgile/shared/protocol'
 import { registerNamedPartition } from './browser-pane-manager/named-partitions'
 
 export { BROWSER_PANE_SESSION_PARTITION } from './browser-pane-manager/constants'
@@ -120,6 +121,10 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   /** Requests started by the internal empty-state page; they complete (or abort) unlogged. */
   internalRequestIds = new Set<number>()
+  /** Numbers the issues of every browser (BRW-06). */
+  diagnosticSeq = 0
+  /** Requests the site rules cancelled: recorded as blocked, never again as failed. */
+  sitePolicyCancelledRequestIds = new Set<number>()
 
   /** When each in-flight page request started, and the start time behind each logged entry. */
   requestStartedAt = new Map<number, number>()
@@ -319,6 +324,11 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       themeObserverToken: null,
       consoleLogs: [],
       networkLogs: [],
+      diagnostics: [],
+      diagnosticsRevision: 0,
+      diagnosticsEmitTimer: null,
+      pageHealth: new PageHealthTally(),
+      pageSpeed: new PageSpeedTally<number>(),
       downloads: [],
       lastLaunchToken: null,
       pageWebContentsId: pageView.webContents.id,
@@ -819,6 +829,28 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   handBackBrowserForSession(sessionId: string): void {
     return takeoverModule.handBackBrowserForSession.call(this, sessionId)
+  }
+
+  // --- Browser issues and page health (BRW-06) ---
+
+  recordDiagnostic(instance: BrowserInstance, facts: BrowserDiagnosticFacts): void {
+    return diagnosticsModule.recordDiagnostic.call(this, instance, facts)
+  }
+
+  getDiagnostics(id: string): BrowserDiagnostic[] {
+    return diagnosticsModule.getDiagnostics.call(this, id)
+  }
+
+  clearDiagnostics(id: string): void {
+    return diagnosticsModule.clearDiagnostics.call(this, id)
+  }
+
+  takePageHealth(sessionId: string, browserSession?: string): string | null {
+    return diagnosticsModule.takePageHealth.call(this, sessionId, browserSession)
+  }
+
+  async takePageHealthAsync(sessionId: string, browserSession?: string): Promise<string | null> {
+    return this.takePageHealth(sessionId, browserSession)
   }
 
   async takeBrowserSessionEndAsync(sessionId: string, browserSession?: string, options?: { consume?: boolean }): Promise<{ reason: BrowserSessionEndReason; detail?: string } | null> {

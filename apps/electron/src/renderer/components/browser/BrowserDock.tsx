@@ -33,6 +33,9 @@ import { useBrowserSettings } from '@/hooks/useBrowserSettings'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { BrowserSessionBar, currentBrowserPanelSession, listBrowserPanelSessions, type BrowserPanelSession } from './BrowserSessionBar'
 import { BrowserTakeoverBanner } from './BrowserTakeoverBanner'
+import { BrowserIssuesList } from './BrowserIssuesList'
+import { openFileInWorkbench } from '@/atoms/workbench'
+import type { BrowserDiagnostic } from '@nexgile/shared/protocol'
 
 /** A modal backdrop (dialogs, sheets) that is open or opening */
 const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
@@ -307,6 +310,25 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     onClose()
   }
 
+  // The page on screen's issues (BRW-06), read again whenever the main process says they changed
+  const activeIssuesRevision = activeInfo?.diagnosticsRevision ?? 0
+  const [issues, setIssues] = React.useState<{ id: string | null; list: BrowserDiagnostic[] }>({ id: null, list: [] })
+  React.useEffect(() => {
+    const id = dock.active
+    if (!id) { setIssues({ id: null, list: [] }); return }
+    let cancelled = false
+    void window.electronAPI.browserPane.diagnostics(id).then(
+      (list) => { if (!cancelled) setIssues({ id, list }) },
+      () => { if (!cancelled) setIssues({ id, list: [] }) },
+    )
+    return () => { cancelled = true }
+  }, [dock.active, activeIssuesRevision])
+  const activeIssues = issues.id === dock.active ? issues.list : []
+
+  const sendIssuesToChat = (text: string) => {
+    window.dispatchEvent(new CustomEvent('craft:insert-text', { detail: { text, sessionId, append: true } }))
+  }
+
   const currentTakeover = currentSession?.name !== null && currentSession?.instanceId ? infos[currentSession.instanceId]?.takeover : undefined
 
   const closeSession = async (session: BrowserPanelSession) => {
@@ -460,6 +482,13 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
 
       {/* The active tab's address bar and page (native views placed here) */}
       <div ref={areaRef} data-browser-dock="" className="min-h-0 flex-1" aria-hidden="true" />
+
+      <BrowserIssuesList
+        issues={activeIssues}
+        onSendToChat={sendIssuesToChat}
+        onClear={() => { if (dock.active) void window.electronAPI.browserPane.clearDiagnostics(dock.active) }}
+        onOpenSource={(filePath, line) => openFileInWorkbench(filePath, line ? { line, column: 1 } : undefined)}
+      />
 
       <WorkflowSaveDialog
         steps={recordedSteps}

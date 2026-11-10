@@ -223,6 +223,15 @@ export class RemoteBrowserPaneManager implements IBrowserPaneManager {
     this.invokeSync('handBackBrowserForSession', [sessionId])
   }
 
+  async takePageHealthAsync(sessionId: string, browserSession?: string): Promise<string | null> {
+    try {
+      return await this.invoke('takePageHealth', [sessionId, browserSession])
+    } catch {
+      // A desktop app from before page health: results end as before
+      return null
+    }
+  }
+
   bindSession(id: string, sessionId: string, _options?: { workspaceId?: string | null }): void {
     this.invokeSync('bindSession', [id, sessionId])
   }

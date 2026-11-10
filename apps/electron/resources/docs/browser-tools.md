@@ -52,11 +52,30 @@ The user can take a session over (Take over in the Browser panel) to sign in, so
 
 When you need the user to do something only they can (sign in through SSO or an authenticator, enter a one-time code, solve a CAPTCHA, judge something), call `browser_request_takeover` with a `reason` (shown to them as written), an optional `timeoutMinutes` (1 to 30, default 10) and the `session`. The Browser panel shows your reason with **Done** and **Skip**:
 
-- **Done**: the result says so and includes a fresh snapshot and a "Page health while the user had the page" line. Continue from that snapshot.
+- **Done**: the result says so and includes a fresh snapshot and the page-health line (what went wrong while they had the page). Continue from that snapshot.
 - **Skip**: do not ask again for the same thing; mark what needed it as NOT VERIFIED.
 - No answer in time: the session comes back to you (or stays theirs if they are still working in it, and your next call waits).
 
 Never ask the user to type a password or a code into the chat. A detected security check (CAPTCHA, Cloudflare) is handed to the user the same way: your next call waits until they press Done.
+
+## Page health
+
+Every `browser_tool` result that reaches a page ends with one line saying what went wrong on the session's page since the previous result, so you see an error an action caused without asking for `console` or `network`:
+
+```
+Page health since the last step: no errors.
+Page health since the last step: 1 console error, 1 page error, 2 failed requests (GET /missing.js 404, GET /api/items?fail=1 500).
+Page health since the last step: no errors, 1 request blocked by the site rules (https://ads.example.com/x.js).
+```
+
+- **What it counts:** console lines at level error (warnings do not count), uncaught page errors, and failed requests: a response of 400 or more, or a request that got no response (`net::ERR_CONNECTION_REFUSED`). A failed request is counted once, never again as the console error Chrome logs for it.
+- **What it names apart:** a request the site rules refused is listed as blocked, never as a failed request. A failed response your own mock gave, or one that failed because the session was offline, is listed as not counted, marked `(mocked)` or `(offline)`.
+- **What it leaves out:** the icon a browser asks a page's server for on its own (`/favicon.ico`).
+- **Its shape:** at most five requests are named per list, then `and N more`; a request on the page's own origin is named by path and query; the line is at most 600 characters.
+- **Each session has its own count**, and each result starts it again. An error thrown after a result returned is told in the next result. `browser_request_takeover`'s answer ends with the same line: what happened while the user had the page. Results that reach no page (`--help`, `windows`, `release`, `close`, `hide`) have no line.
+- **Page speed:** when the page's Largest Contentful Paint, Cumulative Layout Shift or Interaction to Next Paint is not good (web-vitals' thresholds: LCP 2.5 s / 4 s, CLS 0.1 / 0.25, INP 200 ms / 500 ms), the line ends with a sentence such as `Page speed of /slow (measured in this browser, not a real device or network): LCP 4.5 s (poor), CLS 0.27 (poor).`, once per page load when a metric first leaves "good" and again only when its rating changes. All good says nothing.
+
+An uncaught page error, or a failed request to the app's own address, on a screen you are checking means that screen does not work as it should, unless the task expects that error. Use `console` and `network` for the full lists. The user sees the same issues in the Browser panel's issues list, and can send them to you from there.
 
 ---
 

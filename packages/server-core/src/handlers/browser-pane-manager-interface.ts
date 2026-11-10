@@ -230,6 +230,13 @@ export interface IBrowserPaneManager {
   /** The user sent the session a message: every browser session they have goes back to the agent. */
   handBackBrowserForSession(sessionId: string): void
 
+  /**
+   * The "Page health since the last step" line of one of the session's browser sessions (BRW-06):
+   * its errors, failed and blocked requests and poor page speed since the last line, which starts
+   * the count again. Null when the session has no browser.
+   */
+  takePageHealthAsync(sessionId: string, browserSession?: string): Promise<string | null>
+
   /** Bind a browser instance to a session */
   bindSession(id: string, sessionId: string, options?: { workspaceId?: string | null }): void
 

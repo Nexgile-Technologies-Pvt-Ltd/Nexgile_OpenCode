@@ -13,6 +13,7 @@ import { userFolderPath } from '../user-folders'
 import { MAX_NETWORK_LOG_ENTRIES } from './constants'
 import { originOf } from './sign-in-popups'
 import type { BrowserInstance, BrowserNetworkEntry, BrowserDownloadEntry } from './types'
+import { requestDiagnostic } from './diagnostics'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 
 /**
@@ -87,6 +88,19 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
     // Site allow-list / block-list (issue #16): refuse pages and frames of refused sites. Covers
     // every navigation path, redirects included (Chromium re-runs this for each redirect hop).
     if (this.shouldCancelForSitePolicy(details)) {
+      // A page or frame the site rules refused is one of the page's issues (BRW-06)
+      const instance = typeof wcId === 'number' && wcId > 0 ? this.findInstanceByPageWebContentsId(wcId) : undefined
+      if (instance) {
+        this.sitePolicyCancelledRequestIds.add(details.id)
+        const decision = this.checkSitePolicy(details.url, instance)
+        this.recordDiagnostic(instance, {
+          level: 'blocked',
+          kind: 'blocked',
+          text: `Blocked: ${decision.allowed ? details.url : decision.message}`,
+          url: details.url,
+          resourceType: String(details.resourceType ?? 'unknown'),
+        })
+      }
       callback({ cancel: true })
       return
     }
@@ -103,6 +117,9 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
 
     const instance = this.findInstanceByPageWebContentsId(wcId)
     if (!instance || this.internalRequestIds.delete(details.id)) return
+
+    const failed = requestDiagnostic({ method: details.method, url: details.url, statusCode: details.statusCode, statusLine: details.statusLine, resourceType: details.resourceType })
+    if (failed) this.recordDiagnostic(instance, failed)
 
     this.pushNetworkLog(instance, details.id, {
       timestamp: Date.now(),
@@ -123,7 +140,12 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
     this.lastNetworkActivityByWebContentsId.set(wcId, Date.now())
 
     const instance = this.findInstanceByPageWebContentsId(wcId)
+    const refused = this.sitePolicyCancelledRequestIds.delete(details.id)
     if (!instance || this.internalRequestIds.delete(details.id)) return
+
+    // A request that got no response; one the site rules refused is already listed as blocked
+    const failed = refused ? null : requestDiagnostic({ method: details.method, url: details.url, error: details.error, resourceType: details.resourceType })
+    if (failed) this.recordDiagnostic(instance, failed)
 
     this.pushNetworkLog(instance, details.id, {
       timestamp: Date.now(),

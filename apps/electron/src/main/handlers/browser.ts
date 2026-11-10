@@ -9,6 +9,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.browserPane.DESTROY,
   RPC_CHANNELS.browserPane.CLOSE_SESSION,
   RPC_CHANNELS.browserPane.TAKEOVER,
+  RPC_CHANNELS.browserPane.DIAGNOSTICS,
+  RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS,
   RPC_CHANNELS.browserPane.LIST,
   RPC_CHANNELS.browserPane.NAVIGATE,
   RPC_CHANNELS.browserPane.GO_BACK,
@@ -65,6 +67,14 @@ export function registerBrowserHandlers(server: RpcServer, deps: HandlerDeps): v
     const allowed: BrowserTakeoverPanelAction[] = ['take-over', 'give-back', 'done', 'skip', 'panel-closed']
     if (!allowed.includes(action)) throw new Error(`Unknown takeover action: ${String(action)}`)
     browserPaneManager.takeoverPanelAction(id, action)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.DIAGNOSTICS, (_ctx, id: string) => {
+    return browserPaneManager.getDiagnostics(id)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS, (_ctx, id: string) => {
+    browserPaneManager.clearDiagnostics(id)
   })
 
   server.handle(RPC_CHANNELS.browserPane.LIST, () => {
