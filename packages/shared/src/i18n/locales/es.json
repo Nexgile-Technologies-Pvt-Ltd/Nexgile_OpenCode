@@ -190,6 +190,7 @@
   "browser.workflow.purpose": "Para qué sirve (opcional)",
   "browser.workflow.purposePlaceholder": "Por ejemplo: comprobar el estado de mi último pedido",
   "browser.workflow.record": "Grabar un flujo de trabajo",
+  "browser.workflow.recordFailed": "No se pudo iniciar la grabación",
   "browser.workflow.recording": "Grabando un flujo de trabajo",
   "browser.workflow.recordingSteps": "Grabando · Pasos: {{count}}",
   "browser.workflow.removeStep": "Quitar el paso {{number}}",

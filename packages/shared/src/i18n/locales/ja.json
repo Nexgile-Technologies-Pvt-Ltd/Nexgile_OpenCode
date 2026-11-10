@@ -190,6 +190,7 @@
   "browser.workflow.purpose": "用途（任意）",
   "browser.workflow.purposePlaceholder": "例：最新の注文の状況を確認する",
   "browser.workflow.record": "ワークフローを記録",
+  "browser.workflow.recordFailed": "記録を開始できませんでした",
   "browser.workflow.recording": "ワークフローを記録中",
   "browser.workflow.recordingSteps": "記録中 · ステップ: {{count}}",
   "browser.workflow.removeStep": "ステップ {{number}} を削除",

@@ -160,3 +160,35 @@ test('records a workflow in the browser and the agent repeats it (CW-55)', async
   expect(saved).not.toContain('hunter2')
   expect(running.pageErrors).toEqual([])
 })
+
+test('Record works after the tab it pointed at was closed while the pane was shut (QA 2026-11-10 item 10)', async ({ launch }) => {
+  llm = await startFakeLlmServer({ reply: 'ok' })
+  const running = await launch()
+  const { window } = running
+  await setUpCustomEndpoint(window, llm.baseUrl)
+  await sendMessage(window, 'hello')
+  await expect(visible(window.getByText('ok', { exact: true }))).toBeVisible()
+
+  const browserButton = window.getByRole('button', { name: 'Browser', exact: true })
+  await browserButton.click()
+  await expect(window.getByRole('button', { name: 'Record a workflow' })).toBeEnabled()
+  const first = await window.evaluate(async () => {
+    const list: Array<{ id: string }> = await (globalThis as any).electronAPI.browserPane.list()
+    return list[0]?.id ?? ''
+  })
+  expect(first).not.toBe('')
+
+  // The pane is shut, and meanwhile its tab's browser goes away (the agent closed it)
+  await window.getByRole('button', { name: 'Close browser', exact: true }).click()
+  await expect(window.getByRole('button', { name: 'Record a workflow' })).toHaveCount(0)
+  await window.evaluate(async (id) => { await (globalThis as any).electronAPI.browserPane.destroy(id) }, first)
+
+  // Reopened, Record starts on a live tab instead of doing nothing
+  await browserButton.click()
+  await window.getByRole('button', { name: 'Record a workflow' }).click()
+  await expect(window.getByRole('status', { name: 'Recording a workflow' })).toBeVisible()
+  const recordingOn = await window.evaluate(async () => (await (globalThis as any).electronAPI.browserWorkflow.status()).instanceId)
+  expect(recordingOn).not.toBe(first)
+  await window.getByRole('button', { name: 'Stop', exact: true }).click()
+  expect(running.pageErrors).toEqual([])
+})

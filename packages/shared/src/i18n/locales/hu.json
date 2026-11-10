@@ -190,6 +190,7 @@
   "browser.workflow.purpose": "Mire való (nem kötelező)",
   "browser.workflow.purposePlaceholder": "Például: a legutóbbi rendelésem állapotának ellenőrzése",
   "browser.workflow.record": "Munkafolyamat rögzítése",
+  "browser.workflow.recordFailed": "A rögzítés nem indítható el",
   "browser.workflow.recording": "Munkafolyamat rögzítése folyamatban",
   "browser.workflow.recordingSteps": "Rögzítés · Lépések: {{count}}",
   "browser.workflow.removeStep": "{{number}}. lépés eltávolítása",

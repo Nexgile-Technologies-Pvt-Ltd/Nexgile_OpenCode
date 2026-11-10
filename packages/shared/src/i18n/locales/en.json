@@ -190,6 +190,7 @@
   "browser.workflow.purpose": "What it's for (optional)",
   "browser.workflow.purposePlaceholder": "For example: check the status of my latest order",
   "browser.workflow.record": "Record a workflow",
+  "browser.workflow.recordFailed": "Could not start recording",
   "browser.workflow.recording": "Recording a workflow",
   "browser.workflow.recordingSteps": "Recording · Steps: {{count}}",
   "browser.workflow.removeStep": "Remove step {{number}}",

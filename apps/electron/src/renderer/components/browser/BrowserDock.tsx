@@ -14,6 +14,7 @@
 import * as React from 'react'
 import { useAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { Circle, Cookie, Globe, Square, Link, Maximize2, Minimize2, MoreHorizontal, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
@@ -76,6 +77,8 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   const [allDocks, setAllDocks] = useAtom(browserDockTabsAtom)
   const dock = allDocks[sessionId] ?? EMPTY_DOCK_TABS
   const [boundId, setBoundId] = React.useState<string | null>(null)
+  const boundIdRef = React.useRef<string | null>(null)
+  boundIdRef.current = boundId
   const [infos, setInfos] = React.useState<Record<string, BrowserInstanceInfo>>({})
   const [menuOpen, setMenuOpen] = React.useState(false)
   const areaRef = React.useRef<HTMLDivElement>(null)
@@ -110,11 +113,16 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     return () => { cancelled = true }
   }, [sessionId, updateDock])
 
-  // Tab titles and icons; tabs whose browser is gone leave the row
+  // Tab titles and icons; tabs whose browser is gone leave the row. A tab can close while the pane
+  // is not open (the agent closed it, or its window went away), so the saved row is checked
+  // against the browsers that exist: a dead tab left active made Record do nothing (QA item 10).
   React.useEffect(() => {
     let cancelled = false
     void window.electronAPI.browserPane.list().then((list) => {
-      if (!cancelled) setInfos(Object.fromEntries(list.map(info => [info.id, info])))
+      if (cancelled) return
+      setInfos(Object.fromEntries(list.map(info => [info.id, info])))
+      const alive = new Set(list.map(info => info.id))
+      updateDock(d => d.tabs.reduce((next, id) => (alive.has(id) || id === boundIdRef.current ? next : withoutTab(next, id)), d))
     })
     const offState = window.electronAPI.browserPane.onStateChanged((info) => {
       setInfos(prev => ({ ...prev, [info.id]: info }))
@@ -188,11 +196,17 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   }, [isRecording])
 
   const startRecording = async () => {
-    if (!dock.active) return
+    const instanceId = dock.active
+    if (!instanceId) return
     try {
-      setRecording(await window.electronAPI.browserWorkflow.start(dock.active))
+      setRecording(await window.electronAPI.browserWorkflow.start(instanceId))
     } catch (error) {
       console.error('[BrowserDock] Failed to start recording:', error)
+      const message = error instanceof Error ? error.message : String(error)
+      toast.error(t('browser.workflow.recordFailed'), { description: message })
+      // The tab's browser is gone: take it off the row so the next Record uses a live tab
+      const alive = await window.electronAPI.browserPane.list().catch(() => null)
+      if (alive && !alive.some(info => info.id === instanceId)) updateDock(d => withoutTab(d, instanceId))
     }
   }
 

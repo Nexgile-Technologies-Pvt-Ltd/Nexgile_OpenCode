@@ -190,6 +190,7 @@
   "browser.workflow.purpose": "Wofür er ist (optional)",
   "browser.workflow.purposePlaceholder": "Zum Beispiel: Status meiner letzten Bestellung prüfen",
   "browser.workflow.record": "Ablauf aufzeichnen",
+  "browser.workflow.recordFailed": "Aufnahme konnte nicht gestartet werden",
   "browser.workflow.recording": "Ablauf wird aufgezeichnet",
   "browser.workflow.recordingSteps": "Aufnahme · Schritte: {{count}}",
   "browser.workflow.removeStep": "Schritt {{number}} entfernen",

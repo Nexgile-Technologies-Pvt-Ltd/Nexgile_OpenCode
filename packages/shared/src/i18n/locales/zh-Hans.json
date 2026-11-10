@@ -190,6 +190,7 @@
   "browser.workflow.purpose": "用途（可选）",
   "browser.workflow.purposePlaceholder": "例如：查看我最新订单的状态",
   "browser.workflow.record": "录制工作流程",
+  "browser.workflow.recordFailed": "无法开始录制",
   "browser.workflow.recording": "正在录制工作流程",
   "browser.workflow.recordingSteps": "录制中 · 步骤：{{count}}",
   "browser.workflow.removeStep": "删除第 {{number}} 步",
