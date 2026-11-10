@@ -326,4 +326,6 @@ export interface SourceConfig {
   // Connection tracking
   connectionStatus?: ConnectionStatus;
   connectionError?: string;
+  /** Declared by a project folder's MCP file (MCP-03): never started until that folder is approved. */
+  projectMcp?: { projectRoot: string; file: string; name: string };
 }

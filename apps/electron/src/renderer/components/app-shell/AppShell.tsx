@@ -87,6 +87,7 @@ import { PanelStackContainer } from "./PanelStackContainer"
 import { WorkbenchPane, getWorkbenchPaneWidth } from "@/components/workbench/WorkbenchPane"
 import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench, openFileInWorkbench } from "@/atoms/workbench"
 import { McpInstallHost } from "@/components/mcp/McpInstallHost"
+import { ProjectMcpReviewHost } from "@/components/mcp/ProjectMcpReviewHost"
 import { CompactSessionListFilter } from "./CompactSessionListFilter"
 import type { ChatDisplayHandle } from "./ChatDisplay"
 import type { SidebarItem as SidebarNavItem } from "./LeftSidebar"
@@ -1060,14 +1061,16 @@ function AppShellContent({
   })
 
   // mcp.json files (#69): open the user or workspace file in the editor, created when missing
-  const openMcpConfig = React.useCallback((scope: 'user' | 'workspace') => {
+  const openMcpConfig = React.useCallback((scope: 'user' | 'workspace' | 'project') => {
     if (!activeWorkspaceId) return
-    window.electronAPI.openMcpConfigFile(activeWorkspaceId, scope)
+    // The project file belongs to the focused session's folder (MCP-03)
+    window.electronAPI.openMcpConfigFile(activeWorkspaceId, scope, scope === 'project' ? effectiveSessionId ?? undefined : undefined)
       .then((path) => openFileInWorkbench(path))
       .catch((error) => toast.error(t('mcpInstall.openFailed'), { description: error instanceof Error ? error.message : String(error) }))
-  }, [activeWorkspaceId, t])
+  }, [activeWorkspaceId, effectiveSessionId, t])
   useAction('mcp.openUserConfig', () => openMcpConfig('user'))
   useAction('mcp.openWorkspaceConfig', () => openMcpConfig('workspace'))
+  useAction('mcp.openProjectConfig', () => openMcpConfig('project'))
 
   // Terminal toggle (Ctrl+`) - the focused session's terminal panel
   useAction('view.toggleTerminal', () => {
@@ -3188,6 +3191,7 @@ function AppShellContent({
 
       {/* nexgilecode://mcp/install confirmation (#69), loaded when a link arrives */}
       <McpInstallHost workspaceId={activeWorkspaceId} />
+      <ProjectMcpReviewHost workspaceId={activeWorkspaceId} />
 
       {/* Session Folders (multi-root sessions): loads on demand */}
       <SessionFoldersDialogHost />

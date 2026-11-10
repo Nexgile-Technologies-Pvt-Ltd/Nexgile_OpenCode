@@ -26,7 +26,7 @@ import { normalizeAgentId } from '@nexgile/shared/agents'
 import { getModeBySlug, normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { sessionLog } from './runtime'
 import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
-import { buildServersFromSources } from './source-servers'
+import { buildServersFromSources, sourcesForSession } from './source-servers'
 import { hasConversationStarted, resolveSupportsBranching } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 import { isAutoModel, withoutAutoModel } from '@nexgile/shared/agent/model-router'
@@ -205,7 +205,7 @@ export async function setSessionSources(this: SessionManager, sessionId: string,
 
   // If agent exists, build and apply servers immediately
   if (managed.agent) {
-    const sources = getSourcesBySlugs(workspaceRootPath, sourceSlugs)
+    const sources = sourcesForSession(managed, getSourcesBySlugs(workspaceRootPath, sourceSlugs))
     // Pass session path so large API responses can be saved to session folder
     const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
     const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, managed.agent.getSummarizeCallback())
@@ -269,6 +269,8 @@ export function updateWorkingDirectory(this: SessionManager, sessionId: string, 
     }
 
     managed.workingDirectory = path
+    // Project MCP files (MCP-03): the new folder's servers; approved ones join while the session is new.
+    this.watchSessionProjectMcp(managed, { enableApproved: managed.messages.length === 0 })
 
     // Invalidate filesystem caches that depend on working directory
     invalidateContextFileCache(path)

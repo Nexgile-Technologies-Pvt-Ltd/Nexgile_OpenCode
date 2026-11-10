@@ -1,3 +1,4 @@
+import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { expandSourceMcpEnv, loadWorkspaceSources } from '@nexgile/shared/sources'
@@ -172,6 +173,10 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       if (!source) return { success: false, error: 'Source not found' }
       if (source.config.type !== 'mcp') return { success: false, error: 'Source is not an MCP server' }
       if (!source.config.mcp) return { success: false, error: 'MCP config not found' }
+      // A server a project folder declares never starts before the user approves it (MCP-03).
+      if (source.config.projectMcp && !isProjectMcpApproved(source.config.projectMcp.projectRoot)) {
+        return { success: false, error: `Waiting for approval: review the MCP servers of ${source.config.projectMcp.projectRoot} to see its tools.` }
+      }
 
       if (source.config.connectionStatus === 'needs_auth') {
         return { success: false, error: 'Source requires authentication' }

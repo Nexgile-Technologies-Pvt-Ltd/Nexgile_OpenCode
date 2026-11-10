@@ -30,7 +30,8 @@ import {
   sessionPersistenceQueue,
   type SessionStatus,
 } from '@nexgile/shared/sessions'
-import { loadWorkspaceSources, loadAllSources, getSourcesBySlugs, isSourceUsable } from '@nexgile/shared/sources'
+import { loadWorkspaceSources, loadAllSources, getSourcesBySlugs, isSourceUsable, loadSourceConfig } from '@nexgile/shared/sources'
+import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
 import { listTaskSlugs, parseTaskSpec, uniqueTaskSlug } from '@nexgile/shared/tasks'
 import { createTaskFromSpec, resolveCreateTaskProjectId } from '../../tasks'
 import { buildPagesToolCallbacks } from '../../pages/tool-callbacks'
@@ -59,7 +60,7 @@ import { releaseBrowserOwnershipOnForcedStop } from '@nexgile/server-core/domain
 import { resizeImageForAPI } from '@nexgile/server-core/services'
 import { _platform, sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import { AGENT_FLAGS, DEFAULT_TOKEN_USAGE } from './constants'
-import { buildServersFromSources } from './source-servers'
+import { buildServersFromSources, sourcesForSession } from './source-servers'
 import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupportsBranching } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 
@@ -139,9 +140,9 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     const sessionPath = getSessionStoragePath(managed.workspace.rootPath, managed.id)
     const enabledSlugs = managed.enabledSourceSlugs || []
     const allSources = loadAllSources(managed.workspace.rootPath)
-    const enabledSources = allSources.filter(s =>
+    const enabledSources = sourcesForSession(managed, allSources.filter(s =>
       enabledSlugs.includes(s.config.slug) && isSourceUsable(s)
-    )
+    ))
 
     // Build server configs for enabled sources
     const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager)
@@ -154,6 +155,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // Local MCP servers run in the session sandbox when Settings > Sandbox says so (issue #11)
       sandbox: { sessionId: managed.id, workingDirectory: () => managed.workingDirectory },
     })
+    // Withdrawn project MCP approval (MCP-03): the server stops at its next call.
+    managed.mcpPool.callGuard = (slug) => {
+      const projectMcp = loadSourceConfig(managed.workspace.rootPath, slug)?.projectMcp
+      if (!projectMcp || isProjectMcpApproved(projectMcp.projectRoot)) return null
+      return `The MCP servers of ${projectMcp.projectRoot} are not approved (${projectMcp.file} changed, or approval was withdrawn). Review them in Sources to use "${projectMcp.name}" again.`
+    }
 
     // Backends that run as external subprocesses need an HTTP pool server
     let poolServerUrl: string | undefined
@@ -1577,7 +1584,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       }
 
       // Build server configs for all enabled sources
-      const allEnabledSources = getSourcesBySlugs(workspaceRootPath, managed.enabledSourceSlugs || [])
+      const allEnabledSources = sourcesForSession(managed, getSourcesBySlugs(workspaceRootPath, managed.enabledSourceSlugs || []))
       // Pass session path so large API responses can be saved to session folder
       const sessionPath = getSessionStoragePath(workspaceRootPath, managed.id)
       const { mcpServers, apiServers, errors } = await buildServersFromSources(allEnabledSources, sessionPath, managed.tokenRefreshManager, managed.agent?.getSummarizeCallback())

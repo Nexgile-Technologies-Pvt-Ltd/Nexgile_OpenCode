@@ -43,6 +43,7 @@ export const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'editor.goToLine': 'shortcuts.action.goToLine',
   'mcp.openUserConfig': 'shortcuts.action.openUserMcpConfig',
   'mcp.openWorkspaceConfig': 'shortcuts.action.openWorkspaceMcpConfig',
+  'mcp.openProjectConfig': 'shortcuts.action.openProjectMcpConfig',
   'view.toggleSourceControl': 'shortcuts.action.toggleSourceControl',
   'view.toggleTerminal': 'shortcuts.action.toggleTerminal',
   'view.toggleStatusBar': 'shortcuts.action.toggleStatusBar',

@@ -64,6 +64,9 @@ import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
 import * as permissions from './session-manager/permissions'
 import * as configWatcher from './session-manager/config-watcher'
+import * as projectMcp from './session-manager/project-mcp'
+import { sessionProjectRoot } from './session-manager/source-servers'
+import type { ProjectMcpState } from '@nexgile/shared/mcp-config'
 import * as persistence from './session-manager/persistence'
 import * as auth from './session-manager/auth'
 import * as queries from './session-manager/queries'
@@ -487,6 +490,33 @@ export class SessionManager implements ISessionManager {
 
   reloadSourcesForWorkspace(workspaceRootPath: string): Promise<void> {
     return configWatcher.reloadSourcesForWorkspace.call(this, workspaceRootPath)
+  }
+
+  // Project MCP servers (MCP-03)
+  watchProjectMcp(workspaceId: string, workspaceRootPath: string, projectRoot?: string | null): ProjectMcpState {
+    return projectMcp.watchProjectMcp.call(this, workspaceId, workspaceRootPath, projectRoot)
+  }
+
+  watchSessionProjectMcp(managed: ManagedSession, options?: { enableApproved?: boolean }): void {
+    return projectMcp.watchSessionProjectMcp.call(this, managed, options)
+  }
+
+  syncProjectMcp(workspaceId: string, workspaceRootPath: string, projectRoot: string): Promise<ProjectMcpState> {
+    return projectMcp.syncProjectMcp.call(this, workspaceId, workspaceRootPath, projectRoot)
+  }
+
+  listProjectMcpStates(workspaceId: string, workspaceRootPath: string): ProjectMcpState[] {
+    return projectMcp.listProjectMcpStates.call(this, workspaceId, workspaceRootPath)
+  }
+
+  decideProjectMcp(workspaceId: string, workspaceRootPath: string, projectRoot: string, decision: 'approve' | 'disable'): Promise<ProjectMcpState> {
+    return projectMcp.decideProjectMcp.call(this, workspaceId, workspaceRootPath, projectRoot, decision)
+  }
+
+  /** The folder whose project MCP files a session uses. */
+  getSessionProjectRoot(sessionId: string): string | null {
+    const managed = this.sessions.get(sessionId)
+    return managed ? sessionProjectRoot(managed) : null
   }
 
   broadcastSourcesChanged(workspaceId: string, sources: LoadedSource[]): void {
@@ -1230,6 +1260,7 @@ export class SessionManager implements ISessionManager {
 
     // Stop the file hook watchers (E7-3)
     this.fileHookWatchers?.dispose()
+    projectMcp.stopProjectMcpWatchers.call(this)
 
     // Stop all ConfigWatchers (file system watchers)
     for (const [path, watcher] of this.configWatchers) {

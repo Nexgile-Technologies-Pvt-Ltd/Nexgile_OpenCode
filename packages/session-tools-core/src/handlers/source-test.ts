@@ -745,6 +745,13 @@ async function testMcpConnection(
   let hasError = false;
   let error: string | undefined;
 
+  // A server a project folder declares never starts before the user approves it (MCP-03).
+  if (source.projectMcp && !(ctx.isProjectMcpApproved?.(source.projectMcp.projectRoot) ?? false)) {
+    const message = `Not started: ${source.projectMcp.file} in ${source.projectMcp.projectRoot} is waiting for the user's approval. Ask the user to review the folder's MCP servers in Sources (Review → Approve).`;
+    lines.push(`✗ ${message}`);
+    return { lines, success: false, hasError: true, error: message };
+  }
+
   // ${VAR} references expand for approved variables only (issue #17). Test what will really run,
   // and say which references did not expand: they are the likely cause of a failure below.
   let envMessage = '';

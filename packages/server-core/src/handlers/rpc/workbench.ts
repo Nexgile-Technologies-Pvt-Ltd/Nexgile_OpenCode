@@ -27,6 +27,8 @@ import {
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { pushTyped } from '@nexgile/server-core/transport'
 import { getWorkspaceAllowedDirs, validateFilePath } from '../utils'
+import { carryProjectMcpApproval, projectRootOfMcpFile, readProjectMcpState } from '@nexgile/shared/mcp-config/project-files'
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getExplorerStatus, readExplorerDirectory } from '../../services/explorer'
 import type { HandlerDeps } from '../handler-deps'
 import type { RequestContext as HandlerContext } from '../../transport/types'
@@ -212,10 +214,22 @@ export function registerWorkbenchHandlers(server: RpcServer, deps: HandlerDeps):
           return { ok: false, conflict: true, mtimeMs: current.mtimeMs }
         }
       }
+      // The user's own edit of a project's .nexgile/mcp.json keeps its approval (MCP-03).
+      const mcpProjectRoot = projectRootOfMcpFile(safePath)
+      const mcpBefore = mcpProjectRoot ? readProjectMcpState(mcpProjectRoot) : null
       await mkdir(dirname(safePath), { recursive: true })
       await writeFile(safePath, encodeTextForEol(content, eol), 'utf-8')
       const info = await stat(safePath)
       log.info('[workbench] saved', safePath)
+      if (mcpProjectRoot && mcpBefore) {
+        try {
+          if (carryProjectMcpApproval(mcpProjectRoot, mcpBefore)) log.info('[workbench] project MCP approval kept for', mcpProjectRoot)
+          const workspace = getWorkspaceByNameOrId(callerWorkspaceId(ctx, deps) ?? '')
+          if (workspace) await deps.sessionManager.syncProjectMcp(workspace.id, workspace.rootPath, mcpProjectRoot)
+        } catch (error) {
+          log.warn('[workbench] project MCP sync after save failed:', error)
+        }
+      }
       return { ok: true, mtimeMs: info.mtimeMs, size: info.size }
     },
   )

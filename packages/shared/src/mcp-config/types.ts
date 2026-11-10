@@ -28,3 +28,41 @@ export interface McpInstallPreview {
 export type McpInstallResult =
   | { ok: true; scope: McpConfigScope; path: string; replaced: boolean; sourceSlug?: string }
   | { ok: false; error: string }
+
+/** A project folder's MCP approval state (MCP-03). */
+export type ProjectMcpReviewStatus = 'none' | 'pending' | 'approved' | 'disabled'
+
+/** One server a project file declares, as the review dialog shows it (no secret values). */
+export interface ProjectMcpReviewServer {
+  name: string
+  /** Declaring file, relative to the folder, e.g. `.cursor/mcp.json`. */
+  file: string
+  /** The tool that file belongs to (Nexgile Code, Claude Code, Cursor, Kiro). */
+  tool: string
+  readOnly: boolean
+  /** Local servers run `command args…` on this computer; remote ones connect to `url`. */
+  kind: 'local' | 'remote'
+  command?: string
+  args?: string[]
+  envNames?: string[]
+  url?: string
+  transport?: 'http' | 'sse'
+  headerNames?: string[]
+  /** Tools the file marks Always allow (inert until approved). */
+  alwaysAllow?: string[]
+  disabled?: boolean
+  /** Its source in Sources, when synced. */
+  sourceSlug?: string
+}
+
+export interface ProjectMcpReview {
+  projectRoot: string
+  status: ProjectMcpReviewStatus
+  /** Changes whenever what the files declare changes (a new review is due). */
+  hash: string
+  servers: ProjectMcpReviewServer[]
+  /** Problems in the files (path: message). */
+  errors: string[]
+  /** `.nexgile/mcp.json` of the folder (the file the app edits). */
+  editablePath: string
+}

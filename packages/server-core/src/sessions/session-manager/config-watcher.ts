@@ -19,7 +19,7 @@ import { loadInstalledPlugins, type LoadedPlugin } from '@nexgile/shared/plugins
 import { syncMcpJsonSources } from '@nexgile/shared/mcp-config'
 import { AutomationSystem } from '@nexgile/shared/automations'
 import { sessionLog } from './runtime'
-import { buildServersFromSources } from './source-servers'
+import { buildServersFromSources, sourcesForSession } from './source-servers'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 
@@ -398,9 +398,9 @@ export async function reloadSessionSources(this: SessionManager, managed: Manage
 
   // Rebuild MCP and API servers for session's enabled sources
   const enabledSlugs = managed.enabledSourceSlugs || []
-  const enabledSources = allSources.filter(s =>
+  const enabledSources = sourcesForSession(managed, allSources.filter(s =>
     enabledSlugs.includes(s.config.slug) && isSourceUsable(s)
-  )
+  ))
   // Pass session path so large API responses can be saved to session folder
   const sessionPath = getSessionStoragePath(workspaceRootPath, managed.id)
   const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager, managed.agent?.getSummarizeCallback())

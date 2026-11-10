@@ -33,7 +33,8 @@ export interface SourceMenuProps {
   /** Callbacks */
   onOpenInNewWindow: () => void
   onShowInFinder: () => void
-  onDelete: () => void
+  /** Omit to hide Delete (a source a project's own MCP file declares, MCP-03) */
+  onDelete?: () => void
   /** Send to another workspace (omit to hide the option) */
   onSendToWorkspace?: () => void
 }
@@ -77,13 +78,17 @@ export function SourceMenu({
         </MenuItem>
       )}
 
-      <Separator />
+      {onDelete && (
+        <>
+          <Separator />
 
-      {/* Delete */}
-      <MenuItem onClick={onDelete} variant="destructive">
-        <Trash2 className="h-3.5 w-3.5" />
-        <span className="flex-1">{t("sidebarMenu.deleteSource")}</span>
-      </MenuItem>
+          {/* Delete */}
+          <MenuItem onClick={onDelete} variant="destructive">
+            <Trash2 className="h-3.5 w-3.5" />
+            <span className="flex-1">{t("sidebarMenu.deleteSource")}</span>
+          </MenuItem>
+        </>
+      )}
     </>
   )
 }

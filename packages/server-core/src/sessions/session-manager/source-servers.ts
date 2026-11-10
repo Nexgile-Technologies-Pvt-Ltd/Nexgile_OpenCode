@@ -8,6 +8,21 @@ import { type LoadedSource, TokenRefreshManager } from '@nexgile/shared/sources'
 import { buildServersFromSources as buildServersFromSourcesShared } from '../../sources/build-servers'
 import type { SummarizeCallback } from '@nexgile/shared/sources'
 import { sessionLog } from './runtime'
+import { isSourceForProject } from '@nexgile/shared/mcp-config'
+import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
+import type { ManagedSession } from './managed-session'
+
+/** The folder whose project MCP files a session uses (MCP-03): its working directory, else the workspace default. */
+export function sessionProjectRoot(managed: Pick<ManagedSession, 'workspace' | 'workingDirectory'>): string {
+  return resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
+}
+
+/** Drops servers other folders declare: a session only gets its own folder's project MCP servers. */
+export function sourcesForSession<T extends LoadedSource>(managed: Pick<ManagedSession, 'workspace' | 'workingDirectory'>, sources: T[]): T[] {
+  if (!sources.some(s => s.config.projectMcp)) return sources
+  const root = sessionProjectRoot(managed)
+  return sources.filter(s => isSourceForProject(s, root))
+}
 
 /**
  * Build MCP and API servers from sources using the new unified modules.

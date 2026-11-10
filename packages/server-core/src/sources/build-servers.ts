@@ -23,6 +23,7 @@ import {
   type SummarizeCallback,
 } from '@nexgile/shared/sources'
 import { perf } from '@nexgile/shared/utils'
+import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
 
 const defaultLog = createScopedLogger(CONSOLE_LOGGER, 'sources')
 
@@ -33,6 +34,13 @@ export async function buildServersFromSources(
   summarize?: SummarizeCallback,
   log: Logger = defaultLog
 ) {
+  // A server a project folder declares is never built (so never started) until the user
+  // approved that folder's MCP files as they are now (MCP-03).
+  sources = sources.filter((source) => {
+    if (!source.config.projectMcp || isProjectMcpApproved(source.config.projectMcp.projectRoot)) return true
+    log.info(`Not starting "${source.config.slug}": ${source.config.projectMcp.file} in ${source.config.projectMcp.projectRoot} is not approved`)
+    return false
+  })
   const span = perf.span('sources.buildServers', { count: sources.length })
   const credManager = getSourceCredentialManager()
   const serverBuilder = getSourceServerBuilder()

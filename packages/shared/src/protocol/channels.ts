@@ -388,12 +388,18 @@ export const RPC_CHANNELS = {
   },
   /** Catalog of plugins, MCP servers and APIs from registries (#63) */
   mcpConfig: {
-    /** (workspaceId, scope: 'user' | 'workspace') → path of that mcp.json (created when missing) (#69) */
+    /** (workspaceId, scope: 'user' | 'workspace' | 'project', sessionId?) → path of that mcp.json (created when missing) (#69, MCP-03) */
     OPEN_FILE: 'mcpConfig:openFile',
     /** (workspaceId, name?, config?) → McpInstallPreview: what an install link would add */
     PREVIEW_INSTALL: 'mcpConfig:previewInstall',
     /** (workspaceId, scope, name, config) → McpInstallResult: add the server to mcp.json and sync */
     INSTALL: 'mcpConfig:install',
+    /** (workspaceId) → ProjectMcpReview[]: project folders declaring MCP servers and their approval (MCP-03) */
+    PROJECT_LIST: 'mcpConfig:projectList',
+    /** (workspaceId, projectRoot, 'approve' | 'disable') → ProjectMcpReview */
+    PROJECT_DECIDE: 'mcpConfig:projectDecide',
+    /** push (workspaceId): a project folder's MCP files or approval changed */
+    PROJECT_CHANGED: 'mcpConfig:projectChanged',
   },
   catalog: {
     /** (workspaceId, { refresh? }) → CatalogListing */

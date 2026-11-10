@@ -8,6 +8,7 @@
  * NOT a workspace slug. The `LoadedSource.workspaceId` is derived via basename().
  */
 
+import { isProjectMcpApproved } from '../mcp-config/project-files.ts';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'fs';
 import { join, basename } from 'path';
 import { randomUUID } from 'crypto';
@@ -400,6 +401,10 @@ export function getEnabledSources(workspaceRootPath: string): LoadedSource[] {
  */
 export function isSourceUsable(source: LoadedSource): boolean {
   if (!source.config.enabled) return false;
+
+  // A server a project folder declares runs only once the user approved that folder's
+  // MCP files as they are now (MCP-03).
+  if (source.config.projectMcp && !isProjectMcpApproved(source.config.projectMcp.projectRoot)) return false;
 
   // Get auth type from MCP or API config
   const authType = source.config.mcp?.authType || source.config.api?.authType;

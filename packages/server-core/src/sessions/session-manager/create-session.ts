@@ -503,6 +503,8 @@ export async function createSession(
     if (!options?.enabledSourceSlugs) managed.enabledSourceSlugs = withAgentSources(managed.enabledSourceSlugs, customAgent)
     sessionLog.info(`Session ${storedSession.id}: custom agent "${customAgent.id}" (${customAgent.scope})`)
   }
+  // Project MCP files (MCP-03): watch the session's folder; its approved servers join a new session.
+  this.watchSessionProjectMcp(managed, { enableApproved: !options?.enabledSourceSlugs && !validatedBranch })
 
   // Eagerly load messages for branched sessions so the renderer gets the full
   // conversation immediately (needed for scroll-to-bottom on panel open)

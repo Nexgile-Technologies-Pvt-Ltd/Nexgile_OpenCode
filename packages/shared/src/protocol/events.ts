@@ -47,6 +47,7 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.hooks.CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.skills.CHANGED]: [workspaceId: string, skills: LoadedSkill[]]
   [RPC_CHANNELS.plugins.CHANGED]: [workspaceId: string, plugins: LoadedPlugin[]]
+  [RPC_CHANNELS.mcpConfig.PROJECT_CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.specs.CHANGED]: [workspaceId: string, projectRoot: string]
   [RPC_CHANNELS.specs.SYNCED]: [workspaceId: string, result: SpecSyncFilesResult]
   [RPC_CHANNELS.specs.TASK_STOPPED]: [workspaceId: string, event: SpecTaskStoppedEvent]

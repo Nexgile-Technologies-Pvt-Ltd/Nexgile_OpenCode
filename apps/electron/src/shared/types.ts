@@ -114,8 +114,8 @@ import type {
   MarketplacesView,
 } from '@nexgile/shared/catalog/types';
 export type { CatalogEntry, CatalogInstallResult, CatalogListing, CatalogListingEntry, CatalogRegistryStatus, CatalogSettingsView, MarketplacesView };
-import type { McpInstallPreview, McpInstallResult } from '@nexgile/shared/mcp-config/types';
-export type { McpInstallPreview, McpInstallResult };
+import type { McpInstallPreview, McpInstallResult, ProjectMcpReview } from '@nexgile/shared/mcp-config/types';
+export type { McpInstallPreview, McpInstallResult, ProjectMcpReview };
 import type { SteeringFile, SteeringFileInput, SteeringInclusion, SteeringListResult, SteeringScope } from '@nexgile/shared/steering/types';
 export type { SteeringFile, SteeringFileInput, SteeringInclusion, SteeringListResult, SteeringScope };
 import type {
@@ -733,11 +733,16 @@ export interface ElectronAPI {
   approvePluginReview(workspaceId: string, name: string, contentHash: string): Promise<LoadedPlugin>
   // Catalog (#63): plugins, MCP servers and APIs from registries
   /** User or workspace mcp.json (#69): its path, created with an empty server list when missing */
-  openMcpConfigFile(workspaceId: string, scope: 'user' | 'workspace'): Promise<string>
+  openMcpConfigFile(workspaceId: string, scope: 'user' | 'workspace' | 'project', sessionId?: string): Promise<string>
   /** What a nexgilecode://mcp/install link would add (for the confirmation dialog) */
   previewMcpInstall(workspaceId: string, name?: string, config?: string): Promise<McpInstallPreview>
   /** Add the link's server to the chosen mcp.json; its source appears in Sources */
   installMcpServer(workspaceId: string, scope: 'user' | 'workspace', name?: string, config?: string): Promise<McpInstallResult>
+  /** Project folders that declare MCP servers (.nexgile/mcp.json and other tools' files) and their approval (MCP-03) */
+  listProjectMcp(workspaceId: string): Promise<ProjectMcpReview[]>
+  /** Approve a folder's MCP servers as its files are now, or keep them disabled */
+  decideProjectMcp(workspaceId: string, projectRoot: string, decision: 'approve' | 'disable'): Promise<ProjectMcpReview>
+  onProjectMcpChanged(callback: (workspaceId: string) => void): () => void
   listCatalog(workspaceId: string, options?: { refresh?: boolean }): Promise<CatalogListing>
   installCatalogEntry(workspaceId: string, registryId: string, entryId: string, options?: { acceptScan?: string }): Promise<CatalogInstallResult>
   getCatalogSettings(): Promise<CatalogSettingsView>

@@ -28,7 +28,7 @@ import { getModeSwitchNotice, resolveSessionMode } from '@nexgile/shared/modes'
 import { filterAttachmentsForModelInput } from '../runtime-config'
 import { sanitizeForTitle } from '@nexgile/server-core/domain'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
-import { buildServersFromSources, refreshExpiredCredentials } from './source-servers'
+import { buildServersFromSources, refreshExpiredCredentials, sourcesForSession } from './source-servers'
 import type { ManagedSession } from './managed-session'
 import {
   claimAutoRetryPending,
@@ -76,6 +76,8 @@ export async function sendMessage(
   this.setLastMessageClientId(sessionId, rpcContext?.callerClientId)
   // File hooks (E7-3): watch the project this session works in
   this.fileHookWatchers?.watchProjectRoot(managed.workspace.id, managed.workspace.rootPath, managed.workingDirectory)
+  // Project MCP files (MCP-03) of the folder this session works in
+  this.watchSessionProjectMcp(managed)
 
   // `/workflow-run <id> key="value"` starts a workflow instead of reaching the model.
   if (this.workflowCommandHandler && !options?.hidden && !existingMessageId && !_isAuthRetry && isWorkflowRunCommand(message)) {
@@ -462,7 +464,7 @@ export async function sendMessage(
   // and emits AUTH_REQUIRED, causing a brief "needs_auth" UI flicker before the
   // post-build refresh restores state (#710).
   const sources: LoadedSource[] = hasSources
-    ? getSourcesBySlugs(workspaceRootPath, enabledSlugs)
+    ? sourcesForSession(managed, getSourcesBySlugs(workspaceRootPath, enabledSlugs))
     : []
 
   if (hasSources && managed.tokenRefreshManager) {

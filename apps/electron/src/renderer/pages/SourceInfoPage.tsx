@@ -40,6 +40,7 @@ import type { LoadedSource, McpApprovedEnvVarSettings, McpToolWithPermission } f
 import type { PermissionsConfigFile } from '@nexgile/shared/agent/modes'
 import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
 import { useMcpServerAllowed } from '@/hooks/useManagedSettings'
+import { projectMcpReviewsAtom, requestProjectMcpReview, reviewForProjectRoot } from '@/atoms/project-mcp'
 
 interface SourceInfoPageProps {
   sourceSlug: string
@@ -271,11 +272,23 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
     setSource((current) => (current && JSON.stringify(current.config) === JSON.stringify(latest.config) ? current : latest))
   }, [workspaceSources, sourceSlug, t])
 
+  // A server a project folder declares (MCP-03): nothing connects to it before approval
+  const projectMcpReviews = useAtomValue(projectMcpReviewsAtom)
+  const projectMcp = source?.config.projectMcp
+  const projectStatus = projectMcp ? reviewForProjectRoot(projectMcpReviews, projectMcp.projectRoot)?.status : undefined
+  const projectMcpBlocked = !!projectMcp && projectStatus !== 'approved'
+
   // Load MCP tools when source is loaded and is MCP type
   useEffect(() => {
     if (!source || source.config.type !== 'mcp') {
       setMcpTools(null)
       setMcpToolsError(null)
+      return
+    }
+    if (projectMcpBlocked) {
+      setMcpTools(null)
+      setMcpToolsError(t('mcpProject.toolsAfterApproval'))
+      setMcpToolsLoading(false)
       return
     }
 
@@ -306,7 +319,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
     return () => {
       isMounted = false
     }
-  }, [source, workspaceId, sourceSlug, toolsReloadKey])
+  }, [source, workspaceId, sourceSlug, toolsReloadKey, projectMcpBlocked, t])
 
   // Load the approved variable list, and follow changes made in Settings or here
   useEffect(() => {
@@ -452,9 +465,12 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   // Managed settings (#79): an MCP server outside the organization's allow-list never connects.
   const blockedByOrganization = !!source && source.config.type === 'mcp' && !isMcpServerAllowed(mcpSourceIdentity(source))
   const statePill = source
-    ? (blockedByOrganization ? { tone: 'bad' as StatePillTone, label: t('sourcesList.statusBlockedByOrganization') } : getStatePill(source, localMcpEnabled, t))
+    ? (blockedByOrganization ? { tone: 'bad' as StatePillTone, label: t('sourcesList.statusBlockedByOrganization') }
+      : projectMcpBlocked ? { tone: 'warn' as StatePillTone, label: t(projectStatus === 'disabled' ? 'mcpProject.statusDisabledShort' : 'mcpProject.waitingForApproval') }
+      : getStatePill(source, localMcpEnabled, t))
     : null
   const typeLabelKey = source ? SOURCE_TYPE_LABEL_KEYS[source.config.type] : undefined
+  const tagline = projectMcp ? t('mcpProject.declaredBy', { file: projectMcp.file, tool: projectMcp.tool }) : source?.config.tagline
 
   return (
     <Info_Page
@@ -471,7 +487,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
               sourceName={sourceName}
               onOpenInNewWindow={handleOpenInNewWindow}
               onShowInFinder={handleOpenSourceFolder}
-              onDelete={handleDelete}
+              onDelete={projectMcp ? undefined : handleDelete}
             />
           </Info_HeaderMenu>
         }
@@ -485,8 +501,26 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
             title={source.config.name}
             meta={statePill && <Info_StatePill tone={statePill.tone}>{statePill.label}</Info_StatePill>}
             // Type and tagline share one text run (mockup "MCP server · …") so a wrap never strands the dot
-            tagline={[typeLabelKey ? t(typeLabelKey) : null, source.config.tagline].filter(Boolean).join(' · ') || null}
+            tagline={[typeLabelKey ? t(typeLabelKey) : null, tagline].filter(Boolean).join(' · ') || null}
           />
+
+          {projectMcp && (
+            <Info_Alert variant={projectStatus === 'pending' ? 'info' : 'warning'} icon={<AlertCircle />} data-testid="source-project-mcp-alert">
+              <Info_Alert.Title>
+                {projectStatus === 'pending' ? t('mcpProject.waitingForApproval')
+                  : projectStatus === 'disabled' ? t('mcpProject.statusDisabled')
+                  : t('mcpProject.statusApproved')}
+              </Info_Alert.Title>
+              <Info_Alert.Description>
+                {t(projectMcp.readOnly ? 'mcpProject.sourceReadOnlyDesc' : 'mcpProject.sourceDesc', { file: projectMcp.file, tool: projectMcp.tool, folder: projectMcp.projectRoot })}
+              </Info_Alert.Description>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" onClick={() => requestProjectMcpReview(projectMcp.projectRoot)}>
+                  {t('mcpProject.review')}
+                </Button>
+              </div>
+            </Info_Alert>
+          )}
 
           {blockedByOrganization && (
             <Info_Alert variant="error" icon={<AlertCircle />} data-testid="source-blocked-alert">
@@ -606,7 +640,9 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
                 />
               }
             >
-              {mcpToolsError && mcpToolsError !== 'Source requires authentication' ? (
+              {projectMcpBlocked ? (
+                <p className="px-3.5 py-3 text-label text-secondary" data-testid="source-project-mcp-tools">{t('mcpProject.toolsAfterApproval')}</p>
+              ) : mcpToolsError && mcpToolsError !== 'Source requires authentication' ? (
                 // Plain message; the raw transport error stays under Technical details (never shown twice)
                 <div className="px-3.5 py-3">
                   <p className="text-label text-secondary">{t('sourceInfo.failedToLoadTools')}</p>

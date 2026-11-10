@@ -304,6 +304,16 @@ export interface ISessionManager {
   /** Return client-safe workspace list (no rootPath) for remote clients. */
   getWorkspacesInfo(): WorkspaceInfo[]
   setupConfigWatcher(workspaceRootPath: string, workspaceId: string): void
+  /** Project MCP servers (MCP-03): folders of the workspace that declare servers, with their approval. */
+  listProjectMcpStates(workspaceId: string, workspaceRootPath: string): import('@nexgile/shared/mcp-config').ProjectMcpState[]
+  /** Approve a folder's project MCP servers as they are now, or keep them disabled. */
+  decideProjectMcp(workspaceId: string, workspaceRootPath: string, projectRoot: string, decision: 'approve' | 'disable'): Promise<import('@nexgile/shared/mcp-config').ProjectMcpState>
+  /** Re-read a folder's project MCP files now (after the app wrote one). */
+  syncProjectMcp(workspaceId: string, workspaceRootPath: string, projectRoot: string): Promise<import('@nexgile/shared/mcp-config').ProjectMcpState>
+  /** Watch a folder's project MCP files (default: the workspace's default folder) and sync them now. */
+  watchProjectMcp(workspaceId: string, workspaceRootPath: string, projectRoot?: string | null): import('@nexgile/shared/mcp-config').ProjectMcpState
+  /** The folder whose project MCP files a session uses. */
+  getSessionProjectRoot(sessionId: string): string | null
   /**
    * Manually notify the ConfigWatcher of a file change.
    * Workaround for Bun's fs.watch on Linux not detecting atomic renames.

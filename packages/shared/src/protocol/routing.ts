@@ -636,6 +636,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.mcpConfig.OPEN_FILE,
   RPC_CHANNELS.mcpConfig.PREVIEW_INSTALL,
   RPC_CHANNELS.mcpConfig.INSTALL,
+  RPC_CHANNELS.mcpConfig.PROJECT_LIST,
+  RPC_CHANNELS.mcpConfig.PROJECT_DECIDE,
+  RPC_CHANNELS.mcpConfig.PROJECT_CHANGED,
 
   // catalog — listing and installing entries into the workspace
   RPC_CHANNELS.catalog.LIST,

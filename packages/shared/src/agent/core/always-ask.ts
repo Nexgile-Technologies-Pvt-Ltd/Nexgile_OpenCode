@@ -108,6 +108,9 @@ export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext 
     if (dir === '.claude' && next === 'agents') return 'agent configuration (.claude/agents)';
     if (dir === '.claude' && next === 'hooks') return 'hook configuration (.claude/hooks)';
     if (dir === '.claude' && (next === 'settings.json' || next === 'settings.local.json')) return 'agent and hook settings (.claude/settings.json)';
+    // Project MCP files (MCP-03): what they declare runs once approved
+    if ((dir === '.nexgile' || dir === '.cursor') && next === 'mcp.json' && i === parts.length - 2) return `MCP server configuration (${dir}/mcp.json)`;
+    if (dir === '.kiro' && next === 'settings' && parts[i + 2] === 'mcp.json' && i === parts.length - 3) return 'MCP server configuration (.kiro/settings/mcp.json)';
   }
   const name = basename(absolutePath);
   if (name === '.mcp.json') return 'MCP server configuration (.mcp.json)';
@@ -117,6 +120,7 @@ export function protectedPathReason(absolutePath: string, ctx: AlwaysAskContext 
     const rel = segments(relative(configDir, absolutePath));
     if (rel.length === 1 && (rel[0] === 'config.json' || rel[0] === 'credentials.enc' || rel[0] === 'nexgileignore')) return 'app configuration';
     if (rel.length === 1 && rel[0] === 'trusted-folders.json') return 'trusted folders (trusted-folders.json)';
+    if (rel.length === 1 && rel[0] === 'mcp-project-approvals.json') return 'project MCP approvals (mcp-project-approvals.json)';
     if (rel[0] === 'agents') return 'agent configuration';
     if (rel[0] === 'hooks') return 'hook configuration';
     if (rel[0] === 'permissions') return 'permission rules';

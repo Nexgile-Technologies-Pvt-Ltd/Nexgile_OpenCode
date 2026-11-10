@@ -68,6 +68,14 @@ export const actions = {
     defaultHotkey: null,
     category: 'General',
   },
+  // Project MCP servers (MCP-03): the folder's .nexgile/mcp.json
+  'mcp.openProjectConfig': {
+    id: 'mcp.openProjectConfig',
+    label: 'Edit Project MCP',
+    description: "Open the project folder's .nexgile/mcp.json in the editor",
+    defaultHotkey: null,
+    category: 'General',
+  },
   'app.keyboardShortcuts': {
     id: 'app.keyboardShortcuts',
     label: 'Keyboard Shortcuts',

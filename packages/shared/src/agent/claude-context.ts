@@ -8,6 +8,7 @@
  * Claude's full feature set.
  */
 
+import { isProjectMcpApproved } from '../mcp-config/project-files.ts';
 import { existsSync, readFileSync, writeFileSync, readdirSync, statSync, mkdirSync } from 'fs';
 import { join, basename } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
@@ -265,6 +266,7 @@ export function createClaudeContext(options: ClaudeContextOptions): SessionToolC
     // MCP validation
     validateStdioMcpConnection,
     validateMcpConnection,
+    isProjectMcpApproved: (projectRoot: string) => isProjectMcpApproved(projectRoot),
     expandMcpEnv: (sourceSlug, mcp) => {
       const expansion = expandSourceMcpEnv(sourceSlug, mcp);
       return { mcp: expansion.config, message: expansion.message };

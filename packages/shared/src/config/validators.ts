@@ -497,6 +497,15 @@ export const FolderSourceConfigSchema = z.object({
   catalog: z.string().optional(),
   claudeCode: z.string().optional(),
   mcpJson: z.object({ scope: z.enum(['user', 'workspace']), name: z.string().min(1), disabled: z.boolean().optional() }).optional(),
+  projectMcp: z.object({
+    projectRoot: z.string().min(1),
+    file: z.string().min(1),
+    tool: z.string().min(1),
+    readOnly: z.boolean(),
+    name: z.string().min(1),
+    disabled: z.boolean().optional(),
+    alwaysAllow: z.array(z.string()).optional(),
+  }).optional(),
   isAuthenticated: z.boolean().optional(),
   lastTestedAt: z.number().int().min(0).optional(),
   // Timestamps are optional - manually created configs may not have them

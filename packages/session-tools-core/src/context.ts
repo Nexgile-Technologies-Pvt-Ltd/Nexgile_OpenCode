@@ -274,6 +274,12 @@ export interface SessionToolContext {
   validateMcpConnection?(config: HttpMcpConfig): Promise<McpValidationResult>;
 
   /**
+   * Whether a project folder's MCP servers are approved as their files are now (MCP-03).
+   * Without it, project-declared sources are never started by source_test.
+   */
+  isProjectMcpApproved?(projectRoot: string): boolean;
+
+  /**
    * Expand `${VAR}` references in a source's MCP config, approved variables only (issue #17).
    * `message` explains the references that did not expand (empty when all did).
    */

@@ -16,6 +16,8 @@ import { EditPopover, getEditConfig, type EditContextKey } from '@/components/ui
 import type { LoadedSource, SourceConnectionStatus, SourceFilter } from '../../../shared/types'
 import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
 import { useMcpServerAllowed } from '@/hooks/useManagedSettings'
+import { useAtomValue } from 'jotai'
+import { projectMcpReviewsAtom, reviewForProjectRoot } from '@/atoms/project-mcp'
 
 /** Source type, shown as the row's trailing meta (MCP · API · Folder) */
 const SOURCE_TYPE_LABEL_KEYS: Record<string, string> = {
@@ -64,6 +66,7 @@ export function SourcesListPanel({
   const { workspaces, activeWorkspaceId } = useAppShellContext()
   const hasOtherWorkspaces = workspaces.length > 1
   const isMcpServerAllowed = useMcpServerAllowed()
+  const projectMcpReviews = useAtomValue(projectMcpReviewsAtom)
 
   // Send to Workspace dialog state
   const [sendDialogOpen, setSendDialogOpen] = React.useState(false)
@@ -121,7 +124,12 @@ export function SourcesListPanel({
         const connectionStatus = deriveConnectionStatus(source, localMcpEnabled)
         const typeLabelKey = SOURCE_TYPE_LABEL_KEYS[source.config.type]
         const statusConfig = SOURCE_STATUS_CONFIG[connectionStatus]
-        const description = source.config.tagline || source.config.provider || ''
+        // A server a project folder declares (MCP-03): which file declares it, and whether it waits for approval.
+        const projectMcp = source.config.projectMcp
+        const projectStatus = projectMcp ? reviewForProjectRoot(projectMcpReviews, projectMcp.projectRoot)?.status : undefined
+        const description = projectMcp
+          ? t('mcpProject.declaredBy', { file: projectMcp.file, tool: projectMcp.tool })
+          : source.config.tagline || source.config.provider || ''
         const connectionError = source.config.connectionError
         // Managed settings (#79): an MCP server outside the organization's allow-list never connects.
         const blocked = source.config.type === 'mcp' && !isMcpServerAllowed(mcpSourceIdentity(source))
@@ -131,6 +139,12 @@ export function SourcesListPanel({
           titleTrailing: typeLabelKey ? t(typeLabelKey) : undefined,
           subtitle: blocked ? (
             <span className="text-destructive" data-testid="source-blocked-by-organization">{t('sourcesList.statusBlockedByOrganization')}</span>
+          ) : projectMcp && projectStatus && projectStatus !== 'approved' ? (
+            <span className={projectStatus === 'pending' ? 'text-warning' : 'text-tertiary'} data-testid="source-project-mcp-status">
+              {t(projectStatus === 'pending' ? 'mcpProject.waitingForApproval' : 'mcpProject.statusDisabledShort')}
+            </span>
+          ) : projectMcp && !statusConfig ? (
+            <span data-testid="source-project-mcp-declared">{description}</span>
           ) : statusConfig ? (
             connectionError ? (
               <Tooltip>
@@ -149,7 +163,7 @@ export function SourcesListPanel({
               sourceName={source.config.name}
               onOpenInNewWindow={() => window.electronAPI.openUrl(`nexgilecode://sources/source/${source.config.slug}?window=focused`)}
               onShowInFinder={() => window.electronAPI.showInFolder(source.folderPath)}
-              onDelete={() => onDeleteSource(source.config.slug)}
+              onDelete={projectMcp ? undefined : () => onDeleteSource(source.config.slug)}
               onSendToWorkspace={hasOtherWorkspaces ? () => {
                 setSendResourceSlug(source.config.slug)
                 setSendResourceLabel(source.config.name)

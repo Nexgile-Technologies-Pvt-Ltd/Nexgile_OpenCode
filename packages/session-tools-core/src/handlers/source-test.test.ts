@@ -1017,3 +1017,51 @@ describe('source_test ${VAR} expansion (issue #17, KR-113)', () => {
     expect(text).toContain('MCP server started successfully');
   });
 });
+
+describe('source_test and project MCP servers (MCP-03)', () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), 'source-test-project-mcp-'));
+  });
+
+  afterEach(() => {
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  const projectMcp = { projectRoot: '/repo', file: '.nexgile/mcp.json', name: 'team-db' };
+
+  it('never starts a project-declared server before approval', async () => {
+    writeSource(tempDir, 'team-db', { projectMcp });
+    let spawned = false;
+    const ctx = createCtx(tempDir, {
+      validateStdioMcpConnection: async () => {
+        spawned = true;
+        return { success: true, toolCount: 1, toolNames: ['q'] };
+      },
+    });
+    (ctx as { isProjectMcpApproved?: (root: string) => boolean }).isProjectMcpApproved = () => false;
+    const text = (await handleSourceTest(ctx, { sourceSlug: 'team-db' })).content[0]?.text ?? '';
+    expect(text).toContain('waiting for the user\'s approval');
+    expect(spawned).toBe(false);
+
+    // A context without the check fails closed too.
+    delete (ctx as { isProjectMcpApproved?: unknown }).isProjectMcpApproved;
+    await handleSourceTest(ctx, { sourceSlug: 'team-db' });
+    expect(spawned).toBe(false);
+  });
+
+  it('tests it once the folder is approved', async () => {
+    writeSource(tempDir, 'team-db', { projectMcp });
+    let spawned = false;
+    const ctx = createCtx(tempDir, {
+      validateStdioMcpConnection: async () => {
+        spawned = true;
+        return { success: true, toolCount: 1, toolNames: ['q'] };
+      },
+    });
+    (ctx as { isProjectMcpApproved?: (root: string) => boolean }).isProjectMcpApproved = (root) => root === '/repo';
+    await handleSourceTest(ctx, { sourceSlug: 'team-db' });
+    expect(spawned).toBe(true);
+  });
+});

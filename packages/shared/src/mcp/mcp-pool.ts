@@ -246,6 +246,12 @@ export class McpClientPool {
   /** Called after sync() connects/disconnects sources, so clients can be notified */
   onToolsChanged?: () => void;
 
+  /**
+   * Checked before every tool call: a reason the source may no longer run (e.g. its project's MCP
+   * approval was withdrawn, MCP-03) refuses the call and stops the server.
+   */
+  callGuard?: (slug: string) => string | null;
+
   /** Runs stdio servers in the session sandbox when Settings > Sandbox says so (issue #11). */
   private sandboxOptions?: McpPoolSandboxOptions;
   private sandbox: SessionSandbox | null = null;
@@ -657,6 +663,14 @@ export class McpClientPool {
     }
 
     const { slug, originalName } = info;
+
+    const refused = this.callGuard?.(slug);
+    if (refused) {
+      this.outputLog(slug, 'warn', `Stopped: ${refused}`);
+      await this.disconnect(slug).catch(() => {});
+      this.onToolsChanged?.();
+      return { content: refused, isError: true, sourceSlug: slug };
+    }
 
     const client = this.clients.get(slug);
     if (!client) {
