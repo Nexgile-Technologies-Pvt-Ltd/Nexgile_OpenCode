@@ -340,6 +340,19 @@ export interface SessionToolContext {
   switchMode?(modeSlug: string, reason?: string): Promise<SwitchModeResult>;
 
   /**
+   * Delegation into modes (MSH-07 `new_task` / `new_parallel_tasks`): starts child sessions of
+   * this one in the named modes and resolves with their results. Injected by backend
+   * (SessionManager).
+   */
+  delegation?: DelegationToolCallbacks;
+
+  /**
+   * MSH-07 `attempt_completion`: how a sub-task hands its result to the session that delegated
+   * it. Wired only for a session started by `new_task` / `new_parallel_tasks`.
+   */
+  delegatedCompletion?: DelegatedCompletionCallbacks;
+
+  /**
    * Run a slash command for the model (MSH-10 `run_slash_command`): a command file, a built-in
    * prompt command or an MCP prompt. Injected by backend (SessionManager).
    */
@@ -1515,6 +1528,29 @@ export type RunJourneysToolResult =
   | { ok: false; error: string };
 
 /** What `switchMode` did: the mode's display name, or why it refused. */
+/** One sub-task of `new_task` / `new_parallel_tasks` (MSH-07). */
+export interface DelegationTaskInput {
+  mode: string;
+  message: string;
+  /** A Markdown checklist the sub-task starts with. */
+  todos?: string;
+  /** A short name (new_parallel_tasks). */
+  name?: string;
+}
+
+/** What a delegation answers: the text the caller reads, or why nothing was started. */
+export type DelegationToolResult = { ok: true; text: string } | { ok: false; error: string };
+
+export interface DelegationToolCallbacks {
+  newTask(task: DelegationTaskInput): Promise<DelegationToolResult>;
+  newParallelTasks(input: { tasks: DelegationTaskInput[]; team?: boolean }): Promise<DelegationToolResult>;
+}
+
+export interface DelegatedCompletionCallbacks {
+  /** Records the sub-task's result; it reaches the delegating session once this turn ends. */
+  complete(result: string): Promise<{ message: string }>;
+}
+
 export type SwitchModeResult =
   | { ok: true; slug: string; name: string; unchanged?: boolean }
   | { ok: false; error: string };

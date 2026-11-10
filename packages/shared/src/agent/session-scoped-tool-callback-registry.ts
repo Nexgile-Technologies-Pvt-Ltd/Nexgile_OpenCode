@@ -84,6 +84,8 @@ export interface SessionScopedToolCallbacks {
   setSessionStatusFn?: (sessionId: string | undefined, status: string) => void | Promise<void>;
   /** Switch the current session's mode (`switch_mode`, MSH-02). */
   switchModeFn?: (modeSlug: string, reason?: string) => Promise<import('@nexgile/session-tools-core').SwitchModeResult>;
+  /** Delegate into modes (`new_task` / `new_parallel_tasks`, MSH-07). */
+  delegation?: import('@nexgile/session-tools-core').DelegationToolCallbacks;
   /** Run a slash command for the model (MSH-10 `run_slash_command`) */
   runSlashCommandFn?: (name: string, args: string) => Promise<import('@nexgile/session-tools-core').RunSlashCommandResult>;
   /** Scan a diff scope of the session's project (MSH-08 `security_scan`) */
@@ -202,6 +204,30 @@ export function getThreadReportCallbacks(sessionId: string): import('@nexgile/se
 /** Whether the session runs one of a project's threads (it is offered `report_to_project`). */
 export function isThreadSession(sessionId: string | undefined): boolean {
   return !!sessionId && threadReportCallbacks.has(sessionId);
+}
+
+// MSH-07: the sessions started by new_task / new_parallel_tasks, and how each hands its result
+// back (`attempt_completion`). Kept apart from the per-agent callbacks like the thread reports: the
+// tool list reads it before the child's first turn, and it outlives an agent restart.
+const delegatedCompletionCallbacks = new Map<string, import('@nexgile/session-tools-core').DelegatedCompletionCallbacks>();
+
+/** Mark (or, with undefined, unmark) a session as a delegated sub-task. */
+export function setDelegatedCompletionCallbacks(
+  sessionId: string,
+  callbacks: import('@nexgile/session-tools-core').DelegatedCompletionCallbacks | undefined,
+): void {
+  if (callbacks) delegatedCompletionCallbacks.set(sessionId, callbacks);
+  else delegatedCompletionCallbacks.delete(sessionId);
+}
+
+/** How a delegated sub-task hands its result back; undefined for any other session. */
+export function getDelegatedCompletionCallbacks(sessionId: string): import('@nexgile/session-tools-core').DelegatedCompletionCallbacks | undefined {
+  return delegatedCompletionCallbacks.get(sessionId);
+}
+
+/** Whether the session is a sub-task started by new_task / new_parallel_tasks (it is offered `attempt_completion`). */
+export function isDelegatedTaskSession(sessionId: string | undefined): boolean {
+  return !!sessionId && delegatedCompletionCallbacks.has(sessionId);
 }
 
 // THR-05: the environment every command of a thread's session runs with (its git hooks folder,

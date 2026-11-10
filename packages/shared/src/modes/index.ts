@@ -12,3 +12,4 @@ export * from './tool-groups.ts';
 export * from './prompt.ts';
 export * from './mode-profiles.ts';
 export * from './custom-modes.ts';
+export * from './delegation.ts';

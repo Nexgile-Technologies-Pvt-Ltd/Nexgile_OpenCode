@@ -1,0 +1,129 @@
+/**
+ * Delegation into modes (MSH-07), as in the Coding Agent:
+ *
+ * - `new_task`: start ONE sub-task in a mode with a message (and an optional to-do list). The
+ *   caller waits: the sub-task runs as a child session of this one (shown under it), and its
+ *   result is this call's answer.
+ * - `new_parallel_tasks`: start several sub-tasks at once (at most {@link MAX_PARALLEL_CHILDREN});
+ *   the answer is one report with a `## <mode> (<id>)` section per child.
+ * - `attempt_completion`: how a sub-task hands its result back. Offered only to a session that
+ *   was started by `new_task` / `new_parallel_tasks`.
+ *
+ * The sessions themselves are made by the backend (SessionManager) behind `ctx.delegation`.
+ */
+
+import type { DelegationTaskInput, SessionToolContext } from '../context.ts';
+import type { ToolResult } from '../types.ts';
+import { errorResponse, successResponse } from '../response.ts';
+
+/** At most this many children per `new_parallel_tasks` call (Coding Agent `MAX_PARALLEL_CHILDREN`). */
+export const MAX_PARALLEL_CHILDREN = 5;
+
+/** One sub-task: the mode it runs in, what it is told, and an optional Markdown checklist. */
+export interface DelegatedTaskArgs {
+  mode: string;
+  message: string;
+  todos?: string | null;
+  /** new_parallel_tasks only: a short name for the child. */
+  name?: string | null;
+}
+
+export interface NewTaskArgs extends DelegatedTaskArgs {}
+
+export interface NewParallelTasksArgs {
+  tasks: DelegatedTaskArgs[];
+  /** Agent Teams are not available here: children always run independently. */
+  team?: boolean | null;
+}
+
+export interface AttemptCompletionArgs {
+  result: string;
+}
+
+/** A to-do item of a sub-task's starting list. */
+export interface DelegatedTodo {
+  content: string;
+  status: 'pending' | 'in_progress' | 'completed';
+}
+
+/**
+ * The items of a Markdown checklist (`- [ ] a`, `- [x] b`, `- [-] c`), as the Coding Agent's
+ * `parseMarkdownChecklist` reads them. Lines that are not checklist items are skipped; a plain
+ * `- item` counts as pending.
+ */
+export function parseMarkdownChecklist(markdown: string): DelegatedTodo[] {
+  const todos: DelegatedTodo[] = [];
+  for (const raw of markdown.split(/\r?\n/)) {
+    const line = raw.trim();
+    const checked = /^(?:[-*+]|\d+[.)])\s*\[([ xX\-~])\]\s*(.+)$/.exec(line);
+    if (checked) {
+      const mark = checked[1]!;
+      const status = mark === 'x' || mark === 'X' ? 'completed' : mark === ' ' ? 'pending' : 'in_progress';
+      todos.push({ content: checked[2]!.trim(), status });
+      continue;
+    }
+    const plain = /^[-*+]\s+(.+)$/.exec(line);
+    if (plain) todos.push({ content: plain[1]!.trim(), status: 'pending' });
+  }
+  return todos;
+}
+
+function cleanTask(task: Partial<DelegatedTaskArgs> | undefined, where: string): DelegationTaskInput | string {
+  const mode = typeof task?.mode === 'string' ? task.mode.trim() : '';
+  const message = typeof task?.message === 'string' ? task.message : '';
+  if (!mode) return `${where}Missing value for required parameter 'mode'. Name the mode to delegate to (for example "code", "tester", "reviewer").`;
+  if (!message.trim()) return `${where}Missing value for required parameter 'message'. Say what the sub-task must do and report.`;
+  const todos = typeof task?.todos === 'string' && task.todos.trim() ? task.todos : undefined;
+  if (todos !== undefined && parseMarkdownChecklist(todos).length === 0) {
+    return `${where}Invalid todos format: must be a markdown checklist`;
+  }
+  const name = typeof task?.name === 'string' && task.name.trim() ? task.name.trim() : undefined;
+  return { mode, message, ...(todos ? { todos } : {}), ...(name ? { name } : {}) };
+}
+
+export async function handleNewTask(ctx: SessionToolContext, args: NewTaskArgs): Promise<ToolResult> {
+  if (!ctx.delegation) return errorResponse('new_task is not available in this context.');
+  const task = cleanTask(args, '');
+  if (typeof task === 'string') return errorResponse(task);
+  try {
+    const outcome = await ctx.delegation.newTask(task);
+    return outcome.ok ? successResponse(outcome.text) : errorResponse(outcome.error);
+  } catch (error) {
+    return errorResponse(`Failed to create the sub-task: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+export async function handleNewParallelTasks(ctx: SessionToolContext, args: NewParallelTasksArgs): Promise<ToolResult> {
+  if (!ctx.delegation) return errorResponse('new_parallel_tasks is not available in this context.');
+  const raw = Array.isArray(args.tasks) ? args.tasks : [];
+  if (raw.length === 0) return errorResponse("Missing value for required parameter 'tasks'. Give at least one sub-task (mode and message).");
+  if (raw.length > MAX_PARALLEL_CHILDREN) {
+    return errorResponse(`At most ${MAX_PARALLEL_CHILDREN} children per call: got ${raw.length}. No sub-task was started. Split the work into several calls, or run the rest with new_task.`);
+  }
+  const tasks: DelegationTaskInput[] = [];
+  for (const [index, entry] of raw.entries()) {
+    const task = cleanTask(entry, `tasks[${index}]: `);
+    if (typeof task === 'string') return errorResponse(`${task} No sub-task was started.`);
+    tasks.push(task);
+  }
+  try {
+    const outcome = await ctx.delegation.newParallelTasks({ tasks, team: args.team === true });
+    return outcome.ok ? successResponse(outcome.text) : errorResponse(outcome.error);
+  } catch (error) {
+    return errorResponse(`Failed to create the sub-tasks: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+export async function handleAttemptCompletion(ctx: SessionToolContext, args: AttemptCompletionArgs): Promise<ToolResult> {
+  if (!ctx.delegatedCompletion) {
+    return errorResponse('attempt_completion is only available to a sub-task started with new_task or new_parallel_tasks. Give your final answer in your reply instead.');
+  }
+  const result = typeof args.result === 'string' ? args.result.trim() : '';
+  if (!result) return errorResponse("Missing value for required parameter 'result'. Give the result of your task.");
+  try {
+    const outcome = await ctx.delegatedCompletion.complete(result);
+    return successResponse(outcome.message);
+  } catch (error) {
+    return errorResponse(`attempt_completion failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}

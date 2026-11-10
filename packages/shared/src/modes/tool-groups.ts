@@ -22,7 +22,7 @@
  */
 
 import { parseMcpToolName } from '../agent/tool-categories.ts';
-import { COORDINATOR_MODE_SLUG, isPlanningModeSlug } from './builtin.ts';
+import { COORDINATOR_MODE_SLUG, EXPLORE_MODE_SLUG, isPlanningModeSlug } from './builtin.ts';
 import { getGroupName, type ModeConfig, type ToolGroup } from './types.ts';
 
 /** What a tool is, for modes: one of the groups, always available, or not classified. */
@@ -55,6 +55,12 @@ const PLANNING_ONLY_APP_TOOLS = new Set(['plan_exit']);
  * hidden mode a project's coordinator chat runs in, so no other session ever starts a thread.
  */
 export const COORDINATOR_ONLY_APP_TOOLS = new Set(['start_thread', 'list_threads', 'propose_threads', 'plan_threads', 'ask_person', 'change_instructions', 'add_folder', 'remove_folder']);
+
+/**
+ * The app's delegation tools (MSH-07). Every mode has them except the Explore helper, which never
+ * delegates (it answers one read-only question and reports).
+ */
+export const DELEGATION_APP_TOOLS = new Set(['new_task', 'new_parallel_tasks']);
 
 /** The bare name of an app tool (`mcp__session__plan_exit` → `plan_exit`), or the name itself. */
 function appToolName(toolName: string): string {
@@ -259,6 +265,7 @@ export function isToolOfferedInMode(mode: ModeConfig, toolName: string, serverNa
   if (mode.disallowedTools && toolInModeList(toolName, mode.disallowedTools)) return false;
   if (PLANNING_ONLY_APP_TOOLS.has(appToolName(toolName))) return isPlanningModeSlug(mode.slug);
   if (COORDINATOR_ONLY_APP_TOOLS.has(appToolName(toolName))) return mode.slug === COORDINATOR_MODE_SLUG;
+  if (DELEGATION_APP_TOOLS.has(appToolName(toolName)) && mode.slug === EXPLORE_MODE_SLUG) return false;
   const cls = classifyModeTool(toolName);
   if (cls === 'always') {
     // Delegation is kept only when named, if the mode names its tools
@@ -283,7 +290,7 @@ export function isToolOfferedInMode(mode: ModeConfig, toolName: string, serverNa
 export function claudeDisallowedToolsForMode(mode: ModeConfig): string[] {
   const names = [
     ...Object.values(CLAUDE_GROUP_TOOLS).flat(),
-    ...[...Object.values(APP_GROUP_TOOLS).flat(), ...PLANNING_ONLY_APP_TOOLS, ...COORDINATOR_ONLY_APP_TOOLS].map(name => `mcp__session__${name}`),
+    ...[...Object.values(APP_GROUP_TOOLS).flat(), ...PLANNING_ONLY_APP_TOOLS, ...COORDINATOR_ONLY_APP_TOOLS, ...DELEGATION_APP_TOOLS].map(name => `mcp__session__${name}`),
     'Task', 'Agent',
   ];
   return names.filter(name => !isToolOfferedInMode(mode, name));

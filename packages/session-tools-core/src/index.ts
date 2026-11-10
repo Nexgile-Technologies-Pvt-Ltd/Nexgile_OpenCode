@@ -154,6 +154,10 @@ export type {
   ListSessionsOptions,
   ListSessionsResult,
   SwitchModeResult,
+  DelegationTaskInput,
+  DelegationToolResult,
+  DelegationToolCallbacks,
+  DelegatedCompletionCallbacks,
   RunSlashCommandResult,
   SecurityScanToolResult,
   RunJourneysToolResult,
@@ -353,6 +357,9 @@ export {
   // Individual Zod schemas
   SubmitPlanSchema,
   SwitchModeSchema,
+  NewTaskSchema,
+  NewParallelTasksSchema,
+  AttemptCompletionSchema,
   PlanExitSchema,
   ConfigValidateSchema,
   SkillValidateSchema,
@@ -442,3 +449,16 @@ export {
 } from './runtime/path-security.ts';
 
 export type { RunJourneysToolArgs } from './handlers/run-journeys.ts';
+// Delegation into modes (MSH-07)
+export {
+  handleNewTask,
+  handleNewParallelTasks,
+  handleAttemptCompletion,
+  parseMarkdownChecklist,
+  MAX_PARALLEL_CHILDREN,
+  type DelegatedTaskArgs,
+  type DelegatedTodo,
+  type NewTaskArgs,
+  type NewParallelTasksArgs,
+  type AttemptCompletionArgs,
+} from './handlers/delegation.ts';

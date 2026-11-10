@@ -87,10 +87,12 @@ describe('session mode (MSH-01)', () => {
 describe('switch_mode and plan_exit (MSH-02)', () => {
   it('switch_mode refuses hidden and unknown modes', () => {
     const { sm, managed } = managerWith({ id: 's_sw', sdkSessionId: 'sdk-1' })
+    const greenfield = sm.switchSessionModeFromAgent('s_sw', 'greenfield')
+    expect(greenfield.ok).toBe(false)
+    expect(!greenfield.ok && greenfield.error).toContain('hidden and cannot be switched to')
+    // MSH-07: the Explore helper is delegated to with new_task, never switched to
     const explore = sm.switchSessionModeFromAgent('s_sw', 'explore')
-    expect(explore.ok).toBe(false)
-    expect(!explore.ok && explore.error).toContain('hidden and cannot be switched to')
-    expect(sm.switchSessionModeFromAgent('s_sw', 'greenfield').ok).toBe(false)
+    expect(!explore.ok && explore.error).toContain('delegate the question with new_task')
     expect(sm.switchSessionModeFromAgent('s_sw', 'nope').ok).toBe(false)
     expect(managed.modeSlug).toBe('code')
   })

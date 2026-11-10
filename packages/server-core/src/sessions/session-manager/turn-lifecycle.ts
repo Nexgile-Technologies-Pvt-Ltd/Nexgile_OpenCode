@@ -15,6 +15,7 @@ import type { ManagedSession } from './managed-session'
 import { endTurnIntent } from './turn-intent'
 import type { SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
+import { stopDelegationsOf } from './delegation'
 
 /**
  * Centralized setter for session processing state.
@@ -68,6 +69,8 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   managed.stopEpoch = (managed.stopEpoch ?? 0) + 1
   this.denyPendingComputerUsePrompts(managed.id)
   this.cancelPendingMcpElicitations(managed.id)
+  // Sub-tasks this session waits for (new_task, MSH-07) stop with it
+  stopDelegationsOf(this, managed.id)
 
   // Track interruption so the next user message gets a context note
   // telling the LLM the previous response was cut short

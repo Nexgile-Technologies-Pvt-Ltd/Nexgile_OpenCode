@@ -11,6 +11,9 @@ export { handleRunSlashCommand, type RunSlashCommandArgs } from './run-slash-com
 export { handleSecurityScan, type SecurityScanToolArgs } from './security-scan.ts';
 export { handleRunJourneys, type RunJourneysToolArgs } from './run-journeys.ts';
 export type { SwitchModeArgs, PlanExitArgs } from './modes.ts';
+// Delegation into modes (new_task, new_parallel_tasks, attempt_completion; MSH-07)
+export { handleNewTask, handleNewParallelTasks, handleAttemptCompletion, parseMarkdownChecklist, MAX_PARALLEL_CHILDREN } from './delegation.ts';
+export type { NewTaskArgs, NewParallelTasksArgs, AttemptCompletionArgs, DelegatedTaskArgs, DelegatedTodo } from './delegation.ts';
 
 // SubmitPlan
 export { handleSubmitPlan } from './submit-plan.ts';

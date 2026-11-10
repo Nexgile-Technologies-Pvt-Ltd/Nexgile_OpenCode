@@ -37,6 +37,18 @@ import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
  */
 /** The hooks.json PreToolUse context of each call already checked, per agent (a proxy tool asks twice). */
 const hooksJsonPreToolRuns = new WeakMap<object, Map<string, string | null>>();
+/** Calls the person already allowed on a prompt, per agent: a proxy tool's second check must not ask again. */
+const promptAllowedCalls = new WeakMap<object, Set<string>>();
+
+function rememberPromptAllowed(agent: object, toolCallId: string): void {
+  let calls = promptAllowedCalls.get(agent);
+  if (!calls) promptAllowedCalls.set(agent, (calls = new Set()));
+  calls.add(toolCallId);
+  if (calls.size > 500) {
+    const oldest = calls.values().next().value;
+    if (oldest !== undefined) calls.delete(oldest);
+  }
+}
 
 export async function handlePreToolUseRequest(
   this: PiAgent,
@@ -333,6 +345,16 @@ export async function handlePreToolUseRequest(
         return;
       }
 
+      // A proxy tool is checked twice (wrapper, then the proxy): the first answer stands.
+      if (toolCallId && promptAllowedCalls.get(this)?.has(toolCallId)) {
+        promptAllowedCalls.get(this)?.delete(toolCallId);
+        const allowedInput = checkResult.modifiedInput ?? input;
+        this.send(checkResult.modifiedInput
+          ? { type: 'pre_tool_use_response', requestId, action: 'modify', input: allowedInput, ...ignoreFilterFor(allowedInput), ...hookFields }
+          : allowAs(input));
+        return;
+      }
+
       const permRequestId = `pi-perm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       this.debug(`PreToolUse(sessionId=${sessionId}): Prompting user for ${toolName} - ${checkResult.description}`);
 
@@ -371,6 +393,7 @@ export async function handlePreToolUseRequest(
         this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: 'Permission denied by user.' });
         return;
       }
+      if (toolCallId) rememberPromptAllowed(this, toolCallId);
 
       if (!await passesUserHooks(checkResult.modifiedInput ?? input)) return;
       await captureCheckpoint(checkResult.modifiedInput ?? input);

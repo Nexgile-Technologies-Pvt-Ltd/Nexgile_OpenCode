@@ -20,7 +20,7 @@
  */
 
 import type { SessionToolContext } from '@nexgile/session-tools-core';
-import { getOfficeToolCallbacks, getSessionScopedToolCallbacks, getThreadReportCallbacks } from './session-scoped-tool-callback-registry.ts';
+import { getDelegatedCompletionCallbacks, getOfficeToolCallbacks, getSessionScopedToolCallbacks, getThreadReportCallbacks } from './session-scoped-tool-callback-registry.ts';
 
 /**
  * Attach session self-management bindings to a SessionToolContext.
@@ -58,6 +58,22 @@ export function attachSessionSelfManagementBindings(
   Object.defineProperty(context, 'switchMode', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.switchModeFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'delegation', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.delegation;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'delegatedCompletion', {
+    get() {
+      return getDelegatedCompletionCallbacks(sessionId);
     },
     configurable: true,
     enumerable: true,

@@ -24,6 +24,7 @@ import { handlePluginValidate } from './handlers/plugin-validate.ts';
 import { handleMermaidValidate } from './handlers/mermaid-validate.ts';
 import { handleSourceTest } from './handlers/source-test.ts';
 import { handlePlanExit, handleSwitchMode } from './handlers/modes.ts';
+import { handleAttemptCompletion, handleNewParallelTasks, handleNewTask, MAX_PARALLEL_CHILDREN } from './handlers/delegation.ts';
 import { handleRunSlashCommand } from './handlers/run-slash-command.ts';
 import { handleSecurityScan } from './handlers/security-scan.ts';
 import { handleRunJourneys } from './handlers/run-journeys.ts';
@@ -93,6 +94,27 @@ export const SubmitPlanSchema = z.object({
 export const SwitchModeSchema = z.object({
   mode_slug: z.string().describe('The slug of the mode to switch to (for example "code", "chat", "debug")'),
   reason: z.string().optional().describe('Why the switch is needed, shown to the user'),
+});
+
+/** One sub-task (MSH-07), as the Coding Agent's new_task takes it. */
+const DelegatedTaskFields = {
+  mode: z.string().describe('Slug of the mode to begin the new task in (e.g., code, debug, plan)'),
+  message: z.string().describe('Initial user instructions or context for the new task'),
+  todos: z.string().nullable().optional().describe('Optional initial todo list written as a markdown checklist'),
+};
+
+export const NewTaskSchema = z.object(DelegatedTaskFields);
+
+export const NewParallelTasksSchema = z.object({
+  tasks: z.array(z.object({
+    ...DelegatedTaskFields,
+    name: z.string().nullable().optional().describe('A short kebab-case name for this child ("tester", "reviewer"), or null'),
+  })).min(1).describe(`The sub-tasks to start at the same time: at most ${MAX_PARALLEL_CHILDREN}, each with its mode and message`),
+  team: z.boolean().nullable().optional().describe('Agent Teams are not available in this app: leave null. The children always run independently.'),
+});
+
+export const AttemptCompletionSchema = z.object({
+  result: z.string().describe('Final result message to deliver to the user once the task is complete'),
 });
 
 export const RunSlashCommandSchema = z.object({
@@ -653,6 +675,32 @@ The plan will be displayed to the user in a special formatted view.
 
 The new mode's role, tools and instructions take effect with the next message: after calling this tool, end your reply; the app continues the task in the new mode. Hidden modes (explore, coordinator, greenfield) cannot be switched to.`,
 
+  new_task: `Create a new task instance in the chosen mode using your provided message and initial todo list (if required).
+
+The new task runs alone, as a sub-task of this chat (listed under it), in the mode you name: code, tester, reviewer, shipper, debug, plan, any other listed mode, or the read-only Explore helper ("explore") for a question about this codebase that would take several searches or file reads to answer. You wait: you are paused while it works, and its result is this call's answer. The sub-task starts from message alone (it cannot read this conversation), so say in message everything it needs and what it must report.
+
+CRITICAL: This tool MUST be called alone. Do NOT call this tool alongside other tools in the same message turn. If you need to gather information before delegating, use other tools in a separate turn first, then call new_task by itself in the next turn.`,
+
+  new_parallel_tasks: `Delegate to MULTIPLE sub-agents in a SINGLE call. Every task in the array is created and started at the same time and they run CONCURRENTLY — wall-clock cost is the slowest child, not the sum of all of them. All children work in the SAME working tree, each as a sub-task of this chat (listed under it). Each child works alone and reports only to you: use this for independent checks that must form their own judgment, such as a tester and a reviewer run against the same change.
+
+Use new_task instead when one sub-task needs another's FINISHED output.
+
+You wait, and are re-opened once, after EVERY child has reported. The result you receive is a single aggregated report with one "## <mode> (<taskId>)" section per child — parse each child's verdict from its own section.
+
+At most ${MAX_PARALLEL_CHILDREN} children per call. Each entry has the same shape as new_task, plus a name.
+
+CRITICAL: This tool MUST be called alone. Do NOT call it alongside other tools in the same message turn. If you need to gather information before delegating, do that in a separate turn first.`,
+
+  attempt_completion: `You are a sub-task another chat delegated to you. Once you've received the results of tool uses and can confirm that the task is complete, use this tool to present the result of your work: it is handed back to the chat that delegated this task, as its answer.
+
+IMPORTANT NOTE: This tool CANNOT be used until you've confirmed that any previous tool uses were successful. Failure to do so will result in code corruption and system failure. Before using this tool, you must confirm that you've received successful results for any previous tool uses. If not, then DO NOT use this tool.
+
+Parameters:
+- result: (required) The result of the task. Formulate this result in a way that is final and does not require further input from the user. Don't end your result with questions or offers for further assistance. Write the final answer once, here: do not also send it as a message before calling this tool. After calling it, end your reply.
+
+Example: Completing after updating CSS
+{ "result": "I've updated the CSS to use flexbox layout for better responsiveness" }`,
+
   run_slash_command: `Run a slash command, as the user would by typing /name in the composer: a custom command file (.nexgile/commands, .claude/commands, .cursor/commands, .github/prompts, or the global ones), a built-in prompt command (init, review, security-review, create-skill), or an MCP server's prompt (mcp__<source>__<prompt>).
 
 The result is the command's instructions with its arguments filled in: follow them in this turn. Commands marked disable-model-invocation, and the app's own commands (btw, context, goal…), are only for the user and are refused. An unknown name returns the commands you can run.`,
@@ -1167,6 +1215,11 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'SubmitPlan', description: TOOL_DESCRIPTIONS.SubmitPlan, inputSchema: SubmitPlanSchema, executionMode: 'registry', safeMode: 'allow', handler: handleSubmitPlan },
   // Modes (MSH-02): switch_mode is offered in every mode; plan_exit only in planning modes (the mode filter)
   { name: 'switch_mode', description: TOOL_DESCRIPTIONS.switch_mode, inputSchema: SwitchModeSchema, executionMode: 'registry', safeMode: 'allow', handler: handleSwitchMode },
+  // Delegation into modes (MSH-07): the caller waits for the child sessions' results; attempt_completion
+  // is offered only to a delegated sub-task. Explore and Ask ask before each one (pre-tool-use).
+  { name: 'new_task', description: TOOL_DESCRIPTIONS.new_task, inputSchema: NewTaskSchema, executionMode: 'registry', safeMode: 'allow', handler: handleNewTask },
+  { name: 'new_parallel_tasks', description: TOOL_DESCRIPTIONS.new_parallel_tasks, inputSchema: NewParallelTasksSchema, executionMode: 'registry', safeMode: 'allow', handler: handleNewParallelTasks },
+  { name: 'attempt_completion', description: TOOL_DESCRIPTIONS.attempt_completion, inputSchema: AttemptCompletionSchema, executionMode: 'registry', safeMode: 'allow', handler: handleAttemptCompletion },
   // Slash commands (MSH-10): expands a command for the model; the work it describes goes through the usual tools
   { name: 'run_slash_command', description: TOOL_DESCRIPTIONS.run_slash_command, inputSchema: RunSlashCommandSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleRunSlashCommand },
   { name: 'security_scan', description: TOOL_DESCRIPTIONS.security_scan, inputSchema: SecurityScanSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSecurityScan },
@@ -1272,6 +1325,9 @@ export type AgentProfile = 'default' | 'coding';
 export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' | 'project'>> = {
   SubmitPlan: 'always',
   switch_mode: 'always',
+  new_task: 'always',
+  new_parallel_tasks: 'always',
+  attempt_completion: 'always',
   run_slash_command: 'always',
   security_scan: 'always',
   // Rerun the journeys a web app's checks are saved as (BRW-09)
@@ -1360,6 +1416,8 @@ export interface SessionToolFilterOptions {
   includeComputerUse?: boolean;
   /** Include `report_to_project` (THR-04). Defaults to FALSE: offered only to a session that runs a project's thread. */
   includeThreadReport?: boolean;
+  /** Include `attempt_completion` (MSH-07). Defaults to FALSE: offered only to a sub-task started by new_task / new_parallel_tasks. */
+  includeAttemptCompletion?: boolean;
   /** Agent profile. `coding` keeps only {@link CODING_PROFILE_TOOLS}; `default` (when unset) drops {@link CODING_ONLY_TOOLS}. */
   profile?: AgentProfile;
   /** Coding profile: the session has at least one enabled source (keeps the `sources` tools). */
@@ -1415,6 +1473,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!options?.includeThreadReport && def.name === 'report_to_project') {
+      return false;
+    }
+    if (!options?.includeAttemptCompletion && def.name === 'attempt_completion') {
       return false;
     }
     if (coding && !keptInCodingProfile(def.name, options)) {

@@ -85,6 +85,7 @@ import {
 import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
 import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
 import { evaluateSessionModeToolUse } from '../../modes/policy.ts';
+import { delegationApprovalPrompt } from './delegation-approval.ts';
 import { mcpServerNamesOf } from '../../sources/server-names.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
@@ -971,6 +972,16 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (modeDecision.type === 'block') {
     onDebug?.(`Mode: blocking ${toolName} — ${modeDecision.reason}`);
     return { type: 'block', reason: modeDecision.reason };
+  }
+
+  // ============================================================
+  // 1d. MODE SWITCH AND DELEGATION APPROVAL (MSH-07): switch_mode, new_task and
+  // new_parallel_tasks ask in Explore and Ask, and run at once in Guarded and Execute.
+  // ============================================================
+  const delegationPrompt = delegationApprovalPrompt(toolName, input, effectivePermissionMode, key => permissionManager.isCommandWhitelisted(key));
+  if (delegationPrompt) {
+    onDebug?.(`Mode switch / delegation: asking before ${toolName}`);
+    return { type: 'prompt', ...delegationPrompt };
   }
 
   // ============================================================

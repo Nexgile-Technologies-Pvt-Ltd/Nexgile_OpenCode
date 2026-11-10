@@ -62,6 +62,7 @@ import { loadStatusConfig } from '@nexgile/shared/statuses/storage'
 import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../runtime-config'
 import { validateArchiveTarget } from '../archive-guards'
 import { spawnedSessionOptions } from '../spawn-options'
+import { delegateNewParallelTasks, delegateNewTask } from './delegation'
 import { branchStartTotals } from '../turn-usage'
 import { releaseBrowserOwnershipOnForcedStop } from '@nexgile/server-core/domain'
 import { resizeImageForAPI } from '@nexgile/server-core/services'
@@ -1217,6 +1218,11 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       },
       // switch_mode (MSH-02): this session only; hidden modes are refused
       switchModeFn: async (modeSlug: string) => this.switchSessionModeFromAgent(managed.id, modeSlug),
+      // new_task / new_parallel_tasks (MSH-07): child sessions of this one, in the named modes
+      delegation: {
+        newTask: (task) => delegateNewTask.call(this, managed.id, task),
+        newParallelTasks: (input) => delegateNewParallelTasks.call(this, managed.id, input),
+      },
       runSlashCommandFn: (name: string, args: string) => runSlashCommandForAgent.call(this, managed, name, args),
       // security_scan (MSH-08): the diff scan `/security-review` calls, on this session's project
       securityScanFn: async (args: { scope: string; base?: string | null; commit?: string | null }) =>

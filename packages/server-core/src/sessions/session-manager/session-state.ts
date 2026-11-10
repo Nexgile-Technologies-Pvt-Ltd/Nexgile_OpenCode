@@ -23,7 +23,7 @@ import { invalidateContextFileCache } from '@nexgile/shared/prompts/system'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { clearActiveCheckpointTurn } from '@nexgile/shared/checkpoints'
 import { normalizeAgentId } from '@nexgile/shared/agents'
-import { getModeBySlug, listedModes, getAllModes, normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { getModeBySlug, listedModes, getAllModes, normalizeSessionModeSlug, isBuiltInExploreHelper, exploreHelperSwitchRefusal } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { sessionLog } from './runtime'
 import { applyModeProfile, rememberModeProfile, type ModeProfileOutcome } from './mode-profiles'
@@ -635,6 +635,8 @@ export function switchSessionModeFromAgent(
   const listed = listedModes(getAllModes(customModes)).map(mode => mode.slug).join(', ')
   const mode = getModeBySlug(normalizeSessionModeSlug(modeSlug), customModes)
   if (!mode) return { ok: false, error: `Unknown mode "${modeSlug}". Modes you can switch to: ${listed}.` }
+  // The Explore helper is delegated to with new_task, never switched to (MSH-07)
+  if (isBuiltInExploreHelper(mode.slug, customModes)) return { ok: false, error: exploreHelperSwitchRefusal() }
   if (mode.hidden) {
     return { ok: false, error: `The ${mode.name} mode ("${mode.slug}") is hidden and cannot be switched to. Modes you can switch to: ${listed}.` }
   }

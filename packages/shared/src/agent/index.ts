@@ -26,6 +26,9 @@ export {
   setThreadReportCallbacks,
   getThreadReportCallbacks,
   isThreadSession,
+  setDelegatedCompletionCallbacks,
+  getDelegatedCompletionCallbacks,
+  isDelegatedTaskSession,
   setThreadCommandEnv,
   getThreadCommandEnv,
   // Types
