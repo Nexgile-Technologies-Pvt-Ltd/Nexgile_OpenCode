@@ -77,7 +77,7 @@ export function registerAuditGuiHandlers(server: RpcServer, deps: HandlerDeps): 
     try {
       return await verifyAuditFile(filePath)
     } catch (error) {
-      return { filePath, ok: false, records: 0, error: error instanceof Error ? error.message : String(error) }
+      return { filePath, ok: false, records: 0, couldNotCheck: true, error: error instanceof Error ? error.message : String(error) }
     }
   })
 }

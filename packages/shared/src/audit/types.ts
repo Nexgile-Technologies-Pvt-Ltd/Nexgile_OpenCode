@@ -165,4 +165,6 @@ export interface AuditVerifyResult {
   error?: string
   /** The .sha256 file next to it matches (undefined when there is none) */
   fileHashMatches?: boolean
+  /** The file could not be read or checked at all: `error` says why, and nothing is known about its contents */
+  couldNotCheck?: boolean
 }

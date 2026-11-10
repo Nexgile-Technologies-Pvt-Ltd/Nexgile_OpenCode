@@ -160,6 +160,7 @@ test.describe('audit export', () => {
   })
 
   test('exports sessions and tool calls as a verifiable audit record, and detects tampering (CW-73)', async ({ launch, profile }) => {
+    test.setTimeout(200_000)
     const { app, window, pageErrors } = await launch()
     await setUpCustomEndpoint(window, toolLlm.baseUrl)
     await sendMessage(window, 'please say hello')
@@ -211,6 +212,16 @@ test.describe('audit export', () => {
     writeFileSync(jsonl, `${lines.join('\n')}\n`)
     await window.getByRole('button', { name: 'Verify a file…' }).click()
     await expect(window.getByTestId('audit-verify-result')).toHaveText(`Not intact at line ${toolLine + 1}: record was changed`)
+
+    // A file picker left open longer than the 30 s request timeout still gets its answer (QA item 7:
+    // a valid file used to show "Not intact at line -: Request timeout: audit:verify (30000ms)")
+    writeFileSync(jsonl, text)
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = (() => new Promise(resolve => setTimeout(() => resolve({ canceled: false, filePaths: [path] }), 35_000))) as typeof dialog.showOpenDialog
+    }, jsonl)
+    await window.getByRole('button', { name: 'Verify a file…' }).click()
+    await expect(window.getByRole('button', { name: 'Verifying…' })).toBeDisabled()
+    await expect(window.getByTestId('audit-verify-result')).toHaveText(`Intact: all ${records.length} records match their hash chain.`, { timeout: 45_000 })
 
     // CSV with content
     await stubDialogs(csv)

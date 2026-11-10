@@ -233,6 +233,7 @@ export default function EnterpriseSettingsPage() {
   const [auditResult, setAuditResult] = useState<AuditExportResult | null>(null)
   const [auditError, setAuditError] = useState<string | undefined>()
   const [verifyResult, setVerifyResult] = useState<AuditVerifyResult | null>(null)
+  const [isVerifying, setIsVerifying] = useState(false)
 
   const handleAuditExport = useCallback(async () => {
     setIsExporting(true)
@@ -256,11 +257,15 @@ export default function EnterpriseSettingsPage() {
 
   const handleAuditVerify = useCallback(async () => {
     setVerifyResult(null)
+    setIsVerifying(true)
     try {
       const result = await window.electronAPI.verifyAuditRecord()
       if (!result.canceled) setVerifyResult(result)
     } catch (error) {
-      setVerifyResult({ ok: false, records: 0, error: error instanceof Error ? error.message : String(error) })
+      // The request failed (not the file): say so rather than calling the file "not intact"
+      setVerifyResult({ ok: false, records: 0, couldNotCheck: true, error: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setIsVerifying(false)
     }
   }, [])
 
@@ -522,7 +527,11 @@ export default function EnterpriseSettingsPage() {
               <span className={verifyResult.ok ? 'text-label-sm text-success' : 'text-label-sm text-destructive'} data-testid="audit-verify-result">
                 {verifyResult.ok
                   ? t('settings.enterprise.audit.verifyOk', { records: verifyResult.records })
-                  : t('settings.enterprise.audit.verifyFailed', { line: verifyResult.brokenAtLine ?? '-', error: verifyResult.error ?? (verifyResult.fileHashMatches === false ? 'SHA-256' : '') })}
+                  : verifyResult.couldNotCheck
+                    ? t('settings.enterprise.audit.verifyCouldNotCheck', { error: verifyResult.error ?? '' })
+                    : verifyResult.brokenAtLine != null
+                      ? t('settings.enterprise.audit.verifyFailed', { line: verifyResult.brokenAtLine, error: verifyResult.error ?? '' })
+                      : t('settings.enterprise.audit.verifyFailedNoLine', { error: verifyResult.error ?? (verifyResult.fileHashMatches === false ? 'SHA-256' : '') })}
               </span>
             </SettingsRow>
           )}
@@ -533,8 +542,8 @@ export default function EnterpriseSettingsPage() {
                 {t('settings.enterprise.audit.showInFolder')}
               </Button>
             )}
-            <Button variant="secondary" size="md" onClick={handleAuditVerify}>
-              {t('settings.enterprise.audit.verify')}
+            <Button variant="secondary" size="md" onClick={handleAuditVerify} disabled={isVerifying}>
+              {isVerifying ? <><Spinner />{t('settings.enterprise.audit.verifying')}</> : t('settings.enterprise.audit.verify')}
             </Button>
             <Button variant="primary" size="md" onClick={handleAuditExport} disabled={isExporting}>
               {isExporting ? <><Spinner />{t('settings.enterprise.audit.exporting')}</> : t('settings.enterprise.audit.export')}

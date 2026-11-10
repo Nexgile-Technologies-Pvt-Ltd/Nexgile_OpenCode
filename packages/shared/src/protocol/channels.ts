@@ -961,11 +961,30 @@ export function getAllChannelValues(): string[] {
 }
 
 /**
- * Channels whose work can outlast the client's default request timeout (REQUEST_TIMEOUT_MS):
- * network git commands and commit hooks run up to their own server-side limits, and an AI commit
- * message waits for the model.
+ * How long a request may wait on a person answering a native dialog (a file picker, a save
+ * dialog, a confirmation). Nobody should lose their choice because they took a minute to find
+ * the file: the 30 s request timeout used to fail "Verify a file…" while the picker was still open.
+ */
+export const USER_DIALOG_TIMEOUT_MS = 60 * 60_000
+
+/**
+ * Channels whose work can outlast the client's default request timeout (REQUEST_TIMEOUT_MS) and
+ * the server's handler timeout: network git commands and commit hooks run up to their own
+ * server-side limits, an AI commit message waits for the model, and the dialog channels wait for
+ * the person ({@link USER_DIALOG_TIMEOUT_MS}).
  */
 export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
+  [RPC_CHANNELS.dialog.OPEN_FOLDER]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.dialog.SAVE_TEXT_FILE]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.dialog.SAVE_PDF_FILE]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.file.OPEN_DIALOG]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.gitbash.BROWSE]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.auth.SHOW_LOGOUT_CONFIRMATION]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.auth.SHOW_DELETE_SESSION_CONFIRMATION]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.audit.EXPORT]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.audit.VERIFY]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.vscodeImport.CHOOSE_FOLDER]: USER_DIALOG_TIMEOUT_MS,
+  [RPC_CHANNELS.extensions.INSTALL_VSIX]: USER_DIALOG_TIMEOUT_MS,
   [RPC_CHANNELS.sourceControl.FETCH]: 190_000,
   [RPC_CHANNELS.sourceControl.PULL]: 190_000,
   [RPC_CHANNELS.sourceControl.PUSH]: 190_000,
