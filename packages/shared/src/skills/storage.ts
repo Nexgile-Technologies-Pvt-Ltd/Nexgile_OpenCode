@@ -90,6 +90,9 @@ function parseSkillFile(content: string): { metadata: SkillMetadata; body: strin
         alwaysAllow: parsed.data.alwaysAllow as string[] | undefined,
         icon,
         requiredSources: normalizeRequiredSources(parsed.data.requiredSources),
+        ...(parsed.data['disable-model-invocation'] === true || parsed.data['disable-model-invocation'] === 'true'
+          ? { disableModelInvocation: true }
+          : {}),
         ...(parsed.data.hooks && typeof parsed.data.hooks === 'object' && !Array.isArray(parsed.data.hooks)
           ? { hooks: parsed.data.hooks as Record<string, unknown> }
           : {}),

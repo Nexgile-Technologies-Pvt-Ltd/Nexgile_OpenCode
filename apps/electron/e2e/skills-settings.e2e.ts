@@ -75,7 +75,7 @@ function skillBlock(text: string): string {
 
 test('Settings → Skills: Name only, Slash only, Problems with Open file at the line, skill list size', async ({ launch, profile }) => {
   test.setTimeout(300_000)
-  const { window, pageErrors } = await launch()
+  const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
   const skillsDir = join(workspaceRoot(profile.configDir), 'skills')
@@ -88,17 +88,32 @@ test('Settings → Skills: Name only, Slash only, Problems with Open file at the
   // A malformed SKILL.md: the YAML error is reported at line 4
   mkdirSync(join(skillsDir, 'broken-skill'), { recursive: true })
   writeFileSync(join(skillsDir, 'broken-skill', 'SKILL.md'), '---\nname: broken-skill\ndescription: [unclosed\nmore: text\n---\nBody\n')
+  // A SKILL.md that is a folder: there is no file to open, so the row offers Show folder
+  mkdirSync(join(skillsDir, 'folder-skill', 'SKILL.md'), { recursive: true })
+  // Record what the file manager is asked to show instead of opening one
+  await app.evaluate(({ ipcMain }) => {
+    const shown: string[] = []
+    ;(globalThis as { __shownInFolder?: string[] }).__shownInFolder = shown
+    ipcMain.removeHandler('__shell:showItemInFolder')
+    ipcMain.handle('__shell:showItemInFolder', (_event, path: string) => { shown.push(path) })
+  })
 
   await openSkillsSettings(window)
   const dialog = window.getByRole('dialog', { name: 'Settings' })
   await expect(dialog.locator('[data-skill-row="alpha-notes"]')).toBeVisible()
 
-  // Problems (1): the broken skill, with Open file at its line
-  await expect(dialog.getByText('Problems (1)')).toBeVisible()
+  // Problems (2): the broken skill, with Open file at its line, and the folder SKILL.md
+  await expect(dialog.getByText('Problems (2)')).toBeVisible()
   const problem = dialog.locator('[data-skill-problem="broken-skill"]')
   await expect(problem).toContainText('broken-skill — not loaded: its front matter is not valid YAML')
   await expect(problem).toContainText('line 4')
   await expect(problem.getByRole('button', { name: 'Open SKILL.md at line 4' })).toBeVisible()
+  const folderProblem = dialog.locator('[data-skill-problem="folder-skill"]')
+  await expect(folderProblem).toContainText('its SKILL.md is a folder, not a file')
+  await expect(folderProblem.getByRole('button', { name: /^Open/ })).toHaveCount(0)
+  await folderProblem.getByRole('button', { name: 'Show SKILL.md in the file manager' }).click()
+  await expect.poll(() => app.evaluate(() => (globalThis as { __shownInFolder?: string[] }).__shownInFolder ?? []))
+    .toEqual([join(skillsDir, 'folder-skill', 'SKILL.md')])
 
   // Choices: Name only, Only when I type /gamma-deploy; every filler Name only isn't needed: the budget does it
   await chooseState(window, 'beta-review', 'Name only')

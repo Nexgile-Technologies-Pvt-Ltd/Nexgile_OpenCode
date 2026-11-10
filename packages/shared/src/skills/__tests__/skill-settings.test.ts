@@ -154,6 +154,17 @@ describe('the skill list the agent gets', () => {
     expect(list.summary).toMatchObject({ total: 2, full: 1, nameOnly: 1, notListed: 0 });
   });
 
+  it('keeps a skill whose SKILL.md says disable-model-invocation out of the list, as Slash only', () => {
+    const dir = join(workspaceRoot, 'skills');
+    writeSkill(dir, 'alpha');
+    mkdirSync(join(dir, 'migrated'), { recursive: true });
+    writeFileSync(join(dir, 'migrated', 'SKILL.md'), '---\nname: migrated\ndescription: MIGRATED-DESCRIPTION\ndisable-model-invocation: true\n---\nRun it.\n');
+    const list = buildSkillList({ workspaceRoot, contextWindow: 200_000 });
+    expect(list.entries.map(e => e.name)).toEqual(['alpha']);
+    // It still loads: /migrated runs it and a read of its SKILL.md counts as a use
+    expect([...list.skillFiles.values()].sort()).toEqual(['alpha', 'migrated']);
+  });
+
   it('leaves out skills switched off for the session\'s project', () => {
     writeSkill(join(workspaceRoot, 'skills'), 'alpha');
     writeSkill(join(workspaceRoot, 'skills'), 'beta');

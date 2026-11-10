@@ -1,6 +1,7 @@
 /**
  * The skill list as one workspace and folder have it (SKL-05): the skills that load there, less
- * the ones switched off for the session's project, Slash only or Off, with Name only skills
+ * the ones switched off for the session's project, Slash only (or `disable-model-invocation: true`)
+ * or Off, with Name only skills
  * marked, fitted to the "Skill list size". The agent sends it with messages (base-agent.ts),
  * and Settings → Skills shows its counts line from the same function, so the two agree.
  */
@@ -58,7 +59,8 @@ export function buildSkillList(input: SkillListInput): BuiltSkillList {
     if (state === 'off') continue;
     const path = join(skill.path, 'SKILL.md');
     skillFiles.set(path, skill.slug);
-    if (!isSkillListedForModel(state)) continue;
+    // Slash only, by the user's choice or by the skill's own `disable-model-invocation: true`
+    if (!isSkillListedForModel(state) || skill.metadata.disableModelInvocation) continue;
     entries.push({
       name: skill.slug,
       description: skill.metadata.description,

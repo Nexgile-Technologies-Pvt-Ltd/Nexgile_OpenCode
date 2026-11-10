@@ -18,7 +18,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { AlertTriangle, FileText, Pencil, Plus, RefreshCw, Store, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, FileText, FolderOpen, Pencil, Plus, RefreshCw, Store, Trash2, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Spinner } from '@nexgile/ui'
 import {
@@ -159,12 +159,24 @@ function SkillProblems({ problems }: { problems: SkillProblem[] }) {
             {problems.map((problem) => (
               <li key={`${problem.file}:${problem.reason}`} className="flex items-start gap-3 px-3.5 py-2.5" data-skill-problem={problem.name}>
                 {problem.severity === 'error'
-                  ? <XCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-label={t('settings.skills.problems.error')} />
+                  ? <XCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-label={t(problem.reason === 'isFolder' ? 'settings.skills.problems.notRead' : 'settings.skills.problems.error')} />
                   : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-label={t('settings.skills.problems.warning')} />}
                 <div className="min-w-0 flex-1">
                   <div className="break-words text-label text-primary">{problemMessage(t, problem)}</div>
                   <div className="mt-0.5 truncate text-label-sm text-tertiary">{problem.file}</div>
                 </div>
+                {problem.reason === 'isFolder' ? (
+                  // SKILL.md is a folder: there is no file to open, so show it in the file manager
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t('settings.skills.problems.showFolderLabel', { file: 'SKILL.md' })}
+                    onClick={() => void window.electronAPI.showInFolder(problem.file)}
+                  >
+                    <FolderOpen className="size-4" />
+                    {t('settings.skills.problems.showFolder')}
+                  </Button>
+                ) : (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -176,6 +188,7 @@ function SkillProblems({ problems }: { problems: SkillProblem[] }) {
                   <FileText className="size-4" />
                   {t('settings.skills.problems.openFile')}
                 </Button>
+                )}
               </li>
             ))}
           </ul>

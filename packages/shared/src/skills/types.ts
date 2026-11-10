@@ -31,6 +31,11 @@ export interface SkillMetadata {
    * the session once the skill is used (MSH-16, hooks/skill-hooks.ts).
    */
   hooks?: Record<string, unknown>;
+  /**
+   * `disable-model-invocation: true` (Claude Code's key, also written by `/migrate-to-skills`):
+   * the skill is kept out of the agent's skill list, as Slash only; `/name` still runs it.
+   */
+  disableModelInvocation?: boolean;
 }
 
 /** Source of a loaded skill ('plugin': bundled in an installed plugin, see plugins/types.ts) */
