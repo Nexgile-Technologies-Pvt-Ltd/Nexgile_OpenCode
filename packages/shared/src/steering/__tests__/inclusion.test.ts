@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, beforeAll, afterAll } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -15,6 +15,12 @@ import {
   stemWord,
   toProjectRelativePath,
 } from '../inclusion.ts';
+import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
+
+// Project folders under the temp folder are trusted here: project hooks and steering load only
+// from trusted folders (issue #15, KR-130). The untrusted case has its own tests.
+beforeAll(() => { addTrustedFolder(tmpdir()); });
+afterAll(() => { removeTrustedFolder(tmpdir()); });
 
 let tmp: string;
 let projectRoot: string;
@@ -145,6 +151,22 @@ describe('buildSteeringContext', () => {
     expect(text).toContain('<steering_files>');
     expect(text).toContain('- #database (auto, workspace): Database schema migrations — ');
     expect(included.map(i => i.name).sort()).toEqual(['tech', 'tone']);
+  });
+
+  it('uses no workspace steering and no project AGENTS.md from an untrusted folder (issue #15, KR-130)', () => {
+    writeFileSync(join(projectRoot, 'AGENTS.md'), 'ROOT-AGENTS');
+    mkdirSync(join(projectRoot, 'pkg'), { recursive: true });
+    writeFileSync(join(projectRoot, 'pkg', 'AGENTS.md'), 'NESTED-AGENTS');
+    writeFileSync(globalAgentsMdPath, 'GLOBAL-AGENTS');
+    const untrusted = build('follow #release and #database [file:pkg/a.ts]', { projectTrusted: false, involvedFiles: [join(projectRoot, 'pkg', 'a.ts')] });
+    for (const body of ['ALWAYS-BODY', 'MANUAL-BODY', 'AUTO-BODY', 'ROOT-AGENTS', 'NESTED-AGENTS']) expect(untrusted.text ?? '').not.toContain(body);
+    // Global steering and the global AGENTS.md still apply, and an untrusted file does not shadow a global one
+    expect(untrusted.text).toContain('GLOBAL-BODY');
+    expect(untrusted.text).toContain('GLOBAL-AGENTS');
+    expect(untrusted.text).toContain('SHADOWED-GLOBAL');
+    // Trusting the folder brings them back
+    const trusted = build('follow #release [file:pkg/a.ts]', { projectTrusted: true, involvedFiles: [join(projectRoot, 'pkg', 'a.ts')] });
+    for (const body of ['ALWAYS-BODY', 'MANUAL-BODY', 'ROOT-AGENTS', 'NESTED-AGENTS']) expect(trusted.text).toContain(body);
   });
 
   it('includes a manual file referenced by #name or [steering:name]', () => {

@@ -3,12 +3,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getGlobalHooksDir, getProjectHooksDir } from '../../nexgile-project/paths.ts';
+import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
+import { findHooksForTrigger } from '../runner.ts';
 import {
   appendHookRunRecord,
   createHookId,
   deleteHookFile,
   loadAllHooks,
   loadHook,
+  loadRunnableHooks,
   readHookRunRecords,
   saveHookFile,
   setHookFileEnabled,
@@ -36,6 +39,35 @@ function writeProjectHook(root: string, id: string, content: unknown): string {
 }
 
 const manual = { version: 1, name: 'Say hi', trigger: 'manual', action: { type: 'shell', command: 'echo hi' } };
+
+describe('folder trust (issue #15, KR-130)', () => {
+  it('lists project hooks of an untrusted folder but never runs them; trusting the folder turns them on', () => {
+    const root = tmp();
+    writeProjectHook(root, 'say-hi', manual);
+    const listed = loadAllHooks(root);
+    expect(listed.hooks.map(h => [h.id, h.untrusted])).toEqual([['say-hi', true]]);
+    expect(loadRunnableHooks(root)).toEqual([]);
+    expect(findHooksForTrigger(root, 'manual')).toEqual([]);
+
+    addTrustedFolder(root);
+    try {
+      expect(loadAllHooks(root).hooks[0]!.untrusted).toBeUndefined();
+      expect(loadRunnableHooks(root).map(h => h.id)).toEqual(['say-hi']);
+      expect(findHooksForTrigger(root, 'manual').map(h => h.id)).toEqual(['say-hi']);
+    } finally {
+      removeTrustedFolder(root);
+    }
+  });
+
+  it('runs global hooks whatever the project folder', () => {
+    const root = tmp();
+    const globalPath = join(getGlobalHooksDir(), 'global-hi-trust.json');
+    mkdirSync(getGlobalHooksDir(), { recursive: true });
+    writeFileSync(globalPath, JSON.stringify({ ...manual, name: 'Global hi' }));
+    globalFiles.push(globalPath);
+    expect(loadRunnableHooks(root).map(h => [h.scope, h.id])).toEqual([['global', 'global-hi-trust']]);
+  });
+});
 
 describe('loading', () => {
   it('loads valid files and reports invalid ones (lenient)', () => {

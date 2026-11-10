@@ -20,6 +20,7 @@ import type {
 } from './types.ts';
 import { STEERING_INCLUSION_MODES } from './types.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
+import { isFolderTrusted } from '../config/trusted-folders.ts';
 import type { ManagedSettings } from '../managed-settings/types.ts';
 
 /** Largest steering file read from disk (bigger files are truncated when read). */
@@ -246,24 +247,33 @@ export interface SteeringDirs {
   globalDir?: string;
   /** Override of the managed settings team steering comes from (tests). */
   managedSettings?: Pick<ManagedSettings, 'teamSteering' | 'teamSteeringPaths'>;
+  /**
+   * Whether the project folder is trusted (issue #15, KR-130). Default:
+   * `isFolderTrusted(projectRoot)`. Workspace steering of an untrusted folder is
+   * listed (flagged `untrusted`) but never applies.
+   */
+  projectTrusted?: boolean;
 }
 
 /**
  * Workspace and global steering files. Global files whose name a workspace
  * file also uses are flagged `overridden` (the workspace file wins).
  */
-export function listSteeringFiles({ projectRoot, globalDir, managedSettings }: SteeringDirs): SteeringListResult {
+export function listSteeringFiles({ projectRoot, globalDir, managedSettings, projectTrusted }: SteeringDirs): SteeringListResult {
   const workspaceDir = getProjectSteeringDir(projectRoot);
   const resolvedGlobalDir = globalDir ?? getGlobalSteeringDir();
   const team = loadTeamSteeringFiles(managedSettings ?? getRuntimeManagedSettings());
-  const workspace = loadSteeringDir(workspaceDir, 'workspace');
+  const trusted = projectTrusted ?? isFolderTrusted(projectRoot);
+  // An untrusted folder's steering can come from anyone who wrote to it: list it, never apply it
+  const workspace = loadSteeringDir(workspaceDir, 'workspace').map(f => trusted ? f : { ...f, untrusted: true });
   // A workspace inside the config folder could make both folders the same: list it once
   const global = resolve(resolvedGlobalDir) === resolve(workspaceDir) ? [] : loadSteeringDir(resolvedGlobalDir, 'global');
   const teamNames = new Set(team.map(f => f.name.toLowerCase()));
   const workspaceFlagged = workspace.map(f => teamNames.has(f.name.toLowerCase()) ? { ...f, overridden: true } : f);
-  const workspaceNames = new Set(workspace.map(f => f.name.toLowerCase()));
+  // Only a workspace file that applies can shadow a global one
+  const workspaceNames = new Set(workspace.filter(f => !f.untrusted).map(f => f.name.toLowerCase()));
   const globalFlagged = global.map(f => teamNames.has(f.name.toLowerCase()) || workspaceNames.has(f.name.toLowerCase()) ? { ...f, overridden: true } : f);
-  return { projectRoot, workspaceDir, globalDir: resolvedGlobalDir, files: [...team, ...workspaceFlagged, ...globalFlagged] };
+  return { projectRoot, workspaceDir, globalDir: resolvedGlobalDir, projectTrusted: trusted, files: [...team, ...workspaceFlagged, ...globalFlagged] };
 }
 
 // ============================================================
@@ -329,7 +339,7 @@ export function loadTeamSteeringFiles(settings: Pick<ManagedSettings, 'teamSteer
 
 /** The steering files that apply to a project (workspace wins over global). */
 export function loadEffectiveSteeringFiles(dirs: SteeringDirs): SteeringFile[] {
-  return listSteeringFiles(dirs).files.filter(f => !f.overridden);
+  return listSteeringFiles(dirs).files.filter(f => !f.overridden && !f.untrusted);
 }
 
 /** Find a steering file by scope and name (case-insensitive). */

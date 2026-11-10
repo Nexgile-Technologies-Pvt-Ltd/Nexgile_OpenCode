@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, beforeAll, afterAll } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -15,6 +15,12 @@ import {
   serializeSteeringFile,
   updateFolderInstructions,
 } from '../storage.ts';
+import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
+
+// Project folders under the temp folder are trusted here: project hooks and steering load only
+// from trusted folders (issue #15, KR-130). The untrusted case has its own tests.
+beforeAll(() => { addTrustedFolder(tmpdir()); });
+afterAll(() => { removeTrustedFolder(tmpdir()); });
 
 let tmp: string;
 let projectRoot: string;

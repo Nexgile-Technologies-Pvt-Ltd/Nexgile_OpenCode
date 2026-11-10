@@ -3,7 +3,7 @@
  * spec run. A failing Pre Task command stops the task; output and agent prompts reach the task's
  * prompt; Post Task hooks run once the task is done or failed.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, beforeAll, afterAll } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -15,6 +15,12 @@ import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { TaskRunner, type ConductorSessionHost } from '../tasks/TaskRunner'
 import { SpecTaskRunController } from './spec-task-runner'
 import { addPreTaskHookContext, specTaskHookEnv } from './spec-task-hooks'
+import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
+
+// Project folders under the temp folder are trusted here: project hooks and steering load only
+// from trusted folders (issue #15, KR-130). The untrusted case has its own tests.
+beforeAll(() => { addTrustedFolder(tmpdir()) })
+afterAll(() => { removeTrustedFolder(tmpdir()) })
 
 const IS_WINDOWS = process.platform === 'win32'
 /** Every run in the workspace's hook history, oldest first. */

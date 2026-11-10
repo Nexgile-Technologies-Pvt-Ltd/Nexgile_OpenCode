@@ -126,8 +126,9 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
         icon={hook.hook.action.type === 'shell' ? <SquareTerminal /> : <Bot />}
         title={hook.hook.name}
         subtitle={[hookTriggerLabel(t, hook.hook.trigger), matcher].filter(Boolean).join(' · ')}
+        badge={hook.untrusted ? <Info_Badge color="warning" className="shrink-0">{t('hooks.untrusted')}</Info_Badge> : undefined}
         selected={isSelected(hook.scope, hook.id)}
-        dimmed={!enabled}
+        dimmed={!enabled || hook.untrusted}
         onClick={() => onHookClick(hook.scope, hook.id)}
         trailing={
           <Switch
@@ -205,7 +206,12 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
   return (
     <ScrollArea className={cn('flex-1', className)}>
       <div data-list-role="hooks" className="pb-4">
-        <Group label={t('hooks.groupWorkspace')} note={projectItems.length === 0 ? t('hooks.noWorkspaceHooks') : undefined}>
+        <Group
+          label={t('hooks.groupWorkspace')}
+          note={projectItems.length === 0
+            ? t('hooks.noWorkspaceHooks')
+            : data.hooks.some(h => h.scope === 'project' && h.untrusted) ? t('hooks.untrustedNote') : undefined}
+        >
           {projectItems.map(i => i.node)}
         </Group>
         {globalItems.length > 0 && (

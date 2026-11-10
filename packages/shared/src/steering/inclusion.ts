@@ -31,6 +31,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'path';
 import { matchesAnyGlob, normalizeGlobPath } from '../utils/glob-match.ts';
 import { expandSteeringReferences, type SteeringReference } from './file-references.ts';
 import { getGlobalAgentsMdPath, loadEffectiveSteeringFiles } from './storage.ts';
+import { isFolderTrusted } from '../config/trusted-folders.ts';
 import type { SteeringFile, SteeringIncludeReason, SteeringScope } from './types.ts';
 
 /** Total characters of steering text added to one turn. */
@@ -393,6 +394,11 @@ export interface SteeringTurnInput {
   shown?: Map<string, string>;
   /** The agent ignore files (project-relative path): `#[[file:]]` / `#[[folder:]]` content they match is left out. */
   isIgnored?: (relativePath: string) => boolean;
+  /**
+   * Whether the project folder is trusted (issue #15). Default: `isFolderTrusted(projectRoot)`.
+   * An untrusted folder contributes no workspace steering and no AGENTS.md.
+   */
+  projectTrusted?: boolean;
   /** Overrides for tests. */
   globalDir?: string;
   globalAgentsMdPath?: string;
@@ -435,7 +441,8 @@ function hashText(text: string): string {
  */
 export function buildSteeringContext(input: SteeringTurnInput): SteeringTurnResult {
   const projectRoot = resolve(input.projectRoot);
-  const files = loadEffectiveSteeringFiles({ projectRoot, globalDir: input.globalDir });
+  const projectTrusted = input.projectTrusted ?? isFolderTrusted(projectRoot);
+  const files = loadEffectiveSteeringFiles({ projectRoot, globalDir: input.globalDir, projectTrusted });
   const refs = parseSteeringReferences(input.message, files.map(f => f.name));
   const involvedRelative = Array.from(new Set(
     (input.involvedFiles ?? []).map(f => toProjectRelativePath(projectRoot, f)).filter((f): f is string => !!f),
@@ -449,14 +456,14 @@ export function buildSteeringContext(input: SteeringTurnInput): SteeringTurnResu
   if (globalAgentsText?.trim()) {
     candidates.push({ source: { name: 'AGENTS.md', scope: 'global', inclusion: 'always', path: globalAgentsMd, body: globalAgentsText }, reason: { kind: 'agents-md' } });
   }
-  const rootAgentsMd = findAgentsMdIn(projectRoot);
+  const rootAgentsMd = projectTrusted ? findAgentsMdIn(projectRoot) : null;
   if (rootAgentsMd && resolve(rootAgentsMd) !== resolve(globalAgentsMd)) {
     const text = readTextFile(rootAgentsMd, AGENTS_MD_MAX_BYTES);
     if (text?.trim()) {
       candidates.push({ source: { name: 'AGENTS.md', scope: 'workspace', inclusion: 'always', path: rootAgentsMd, body: text }, reason: { kind: 'agents-md' } });
     }
   }
-  for (const nested of findNestedAgentsMdFiles(projectRoot, input.involvedFiles ?? [])) {
+  for (const nested of projectTrusted ? findNestedAgentsMdFiles(projectRoot, input.involvedFiles ?? []) : []) {
     const text = readTextFile(nested.path, AGENTS_MD_MAX_BYTES);
     if (!text?.trim()) continue;
     const rel = toProjectRelativePath(projectRoot, nested.path) ?? nested.path;

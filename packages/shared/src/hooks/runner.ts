@@ -19,7 +19,7 @@ import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { matchesHookMatcher } from './matcher.ts';
 import { clampHookTimeout } from './schema.ts';
-import { loadAllHooks } from './storage.ts';
+import { loadRunnableHooks } from './storage.ts';
 import type {
   HookDefinition,
   HookMatchContext,
@@ -42,7 +42,7 @@ const SIGKILL_GRACE_MS = 3_000;
  * event. Invalid hook files are skipped (the Hooks panel shows why).
  */
 export function findHooksForTrigger(projectRoot: string, trigger: HookTrigger, context: HookMatchContext = {}): LoadedHook[] {
-  const { hooks } = loadAllHooks(projectRoot);
+  const hooks = loadRunnableHooks(projectRoot);
   return hooks.filter(({ hook }) =>
     hook.enabled
     && hook.trigger === trigger

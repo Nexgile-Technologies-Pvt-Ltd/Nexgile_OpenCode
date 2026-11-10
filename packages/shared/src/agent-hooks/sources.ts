@@ -7,7 +7,7 @@
  */
 
 import type { CustomAgentDefinition } from '../custom-agents/types.ts';
-import { appendHookRunRecord, loadAllHooks } from '../hooks/storage.ts';
+import { appendHookRunRecord, loadRunnableHooks } from '../hooks/storage.ts';
 import { createAgentHookRunRecord, createShellHookRunRecord, runShellHookAction } from '../hooks/runner.ts';
 import { clampHookTimeout } from '../hooks/schema.ts';
 import { appendOutputLog } from '../output-logs/store.ts';
@@ -66,7 +66,7 @@ export function hookFromHookFile(loaded: LoadedHook): RunnableAgentHook | null {
 /** The agent-event hooks among the project's and the user's hook files (invalid files are skipped). */
 export function loadAgentEventHookFiles(projectRoot: string): RunnableAgentHook[] {
   try {
-    return loadAllHooks(projectRoot).hooks
+    return loadRunnableHooks(projectRoot)
       .map(hookFromHookFile)
       .filter((hook): hook is RunnableAgentHook => hook !== null);
   } catch {

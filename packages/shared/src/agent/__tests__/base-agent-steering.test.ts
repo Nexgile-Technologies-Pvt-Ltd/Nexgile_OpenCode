@@ -1,9 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, beforeAll, afterAll } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { AgentEvent } from '@nexgile/core/types';
 import { TestAgent, createMockBackendConfig, createMockSession, createMockWorkspace } from './test-utils.ts';
+import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
+
+// Project folders under the temp folder are trusted here: project hooks and steering load only
+// from trusted folders (issue #15, KR-130). The untrusted case has its own tests.
+beforeAll(() => { addTrustedFolder(tmpdir()); });
+afterAll(() => { removeTrustedFolder(tmpdir()); });
 
 // Steering (E6-1) is added by BaseAgent.chat(), so both backends get it.
 

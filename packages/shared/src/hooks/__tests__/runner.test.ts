@@ -1,10 +1,16 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, beforeAll, afterAll } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getProjectHooksDir } from '../../nexgile-project/paths.ts';
 import { buildHookEnv, createShellHookRunRecord, findHooksForTrigger, runShellHookAction } from '../runner.ts';
 import type { HookDefinition } from '../types.ts';
+import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
+
+// Project folders under the temp folder are trusted here: project hooks and steering load only
+// from trusted folders (issue #15, KR-130). The untrusted case has its own tests.
+beforeAll(() => { addTrustedFolder(tmpdir()); });
+afterAll(() => { removeTrustedFolder(tmpdir()); });
 
 const IS_WINDOWS = process.platform === 'win32';
 const dirs: string[] = [];

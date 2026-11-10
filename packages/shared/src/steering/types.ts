@@ -47,6 +47,11 @@ export interface SteeringFile {
   updatedAt: number;
   /** A file shadowed by a team file, or a global file shadowed by a workspace file, with the same name. */
   overridden?: boolean;
+  /**
+   * A workspace file in a folder the user has not trusted (issue #15, KR-130): listed in the
+   * Steering panel but never sent to the agent until the folder is trusted.
+   */
+  untrusted?: boolean;
   /** Team steering only: true when the text comes from the policy itself (no file on disk). */
   managedInline?: boolean;
   /** Front matter could not be parsed as YAML (a lenient line parser was used). */
@@ -83,6 +88,8 @@ export interface SteeringListResult {
   projectRoot: string;
   workspaceDir: string;
   globalDir: string;
+  /** False when the project folder is not trusted: its workspace files are flagged `untrusted` and not used. */
+  projectTrusted: boolean;
   /** Team files first, then workspace files, then global files (overridden ones flagged). */
   files: SteeringFile[];
 }

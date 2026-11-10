@@ -220,6 +220,11 @@ export interface LoadedHook {
   /** Absolute path of the file. */
   filePath: string;
   hook: HookDefinition;
+  /**
+   * A project hook in a folder the user has not trusted (issue #15, KR-130): it is
+   * listed in the Hooks panel but never runs until the folder is trusted.
+   */
+  untrusted?: boolean;
 }
 
 /** A hook file that did not load, and why. */

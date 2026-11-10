@@ -25,6 +25,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { getGlobalHooksDir, getProjectHooksDir } from '../nexgile-project/paths.ts';
+import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { hookIdFromName, isValidHookId, parseHookDefinition, serializeHookDefinition } from './schema.ts';
 import {
   HOOK_FILE_VERSION,
@@ -108,17 +109,35 @@ export function loadHooksFromDir(dir: string, scope: HookFileScope): HooksLoadRe
   return result;
 }
 
+export interface LoadAllHooksOptions {
+  /**
+   * Whether the project folder is trusted (issue #15, KR-130). Default:
+   * `isFolderTrusted(projectRoot)`. Project hooks of an untrusted folder are
+   * returned with `untrusted: true` so the Hooks panel can list them; they never run.
+   */
+  projectTrusted?: boolean;
+}
+
 /** Project hooks then global hooks, with load issues of both. */
-export function loadAllHooks(projectRoot: string): HooksLoadResult {
+export function loadAllHooks(projectRoot: string, options: LoadAllHooksOptions = {}): HooksLoadResult {
   const project = loadHooksFromDir(getHooksDir('project', projectRoot), 'project');
   const projectDir = getHooksDir('project', projectRoot);
   const globalDir = getHooksDir('global', projectRoot);
   // A project rooted at the config folder itself would list the same files twice.
   const global = globalDir === projectDir ? { hooks: [], issues: [] } : loadHooksFromDir(globalDir, 'global');
+  const trusted = project.hooks.length === 0 || (options.projectTrusted ?? isFolderTrusted(projectRoot));
   return {
-    hooks: [...project.hooks, ...global.hooks],
+    hooks: [...(trusted ? project.hooks : project.hooks.map(h => ({ ...h, untrusted: true }))), ...global.hooks],
     issues: [...project.issues, ...global.issues],
   };
+}
+
+/**
+ * The hooks that may run for a project: global hooks, plus project hooks only
+ * when the project folder is trusted. Every hook runner loads through this.
+ */
+export function loadRunnableHooks(projectRoot: string, options: LoadAllHooksOptions = {}): LoadedHook[] {
+  return loadAllHooks(projectRoot, options).hooks.filter(h => !h.untrusted);
 }
 
 /** One hook file: the loaded hook or why it did not load (null when the file does not exist). */

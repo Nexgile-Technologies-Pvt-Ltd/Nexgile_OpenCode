@@ -20,7 +20,7 @@
  * Files the agent ignore files exclude do not fire hooks.
  */
 
-import { appendHookRunRecord, loadAllHooks } from '../hooks/storage.ts';
+import { appendHookRunRecord, loadRunnableHooks } from '../hooks/storage.ts';
 import { createAgentHookRunRecord, createShellHookRunRecord, findHooksForTrigger, runShellHookAction } from '../hooks/runner.ts';
 import { FILE_HOOK_TRIGGERS, HOOK_TRIGGER_LABELS, type HookRunRecord, type HookTrigger, type LoadedHook } from '../hooks/types.ts';
 import { ProjectFileWatcher, type ProjectFileEvent, type ProjectFileEventType } from './project-file-watcher.ts';
@@ -63,7 +63,7 @@ export interface FileHookDispatcherOptions {
 /** True when an enabled hook file (project or global) has a file trigger. */
 export function hasFileHooks(projectRoot: string): boolean {
   try {
-    return loadAllHooks(projectRoot).hooks.some(({ hook }) => hook.enabled && FILE_HOOK_TRIGGERS.includes(hook.trigger));
+    return loadRunnableHooks(projectRoot).some(({ hook }) => hook.enabled && FILE_HOOK_TRIGGERS.includes(hook.trigger));
   } catch {
     return false;
   }

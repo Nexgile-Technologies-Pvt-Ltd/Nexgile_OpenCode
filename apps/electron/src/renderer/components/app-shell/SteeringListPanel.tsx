@@ -144,7 +144,7 @@ export function SteeringListPanel({ workspaceId, workingDirectory, selected, cla
           <EntityRow
             icon={file.scope === 'team' ? <Building2 className="size-4" /> : file.scope === 'global' ? <Globe className="size-4" /> : <FileText className="size-4" />}
             title={file.name}
-            titleTrailing={file.overridden ? t('steering.overridden') : inclusionLabel(file.inclusion)}
+            titleTrailing={file.untrusted ? t('steering.untrusted') : file.overridden ? t('steering.overridden') : inclusionLabel(file.inclusion)}
             subtitle={subtitle}
             isSelected={selectedKey === steeringKey(file).toLowerCase()}
             onClick={() => navigate(routes.view.steering({ scope: file.scope, name: file.name }))}

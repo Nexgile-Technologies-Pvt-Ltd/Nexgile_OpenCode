@@ -1,10 +1,16 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, beforeAll, afterAll } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { createAgentHookShellRunner, hooksFromCustomAgent, loadAgentEventHookFiles, recordAgentHookRuns } from '../sources.ts';
 import { runAgentHooks } from '../runtime.ts';
 import { getHooksHistoryPath } from '../../hooks/storage.ts';
+import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
+
+// Project folders under the temp folder are trusted here: project hooks and steering load only
+// from trusted folders (issue #15, KR-130). The untrusted case has its own tests.
+beforeAll(() => { addTrustedFolder(tmpdir()); });
+afterAll(() => { removeTrustedFolder(tmpdir()); });
 
 const dirs: string[] = [];
 afterEach(() => {

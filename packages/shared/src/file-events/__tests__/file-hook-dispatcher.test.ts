@@ -1,9 +1,15 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, beforeAll, afterAll } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileHookDispatcher, fileHookAgentPrompt, hasFileHooks, type FileHookAgentRequest } from '../file-hook-dispatcher.ts';
 import type { HookRunRecord } from '../../hooks/types.ts';
+import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
+
+// Project folders under the temp folder are trusted here: project hooks and steering load only
+// from trusted folders (issue #15, KR-130). The untrusted case has its own tests.
+beforeAll(() => { addTrustedFolder(tmpdir()); });
+afterAll(() => { removeTrustedFolder(tmpdir()); });
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
