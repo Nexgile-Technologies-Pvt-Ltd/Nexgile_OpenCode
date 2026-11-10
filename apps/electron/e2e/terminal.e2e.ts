@@ -115,3 +115,39 @@ test('opens a terminal in the session folder, runs commands, and adds its output
 
   expect(running.pageErrors).toEqual([])
 })
+
+test('a shell that exits says so, and Enter starts a new one in the same folder (KR-55 corner case)', async ({ launch, profile }) => {
+  mkdirSync(profile.home, { recursive: true })
+  writeFileSync(join(profile.home, '.zshrc'), '')
+  const running = await launch()
+  const { window } = running
+  await setUpFakeModel(window, llm)
+  await sendPrompt(window, 'Say hello please')
+  await expect(transcriptMessage(window, REPLY)).toBeVisible({ timeout: 90_000 })
+
+  await window.getByRole('button', { name: 'Terminal', exact: true }).click()
+  const panel = window.locator('[data-terminal]')
+  await expect(panel).toHaveAttribute('data-terminal-state', 'running', { timeout: 30_000 })
+  const sessionId = await panel.getAttribute('data-terminal-session')
+  const before = await window.evaluate((id) => (globalThis as unknown as AppWindow).electronAPI.terminal.getOutput(id!), sessionId)
+
+  // The user ends the shell with a non-zero code
+  await panel.locator('.xterm').click()
+  await window.keyboard.type('exit 3')
+  await window.keyboard.press('Enter')
+  await expect(panel).toHaveAttribute('data-terminal-state', 'exited', { timeout: 30_000 })
+  await expect(terminalText(window)).toContainText('Process exited with code 3')
+  await expect(terminalText(window)).toContainText('press Enter to start a new shell')
+
+  // Enter starts a new shell in the same folder, and it runs commands
+  await panel.locator('.xterm').click()
+  await window.keyboard.press('Enter')
+  await expect(panel).toHaveAttribute('data-terminal-state', 'running', { timeout: 30_000 })
+  const after = await window.evaluate((id) => (globalThis as unknown as AppWindow).electronAPI.terminal.getOutput(id!), sessionId)
+  expect(after?.cwd).toBe(before?.cwd)
+  await panel.locator('.xterm').click()
+  await window.keyboard.type(COMMAND)
+  await window.keyboard.press('Enter')
+  await expect(terminalText(window)).toContainText(OUTPUT, { timeout: 30_000 })
+  expect(running.pageErrors).toEqual([])
+})

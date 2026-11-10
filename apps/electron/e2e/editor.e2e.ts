@@ -167,3 +167,72 @@ test('edits a session file in the editor and sends selections and files to chat'
   await expect(reopened.getByRole('tab').filter({ has: second.window.getByTestId('chat-tab-status') })).toBeVisible()
   expect(second.pageErrors).toEqual([])
 })
+
+test('unsaved edits survive a change on disk, a dirty tab asks before closing, binary files are refused (KR-09 corner cases)', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  await setUpFakeModel(window, llm)
+  await startNewSession(window)
+  await sendPrompt(window, 'Hello there')
+  await expect(transcriptMessage(window, 'Noted.')).toBeVisible({ timeout: 60_000 })
+
+  const [sessionDir] = findSessionDirs(profile.configDir)
+  const filePath = join(sessionDir!, 'notes.ts')
+  writeFileSync(filePath, 'export const source = "disk"\n')
+  writeFileSync(join(sessionDir!, 'blob.txt'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x00, 0x00, 0x0d, 0xff, 0x00, 0x10]))
+
+  await window.getByRole('button', { name: 'Session info' }).click()
+  await window.getByText('notes.ts', { exact: true }).click()
+  await window.keyboard.press('Escape')
+  const workbench = window.getByTestId('workbench')
+  await expect.poll(() => editorText(window)).toContain('source = "disk"')
+
+  // Unsaved edit, then the file changes on disk: the edit is kept and the user decides
+  await workbench.locator('.view-line').first().click()
+  await window.keyboard.press(`${MOD}+End`)
+  await window.keyboard.type('// mine')
+  await expect(workbench.getByTestId('tab-dirty')).toBeVisible()
+  writeFileSync(filePath, 'export const source = "agent"\n')
+  await expect(workbench.getByText('This file changed on disk while you had unsaved edits.')).toBeVisible()
+  await expect.poll(() => editorText(window)).toContain('// mine')
+
+  // "Keep my version" writes the user's text over the disk change
+  await workbench.getByRole('button', { name: 'Keep my version' }).click()
+  await expect.poll(() => readFileSync(filePath, 'utf-8')).toContain('// mine')
+  await expect(workbench.getByText('This file changed on disk while you had unsaved edits.')).toBeHidden()
+  await expect(workbench.getByTestId('tab-dirty')).toBeHidden()
+
+  // Again, but "Reload from disk" takes the disk version and drops the edit
+  await workbench.locator('.view-line').first().click()
+  await window.keyboard.press(`${MOD}+End`)
+  await window.keyboard.type(' and more')
+  await expect(workbench.getByTestId('tab-dirty')).toBeVisible()
+  writeFileSync(filePath, 'export const source = "agent again"\n')
+  await workbench.getByRole('button', { name: 'Reload from disk' }).click()
+  await expect.poll(() => editorText(window)).toContain('source = "agent again"')
+  await expect.poll(() => editorText(window)).not.toContain('and more')
+  await expect(workbench.getByTestId('tab-dirty')).toBeHidden()
+
+  // Closing a tab with unsaved edits asks first; cancelling keeps it, confirming closes without saving
+  await workbench.locator('.view-line').first().click()
+  await window.keyboard.press(`${MOD}+End`)
+  await window.keyboard.type('// never saved')
+  await expect(workbench.getByTestId('tab-dirty')).toBeVisible()
+  const dialogs: string[] = []
+  window.once('dialog', dialog => { dialogs.push(dialog.message()); void dialog.dismiss() })
+  await workbench.getByRole('tab', { name: /notes\.ts/ }).focus()
+  await window.keyboard.press('Delete')
+  await expect.poll(() => dialogs).toEqual(['Discard unsaved changes to notes.ts?'])
+  await expect(workbench.getByRole('tab', { name: /notes\.ts/ })).toBeVisible()
+  window.once('dialog', dialog => { void dialog.accept() })
+  await workbench.getByRole('tab', { name: /notes\.ts/ }).focus()
+  await window.keyboard.press('Delete')
+  await expect(workbench.getByRole('tab', { name: /notes\.ts/ })).toHaveCount(0)
+  expect(readFileSync(filePath, 'utf-8')).not.toContain('never saved')
+
+  // A text-named file with binary content opens as a notice, never as garbage text that could be saved back
+  await window.getByRole('button', { name: 'Session info' }).click()
+  await window.getByText('blob.txt', { exact: true }).click()
+  await window.keyboard.press('Escape')
+  await expect(window.getByText("This file is binary and can't be shown in the editor.")).toBeVisible()
+  expect(pageErrors).toEqual([])
+})
