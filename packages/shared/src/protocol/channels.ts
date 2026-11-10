@@ -869,6 +869,12 @@ export const RPC_CHANNELS = {
     ADD_URL: 'projects:addUrl',
     REMOVE_URL: 'projects:removeUrl',
     CHECK_FOLDER: 'projects:checkFolder',
+    /** Library (PRJ-05): Context → Files. */
+    LIBRARY_LIST: 'projects:libraryList',
+    LIBRARY_ADD_FILES: 'projects:libraryAddFiles',
+    LIBRARY_ADD_FOLDER: 'projects:libraryAddFolder',
+    LIBRARY_REPLACE: 'projects:libraryReplace',
+    LIBRARY_REMOVE: 'projects:libraryRemove',
     CHANGED: 'projects:changed',
   },
   pages: {

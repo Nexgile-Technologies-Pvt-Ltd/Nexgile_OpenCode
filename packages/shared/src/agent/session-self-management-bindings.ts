@@ -130,6 +130,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'saveToProjectLibrary', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.saveToProjectLibraryFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'getMemoryPolicy', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.getMemoryPolicyFn;

@@ -60,3 +60,29 @@ export {
   buildProjectPromptContext,
 } from './storage.ts';
 
+// Library (PRJ-05): context files with where each came from
+export {
+  LIBRARY_FILE_LIMITS,
+  LIBRARY_FOLDER_LIMITS,
+  LibraryError,
+  getProjectLibraryPath,
+  pickFolderFiles,
+  folderStamp,
+  listProjectLibrary,
+  addProjectLibraryFiles,
+  addProjectLibraryFolder,
+  replaceProjectLibraryItem,
+  removeProjectLibraryItem,
+  saveSessionOutputToLibrary,
+  listProjectLibraryFilesForPrompt,
+} from './library.ts';
+export type {
+  LibraryItem,
+  LibraryItemKind,
+  LibraryItemOrigin,
+  ProjectLibraryEntry,
+  AddLibraryFilesResult,
+  AddLibraryFolderResult,
+  SaveSessionOutputInput,
+  FolderPick,
+} from './library.ts';

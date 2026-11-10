@@ -1205,6 +1205,24 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         const heading = formatProjectMemoryHeading(new Date(), managed.name || managed.id, input.type)
         return appendProjectMemoryEntry(managed.workspace.rootPath, project.config.slug, heading, input.note)
       },
+      // project_library_save (PRJ-05) — a file the session made, copied into its project's
+      // Library with the session's name. Only from where the session works or its own folder.
+      saveToProjectLibraryFn: async (input) => {
+        if (!managed.projectId) throw new Error('This session is not bound to a project.')
+        const { loadProjectById, saveSessionOutputToLibrary } = await import('@nexgile/shared/projects')
+        const project = loadProjectById(managed.workspace.rootPath, managed.projectId)
+        if (!project) throw new Error(`Project ${managed.projectId} not found.`)
+        const sessionDir = getSessionStoragePath(managed.workspace.rootPath, managed.id)
+        const baseDir = managed.workingDirectory || sessionDir
+        const { entry, replaced } = saveSessionOutputToLibrary(managed.workspace.rootPath, project.config.slug, {
+          path: input.path,
+          baseDir,
+          allowedRoots: [managed.workingDirectory ?? '', sessionDir],
+          sessionId: managed.id,
+          sessionName: managed.name || managed.id,
+        })
+        return { name: entry.name, path: entry.absolutePath, replaced }
+      },
       // Memory policy, read live: the app memory mode, this session's memory switch, the
       // project's "Use account memory" switch, and sub-agent read-only (KR-105, CW-44, CW-59, KR-106).
       getMemoryPolicyFn: () => resolveMemoryPolicyForSession(managed.workspace.rootPath, {

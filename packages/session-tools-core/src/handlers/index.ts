@@ -94,6 +94,8 @@ export { handleCreateTask } from './create-task.ts';
 export type { CreateTaskArgs } from './create-task.ts';
 export { handleProjectMemoryAppend, handleMemoryRead } from './project-memory.ts';
 export type { ProjectMemoryAppendArgs, MemoryReadArgs } from './project-memory.ts';
+export { handleProjectLibrarySave } from './project-library.ts';
+export type { ProjectLibrarySaveArgs } from './project-library.ts';
 export { handleUpdateFolderInstructions } from './folder-instructions.ts';
 export type { UpdateFolderInstructionsArgs } from './folder-instructions.ts';
 export { handleArchiveSession } from './archive-session.ts';

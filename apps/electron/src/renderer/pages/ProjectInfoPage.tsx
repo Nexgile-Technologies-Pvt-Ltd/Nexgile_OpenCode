@@ -1,7 +1,7 @@
 /**
  * ProjectInfoPage
  *
- * Workspace-project detail page with tabs: Sessions, Scheduled, Assets, Memory, Settings.
+ * Workspace-project detail page with tabs: Sessions, Scheduled, Context (Files and Links), Memory, Settings.
  * No provider selection, no plugin marketplace.
  */
 
@@ -9,7 +9,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useAtomValue } from 'jotai'
-import { Archive, ArchiveRestore, ExternalLink, FolderKanban, FolderOpen, Link2, Plus, Trash2, Upload } from 'lucide-react'
+import { Archive, ArchiveRestore, ExternalLink, FolderKanban, FolderOpen, Link2, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useActiveWorkspace, useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
@@ -21,7 +21,7 @@ import {
   Info_Section,
   Info_Table,
 } from '@/components/info'
-import { Button, IconButton, buttonVariants } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -29,15 +29,16 @@ import { PROJECT_COLOR_PALETTE } from '@/utils/project-colors'
 import { InlineColorPickerRow } from '@/components/ui/inline-color-picker-row'
 import { ProjectSchedulesSection } from '@/components/projects/ProjectSchedules'
 import { ProjectMemorySection } from '@/components/projects/ProjectMemory'
+import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
 import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
-import type { LoadedProject, ProjectAsset, ProjectContextUrl } from '@nexgile/shared/projects/types'
+import type { LoadedProject, ProjectContextUrl } from '@nexgile/shared/projects/types'
 
 interface ProjectInfoPageProps {
   projectSlug: string
 }
 
-type TabKey = 'sessions' | 'schedules' | 'assets' | 'memory' | 'settings'
+type TabKey = 'sessions' | 'schedules' | 'context' | 'memory' | 'settings'
 
 export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const { t } = useTranslation()
@@ -50,7 +51,6 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<TabKey>('sessions')
-  const [assets, setAssets] = useState<ProjectAsset[]>([])
   const [editName, setEditName] = useState('')
   const [editDescription, setEditDescription] = useState('')
   const [editWorkingDir, setEditWorkingDir] = useState('')
@@ -102,20 +102,6 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     }
   }, [workspaceId, loadProject])
 
-  // Load assets when entering Assets tab
-  const refreshAssets = useCallback(async () => {
-    if (!workspaceId) return
-    try {
-      const list = await window.electronAPI.listProjectAssets(workspaceId, projectSlug)
-      setAssets(Array.isArray(list) ? (list as ProjectAsset[]) : [])
-    } catch (err) {
-      console.error('[ProjectInfoPage] Failed to load assets:', err)
-    }
-  }, [workspaceId, projectSlug])
-
-  useEffect(() => {
-    if (tab === 'assets') refreshAssets()
-  }, [tab, refreshAssets])
 
   // Saved context URLs live in config.json, so they arrive with the project (and its change broadcasts).
   const contextUrls: ProjectContextUrl[] = project?.config.contextUrls ?? []
@@ -213,34 +199,6 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   })
   const archived = project ? isProjectArchived(project) : false
 
-  const handleUpload = useCallback(async (file: File) => {
-    if (!workspaceId || !project) return
-    try {
-      const arrayBuffer = await file.arrayBuffer()
-      const base64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)))
-      await window.electronAPI.uploadProjectAsset(workspaceId, project.config.slug, {
-        filename: file.name,
-        base64,
-      })
-      await refreshAssets()
-      toast.success(t('projectInfo.assetUploaded', { name: file.name }))
-    } catch (err) {
-      console.error('[ProjectInfoPage] Upload failed:', err)
-      toast.error(t('projectInfo.uploadFailed'))
-    }
-  }, [workspaceId, project, refreshAssets, t])
-
-  const handleDeleteAsset = useCallback(async (asset: ProjectAsset) => {
-    if (!workspaceId || !project) return
-    if (!window.confirm(t('projectInfo.deleteAssetConfirm', { name: asset.filename }))) return
-    try {
-      await window.electronAPI.deleteProjectAsset(workspaceId, project.config.slug, asset.filename)
-      await refreshAssets()
-    } catch (err) {
-      console.error('[ProjectInfoPage] Asset delete failed:', err)
-      toast.error(t('projectInfo.deleteAssetFailed'))
-    }
-  }, [workspaceId, project, refreshAssets, t])
 
   return (
     <>
@@ -295,8 +253,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             <TabButton active={tab === 'schedules'} onClick={() => setTab('schedules')}>
               {t('projectSchedules.tab')}
             </TabButton>
-            <TabButton active={tab === 'assets'} onClick={() => setTab('assets')}>
-              {t('projectInfo.tabAssets')}
+            <TabButton active={tab === 'context'} onClick={() => setTab('context')}>
+              {t('projectInfo.tabContext')}
             </TabButton>
             <TabButton active={tab === 'memory'} onClick={() => setTab('memory')}>
               {t('projectMemory.tab')}
@@ -350,56 +308,10 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             />
           )}
 
-          {/* Assets tab */}
-          {tab === 'assets' && (
+          {/* Context tab: Files (the project's Library, PRJ-05) and Links */}
+          {tab === 'context' && workspaceId && (
             <>
-            <Info_Section
-              title={t('projectInfo.tabAssets')}
-              actions={
-                <label
-                  className={cn(buttonVariants({ variant: 'secondary', size: 'md' }), 'cursor-pointer')}
-                >
-                  <Upload className="size-3.5" />
-                  {t('projectInfo.uploadAssets')}
-                  <input
-                    type="file"
-                    className="hidden"
-                    multiple
-                    onChange={async (e) => {
-                      const files = Array.from(e.target.files ?? [])
-                      for (const f of files) await handleUpload(f)
-                      e.target.value = ''
-                    }}
-                  />
-                </label>
-              }
-            >
-              {assets.length === 0 ? (
-                <div className="px-3.5 py-6 text-label text-tertiary">
-                  {t('projectInfo.noAssets')}
-                </div>
-              ) : (
-                <ul className="divide-y divide-separator">
-                  {assets.map((a) => (
-                    <li key={a.filename} className="flex min-h-11 items-center gap-3 px-3.5 py-2">
-                      <div className="flex-1 min-w-0">
-                        <div className="truncate text-label text-foreground">{a.filename}</div>
-                        <div className="text-label-sm text-tertiary tabular-nums">
-                          {(a.sizeBytes / 1024).toFixed(1)} KB · {a.mimeType}
-                        </div>
-                      </div>
-                      <IconButton
-                        size="sm"
-                        aria-label={t('common.delete')}
-                        icon={<Trash2 className="size-3.5" />}
-                        onClick={() => handleDeleteAsset(a)}
-                        className="text-destructive hover:bg-destructive-tint hover:text-destructive"
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Info_Section>
+            <ProjectLibrarySection workspaceId={workspaceId} projectSlug={project.config.slug} />
 
             {/* Saved web pages, next to the files (issue #60, CW-58) */}
             <Info_Section title={t('projectInfo.linksTitle')} description={t('projectInfo.linksHint')}>

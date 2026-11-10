@@ -37,6 +37,7 @@ import type {
   UploadProjectAssetInput,
 } from './types.ts';
 import type { MemoryMode } from '@nexgile/session-tools-core';
+import { listProjectLibraryFilesForPrompt } from './library.ts';
 
 // ============================================================
 // Directory Utilities
@@ -740,11 +741,15 @@ export function buildProjectPromptContext(
     description: project.config.description,
     details: project.config.details,
     assetsPath: getProjectAssetsPath(workspaceRootPath, slug),
-    assets: listProjectAssets(workspaceRootPath, slug).map((a) => ({
-      filename: a.filename,
-      mimeType: a.mimeType,
-      sizeBytes: a.sizeBytes,
-    })),
+    assets: [
+      ...listProjectAssets(workspaceRootPath, slug).map((a) => ({
+        filename: a.filename,
+        mimeType: a.mimeType,
+        sizeBytes: a.sizeBytes,
+      })),
+      // Folders added to the Library (PRJ-05): their files, as folder/relative/path.
+      ...listProjectLibraryFilesForPrompt(workspaceRootPath, slug),
+    ],
     ...(urls.length > 0 ? { urls } : {}),
     memoryPath: getProjectMemoryPath(workspaceRootPath, slug),
     // Memory off: the project block keeps its context and assets but no memory.

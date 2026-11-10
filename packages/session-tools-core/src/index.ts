@@ -161,6 +161,8 @@ export type {
   CreateTaskResult,
   ProjectMemoryAppendInput,
   ProjectMemoryAppendResult,
+  ProjectLibrarySaveInput,
+  ProjectLibrarySaveResult,
   MemoryReadInput,
   MemoryReadResult,
   UpdateFolderInstructionsInput,

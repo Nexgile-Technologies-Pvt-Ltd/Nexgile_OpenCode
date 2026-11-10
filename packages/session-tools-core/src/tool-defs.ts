@@ -48,6 +48,7 @@ import { handleListSessions } from './handlers/list-sessions.ts';
 import { handleListBackgroundTasks } from './handlers/list-background-tasks.ts';
 import { handleCreateTask } from './handlers/create-task.ts';
 import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-memory.ts';
+import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
 import {
@@ -339,6 +340,10 @@ export const CreateTaskSchema = z.object({
 export const ProjectMemoryAppendSchema = z.object({
   note: z.string().max(4000).describe('Short Markdown note to add to the project memory (a dated heading naming this session is added)'),
   type: z.enum(PROJECT_MEMORY_TYPES).optional().describe('What the note is: decision, convention, gotcha, preference (a project-specific user preference) or fact. Shown as its type in the memory view.'),
+});
+
+export const ProjectLibrarySaveSchema = z.object({
+  path: z.string().min(1).max(4096).describe("The file to save: absolute, or relative to this session's working directory. It must be in the working directory or this session's folder."),
 });
 
 export const MemoryReadSchema = z.object({
@@ -800,6 +805,10 @@ Requires an explicit sessionId and cannot target your own session. Use list_sess
 
 Use it for durable project knowledge: a decision, a gotcha, a convention, a user preference — and pass that as \`type\`. Keep notes short. Never save secrets; sensitive personal topics are rejected unless the user turned on "Include sensitive topics in memory". Never rewrite MEMORY.md with Write/Edit — other sessions add notes while you work, and your <project_memory> is a snapshot from when this session started. To correct an outdated note, append the correction. Fails when the session has no project.`,
 
+  project_library_save: `Save a file you made as this session's output in the project's Library (its context files, shown on the project page under Context → Files with this session's name, and listed to every session of the project in <project_assets>).
+
+Use it for a deliverable the user or later sessions will want: an export, a report, a document, a screenshot. The file is copied; saving the same file again from this session replaces its earlier copy. Only a file in your working directory or this session's folder, of at most 480 MB, is copied. Fails when the session has no project.`,
+
   memory_read: `Read this session's memories fresh from disk: the account memory (what is known about the user) and the project memory (MEMORY.md), as far as the memory settings allow. Read-only.
 
 The memories in the system prompt are a snapshot from when the session started; call this to see notes other sessions added since, or, as a sub-agent, to read the memory of the session that spawned you.`,
@@ -994,6 +1003,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'archive_session', description: TOOL_DESCRIPTIONS.archive_session, inputSchema: ArchiveSessionSchema, executionMode: 'registry', safeMode: 'block', handler: handleArchiveSession },
   { name: 'create_task', description: TOOL_DESCRIPTIONS.create_task, inputSchema: CreateTaskSchema, executionMode: 'registry', safeMode: 'block', handler: handleCreateTask },
   { name: 'project_memory_append', description: TOOL_DESCRIPTIONS.project_memory_append, inputSchema: ProjectMemoryAppendSchema, executionMode: 'registry', safeMode: 'block', handler: handleProjectMemoryAppend },
+  { name: 'project_library_save', description: TOOL_DESCRIPTIONS.project_library_save, inputSchema: ProjectLibrarySaveSchema, executionMode: 'registry', safeMode: 'block', handler: handleProjectLibrarySave },
   { name: 'memory_read', description: TOOL_DESCRIPTIONS.memory_read, inputSchema: MemoryReadSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleMemoryRead },
   { name: 'update_folder_instructions', description: TOOL_DESCRIPTIONS.update_folder_instructions, inputSchema: UpdateFolderInstructionsSchema, executionMode: 'registry', safeMode: 'block', handler: handleUpdateFolderInstructions },
   // Pages tools (registry — use the grouped ctx.pages callbacks from SessionManager)
@@ -1065,6 +1075,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   write_page_data: 'always',
   delete_page: 'always',
   project_memory_append: 'project',
+  project_library_save: 'project',
   memory_read: 'always',
   // Folder instructions (steering): the agent keeps the folder's conventions current
   update_folder_instructions: 'always',

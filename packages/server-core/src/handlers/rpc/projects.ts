@@ -18,6 +18,11 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.projects.ADD_URL,
   RPC_CHANNELS.projects.REMOVE_URL,
   RPC_CHANNELS.projects.CHECK_FOLDER,
+  RPC_CHANNELS.projects.LIBRARY_LIST,
+  RPC_CHANNELS.projects.LIBRARY_ADD_FILES,
+  RPC_CHANNELS.projects.LIBRARY_ADD_FOLDER,
+  RPC_CHANNELS.projects.LIBRARY_REPLACE,
+  RPC_CHANNELS.projects.LIBRARY_REMOVE,
 ] as const
 
 export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -225,6 +230,61 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     const { deleteProjectAsset } = await import('@nexgile/shared/projects')
     deleteProjectAsset(workspace.rootPath, projectSlug, filename)
     await broadcastChanged(workspaceId, workspace.rootPath)
+  })
+
+  // ============================================================
+  // Library (PRJ-05): Context → Files, with where each file came from
+  // ============================================================
+
+  function requireWorkspace(workspaceId: string) {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    return workspace
+  }
+
+  server.handle(RPC_CHANNELS.projects.LIBRARY_LIST, async (_ctx, workspaceId: string, projectSlug: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) return []
+    const { listProjectLibrary } = await import('@nexgile/shared/projects')
+    return listProjectLibrary(workspace.rootPath, projectSlug)
+  })
+
+  server.handle(RPC_CHANNELS.projects.LIBRARY_ADD_FILES, async (_ctx, workspaceId: string, projectSlug: string, paths: string[]) => {
+    if (!Array.isArray(paths) || paths.some(p => typeof p !== 'string')) throw new Error('Invalid file list')
+    const workspace = requireWorkspace(workspaceId)
+    const { addProjectLibraryFiles } = await import('@nexgile/shared/projects')
+    const result = addProjectLibraryFiles(workspace.rootPath, projectSlug, paths)
+    await broadcastChanged(workspaceId, workspace.rootPath)
+    log.info(`Added ${result.added.length} file(s) to the Library of project ${projectSlug}`)
+    return result
+  })
+
+  server.handle(RPC_CHANNELS.projects.LIBRARY_ADD_FOLDER, async (_ctx, workspaceId: string, projectSlug: string, folderPath: string) => {
+    if (typeof folderPath !== 'string' || !folderPath) throw new Error('Invalid folder')
+    const workspace = requireWorkspace(workspaceId)
+    const { addProjectLibraryFolder } = await import('@nexgile/shared/projects')
+    const result = addProjectLibraryFolder(workspace.rootPath, projectSlug, folderPath)
+    await broadcastChanged(workspaceId, workspace.rootPath)
+    log.info(`Added folder ${result.entry.name} to the Library of project ${projectSlug} (${result.leftOut} left out)`)
+    return result
+  })
+
+  server.handle(RPC_CHANNELS.projects.LIBRARY_REPLACE, async (_ctx, workspaceId: string, projectSlug: string, id: string, picked?: string) => {
+    if (typeof id !== 'string' || (picked !== undefined && picked !== null && typeof picked !== 'string')) throw new Error('Invalid Library entry')
+    const workspace = requireWorkspace(workspaceId)
+    const { replaceProjectLibraryItem } = await import('@nexgile/shared/projects')
+    const result = replaceProjectLibraryItem(workspace.rootPath, projectSlug, id, picked || undefined)
+    await broadcastChanged(workspaceId, workspace.rootPath)
+    return result
+  })
+
+  server.handle(RPC_CHANNELS.projects.LIBRARY_REMOVE, async (_ctx, workspaceId: string, projectSlug: string, id: string) => {
+    if (typeof id !== 'string') throw new Error('Invalid Library entry')
+    const workspace = requireWorkspace(workspaceId)
+    const { removeProjectLibraryItem } = await import('@nexgile/shared/projects')
+    const removed = removeProjectLibraryItem(workspace.rootPath, projectSlug, id)
+    await broadcastChanged(workspaceId, workspace.rootPath)
+    return removed
   })
 
   // Save a web page URL as project context (issue #60). Sessions bound to the

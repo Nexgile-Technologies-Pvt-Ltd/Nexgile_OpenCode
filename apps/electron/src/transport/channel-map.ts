@@ -713,6 +713,11 @@ export const CHANNEL_MAP = {
   addProjectUrl: invoke(RPC_CHANNELS.projects.ADD_URL),
   removeProjectUrl: invoke(RPC_CHANNELS.projects.REMOVE_URL),
   checkProjectFolder: invoke(RPC_CHANNELS.projects.CHECK_FOLDER),
+  listProjectLibrary: invoke(RPC_CHANNELS.projects.LIBRARY_LIST),
+  addProjectLibraryFiles: invoke(RPC_CHANNELS.projects.LIBRARY_ADD_FILES),
+  addProjectLibraryFolder: invoke(RPC_CHANNELS.projects.LIBRARY_ADD_FOLDER),
+  replaceProjectLibraryItem: invoke(RPC_CHANNELS.projects.LIBRARY_REPLACE),
+  removeProjectLibraryItem: invoke(RPC_CHANNELS.projects.LIBRARY_REMOVE),
   onProjectsChanged: listener(RPC_CHANNELS.projects.CHANGED),
 
   // Pages

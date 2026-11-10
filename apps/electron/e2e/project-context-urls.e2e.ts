@@ -41,8 +41,8 @@ test('saves URLs as project context, hands them to project sessions, and keeps t
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()
 
-  // Assets tab: the Links section sits next to the uploaded files.
-  await window.getByRole('button', { name: 'Assets', exact: true }).click()
+  // Context tab: the Links section sits next to the Files.
+  await window.getByRole('button', { name: 'Context', exact: true }).click()
   await expect(window.getByText('No links yet', { exact: false })).toBeVisible()
 
   // An invalid URL is refused with a reason.
@@ -85,7 +85,7 @@ test('saves URLs as project context, hands them to project sessions, and keeps t
   await second.window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   // The Projects page lists the project with its date ("Docs project Nov 9"); the sidebar row is the bare name.
   await second.window.getByRole('button', { name: new RegExp(`^${PROJECT} \\S`) }).click()
-  await second.window.getByRole('button', { name: 'Assets', exact: true }).click()
+  await second.window.getByRole('button', { name: 'Context', exact: true }).click()
   await expect(second.window.getByRole('list', { name: 'Links' }).getByText('API docs')).toBeVisible()
   expect(second.pageErrors).toEqual([])
 })

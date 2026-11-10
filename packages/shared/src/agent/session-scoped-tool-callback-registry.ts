@@ -101,6 +101,10 @@ export interface SessionScopedToolCallbacks {
   appendProjectMemoryFn?: (
     input: import('@nexgile/session-tools-core').ProjectMemoryAppendInput
   ) => Promise<import('@nexgile/session-tools-core').ProjectMemoryAppendResult>;
+  /** Copy a file the session made into its project's Library (project_library_save, PRJ-05). */
+  saveToProjectLibraryFn?: (
+    input: import('@nexgile/session-tools-core').ProjectLibrarySaveInput
+  ) => Promise<import('@nexgile/session-tools-core').ProjectLibrarySaveResult>;
   /** Update the folder instructions steering file (update_folder_instructions). */
   updateFolderInstructionsFn?: (
     input: import('@nexgile/session-tools-core').UpdateFolderInstructionsInput

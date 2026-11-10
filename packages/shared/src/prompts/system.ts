@@ -574,6 +574,8 @@ export function formatProjectContextForPrompt(ctx: ProjectPromptContext): string
     lines.push(`asset files. Fetch a page (with your web fetch or browser tools) only when it's relevant to the`);
     lines.push(`task, and prefer these pages over a general web search when they cover the topic.`);
   }
+  lines.push(`When you make a deliverable the user will want to keep with this project (an export, a report,`);
+  lines.push(`a document, a screenshot), save it to the project's Library with the project_library_save tool.`);
   if (memoryMode === 'learn') {
     lines.push(`<project_memory> is authoritative accumulated knowledge for this project; treat it as`);
     lines.push(`established context. When you learn something durable (a decision, gotcha, convention, or`);

@@ -164,7 +164,7 @@ test('Import from project copies instructions, files and links and leaves the so
   await dialog.getByRole('button', { name: 'Add files…' }).click()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: 'Website' })).toBeVisible()
-  await window.getByRole('button', { name: 'Assets', exact: true }).click()
+  await window.getByRole('button', { name: 'Context', exact: true }).click()
   await window.getByLabel('Link URL').fill('https://example.com/style-guide')
   await window.getByRole('button', { name: 'Add link' }).click()
   await expect(window.getByRole('list', { name: 'Links' }).getByText('https://example.com/style-guide')).toBeVisible()
@@ -189,7 +189,7 @@ test('Import from project copies instructions, files and links and leaves the so
   await expect(window.getByRole('heading', { name: 'Website v2' })).toBeVisible()
 
   // The copy has the instructions, file and link, and no memory.
-  await window.getByRole('button', { name: 'Assets', exact: true }).click()
+  await window.getByRole('button', { name: 'Context', exact: true }).click()
   await expect(window.getByText('brief.md')).toBeVisible()
   await expect(window.getByRole('list', { name: 'Links' }).getByText('https://example.com/style-guide')).toBeVisible()
   const copy = projectConfigs(profile.configDir).find(p => p.name === 'Website v2')!

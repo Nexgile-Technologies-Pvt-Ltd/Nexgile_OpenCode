@@ -360,6 +360,13 @@ export interface SessionToolContext {
   appendProjectMemory?(input: ProjectMemoryAppendInput): Promise<ProjectMemoryAppendResult>;
 
   /**
+   * Copy a file the session made into its project's Library, named after the session
+   * (project_library_save, PRJ-05). Throws when the session has no project or the file is
+   * not where the session works. Injected by SessionManager.
+   */
+  saveToProjectLibrary?(input: ProjectLibrarySaveInput): Promise<ProjectLibrarySaveResult>;
+
+  /**
    * The session's memory policy (Settings → Memory, the session's memory switch, the
    * project's "Use account memory" switch, sub-agent read-only). Read at call time so a
    * switch flipped mid-session applies to the next memory tool call. Memory write
@@ -571,6 +578,22 @@ export interface ProjectMemoryAppendInput {
   note: string;
   /** What kind of knowledge the note holds; shown as its type in the memory view. */
   type?: import('./memory.ts').ProjectMemoryType;
+}
+
+/** Input for project_library_save. */
+export interface ProjectLibrarySaveInput {
+  /** The file: absolute, or relative to the session's working directory. */
+  path: string;
+}
+
+/** Result of project_library_save. */
+export interface ProjectLibrarySaveResult {
+  /** Name of the copy in the Library (the project's assets folder). */
+  name: string;
+  /** Absolute path of the copy. */
+  path: string;
+  /** The session had saved this file before: its copy was replaced. */
+  replaced: boolean;
 }
 
 /** Input for memory_read. */

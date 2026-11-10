@@ -1255,6 +1255,12 @@ export interface ElectronAPI {
   listProjectAssets(workspaceId: string, projectSlug: string): Promise<unknown>
   uploadProjectAsset(workspaceId: string, projectSlug: string, input: { filename: string; base64?: string; text?: string; sourcePath?: string }): Promise<import('@nexgile/shared/projects/types').ProjectAsset>
   deleteProjectAsset(workspaceId: string, projectSlug: string, filename: string): Promise<void>
+  // Library (PRJ-05): Context → Files
+  listProjectLibrary(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects').ProjectLibraryEntry[]>
+  addProjectLibraryFiles(workspaceId: string, projectSlug: string, paths: string[]): Promise<import('@nexgile/shared/projects').AddLibraryFilesResult>
+  addProjectLibraryFolder(workspaceId: string, projectSlug: string, folderPath: string): Promise<import('@nexgile/shared/projects').AddLibraryFolderResult>
+  replaceProjectLibraryItem(workspaceId: string, projectSlug: string, id: string, picked?: string): Promise<{ entry: import('@nexgile/shared/projects').ProjectLibraryEntry; notice?: string }>
+  removeProjectLibraryItem(workspaceId: string, projectSlug: string, id: string): Promise<boolean>
   addProjectUrl(workspaceId: string, projectSlug: string, input: import('@nexgile/shared/projects/types').AddProjectContextUrlInput): Promise<import('@nexgile/shared/projects/types').ProjectContextUrl>
   removeProjectUrl(workspaceId: string, projectSlug: string, idOrUrl: string): Promise<boolean>
   /** "Before you start": can the folder be read, and does Git run there when it is a repository (PRJ-01). */
