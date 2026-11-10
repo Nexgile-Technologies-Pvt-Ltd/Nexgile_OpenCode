@@ -109,6 +109,19 @@ test('moves the sidebar, panels and the editor, and keeps the layout after a res
   await window.keyboard.press('Escape')
   await expect(window.getByRole('menuitem', { name: 'Move Sidebar Left' })).toBeHidden()
 
+  // Dragged to its narrowest, the sidebar's title row still fits its buttons beside the window
+  // actions (and, on Windows, the caption buttons).
+  const seam = await box(window.locator('[data-shell-resize-handle="right"]').first())
+  await window.mouse.move(seam.x + seam.width / 2, seam.y + seam.height / 2)
+  await window.mouse.down()
+  await window.mouse.move(seam.x + 200, seam.y + seam.height / 2, { steps: 4 })
+  await window.mouse.move(seam.x + 400, seam.y + seam.height / 2, { steps: 4 })
+  await window.mouse.up()
+  await expect.poll(async () => (await box(sidebar(window))).width).toBeLessThanOrEqual(sidebarBox.width)
+  await expectTitleBarClear(window)
+  sidebarBox = await box(sidebar(window))
+  chatBox = await box(contentPanels(window).first())
+
   // Resizing works from the right: dragging the seam left widens the sidebar.
   const widthBefore = sidebarBox.width
   const handle = window.locator('[data-shell-resize-handle="right"]').first()

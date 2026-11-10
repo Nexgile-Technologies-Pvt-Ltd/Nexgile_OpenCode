@@ -299,7 +299,9 @@ function AppShellContent({
   const sidebarOnRight = sidebarPosition === "right"
   // On the right the sidebar's first row also holds the window actions: it never gets narrower than that row
   const minSidebarWidth = sidebarOnRight ? Math.max(180, TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH) : 180
-  const sidebarWidth = Math.min(Math.max(sidebarWidthSetting, minSidebarWidth), 400)
+  // (on Windows that row, with the caption buttons, can need more than the usual 400px)
+  const maxSidebarWidth = Math.max(400, minSidebarWidth)
+  const sidebarWidth = Math.min(Math.max(sidebarWidthSetting, minSidebarWidth), maxSidebarWidth)
   // Desktop title bar: width of the top-right window actions (+ Windows caption buttons) that the
   // header of the panel at the window's right edge insets past (TitleBarActions reports it)
   const [titleBarRightInset, setTitleBarRightInset] = React.useState(0)
@@ -1222,7 +1224,7 @@ function AppShellContent({
 
     const handleMouseMove = (e: MouseEvent) => {
       if (isResizing === 'sidebar') {
-        const newWidth = Math.min(Math.max(fromEdge(e.clientX), minSidebarWidth), 400)
+        const newWidth = Math.min(Math.max(fromEdge(e.clientX), minSidebarWidth), maxSidebarWidth)
         setSidebarWidth(newWidth)
         if (resizeHandleRef.current) {
           const rect = resizeHandleRef.current.getBoundingClientRect()
@@ -1264,6 +1266,7 @@ function AppShellContent({
     isSidebarVisible,
     sidebarOnRight,
     minSidebarWidth,
+    maxSidebarWidth,
   ])
 
   // Spring transition config - shared between sidebar and header

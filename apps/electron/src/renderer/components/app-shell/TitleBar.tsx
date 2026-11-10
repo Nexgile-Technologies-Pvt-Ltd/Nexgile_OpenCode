@@ -38,8 +38,10 @@ const ROW_EDGE_PADDING = 10
 const BUTTON_SIZE = 28
 /** Width of TitleBarNav's four buttons with their 2px gaps */
 const NAV_BUTTONS_WIDTH = 4 * BUTTON_SIZE + 3 * 2
-/** TitleBarActions' width (two buttons, gap, padding), reserved before it has measured itself */
-const ACTIONS_RESERVE = 8 + 2 * BUTTON_SIZE + 4 + ROW_EDGE_PADDING
+/** Buttons in TitleBarActions (terminal, code editor, Source Control, browser): keep in step with it */
+export const TITLE_BAR_ACTION_COUNT = 4
+/** TitleBarActions' width: left padding, its buttons with their 4px gaps, and its right padding */
+const ACTIONS_RESERVE = 8 + TITLE_BAR_ACTION_COUNT * BUTTON_SIZE + (TITLE_BAR_ACTION_COUNT - 1) * 4 + (TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING)
 /**
  * With the sidebar on the right, its first row also holds TitleBarActions and (Windows) the caption
  * buttons: the sidebar is never narrower than that row.
