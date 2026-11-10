@@ -171,6 +171,8 @@
     "./slash-commands/goal": "./src/slash-commands/goal.ts",
     "./slash-commands/btw": "./src/slash-commands/btw.ts",
     "./slash-commands/prompt-commands": "./src/slash-commands/prompt-commands.ts",
+    "./slash-commands/commands": "./src/slash-commands/commands.ts",
+    "./slash-commands/mcp-prompts": "./src/slash-commands/mcp-prompts.ts",
     "./slash-commands/batch": "./src/slash-commands/batch.ts",
     "./slash-commands/import-plan": "./src/slash-commands/import-plan.ts",
     "./slash-commands/migrate-skills": "./src/slash-commands/migrate-skills.ts",

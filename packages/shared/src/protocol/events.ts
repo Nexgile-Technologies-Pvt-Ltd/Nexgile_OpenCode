@@ -48,6 +48,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.hooks.CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.skills.CHANGED]: [workspaceId: string, skills: LoadedSkill[]]
   [RPC_CHANNELS.plugins.CHANGED]: [workspaceId: string, plugins: LoadedPlugin[]]
+  // A command file was added, changed or removed (MSH-10); the client lists the invocations again
+  [RPC_CHANNELS.plugins.COMMAND_FILES_CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.mcpConfig.PROJECT_CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.specs.CHANGED]: [workspaceId: string, projectRoot: string]
   [RPC_CHANNELS.specs.SYNCED]: [workspaceId: string, result: SpecSyncFilesResult]

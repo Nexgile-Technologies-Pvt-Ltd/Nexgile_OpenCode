@@ -26,6 +26,7 @@
 
 export * from './editor-commands.ts';
 export * from './prompt-commands.ts';
+export * from './mcp-prompts.ts';
 import { isCommandNameSteeringCannotTake } from './editor-commands.ts';
 import { isPromptCommandId, type PromptCommandId } from './prompt-commands.ts';
 

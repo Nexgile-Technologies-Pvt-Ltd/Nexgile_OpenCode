@@ -750,6 +750,8 @@ export interface ElectronAPI {
   /** What `/name args` runs, or null when it is not a known command or skill */
   resolveSlashInvocation(workspaceId: string, text: string, workingDirectory?: string): Promise<SlashInvocationResolution | null>
   onPluginsChanged(callback: (workspaceId: string, plugins: LoadedPlugin[]) => void): () => void
+  /** A command file folder changed (MSH-10) */
+  onCommandFilesChanged(callback: (workspaceId: string) => void): () => void
   // Plugin sources and updates (#63)
   /**
    * Install from a GitHub URL (`…/tree/{branch}/{folder}` picks a folder), a clone URL or a local

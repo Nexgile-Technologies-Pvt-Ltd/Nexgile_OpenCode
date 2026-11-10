@@ -65,6 +65,18 @@ export interface BatchStartResult {
   failed: Array<{ taskId: string; error: string }>
 }
 
+/** One MCP source's prompts, typed as `/mcp__<source>__<prompt>` (MSH-10) */
+export interface McpPromptGroup {
+  sourceSlug: string
+  sourceName: string
+  prompts: Array<{
+    name: string
+    title?: string
+    description?: string
+    arguments?: Array<{ name: string; description?: string; required?: boolean }>
+  }>
+}
+
 export type EditorCommandRequest =
   | { kind: 'contextUsage' }
   /** Answers stream as `btw_update` session events; the call resolves with the finished exchange */
@@ -83,6 +95,8 @@ export type EditorCommandRequest =
   | { kind: 'importApply'; tools: ImportTool[]; itemIds: string[] }
   | { kind: 'migratePlan'; includeGlob?: string; removeOriginals: boolean }
   | { kind: 'migrateApply'; includeGlob?: string; removeOriginals: boolean; itemIds: string[] }
+  /** The prompts of the session's connected MCP sources, for the `/` menu (MSH-10) */
+  | { kind: 'mcpPrompts' }
 
 export interface EditorCommandResultMap {
   contextUsage: ContextUsageReport
@@ -100,6 +114,7 @@ export interface EditorCommandResultMap {
   importApply: ImportApplyResult
   migratePlan: MigratePlan
   migrateApply: MigrateApplyResult
+  mcpPrompts: McpPromptGroup[]
 }
 
 export type EditorCommandResult<K extends EditorCommandRequest['kind']> = EditorCommandResultMap[K]

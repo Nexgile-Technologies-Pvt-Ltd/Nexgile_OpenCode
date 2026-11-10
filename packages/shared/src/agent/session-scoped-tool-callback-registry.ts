@@ -71,6 +71,8 @@ export interface SessionScopedToolCallbacks {
   setSessionStatusFn?: (sessionId: string | undefined, status: string) => void | Promise<void>;
   /** Switch the current session's mode (`switch_mode`, MSH-02). */
   switchModeFn?: (modeSlug: string, reason?: string) => Promise<import('@nexgile/session-tools-core').SwitchModeResult>;
+  /** Run a slash command for the model (MSH-10 `run_slash_command`) */
+  runSlashCommandFn?: (name: string, args: string) => Promise<import('@nexgile/session-tools-core').RunSlashCommandResult>;
   /** Archive (archived=true) or unarchive (archived=false) a session by ID. */
   archiveSessionFn?: (sessionId: string, archived: boolean) => void | Promise<void>;
   /** Get detailed info about a session (defaults to current). */

@@ -24,6 +24,7 @@ import { handlePluginValidate } from './handlers/plugin-validate.ts';
 import { handleMermaidValidate } from './handlers/mermaid-validate.ts';
 import { handleSourceTest } from './handlers/source-test.ts';
 import { handlePlanExit, handleSwitchMode } from './handlers/modes.ts';
+import { handleRunSlashCommand } from './handlers/run-slash-command.ts';
 import {
   handleSourceOAuthTrigger,
   handleGoogleOAuthTrigger,
@@ -89,6 +90,11 @@ export const SubmitPlanSchema = z.object({
 export const SwitchModeSchema = z.object({
   mode_slug: z.string().describe('The slug of the mode to switch to (for example "code", "chat", "debug")'),
   reason: z.string().optional().describe('Why the switch is needed, shown to the user'),
+});
+
+export const RunSlashCommandSchema = z.object({
+  name: z.string().describe('The command to run, e.g. "deploy-notes", "review" or "mcp__github__summarize" (the slash is optional)'),
+  arguments: z.string().optional().describe('What would follow the command name: its arguments ($ARGUMENTS, $1, $2… or key=value for MCP prompts)'),
 });
 
 export const PlanExitSchema = z.object({
@@ -530,6 +536,10 @@ The plan will be displayed to the user in a special formatted view.
   switch_mode: `Switch this session to another mode (a role with its own tools and instructions), for example to Code to make a change Chat cannot make, or to Debug to diagnose a problem.
 
 The new mode's role, tools and instructions take effect with the next message: after calling this tool, end your reply; the app continues the task in the new mode. Hidden modes (explore, coordinator, greenfield) cannot be switched to.`,
+
+  run_slash_command: `Run a slash command, as the user would by typing /name in the composer: a custom command file (.nexgile/commands, .claude/commands, .cursor/commands, .github/prompts, or the global ones), a built-in prompt command (init, review, security-review, create-skill), or an MCP server's prompt (mcp__<source>__<prompt>).
+
+The result is the command's instructions with its arguments filled in: follow them in this turn. Commands marked disable-model-invocation, and the app's own commands (btw, context, goal…), are only for the user and are refused. An unknown name returns the commands you can run.`,
 
   plan_exit: `End a planning turn (Plan mode only).
 
@@ -993,6 +1003,8 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'SubmitPlan', description: TOOL_DESCRIPTIONS.SubmitPlan, inputSchema: SubmitPlanSchema, executionMode: 'registry', safeMode: 'allow', handler: handleSubmitPlan },
   // Modes (MSH-02): switch_mode is offered in every mode; plan_exit only in planning modes (the mode filter)
   { name: 'switch_mode', description: TOOL_DESCRIPTIONS.switch_mode, inputSchema: SwitchModeSchema, executionMode: 'registry', safeMode: 'allow', handler: handleSwitchMode },
+  // Slash commands (MSH-10): expands a command for the model; the work it describes goes through the usual tools
+  { name: 'run_slash_command', description: TOOL_DESCRIPTIONS.run_slash_command, inputSchema: RunSlashCommandSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleRunSlashCommand },
   { name: 'plan_exit', description: TOOL_DESCRIPTIONS.plan_exit, inputSchema: PlanExitSchema, executionMode: 'registry', safeMode: 'allow', handler: handlePlanExit },
   { name: 'config_validate', description: TOOL_DESCRIPTIONS.config_validate, inputSchema: ConfigValidateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleConfigValidate },
   { name: 'skill_validate', description: TOOL_DESCRIPTIONS.skill_validate, inputSchema: SkillValidateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSkillValidate },
@@ -1079,6 +1091,7 @@ export type AgentProfile = 'default' | 'coding';
 export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' | 'project'>> = {
   SubmitPlan: 'always',
   switch_mode: 'always',
+  run_slash_command: 'always',
   plan_exit: 'always',
   list_background_tasks: 'always',
   // Dev servers in named terminals: core to building and checking web apps

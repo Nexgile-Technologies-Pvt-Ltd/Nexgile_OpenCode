@@ -325,6 +325,7 @@ export const CHANNEL_MAP = {
   listSlashInvocations: invoke(RPC_CHANNELS.plugins.LIST_INVOCATIONS),
   resolveSlashInvocation: invoke(RPC_CHANNELS.plugins.RESOLVE_INVOCATION),
   onPluginsChanged: listener(RPC_CHANNELS.plugins.CHANGED),
+  onCommandFilesChanged: listener(RPC_CHANNELS.plugins.COMMAND_FILES_CHANGED),
   // Plugin sources and updates (#63)
   installPluginFromGit: invoke(RPC_CHANNELS.plugins.INSTALL_FROM_GIT),
   installPluginFromArchive: invoke(RPC_CHANNELS.plugins.INSTALL_FROM_ARCHIVE),

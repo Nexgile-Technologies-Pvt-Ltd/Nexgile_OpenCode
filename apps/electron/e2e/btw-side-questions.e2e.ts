@@ -106,7 +106,9 @@ test('/btw: streams a side answer, leaves the chat alone, keeps history, stops, 
   await window.keyboard.type('/btw')
   const menu = window.getByRole('listbox', { name: 'Slash commands' })
   await expect(menu.locator('[data-slash-command="editor:btw"]')).toBeVisible()
-  await expect(menu.getByRole('option', { name: /btw/ })).toHaveCount(1)
+  await expect(menu.locator('[role="option"]:not([aria-disabled="true"])').filter({ hasText: /btw/ })).toHaveCount(1)
+  // The command file is only listed as not used (MSH-10)
+  await expect(menu.locator('[data-slash-command^="file:btw@"]')).toHaveAttribute('aria-disabled', 'true')
   await window.keyboard.press('Escape')
 
   await typeAndEnter(window, 'refactor auth please FIRST_TURN')

@@ -123,4 +123,28 @@ describe('slash menu sections (E8-6)', () => {
     expect(items('steering', sections).map(c => c.id)).toEqual(['steering:api-style'])
     expect(filterSections(sections, 'security').flatMap(s => s.items.map(i => i.id))).toEqual(['prompt:security-review'])
   })
+
+  // MSH-10: command files (used and not used) and MCP prompts under their server
+  it('lists command files with hint and origin, unused ones with the reason, and MCP prompts by server', () => {
+    const files: SlashInvocation[] = [
+      { kind: 'file', name: 'deploy-notes', label: 'deploy-notes', description: 'Release notes', argumentHint: '<version>', path: '/p/.nexgile/commands/deploy-notes.md', commandFile: { scope: 'project', origin: 'nexgile', displayPath: '.nexgile/commands/deploy-notes.md', disableModelInvocation: false } },
+      { kind: 'file', name: 'review', label: 'review', path: '/g/review.md', commandFile: { scope: 'global', origin: 'nexgile', displayPath: '~/.nexgile/commands/review.md', disableModelInvocation: false } },
+      { kind: 'file', name: 'api-style', label: 'api-style', path: '/p/.claude/commands/api-style.md', commandFile: { scope: 'project', origin: 'claude', displayPath: '.claude/commands/api-style.md', disableModelInvocation: false } },
+      { kind: 'file', name: 'btw', label: 'btw', path: '/p/.nexgile/commands/btw.md', commandFile: { scope: 'project', origin: 'nexgile', displayPath: '.nexgile/commands/btw.md', disableModelInvocation: false, unused: { code: 'reserved', by: 'btw' } } },
+    ]
+    const mcpPrompts = [{ sourceSlug: 'gh', sourceName: 'GitHub', prompts: [{ name: 'summarize', description: 'Summarize a PR', arguments: [{ name: 'pr', required: true }] }] }]
+    const sections = buildSlashSections(input({ invocations: [...invocations, ...files], mcpPrompts }), t)
+    expect(sections.map(s => s.id)).toEqual(['modes', 'agents', 'subagents', 'skills', 'plugin-commands', 'command-files', 'mcp:gh', 'commands', 'unused-commands', 'folders'])
+    expect(items('command-files', sections)[0]).toMatchObject({ id: 'file:deploy-notes', label: '/deploy-notes', hint: '<version>', insertText: '/deploy-notes ', description: 'Release notes · slash.commandFile.origin.nexgile' })
+    // A global file replaces the built-in /review; a command file takes a steering file's name
+    expect(items('commands', sections).map(c => c.id)).not.toContain('prompt:review')
+    expect(sections.find(s => s.id === 'steering')).toBeUndefined()
+    const unused = items('unused-commands', sections)
+    expect(unused).toHaveLength(1)
+    expect(unused[0]).toMatchObject({ label: '/btw', disabled: true, description: 'slash.commandFile.unused.reserved · slash.commandFile.origin.nexgile' })
+    expect(unused[0]!.insertText).toBeUndefined()
+    const mcp = sections.find(s => s.id === 'mcp:gh')!
+    expect(mcp.label).toBe('GitHub')
+    expect(mcp.items[0]).toMatchObject({ label: '/mcp__gh__summarize', hint: '<pr>', insertText: '/mcp__gh__summarize ', description: 'Summarize a PR' })
+  })
 })

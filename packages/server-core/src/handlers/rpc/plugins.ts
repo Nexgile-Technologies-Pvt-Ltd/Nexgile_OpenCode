@@ -37,6 +37,9 @@ import { loadAllSkills } from '@nexgile/shared/skills'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { discoverCommandFiles } from '@nexgile/shared/slash-commands/commands'
+import { commandProjectRoot } from '../../sessions/session-manager/slash-command-files'
+import { watchCommandFolders } from './command-file-watcher'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.plugins.LIST,
@@ -147,7 +150,13 @@ export function registerPluginsHandlers(server: RpcServer, deps: HandlerDeps): v
   server.handle(RPC_CHANNELS.plugins.LIST_INVOCATIONS, async (_ctx, workspaceId: string, workingDirectory?: string): Promise<SlashInvocation[]> => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) return []
-    return listSlashInvocations(loadInstalledPlugins(workspace.rootPath), loadAllSkills(workspace.rootPath, existingDir(workingDirectory)))
+    // Command files (MSH-10): project folders only when trusted (unused ones are listed with the reason)
+    const projectRoot = commandProjectRoot(workspace.rootPath, existingDir(workingDirectory))
+    const commandFiles = discoverCommandFiles({ projectRoot })
+    watchCommandFolders(workspace.id, projectRoot, () => {
+      pushTyped(server, RPC_CHANNELS.plugins.COMMAND_FILES_CHANGED, { to: 'workspace', workspaceId: workspace.id }, workspace.id)
+    })
+    return listSlashInvocations(loadInstalledPlugins(workspace.rootPath), loadAllSkills(workspace.rootPath, existingDir(workingDirectory)), commandFiles)
   })
 
   server.handle(RPC_CHANNELS.plugins.RESOLVE_INVOCATION, async (_ctx, workspaceId: string, text: string, workingDirectory?: string): Promise<SlashInvocationResolution | null> => {

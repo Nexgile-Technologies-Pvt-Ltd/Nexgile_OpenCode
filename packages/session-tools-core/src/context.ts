@@ -339,6 +339,12 @@ export interface SessionToolContext {
    */
   switchMode?(modeSlug: string, reason?: string): Promise<SwitchModeResult>;
 
+  /**
+   * Run a slash command for the model (MSH-10 `run_slash_command`): a command file, a built-in
+   * prompt command or an MCP prompt. Injected by backend (SessionManager).
+   */
+  runSlashCommand?(name: string, args: string): Promise<RunSlashCommandResult>;
+
   /** Archive (archived=true) or unarchive (archived=false) another session by ID. Injected by backend. */
   archiveSession?(sessionId: string, archived: boolean): void | Promise<void>;
 
@@ -1320,6 +1326,11 @@ export interface OfficeToolCallbacks {
   /** Sends the action to the add-in and waits for its result */
   runAction(request: OfficeActionRequest): Promise<{ documentId: string; result: unknown }>;
 }
+
+/** What `runSlashCommand` gave: the command's expanded instructions, or why it refused. */
+export type RunSlashCommandResult =
+  | { ok: true; name: string; prompt: string; mode?: string }
+  | { ok: false; error: string };
 
 /** What `switchMode` did: the mode's display name, or why it refused. */
 export type SwitchModeResult =

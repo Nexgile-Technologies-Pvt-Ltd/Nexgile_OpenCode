@@ -45,7 +45,10 @@ import { handleWorkflowRunMessage } from './workflow-command'
 import { costLimitRefusal, translated } from './project-usage'
 import { listCustomAgentCommandIds, parseCustomAgentCommand } from '@nexgile/shared/custom-agents'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
-import { resolveBuiltinSlashCommand, type BuiltinSlashResolution } from '@nexgile/shared/slash-commands'
+import { parseSlashCommandText, resolveBuiltinSlashCommand, type BuiltinSlashResolution } from '@nexgile/shared/slash-commands'
+import { parseMcpPromptCommand } from '@nexgile/shared/slash-commands/mcp-prompts'
+import { buildCommandFileMessage } from '@nexgile/shared/slash-commands/commands'
+import { commandProjectRoot, mcpPromptFailureMessage, resolveCommandFileMessage, runMcpPrompt } from './slash-command-files'
 import { loadEffectiveSteeringFiles } from '@nexgile/shared/steering'
 import { sourcesOnForSession, sourceSlugsOnForSession, skillCheckForSession } from './project-tools'
 import { resolve } from 'path'
@@ -388,12 +391,35 @@ export async function sendMessage(
   // A Stop from now on (not a stale stopRequested flag) keeps this turn from starting.
   const turnStopEpoch = managed.stopEpoch ?? 0
 
+  // Custom slash commands (MSH-10): a command file's `/name` runs its expanded body (after
+  // switching to its `mode`); `/mcp__<source>__<prompt>` runs an MCP prompt once the agent and its
+  // sources are up (below). Built-in commands keep their names; command files win over skills.
+  let commandFileMessage: string | undefined
+  let mcpPromptRequest: ReturnType<typeof parseMcpPromptCommand> = null
+  if (!options?.hidden && !isCompactCommand && message.trim().startsWith('/')) {
+    mcpPromptRequest = parseMcpPromptCommand(message)
+    const parsed = mcpPromptRequest ? null : parseSlashCommandText(message)
+    const commandFile = parsed ? resolveCommandFileMessage(managed, parsed.name) : null
+    if (commandFile && parsed) {
+      if (commandFile.mode) {
+        try {
+          this.setSessionMode(sessionId, commandFile.mode)
+        } catch (e) {
+          sessionLog.warn(`/${commandFile.name}: cannot switch to mode "${commandFile.mode}":`, e)
+        }
+      }
+      commandFileMessage = buildCommandFileMessage(commandFile, parsed.args, { projectRoot: commandProjectRoot(managed.workspace.rootPath, managed.workingDirectory) })
+      sessionLog.info(`sendMessage: /${commandFile.name} (command file ${commandFile.displayPath})`)
+    }
+  }
+  const customSlash = !!commandFileMessage || !!mcpPromptRequest
+
   // Installed plugins (#62): `/plugin:command` runs the command's prompt, `/skill` mentions the
   // skill, and plugins whose keyword the message mentions activate for this turn.
   let pluginPlan: PluginTurnPlan | null = null
   if (!options?.hidden && !isCompactCommand) {
     try {
-      pluginPlan = planPluginTurn(managed.workspace.rootPath, message, managed.workingDirectory, { isSkillAllowed: skillCheckForSession(managed) })
+      pluginPlan = planPluginTurn(managed.workspace.rootPath, message, managed.workingDirectory, { isSkillAllowed: skillCheckForSession(managed), resolveInvocation: !customSlash })
       if (pluginPlan.activated.length > 0) {
         sessionLog.info(`Plugins active for this turn: ${pluginPlan.activated.map(a => a.keyword ? `${a.pluginName} ("${a.keyword}")` : a.pluginName).join(', ')}`)
       }
@@ -406,7 +432,7 @@ export async function sendMessage(
   // win, but none can take a reserved name (`/review`, `/btw`…).
   let builtinSlash: BuiltinSlashResolution | null = null
   let builtinAgentMessage: string | undefined
-  if (!options?.hidden && !isCompactCommand && !pluginPlan?.invocation && message.trim().startsWith('/')) {
+  if (!options?.hidden && !isCompactCommand && !customSlash && !pluginPlan?.invocation && message.trim().startsWith('/')) {
     try {
       const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
       builtinSlash = resolveBuiltinSlashCommand(message, loadEffectiveSteeringFiles({ projectRoot }).map(file => file.name))
@@ -535,6 +561,13 @@ export async function sendMessage(
   // ~L2956 now sees fresh tokens (or correctly-needs_auth failed sources, since
   // ensureFreshToken mirrors the disk write to source.config in-memory).
   const agent = await this.getOrCreateAgent(managed)
+  // `/mcp__<source>__<prompt> args` (MSH-10): the pool is connected now
+  let mcpPromptMessage: string | undefined
+  if (mcpPromptRequest) {
+    const result = await runMcpPrompt(managed, mcpPromptRequest.sourceSlug, mcpPromptRequest.promptName, mcpPromptRequest.args)
+    mcpPromptMessage = result.ok ? result.message : mcpPromptFailureMessage(mcpPromptRequest.sourceSlug, mcpPromptRequest.promptName, result.error)
+    sessionLog.info(`sendMessage: MCP prompt ${mcpPromptRequest.sourceSlug}/${mcpPromptRequest.promptName}${result.ok ? '' : ` failed: ${result.error}`}`)
+  }
   sendSpan.mark('agent.ready')
 
   // Always set all sources for context (even if none are enabled), including built-ins
@@ -668,7 +701,7 @@ export async function sendMessage(
 
     sendSpan.mark('chat.starting')
     agentTelemetry().turnStarted(telemetryContext(managed), message, { attachments: attachments?.length ?? 0, hidden: options?.hidden })
-    const chatIterator = agent.chat(pluginPlan?.agentMessage ?? builtinAgentMessage ?? message, modelInputAttachments.attachments, Object.keys(chatOptions).length > 0 ? chatOptions : undefined)
+    const chatIterator = agent.chat(commandFileMessage ?? mcpPromptMessage ?? pluginPlan?.agentMessage ?? builtinAgentMessage ?? message, modelInputAttachments.attachments, Object.keys(chatOptions).length > 0 ? chatOptions : undefined)
     sessionLog.info('Got chat iterator, starting iteration...')
 
     for await (const event of chatIterator) {

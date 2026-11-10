@@ -42,13 +42,17 @@ export function planPluginTurn(
   workspaceRoot: string,
   message: string,
   projectRoot?: string,
-  options: { isSkillAllowed?: (slug: string) => boolean } = {},
+  options: {
+    isSkillAllowed?: (slug: string) => boolean;
+    /** false: a command file (MSH-10) took the `/name`; only keyword activation applies */
+    resolveInvocation?: boolean;
+  } = {},
 ): PluginTurnPlan {
   const plugins = loadEnabledPlugins(workspaceRoot);
   const trimmed = message.trim();
 
   let invocation: SlashInvocationResolution | null = null;
-  if (trimmed.startsWith('/')) {
+  if (trimmed.startsWith('/') && options.resolveInvocation !== false) {
     // A skill switched off for the session's project (PRJ-08) is not run by `/name`
     const skills = loadAllSkills(workspaceRoot, projectRoot)
       .filter(skill => options.isSkillAllowed?.(skill.slug) ?? true);

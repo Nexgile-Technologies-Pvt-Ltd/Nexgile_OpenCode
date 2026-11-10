@@ -620,6 +620,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.plugins.UPDATE,
   RPC_CHANNELS.plugins.APPROVE_REVIEW,
   RPC_CHANNELS.plugins.CHANGED,
+  RPC_CHANNELS.plugins.COMMAND_FILES_CHANGED,
   // specs — the project's .nexgile/specs/ folder (per-workspace)
   RPC_CHANNELS.specs.LIST,
   RPC_CHANNELS.specs.GET,

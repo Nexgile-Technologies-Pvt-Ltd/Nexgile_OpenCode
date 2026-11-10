@@ -17,6 +17,8 @@ import {
 import { DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER, isPermissionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
 import { EDITOR_SLASH_COMMANDS, PROMPT_SLASH_COMMANDS, SUBAGENT_COMMANDS, isCommandNameSteeringCannotTake, type EditorCommandId, type PromptCommandId } from '@nexgile/shared/slash-commands'
 import type { SlashInvocation } from '@nexgile/shared/plugins/types'
+import { mcpPromptArgumentHint, mcpPromptCommandName } from '@nexgile/shared/slash-commands/mcp-prompts'
+import type { McpPromptGroup } from '@nexgile/shared/protocol'
 
 // ============================================================================
 // Types
@@ -38,7 +40,10 @@ export type EditorSlashCommandId = `editor:${EditorCommandId}`
 /** Prompt commands (MSH-08): `/init`, `/review`… type `/name `; the server builds their prompt on send */
 export type PromptSlashCommandId = `prompt:${PromptCommandId}`
 
-export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run' | 'schedule' | AgentSlashCommandId | TypedSlashCommandId | EditorSlashCommandId | PromptSlashCommandId
+/** Command files (`file:<name>`) and MCP prompts (`mcp:<source>:<prompt>`), MSH-10: type `/name ` for arguments */
+export type CustomSlashCommandId = `file:${string}` | `mcp:${string}`
+
+export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run' | 'schedule' | AgentSlashCommandId | TypedSlashCommandId | EditorSlashCommandId | PromptSlashCommandId | CustomSlashCommandId
 
 /** The agent id of an `agent:<id>` command, or null for other commands. */
 export function agentIdFromSlashCommand(commandId: SlashCommandId): string | null {
@@ -78,6 +83,8 @@ export interface SlashCommand {
   match?: string
   /** Show the description on a second line (editor commands, MSH-09) */
   showDescriptionLine?: boolean
+  /** Listed for information only (a command file that is not used, MSH-10): cannot be chosen */
+  disabled?: boolean
 }
 
 /** Folder item for the slash menu */
@@ -461,6 +468,7 @@ export function InlineSlashCommand({
 
   // Handle item selection
   const handleSelect = React.useCallback((item: SlashCommand | SlashFolderItem) => {
+    if (!isFolder(item) && item.disabled) return
     if (isFolder(item)) {
       onSelectFolder(item.path)
     } else {
@@ -578,6 +586,7 @@ export function InlineSlashCommand({
                     key={item.id}
                     role="option"
                     aria-selected={isSelected}
+                    aria-disabled={item.disabled || undefined}
                     aria-label={item.hint ? `${item.label} ${item.hint}` : item.label}
                     title={item.description || undefined}
                     data-slash-command={item.id}
@@ -586,7 +595,8 @@ export function InlineSlashCommand({
                     onMouseEnter={() => setSelectedIndex(itemIndex)}
                     className={cn(
                       MENU_ITEM_STYLE,
-                      isSelected && MENU_ITEM_SELECTED
+                      isSelected && MENU_ITEM_SELECTED,
+                      item.disabled && 'opacity-60 cursor-default'
                     )}
                   >
                     <CommandItemContent command={item} isActive={isActive} />
@@ -658,6 +668,8 @@ export interface UseInlineSlashCommandOptions {
   subagents?: boolean
   /** Offer the editor commands (`/btw`, `/context`…, MSH-09): only where a session's chat page runs them */
   editorCommands?: boolean
+  /** The session's MCP prompts, by source (MSH-10) */
+  mcpPrompts?: McpPromptGroup[]
 }
 
 export interface UseInlineSlashCommandReturn {
@@ -685,6 +697,7 @@ export interface SlashSectionsInput {
   steering: SlashSteeringItem[]
   subagents: boolean
   editorCommands?: boolean
+  mcpPrompts?: McpPromptGroup[]
 }
 
 const EDITOR_COMMAND_ICONS: Record<EditorCommandId, React.ComponentType<{ className?: string }>> = {
@@ -739,17 +752,81 @@ export function promptSlashCommands(t: (key: string, options?: Record<string, un
   })
 }
 
+type Translate = (key: string, options?: Record<string, unknown>) => string
+
+/** Where a command file comes from, for its second line */
+function commandFileOrigin(item: SlashInvocation, t: Translate): string {
+  const file = item.commandFile
+  if (!file) return ''
+  return t(`slash.commandFile.origin.${file.scope === 'global' ? 'global' : file.origin}`, { path: file.displayPath })
+}
+
+/** Why a command file is not used */
+function commandFileUnusedReason(item: SlashInvocation, t: Translate): string {
+  const unused = item.commandFile?.unused
+  if (!unused) return ''
+  switch (unused.code) {
+    case 'reserved': return t('slash.commandFile.unused.reserved', { name: unused.by })
+    case 'builtin': return t('slash.commandFile.unused.builtin', { name: unused.by })
+    case 'shadowed': return t('slash.commandFile.unused.shadowed', { path: unused.by })
+    case 'untrusted': return t('slash.commandFile.unused.untrusted')
+  }
+}
+
+/** Command files (used ones to run, unused ones with the reason) and MCP prompts by server (MSH-10) */
+function customCommandSections(invocations: SlashInvocation[], mcpPrompts: McpPromptGroup[], t: Translate): { used: SlashSection | null; unused: SlashSection | null; mcp: SlashSection[] } {
+  const files = invocations.filter(item => item.kind === 'file')
+  const used = files.filter(item => !item.commandFile?.unused)
+  const unused = files.filter(item => item.commandFile?.unused)
+  const fileItem = (item: SlashInvocation, disabled: boolean): SlashCommand => ({
+    id: `file:${item.name}${disabled ? `@${item.path}` : ''}`,
+    label: `/${item.name}`,
+    description: disabled
+      ? `${commandFileUnusedReason(item, t)} · ${commandFileOrigin(item, t)}`
+      : [item.description, commandFileOrigin(item, t)].filter(Boolean).join(' · '),
+    ...(item.argumentHint ? { hint: item.argumentHint } : {}),
+    match: item.name,
+    icon: <FileText className={MENU_ICON_SIZE} />,
+    showDescriptionLine: true,
+    ...(disabled ? { disabled: true } : { insertText: `/${item.name} ` }),
+  })
+  return {
+    used: used.length > 0 ? { id: 'command-files', label: t('slash.section.commandFiles'), items: used.map(item => fileItem(item, false)) } : null,
+    unused: unused.length > 0 ? { id: 'unused-commands', label: t('slash.section.unusedCommands'), items: unused.map(item => fileItem(item, true)) } : null,
+    mcp: mcpPrompts.filter(group => group.prompts.length > 0).map((group): SlashSection => ({
+      id: `mcp:${group.sourceSlug}`,
+      label: group.sourceName,
+      items: group.prompts.map((prompt): SlashCommand => {
+        const name = mcpPromptCommandName(group.sourceSlug, prompt.name)
+        const hint = mcpPromptArgumentHint(prompt.arguments)
+        return {
+          id: `mcp:${group.sourceSlug}:${prompt.name}`,
+          label: `/${name}`,
+          description: prompt.description ?? prompt.title ?? '',
+          ...(hint ? { hint } : {}),
+          match: `${name} ${prompt.name} ${group.sourceName}`,
+          icon: <Puzzle className={MENU_ICON_SIZE} />,
+          insertText: `/${name} `,
+          showDescriptionLine: !!(prompt.description ?? prompt.title),
+        }
+      }),
+    })),
+  }
+}
+
 /**
  * The inline `/` menu's sections: modes, agents, sub-agents, skills, plugin commands, steering,
  * commands and recent folders (empty sections are left out). Exported for tests.
  */
 export function buildSlashSections(
-  { modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering: allSteering, subagents, editorCommands = false }: SlashSectionsInput,
+  { modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering: allSteering, subagents, editorCommands = false, mcpPrompts = [] }: SlashSectionsInput,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): SlashSection[] {
   const result: SlashSection[] = []
   // A steering file named like an editor or prompt command (`/btw`, `/review`…) never replaces it (MSH-08/09)
-  const steering = allSteering.filter(file => !isCommandNameSteeringCannotTake(file.name))
+  // …and a command file of the same name takes it too (MSH-10)
+  const commandFileNames = new Set(invocations.filter(item => item.kind === 'file' && !item.commandFile?.unused).map(item => item.name.toLowerCase()))
+  const steering = allSteering.filter(file => !isCommandNameSteeringCannotTake(file.name) && !commandFileNames.has(file.name.toLowerCase()))
 
   // Permissions section (NAM-01: "Mode" is the agent role; permission levels are "Permissions")
   result.push({
@@ -827,6 +904,11 @@ export function buildSlashSections(
     })
   }
 
+  // Command files and MCP prompts (MSH-10)
+  const custom = customCommandSections(invocations, mcpPrompts, t)
+  if (custom.used) result.push(custom.used)
+  result.push(...custom.mcp)
+
   // Steering files: `/name` adds the file to the turn
   if (steering.length > 0) {
     result.push({
@@ -870,13 +952,15 @@ export function buildSlashSections(
     items: [
       // Prompt commands (MSH-08) and editor commands (MSH-09) first, then /compact, /schedule and
       // the workflow runner
-      ...promptSlashCommands(t),
+      // A global command file can replace a prompt command (MSH-10): then only the file is listed
+      ...promptSlashCommands(t).filter(item => !custom.used?.items.some(file => file.label === item.label)),
       ...(editorCommands ? editorSlashCommands(t) : []),
       compactCommand,
       scheduleCommand,
       ...(workflowsEnabled ? [workflowRunCommand] : []),
     ],
   })
+  if (custom.unused) result.push(custom.unused)
 
   // Recent folders section - sorted alphabetically by folder name, show all
   if (recentFolders.length > 0) {
@@ -904,6 +988,7 @@ export function buildSlashSections(
 }
 
 const EMPTY_INVOCATIONS: SlashInvocation[] = []
+const EMPTY_MCP_PROMPTS: McpPromptGroup[] = []
 const EMPTY_STEERING: SlashSteeringItem[] = []
 
 export function useInlineSlashCommand({
@@ -920,6 +1005,7 @@ export function useInlineSlashCommand({
   steering = EMPTY_STEERING,
   subagents = true,
   editorCommands = false,
+  mcpPrompts = EMPTY_MCP_PROMPTS,
 }: UseInlineSlashCommandOptions): UseInlineSlashCommandReturn {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = React.useState(false)
@@ -934,8 +1020,8 @@ export function useInlineSlashCommand({
 
   // Build sections from commands and folders
   const sections = React.useMemo(
-    () => buildSlashSections({ modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents, editorCommands }, t),
-    [modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents, editorCommands, t],
+    () => buildSlashSections({ modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents, editorCommands, mcpPrompts }, t),
+    [modes, recentFolders, homeDir, workflowsEnabled, agents, invocations, steering, subagents, editorCommands, mcpPrompts, t],
   )
 
   const handleInputChange = React.useCallback((value: string, cursorPosition: number) => {

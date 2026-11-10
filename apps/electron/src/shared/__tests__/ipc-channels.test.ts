@@ -359,6 +359,7 @@ const EXPECTED_CHANNELS: string[] = [
   'plugins:approveReview',
   'plugins:changed',
   'plugins:checkUpdates',
+  'plugins:commandFilesChanged',
   'plugins:get',
   'plugins:installFromArchive',
   'plugins:installFromFolder',

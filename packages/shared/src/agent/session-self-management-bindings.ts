@@ -63,6 +63,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'runSlashCommand', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.runSlashCommandFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'archiveSession', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.archiveSessionFn;

@@ -26,6 +26,7 @@ import type { EditorCommandRequest, EditorCommandResultMap, ContextUsageReport, 
 import { normalizeSessionGoal, newSessionGoal, type SessionGoal } from '@nexgile/shared/slash-commands/goal'
 import { btwContextStart } from '@nexgile/shared/slash-commands/btw'
 import * as btw from './btw'
+import { listMcpPrompts } from './slash-command-files'
 import { BATCH_PLANNER_SYSTEM_PROMPT, buildBatchPlannerPrompt, buildBatchTaskPrompt, parseBatchPlan, type BatchPlan } from '@nexgile/shared/slash-commands/batch'
 import { applyImportPlan, planImport, type ImportContext } from '@nexgile/shared/slash-commands/import-plan'
 import { applySkillMigration, planSkillMigration } from '@nexgile/shared/slash-commands/migrate-skills'
@@ -310,6 +311,8 @@ export async function runEditorCommand<K extends EditorCommandRequest['kind']>(
     }
     case 'migratePlan':
       return planSkillMigration(projectRootOf(managed), { includeGlob: req.includeGlob, removeOriginals: req.removeOriginals }) as R
+    case 'mcpPrompts':
+      return await listMcpPrompts(managed) as R
     case 'migrateApply': {
       const plan = planSkillMigration(projectRootOf(managed), { includeGlob: req.includeGlob, removeOriginals: req.removeOriginals })
       const result = applySkillMigration(plan, req.itemIds)

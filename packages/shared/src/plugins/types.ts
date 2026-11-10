@@ -351,9 +351,10 @@ export interface PluginInstallResult {
  * One thing the `/` menu can run.
  * - kind 'command': a plugin command, `/{plugin}:{command}`
  * - kind 'skill': a skill (plugin or not), `/{slug}`
+ * - kind 'file': a command file (MSH-10), `/{name}`; listed even when not used, with the reason
  */
 export interface SlashInvocation {
-  kind: 'command' | 'skill';
+  kind: 'command' | 'skill' | 'file';
   /** Text after the slash, e.g. "github-tools:review" or "commit" */
   name: string;
   /** Display label */
@@ -366,6 +367,8 @@ export interface SlashInvocation {
   skillSlug?: string;
   /** Absolute path to the command file or SKILL.md */
   path: string;
+  /** Command files (kind 'file'): where it comes from and whether it is used */
+  commandFile?: Omit<import('../slash-commands/commands.ts').CommandFileInfo, 'name' | 'path' | 'description' | 'argumentHint'>;
 }
 
 /** What `/name args` resolves to */

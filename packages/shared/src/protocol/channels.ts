@@ -354,6 +354,8 @@ export const RPC_CHANNELS = {
     VALIDATE: 'plugins:validate',
     /** (workspaceId, workingDirectory?) → SlashInvocation[]: what the `/` menu can run */
     LIST_INVOCATIONS: 'plugins:listInvocations',
+    /** push (workspaceId): a command file folder changed (MSH-10); clients list the invocations again */
+    COMMAND_FILES_CHANGED: 'plugins:commandFilesChanged',
     /** (workspaceId, text, workingDirectory?) → SlashInvocationResolution | null */
     RESOLVE_INVOCATION: 'plugins:resolveInvocation',
     /** (workspaceId, name) → reveal the plugin folder in Finder/Explorer */

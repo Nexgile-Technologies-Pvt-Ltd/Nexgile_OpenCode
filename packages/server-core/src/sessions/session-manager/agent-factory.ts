@@ -5,6 +5,7 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
+import { runSlashCommandForAgent } from './slash-command-files'
 import { createGoalHandler } from './editor-commands'
 import { EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
@@ -1188,6 +1189,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       },
       // switch_mode (MSH-02): this session only; hidden modes are refused
       switchModeFn: async (modeSlug: string) => this.switchSessionModeFromAgent(managed.id, modeSlug),
+      runSlashCommandFn: (name: string, args: string) => runSlashCommandForAgent.call(this, managed, name, args),
       // archive_session — archive/unarchive ANOTHER session by ID. Scoped to the
       // invoking session's workspace and blocked mid-turn (guard logic lives in
       // archive-guards.ts so it is unit-testable); delegates to the existing

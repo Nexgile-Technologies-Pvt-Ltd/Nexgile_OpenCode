@@ -114,7 +114,9 @@ test('prompt commands: /init, /review staged, /security-review quick, /create-sk
   }
   await expect(menu.locator('[data-slash-command="prompt:review"]')).toContainText('[uncommitted|staged|unpushed|branch|commit|pr] [guidance]')
   await window.keyboard.type('review')
-  await expect(menu.getByRole('option', { name: /^\/review\b/ })).toHaveCount(1)
+  // One /review to choose; the project file is only listed as not used (MSH-10)
+  await expect(menu.locator('[role="option"]:not([aria-disabled="true"])').filter({ hasText: /^\/review\b/ })).toHaveCount(1)
+  await expect(menu.locator('[data-slash-command^="file:review@"]')).toContainText('Not used: the built-in /review comes first')
   await expect(menu.locator('[data-slash-command="steering:review"]')).toHaveCount(0)
   await window.screenshot({ path: test.info().outputPath('prompt-commands-menu.png') })
   await window.keyboard.press('Escape')

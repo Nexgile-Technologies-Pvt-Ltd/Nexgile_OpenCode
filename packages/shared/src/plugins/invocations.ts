@@ -13,13 +13,32 @@ import { readPluginMarkdownFile } from './manifest.ts';
 import { getPluginSourceSlugs } from './activation.ts';
 import type { LoadedPlugin, SlashInvocation, SlashInvocationResolution } from './types.ts';
 import { isReservedSlashCommandName } from '../slash-commands/editor-commands.ts';
+import type { CommandFileInfo } from '../slash-commands/commands.ts';
 
 /** `/name` or `/plugin:name`, then optional arguments */
 const SLASH_PATTERN = /^\/([a-z0-9][\w-]*)(?::([\w-]+))?(?:\s+([\s\S]*))?$/i;
 
-/** Everything the `/` menu can run: enabled plugin commands, then skills */
-export function listSlashInvocations(plugins: LoadedPlugin[], skills: LoadedSkill[]): SlashInvocation[] {
+/**
+ * Everything the `/` menu can run: command files (MSH-10, used or not), enabled plugin commands,
+ * then skills. A skill named like a used command file is left out: the command file wins.
+ */
+export function listSlashInvocations(plugins: LoadedPlugin[], skills: LoadedSkill[], commandFiles: readonly CommandFileInfo[] = []): SlashInvocation[] {
   const items: SlashInvocation[] = [];
+  const fileNames = new Set<string>();
+  for (const file of commandFiles) {
+    // A CommandFile carries its body too: never send it to the menu
+    const { name, path, description, argumentHint, body: _body, ...commandFile } = file as CommandFileInfo & { body?: string };
+    if (!file.unused) fileNames.add(name.toLowerCase());
+    items.push({
+      kind: 'file',
+      name,
+      label: name,
+      ...(description ? { description } : {}),
+      ...(argumentHint ? { argumentHint } : {}),
+      path,
+      commandFile,
+    });
+  }
   for (const plugin of plugins) {
     if (!plugin.enabled) continue;
     for (const command of plugin.commands) {
@@ -37,7 +56,7 @@ export function listSlashInvocations(plugins: LoadedPlugin[], skills: LoadedSkil
   }
   for (const skill of skills) {
     // A skill named like a built-in or editor command (`/btw`, `/compact`…) never replaces it
-    if (isReservedSlashCommandName(skill.slug)) continue;
+    if (isReservedSlashCommandName(skill.slug) || fileNames.has(skill.slug.toLowerCase())) continue;
     items.push({
       kind: 'skill',
       name: skill.slug,

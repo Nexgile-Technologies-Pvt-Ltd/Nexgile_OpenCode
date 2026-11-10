@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/slash-command-menu'
 import { useCustomAgents } from '@/hooks/useCustomAgents'
 import { useSlashMenuSources } from '@/hooks/useSlashMenuSources'
+import type { McpPromptGroup } from '@nexgile/shared/protocol'
 import { useSessionProjectTools } from '@/hooks/useSessionProjectTools'
 import { isProjectToolOn } from '@nexgile/shared/projects/tools'
 import { NewCustomAgentDialog } from './NewCustomAgentDialog'
@@ -1058,13 +1059,15 @@ export function FreeFormInput({
   } : undefined), [onWorkingDirectoryChange, workspaceId, sessionId, hasWorkingFolder, workingDirectory, pickCodingFolder])
   const workflowsEnabled = useAtomValue(workflowsEnabledAtom)
   // Skills, plugin commands and steering files for the `/` menu (E8-6)
-  const slashSources = useSlashMenuSources(workspaceId, workingDirectory)
+  const slashSources = useSlashMenuSources(workspaceId, workingDirectory, folderTrusted)
   // Project tools (PRJ-08): skills switched off for the session's project are not offered
   const projectTools = useSessionProjectTools(sessionId)
   const slashInvocations = React.useMemo(
     () => slashSources.invocations.filter(inv => inv.kind !== 'skill' || isProjectToolOn(projectTools, 'skills', inv.skillSlug ?? inv.name)),
     [slashSources.invocations, projectTools],
   )
+  // The session's MCP prompts (MSH-10), read when the `/` menu opens: sources connect with the agent
+  const [mcpPrompts, setMcpPrompts] = React.useState<McpPromptGroup[]>([])
   const inlineSlash = useInlineSlashCommand({
     inputRef: richInputRef,
     modes: availableModes,
@@ -1079,7 +1082,20 @@ export function FreeFormInput({
     steering: slashSources.steering,
     // Editor commands (MSH-09) run in a session's chat page
     editorCommands: !!sessionId,
+    mcpPrompts,
   })
+  const slashMenuOpen = inlineSlash.isOpen
+  React.useEffect(() => {
+    if (!slashMenuOpen || !sessionId || !window.electronAPI?.sessionCommand) return
+    let cancelled = false
+    window.electronAPI.sessionCommand(sessionId, { type: 'editorCommand', request: { kind: 'mcpPrompts' } })
+      .then((groups) => {
+        if (cancelled) return
+        setMcpPrompts(current => JSON.stringify(current) === JSON.stringify(groups) ? current : groups)
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [slashMenuOpen, sessionId])
 
   // Handle mention selection (sources, skills, files)
   const handleMentionSelect = React.useCallback((item: MentionItem) => {

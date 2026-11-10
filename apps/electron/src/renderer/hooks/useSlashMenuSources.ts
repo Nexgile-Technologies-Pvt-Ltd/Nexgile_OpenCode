@@ -3,7 +3,7 @@ import type { SlashInvocation } from '@nexgile/shared/plugins/types'
 import type { SlashSteeringItem } from '@/components/ui/slash-command-menu'
 
 export interface SlashMenuSources {
-  /** Skills (`/skill-name`) and plugin commands (`/plugin:command`) */
+  /** Skills (`/skill-name`), plugin commands (`/plugin:command`) and command files (`/name`, MSH-10) */
   invocations: SlashInvocation[]
   /** Steering files offered as `/name`: every file the project uses except `always` ones (already in context) */
   steering: SlashSteeringItem[]
@@ -16,7 +16,7 @@ const EMPTY: SlashMenuSources = { invocations: [], steering: [] }
  * skills and plugin commands, and steering files. Re-read when skills, plugins
  * or steering change, and when the window regains focus.
  */
-export function useSlashMenuSources(workspaceId: string | null | undefined, workingDirectory?: string): SlashMenuSources {
+export function useSlashMenuSources(workspaceId: string | null | undefined, workingDirectory?: string, folderTrusted?: boolean): SlashMenuSources {
   const [sources, setSources] = React.useState<SlashMenuSources>(EMPTY)
   const requestRef = React.useRef(0)
 
@@ -45,7 +45,8 @@ export function useSlashMenuSources(workspaceId: string | null | undefined, work
     if (request !== requestRef.current) return
     // Keep the same object when nothing changed, so the menu does not rebuild on every focus
     setSources(current => JSON.stringify(current) === JSON.stringify({ invocations, steering }) ? current : { invocations, steering })
-  }, [workspaceId, workingDirectory])
+    // Trusting the folder turns its command files on (MSH-10): list again
+  }, [workspaceId, workingDirectory, folderTrusted])
 
   React.useEffect(() => {
     void refresh()
@@ -54,6 +55,8 @@ export function useSlashMenuSources(workspaceId: string | null | undefined, work
       api?.onSkillsChanged?.((changed) => { if (changed === workspaceId) void refresh() }),
       api?.onPluginsChanged?.((changed) => { if (changed === workspaceId) void refresh() }),
       api?.onSteeringChanged?.((changed) => { if (changed === workspaceId) void refresh() }),
+      // Command files (MSH-10): the server watches their folders
+      api?.onCommandFilesChanged?.((changed) => { if (changed === workspaceId) void refresh() }),
     ]
     const onFocus = () => { void refresh() }
     window.addEventListener('focus', onFocus)
