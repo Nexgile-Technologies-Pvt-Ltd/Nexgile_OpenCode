@@ -15,7 +15,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useEffect, useState, useCallback, useMemo } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { useAtom, useAtomValue } from 'jotai'
 import { Archive, ArchiveRestore, ExternalLink, FolderOpen, Link2, Plus, Target, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -115,26 +115,45 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const [newUrlTitle, setNewUrlTitle] = useState('')
   const [addingUrl, setAddingUrl] = useState(false)
 
-  // Load project (and re-load on broadcast)
+  // Load project (and re-load on broadcast). Only the first load shows the spinner: a reload
+  // after a save (any projects:changed broadcast) refreshes in place, so the page keeps its
+  // scroll position and the section being edited stays mounted (THR-21).
+  const shownRef = useRef<{ slug: string; fields: Record<'name' | 'description' | 'workingDirectory' | 'goal' | 'color' | 'icon', string> } | null>(null)
   const loadProject = useCallback(async () => {
     if (!workspaceId) return
-    setLoading(true)
+    if (shownRef.current?.slug !== projectSlug) {
+      shownRef.current = null
+      setLoading(true)
+    }
     setError(null)
     try {
       const result = await window.electronAPI.getProject(workspaceId, projectSlug)
       if (!result) {
         setError(t('projectInfo.notFound'))
         setProject(null)
+        shownRef.current = null
         return
       }
       const loaded = result as LoadedProject
       setProject(loaded)
-      setEditName(loaded.config.name)
-      setEditDescription(loaded.config.description ?? '')
-      setEditWorkingDir(loaded.config.workingDirectory ?? '')
-      setEditGoal(loaded.config.goal ?? '')
-      setEditColor(loaded.config.color ?? '')
-      setEditIcon(loaded.config.icon ?? '')
+      const fields = {
+        name: loaded.config.name,
+        description: loaded.config.description ?? '',
+        workingDirectory: loaded.config.workingDirectory ?? '',
+        goal: loaded.config.goal ?? '',
+        color: loaded.config.color ?? '',
+        icon: loaded.config.icon ?? '',
+      }
+      // A field the person is editing (changed from what was last shown) keeps their text.
+      const before = shownRef.current?.fields
+      const take = (key: keyof typeof fields) => (current: string) => (!before || current === before[key] ? fields[key] : current)
+      setEditName(take('name'))
+      setEditDescription(take('description'))
+      setEditWorkingDir(take('workingDirectory'))
+      setEditGoal(take('goal'))
+      setEditColor(take('color'))
+      setEditIcon(take('icon'))
+      shownRef.current = { slug: projectSlug, fields }
     } catch (err) {
       console.error('[ProjectInfoPage] Failed to load project:', err)
       setError(err instanceof Error ? err.message : String(err))
