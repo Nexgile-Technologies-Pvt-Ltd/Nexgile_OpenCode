@@ -404,6 +404,10 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
     // The toolbar's recording time and Stop (BRW-08)
     ...(instance.recording ? { recording: recordingInfo(instance.recording) } : {}),
     ...(instance.trace ? { tracing: true } : {}),
+    // The session bar's device, media and offline badges (BRW-10)
+    ...(instance.device ? { device: instance.device } : {}),
+    ...(Object.keys(instance.media).length > 0 ? { media: { ...instance.media } } : {}),
+    ...(instance.offline ? { offline: true } : {}),
     issueCount: instance.diagnostics.length,
     // Pause (BRW-04): the session bar's Step / Resume and the call that waits
     ...(instance.pause.paused || instance.pause.waiters.length > 0 ? { pause: pauseStateOf(instance) } : {}),

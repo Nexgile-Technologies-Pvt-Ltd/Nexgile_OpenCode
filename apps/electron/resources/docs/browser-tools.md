@@ -261,6 +261,15 @@ Debug runtime issues, requests, synchronization points, and download progress.
 ### `focus [windowId]` / `windows`
 Manage and inspect browser window ownership and visibility.
 
+### Devices, media and offline: `navigate --device`, `device`, `emulate-media`, `network-state`
+Check how a page looks and works on a phone, in dark mode or offline.
+
+- `navigate <url> --device phone` opens the page as a phone: a Pixel 7's mobile browser, 412×839 CSS pixels at 2.625 pixel density, touch (`(pointer: coarse)` matches) and its Android user agent. `--device tablet` is a Galaxy Tab S9 (640×1024, 2.5, touch). `--device desktop` gives the session the panel's size again. Use a session of its own for the phone (`browser_tool` with `session: "phone"`) when you compare it with the desktop.
+- `device <phone|tablet|desktop>` moves the session to another device and reloads the page. Cookies, storage and sign-ins are kept, so a signed-in user stays signed in. The Browser panel shows the device ("Phone · Pixel 7") and draws its screen at the device's size, scaled down when the panel is smaller; screenshots are the device's whole screen.
+- `window-resize` is refused while the session is a phone or tablet: run `device desktop` first.
+- `emulate-media --color-scheme dark` emulates CSS media features: `--color-scheme light|dark`, `--reduced-motion reduce|no-preference`, `--forced-colors active|none`, `--contrast more|no-preference`, `--media screen|print`. A value of `default` gives one back to the page; `emulate-media reset` gives back all.
+- `network-state offline` makes every request of the session fail and `navigator.onLine` false. Set it back with `network-state online` when the check is done.
+
 ### Recording: `start-video`, `video-chapter`, `stop-video`, `start-tracing`, `stop-tracing`
 Record what you do when the user asks for a demo, a bug reproduction or proof that a flow works.
 

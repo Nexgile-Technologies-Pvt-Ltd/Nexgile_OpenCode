@@ -51,3 +51,34 @@ describe('listBrowserPanelSessions', () => {
     expect(sessions.map(s => s.key)).toEqual([YOUR_BROWSING_KEY, 'task:admin', 'task:guest'])
   })
 })
+
+describe('BrowserSessionBar badges (BRW-10)', () => {
+  const render = async (extra: Partial<BrowserInstanceInfo>) => {
+    const { createElement } = await import('react')
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const { BrowserSessionBar } = await import('../BrowserSessionBar')
+    const withInfo = { ...infos, 'b-main': info('b-main', { ownerType: 'session', ownerSessionId: 's1', boundSessionId: 's1', browserSession: 'main', ...extra }) }
+    const sessions = listBrowserPanelSessions({ sessionId: 's1', tabs: ['b-main'], boundId: 'b-main', infos: withInfo })
+    const noop = () => {}
+    return renderToStaticMarkup(createElement(BrowserSessionBar, {
+      sessions, current: currentBrowserPanelSession(sessions, 'b-main'), infos: withInfo, waitingForUser: false,
+      onSelect: noop, onClose: noop, onTakeOver: noop, onGiveBack: noop, onPause: noop, onStep: noop, onResume: noop,
+    }))
+  }
+
+  it('says what device the session is, and what it emulates', async () => {
+    const html = await render({ device: 'phone', media: { colorScheme: 'dark' }, offline: true })
+    expect(html).toContain('data-browser-device="phone"')
+    expect(html).toContain('browser.sessions.device.phone')
+    expect(html).toContain('title="browser.sessions.device.phoneHint"')
+    expect(html).toContain('browser.sessions.mediaDark')
+    expect(html).toContain('data-browser-offline')
+  })
+
+  it('shows no badge for a session that never named a device', async () => {
+    const html = await render({})
+    expect(html).not.toContain('data-browser-device')
+    expect(html).not.toContain('data-browser-media')
+    expect(html).not.toContain('data-browser-offline')
+  })
+})

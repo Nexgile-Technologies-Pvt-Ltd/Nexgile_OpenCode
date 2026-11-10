@@ -1395,6 +1395,12 @@ export interface BrowserInstanceInfo {
   recording?: import('./browser-recording').BrowserRecordingInfo
   /** The agent traces this browser (BRW-08). */
   tracing?: boolean
+  /** The device the session is, once a call named one (BRW-10): the session bar's "Phone · Pixel 7". */
+  device?: import('./browser-devices').BrowserDevice
+  /** CSS media features the agent emulates here (BRW-10). */
+  media?: import('./browser-devices').BrowserMediaState
+  /** The agent took the session offline (BRW-10): every request fails. */
+  offline?: boolean
 }
 
 // ---------------------------------------------------------------------------

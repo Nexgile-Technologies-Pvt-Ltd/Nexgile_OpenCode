@@ -26,6 +26,7 @@ export type BrowserCapabilityMethod =
   | 'browserStep'
   | 'pageCards'
   | 'browserRecording'
+  | 'browserEmulation'
   | 'destroyInstance'
   | 'destroyForSession'
   | 'getInstance'

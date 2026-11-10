@@ -301,8 +301,11 @@ export function captionForBrowserCommand(parts: readonly string[], nameOf?: (ref
     case 'open':
       return 'Open the browser'
     case 'navigate': {
-      const url = captionUrl(args.join(' '))
-      return url ? `Open ${url}` : 'Open a page'
+      const deviceAt = args.findIndex(part => part.toLowerCase() === '--device')
+      const device = deviceAt >= 0 ? args[deviceAt + 1]?.toLowerCase() : undefined
+      const url = captionUrl((deviceAt >= 0 ? [...args.slice(0, deviceAt), ...args.slice(deviceAt + 2)] : args).join(' '))
+      const on = device === 'phone' || device === 'tablet' ? ` on a ${device}` : ''
+      return url ? `Open ${url}${on}` : 'Open a page'
     }
     case 'snapshot':
       return 'Read the page'
@@ -389,6 +392,18 @@ export function captionForBrowserCommand(parts: readonly string[], nameOf?: (ref
       return 'Close the browser window'
     case 'hide':
       return 'Hide the browser window'
+    case 'device': {
+      const device = args[0]?.toLowerCase()
+      return device === 'phone' || device === 'tablet' || device === 'desktop' ? `Switch to a ${device}` : 'Switch the device'
+    }
+    case 'emulate-media': {
+      const schemeAt = args.findIndex(part => part.toLowerCase() === '--color-scheme')
+      const scheme = schemeAt >= 0 ? args[schemeAt + 1]?.toLowerCase() : undefined
+      if (args[0]?.toLowerCase() === 'reset') return 'Stop emulating media'
+      return scheme === 'dark' ? 'Emulate dark mode' : scheme === 'light' ? 'Emulate light mode' : 'Emulate media features'
+    }
+    case 'network-state':
+      return args[0]?.toLowerCase() === 'offline' ? 'Go offline' : 'Go back online'
     case 'start-video':
       return args[0]?.toLowerCase() === 'webm' ? 'Start a video recording' : 'Start a GIF recording'
     case 'video-chapter': {

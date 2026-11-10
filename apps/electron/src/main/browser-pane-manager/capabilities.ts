@@ -129,6 +129,10 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
       const [, browserSession, action] = args as [string, string | undefined, BrowserRecordingAction]
       return this.browserRecording(ownerKey, browserSession, action)
     }
+    case 'browserEmulation': {
+      const [, browserSession, action] = args as [string, string | undefined, import('@nexgile/shared/protocol').BrowserEmulationAction]
+      return this.browserEmulation(ownerKey, browserSession, action)
+    }
     case 'browserStep': {
       const [, browserSession, action] = args as [string, string | undefined, BrowserStepAction]
       return this.browserStep(ownerKey, browserSession, action)

@@ -383,12 +383,43 @@ const VERIFY_SELECTION_FN = `function(popup, option, text) { /* craft:verify-sel
   return { ok: reflects || marked || closed }
 }`
 
+/**
+ * What the page is emulated as (BRW-10): a device's screen, touch and user agent, CSS media
+ * features, offline. Overrides last only while the debugger is attached, so the debugger stays
+ * attached while any is set, and they are sent again after it was detached (DevTools opened).
+ */
+export interface CdpEmulation {
+  device?: {
+    width: number
+    height: number
+    deviceScaleFactor: number
+    mobile: boolean
+    screenWidth?: number
+    screenHeight?: number
+    /** How much smaller the page is drawn to fit the panel (the page's CSS keeps the device's size). */
+    scale: number
+    touch: boolean
+    userAgent?: string
+    userAgentMetadata?: Record<string, unknown>
+  }
+  /** CSS media features by CSS name (`prefers-color-scheme`), and the media type. */
+  media?: { type?: string; features: Array<{ name: string; value: string }> }
+  offline?: boolean
+}
+
+function emulationIsActive(emulation: CdpEmulation | null): boolean {
+  return !!emulation && (!!emulation.device || !!emulation.media || !!emulation.offline)
+}
+
 export class BrowserCDP {
   private webContents: WebContents
   private attached = false
   private detachListenerRegistered = false
   private idleDetachTimer: ReturnType<typeof setTimeout> | null = null
   private screencastListener: ((event: unknown, method: string, params: any) => void) | null = null
+  private emulation: CdpEmulation | null = null
+  /** What the page has now, so a change only sends what changed. */
+  private appliedEmulation: CdpEmulation | null = null
   // Map from "@eN" refs to backend node IDs for the current snapshot.
   private refMap: Map<string, number> = new Map()
   // Map from "@eN" refs to semantic details captured during snapshot.
@@ -424,16 +455,101 @@ export class BrowserCDP {
       this.detachListenerRegistered = true
       this.webContents.debugger.on('detach', () => {
         this.attached = false
+        // The overrides went with the debugger: attach again (once DevTools let go) and send them
+        this.appliedEmulation = null
+        if (emulationIsActive(this.emulation)) {
+          setTimeout(() => {
+            if (this.attached || this.webContents.isDestroyed() || !emulationIsActive(this.emulation)) return
+            void this.ensureAttached().catch(() => {})
+          }, 1_000)
+        }
+      })
+    }
+
+    // A fresh attachment carries none of the page's overrides
+    this.appliedEmulation = null
+    if (emulationIsActive(this.emulation)) {
+      await this.applyEmulation().catch((error) => {
+        mainLog.warn(`[browser-cdp] emulation not applied: ${error instanceof Error ? error.message : String(error)}`)
       })
     }
   }
+
+  /** The page's emulation (BRW-10); null gives the page its own screen, input, media and network back. */
+  async setEmulation(emulation: CdpEmulation | null): Promise<void> {
+    this.emulation = emulationIsActive(emulation) ? emulation : null
+    if (!this.attached && !this.appliedEmulation && !this.emulation) return
+    if (!this.attached) {
+      await this.ensureAttached()
+    } else {
+      await this.applyEmulation()
+    }
+    this.resetIdleDetachTimer()
+  }
+
+  /** Send the overrides that differ from what the page has (raw commands: called while attaching). */
+  private async applyEmulation(): Promise<void> {
+    const want = this.emulation
+    const had = this.appliedEmulation
+    const send = (method: string, params?: Record<string, unknown>) => this.webContents.debugger.sendCommand(method, params)
+    const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+
+    if (!same(want?.device, had?.device)) {
+      const device = want?.device
+      if (device) {
+        await send('Emulation.setDeviceMetricsOverride', {
+          width: device.width,
+          height: device.height,
+          deviceScaleFactor: device.deviceScaleFactor,
+          mobile: device.mobile,
+          scale: device.scale,
+          ...(device.screenWidth ? { screenWidth: device.screenWidth, screenHeight: device.screenHeight } : {}),
+        })
+        await send('Emulation.setTouchEmulationEnabled', { enabled: device.touch, ...(device.touch ? { maxTouchPoints: 5 } : {}) })
+        await send('Emulation.setEmitTouchEventsForMouse', { enabled: device.touch, ...(device.touch ? { configuration: 'mobile' } : {}) })
+        if (device.userAgent) {
+          await send('Emulation.setUserAgentOverride', {
+            userAgent: device.userAgent,
+            ...(device.userAgentMetadata ? { userAgentMetadata: device.userAgentMetadata } : {}),
+            platform: 'Linux armv81',
+          })
+        }
+      } else if (had?.device) {
+        await send('Emulation.clearDeviceMetricsOverride')
+        await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+        await send('Emulation.setEmitTouchEventsForMouse', { enabled: false })
+        // An empty user agent ends the override
+        await send('Emulation.setUserAgentOverride', { userAgent: '' })
+      }
+    }
+
+    if (!same(want?.media, had?.media)) {
+      const media = want?.media
+      await send('Emulation.setEmulatedMedia', {
+        media: media?.type ?? '',
+        features: ['prefers-color-scheme', 'prefers-reduced-motion', 'forced-colors', 'prefers-contrast'].map(name => ({
+          name,
+          value: media?.features.find(feature => feature.name === name)?.value ?? '',
+        })),
+      })
+    }
+
+    if (!!want?.offline !== !!had?.offline) {
+      await send('Network.enable').catch(() => {})
+      await send('Network.emulateNetworkConditions', { offline: !!want?.offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+      if (!want?.offline) await send('Network.disable').catch(() => {})
+    }
+
+    this.appliedEmulation = want ? JSON.parse(JSON.stringify(want)) as CdpEmulation : null
+  }
+
 
   private resetIdleDetachTimer(): void {
     if (this.idleDetachTimer) {
       clearTimeout(this.idleDetachTimer)
     }
-    // A screencast (BRW-08 recording) keeps the debugger attached until it stops
-    if (this.screencastListener) {
+    // A screencast (BRW-08 recording) or emulation (BRW-10) keeps the debugger attached until it stops
+    if (this.screencastListener || emulationIsActive(this.emulation)) {
       this.idleDetachTimer = null
       return
     }

@@ -9,7 +9,9 @@
  * the allowed sites, or whose requests the agent answers itself. Close this session ends one of
  * the agent's sessions: its next call starts it over, and is told so. Take over hands one of the
  * agent's sessions to the user (BRW-03): the agent's browser calls wait until Give back, or until
- * the user sends it a message. Pause holds the agent's next browser call in front of the browser and
+ * the user sends it a message. A session the agent made a phone or tablet shows it ("Phone · Pixel
+ * 7"), with Dark mode / Media and Offline badges for what it emulates (BRW-10). Pause holds the
+ * agent's next browser call in front of the browser and
  * names it; Step runs that one call and holds the next; Resume lets them all go (BRW-04).
  */
 
@@ -17,7 +19,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pause, Play, StepForward, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { DEFAULT_BROWSER_SESSION } from '@nexgile/shared/protocol'
+import { DEFAULT_BROWSER_SESSION, describeBrowserMediaState } from '@nexgile/shared/protocol'
 import type { BrowserInstanceInfo } from '../../../shared/types'
 
 /** The panel's entry for the user's own tabs. */
@@ -171,6 +173,30 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
           className="shrink-0 rounded bg-warning-tint px-1.5 py-0.5 text-[12px] text-warning"
         >
           {t('browser.sessions.mocked')}
+        </span>
+      )}
+
+      {info?.device && (
+        <span
+          data-browser-device={info.device}
+          title={t(`browser.sessions.device.${info.device}Hint`)}
+          className="shrink-0 rounded bg-fill-hover px-1.5 py-0.5 text-[12px] text-secondary"
+        >
+          {t(`browser.sessions.device.${info.device}`)}
+        </span>
+      )}
+      {info?.media && Object.keys(info.media).length > 0 && (
+        <span
+          data-browser-media=""
+          title={t('browser.sessions.mediaHint', { what: describeBrowserMediaState(info.media) })}
+          className="shrink-0 rounded bg-fill-hover px-1.5 py-0.5 text-[12px] text-secondary"
+        >
+          {info.media.colorScheme === 'dark' ? t('browser.sessions.mediaDark') : info.media.colorScheme === 'light' ? t('browser.sessions.mediaLight') : t('browser.sessions.media')}
+        </span>
+      )}
+      {info?.offline && (
+        <span data-browser-offline="" title={t('browser.sessions.offlineHint')} className="shrink-0 rounded bg-warning-tint px-1.5 py-0.5 text-[12px] text-warning">
+          {t('browser.sessions.offline')}
         </span>
       )}
 

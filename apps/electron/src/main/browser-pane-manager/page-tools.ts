@@ -8,6 +8,7 @@
 import { existsSync } from 'fs'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { mainLog } from '../logger'
+import { isMobileBrowserDevice } from '@nexgile/shared/protocol'
 import type { ElementGeometry } from '../browser-cdp'
 import {
   SECURITY_CHALLENGE_CONFIRM_DELAY_MS,
@@ -196,6 +197,9 @@ export async function uploadFile(this: BrowserPaneManager, id: string, ref: stri
 
 export function windowResize(this: BrowserPaneManager, id: string, width: number, height: number): { width: number; height: number } {
   const instance = this.requireAliveInstance(id)
+  if (isMobileBrowserDevice(instance.device)) {
+    throw new Error(`This session is a ${instance.device}: its screen is the device's. Run "device desktop" first to size the window yourself.`)
+  }
 
   const requestedViewportWidth = Math.max(320, Math.floor(width))
   const requestedViewportHeight = Math.max(240, Math.floor(height))

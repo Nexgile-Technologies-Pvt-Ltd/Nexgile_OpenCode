@@ -802,6 +802,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           recordStep: (action) => bpm.browserStepAsync(sid, browserSession, action),
           pageCards: (action) => bpm.pageCardsAsync(sid, browserSession, action),
           recording: (action) => bpm.browserRecordingAsync(sid, browserSession, action),
+          emulation: (action) => bpm.browserEmulationAsync(sid, browserSession, action),
         }
       }
       sessionLog.info('[browser-pane] BPF registering browserPaneFns', { sessionId: sid })

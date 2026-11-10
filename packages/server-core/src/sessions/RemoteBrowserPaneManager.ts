@@ -257,6 +257,10 @@ export class RemoteBrowserPaneManager implements IBrowserPaneManager {
     return this.invoke('browserRecording', [sessionId, browserSession, action])
   }
 
+  async browserEmulationAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserEmulationAction): Promise<import('@nexgile/shared/protocol').BrowserEmulationResult> {
+    return this.invoke('browserEmulation', [sessionId, browserSession, action])
+  }
+
   bindSession(id: string, sessionId: string, _options?: { workspaceId?: string | null }): void {
     this.invokeSync('bindSession', [id, sessionId])
   }

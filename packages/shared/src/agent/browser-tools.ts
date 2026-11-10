@@ -20,6 +20,7 @@ import type { BrowserTakeoverAction, BrowserTakeoverStatus } from '../protocol/b
 import type { BrowserStepAction } from '../protocol/browser-steps.ts';
 import type { BrowserPageCardAction, BrowserPageCardStatus } from '../protocol/browser-page-cards.ts';
 import type { BrowserRecordingAction, BrowserRecordingResult } from '../protocol/browser-recording.ts';
+import type { BrowserEmulationAction, BrowserEmulationResult } from '../protocol/browser-devices.ts';
 
 // Tool result type - matches MCP CallToolResult content blocks
 type ToolResult = {
@@ -213,6 +214,8 @@ export interface BrowserPaneFns {
   pageCards?: (action: BrowserPageCardAction) => Promise<BrowserPageCardStatus>;
   /** GIF/WebM recording, chapters and tracing (BRW-08). */
   recording?: (action: BrowserRecordingAction) => Promise<BrowserRecordingResult>;
+  /** Phone/tablet/desktop device, CSS media features and offline (BRW-10). */
+  emulation?: (action: BrowserEmulationAction) => Promise<BrowserEmulationResult>;
 }
 
 // ============================================================================
@@ -280,6 +283,10 @@ Examples:
 - \`release [windowId|all]\` — dismiss the agent control overlay when done
 - \`close [windowId]\` — close and destroy the browser window
 - \`hide [windowId]\` — hide the window while preserving state
+- \`navigate http://localhost:3000 --device phone\` — open the page as a phone (Pixel 7: 412×839, touch, Android user agent); \`tablet\` is a Galaxy Tab S9 (640×1024), \`desktop\` the panel's size
+- \`device tablet\` — make the session another device and reload; cookies, storage and sign-ins are kept
+- \`emulate-media --color-scheme dark --reduced-motion reduce\` — emulate CSS media features (\`--forced-colors\`, \`--contrast\`, \`--media print\`); \`default\` undoes one, \`emulate-media reset\` all
+- \`network-state offline\` — every request fails until \`network-state online\`
 - \`start-video [gif|webm] [--name <file>] [--fps <n>] [--size <w>x<h>]\` — record the page; a GIF draws each step's caption under the picture
 - \`video-chapter "Checkout" --description "Pays with the test card"\` — a chapter card in the recording
 - \`stop-video\` — save the recording (its path is in the result)

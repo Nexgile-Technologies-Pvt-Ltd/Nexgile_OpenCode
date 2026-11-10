@@ -108,6 +108,16 @@ export interface BrowserInstance {
   recordingStoppedByUser: import('@nexgile/shared/protocol').BrowserRecordingSummary | null
   /** Tracing (BRW-08): steps with pictures, requests and console, saved as a bundle on stop. */
   trace: import('./tracing').BrowserTrace | null
+  /** The device the page is (BRW-10); null until a call names one (the panel's size, as before). */
+  device: import('@nexgile/shared/protocol').BrowserDevice | null
+  /** How much smaller a phone's or tablet's screen is drawn to fit the panel. */
+  deviceScale: number
+  /** CSS media features the agent emulates (BRW-10). */
+  media: import('@nexgile/shared/protocol').BrowserMediaState
+  /** The agent took the page offline (BRW-10). */
+  offline: boolean
+  /** The page's own user agent (Electron's name taken out), given back when it is a desktop again. */
+  defaultUserAgent: string
   downloads: BrowserDownloadEntry[]
   lastLaunchToken: string | null
   /** Background throttling is off: the hidden page keeps painting (agent control, or a capture). */

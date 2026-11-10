@@ -6,6 +6,7 @@
  */
 
 import { BrowserWindow, screen } from 'electron'
+import { BROWSER_DEVICE_INFO, isMobileBrowserDevice } from '@nexgile/shared/protocol'
 import { mainLog } from '../logger'
 import type { ElementGeometry } from '../browser-cdp'
 import {
@@ -498,8 +499,15 @@ export async function capturePageImage(
     ? { stayHidden: true, stayAwake: true }
     : undefined
 
-  let image = options.rect
-    ? await instance.pageView.webContents.capturePage(options.rect, captureOpts)
+  // A phone or tablet (BRW-10): the panel draws its screen `deviceScale` times its CSS size, so the
+  // picture is taken there and brought to CSS pixels, as on a desktop
+  const device = isMobileBrowserDevice(instance.device) ? BROWSER_DEVICE_INFO[instance.device].viewport! : null
+  const scale = device ? instance.deviceScale : 1
+  const viewRect = options.rect && device
+    ? { x: Math.floor(options.rect.x * scale), y: Math.floor(options.rect.y * scale), width: Math.max(1, Math.round(options.rect.width * scale)), height: Math.max(1, Math.round(options.rect.height * scale)) }
+    : options.rect
+  let image = viewRect
+    ? await instance.pageView.webContents.capturePage(viewRect, captureOpts)
     : await instance.pageView.webContents.capturePage(undefined, captureOpts)
 
   if (image.isEmpty()) {
@@ -509,7 +517,13 @@ export async function capturePageImage(
   // Downscale from device pixels to CSS pixels so screenshot coordinates
   // match click-at viewport coordinates (uses Skia Lanczos via 'best')
   const dpr = options.dpr ?? 1
-  if (dpr > 1) {
+  if (device) {
+    const target = options.rect ?? device
+    const size = image.getSize()
+    if (size.width !== target.width || size.height !== target.height) {
+      image = image.resize({ width: target.width, height: target.height, quality: 'best' })
+    }
+  } else if (dpr > 1) {
     const size = image.getSize()
     image = image.resize({
       width: Math.round(size.width / dpr),

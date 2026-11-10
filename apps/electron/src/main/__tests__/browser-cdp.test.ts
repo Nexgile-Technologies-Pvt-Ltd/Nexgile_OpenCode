@@ -656,4 +656,50 @@ describe('BrowserCDP', () => {
       expect(() => cdp.detach()).not.toThrow()
     })
   })
+
+  describe('emulation (BRW-10)', () => {
+    const phone = { width: 412, height: 839, deviceScaleFactor: 2.625, mobile: true, screenWidth: 412, screenHeight: 915, scale: 1, touch: true, userAgent: 'Android UA' }
+
+    it('sends a device, media and offline once each, stays attached, and gives the page back', async () => {
+      const wc = createMockWebContents(async () => ({}))
+      ;(wc as any).isDestroyed = () => false
+      const cdp = new BrowserCDP(wc as any)
+      await cdp.setEmulation({ device: phone, media: { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }, offline: true })
+      const methods = () => wc.debugger.sendCommand.mock.calls.map((c: any[]) => c[0])
+      expect(methods()).toContain('Emulation.setDeviceMetricsOverride')
+      expect(wc.debugger.sendCommand).toHaveBeenCalledWith('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+      expect(wc.debugger.sendCommand).toHaveBeenCalledWith('Emulation.setUserAgentOverride', expect.objectContaining({ userAgent: 'Android UA' }))
+      expect(wc.debugger.sendCommand).toHaveBeenCalledWith('Emulation.setEmulatedMedia', expect.objectContaining({
+        features: expect.arrayContaining([{ name: 'prefers-color-scheme', value: 'dark' }, { name: 'prefers-reduced-motion', value: '' }]),
+      }))
+      expect(wc.debugger.sendCommand).toHaveBeenCalledWith('Network.emulateNetworkConditions', expect.objectContaining({ offline: true }))
+
+      // Only what changed is sent again: a new scale is one call
+      wc.debugger.sendCommand.mockClear()
+      await cdp.setEmulation({ device: { ...phone, scale: 0.8 }, media: { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }, offline: true })
+      expect(methods().filter(m => m === 'Emulation.setDeviceMetricsOverride')).toHaveLength(1)
+      expect(methods()).not.toContain('Emulation.setEmulatedMedia')
+      expect(methods()).not.toContain('Network.emulateNetworkConditions')
+
+      // No idle detach while emulating
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect(wc.debugger.detach).not.toHaveBeenCalled()
+
+      wc.debugger.sendCommand.mockClear()
+      await cdp.setEmulation(null)
+      expect(methods()).toEqual(expect.arrayContaining(['Emulation.clearDeviceMetricsOverride', 'Emulation.setEmulatedMedia', 'Network.emulateNetworkConditions']))
+      expect(wc.debugger.sendCommand).toHaveBeenCalledWith('Emulation.setUserAgentOverride', { userAgent: '' })
+    })
+
+    it('sends the overrides again after the debugger was detached', async () => {
+      const wc = createMockWebContents(async () => ({}))
+      ;(wc as any).isDestroyed = () => false
+      const cdp = new BrowserCDP(wc as any)
+      await cdp.setEmulation({ device: phone })
+      wc._triggerDetach()
+      wc.debugger.sendCommand.mockClear()
+      await cdp.getViewportMetrics().catch(() => undefined)
+      expect(wc.debugger.sendCommand.mock.calls.map((c: any[]) => c[0])).toContain('Emulation.setDeviceMetricsOverride')
+    })
+  })
 })

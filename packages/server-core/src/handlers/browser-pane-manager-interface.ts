@@ -255,6 +255,12 @@ export interface IBrowserPaneManager {
    */
   browserRecordingAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserRecordingAction): Promise<import('@nexgile/shared/protocol').BrowserRecordingResult>
 
+  /**
+   * The agent's emulation commands (BRW-10): make a session a phone, tablet or desktop (cookies
+   * and sign-ins kept), emulate CSS media features, take it offline.
+   */
+  browserEmulationAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserEmulationAction): Promise<import('@nexgile/shared/protocol').BrowserEmulationResult>
+
   /** Bind a browser instance to a session */
   bindSession(id: string, sessionId: string, options?: { workspaceId?: string | null }): void
 

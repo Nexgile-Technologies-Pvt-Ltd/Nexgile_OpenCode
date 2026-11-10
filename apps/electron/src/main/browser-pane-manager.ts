@@ -74,11 +74,12 @@ import * as diagnosticsModule from './browser-pane-manager/diagnostics'
 import * as stepsModule from './browser-pane-manager/steps'
 import * as recordingModule from './browser-pane-manager/recording'
 import * as tracingModule from './browser-pane-manager/tracing'
+import * as emulationModule from './browser-pane-manager/emulation'
 import type { BrowserSitePolicy, CompiledSitePolicy, SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
 import type { WebContents } from 'electron'
 import { getBrowserSettings } from '@nexgile/shared/config/storage'
 import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
-import { DEFAULT_BROWSER_SESSION, PageHealthTally, PageSpeedTally, type BrowserDiagnostic, type BrowserDiagnosticFacts, namedSessionPartition, normalizeBrowserSessionName, type BrowserSessionEndReason, type BrowserTakeoverAction, type BrowserTakeoverPanelAction, type BrowserTakeoverStatus, type BrowserStep, type BrowserStepAction, type StepNote, type BrowserRecordingAction, type BrowserRecordingInfo, type BrowserRecordingResult, type BrowserRecordingSummary } from '@nexgile/shared/protocol'
+import { DEFAULT_BROWSER_SESSION, PageHealthTally, PageSpeedTally, type BrowserDiagnostic, type BrowserDiagnosticFacts, namedSessionPartition, normalizeBrowserSessionName, type BrowserSessionEndReason, type BrowserTakeoverAction, type BrowserTakeoverPanelAction, type BrowserTakeoverStatus, type BrowserStep, type BrowserStepAction, type StepNote, type BrowserRecordingAction, type BrowserRecordingInfo, type BrowserRecordingResult, type BrowserRecordingSummary, type BrowserDevice, type BrowserEmulationAction, type BrowserEmulationResult } from '@nexgile/shared/protocol'
 import { registerNamedPartition } from './browser-pane-manager/named-partitions'
 
 export { BROWSER_PANE_SESSION_PARTITION } from './browser-pane-manager/constants'
@@ -348,6 +349,11 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       recording: null,
       recordingStoppedByUser: null,
       trace: null,
+      device: null,
+      deviceScale: 1,
+      media: {},
+      offline: false,
+      defaultUserAgent: '',
       downloads: [],
       lastLaunchToken: null,
       pageWebContentsId: pageView.webContents.id,
@@ -362,6 +368,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
     const defaultUa = pageView.webContents.userAgent || ''
     const sanitizedUa = defaultUa.replace(/\sElectron\/[^\s]+/g, '')
+    instance.defaultUserAgent = sanitizedUa || defaultUa
     if (sanitizedUa && sanitizedUa !== defaultUa) {
       pageView.webContents.setUserAgent(sanitizedUa)
     }
@@ -1132,9 +1139,33 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   layoutPageView(instance: BrowserInstance): void {
     const host = this.getViewHost(instance)
-    instance.pageView.setBounds({ x: host.x, y: host.y + TOOLBAR_HEIGHT, width: host.width, height: Math.max(100, host.height - TOOLBAR_HEIGHT) })
-    instance.pageView.setAutoResize({ width: !host.docked, height: !host.docked })
+    const area = { x: host.x, y: host.y + TOOLBAR_HEIGHT, width: host.width, height: Math.max(100, host.height - TOOLBAR_HEIGHT) }
+    // A phone or tablet (BRW-10): its screen, centred and fitted to the area
+    if (!emulationModule.layoutDevicePage.call(this, instance, area)) {
+      instance.pageView.setBounds(area)
+      instance.pageView.setAutoResize({ width: !host.docked, height: !host.docked })
+    }
     this.updateNativeOverlayState(instance)
+  }
+
+  // ---------------------------------------------------------------------------
+  // Devices, media and offline (BRW-10)
+  // ---------------------------------------------------------------------------
+
+  applyEmulation(instance: BrowserInstance): Promise<void> {
+    return emulationModule.applyEmulation.call(this, instance)
+  }
+
+  setBrowserDevice(instance: BrowserInstance, device: BrowserDevice, options?: { reload?: boolean }): Promise<void> {
+    return emulationModule.setBrowserDevice.call(this, instance, device, options)
+  }
+
+  browserEmulation(sessionId: string, browserSession: string | undefined, action: BrowserEmulationAction): Promise<BrowserEmulationResult> {
+    return emulationModule.browserEmulation.call(this, sessionId, browserSession, action)
+  }
+
+  browserEmulationAsync(sessionId: string, browserSession: string | undefined, action: BrowserEmulationAction): Promise<BrowserEmulationResult> {
+    return this.browserEmulation(sessionId, browserSession, action)
   }
 
   layoutAllViews(instance: BrowserInstance): void {

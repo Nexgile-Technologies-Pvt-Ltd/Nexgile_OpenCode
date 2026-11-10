@@ -1702,6 +1702,88 @@ describe('BrowserPaneManager', () => {
     })
   })
 
+  describe('devices, media and offline (BRW-10)', () => {
+    const onSite = (sessionId: string) => {
+      const id = manager.createForSession(sessionId)
+      const instance = (manager as any).instances.get(id)
+      instance.onInternalPage = false
+      instance.currentUrl = 'http://127.0.0.1:4780/app'
+      const emulations: any[] = []
+      instance.cdp.setEmulation = mock(async (emulation: any) => { emulations.push(emulation) })
+      const wc = instance.pageView.webContents
+      wc.removeListener = mock(() => {})
+      wc.reload = mock(() => wc._emit('did-stop-loading'))
+      return { id, instance, wc, emulations }
+    }
+
+    it('fits a device’s screen in the panel, centred, never larger than the device', async () => {
+      const { deviceFrame } = await import('../browser-pane-manager/emulation')
+      expect(deviceFrame({ x: 0, y: 48, width: 1200, height: 900 }, { width: 412, height: 839 })).toEqual({ bounds: { x: 394, y: 60, width: 412, height: 839 }, scale: 1 })
+      const small = deviceFrame({ x: 100, y: 48, width: 500, height: 600 }, { width: 640, height: 1024 })
+      expect(small.scale).toBeCloseTo(576 / 1024, 3)
+      expect(small.bounds.height).toBe(Math.floor(1024 * (576 / 1024)))
+      expect(small.bounds.x).toBe(100 + Math.floor((500 - small.bounds.width) / 2))
+    })
+
+    it('a phone keeps the page, its cookies and sign-ins: same page, Android user agent, touch, then a tablet and back', async () => {
+      const { id, instance, wc, emulations } = onSite('sess-phone')
+      const events: any[] = []
+      manager.onStateChange(info => events.push(info))
+      const partition = instance.browserSessionPartition ?? instance.partition
+
+      const phone = await manager.browserEmulation('sess-phone', undefined, { op: 'device', device: 'phone', reload: true })
+      expect(phone.text).toBe('This session is a phone (Pixel 7, 412×839, touch). Its cookies, storage and sign-ins are kept. The page was reloaded as the device.')
+      expect(wc.setUserAgent).toHaveBeenLastCalledWith(expect.stringMatching(/^Mozilla\/5\.0 \(Linux; Android 14; Pixel 7\) .* Mobile Safari\/537\.36$/))
+      expect(wc.reload).toHaveBeenCalledTimes(1)
+      expect(emulations.at(-1).device).toMatchObject({ width: 412, height: 839, deviceScaleFactor: 2.625, mobile: true, touch: true, screenWidth: 412, screenHeight: 915 })
+      expect(emulations.at(-1).device.userAgentMetadata).toMatchObject({ platform: 'Android', mobile: true, model: 'Pixel 7' })
+      // The page view is the phone's screen, not the whole panel
+      const bounds = instance.pageView.setBounds.mock.calls.at(-1)[0]
+      expect(bounds.width / bounds.height).toBeCloseTo(412 / 839, 2)
+      expect(events.filter(e => e.id === id).at(-1)?.device).toBe('phone')
+
+      // The same page and partition throughout: nothing that holds a sign-in is replaced
+      const tablet = await manager.browserEmulation('sess-phone', undefined, { op: 'device', device: 'tablet', reload: true })
+      expect(tablet.text).toContain('This session is a tablet (Galaxy Tab S9, 640×1024, touch).')
+      expect((manager as any).instances.get(id).pageView.webContents).toBe(wc)
+      expect(instance.browserSessionPartition ?? instance.partition).toBe(partition)
+      expect(wc.setUserAgent).toHaveBeenLastCalledWith(expect.stringContaining('Android 14; SM-X710'))
+      expect(emulations.at(-1).device.userAgentMetadata.mobile).toBe(false)
+
+      expect(() => manager.windowResize(id, 800, 600)).toThrow('Run "device desktop" first')
+      expect((await manager.browserEmulation('sess-phone', undefined, { op: 'device', device: 'tablet' })).text).toContain('Nothing changed.')
+
+      await manager.browserEmulation('sess-phone', undefined, { op: 'device', device: 'desktop', reload: true })
+      expect(wc.setUserAgent).toHaveBeenLastCalledWith('Mock Chrome')
+      expect(emulations.at(-1)).toBeNull()
+      expect(manager.getSteps(id).filter(s => s.status === 'note').map(s => s.label)).toEqual([
+        'The session is now a phone (Pixel 7)',
+        'The session is now a tablet (Galaxy Tab S9)',
+        'The session is now a desktop',
+      ])
+    })
+
+    it('emulates media features and offline, and the panel sees them', async () => {
+      const { id, emulations } = onSite('sess-media')
+      const events: any[] = []
+      manager.onStateChange(info => events.push(info))
+      expect((await manager.browserEmulation('sess-media', undefined, { op: 'media', changes: { colorScheme: 'dark', media: 'print' } })).text)
+        .toBe('Session "main" now emulates prefers-color-scheme: dark, media type: print.')
+      expect(emulations.at(-1)).toEqual({ media: { type: 'print', features: [{ name: 'prefers-color-scheme', value: 'dark' }] } })
+      expect((await manager.browserEmulation('sess-media', undefined, { op: 'network', state: 'offline' })).text).toContain('is offline')
+      expect(emulations.at(-1).offline).toBe(true)
+      expect(events.filter(e => e.id === id).at(-1)).toMatchObject({ media: { colorScheme: 'dark', media: 'print' }, offline: true })
+      expect(manager.getSteps(id).map(s => s.label)).toContain('The session is offline')
+
+      await manager.browserEmulation('sess-media', undefined, { op: 'network', state: 'online' })
+      expect((await manager.browserEmulation('sess-media', undefined, { op: 'media', changes: 'reset' })).text).toContain('emulates no media features')
+      expect(emulations.at(-1)).toBeNull()
+      const last = events.filter(e => e.id === id).at(-1)
+      expect(last.media).toBeUndefined()
+      expect(last.offline).toBeUndefined()
+    })
+  })
+
   describe('captures of a hidden page', () => {
     const image = (label: string) => {
       const img = {

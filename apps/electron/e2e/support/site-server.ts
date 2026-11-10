@@ -5,7 +5,8 @@
  * check that a refused site was never contacted. `/broken` logs a console error, loads a missing
  * script (`/missing…` answers 404) and throws on load. `/form` has a button that asks `confirm()`, a
  * date field, a file field and a select at fixed places, and writes what happened into `#result`
- * (BRW-11).
+ * (BRW-11). `/signin` sets a cookie; `/device` shows the user agent the server got and the page's
+ * cookies (BRW-10).
  */
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -63,6 +64,22 @@ export async function startSiteServer(): Promise<SiteServer> {
         <input id="doc" type="file" accept=".txt" style="${at(260)}" onchange="document.getElementById('result').textContent = 'file:' + (this.files[0] ? this.files[0].name : '')" oncancel="document.getElementById('result').textContent = 'file:cancelled'">
         <label for="colour" style="position:absolute;left:20px;top:310px">Country</label>
         <select id="colour" style="${at(340)}" onchange="document.getElementById('result').textContent = 'country:' + this.value"><option value="fr">France</option><option value="gb">United Kingdom</option></select>`))
+      return
+    }
+    if (path === '/signin') {
+      // A sign-in that sets a session cookie (BRW-10: switching device keeps it)
+      res.end(page('Signed in', '<p>Welcome back</p>').replace('<head>', '<head><script>document.cookie = "account=ada; path=/"</script>'))
+      return
+    }
+    if (path === '/device') {
+      // What the server and the page see of the device (BRW-10)
+      const agent = String(req.headers['user-agent'] ?? '').replace(/[<>&]/g, '')
+      res.end(page('Device page', `
+        <style>body { background: #fff } @media (prefers-color-scheme: dark) { body { background: #111; color: #eee } }</style>
+        <p id="ua">${agent}</p>
+        <p id="cookie"></p>
+        <script>document.getElementById('cookie').textContent = document.cookie</script>`)
+        .replace('<head>', '<head><meta name="viewport" content="width=device-width, initial-scale=1">'))
       return
     }
     if (path === '/' || path.startsWith('/home')) {

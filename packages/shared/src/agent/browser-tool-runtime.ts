@@ -40,6 +40,15 @@ import {
   type BrowserPageCardStatus,
 } from '../protocol/browser-page-cards.ts';
 import type { BrowserRecordingAction } from '../protocol/browser-recording.ts';
+import {
+  BROWSER_DEVICES,
+  BROWSER_MEDIA_VALUES,
+  isBrowserDevice,
+  type BrowserDevice,
+  type BrowserEmulationAction,
+  type BrowserMediaChanges,
+  type BrowserMediaFeature,
+} from '../protocol/browser-devices.ts';
 
 export interface BrowserCommandImage {
   data: string;
@@ -127,6 +136,11 @@ export function getBrowserToolHelp(): string {
     '  release [windowId|all]                         dismiss agent overlay (user keeps browsing)',
     '  close [windowId]                               close & destroy the browser window',
     '  hide [windowId]                                hide the window (keeps state, "open" re-shows)',
+    '  navigate <url> --device <phone|tablet|desktop>  open the page as a phone (Pixel 7) or tablet (Galaxy Tab S9)',
+    '  device <phone|tablet|desktop>                  make the session that device (keeps cookies and sign-ins)',
+    '  emulate-media [--color-scheme light|dark] [--reduced-motion reduce|no-preference] [--forced-colors active|none]',
+    '                [--contrast more|no-preference] [--media screen|print]   (value "default" or "reset" undoes)',
+    '  network-state <online|offline>                 take the session offline (every request fails)',
     '  start-video [gif|webm] [--name <file>] [--fps <n>] [--size <w>x<h>]   record the page (GIF by default)',
     '  video-chapter <title> [--description <text>] [--duration <ms>]       chapter card in the recording',
     '  stop-video                                     save the recording; the step links the file',
@@ -166,6 +180,9 @@ export function getBrowserToolHelp(): string {
     '  focus',
     '  focus browser-1',
     '  windows',
+    '  navigate http://localhost:3000 --device phone',
+    '  emulate-media --color-scheme dark',
+    '  network-state offline',
     '  start-video webm --fps 15',
     '  video-chapter "Checkout" --description "Pays with the test card"',
     '  stop-video',
@@ -1299,8 +1316,15 @@ async function executeSingleCommand(args: {
   }
 
   if (cmd === 'navigate') {
-    const url = parts.slice(1).join(' ').trim();
+    const { device, rest } = takeDeviceFlag(parts.slice(1));
+    const url = rest.join(' ').trim();
     if (!url) throw new Error('navigate requires a URL. Example: navigate https://example.com');
+    // The session becomes the device first, so the page loads as it (BRW-10)
+    let deviceLine: string | undefined;
+    if (device) {
+      if (!fns.emulation) throw new Error('--device is not available here: this browser cannot emulate devices.');
+      deviceLine = (await fns.emulation({ op: 'device', device })).text;
+    }
 
     const before = await getPageMetrics(fns);
     const started = Date.now();
@@ -1328,6 +1352,7 @@ async function executeSingleCommand(args: {
 
     const lines = [
       `Navigated to: ${result.url}`,
+      ...(deviceLine ? [deviceLine] : []),
       `Title: ${result.title}`,
       `Elapsed: ${elapsedMs}ms`,
       `URL changed: ${before ? before.url !== result.url : 'unknown'}`,
@@ -2319,6 +2344,13 @@ async function executeSingleCommand(args: {
     };
   }
 
+  if (EMULATION_COMMANDS.has(cmd)) {
+    const action = parseEmulationCommand(parts);
+    if (!fns.emulation) throw new Error(`${cmd} is not available here: this browser cannot emulate devices, media or the network.`);
+    const result = await fns.emulation(action);
+    return { output: result.text, appendReleaseHint: false };
+  }
+
   if (RECORDING_COMMANDS.has(cmd)) {
     const action = parseRecordingCommand(parts);
     if (!fns.recording) throw new Error(`${cmd} is not available here: this browser cannot record.`);
@@ -2327,6 +2359,73 @@ async function executeSingleCommand(args: {
   }
 
   throw new Error(`Unknown browser_tool command "${cmd}". Use "--help" to see supported commands.`);
+}
+
+/** The emulation commands (BRW-10): the Coding Agent's `device`, browser_emulate_media and browser_network_state_set. */
+export const EMULATION_COMMANDS: ReadonlySet<string> = new Set(['device', 'emulate-media', 'network-state']);
+
+/** `--device <phone|tablet|desktop>` out of a navigate's words. */
+export function takeDeviceFlag(args: string[]): { device?: BrowserDevice; rest: string[] } {
+  const at = args.findIndex((part) => part.toLowerCase() === '--device');
+  if (at < 0) return { rest: args };
+  const value = args[at + 1]?.toLowerCase();
+  if (!isBrowserDevice(value)) {
+    throw new Error(`--device takes ${BROWSER_DEVICES.join(', ')}${value ? `, not "${args[at + 1]}"` : ''}. Example: navigate https://example.com --device phone`);
+  }
+  return { device: value, rest: [...args.slice(0, at), ...args.slice(at + 2)] };
+}
+
+const MEDIA_FLAGS: Record<string, BrowserMediaFeature> = {
+  '--color-scheme': 'colorScheme',
+  '--reduced-motion': 'reducedMotion',
+  '--forced-colors': 'forcedColors',
+  '--contrast': 'contrast',
+  '--media': 'media',
+};
+
+/**
+ * `device <desktop|phone|tablet>`,
+ * `emulate-media [--color-scheme light|dark] [--reduced-motion reduce|no-preference]
+ * [--forced-colors active|none] [--contrast more|no-preference] [--media screen|print]` (a value of
+ * `default` gives that feature back to the page; `emulate-media reset` gives back all),
+ * `network-state <online|offline>`.
+ */
+export function parseEmulationCommand(parts: string[]): BrowserEmulationAction {
+  const cmd = parts[0]?.toLowerCase();
+  const rest = parts.slice(1);
+  if (cmd === 'device') {
+    const device = rest[0]?.toLowerCase();
+    if (!isBrowserDevice(device)) {
+      throw new Error(`device takes ${BROWSER_DEVICES.join(', ')}${rest[0] ? `, not "${rest[0]}"` : ''}. Example: device phone`);
+    }
+    return { op: 'device', device, reload: true };
+  }
+  if (cmd === 'network-state') {
+    const state = rest[0]?.toLowerCase();
+    if (state !== 'online' && state !== 'offline') throw new Error('network-state takes online or offline. Example: network-state offline');
+    return { op: 'network', state };
+  }
+  if (cmd === 'emulate-media') {
+    if (rest.length === 1 && rest[0]!.toLowerCase() === 'reset') return { op: 'media', changes: 'reset' };
+    const changes: BrowserMediaChanges = {};
+    for (let i = 0; i < rest.length; i += 2) {
+      const flag = rest[i]!.toLowerCase();
+      const feature = MEDIA_FLAGS[flag];
+      if (!feature) throw new Error(`emulate-media does not know "${rest[i]}". It takes ${Object.keys(MEDIA_FLAGS).join(', ')}, or reset.`);
+      const value = rest[i + 1]?.toLowerCase();
+      const allowed = BROWSER_MEDIA_VALUES[feature] as readonly string[];
+      if (value === 'default') {
+        (changes as Record<string, null>)[feature] = null;
+      } else if (value && allowed.includes(value)) {
+        (changes as Record<string, string>)[feature] = value;
+      } else {
+        throw new Error(`${flag} takes ${[...allowed, 'default'].join(', ')}${value ? `, not "${rest[i + 1]}"` : ''}.`);
+      }
+    }
+    if (Object.keys(changes).length === 0) throw new Error('emulate-media needs a feature. Example: emulate-media --color-scheme dark');
+    return { op: 'media', changes };
+  }
+  throw new Error(`"${parts[0]}" is not an emulation command.`);
 }
 
 /** The recording commands (BRW-08), the Coding Agent's browser_start_video / browser_video_chapter / browser_stop_video. */
