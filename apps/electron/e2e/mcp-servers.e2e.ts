@@ -391,6 +391,8 @@ interface FakeRemoteMcp {
   url: string
   /** Authorization headers the MCP endpoints received. */
   authorizations: string[]
+  /** Authorization codes the token endpoint was given. */
+  exchangedCodes: string[]
   close(): Promise<void>
 }
 
@@ -401,6 +403,8 @@ interface FakeRemoteMcp {
  */
 async function startFakeRemoteMcp(): Promise<FakeRemoteMcp> {
   const authorizations: string[] = []
+  const exchangedCodes: string[] = []
+  let authorized = 0
   let base = ''
   const mcp = async (req: IncomingMessage, res: import('node:http').ServerResponse, token: string, tool: string) => {
     authorizations.push(req.headers.authorization ?? '')
@@ -445,7 +449,7 @@ async function startFakeRemoteMcp(): Promise<FakeRemoteMcp> {
     }
     if (url.pathname === '/authorize') {
       const target = new URL(url.searchParams.get('redirect_uri')!)
-      target.searchParams.set('code', 'fake-auth-code')
+      target.searchParams.set('code', `fake-auth-code-${++authorized}`)
       target.searchParams.set('state', url.searchParams.get('state')!)
       res.statusCode = 302
       res.setHeader('location', target.toString())
@@ -453,7 +457,8 @@ async function startFakeRemoteMcp(): Promise<FakeRemoteMcp> {
       return
     }
     if (url.pathname === '/token' && req.method === 'POST') {
-      await readBody(req)
+      const code = new URLSearchParams(await readBody(req)).get('code')
+      if (code) exchangedCodes.push(code)
       res.setHeader('content-type', 'application/json')
       res.end(JSON.stringify({ access_token: 'fake-access-token', refresh_token: 'fake-refresh-token', token_type: 'Bearer', expires_in: 3600 }))
       return
@@ -463,7 +468,7 @@ async function startFakeRemoteMcp(): Promise<FakeRemoteMcp> {
   })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  return { url: base, authorizations, close: () => new Promise(resolve => server.close(() => resolve())) }
+  return { url: base, authorizations, exchangedCodes, close: () => new Promise(resolve => server.close(() => resolve())) }
 }
 
 function writeRemoteSource(root: string, slug: string, name: string, url: string, authType: 'oauth' | 'bearer'): void {
@@ -479,11 +484,13 @@ test('MCP-06: plain-language errors with Show details, and Authenticate for OAut
   test.skip(process.platform !== 'linux', 'uses a fake xdg-open to play the browser')
   test.setTimeout(180_000)
   const remote = await startFakeRemoteMcp()
-  // A fake browser: follow the authorize URL (and its redirect to the app's callback server).
+  // A fake browser: follow the authorize URL (and its redirect to the app's callback server), or,
+  // once `browser-shows-code` exists, stop at the provider the way one that shows the code does.
   const bin = join(profile.home, 'fake-bin')
   mkdirSync(bin, { recursive: true })
   const openedLog = join(profile.home, 'opened-urls.log')
-  writeFileSync(join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" >> "${openedLog}"\ncurl -s -L -o /dev/null "$1" &\n`)
+  const showsCode = join(profile.home, 'browser-shows-code')
+  writeFileSync(join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" >> "${openedLog}"\n[ -e "${showsCode}" ] && exit 0\ncurl -s -L -o /dev/null "$1" &\n`)
   chmodSync(join(bin, 'xdg-open'), 0o755)
   try {
     const { window, pageErrors } = await launch({ env: { PATH: `${bin}:${process.env.PATH}` } })
@@ -493,6 +500,7 @@ test('MCP-06: plain-language errors with Show details, and Authenticate for OAut
     writeWorkspaceMcp(root, { broken: { command: 'nexgile-no-such-mcp-command' } })
     writeRemoteSource(root, 'team-docs', 'Team Docs', `${remote.url}/docs`, 'oauth')
     writeRemoteSource(root, 'team-wiki', 'Team Wiki', `${remote.url}/wiki`, 'bearer')
+    writeRemoteSource(root, 'team-notes', 'Team Notes', `${remote.url}/docs`, 'oauth')
 
     await openSettingsPage(window, 'MCP Servers')
     const settings = window.getByRole('dialog')
@@ -543,6 +551,32 @@ test('MCP-06: plain-language errors with Show details, and Authenticate for OAut
     await expect(wiki.getByTestId('mcp-server-tool-count')).toHaveText('1 tool')
     expect(remote.authorizations).toContain('Bearer wiki-token')
     await screenshot(window, 'mcp06-signed-in')
+
+    // OAuth, the browser showing the code instead of redirecting: paste it (or the address) in the code box.
+    writeFileSync(showsCode, '')
+    const notes = row(window, 'team-notes')
+    await expect(notes.getByTestId('mcp-server-error')).toHaveText('This server needs you to sign in before it can be used.')
+    await expect(notes.getByTestId('mcp-server-auth-code')).toHaveCount(0)
+    await notes.getByRole('button', { name: 'Sign in to Team Notes' }).click()
+    await expect(notes.getByTestId('mcp-server-auth-waiting')).toContainText('If the browser shows you a code instead, paste it here.')
+    const codeBox = notes.getByLabel('Authorization code')
+    await expect(codeBox).toHaveAttribute('placeholder', 'Paste auth code')
+    await expect(notes.getByRole('button', { name: 'Submit' })).toBeDisabled()
+    await expect.poll(() => readFileSync(openedLog, 'utf-8').trim().split('\n').length, { timeout: 30_000 }).toBe(2)
+    const authorizeUrl = readFileSync(openedLog, 'utf-8').trim().split('\n')[1]!
+    const redirect = (await fetch(authorizeUrl, { redirect: 'manual' })).headers.get('location')!
+    const pastedCode = new URL(redirect).searchParams.get('code')!
+    // An address with no code is refused, and the sign-in keeps waiting.
+    await codeBox.fill('https://example.com/signed-in')
+    await notes.getByRole('button', { name: 'Submit' }).click()
+    await expect(notes.getByTestId('mcp-server-auth-code-rejected')).toHaveText('That is not an authorization code for this sign-in. Paste the code, or the whole address your browser ended on.')
+    await codeBox.fill(redirect)
+    await expect(notes.getByTestId('mcp-server-auth-code-rejected')).toHaveCount(0)
+    await screenshot(window, 'mcp06-paste-code')
+    await codeBox.press('Enter')
+    await expect(notes.getByTestId('mcp-server-status')).toHaveText('Connected', { timeout: 60_000 })
+    await expect(notes.getByTestId('mcp-server-auth-code')).toHaveCount(0)
+    expect(remote.exchangedCodes).toContain(pastedCode)
 
     expect(pageErrors).toEqual([])
   } finally {

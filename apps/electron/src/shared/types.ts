@@ -717,6 +717,8 @@ export interface ElectronAPI {
   // a call while another session's sign-in for the source is live waits for that one instead.
   // `restart` replaces the live sign-in (its browser window was closed or lost).
   performOAuth(args: { sourceSlug: string; sessionId?: string; authRequestId?: string; restart?: boolean }): Promise<{ success: boolean; error?: string; email?: string }>
+  /** Complete the source's running sign-in with a pasted code or redirect address (MCP-06). False when none is waiting or nothing usable was pasted. */
+  submitOAuthCode(args: { sourceSlug: string; code: string }): Promise<boolean>
   oauthRevoke(sourceSlug: string): Promise<{ success: boolean }>
 
   // Session content search (full-text search via ripgrep)

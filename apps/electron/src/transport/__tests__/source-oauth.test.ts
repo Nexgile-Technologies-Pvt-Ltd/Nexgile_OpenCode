@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import {
+  createPastedCodeInbox,
   createSignInRunner,
+  parsePastedAuthCode,
   raceDeadline,
   waitForJoinedOAuthFlow,
   SIGN_IN_RESTARTED,
@@ -130,5 +132,41 @@ describe('raceDeadline', () => {
 
   it('passes errors through', async () => {
     await expect(raceDeadline(Promise.reject(new Error('EADDRINUSE')), 1000)).rejects.toThrow('EADDRINUSE')
+  })
+})
+
+describe('pasted authorization codes (MCP-06)', () => {
+  it('takes the code alone, or the code and state from a pasted redirect address', () => {
+    expect(parsePastedAuthCode('  abc123 \n')).toEqual({ query: { code: 'abc123' } })
+    expect(parsePastedAuthCode('http://127.0.0.1:5555/callback?code=xyz&state=s1&other=1')).toEqual({ query: { code: 'xyz', state: 's1' } })
+    expect(parsePastedAuthCode('https://example.com/done#code=frag&state=s2')).toEqual({ query: { code: 'frag', state: 's2' } })
+    expect(parsePastedAuthCode('http://127.0.0.1/callback?error=access_denied&error_description=No')).toEqual({ query: { error: 'access_denied', error_description: 'No' } })
+  })
+
+  it('refuses nothing, and an address that carries neither a code nor an error', () => {
+    expect(parsePastedAuthCode('   ')).toBeNull()
+    expect(parsePastedAuthCode('https://example.com/signed-in')).toBeNull()
+  })
+
+  it('hands a paste to the waiting sign-in of that source only, once', async () => {
+    const inbox = createPastedCodeInbox()
+    expect(inbox.submit('docs', 'early')).toBe(false)
+    const docs = inbox.wait('docs')
+    expect(inbox.submit('wiki', 'code')).toBe(false)
+    expect(inbox.submit('docs', ' ')).toBe(false)
+    expect(inbox.submit('docs', 'the-code')).toBe(true)
+    expect(await docs.promise).toEqual({ query: { code: 'the-code' } })
+    expect(inbox.submit('docs', 'again')).toBe(false)
+  })
+
+  it('stops waiting once the sign-in ends, without dropping a newer sign-in for the source', () => {
+    const inbox = createPastedCodeInbox()
+    const first = inbox.wait('docs')
+    first.cancel()
+    expect(inbox.submit('docs', 'code')).toBe(false)
+    const older = inbox.wait('docs')
+    inbox.wait('docs')
+    older.cancel()
+    expect(inbox.submit('docs', 'code')).toBe(true)
   })
 })

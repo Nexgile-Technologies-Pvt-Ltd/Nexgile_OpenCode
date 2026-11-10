@@ -8,8 +8,9 @@
  * out why the sentence is wrong.
  *
  * Authenticate signs in the way the source does elsewhere in the app: an OAuth server (declared
- * or discovered) runs the browser sign-in with a loopback callback, so no code is pasted; a
- * bearer server asks for its access token, stored in the OS credential store.
+ * or discovered) runs the browser sign-in with a loopback callback, and while it runs a code box
+ * takes the code (or the whole redirect address) for a provider that shows it instead of
+ * redirecting; a bearer server asks for its access token, stored in the OS credential store.
  */
 
 import * as React from 'react'
@@ -44,6 +45,14 @@ export interface McpServerAuthState {
   setToken: (value: string) => void
   begin: () => void
   submitToken: () => void
+  /** The pasted authorization code (OAuth servers, while the browser sign-in runs). */
+  code: string
+  setCode: (value: string) => void
+  /** The pasted code was handed to the sign-in, which is now exchanging it. */
+  codeSubmitting: boolean
+  /** The pasted text was not a code, or no sign-in was waiting for it. */
+  codeRejected: boolean
+  submitCode: () => void
 }
 
 /** Authenticate's state for a row; `onSignedIn` starts the server again and reloads. */
@@ -53,6 +62,10 @@ export function useMcpServerAuth(row: McpServerRow, workspaceId: string, onSigne
   const [submitting, setSubmitting] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [token, setToken] = React.useState('')
+  const [code, setCodeValue] = React.useState('')
+  const [codeSubmitting, setCodeSubmitting] = React.useState(false)
+  const [codeRejected, setCodeRejected] = React.useState(false)
+  const setCode = (value: string) => { setCodeValue(value); setCodeRejected(false) }
 
   // Only a 401-shaped failure is something signing in can fix; offering it on every error
   // would send people to a browser that cannot help them.
@@ -84,6 +97,23 @@ export function useMcpServerAuth(row: McpServerRow, workspaceId: string, onSigne
         setError(err instanceof Error ? err.message : String(err))
       } finally {
         setOpening(false)
+        setCodeValue('')
+        setCodeSubmitting(false)
+        setCodeRejected(false)
+      }
+    })()
+  }
+
+  const submitCode = () => {
+    const value = code.trim()
+    if (!value || codeSubmitting) return
+    setCodeRejected(false)
+    setCodeSubmitting(true)
+    void (async () => {
+      const accepted = await window.electronAPI.submitOAuthCode({ sourceSlug: row.slug, code: value }).catch(() => false)
+      if (!accepted) {
+        setCodeSubmitting(false)
+        setCodeRejected(true)
       }
     })()
   }
@@ -107,7 +137,7 @@ export function useMcpServerAuth(row: McpServerRow, workspaceId: string, onSigne
     })()
   }
 
-  return { needsAuth, opening, tokenStarted, submitting, error, token, setToken, begin, submitToken }
+  return { needsAuth, opening, tokenStarted, submitting, error, token, setToken, begin, submitToken, code, setCode, codeSubmitting, codeRejected, submitCode }
 }
 
 /** The Authenticate button beside the server's name. */
@@ -139,6 +169,7 @@ export function McpServerErrorPanel({ row, auth }: { row: McpServerRow; auth: Mc
   const errorKey = summary && serverErrorSentenceKey(row, summary)
   const detailId = React.useId()
   const tokenId = React.useId()
+  const codeId = React.useId()
 
   // Nothing to show is rendered as nothing.
   if (!summary && !auth.tokenStarted && !auth.opening && !auth.error) return null
@@ -147,6 +178,37 @@ export function McpServerErrorPanel({ row, auth }: { row: McpServerRow; auth: Mc
     <div className="ml-[42px] flex flex-col gap-2" data-testid="mcp-server-error-panel">
       {auth.opening && (
         <p className="text-caption text-tertiary" data-testid="mcp-server-auth-waiting">{t('mcpServers.serverAuth.waiting')}</p>
+      )}
+      {auth.opening && (
+        <div className="flex items-center gap-2">
+          <label htmlFor={codeId} className="sr-only">{t('mcpServers.serverAuth.codeLabel')}</label>
+          <Input
+            id={codeId}
+            autoComplete="off"
+            spellCheck={false}
+            value={auth.code}
+            disabled={auth.codeSubmitting}
+            onChange={(event) => auth.setCode(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter') auth.submitCode() }}
+            placeholder={t('mcpServers.serverAuth.codePlaceholder')}
+            className="h-7 flex-1 text-caption"
+            data-testid="mcp-server-auth-code"
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            className="h-7 shrink-0"
+            disabled={auth.codeSubmitting || !auth.code.trim()}
+            onClick={auth.submitCode}
+          >
+            {auth.codeSubmitting ? t('mcpServers.serverAuth.submitting') : t('mcpServers.serverAuth.submit')}
+          </Button>
+        </div>
+      )}
+      {auth.opening && auth.codeRejected && (
+        <p className="text-caption text-destructive" role="alert" data-testid="mcp-server-auth-code-rejected">
+          {t('mcpServers.serverAuth.codeRejected')}
+        </p>
       )}
       {auth.tokenStarted && (
         <div className="flex items-center gap-2">

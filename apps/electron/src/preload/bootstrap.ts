@@ -20,6 +20,7 @@ import { WsRpcClient, type TransportConnectionState } from '../transport/client'
 import { buildClientApi } from '../transport/build-api'
 import { CHANNEL_MAP } from '../transport/channel-map'
 import {
+  createPastedCodeInbox,
   createSignInRunner,
   raceDeadline,
   waitForJoinedOAuthFlow,
@@ -142,8 +143,12 @@ const api = buildClientApi(client, CHANNEL_MAP, (ch) => client.isChannelAvailabl
 // Runs client-side because the callback server must receive the redirect.
 // When another window or session is already signing in to the source, oauth:start
 // joins that flow instead: no browser, just wait for it to end.
+// A code pasted in the app (submitOAuthCode) stands in for the redirect, for a provider that shows
+// the code instead of redirecting or a redirect that never arrives.
+const pastedCodes = createPastedCodeInbox()
 async function runSourceOAuth(args: SourceOAuthArgs, signal: AbortSignal): Promise<SourceOAuthResult> {
   let callbackServer: Awaited<ReturnType<typeof createCallbackServer>> | null = null
+  let pasted: ReturnType<typeof pastedCodes.wait> | null = null
   let flowId: string | undefined
   let state: string | undefined
 
@@ -179,11 +184,12 @@ async function runSourceOAuth(args: SourceOAuthArgs, signal: AbortSignal): Promi
     if (signal.aborted) return abandon()
 
     // 3. Open browser for user consent (local — must open on the user's machine, not remote server)
+    pasted = pastedCodes.wait(args.sourceSlug)
     await shell.openExternal(startResult.authUrl)
 
-    // 4. Wait for OAuth provider to redirect to our callback server, but not past the flow's
-    //    lifetime (the server forgets it then) or a restart
-    const callback = await raceDeadline(callbackServer.promise, timeoutMs, signal)
+    // 4. Wait for OAuth provider to redirect to our callback server (or for its code to be
+    //    pasted), but not past the flow's lifetime (the server forgets it then) or a restart
+    const callback = await raceDeadline(Promise.race([callbackServer.promise, pasted.promise]), timeoutMs, signal)
     if (!callback) {
       if (signal.aborted) return abandon()
       await client.invoke('oauth:cancel', { flowId, state, error: SIGN_IN_TIMED_OUT.error })
@@ -203,6 +209,12 @@ async function runSourceOAuth(args: SourceOAuthArgs, signal: AbortSignal): Promi
       await client.invoke('oauth:cancel', { flowId, state, error })
       return { success: false, error }
     }
+    // A pasted redirect address from another sign-in
+    if (callback.query.state && callback.query.state !== state) {
+      const error = 'This code is from a different sign-in. Start the sign-in again.'
+      await client.invoke('oauth:cancel', { flowId, state, error })
+      return { success: false, error }
+    }
 
     // 6. Send code to server for token exchange + credential storage
     const result = await client.invoke('oauth:complete', { flowId, code, state })
@@ -216,9 +228,12 @@ async function runSourceOAuth(args: SourceOAuthArgs, signal: AbortSignal): Promi
     return { success: false, error }
   } finally {
     callbackServer?.close()
+    pasted?.cancel()
   }
 }
 ;(api as any).performOAuth = createSignInRunner(runSourceOAuth)
+;(api as any).submitOAuthCode = async (args: { sourceSlug: string; code: string }): Promise<boolean> =>
+  pastedCodes.submit(args.sourceSlug, args.code)
 
 // ── startClaudeOAuth ─────────────────────────────────────────────────────
 // Override the channel-map stub: the server now returns authUrl without opening

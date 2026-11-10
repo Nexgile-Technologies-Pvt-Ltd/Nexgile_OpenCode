@@ -23,6 +23,7 @@ type ThreadsKeys = `threads.${FunctionKeys<ElectronAPI['threads']>}`
 type ApiToChannelMapKeys = Exclude<
   FunctionKeys<ElectronAPI>,
   | 'performOAuth'
+  | 'submitOAuthCode' // hands a pasted code to performOAuth's running sign-in in the preload
   | 'getTransportConnectionState'
   | 'getRuntimeEnvironment'
   | 'onTransportConnectionStateChanged'

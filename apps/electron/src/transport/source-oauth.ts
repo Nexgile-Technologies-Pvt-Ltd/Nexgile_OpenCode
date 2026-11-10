@@ -107,3 +107,59 @@ export function raceDeadline<T>(promise: Promise<T>, timeoutMs: number, signal?:
     )
   })
 }
+
+/** What a redirect carries: the code, the state it answers, or the provider's error. */
+export interface OAuthRedirectQuery { query: Record<string, string> }
+
+/**
+ * Turn what someone pasted into the sign-in's code box (MCP-06, ported from the Coding Agent's
+ * "Paste auth code") into the redirect's query. Some providers show the code on a page instead
+ * of redirecting, and a redirect to this computer can fail to arrive: either the code alone or
+ * the whole redirect address can be pasted. Null when nothing usable was pasted.
+ */
+export function parsePastedAuthCode(input: string): OAuthRedirectQuery | null {
+  const text = input.trim()
+  if (!text) return null
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
+    let url: URL
+    try { url = new URL(text) } catch { return null }
+    const params = new URLSearchParams(url.search)
+    // Some providers put the answer in the fragment
+    if (!params.has('code') && !params.has('error') && url.hash) {
+      for (const [key, value] of new URLSearchParams(url.hash.slice(1))) params.set(key, value)
+    }
+    const query: Record<string, string> = {}
+    for (const key of ['code', 'state', 'error', 'error_description']) {
+      const value = params.get(key)
+      if (value) query[key] = value
+    }
+    return query.code || query.error ? { query } : null
+  }
+  return { query: { code: text } }
+}
+
+/**
+ * Codes pasted in the app, one waiting sign-in per source. A sign-in waits on its source's
+ * paste and on its loopback redirect together; whichever comes first completes it.
+ */
+export function createPastedCodeInbox() {
+  const waiting = new Map<string, (redirect: OAuthRedirectQuery) => void>()
+  return {
+    /** Wait for a paste for `sourceSlug`; `cancel` stops waiting (the sign-in ended). */
+    wait(sourceSlug: string): { promise: Promise<OAuthRedirectQuery>; cancel: () => void } {
+      let deliver!: (redirect: OAuthRedirectQuery) => void
+      const promise = new Promise<OAuthRedirectQuery>(resolve => { deliver = resolve })
+      waiting.set(sourceSlug, deliver)
+      return { promise, cancel: () => { if (waiting.get(sourceSlug) === deliver) waiting.delete(sourceSlug) } }
+    },
+    /** Hand a pasted code to the source's sign-in. False when none is waiting or nothing usable was pasted. */
+    submit(sourceSlug: string, input: string): boolean {
+      const deliver = waiting.get(sourceSlug)
+      const redirect = parsePastedAuthCode(input)
+      if (!deliver || !redirect) return false
+      waiting.delete(sourceSlug)
+      deliver(redirect)
+      return true
+    },
+  }
+}
