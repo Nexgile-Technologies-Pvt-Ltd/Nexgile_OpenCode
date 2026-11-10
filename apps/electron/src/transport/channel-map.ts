@@ -696,6 +696,7 @@ export const CHANNEL_MAP = {
   'browserPane.closeSession': invoke(RPC_CHANNELS.browserPane.CLOSE_SESSION),
   'browserPane.takeover': invoke(RPC_CHANNELS.browserPane.TAKEOVER),
   'browserPane.answerPageCard': invoke(RPC_CHANNELS.browserPane.ANSWER_PAGE_CARD),
+  'browserPane.signIn': invoke(RPC_CHANNELS.browserPane.SIGN_IN),
   'browserPane.diagnostics': invoke(RPC_CHANNELS.browserPane.DIAGNOSTICS),
   'browserPane.clearDiagnostics': invoke(RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS),
   'browserPane.steps': invoke(RPC_CHANNELS.browserPane.STEPS),

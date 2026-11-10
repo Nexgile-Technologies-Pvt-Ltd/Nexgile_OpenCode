@@ -27,6 +27,7 @@ export type BrowserCapabilityMethod =
   | 'pageCards'
   | 'browserRecording'
   | 'browserEmulation'
+  | 'redactSecrets'
   | 'destroyInstance'
   | 'destroyForSession'
   | 'getInstance'

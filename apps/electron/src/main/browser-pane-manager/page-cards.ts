@@ -530,6 +530,12 @@ export function registerPageCardIpc(manager: BrowserPaneManager): void {
     if (owner) owner.handleFieldPicker(event, payload)
     else event.returnValue = false
   })
+  // The site storage of a saved sign-in, for the page preload before the page runs (BRW-12)
+  ipcMain.on('browser-page:restore-storage', (event, payload) => {
+    const owner = ownerOf(event)
+    if (owner) owner.handleRestoreStorage(event, payload)
+    else event.returnValue = null
+  })
 }
 
 /** For tests: forget that the IPC listeners were registered. */

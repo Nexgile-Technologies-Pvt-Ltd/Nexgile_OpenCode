@@ -75,6 +75,14 @@ The page's own dialogs and pickers never block you: each one becomes a card in t
 
 The user sees the same cards; while you have the page they show that you answer them, and the user can take over to answer themselves.
 
+## Test accounts and saved sign-ins
+
+A project's approved `.nexgile/browser.json` can declare environments (local, dev, staging, preview, production) with test accounts. The file names where each value lives (`secret:staging/admin` in the keychain, `env:STAGING_ADMIN_PASSWORD` from the environment or the project's `.env`, `op://…`, `vault:<name>/<key>`, `seed`/`generate`), never the value.
+
+- **Sign in by name.** Your first `navigate` result lists the names, `<ENVIRONMENT>_<ACCOUNT>_<FIELD>`: `STAGING_ADMIN_EMAIL`, `STAGING_ADMIN_PASSWORD`, `STAGING_ADMIN_OTP` (an authenticator's current code). Pass the NAME as the text: `type STAGING_ADMIN_PASSWORD` into the focused field, or `fill @e3 STAGING_ADMIN_PASSWORD`. The browser types the value, only on that environment's pages (elsewhere nothing is typed and the call fails), and every later result shows `[STAGING_ADMIN_PASSWORD]` wherever the page echoes it. An email or user name written in the file is shown as it is.
+- **Never ask the user for a password or a code** that a name covers. A name of a file the user has not approved fills nothing: the error says so, and they approve it in Settings > Browser.
+- **Saved sign-ins.** After a sign-in goes through, the user may keep it (cookies and site storage in the keychain for 30 days; never for production). The next browser session of that name on that environment opens with it, and its `navigate` result says so. If the site asks you to sign in anyway, the saved one no longer works: sign in as usual, and the user is offered to save the new one.
+
 ## Page health
 
 Every `browser_tool` result that reaches a page ends with one line saying what went wrong on the session's page since the previous result, so you see an error an action caused without asking for `console` or `network`:

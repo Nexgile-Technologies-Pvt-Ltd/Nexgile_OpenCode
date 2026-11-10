@@ -850,7 +850,7 @@ export async function executeBrowserToolCommand(args: {
     const open = await readPageCard(fns);
     if (isBlockingPageCard(open)) {
       const health = fns.takePageHealth ? await fns.takePageHealth().catch(() => null) : null;
-      return { output: [...notes, blockedByDialogNote(open), ...(health ? [health] : [])].join('\n\n'), appendReleaseHint: false };
+      return redactResult(fns, { output: [...notes, blockedByDialogNote(open), ...(health ? [health] : [])].join('\n\n'), appendReleaseHint: false });
     }
   }
   let result: BrowserCommandResult;
@@ -865,15 +865,17 @@ export async function executeBrowserToolCommand(args: {
     // A navigation the page's "Leave this page?" question stopped fails: say so with the error
     const card = watchCards ? await readPageCard(fns) : null;
     if (card && error instanceof Error) error.message = `${error.message}\n\n${describePageCardForAgent(card)}`;
+    // An error that quotes the page (an evaluate, an assertion) never shows a value typed by name
+    if (fns.redactSecrets && error instanceof Error) error.message = await fns.redactSecrets(error.message).catch(() => error.message);
     throw error;
   }
   // A card the call opened (or one still open) ends the result, with how to answer it (BRW-11)
   const card = watchCards && !result.dialogOpened ? await readPageCard(fns) : null;
   // Every result that reaches a page ends with what went wrong there since the last one (BRW-06)
   const health = fns.takePageHealth && reachesPage(args.command) ? await fns.takePageHealth().catch(() => null) : null;
-  if (notes.length === 0 && !health && !card) return result;
+  if (notes.length === 0 && !health && !card) return redactResult(fns, result);
   const output = [...notes, result.output, ...(card ? [describePageCardForAgent(card)] : []), ...(health ? [health] : [])].join('\n\n');
-  return { ...result, output };
+  return redactResult(fns, { ...result, output });
 }
 
 /** The page's open card, or null (none, no cards here, or the browser could not say). */
@@ -975,7 +977,17 @@ export async function executeBrowserDialogAnswer(args: {
   if (next) parts.push(describePageCardForAgent(next));
   const health = fns.takePageHealth ? await fns.takePageHealth().catch(() => null) : null;
   if (health) parts.push(health);
-  return { output: parts.join('\n') };
+  return { output: (await redactResult(fns, { output: parts.join('\n'), appendReleaseHint: false })).output };
+}
+
+/**
+ * A result with every test-account value typed by name (BRW-12) replaced by `[NAME]`: a snapshot, an
+ * evaluate or a console line that echoes one never puts it in the transcript.
+ */
+async function redactResult(fns: BrowserPaneFns, result: BrowserCommandResult): Promise<BrowserCommandResult> {
+  if (!fns.redactSecrets || !result.output) return result;
+  const output = await fns.redactSecrets(result.output).catch(() => result.output);
+  return output === result.output ? result : { ...result, output };
 }
 
 /** Commands whose result reaches no page, so it has no page-health line. */
@@ -1363,6 +1375,8 @@ async function executeSingleCommand(args: {
     }
     const challengeNote = suspectedChallengeNote(challenge);
     if (challengeNote) lines.push(challengeNote);
+    // Test accounts the agent may type by name, a sign-in the session opened with (BRW-12)
+    for (const note of result.notes ?? []) lines.push('', note);
 
     return { output: lines.join('\n'), appendReleaseHint: true };
   }

@@ -1401,6 +1401,22 @@ export interface BrowserInstanceInfo {
   media?: import('./browser-devices').BrowserMediaState
   /** The agent took the session offline (BRW-10): every request fails. */
   offline?: boolean
+  /** The sign-in bar of the page's environment (BRW-12): an offer to keep the sign-in, or the one kept. */
+  signIn?: BrowserSignInInfo
+}
+
+/** The sign-in of the environment a browser page is on (BRW-12). */
+export interface BrowserSignInInfo {
+  environment: string
+  kind: 'local' | 'dev' | 'staging' | 'preview' | 'production'
+  /** The agent's browser session the sign-in is for. */
+  session: string
+  /** A sign-in just went through and none is kept (or the kept one no longer worked): Save / Not now. */
+  offer: boolean
+  /** The sign-in kept in the keychain for this environment and session. */
+  saved?: { savedAt: number; expiresAt: number }
+  /** This browser session opened with it. */
+  restored?: { savedAt: number }
 }
 
 // ---------------------------------------------------------------------------

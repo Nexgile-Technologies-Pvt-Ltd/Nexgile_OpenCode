@@ -39,6 +39,7 @@ import { BrowserTakeoverBanner } from './BrowserTakeoverBanner'
 import { BrowserIssuesList } from './BrowserIssuesList'
 import { BrowserStepRail } from './BrowserStepRail'
 import { BrowserPageCard } from './BrowserPageCard'
+import { BrowserSignInBar } from './BrowserSignInBar'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { BrowserRecordButton } from './BrowserRecordButton'
 import { openFileInWorkbench } from '@/atoms/workbench'
@@ -537,6 +538,19 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     }
   }
 
+  // The sign-in bar (BRW-12): keep, skip or forget the sign-in of the page's environment
+  const signInAction = async (action: 'save' | 'dismiss' | 'forget') => {
+    const id = dock.active
+    if (!id) return
+    try {
+      const result = await window.electronAPI.browserPane.signIn(id, action)
+      if (!result.ok) toast.error(t('browser.signIn.failed'), { description: result.error })
+      else if (action === 'save') toast.success(t('browser.signIn.savedToast', { environment: activeInfo?.signIn?.environment ?? '' }))
+    } catch (error) {
+      toast.error(t('browser.signIn.failed'), { description: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
   const closeSession = async (session: BrowserPanelSession) => {
     const id = session.instanceId
     if (!id) return
@@ -717,6 +731,10 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
           onDone={() => takeoverAction(currentSession, 'done')}
           onSkip={() => takeoverAction(currentSession, 'skip')}
         />
+      )}
+
+      {activeInfo?.signIn && (
+        <BrowserSignInBar signIn={activeInfo.signIn} onAction={signInAction} />
       )}
 
       {activeCard && (

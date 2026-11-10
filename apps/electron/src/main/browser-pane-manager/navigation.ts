@@ -10,7 +10,7 @@ import type { BrowserPaneManager } from '../browser-pane-manager'
 import { ERR_BLOCKED_BY_CLIENT, SitePolicyBlockedError } from './site-policy'
 import { noteUnloadRetry } from './page-cards'
 
-export async function navigate(this: BrowserPaneManager, id: string, url: string): Promise<{ url: string; title: string }> {
+export async function navigate(this: BrowserPaneManager, id: string, url: string): Promise<{ url: string; title: string; notes?: string[] }> {
   const instance = this.requireAliveInstance(id)
 
   let normalizedUrl = url.trim()
@@ -42,6 +42,9 @@ export async function navigate(this: BrowserPaneManager, id: string, url: string
   const timeoutMs = 30_000
   let timeoutHandle: ReturnType<typeof setTimeout> | null = null
 
+  // The saved sign-in of the page's environment goes in first (BRW-12)
+  const notes = await this.prepareSignInNavigation(instance, normalizedUrl).catch(() => [] as string[])
+
   try {
     noteUnloadRetry(instance, () => { void instance.pageView.webContents.loadURL(normalizedUrl).catch(() => {}) })
     const loaded = instance.pageView.webContents.loadURL(normalizedUrl)
@@ -51,7 +54,7 @@ export async function navigate(this: BrowserPaneManager, id: string, url: string
     await Promise.race([loaded, timeout])
     this.pushToolbarState(instance)
 
-    return { url: instance.currentUrl, title: instance.title }
+    return { url: instance.currentUrl, title: instance.title, ...(notes.length > 0 ? { notes } : {}) }
   } catch (error) {
     // Allowed address, but it redirected to a site the policy refuses (issue #16).
     const failure = error as { errno?: number; url?: string }

@@ -18,6 +18,7 @@ import { noteUserInput } from './takeover'
 import { recordingInfo } from './recording'
 import { pauseStateOf } from './pause'
 import { pageCardState } from './page-cards'
+import { signInInfo } from './sign-ins'
 import { PAGE_SPEED_SCRIPT, consoleDiagnostic, notePageSpeedSignal } from './diagnostics'
 import type { BrowserInstance, BrowserConsoleEntry } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
@@ -171,6 +172,7 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     void this.pushToolbarState(instance)
     this.scheduleEarlyThemeExtraction(instance, url)
     this.reapplyAgentControlVisual(instance)
+    this.noteSignInPageCommitted(instance)
   })
 
   pageWc.on('did-redirect-navigation', (_event, url, isInPlace, isMainFrame) => {
@@ -185,6 +187,7 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
     instance.title = normalized.title
     instance.canGoBack = pageWc.canGoBack()
     instance.canGoForward = pageWc.canGoForward()
+    this.noteSignInPageCommitted(instance)
 
     void this.maybeHandleEmptyStateLaunch(instance, url).then((handled) => {
       if (handled) {
@@ -416,6 +419,7 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
       : {}),
     // The page's open dialog, file chooser or picker, shown as a card in the Browser panel (BRW-11)
     ...(pageCardState(instance).card ? { pageCard: { ...pageCardState(instance).card! } } : {}),
+    ...(signInInfo(instance) ? { signIn: signInInfo(instance) } : {}),
     // The session bar's "Any site" badge: the agent's session may open any site ("*" on its allow-list)
     ...(instance.ownerSessionId && mayOpenAnySite(this, instance) ? { anySite: true } : {}),
   }

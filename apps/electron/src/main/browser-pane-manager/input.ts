@@ -73,7 +73,8 @@ export async function typeText(this: BrowserPaneManager, id: string, text: strin
   const instance = this.requireAliveInstance(id)
 
   try {
-    await instance.cdp.typeText(text)
+    // A test account's name (BRW-12) types its value; the agent never sees it
+    await instance.cdp.typeText(await this.resolveTypedText(instance, text))
     instance.lastAction = {
       tool: 'browser_type',
       status: 'succeeded',
@@ -157,7 +158,7 @@ export async function fillElement(this: BrowserPaneManager, id: string, ref: str
 
   try {
     await showTarget(this, instance, ref, false)
-    const geometry = await instance.cdp.fillElement(ref, value)
+    const geometry = await instance.cdp.fillElement(ref, await this.resolveTypedText(instance, value))
     instance.lastAction = {
       tool: 'browser_fill',
       ref,

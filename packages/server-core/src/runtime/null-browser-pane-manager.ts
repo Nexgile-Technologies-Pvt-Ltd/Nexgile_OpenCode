@@ -64,6 +64,7 @@ export class NullBrowserPaneManager implements IBrowserPaneManager {
   async pageCardsAsync(): Promise<{ exists: boolean; card: null }> { return { exists: false, card: null } }
   async browserRecordingAsync(): Promise<{ text: string }> { return unavailable('browserRecording') }
   async browserEmulationAsync(): Promise<{ text: string }> { return unavailable('browserEmulation') }
+  async redactBrowserSecretsAsync(_sessionId: string, text: string): Promise<string> { return text }
   bindSession(_id: string, _sessionId: string, _options?: { workspaceId?: string | null }): void { unavailable('bindSession') }
   focus(_id: string): void { unavailable('focus') }
   destroyInstance(_id: string): void {}

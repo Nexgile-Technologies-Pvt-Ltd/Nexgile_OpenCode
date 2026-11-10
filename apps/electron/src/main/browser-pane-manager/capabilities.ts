@@ -137,6 +137,10 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
       const [, browserSession, action] = args as [string, string | undefined, BrowserStepAction]
       return this.browserStep(ownerKey, browserSession, action)
     }
+    case 'redactSecrets': {
+      const [, text] = args as [string, string]
+      return this.redactBrowserSecrets(typeof text === 'string' ? text : '')
+    }
     case 'pageCards': {
       const [, browserSession, action] = args as [string, string | undefined, import('@nexgile/shared/protocol').BrowserPageCardAction]
       return this.pageCards(ownerKey, browserSession, action)

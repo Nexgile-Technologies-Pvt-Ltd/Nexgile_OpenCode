@@ -13,6 +13,7 @@ import type {
 } from '../../shared/types'
 import { NEXGILE_DEEPLINK_SCHEME_PREFIX } from './constants'
 import type { BrowserInstance } from './types'
+import { dropSignInState } from './sign-ins'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 
 export function destroyInstance(this: BrowserPaneManager, id: string): void {
@@ -49,6 +50,7 @@ export function destroyInstance(this: BrowserPaneManager, id: string): void {
   instance.pendingShowToken += 1
   // A page dialog still waiting is cancelled, so the page's process is never left blocked (BRW-11)
   this.dropPageCard(instance, 'destroyed')
+  dropSignInState(instance)
 
   // Clean up in-flight network tracking for this instance's webContents
   const wcId = instance.pageWebContentsId

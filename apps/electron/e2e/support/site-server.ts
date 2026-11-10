@@ -6,10 +6,15 @@
  * script (`/missing…` answers 404) and throws on load. `/form` has a button that asks `confirm()`, a
  * date field, a file field and a select at fixed places, and writes what happened into `#result`
  * (BRW-11). `/signin` sets a cookie; `/device` shows the user agent the server got and the page's
- * cookies (BRW-10).
+ * cookies (BRW-10). `/login` is a sign-in form for `SITE_ACCOUNT` at fixed places; a right password sets a
+ * session cookie and goes to `/account`, which sends anyone without it back to `/login` (BRW-12).
  */
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+
+/** The account `/login` accepts (BRW-12). */
+export const SITE_ACCOUNT = { email: 'admin@shop.example', password: 'pw-Staging-7731!' }
+const SIGNED_IN_COOKIE = 'sid=signed-in-admin'
 
 export interface SiteServer {
   port: number
@@ -19,11 +24,14 @@ export interface SiteServer {
   otherOrigin: string
   /** `host path` of every request, in order. */
   requests: string[]
+  /** The passwords `/login` received, in order. */
+  signInPasswords: string[]
   close(): Promise<void>
 }
 
 export async function startSiteServer(): Promise<SiteServer> {
   const requests: string[] = []
+  const signInPasswords: string[] = []
   let port = 0
   const page = (title: string, body: string) =>
     `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body><h1>${title}</h1>${body}</body></html>`
@@ -43,7 +51,42 @@ export async function startSiteServer(): Promise<SiteServer> {
       res.end('not found')
       return
     }
+    if (path.startsWith('/login') && req.method === 'POST') {
+      let body = ''
+      req.on('data', chunk => { body += chunk })
+      req.on('end', () => {
+        const form = new URLSearchParams(body)
+        signInPasswords.push(form.get('password') ?? '')
+        const ok = form.get('email') === SITE_ACCOUNT.email && form.get('password') === SITE_ACCOUNT.password
+        res.writeHead(303, ok ? { location: '/account', 'set-cookie': `${SIGNED_IN_COOKIE}; Path=/; HttpOnly` } : { location: '/login?failed=1' })
+        res.end()
+      })
+      return
+    }
+    if (path.startsWith('/account')) {
+      if (!(req.headers.cookie ?? '').split(/;\s*/).includes(SIGNED_IN_COOKIE)) {
+        res.writeHead(303, { location: '/login' })
+        res.end()
+        return
+      }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      res.end(page('Account', `<p id="who">Signed in as ${SITE_ACCOUNT.email}</p><p id="pref"></p>
+        <script>document.getElementById('pref').textContent = 'theme:' + (localStorage.getItem('theme') || 'none'); localStorage.setItem('theme', 'dark')</script>`))
+      return
+    }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    if (path.startsWith('/login')) {
+      // Fixed places, for click-at: email at top 100, password at top 160, the button at top 220
+      const at = (top: number) => `position:absolute;left:20px;top:${top}px;width:220px;height:30px`
+      res.end(page('Sign in', `
+        ${path.includes('failed') ? '<p id="failed">Wrong email or password</p>' : ''}
+        <form method="post" action="/login">
+          <input id="email" name="email" type="email" aria-label="Email" style="${at(100)}">
+          <input id="password" name="password" type="password" aria-label="Password" style="${at(160)}">
+          <button id="submit" type="submit" style="${at(220)}">Sign in</button>
+        </form>`))
+      return
+    }
     if (path === '/broken') {
       // A page with a console error, a 404 and an uncaught exception on load (BRW-06)
       res.end(page('Broken page', `
@@ -100,6 +143,7 @@ export async function startSiteServer(): Promise<SiteServer> {
     allowedOrigin: `http://127.0.0.1:${port}`,
     otherOrigin: `http://localhost:${port}`,
     requests,
+    signInPasswords,
     close: () => new Promise<void>(resolve => {
       server.closeAllConnections()
       server.close(() => resolve())

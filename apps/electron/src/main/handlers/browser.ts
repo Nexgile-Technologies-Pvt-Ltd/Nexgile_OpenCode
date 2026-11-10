@@ -10,6 +10,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.browserPane.CLOSE_SESSION,
   RPC_CHANNELS.browserPane.TAKEOVER,
   RPC_CHANNELS.browserPane.ANSWER_PAGE_CARD,
+  RPC_CHANNELS.browserPane.SIGN_IN,
   RPC_CHANNELS.browserPane.DIAGNOSTICS,
   RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS,
   RPC_CHANNELS.browserPane.STEPS,
@@ -83,6 +84,11 @@ export function registerBrowserHandlers(server: RpcServer, deps: HandlerDeps): v
       throw new Error('Unknown page card answer')
     }
     return browserPaneManager.answerPageCard(id, answer)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.SIGN_IN, async (_ctx, id: string, action: unknown) => {
+    if (typeof id !== 'string' || (action !== 'save' && action !== 'dismiss' && action !== 'forget')) throw new Error('Unknown sign-in action')
+    return browserPaneManager.signInAction(id, action)
   })
 
   server.handle(RPC_CHANNELS.browserPane.DIAGNOSTICS, (_ctx, id: string) => {

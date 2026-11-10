@@ -9,6 +9,7 @@
 import { join } from 'path'
 import { BrowserView, BrowserWindow, ipcMain, nativeTheme, session, type IpcMainEvent, type Session as ElectronSession } from 'electron'
 import * as pageCards from './browser-pane-manager/page-cards'
+import * as signIns from './browser-pane-manager/sign-ins'
 import type { BrowserPageCardAction, BrowserPageCardAnswer, BrowserPageCardStatus } from '@nexgile/shared/protocol'
 import { mainLog } from './logger'
 import type { WindowManager } from './window-manager'
@@ -555,6 +556,44 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   /** The agent's side of the open page card of one of a chat session's browser sessions. */
   pageCards(sessionId: string, browserSession: string | undefined, action: BrowserPageCardAction): Promise<BrowserPageCardStatus> {
     return pageCards.pageCardsForSession.call(this, sessionId, browserSession, action)
+  }
+
+  // -- Test accounts and saved sign-ins (BRW-12) -------------------------------
+
+  /** What `type`/`fill` sends: a test account's value when the agent typed its name. */
+  resolveTypedText(instance: BrowserInstance, text: string): Promise<string> {
+    return signIns.resolveTypedText.call(this, instance, text)
+  }
+
+  /** Before a navigation: the saved sign-in of the page's environment, and notes for the agent. */
+  prepareSignInNavigation(instance: BrowserInstance, url: string): Promise<string[]> {
+    return signIns.prepareNavigation.call(this, instance, url)
+  }
+
+  handleRestoreStorage(event: IpcMainEvent, payload: unknown): void {
+    signIns.handleRestoreStorage.call(this, event, payload)
+  }
+
+  noteSignInPageCommitted(instance: BrowserInstance): void {
+    signIns.notePageCommitted.call(this, instance)
+  }
+
+  noteSignInHandedBack(instance: BrowserInstance): void {
+    signIns.noteHandedBack.call(this, instance)
+  }
+
+  /** Save, Not now or Forget from the Browser panel's sign-in bar. */
+  signInAction(id: string, action: signIns.BrowserSignInAction): Promise<{ ok: boolean; error?: string }> {
+    return signIns.signInAction.call(this, id, action)
+  }
+
+  /** A browser result with every test-account value the agent typed replaced by its name. */
+  redactBrowserSecrets(text: string): string {
+    return signIns.redactBrowserSecrets(text)
+  }
+
+  redactBrowserSecretsAsync(_sessionId: string, text: string): Promise<string> {
+    return Promise.resolve(signIns.redactBrowserSecrets(text))
   }
 
   // -- Site allow-list / block-list (issue #16) --------------------------------

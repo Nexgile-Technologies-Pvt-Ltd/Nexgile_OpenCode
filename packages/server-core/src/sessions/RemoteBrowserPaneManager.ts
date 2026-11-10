@@ -261,6 +261,16 @@ export class RemoteBrowserPaneManager implements IBrowserPaneManager {
     return this.invoke('browserEmulation', [sessionId, browserSession, action])
   }
 
+  async redactBrowserSecretsAsync(sessionId: string, text: string): Promise<string> {
+    try {
+      const redacted = await this.invoke('redactSecrets', [sessionId, text])
+      return typeof redacted === 'string' ? redacted : text
+    } catch {
+      // A desktop app from before test accounts typed none
+      return text
+    }
+  }
+
   bindSession(id: string, sessionId: string, _options?: { workspaceId?: string | null }): void {
     this.invokeSync('bindSession', [id, sessionId])
   }

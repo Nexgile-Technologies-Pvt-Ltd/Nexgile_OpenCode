@@ -85,6 +85,8 @@ function endTakeover(manager: BrowserPaneManager, instance: BrowserInstance, end
   manager.setRecordingPaused(instance, false)
   mainLog.info(`[browser-pane] takeover ended id=${instance.id} kind=${takeover.kind} end=${end} by=${by}`)
   manager.emitStateChange(instance)
+  // They did something in the page, often a sign-in the agent could not do: offer to keep it (BRW-12)
+  if (end !== 'skipped' && by !== 'panel-closed' && takeover.lastUserInputAt !== undefined) manager.noteSignInHandedBack(instance)
 }
 
 /** What the Browser panel does with a session: Take over, Give back, Done, Skip, or closing on it. */

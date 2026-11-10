@@ -138,7 +138,8 @@ export interface BrowserLifecycleActionResult {
 
 export interface BrowserPaneFns {
   openPanel: (options?: { background?: boolean }) => Promise<{ instanceId: string }>;
-  navigate: (url: string) => Promise<{ url: string; title: string }>;
+  /** `notes`: what the agent should know about the page it opens (BRW-12: test accounts, a restored sign-in). */
+  navigate: (url: string) => Promise<{ url: string; title: string; notes?: string[] }>;
   snapshot: () => Promise<{ url: string; title: string; nodes: Array<{ ref: string; role: string; name: string; value?: string; description?: string; focused?: boolean; checked?: boolean; disabled?: boolean }> }>;
   click: (ref: string, options?: { waitFor?: 'none' | 'navigation' | 'network-idle'; timeoutMs?: number }) => Promise<BrowserClickResult | void>;
   clickAt: (x: number, y: number) => Promise<void>;
@@ -216,6 +217,11 @@ export interface BrowserPaneFns {
   recording?: (action: BrowserRecordingAction) => Promise<BrowserRecordingResult>;
   /** Phone/tablet/desktop device, CSS media features and offline (BRW-10). */
   emulation?: (action: BrowserEmulationAction) => Promise<BrowserEmulationResult>;
+  /**
+   * The text with every test-account value typed by name (BRW-12) replaced by `[NAME]`. Missing
+   * where nothing is typed by name.
+   */
+  redactSecrets?: (text: string) => Promise<string>;
 }
 
 // ============================================================================

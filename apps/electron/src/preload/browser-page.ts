@@ -12,6 +12,8 @@
  *   date-and-time or colour field, and `showPicker()`, open a card instead of the browser's picker.
  *   The answer comes back over `browser-page:set-field` (files are set by the main process).
  *
+ * - A saved sign-in's site storage (BRW-12) is put in before the page's scripts run.
+ *
  * Runs in the main frame only, in an isolated world; the page sees none of it but the replaced
  * functions. Channel names match `browser-pane-manager/page-cards.ts`.
  */
@@ -39,6 +41,16 @@ const PICKER_TYPES = new Set(['date', 'week', 'month', 'time', 'datetime-local',
 
 let nextId = 0
 const pending = new Map<string, HTMLInputElement | HTMLSelectElement>()
+
+// A saved sign-in's site storage (BRW-12) goes in before the page's own scripts read it
+try {
+  if (/^https?:$/.test(location.protocol)) {
+    const items = ipcRenderer.sendSync('browser-page:restore-storage', { origin: location.origin }) as Record<string, string> | null
+    if (items) for (const [key, value] of Object.entries(items)) window.localStorage.setItem(key, String(value))
+  }
+} catch {
+  // storage refused (opaque origin) or no answer: the page starts as it would
+}
 
 function ask(kind: string, message: unknown, defaultValue?: unknown): DialogAnswer {
   try {

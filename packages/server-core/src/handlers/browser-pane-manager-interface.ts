@@ -261,6 +261,12 @@ export interface IBrowserPaneManager {
    */
   browserEmulationAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserEmulationAction): Promise<import('@nexgile/shared/protocol').BrowserEmulationResult>
 
+  /**
+   * A browser result with every test-account value the agent typed by name replaced by that name
+   * (BRW-12), so the transcript never holds one.
+   */
+  redactBrowserSecretsAsync(sessionId: string, text: string): Promise<string>
+
   /** Bind a browser instance to a session */
   bindSession(id: string, sessionId: string, options?: { workspaceId?: string | null }): void
 
