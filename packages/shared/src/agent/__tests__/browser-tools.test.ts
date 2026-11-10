@@ -124,13 +124,13 @@ describe('createBrowserTools', () => {
     })
   })
 
-  it('returns exactly 1 tool (browser_tool only)', () => {
-    expect(tools.length).toBe(1)
+  it('returns 2 tools (browser_tool and browser_request_takeover)', () => {
+    expect(tools.length).toBe(2)
   })
 
-  it('exposes only browser_tool', () => {
+  it('exposes browser_tool and browser_request_takeover', () => {
     const names = tools.map((t: any) => t.name)
-    expect(names).toEqual(['browser_tool'])
+    expect(names).toEqual(['browser_tool', 'browser_request_takeover'])
   })
 
   describe('browser_tool', () => {

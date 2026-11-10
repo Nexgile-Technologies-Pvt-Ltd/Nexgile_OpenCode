@@ -1,0 +1,147 @@
+/**
+ * Take over and give back (BRW-03): who has one of the agent's browser sessions.
+ *
+ * The user takes a session with Take over in the Browser panel's session bar; the agent asks for
+ * it with `browser_request_takeover` (a banner with its reason, the minutes left, Done and Skip);
+ * a security check hands the page over the same way. While the user has it, the agent's overlay
+ * is off and the page takes their input; the agent's calls wait (the agent side polls
+ * `browserTakeover`). Give back, Done, Skip, a chat message or closing the Browser panel hands it
+ * back, and `takeoverEnded` keeps how, until the agent's next call reads it.
+ *
+ * Part of BrowserPaneManager. Functions that take `this: BrowserPaneManager` are the bodies of
+ * BrowserPaneManager methods; the class delegates to them.
+ */
+
+import {
+  normalizeBrowserSessionName,
+  type BrowserTakeoverAction,
+  type BrowserTakeoverEnd,
+  type BrowserTakeoverEndedBy,
+  type BrowserTakeoverPanelAction,
+  type BrowserTakeoverStatus,
+} from '@nexgile/shared/protocol'
+import { getBrowserSettings } from '@nexgile/shared/config/storage'
+import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
+import { mainLog } from '../logger'
+import type { BrowserInstance } from './types'
+import type { BrowserPaneManager } from '../browser-pane-manager'
+
+/** The browser of a chat session's browser session: the one bound to it first, else the one it last owned. */
+export function findBrowserSessionInstance(this: BrowserPaneManager, sessionId: string, browserSession?: string): BrowserInstance | undefined {
+  const name = normalizeBrowserSessionName(browserSession)
+  const alive = Array.from(this.instances.values()).filter(i => i.browserSession === name && !i.window.isDestroyed())
+  return alive.find(i => i.boundSessionId === sessionId) ?? alive.find(i => i.ownerSessionId === sessionId)
+}
+
+function statusOf(instance: BrowserInstance | undefined): BrowserTakeoverStatus {
+  if (!instance) return { exists: false, takeover: null, ended: null }
+  return {
+    exists: true,
+    takeover: instance.takeover ? { ...instance.takeover } : null,
+    ended: instance.takeoverEnded ? { ...instance.takeoverEnded } : null,
+  }
+}
+
+/** The page is the user's: the agent's overlay and input lock go away. */
+function releaseToUser(manager: BrowserPaneManager, instance: BrowserInstance): void {
+  if (instance.agentControl) {
+    instance.agentControl = null
+    manager.applyAgentControlLock(instance, false)
+    manager.updateNativeOverlayState(instance)
+  }
+}
+
+/** Show the session where the user acts on it: its window, or the Browser panel (Settings > Browser). */
+function showToUser(manager: BrowserPaneManager, instance: BrowserInstance): void {
+  if (agentSessionsOpenInWindow(getBrowserSettings())) {
+    manager.focus(instance.id)
+    return
+  }
+  if (instance.dock && !instance.dock.host.isDestroyed()) {
+    manager.focus(instance.id)
+    return
+  }
+  instance.panelRequest++
+}
+
+function endTakeover(manager: BrowserPaneManager, instance: BrowserInstance, end: BrowserTakeoverEnd, by: BrowserTakeoverEndedBy): void {
+  const takeover = instance.takeover
+  if (!takeover) return
+  instance.takeover = null
+  instance.takeoverEnded = { kind: takeover.kind, end, by, reason: takeover.reason, since: takeover.since, at: Date.now() }
+  mainLog.info(`[browser-pane] takeover ended id=${instance.id} kind=${takeover.kind} end=${end} by=${by}`)
+  manager.emitStateChange(instance)
+}
+
+/** What the Browser panel does with a session: Take over, Give back, Done, Skip, or closing on it. */
+export function takeoverPanelAction(this: BrowserPaneManager, id: string, action: BrowserTakeoverPanelAction): void {
+  const instance = this.instances.get(id)
+  if (!instance) return
+  switch (action) {
+    case 'take-over':
+      if (instance.takeover) return
+      instance.takeover = { kind: 'user', since: Date.now() }
+      instance.takeoverEnded = null
+      releaseToUser(this, instance)
+      mainLog.info(`[browser-pane] the user took over id=${id} session=${instance.ownerSessionId ?? 'none'} name=${instance.browserSession}`)
+      this.emitStateChange(instance)
+      return
+    case 'give-back':
+    case 'done':
+      endTakeover(this, instance, 'done', 'panel')
+      return
+    case 'skip':
+      endTakeover(this, instance, instance.takeover?.kind === 'user' ? 'done' : 'skipped', 'panel')
+      return
+    case 'panel-closed':
+      endTakeover(this, instance, 'done', 'panel-closed')
+      return
+  }
+}
+
+/** The agent's side of a session's takeover state (see BrowserTakeoverAction). */
+export function browserTakeover(this: BrowserPaneManager, sessionId: string, browserSession: string | undefined, action: BrowserTakeoverAction): BrowserTakeoverStatus {
+  if (action.op === 'request' || action.op === 'challenge') {
+    const id = this.createForSession(sessionId, { show: false, browserSession })
+    const instance = this.instances.get(id)
+    if (!instance) return statusOf(undefined)
+    const since = instance.takeover?.since ?? Date.now()
+    instance.takeover = action.op === 'request'
+      ? { kind: 'request', reason: action.reason, since, expiresAt: action.expiresAt }
+      : { kind: 'challenge', reason: action.reason, since }
+    instance.takeoverEnded = null
+    releaseToUser(this, instance)
+    showToUser(this, instance)
+    mainLog.info(`[browser-pane] the agent hands the browser to the user id=${id} kind=${instance.takeover.kind}`)
+    this.emitStateChange(instance)
+    return statusOf(instance)
+  }
+
+  const instance = this.findBrowserSessionInstance(sessionId, browserSession)
+  if (action.op === 'expire' && instance?.takeover?.kind === 'request') {
+    if (action.keep) {
+      // The user is still working in it: it stays theirs, as if they had pressed Take over
+      instance.takeover = { kind: 'user', since: instance.takeover.since, lastUserInputAt: instance.takeover.lastUserInputAt }
+      this.emitStateChange(instance)
+    } else {
+      endTakeover(this, instance, 'expired', 'timeout')
+    }
+  }
+  const status = statusOf(instance)
+  if (action.op === 'consume' && instance?.takeoverEnded) instance.takeoverEnded = null
+  return status
+}
+
+/** The user sent the chat a message: every session of it they have goes back to the agent. */
+export function handBackBrowserForSession(this: BrowserPaneManager, sessionId: string): void {
+  for (const instance of this.instances.values()) {
+    if (instance.takeover && (instance.boundSessionId === sessionId || instance.ownerSessionId === sessionId)) {
+      endTakeover(this, instance, 'done', 'message')
+    }
+  }
+}
+
+/** The user typed, clicked or scrolled in the page: a request that runs out now stays theirs. */
+export function noteUserInput(instance: BrowserInstance): void {
+  if (instance.takeover) instance.takeover.lastUserInputAt = Date.now()
+}

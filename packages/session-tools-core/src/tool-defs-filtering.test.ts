@@ -129,13 +129,14 @@ describe('session tool filtering helpers', () => {
       const prTools = ['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge'];
       expect(names({ profile: 'coding' })).toEqual([
         'SubmitPlan', 'switch_mode', 'run_slash_command', 'plan_exit', 'mermaid_validate', 'source_test', 'transform_data', 'send_developer_feedback', 'call_llm', 'spawn_session',
-        'browser_tool', 'dev_server', 'memory_read', 'update_folder_instructions', ...pages, ...prTools, 'get_session_info', 'list_sessions', 'list_background_tasks',
+        'browser_tool', 'browser_request_takeover', 'dev_server', 'memory_read', 'update_folder_instructions', ...pages, ...prTools, 'get_session_info', 'list_sessions', 'list_background_tasks',
       ]);
       expect(names({ profile: 'coding', includeDeveloperFeedback: false })).toEqual(names({ profile: 'coding' }).filter(name => name !== 'send_developer_feedback'));
     });
 
     it('keeps the browser behind its setting', () => {
       expect(names({ profile: 'coding', includeBrowser: false })).not.toContain('browser_tool');
+      expect(names({ profile: 'coding', includeBrowser: false })).not.toContain('browser_request_takeover');
       expect(names({ profile: 'coding', includeBrowser: false })).toContain('create_page');
     });
 
@@ -174,5 +175,7 @@ describe('session tool filtering helpers', () => {
   it('hides browser_tool when includeBrowser is false', () => {
     expect(getSessionToolDefs().some(d => d.name === 'browser_tool')).toBe(true);
     expect(getSessionToolDefs({ includeBrowser: false }).some(d => d.name === 'browser_tool')).toBe(false);
+    expect(getSessionToolDefs().some(d => d.name === 'browser_request_takeover')).toBe(true);
+    expect(getSessionToolDefs({ includeBrowser: false }).some(d => d.name === 'browser_request_takeover')).toBe(false);
   });
 });

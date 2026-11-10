@@ -2131,4 +2131,93 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Brow
     manager.clearAgentControl('sess-show')
     expect(await manager.showAgentAction(instance, { point: { x: 1, y: 1 } })).toBe(false)
   })
+
+  describe('take over and give back (BRW-03)', () => {
+    const infoOf = (id: string) => manager.listInstances().find(i => i.id === id)
+
+    it('Take over hands the page to the user: the agent\'s overlay goes, and it cannot come back until Give back', () => {
+      writeAppConfig()
+      const id = manager.createForSession('sess-to')
+      manager.setAgentControl('sess-to', { displayName: 'Click' })
+      expect(infoOf(id)?.agentControlActive).toBe(true)
+
+      manager.takeoverPanelAction(id, 'take-over')
+      expect(infoOf(id)?.agentControlActive).toBe(false)
+      expect(infoOf(id)?.takeover).toMatchObject({ kind: 'user' })
+      manager.setAgentControl('sess-to', { displayName: 'Click' })
+      expect(infoOf(id)?.agentControlActive).toBe(false)
+      expect(manager.browserTakeover('sess-to', undefined, { op: 'status' })).toMatchObject({ exists: true, takeover: { kind: 'user' }, ended: null })
+
+      manager.takeoverPanelAction(id, 'give-back')
+      expect(infoOf(id)?.takeover ?? null).toBeNull()
+      const status = manager.browserTakeover('sess-to', undefined, { op: 'consume' })
+      expect(status.takeover).toBeNull()
+      expect(status.ended).toMatchObject({ kind: 'user', end: 'done', by: 'panel' })
+      // Read once
+      expect(manager.browserTakeover('sess-to', undefined, { op: 'status' }).ended).toBeNull()
+      manager.setAgentControl('sess-to', { displayName: 'Click' })
+      expect(infoOf(id)?.agentControlActive).toBe(true)
+    })
+
+    it('a request opens the session in the Browser panel with its reason; Done and Skip end it', () => {
+      writeAppConfig()
+      const expiresAt = Date.now() + 60_000
+      const status = manager.browserTakeover('sess-rq', 'admin', { op: 'request', reason: 'Sign in', expiresAt })
+      expect(status).toMatchObject({ exists: true, takeover: { kind: 'request', reason: 'Sign in', expiresAt } })
+      const id = manager.findBrowserSessionInstance('sess-rq', 'admin')!.id
+      expect(infoOf(id)?.panelRequest).toBe(1)
+      expect(infoOf(id)?.takeover).toMatchObject({ kind: 'request', reason: 'Sign in', expiresAt })
+
+      manager.takeoverPanelAction(id, 'done')
+      expect(manager.browserTakeover('sess-rq', 'admin', { op: 'consume' }).ended).toMatchObject({ kind: 'request', end: 'done', by: 'panel', reason: 'Sign in' })
+
+      manager.browserTakeover('sess-rq', 'admin', { op: 'request', reason: 'Solve it', expiresAt })
+      manager.takeoverPanelAction(id, 'skip')
+      expect(manager.browserTakeover('sess-rq', 'admin', { op: 'consume' }).ended).toMatchObject({ end: 'skipped', by: 'panel' })
+    })
+
+    it('a request that runs out ends, or stays the user\'s when they are still driving', () => {
+      writeAppConfig()
+      manager.browserTakeover('sess-ex', undefined, { op: 'request', reason: 'Pick a date', expiresAt: Date.now() })
+      manager.browserTakeover('sess-ex', undefined, { op: 'expire', keep: false })
+      expect(manager.browserTakeover('sess-ex', undefined, { op: 'consume' }).ended).toMatchObject({ end: 'expired', by: 'timeout' })
+
+      manager.browserTakeover('sess-ex', undefined, { op: 'request', reason: 'Pick a date', expiresAt: Date.now() })
+      const instance = manager.findBrowserSessionInstance('sess-ex')!
+      ;(instance.pageView.webContents as any)._emit('input-event', {}, { type: 'mouseDown' })
+      expect(instance.takeover?.lastUserInputAt).toBeGreaterThan(0)
+      const kept = manager.browserTakeover('sess-ex', undefined, { op: 'expire', keep: true })
+      expect(kept.takeover).toMatchObject({ kind: 'user' })
+      expect(kept.ended).toBeNull()
+    })
+
+    it('a chat message or closing the Browser panel hands the browser back', () => {
+      writeAppConfig()
+      const id = manager.createForSession('sess-msg')
+      manager.takeoverPanelAction(id, 'take-over')
+      manager.handBackBrowserForSession('sess-other')
+      expect(infoOf(id)?.takeover).toBeTruthy()
+      manager.handBackBrowserForSession('sess-msg')
+      expect(manager.browserTakeover('sess-msg', undefined, { op: 'consume' }).ended).toMatchObject({ end: 'done', by: 'message' })
+
+      manager.takeoverPanelAction(id, 'take-over')
+      manager.takeoverPanelAction(id, 'panel-closed')
+      expect(manager.browserTakeover('sess-msg', undefined, { op: 'consume' }).ended).toMatchObject({ end: 'done', by: 'panel-closed' })
+    })
+
+    it('a security check hands the page over until the user gives it back, and the remote path reaches it', async () => {
+      writeAppConfig()
+      const status = await manager.dispatchCapability({ v: 1, method: 'browserTakeover', args: ['s', undefined, { op: 'challenge', reason: 'Complete the check' }], sessionId: 'remote-c', workspaceId: 'ws-r' } as any) as any
+      expect(status.takeover).toMatchObject({ kind: 'challenge', reason: 'Complete the check' })
+      const remote = (method: string, args: unknown[]) => manager.dispatchCapability({ v: 1, method, args, sessionId: 'remote-c', workspaceId: 'ws-r' } as any) as Promise<any>
+      // Without expiry: an expire does nothing to a challenge
+      expect((await remote('browserTakeover', ['s', undefined, { op: 'expire', keep: false }])).takeover).toMatchObject({ kind: 'challenge' })
+      await remote('handBackBrowserForSession', ['s'])
+      expect((await remote('browserTakeover', ['s', undefined, { op: 'status' }])).ended).toMatchObject({ kind: 'challenge', by: 'message' })
+    })
+
+    it('reports no browser for a session that has none', () => {
+      expect(manager.browserTakeover('sess-none', 'x', { op: 'status' })).toEqual({ exists: false, takeover: null, ended: null })
+    })
+  })
 })

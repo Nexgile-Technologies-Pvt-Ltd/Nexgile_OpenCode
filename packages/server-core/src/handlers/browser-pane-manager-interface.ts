@@ -8,7 +8,7 @@
  * so releaseBrowserOwnershipOnForcedStop() accepts IBrowserPaneManager.
  */
 
-import type { BrowserInstanceInfo, BrowserSecurityChallenge, BrowserSessionEndReason } from '@nexgile/shared/protocol'
+import type { BrowserInstanceInfo, BrowserSecurityChallenge, BrowserSessionEndReason, BrowserTakeoverAction, BrowserTakeoverStatus } from '@nexgile/shared/protocol'
 
 // ---------------------------------------------------------------------------
 // Supporting types — minimal subsets of BPM's internal types
@@ -220,6 +220,15 @@ export interface IBrowserPaneManager {
     browserSession?: string,
     options?: { consume?: boolean },
   ): Promise<{ reason: BrowserSessionEndReason; detail?: string } | null>
+
+  /**
+   * Whether the user has one of the session's browser sessions (BRW-03), how the last takeover
+   * ended, or (`request`, `challenge`) hand it to the user; `expire` ends a request that ran out.
+   */
+  browserTakeoverAsync(sessionId: string, browserSession: string | undefined, action: BrowserTakeoverAction): Promise<BrowserTakeoverStatus>
+
+  /** The user sent the session a message: every browser session they have goes back to the agent. */
+  handBackBrowserForSession(sessionId: string): void
 
   /** Bind a browser instance to a session */
   bindSession(id: string, sessionId: string, options?: { workspaceId?: string | null }): void

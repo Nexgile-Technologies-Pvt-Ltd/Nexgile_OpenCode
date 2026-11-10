@@ -46,6 +46,18 @@ browser_tool({ command: "navigate https://app.example/login", session: "guest" }
 - If the browser closes unexpectedly during a call, the call fails with `The browser session "admin" was lost (…). Call the tool again to start a new one.` The next call starts over and says so: sign in or set things up again before you check anything that needs them.
 - Named sessions need the built-in browser. With the user's Chrome as the agent's browser, leave `session` out.
 
+## When the user takes over
+
+The user can take a session over (Take over in the Browser panel) to sign in, solve a check or look around. While they have it, your browser calls on that session wait until they press Give back or send you a message (up to 30 minutes); the next result starts with a note that the page may have changed, so take a fresh `snapshot` before you use earlier refs.
+
+When you need the user to do something only they can (sign in through SSO or an authenticator, enter a one-time code, solve a CAPTCHA, judge something), call `browser_request_takeover` with a `reason` (shown to them as written), an optional `timeoutMinutes` (1 to 30, default 10) and the `session`. The Browser panel shows your reason with **Done** and **Skip**:
+
+- **Done**: the result says so and includes a fresh snapshot and a "Page health while the user had the page" line. Continue from that snapshot.
+- **Skip**: do not ask again for the same thing; mark what needed it as NOT VERIFIED.
+- No answer in time: the session comes back to you (or stays theirs if they are still working in it, and your next call waits).
+
+Never ask the user to type a password or a code into the chat. A detected security check (CAPTCHA, Cloudflare) is handed to the user the same way: your next call waits until they press Done.
+
 ---
 
 ## Core workflow

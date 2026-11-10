@@ -79,6 +79,7 @@ const EXPECTED_CHANNELS: string[] = [
   'browser-pane:snapshot',
   'browser-pane:state-changed',
   'browser-pane:stop',
+  'browser-pane:takeover',
   'browser-pane:undock',
   'browser-settings:approve-project-file',
   'browser-settings:changed',

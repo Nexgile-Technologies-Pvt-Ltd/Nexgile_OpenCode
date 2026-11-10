@@ -14,6 +14,7 @@ import {
   NEXGILE_DEEPLINK_SCHEME_PREFIX,
 } from './constants'
 import { originOf } from './sign-in-popups'
+import { noteUserInput } from './takeover'
 import type { BrowserInstance, BrowserConsoleEntry } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 import { WORKFLOW_SIGNAL_PREFIX } from '../browser-workflow-recorder/capture-script'
@@ -109,6 +110,9 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
       _event.preventDefault()
     }
   })
+
+  // While the user has the page (BRW-03), their input keeps a request that runs out theirs
+  pageWc.on('input-event', () => noteUserInput(instance))
 
   toolbarWc.on('before-input-event', (event) => {
     if (instance.lockState.active) {
@@ -376,6 +380,9 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
     workspaceId: instance.workspaceId,
     panelRequest: instance.panelRequest,
     browserSession: instance.browserSession,
+    ...(instance.takeover
+      ? { takeover: { kind: instance.takeover.kind, reason: instance.takeover.reason, since: instance.takeover.since, expiresAt: instance.takeover.expiresAt } }
+      : {}),
     // The session bar's "Any site" badge: the agent's session may open any site ("*" on its allow-list)
     ...(instance.ownerSessionId && mayOpenAnySite(this, instance) ? { anySite: true } : {}),
   }

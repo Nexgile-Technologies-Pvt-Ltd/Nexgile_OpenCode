@@ -14,6 +14,17 @@ import {
   isValidBrowserSessionName,
   normalizeBrowserSessionName,
 } from '../protocol/browser-sessions.ts';
+import {
+  BROWSER_TAKEOVER_MAX_MINUTES,
+  BROWSER_TAKEOVER_STILL_DRIVING_MS,
+  browserTakeoverHandBackNote,
+  browserTakeoverMinutes,
+  browserTakeoverRequestResult,
+  browserTakeoverWaitTimeoutError,
+  normalizeBrowserTakeoverReason,
+  type BrowserTakeoverStatus,
+} from '../protocol/browser-takeover.ts';
+import { formatPageHealthSince } from './browser-page-health.ts';
 
 export interface BrowserCommandImage {
   data: string;
@@ -275,7 +286,16 @@ function countActionableNodes(nodes: Array<{ role: string; disabled?: boolean }>
  * Hands a blocking security challenge to the user, the only one who can solve it: drops
  * the agent overlay and brings the window up. Returns the line saying what happened.
  */
-async function handChallengeToUser(fns: BrowserPaneFns): Promise<string> {
+async function handChallengeToUser(fns: BrowserPaneFns, provider?: string): Promise<string> {
+  // The same takeover state as Take over (BRW-03): the agent's next call waits until the user hands it back
+  if (fns.takeover) {
+    try {
+      await fns.takeover({ op: 'challenge', reason: `Complete the security check${provider && provider !== 'none' ? ` (${provider})` : ''} on this page, then press Done.` });
+      return 'The page is handed to the user to complete the verification check; your next browser call waits until they press Done.';
+    } catch {
+      // Fall back to showing the window
+    }
+  }
   await fns.releaseControl();
   try {
     await fns.focusWindow();
@@ -772,6 +792,8 @@ export async function executeBrowserToolCommand(args: {
   }
 
   const ended = fns.takeSessionEnd ? await fns.takeSessionEnd({ consume: true }).catch(() => null) : null;
+  // While the user has the session (Take over, a request, a security check), the call waits (BRW-03)
+  const handedBack = isHelpCommand(args.command) ? undefined : await waitForUserControl(fns, name);
   let result: BrowserCommandResult;
   try {
     result = await executeBrowserCommandIn({ ...args, fns });
@@ -782,8 +804,127 @@ export async function executeBrowserToolCommand(args: {
     }
     throw error;
   }
-  if (!ended) return result;
-  return { ...result, output: `${browserSessionStartsOverNote(name, ended.reason)}\n\n${result.output}` };
+  const notes = [
+    ...(ended ? [browserSessionStartsOverNote(name, ended.reason)] : []),
+    ...(handedBack ? [handedBack] : []),
+  ];
+  if (notes.length === 0) return result;
+  return { ...result, output: `${notes.join('\n\n')}\n\n${result.output}` };
+}
+
+function isHelpCommand(command: string | string[]): boolean {
+  const first = (Array.isArray(command) ? command[0] : command.trim().split(/\s+/)[0])?.toLowerCase();
+  return !first || first === '--help' || first === '-h' || first === 'help';
+}
+
+/** How often a waiting call looks again whether the user handed the session back. */
+function takeoverPollMs(): number {
+  const env = Number(process.env.NEXGILE_BROWSER_TAKEOVER_POLL_MS);
+  return Number.isFinite(env) && env > 0 ? env : 400;
+}
+
+/** How long a call waits while the user has the session (30 minutes; tests shorten it). */
+function userControlWaitMs(): number {
+  const env = Number(process.env.NEXGILE_BROWSER_TAKEOVER_WAIT_MS);
+  return Number.isFinite(env) && env > 0 ? env : BROWSER_TAKEOVER_MAX_MINUTES * 60_000;
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Waits while the user has the session, up to 30 minutes, and returns the note for how they
+ * handed it back (undefined when they never had it). Fails when they keep it the whole time.
+ */
+async function waitForUserControl(fns: BrowserPaneFns, name: string): Promise<string | undefined> {
+  if (!fns.takeover) return undefined;
+  let status: BrowserTakeoverStatus = await fns.takeover({ op: 'status' });
+  if (status.takeover) {
+    const waitMs = userControlWaitMs();
+    const deadline = Date.now() + waitMs;
+    while (status.takeover && Date.now() < deadline) {
+      await sleep(takeoverPollMs());
+      status = await fns.takeover({ op: 'status' });
+    }
+    if (status.takeover) throw new Error(browserTakeoverWaitTimeoutError(name, Math.max(1, Math.round(waitMs / 60_000))));
+  }
+  if (!status.ended) return undefined;
+  const consumed = await fns.takeover({ op: 'consume' });
+  return consumed.ended ? browserTakeoverHandBackNote(name, consumed.ended) : undefined;
+}
+
+/**
+ * `browser_request_takeover` (BRW-03): hands the session to the user with the agent's reason and
+ * waits until they press Done or Skip, send a message, close the panel, or the time runs out. Done
+ * and a run-out request come with a fresh snapshot and what the page did while the user had it.
+ */
+export async function executeBrowserTakeoverRequest(args: {
+  reason: unknown;
+  timeoutMinutes?: unknown;
+  browserSession?: string;
+  fns: BrowserPaneFns;
+}): Promise<{ output: string }> {
+  const name = normalizeBrowserSessionName(args.browserSession);
+  if (!isValidBrowserSessionName(name)) {
+    throw new Error(`"${name}" is not a browser session name: use a letter, then up to 31 letters, digits, "-" or "_" (or leave "session" out for "main").`);
+  }
+  const reason = normalizeBrowserTakeoverReason(args.reason);
+  if (!reason) throw new Error('browser_request_takeover needs a reason: what the user should do in the browser.');
+  let fns = args.fns;
+  if (name !== DEFAULT_BROWSER_SESSION) {
+    if (!fns.forSession) throw new Error(`This browser has a single session: call without "session" (or with "main") to use it.`);
+    fns = fns.forSession(name);
+  }
+  if (!fns.takeover) {
+    throw new Error('Nobody can take over this browser: the user cannot hand it back from here. Tell the user in the chat what you need instead.');
+  }
+
+  const minutes = browserTakeoverMinutes(args.timeoutMinutes);
+  const startedAt = Date.now();
+  const expiresAt = startedAt + minutes * 60_000;
+  // A starts-over note for this session belongs to its next browser call, not to this one
+  let status = await fns.takeover({ op: 'request', reason, expiresAt });
+  while (status.exists && status.takeover?.kind === 'request' && !status.ended) {
+    if (Date.now() >= (status.takeover.expiresAt ?? expiresAt)) {
+      const lastInput = status.takeover.lastUserInputAt ?? 0;
+      const keep = Date.now() - lastInput < BROWSER_TAKEOVER_STILL_DRIVING_MS;
+      status = await fns.takeover({ op: 'expire', keep });
+      if (keep) return { output: browserTakeoverRequestResult({ name, reason, minutes, outcome: 'still-driving' }) };
+      break;
+    }
+    await sleep(takeoverPollMs());
+    status = await fns.takeover({ op: 'status' });
+  }
+
+  if (!status.exists) return { output: browserTakeoverRequestResult({ name, reason, minutes, outcome: 'closed' }) };
+  const consumed = await fns.takeover({ op: 'consume' });
+  const ended = consumed.ended ?? status.ended;
+  if (!ended) {
+    // The request was replaced (the user pressed Take over meanwhile): it is theirs now
+    return { output: browserTakeoverRequestResult({ name, reason, minutes, outcome: 'still-driving' }) };
+  }
+  const text = browserTakeoverRequestResult({ name, reason, minutes, outcome: { end: ended.end, by: ended.by } });
+  if (ended.end === 'skipped') return { output: text };
+
+  // Done or run out: the page as it is now, and what it did while the user had it
+  const parts = [text];
+  try {
+    const snapshot = await executeBrowserCommandIn({ command: 'snapshot', fns, sessionId: '' });
+    parts.push(snapshot.output);
+  } catch (error) {
+    parts.push(`(No snapshot: ${error instanceof Error ? error.message : String(error)}. Take one before going on.)`);
+  }
+  try {
+    const [consoleLogs, networkLogs, windows] = await Promise.all([
+      fns.getConsoleLogs({ level: 'all', limit: 500 }),
+      fns.getNetworkLogs({ limit: 500, status: 'all' }),
+      fns.listWindows().catch(() => []),
+    ]);
+    const pageUrl = windows.find(w => (w.browserSession ?? DEFAULT_BROWSER_SESSION) === name)?.url;
+    parts.push(formatPageHealthSince({ label: 'Page health while the user had the page', since: ended.since, console: consoleLogs, network: networkLogs, pageUrl }));
+  } catch {
+    // The result stands without the line
+  }
+  return { output: parts.join('\n\n') };
 }
 
 async function executeBrowserCommandIn(args: {
@@ -933,7 +1074,7 @@ async function executeSingleCommand(args: {
     // Check for security challenge after navigation
     const challenge = await fns.detectChallenge();
     if (challenge.detected) {
-      const handOff = await handChallengeToUser(fns);
+      const handOff = await handChallengeToUser(fns, challenge.provider);
       return {
         output: [
           `Security verification detected (${challenge.provider}).`,
@@ -1000,7 +1141,7 @@ async function executeSingleCommand(args: {
       // menus, consent screens and error cards are sparse too. Only the detector's verdict counts.
       const challenge = await fns.detectChallenge();
       if (challenge.detected) {
-        const handOff = await handChallengeToUser(fns);
+        const handOff = await handChallengeToUser(fns, challenge.provider);
 
         // Auto-take screenshot for visual confirmation
         let screenshotImage: BrowserCommandImage | undefined;
@@ -1121,7 +1262,7 @@ async function executeSingleCommand(args: {
     // Check challenge after click regardless of URL change (same-URL challenges are common)
     const challenge = await fns.detectChallenge();
     if (challenge.detected) {
-      const handOff = await handChallengeToUser(fns);
+      const handOff = await handChallengeToUser(fns, challenge.provider);
       return {
         output: [
           `Clicked element ${ref} — security challenge detected (${challenge.provider}).`,

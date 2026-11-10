@@ -7,7 +7,9 @@
  * panel between them; the status line says whether the agent is working there, waiting for an
  * answer in the chat, or idle; Any site and Mocked badges flag a session that is not limited to
  * the allowed sites, or whose requests the agent answers itself. Close this session ends one of
- * the agent's sessions: its next call starts it over, and is told so.
+ * the agent's sessions: its next call starts it over, and is told so. Take over hands one of the
+ * agent's sessions to the user (BRW-03): the agent's browser calls wait until Give back, or until
+ * the user sends it a message.
  */
 
 import * as React from 'react'
@@ -76,9 +78,11 @@ interface BrowserSessionBarProps {
   waitingForUser: boolean
   onSelect: (session: BrowserPanelSession) => void
   onClose: (session: BrowserPanelSession) => void
+  onTakeOver: (session: BrowserPanelSession) => void
+  onGiveBack: (session: BrowserPanelSession) => void
 }
 
-export function BrowserSessionBar({ sessions, current, infos, waitingForUser, onSelect, onClose }: BrowserSessionBarProps) {
+export function BrowserSessionBar({ sessions, current, infos, waitingForUser, onSelect, onClose, onTakeOver, onGiveBack }: BrowserSessionBarProps) {
   const { t } = useTranslation()
   if (!current) return null
 
@@ -90,8 +94,11 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
 
   const info = current.instanceId ? infos[current.instanceId] : undefined
   const isTask = current.name !== null
-  const driver = !isTask ? null : waitingForUser ? 'waiting' : info?.agentControlActive ? 'agent' : 'idle'
-  const status = driver === 'waiting'
+  const takeover = isTask ? info?.takeover : undefined
+  const driver = !isTask ? null : takeover ? 'user' : waitingForUser ? 'waiting' : info?.agentControlActive ? 'agent' : 'idle'
+  const status = driver === 'user'
+    ? (takeover?.kind === 'user' ? t('browser.sessions.youDrive') : t('browser.sessions.agentAsksYou'))
+    : driver === 'waiting'
     ? t('browser.sessions.agentWaiting')
     : driver === 'agent'
       ? t('browser.sessions.agentWorking')
@@ -103,11 +110,12 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
   return (
     <div
       data-browser-session-bar=""
-      data-driver={driver ?? 'user'}
+      data-driver={driver ?? 'yours'}
       className={cn(
         'flex h-9 shrink-0 items-center gap-2 border-b border-border-subtle px-3 text-[13px]',
         driver === 'agent' && 'bg-accent-tint',
         driver === 'waiting' && 'bg-warning-tint',
+        driver === 'user' && 'bg-success-tint',
       )}
     >
       {sessions.length > 1 ? (
@@ -146,6 +154,25 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
       )}
 
       <span role="status" className="min-w-0 flex-1 truncate text-secondary" title={status ?? undefined}>{status}</span>
+
+      {isTask && current.instanceId && (takeover ? (
+        <button
+          type="button"
+          onClick={() => onGiveBack(current)}
+          className="state-overlay flex h-7 shrink-0 items-center rounded-md bg-accent-solid px-2.5 font-medium text-on-accent"
+        >
+          {t('browser.sessions.giveBack')}
+        </button>
+      ) : (
+        <button
+          type="button"
+          title={t('browser.sessions.takeOverHint')}
+          onClick={() => onTakeOver(current)}
+          className="flex h-7 shrink-0 items-center rounded-md px-2 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
+        >
+          {t('browser.sessions.takeOver')}
+        </button>
+      ))}
 
       {isTask && current.instanceId && (
         <button

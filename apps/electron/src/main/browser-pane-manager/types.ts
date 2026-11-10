@@ -48,6 +48,10 @@ export interface BrowserInstance {
   browserSession: string
   /** The Electron partition the instance's views use. */
   partition: string
+  /** The user has this browser (BRW-03): they took it over, the agent asked, or a security check needs them. */
+  takeover: import('@nexgile/shared/protocol').BrowserTakeoverState | null
+  /** How the last takeover ended, until the agent's next call reads it. */
+  takeoverEnded: import('@nexgile/shared/protocol').BrowserTakeoverEnded | null
   /**
    * Workspace this instance is associated with, or `null` for unbound manual
    * windows. Renderers in other workspaces filter such entries out of the tab

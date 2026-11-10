@@ -65,11 +65,12 @@ import * as popupsModule from './browser-pane-manager/popups'
 import * as sessionObservers from './browser-pane-manager/session-observers'
 import * as windowListeners from './browser-pane-manager/window-listeners'
 import * as sitePolicy from './browser-pane-manager/site-policy'
+import * as takeoverModule from './browser-pane-manager/takeover'
 import type { BrowserSitePolicy, CompiledSitePolicy, SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
 import type { WebContents } from 'electron'
 import { getBrowserSettings } from '@nexgile/shared/config/storage'
 import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
-import { DEFAULT_BROWSER_SESSION, namedSessionPartition, normalizeBrowserSessionName, type BrowserSessionEndReason } from '@nexgile/shared/protocol'
+import { DEFAULT_BROWSER_SESSION, namedSessionPartition, normalizeBrowserSessionName, type BrowserSessionEndReason, type BrowserTakeoverAction, type BrowserTakeoverPanelAction, type BrowserTakeoverStatus } from '@nexgile/shared/protocol'
 import { registerNamedPartition } from './browser-pane-manager/named-partitions'
 
 export { BROWSER_PANE_SESSION_PARTITION } from './browser-pane-manager/constants'
@@ -291,6 +292,8 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       ownerSessionId,
       browserSession,
       partition,
+      takeover: null,
+      takeoverEnded: null,
       workspaceId,
       isVisible: false,
       isHiding: false,
@@ -795,6 +798,27 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     const ended = this.endedBrowserSessions.get(key) ?? null
     if (ended && options?.consume !== false) this.endedBrowserSessions.delete(key)
     return ended
+  }
+
+  findBrowserSessionInstance(sessionId: string, browserSession?: string): BrowserInstance | undefined {
+    return takeoverModule.findBrowserSessionInstance.call(this, sessionId, browserSession)
+  }
+
+  /** Take over, Give back, Done, Skip or the panel closing, from the Browser panel (BRW-03). */
+  takeoverPanelAction(id: string, action: BrowserTakeoverPanelAction): void {
+    return takeoverModule.takeoverPanelAction.call(this, id, action)
+  }
+
+  browserTakeover(sessionId: string, browserSession: string | undefined, action: BrowserTakeoverAction): BrowserTakeoverStatus {
+    return takeoverModule.browserTakeover.call(this, sessionId, browserSession, action)
+  }
+
+  async browserTakeoverAsync(sessionId: string, browserSession: string | undefined, action: BrowserTakeoverAction): Promise<BrowserTakeoverStatus> {
+    return this.browserTakeover(sessionId, browserSession, action)
+  }
+
+  handBackBrowserForSession(sessionId: string): void {
+    return takeoverModule.handBackBrowserForSession.call(this, sessionId)
   }
 
   async takeBrowserSessionEndAsync(sessionId: string, browserSession?: string, options?: { consume?: boolean }): Promise<{ reason: BrowserSessionEndReason; detail?: string } | null> {

@@ -92,6 +92,7 @@ export async function resolveToolDisplayMeta(
           'update_user_preferences': 'Update Preferences',
           'send_developer_feedback': 'Send Feedback',
           'browser_tool': 'Browser',
+          'browser_request_takeover': 'Browser',
           'computer_use': 'Computer',
           'dev_server': 'Dev server',
         },

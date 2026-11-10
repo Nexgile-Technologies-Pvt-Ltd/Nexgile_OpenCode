@@ -3,7 +3,8 @@
  * fixed order: each streamed chat request gets the next scripted tool call (to the first offered
  * tool whose name matches the step's pattern); once the script is done, requests get
  * `finalReply`. A `{ reply }` step ends the turn with that text instead, so the next steps run in
- * the next turn. Every request is recorded, so a test can read the tool results the app sent back.
+ * the next turn. A tool step's `before` is awaited first, so the test can act in the app mid-turn.
+ * Every request is recorded, so a test can read the tool results the app sent back.
  *
  * (support/fake-llm-server.ts only ever replies with text.)
  */
@@ -14,6 +15,8 @@ export type ScriptedToolCall = {
   /** Matches the tool's name as offered in the request (e.g. /browser_tool$/). */
   toolPattern: RegExp
   arguments: Record<string, unknown>
+  /** Awaited before the call is sent, so a test can act in the app while the turn is running. */
+  before?: () => Promise<void>
 } | {
   /** Ends the turn with this reply; the script goes on with the user's next message. */
   reply: string
@@ -42,7 +45,7 @@ export async function startScriptedLlmServer(options: {
   const server: Server = createServer((req, res) => {
     let raw = ''
     req.on('data', chunk => { raw += chunk })
-    req.on('end', () => {
+    req.on('end', async () => {
       let body: any = null
       try { body = raw ? JSON.parse(raw) : null } catch { body = raw }
       const path = (req.url ?? '').split('?')[0] ?? ''
@@ -76,6 +79,7 @@ export async function startScriptedLlmServer(options: {
         .filter((name: unknown): name is string => typeof name === 'string')
       const step = options.script[nextStep]
       const tool = step && 'toolPattern' in step ? offered.find(name => step.toolPattern.test(name)) : undefined
+      if (step && 'toolPattern' in step && tool && step.before) await step.before()
 
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
       const send = (delta: object, finishReason: string | null, extra: object = {}) => {

@@ -268,6 +268,13 @@ export const BrowserToolSchema = z.object({
   session: z.string().regex(BROWSER_SESSION_ARG_PATTERN).optional().describe(BROWSER_SESSION_ARG_DESCRIPTION),
 });
 
+/** Ask the user to take over a browser session (BRW-03). */
+export const BrowserRequestTakeoverSchema = z.object({
+  reason: z.string().describe('What you need the user to do in the browser and how they will know it is done, in one or two plain sentences. Shown to them as written.'),
+  timeoutMinutes: z.number().optional().describe('How long to wait for them, in minutes: 1 to 30. Default 10.'),
+  session: z.string().regex(BROWSER_SESSION_ARG_PATTERN).optional().describe(BROWSER_SESSION_ARG_DESCRIPTION),
+});
+
 /**
  * Dev servers in named terminals (issue #30). Keep the action list in sync with
  * DEV_SERVER_ACTIONS in @nexgile/shared/dev-servers.
@@ -783,6 +790,8 @@ Examples:
 - \`close\` — close and destroy the browser window
 - \`hide\` — hide the window while preserving state`,
 
+  browser_request_takeover: 'Ask the user to take over this browser session and do something you cannot: sign in through SSO or an authenticator, enter a one-time code, solve a CAPTCHA, or judge something only they can. The session is handed to them in the Browser panel with your reason and how long you wait. The call returns when they press Done (with a fresh snapshot of the page, so continue from it), when they press Skip, or when the time runs out. Never ask them to type a password or a code into the chat: they type it into the page themselves, and you never see it. Do not repeat a request they skipped.',
+
   call_llm: `Invoke a secondary LLM for focused subtasks. Use for:
 - Cost optimization: use a smaller model for simple tasks (summarization, classification)
 - Structured output: JSON schema compliance via prompt instructions
@@ -1033,6 +1042,8 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   // Browser tool (backend-specific — requires BrowserPaneManager in Electron)
   // Single CLI-like tool that handles all browser actions via command string.
   { name: 'browser_tool', description: TOOL_DESCRIPTIONS.browser_tool, inputSchema: BrowserToolSchema, executionMode: 'backend', safeMode: 'allow', handler: null },
+  // Hands a browser session to the user and waits for Done or Skip (BRW-03). Read-only: it changes nothing itself.
+  { name: 'browser_request_takeover', description: TOOL_DESCRIPTIONS.browser_request_takeover, inputSchema: BrowserRequestTakeoverSchema, executionMode: 'backend', safeMode: 'allow', readOnly: true, handler: null },
   // Desktop computer use (backend: the desktop app captures the screen and sends input). Explore mode allows only its
   // read-only actions (see mode-manager), so it is classified 'block' here.
   // Dev servers in named terminals (backend: the desktop app hosts the processes). "start" is checked like
@@ -1113,6 +1124,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   // The built-in browser (still behind its setting) checks the web UI being built; Pages hold the
   // reports and dashboards a coding session produces.
   browser_tool: 'always',
+  browser_request_takeover: 'always',
   list_pages: 'always',
   get_page: 'always',
   create_page: 'always',
@@ -1210,7 +1222,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
     if (!includeDecide && def.name === 'decide') {
       return false;
     }
-    if (!includeBrowser && def.name === 'browser_tool') {
+    if (!includeBrowser && (def.name === 'browser_tool' || def.name === 'browser_request_takeover')) {
       return false;
     }
     if (!includeOffice && OFFICE_TOOLS.has(def.name)) {

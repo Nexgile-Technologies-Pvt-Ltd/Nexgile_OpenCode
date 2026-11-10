@@ -12,10 +12,11 @@
 
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { executeBrowserToolCommand } from './browser-tool-runtime.ts';
-import { BROWSER_SESSION_ARG_DESCRIPTION } from '@nexgile/session-tools-core';
+import { executeBrowserTakeoverRequest, executeBrowserToolCommand } from './browser-tool-runtime.ts';
+import { BROWSER_SESSION_ARG_DESCRIPTION, TOOL_DESCRIPTIONS } from '@nexgile/session-tools-core';
 import type { BrowserSecurityChallenge } from '../protocol/dto.ts';
 import { BROWSER_SESSION_NAME_PATTERN, type BrowserSessionEndReason } from '../protocol/browser-sessions.ts';
+import type { BrowserTakeoverAction, BrowserTakeoverStatus } from '../protocol/browser-takeover.ts';
 
 // Tool result type - matches MCP CallToolResult content blocks
 type ToolResult = {
@@ -184,6 +185,12 @@ export interface BrowserPaneFns {
    * Browser panel, or the browser went away). `consume: false` only looks.
    */
   takeSessionEnd?: (options?: { consume?: boolean }) => Promise<{ reason: BrowserSessionEndReason; detail?: string } | null>;
+  /**
+   * Whether the user has this browser session (BRW-03: Take over, a takeover the agent asked for,
+   * a security check), and how the last takeover ended; or ask the user to take over. Missing
+   * where the user cannot take over (the user's Chrome through the extension).
+   */
+  takeover?: (action: BrowserTakeoverAction) => Promise<BrowserTakeoverStatus>;
 }
 
 // ============================================================================
@@ -298,6 +305,30 @@ export function createBrowserTools(options: BrowserToolsOptions) {
           }
 
           return successResponse(text);
+        } catch (error) {
+          return errorResponse(error instanceof Error ? error.message : String(error));
+        }
+      },
+    ),
+
+    // Ask the user to take over the browser (BRW-03)
+    tool(
+      'browser_request_takeover',
+      TOOL_DESCRIPTIONS.browser_request_takeover,
+      {
+        reason: z.string().describe('What you need the user to do in the browser and how they will know it is done, in one or two plain sentences. Shown to them as written.'),
+        timeoutMinutes: z.number().optional().describe('How long to wait for them, in minutes: 1 to 30. Default 10.'),
+        session: z.string().regex(BROWSER_SESSION_NAME_PATTERN).optional().describe(BROWSER_SESSION_ARG_DESCRIPTION),
+      },
+      async (args) => {
+        try {
+          const result = await executeBrowserTakeoverRequest({
+            reason: args.reason,
+            timeoutMinutes: args.timeoutMinutes,
+            browserSession: args.session,
+            fns: getBrowserFns(),
+          });
+          return successResponse(result.output);
         } catch (error) {
           return errorResponse(error instanceof Error ? error.message : String(error));
         }

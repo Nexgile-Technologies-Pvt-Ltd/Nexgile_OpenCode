@@ -49,6 +49,11 @@ export function setAgentControl(
   const browserSession = normalizeBrowserSessionName(options?.browserSession)
   for (const instance of this.instances.values()) {
     if (instance.boundSessionId === sessionId && instance.browserSession === browserSession) {
+      // The user has this browser (BRW-03): no overlay over their page; the agent's call waits
+      if (instance.takeover) {
+        mainLog.info(`[browser-pane] agent control skipped: the user has id=${instance.id}`)
+        return
+      }
       instance.agentControl = {
         active: true,
         sessionId,

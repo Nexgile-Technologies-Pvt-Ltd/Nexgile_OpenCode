@@ -122,6 +122,15 @@ export async function sendMessage(
     return
   }
   if (!activationResend && !_isAuthRetry) managed.turnFromUser = !options?.hidden
+  // A message from the user hands back any browser session they took over (BRW-03): the agent's
+  // waiting browser call goes on, and is told so
+  if (!options?.hidden && !_isAuthRetry) {
+    try {
+      this.getBrowserPaneManagerForSession?.(sessionId)?.handBackBrowserForSession?.(sessionId)
+    } catch (error) {
+      sessionLog.warn(`sendMessage: could not hand the browser back for ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
 
   // Clear any pending plan execution state when a new user message is sent.
   // The explicit /compact turn immediately after "Accept & Compact" is the

@@ -1176,6 +1176,8 @@ export interface ElectronAPI {
     destroy(id: string): Promise<void>
     /** End one of the agent's browser sessions (BRW-02): its next call starts it over and is told so */
     closeSession(id: string): Promise<void>
+    /** Take over, Give back, Done, Skip, or the panel closing on one of the agent's sessions (BRW-03) */
+    takeover(id: string, action: import('@nexgile/shared/protocol').BrowserTakeoverPanelAction): Promise<void>
     list(): Promise<BrowserInstanceInfo[]>
     navigate(id: string, url: string): Promise<{ url: string; title: string }>
     goBack(id: string): Promise<void>

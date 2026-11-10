@@ -98,7 +98,7 @@ export const CODING_AGENT_TOOL_NAMES: Readonly<Record<string, readonly string[]>
   new_parallel_tasks: ['Task', 'Agent'],
   ask_followup_question: ['AskUserQuestion'],
   update_todo_list: ['TodoWrite'],
-  browser_action: ['browser_tool', 'mcp__session__browser_tool'],
+  browser_action: ['browser_tool', 'mcp__session__browser_tool', 'browser_request_takeover', 'mcp__session__browser_request_takeover'],
 };
 
 /** `*` and `?` wildcards of a matcher entry. */

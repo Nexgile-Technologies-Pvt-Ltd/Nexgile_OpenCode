@@ -14,7 +14,7 @@
  */
 
 import { CodedError } from '@nexgile/shared/protocol'
-import type { BrowserInstanceInfo, BrowserSecurityChallenge, BrowserSessionEndReason } from '@nexgile/shared/protocol'
+import type { BrowserInstanceInfo, BrowserSecurityChallenge, BrowserSessionEndReason, BrowserTakeoverAction, BrowserTakeoverStatus } from '@nexgile/shared/protocol'
 import type {
   IBrowserPaneManager,
   BrowserClickResult,
@@ -207,6 +207,20 @@ export class RemoteBrowserPaneManager implements IBrowserPaneManager {
       // A desktop app from before named browser sessions: nothing to tell
       return null
     }
+  }
+
+  async browserTakeoverAsync(sessionId: string, browserSession: string | undefined, action: BrowserTakeoverAction): Promise<BrowserTakeoverStatus> {
+    try {
+      return await this.invoke('browserTakeover', [sessionId, browserSession, action])
+    } catch (error) {
+      // A desktop app from before Take over: the user cannot take over, so nothing waits
+      if (action.op === 'status' || action.op === 'consume') return { exists: true, takeover: null, ended: null }
+      throw error
+    }
+  }
+
+  handBackBrowserForSession(sessionId: string): void {
+    this.invokeSync('handBackBrowserForSession', [sessionId])
   }
 
   bindSession(id: string, sessionId: string, _options?: { workspaceId?: string | null }): void {

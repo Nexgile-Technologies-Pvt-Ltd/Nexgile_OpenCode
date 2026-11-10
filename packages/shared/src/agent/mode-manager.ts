@@ -1863,8 +1863,9 @@ const ALWAYS_ALLOWED_TOOLS = new Set([
   'TodoWrite', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'CronList',  // Task tracking
   'ReportFindings', 'StructuredOutput',           // Answers in a set shape
   'SubmitPlan',                                   // Plan submission
-  // Browser automation tool (canonical wrapper)
+  // Browser automation tool (canonical wrapper), and handing the browser to the user (BRW-03)
   'browser_tool',
+  'browser_request_takeover',
 ]);
 
 /** Always-allowed tools that also come as an MCP tool of any server (mcp__plan__SubmitPlan). */

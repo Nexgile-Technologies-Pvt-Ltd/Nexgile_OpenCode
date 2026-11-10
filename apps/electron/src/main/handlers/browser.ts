@@ -1,12 +1,14 @@
 import { RPC_CHANNELS, type BrowserPaneCreateOptions, type BrowserEmptyStateLaunchPayload } from '../../shared/types'
 import type { BrowserScreenshotOptions, DockRect } from '../browser-pane-manager'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import type { BrowserTakeoverPanelAction } from '@nexgile/shared/protocol'
 import type { HandlerDeps } from './handler-deps'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.browserPane.CREATE,
   RPC_CHANNELS.browserPane.DESTROY,
   RPC_CHANNELS.browserPane.CLOSE_SESSION,
+  RPC_CHANNELS.browserPane.TAKEOVER,
   RPC_CHANNELS.browserPane.LIST,
   RPC_CHANNELS.browserPane.NAVIGATE,
   RPC_CHANNELS.browserPane.GO_BACK,
@@ -57,6 +59,12 @@ export function registerBrowserHandlers(server: RpcServer, deps: HandlerDeps): v
 
   server.handle(RPC_CHANNELS.browserPane.CLOSE_SESSION, (_ctx, id: string) => {
     browserPaneManager.closeBrowserSession(id)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.TAKEOVER, (_ctx, id: string, action: BrowserTakeoverPanelAction) => {
+    const allowed: BrowserTakeoverPanelAction[] = ['take-over', 'give-back', 'done', 'skip', 'panel-closed']
+    if (!allowed.includes(action)) throw new Error(`Unknown takeover action: ${String(action)}`)
+    browserPaneManager.takeoverPanelAction(id, action)
   })
 
   server.handle(RPC_CHANNELS.browserPane.LIST, () => {

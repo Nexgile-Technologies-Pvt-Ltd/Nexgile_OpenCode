@@ -1319,6 +1319,8 @@ export interface BrowserInstanceInfo {
   anySite?: boolean
   /** The agent answers some of the session's requests itself (the "Mocked" badge): which ones, and whether it is offline. */
   mocked?: { routes: string[]; offline: boolean }
+  /** The user has this browser (BRW-03): they took it over, the agent asked them to, or a security check needs them. */
+  takeover?: { kind: 'user' | 'request' | 'challenge'; reason?: string; since: number; expiresAt?: number }
 }
 
 // ---------------------------------------------------------------------------

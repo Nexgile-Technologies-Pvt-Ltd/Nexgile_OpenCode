@@ -6,7 +6,7 @@
  */
 
 import type { BrowserInstanceInfo } from '../../shared/types'
-import { CodedError } from '@nexgile/shared/protocol'
+import { CodedError, type BrowserTakeoverAction } from '@nexgile/shared/protocol'
 import type { BrowserInstanceSnapshot } from '@nexgile/server-core/handlers'
 import type { BrowserCapabilityRequest, ScreenshotResultWire } from '@nexgile/server-core/transport'
 import type {
@@ -118,6 +118,13 @@ export async function dispatchCapability(this: BrowserPaneManager, req: BrowserC
         browserSession: options?.browserSession,
       })
     }
+    case 'browserTakeover': {
+      const [, browserSession, action] = args as [string, string | undefined, BrowserTakeoverAction]
+      return this.browserTakeover(ownerKey, browserSession, action)
+    }
+    case 'handBackBrowserForSession':
+      this.handBackBrowserForSession(ownerKey)
+      return undefined
     case 'takeBrowserSessionEnd': {
       const [, browserSession, options] = args as [string, string | undefined, { consume?: boolean } | undefined]
       return this.takeBrowserSessionEnd(ownerKey, browserSession, options)

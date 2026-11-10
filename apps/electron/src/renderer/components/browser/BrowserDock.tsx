@@ -32,6 +32,7 @@ import { WorkflowSaveDialog } from './WorkflowSaveDialog'
 import { useBrowserSettings } from '@/hooks/useBrowserSettings'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { BrowserSessionBar, currentBrowserPanelSession, listBrowserPanelSessions, type BrowserPanelSession } from './BrowserSessionBar'
+import { BrowserTakeoverBanner } from './BrowserTakeoverBanner'
 
 /** A modal backdrop (dialogs, sheets) that is open or opening */
 const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
@@ -292,6 +293,22 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     updateDock(d => ({ ...d, tabs: d.tabs.includes(id) ? d.tabs : [...d.tabs, id], active: id }))
   }
 
+  const takeoverAction = (session: BrowserPanelSession, action: 'take-over' | 'give-back' | 'done' | 'skip') => {
+    if (session.instanceId) void window.electronAPI.browserPane.takeover(session.instanceId, action)
+  }
+
+  // Closing the panel hands back every session of this chat the user has (BRW-03)
+  const closePane = () => {
+    for (const session of panelSessions) {
+      if (session.instanceId && infos[session.instanceId]?.takeover) {
+        void window.electronAPI.browserPane.takeover(session.instanceId, 'panel-closed')
+      }
+    }
+    onClose()
+  }
+
+  const currentTakeover = currentSession?.name !== null && currentSession?.instanceId ? infos[currentSession.instanceId]?.takeover : undefined
+
   const closeSession = async (session: BrowserPanelSession) => {
     const id = session.instanceId
     if (!id) return
@@ -417,7 +434,7 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
             ? <Minimize2 className="size-[18px]" strokeWidth={1.75} />
             : <Maximize2 className="size-[18px]" strokeWidth={1.75} />}
         </PaneButton>
-        <PaneButton label={t('browser.closePane')} onClick={onClose}>
+        <PaneButton label={t('browser.closePane')} onClick={closePane}>
           <X className="size-[18px]" strokeWidth={1.75} />
         </PaneButton>
       </div>
@@ -429,7 +446,17 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         waitingForUser={waitingForUser}
         onSelect={selectSession}
         onClose={(session) => { void closeSession(session) }}
+        onTakeOver={(session) => takeoverAction(session, 'take-over')}
+        onGiveBack={(session) => takeoverAction(session, 'give-back')}
       />
+
+      {currentSession && currentTakeover && currentTakeover.kind !== 'user' && (
+        <BrowserTakeoverBanner
+          takeover={currentTakeover}
+          onDone={() => takeoverAction(currentSession, 'done')}
+          onSkip={() => takeoverAction(currentSession, 'skip')}
+        />
+      )}
 
       {/* The active tab's address bar and page (native views placed here) */}
       <div ref={areaRef} data-browser-dock="" className="min-h-0 flex-1" aria-hidden="true" />

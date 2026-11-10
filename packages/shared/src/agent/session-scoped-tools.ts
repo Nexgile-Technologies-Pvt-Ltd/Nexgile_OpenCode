@@ -86,6 +86,7 @@ export const CLAUDE_BACKEND_SESSION_TOOL_NAMES = new Set<string>([
   'call_llm',
   'spawn_session',
   'browser_tool',
+  'browser_request_takeover',
   'computer_use',
   'dev_server',
 ]);
@@ -332,7 +333,7 @@ export function getSessionScopedTools(
     }
 
     // Add browser_* tools — backend-specific (requires BrowserPaneManager in Electron)
-    if (visible.has('browser_tool')) {
+    if (visible.has('browser_tool') || visible.has('browser_request_takeover')) {
       tools.push(
         ...createBrowserTools({
           sessionId,
@@ -340,7 +341,7 @@ export function getSessionScopedTools(
             const callbacks = getSessionScopedToolCallbacks(sessionId);
             return callbacks?.browserPaneFns;
           },
-        }),
+        }).filter(t => visible.has(t.name)),
       );
     }
 

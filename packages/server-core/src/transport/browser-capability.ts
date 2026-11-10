@@ -20,6 +20,8 @@ export type BrowserCapabilityMethod =
   | 'getOrCreateForSession'
   | 'focusBoundForSession'
   | 'takeBrowserSessionEnd'
+  | 'browserTakeover'
+  | 'handBackBrowserForSession'
   | 'destroyInstance'
   | 'destroyForSession'
   | 'getInstance'

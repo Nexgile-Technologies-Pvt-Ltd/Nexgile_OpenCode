@@ -57,6 +57,8 @@ export class NullBrowserPaneManager implements IBrowserPaneManager {
   focusBoundForSession(_sessionId: string, _options?: { workspaceId?: string | null; browserSession?: string }): string { return unavailable('focusBoundForSession') }
   async focusBoundForSessionAsync(_sessionId: string, _options?: { workspaceId?: string | null; browserSession?: string }): Promise<string> { return unavailable('focusBoundForSession') }
   async takeBrowserSessionEndAsync(): Promise<null> { return null }
+  async browserTakeoverAsync(): Promise<{ exists: boolean; takeover: null; ended: null }> { return { exists: false, takeover: null, ended: null } }
+  handBackBrowserForSession(_sessionId: string): void {}
   bindSession(_id: string, _sessionId: string, _options?: { workspaceId?: string | null }): void { unavailable('bindSession') }
   focus(_id: string): void { unavailable('focus') }
   destroyInstance(_id: string): void {}
