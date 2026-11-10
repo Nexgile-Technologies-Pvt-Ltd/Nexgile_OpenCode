@@ -71,6 +71,11 @@ export interface ProxyToolDef {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /**
+   * Load tools when needed (MCP-09): Pi registers the tool `deferred`, left out of requests
+   * until its `tool_search` tool loads it.
+   */
+  deferred?: boolean;
 }
 
 /**
@@ -696,6 +701,12 @@ export class McpClientPool {
     return disabled?.length ? tools.filter(t => !disabled.includes(t.name)) : tools;
   }
 
+  /** Whether a connected source is an MCP server (not an API source served through the pool). */
+  isMcpSource(slug: string): boolean {
+    const client = this.clients.get(slug);
+    return !!client && !(client instanceof ApiSourcePoolClient);
+  }
+
   /**
    * Get all connected source slugs.
    */
@@ -834,7 +845,7 @@ export class McpClientPool {
 
       // 3. Centralized binary + large response handling (error results pass through as-is)
       return {
-        content: result.isError ? text : await this.guardText(text, proxyName, args, options?.intent),
+        content: result.isError || options?.raw ? text : await this.guardText(text, proxyName, args, options?.intent),
         isError: !!result.isError,
       };
     } catch (err) {

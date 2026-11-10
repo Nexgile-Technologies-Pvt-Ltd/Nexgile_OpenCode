@@ -4,8 +4,8 @@
  */
 
 import { spawn } from "bun";
-import { existsSync, readFileSync, statSync, mkdirSync } from "fs";
-import { join } from "path";
+import { copyFileSync, existsSync, readFileSync, statSync, mkdirSync } from "fs";
+import { dirname, join } from "path";
 
 const ROOT_DIR = join(import.meta.dir, "..");
 const DIST_DIR = join(ROOT_DIR, "apps/electron/dist");
@@ -17,6 +17,10 @@ const EXTENSION_HOST_OUTPUT = join(DIST_DIR, "extension-host.cjs");
 const SESSION_TOOLS_CORE_DIR = join(ROOT_DIR, "packages/session-tools-core");
 const PI_AGENT_SERVER_DIR = join(ROOT_DIR, "packages/pi-agent-server");
 const PI_AGENT_SERVER_OUTPUT = join(PI_AGENT_SERVER_DIR, "dist/index.js");
+// Call MCP tools as code (MCP-09): the script sandbox's worker and QuickJS wasm, next to main.cjs
+// (packages/shared/src/agent/tool-script/run-tool-script.ts resolveCodemodeRuntime)
+const CODEMODE_WORKER_OUTPUT = join(DIST_DIR, "codemode-worker.mjs");
+const CODEMODE_WASM_OUTPUT = join(DIST_DIR, "quickjs.wasm");
 
 // Load .env file if it exists
 function loadEnvFile(): void {
@@ -195,6 +199,35 @@ async function buildExtensionHost(): Promise<void> {
   console.log("✅ Extension host built successfully");
 }
 
+// The tool-script sandbox (MCP-09): pi-codemode starts its worker from a file and compiles the
+// QuickJS wasm from disk, neither of which exists inside the main.cjs bundle.
+async function buildCodemodeRuntime(): Promise<void> {
+  console.log("🧮 Building tool-script sandbox worker...");
+  // The package exports import conditions only, so resolve as an import would (Bun.resolveSync)
+  const workerSource = Bun.resolveSync("@earendil-works/pi-codemode/worker", join(ROOT_DIR, "packages/shared"));
+  const proc = spawn({
+    cmd: [
+      "bun", "run", "esbuild",
+      workerSource,
+      "--bundle",
+      "--platform=node",
+      "--format=esm",
+      `--outfile=${CODEMODE_WORKER_OUTPUT}`,
+    ],
+    cwd: ROOT_DIR,
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  const exitCode = await proc.exited;
+  if (exitCode !== 0 || !existsSync(CODEMODE_WORKER_OUTPUT)) {
+    console.error("❌ Tool-script worker build failed with exit code", exitCode);
+    process.exit(exitCode || 1);
+  }
+  const wasmSource = Bun.resolveSync("quickjs-wasi/quickjs.wasm", dirname(workerSource));
+  copyFileSync(wasmSource, CODEMODE_WASM_OUTPUT);
+  console.log("✅ Tool-script sandbox built successfully");
+}
+
 // Build the Pi Agent Server (subprocess for Pi SDK sessions)
 // Optional: skips if package directory is missing (e.g., not synced to OSS).
 async function buildPiAgentServer(): Promise<void> {
@@ -263,6 +296,9 @@ async function main(): Promise<void> {
 
   // Build the extension host (CJS bundle run by utilityProcess.fork)
   await buildExtensionHost();
+
+  // Tool-script sandbox worker + wasm (Call MCP tools as code, MCP-09)
+  await buildCodemodeRuntime();
 
   const buildDefines = getBuildDefines();
 

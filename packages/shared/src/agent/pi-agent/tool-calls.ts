@@ -29,6 +29,7 @@ import { runComputerUseTool } from '../../computer-use/tool.ts'
 import { runDevServerTool } from '../../dev-servers/tool.ts'
 import { mapBrowserToolErrorCode } from './helpers.ts'
 import type { PiAgent } from '../pi-agent.ts'
+import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
 
 /**
  * Handle a pre_tool_use_request from the subprocess.
@@ -474,6 +475,11 @@ export async function routeToolCall(
 
   if (SESSION_TOOL_NAMES.has(strippedName)) {
     return this.executeSessionTool(strippedName, args);
+  }
+
+  // Call MCP tools as code (MCP-09): the script runs here, its MCP calls through the pool
+  if (toolName === RUN_TOOL_SCRIPT_TOOL_NAME) {
+    return this.runToolScriptCall(args, this.turnAbort.signal);
   }
 
   // MCP source tools — route through centralized pool

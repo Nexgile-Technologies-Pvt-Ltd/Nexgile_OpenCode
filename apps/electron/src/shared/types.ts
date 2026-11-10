@@ -812,6 +812,8 @@ export interface ElectronAPI {
   /** MCP Servers page (MCP-04): servers with status and counts, Enable MCP Servers, Refresh, Start / Retry, switch, Delete */
   listMcpServers(workspaceId: string, sessionId?: string): Promise<import('@nexgile/shared/mcp-config/servers').McpServersView>
   setMcpServersEnabled(workspaceId: string, enabled: boolean): Promise<void>
+  /** Load tools when needed, Call MCP tools as code, Enable MCP Server Creation (MCP-09) */
+  setMcpToolSettings(workspaceId: string, patch: Partial<import('@nexgile/shared/mcp-config/tool-settings').McpToolSettings>): Promise<import('@nexgile/shared/mcp-config/tool-settings').McpToolSettings>
   refreshMcpServers(workspaceId: string, sessionId?: string): Promise<void>
   startMcpServer(workspaceId: string, slug: string): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
   setMcpServerEnabled(workspaceId: string, slug: string, enabled: boolean): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>

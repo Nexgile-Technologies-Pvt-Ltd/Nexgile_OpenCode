@@ -438,6 +438,8 @@ export const RPC_CHANNELS = {
     SERVERS_LIST: 'mcpConfig:serversList',
     /** (workspaceId, enabled) → void: Enable MCP Servers (config.json `mcpEnabled`) */
     SERVERS_SET_ENABLED: 'mcpConfig:serversSetEnabled',
+    /** (workspaceId, Partial<McpToolSettings>) → McpToolSettings: Load tools when needed, Call MCP tools as code, Enable MCP Server Creation (MCP-09) */
+    SERVERS_SET_TOOL_SETTINGS: 'mcpConfig:serversSetToolSettings',
     /** (workspaceId, sessionId?) → void: Refresh MCP Servers (re-read the files, restart running servers) */
     SERVERS_REFRESH: 'mcpConfig:serversRefresh',
     /** (workspaceId, slug) → McpServerActionResult: Start / Retry */

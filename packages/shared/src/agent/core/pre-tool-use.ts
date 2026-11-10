@@ -23,6 +23,7 @@
  * step 1, and ask/allow rules decide before step 6 (after the always-ask class).
  */
 
+import { TOOL_SCRIPT_SERVER } from '../tool-script/names.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
@@ -725,7 +726,8 @@ export interface PrerequisiteManagerLike {
 }
 
 /** Built-in MCP servers that are always available (not user sources) */
-const BUILT_IN_MCP_SERVERS = new Set(['session']);
+// The app's own servers: the tool-script server (MCP-09) is not a source to activate
+const BUILT_IN_MCP_SERVERS = new Set(['session', TOOL_SCRIPT_SERVER]);
 
 /** File write tools that require permission in ask mode */
 const FILE_WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);

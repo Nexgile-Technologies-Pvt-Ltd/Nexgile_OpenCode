@@ -115,6 +115,11 @@ import type { HookEmitInput } from '../hooks/session.ts';
 import type { HookEventOutcomeWithExtras } from '../hooks/engine.ts';
 import { classifyStopFailure } from '../hooks/payload-helpers.ts';
 import { canHookApproveToolCall } from '../hooks/trust.ts';
+import { runToolScript, scriptToolsFromPool, type ScriptTool } from './tool-script/run-tool-script.ts';
+import { checkScriptedToolCall, type ScriptCallCheckDeps } from './tool-script/check-call.ts';
+import { isMcpServerAllowedInMode } from '../modes/tool-groups.ts';
+import { extractWorkspaceSlug } from '../utils/workspace.ts';
+import type { PermissionRemember } from './core/permission-remember.ts';
 
 /** Follow-up turns Agent Stop hooks may start after one user message. */
 const MAX_AGENT_STOP_FOLLOW_UPS = 3;
@@ -874,6 +879,99 @@ export abstract class BaseAgent implements AgentBackend {
       this.debug(`[hooks] preToolUse failed: ${error instanceof Error ? error.message : String(error)}`);
       return { blockReason: null, context: null };
     }
+  }
+
+  // ============================================================
+  // Call MCP tools as code (MCP-09)
+  // ============================================================
+
+  /** The MCP tools a tool script may call now: connected MCP sources the session's mode allows. */
+  toolScriptTools(): ScriptTool[] {
+    const pool = this.config.mcpPool;
+    if (!pool) return [];
+    const mode = this.getMode();
+    return scriptToolsFromPool(pool, slug => isMcpServerAllowedInMode(mode, slug));
+  }
+
+  /**
+   * Run a `run_tool_script` call: the script calls MCP tools through the session's pool, each
+   * call checked like a direct one (tool-script/check-call.ts). Stopping the turn stops it.
+   */
+  async runToolScriptCall(args: Record<string, unknown>, signal?: AbortSignal): Promise<{ content: string; isError: boolean }> {
+    const pool = this.config.mcpPool;
+    if (!pool) return { content: 'No MCP server is connected, so there is nothing a script can call.', isError: true };
+    const deps = this.scriptCallCheckDeps();
+    const result = await runToolScript({
+      code: args.code,
+      tools: this.toolScriptTools(),
+      callTool: (name, callArgs, callSignal) => pool.callTool(name, callArgs, { signal: callSignal, raw: true }),
+      checkCall: (name, callArgs, callSignal) => checkScriptedToolCall(deps, name, callArgs, callSignal),
+      signal,
+    });
+    this.debug(`[tool script] ${result.isError ? 'failed' : 'completed'} with ${result.calls.length} call(s)`);
+    return { content: result.content, isError: result.isError };
+  }
+
+  /** What a nested script call's check needs from this agent (the steps of a direct call's PreToolUse). */
+  protected scriptCallCheckDeps(): ScriptCallCheckDeps {
+    const rootPath = this.config.workspace.rootPath;
+    const sessionId = this.config.session?.id || this._sessionId;
+    return {
+      runHooksJsonPreToolUse: (toolName, input, signal) => this.runHooksJsonPreToolUse(toolName, input, undefined, signal),
+      buildCheckInput: (toolName, input) => ({
+        toolName,
+        input,
+        sessionId,
+        permissionMode: this.permissionManager.getPermissionMode(),
+        workspaceRootPath: rootPath,
+        workspaceId: extractWorkspaceSlug(rootPath, this.config.workspace.id),
+        plansFolderPath: sessionId ? getSessionPlansPath(rootPath, sessionId) : undefined,
+        dataFolderPath: sessionId ? getSessionDataPath(rootPath, sessionId) : undefined,
+        workingDirectory: this.config.session?.workingDirectory,
+        additionalDirectories: this.config.session?.additionalDirectories,
+        activeSourceSlugs: Array.from(this.sourceManager.getActiveSlugs()),
+        allSourceSlugs: this.sourceManager.getAllSources().map(source => source.config.slug),
+        // A script only calls sources it was given; an inactive one is refused, never activated
+        hasSourceActivation: false,
+        isSkillAllowed: this.config.isSkillAllowed,
+        permissionManager: this.permissionManager,
+        prerequisiteManager: this.prerequisiteManager,
+        onDebug: (message: string) => this.debug(`ToolScript(sessionId=${sessionId}): ${message}`),
+      }),
+      guardedModeCheck: this.guardedModeCheck,
+      askPermission: (request, remember, signal) => this.askScriptCallPermission(request, remember, signal),
+      runPreToolUseHooks: (toolName, input, signal) => this.runPreToolUseHooks(toolName, input, signal),
+      debug: (message) => this.debug(message),
+    };
+  }
+
+  /** An approval card for a nested script call, answered through `respondToPermission` like any other. */
+  private askScriptCallPermission(
+    request: Omit<Parameters<PermissionCallback>[0], 'requestId'>,
+    remember: PermissionRemember | undefined,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const pending = (this as unknown as { pendingPermissions?: Map<string, unknown> }).pendingPermissions;
+    if (!this.onPermissionRequest || !(pending instanceof Map)) return Promise.resolve(false);
+    if (signal.aborted) return Promise.resolve(false);
+    const requestId = `script-perm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const answer = new Promise<boolean>((resolve) => {
+      const onAbort = () => {
+        if (pending.delete(requestId)) resolve(false);
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      pending.set(requestId, {
+        resolve: (allowed: boolean) => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(allowed);
+        },
+        toolName: request.toolName,
+        command: request.command ?? '',
+        remember,
+      });
+    });
+    this.onPermissionRequest({ requestId, ...request });
+    return answer.finally(() => pending.delete(requestId));
   }
 
   /**

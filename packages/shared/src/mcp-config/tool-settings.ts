@@ -1,0 +1,111 @@
+/**
+ * MCP tool settings (MCP-09), on the MCP Servers page under Enable MCP Servers:
+ *
+ * - **Load tools when needed** (`mcpToolSearch`: `auto` | `on` | `off`, default `auto`):
+ *   MCP servers' tools are left out of each request and the model loads the ones it needs with a
+ *   search tool. Claude uses the CLI's own tool search (`ENABLE_TOOL_SEARCH`), Pi its
+ *   `tool_search` tool with the MCP tools registered `deferred`. Auto does this only when the
+ *   tools would take more than a tenth of the model's context.
+ * - **Call MCP tools as code** (`mcpToolScripting`, default off): the model gets one
+ *   `run_tool_script` tool instead of the MCP tools, and calls them from a script
+ *   (agent/tool-script/).
+ * - **Enable MCP Server Creation** (`mcpServerCreation`, default off): the system prompt
+ *   carries instructions for building a new MCP server (prompts/mcp-server-creation.ts).
+ *
+ * All three live in config.json, read on hot paths (every turn, every prompt build), so the
+ * value is cached until config.json's modification time changes. The setter lives in
+ * config/storage/preferences.ts (`setMcpToolSettings`), so this module does not import the
+ * config store.
+ */
+
+import { readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { resolveConfigDir } from '../config/paths.ts'
+
+export type McpToolSearchMode = 'auto' | 'on' | 'off'
+
+export const MCP_TOOL_SEARCH_MODES: readonly McpToolSearchMode[] = ['auto', 'on', 'off']
+
+export interface McpToolSettings {
+  /** Load tools when needed: Auto, Always (`on`) or Never (`off`). */
+  toolSearch: McpToolSearchMode
+  /** Call MCP tools as code. */
+  toolScripting: boolean
+  /** Enable MCP Server Creation. */
+  serverCreation: boolean
+}
+
+export const DEFAULT_MCP_TOOL_SETTINGS: Readonly<McpToolSettings> = Object.freeze({
+  toolSearch: 'auto',
+  toolScripting: false,
+  serverCreation: false,
+})
+
+/** Auto turns tool search on when the MCP tools would take more than this share of the context. */
+export const MCP_TOOL_SEARCH_AUTO_SHARE = 0.1
+
+export function isMcpToolSearchMode(value: unknown): value is McpToolSearchMode {
+  return typeof value === 'string' && (MCP_TOOL_SEARCH_MODES as readonly string[]).includes(value)
+}
+
+/** The settings in a config.json object (unknown or invalid values fall back to the defaults). */
+export function mcpToolSettingsOf(raw: unknown): McpToolSettings {
+  const config = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
+  return {
+    toolSearch: isMcpToolSearchMode(config.mcpToolSearch) ? config.mcpToolSearch : DEFAULT_MCP_TOOL_SETTINGS.toolSearch,
+    toolScripting: config.mcpToolScripting === true,
+    serverCreation: config.mcpServerCreation === true,
+  }
+}
+
+let cache: { path: string; mtimeMs: number; size: number; settings: McpToolSettings } | null = null
+
+/** The MCP tool settings from config.json. */
+export function getMcpToolSettings(configDir: string = resolveConfigDir()): McpToolSettings {
+  const path = join(configDir, 'config.json')
+  let stat: { mtimeMs: number; size: number }
+  try {
+    stat = statSync(path)
+  } catch {
+    return { ...DEFAULT_MCP_TOOL_SETTINGS }
+  }
+  if (cache && cache.path === path && cache.mtimeMs === stat.mtimeMs && cache.size === stat.size) return { ...cache.settings }
+  let settings: McpToolSettings = { ...DEFAULT_MCP_TOOL_SETTINGS }
+  try {
+    settings = mcpToolSettingsOf(JSON.parse(readFileSync(path, 'utf-8')))
+  } catch {
+    // A config.json being written or broken keeps the defaults
+  }
+  cache = { path, mtimeMs: stat.mtimeMs, size: stat.size, settings }
+  return { ...settings }
+}
+
+/** Forget the cached value (after this process wrote config.json within the same mtime tick). */
+export function resetMcpToolSettingsCache(): void {
+  cache = null
+}
+
+/** Rough token count of tool definitions (characters / 4), as the Auto threshold measures them. */
+export function estimateToolDefinitionTokens(tools: ReadonlyArray<{ name: string; description?: string; inputSchema?: unknown }>): number {
+  let chars = 0
+  for (const tool of tools) {
+    chars += tool.name.length + (tool.description?.length ?? 0) + JSON.stringify(tool.inputSchema ?? {}).length
+  }
+  return Math.ceil(chars / 4)
+}
+
+/**
+ * Whether tool search defers the MCP tools: always with `on`, never with `off`, and with `auto`
+ * when their definitions would take more than a tenth of the context window (unknown window:
+ * 200,000 tokens).
+ */
+export function shouldDeferMcpTools(
+  mode: McpToolSearchMode,
+  toolTokens: number,
+  contextWindow: number | undefined,
+): boolean {
+  if (mode === 'on') return toolTokens > 0
+  if (mode === 'off') return false
+  const window = contextWindow && contextWindow > 0 ? contextWindow : 200_000
+  return toolTokens > window * MCP_TOOL_SEARCH_AUTO_SHARE
+}

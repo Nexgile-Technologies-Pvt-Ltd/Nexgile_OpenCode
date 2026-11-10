@@ -368,6 +368,7 @@ export const CHANNEL_MAP = {
   // MCP Servers page (MCP-04)
   listMcpServers: invoke(RPC_CHANNELS.mcpConfig.SERVERS_LIST),
   setMcpServersEnabled: invoke(RPC_CHANNELS.mcpConfig.SERVERS_SET_ENABLED),
+  setMcpToolSettings: invoke(RPC_CHANNELS.mcpConfig.SERVERS_SET_TOOL_SETTINGS),
   refreshMcpServers: invoke(RPC_CHANNELS.mcpConfig.SERVERS_REFRESH),
   startMcpServer: invoke(RPC_CHANNELS.mcpConfig.SERVER_START),
   setMcpServerEnabled: invoke(RPC_CHANNELS.mcpConfig.SERVER_SET_ENABLED),

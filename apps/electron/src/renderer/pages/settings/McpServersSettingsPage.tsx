@@ -7,7 +7,8 @@
  * Retry, switch, Delete with a confirmation dialog) and Edit Global MCP / Edit Folder MCP /
  * Refresh MCP Servers. A server that ran opens its Tools, Resources and Logs tabs and Network
  * Timeout (MCP-05, components/mcp/McpServerDetails.tsx); a failed one says why in plain words,
- * with Show details and Authenticate (MCP-06, components/mcp/McpServerError.tsx). Servers come from the workspace's MCP sources (see
+ * with Show details and Authenticate (MCP-06, components/mcp/McpServerError.tsx). Under the switch:
+ * Call MCP tools as code, Load tools when needed and Enable MCP Server Creation (MCP-09). Servers come from the workspace's MCP sources (see
  * server-core/sources/mcp-servers.ts); Add MCP opens the MCP Marketplace.
  */
 
@@ -29,7 +30,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle } from '@/components/settings'
+import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle, SettingsMenuSelectRow } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { activeSessionIdAtom } from '@/atoms/sessions'
 import { openFileInWorkbench } from '@/atoms/workbench'
@@ -41,6 +42,11 @@ import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { McpServerRow, McpServerStatus, McpServersView } from '@nexgile/shared/mcp-config/servers'
+import type { McpToolSearchMode, McpToolSettings } from '@nexgile/shared/mcp-config/tool-settings'
+
+/** The Load tools when needed values (the shared module reads config.json, so not imported here). */
+const TOOL_SEARCH_MODES: readonly McpToolSearchMode[] = ['auto', 'on', 'off']
+const isToolSearchMode = (value: string): value is McpToolSearchMode => (TOOL_SEARCH_MODES as readonly string[]).includes(value)
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -334,6 +340,19 @@ export default function McpServersSettingsPage() {
     }
   }
 
+  // Load tools when needed, Call MCP tools as code, Enable MCP Server Creation (MCP-09)
+  const setToolSettings = async (patch: Partial<McpToolSettings>, name: string) => {
+    if (!activeWorkspaceId) return
+    setView(current => current ? { ...current, toolSettings: { ...current.toolSettings, ...patch } } : current)
+    try {
+      const toolSettings = await window.electronAPI.setMcpToolSettings(activeWorkspaceId, patch)
+      setView(current => current ? { ...current, toolSettings } : current)
+    } catch (error) {
+      toast.error(t('mcpServers.actionFailed', { name }), { description: error instanceof Error ? error.message : String(error) })
+      void load()
+    }
+  }
+
   const refresh = async () => {
     if (!activeWorkspaceId || refreshing) return
     setRefreshing(true)
@@ -386,6 +405,40 @@ export default function McpServersSettingsPage() {
                 disabled={togglingAll}
                 onCheckedChange={(checked) => void setEnabled(checked)}
               />
+              {/* Shown whether MCP is on or off, as in the Coding Agent: a setting that is not on
+                  screen cannot be found (MCP-09) */}
+              <div data-testid="mcp-tool-scripting">
+                <SettingsToggle
+                  label={t('mcpServers.toolScripting.title')}
+                  description={t('mcpServers.toolScripting.description')}
+                  checked={view.toolSettings.toolScripting}
+                  onCheckedChange={(checked) => void setToolSettings({ toolScripting: checked }, t('mcpServers.toolScripting.title'))}
+                />
+              </div>
+              <div data-testid="mcp-tool-search">
+                <SettingsMenuSelectRow
+                  label={t('mcpServers.toolSearch.title')}
+                  description={t('mcpServers.toolSearch.description')}
+                  value={view.toolSettings.toolSearch}
+                  onValueChange={(value) => {
+                    if (isToolSearchMode(value)) void setToolSettings({ toolSearch: value }, t('mcpServers.toolSearch.title'))
+                  }}
+                  options={[
+                    { value: 'auto', label: t('mcpServers.toolSearch.auto') },
+                    { value: 'on', label: t('mcpServers.toolSearch.on') },
+                    { value: 'off', label: t('mcpServers.toolSearch.off') },
+                  ]}
+                />
+              </div>
+              <div data-testid="mcp-server-creation">
+                <SettingsToggle
+                  label={t('mcpServers.serverCreation.title')}
+                  description={t('mcpServers.serverCreation.description')}
+                  note={t('mcpServers.serverCreation.hint')}
+                  checked={view.toolSettings.serverCreation}
+                  onCheckedChange={(checked) => void setToolSettings({ serverCreation: checked }, t('mcpServers.serverCreation.title'))}
+                />
+              </div>
             </SettingsCard>
           </SettingsSection>
 

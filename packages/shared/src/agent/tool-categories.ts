@@ -25,7 +25,8 @@ const SHELL_TOOLS = new Set(['bash', 'killshell', 'bashoutput', 'powershell', 't
 const WEB_TOOLS = new Set(['webfetch', 'websearch', 'browser_tool', 'browser_request_takeover', 'browser_handle_dialog']);
 
 /** MCP servers built into the app (their tools count as built-in, not `@mcp`). */
-const BUILT_IN_MCP_SERVERS = new Set(['session', 'workspace']);
+/** `tool_script`: the server of Call MCP tools as code (MCP-09, tool-script/names.ts). */
+const BUILT_IN_MCP_SERVERS = new Set(['session', 'workspace', 'tool_script']);
 
 /** `mcp__<server>__<tool>` → `{ server, tool }`, else null. */
 export function parseMcpToolName(toolName: string): { server: string; tool: string } | null {

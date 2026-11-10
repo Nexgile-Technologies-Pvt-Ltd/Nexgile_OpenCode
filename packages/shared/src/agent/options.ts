@@ -1,4 +1,5 @@
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
+import { getMcpToolSettings } from '../mcp-config/tool-settings.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { join } from "path";
 import { homedir } from "os";
@@ -208,7 +209,16 @@ export function buildClaudeSubprocessEnv(
     // `tool_reference` blocks. A gateway that refuses that costs three refused requests per CLI process
     // before it retries without (measured on 2.1.316); one that passes the fields on without supporting
     // them may never give the model those tools. Keep it off there, as before. An explicit value wins.
-    if (env.ENABLE_TOOL_SEARCH === undefined && isThirdPartyBaseUrl(env.ANTHROPIC_BASE_URL)) {
+    //
+    // Load tools when needed (Settings → MCP Servers, MCP-09): Always and Never set it, also behind a
+    // third-party endpoint (the user chose it); Auto keeps Claude Code's own choice there and the
+    // rule above. Read when the CLI process starts, so a change applies to the next query.
+    const toolSearch = getMcpToolSettings().toolSearch;
+    if (toolSearch === 'on') {
+        env.ENABLE_TOOL_SEARCH = 'true';
+    } else if (toolSearch === 'off') {
+        env.ENABLE_TOOL_SEARCH = 'false';
+    } else if (env.ENABLE_TOOL_SEARCH === undefined && isThirdPartyBaseUrl(env.ANTHROPIC_BASE_URL)) {
         env.ENABLE_TOOL_SEARCH = 'false';
     }
 

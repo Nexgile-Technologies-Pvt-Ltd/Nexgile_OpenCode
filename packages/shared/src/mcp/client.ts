@@ -90,6 +90,11 @@ export interface PoolRequestOptions {
 export interface PoolCallToolOptions extends PoolRequestOptions {
   /** The agent's stated intent: steers large-result handling; API tools also receive it as `_intent`. */
   intent?: string;
+  /**
+   * Give the result back whole, without the large-result guard (a tool script, MCP-09, reads
+   * and filters it in code; only the script's own output reaches the model).
+   */
+  raw?: boolean;
 }
 
 function toRequestOptions(options?: PoolRequestOptions): RequestOptions {

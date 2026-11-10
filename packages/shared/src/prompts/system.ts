@@ -30,6 +30,7 @@ import {
   sanitizePromptLine,
 } from './prompt-sanitize.ts';
 import { findGitRepositoryRoot } from './developer-context.ts';
+import { getMcpServerCreationPromptSection } from './mcp-server-creation.ts';
 
 /** Maximum size of CLAUDE.md file to include (10KB) */
 const MAX_CONTEXT_FILE_SIZE = 10 * 1024;
@@ -492,7 +493,9 @@ export function getSystemPrompt(
   const agentSection = modeWritesSpecs && isSpecWritingAgentId(agentId) ? '' : getAgentPromptSection(agentId, { workspaceRootPath, workingDirectory });
   const shellSection = shellProfile ? `\n${shellProfileNote(shellProfile)}\n` : '';
   const modeSection = modeSlug ? getSessionModePromptSection(modeSlug, { workspaceRootPath, workingDirectory, browser: modeBrowser }) : '';
-  const fullPrompt = `${basePrompt}${shellSection}${modeSection}${agentSection}${preferences}${memoryBlock}${projectBlock}${debugContext}${projectContextFiles}`;
+  // Enable MCP Server Creation (MCP-09): its instructions only while the setting is on
+  const serverCreationSection = getMcpServerCreationPromptSection();
+  const fullPrompt = `${basePrompt}${serverCreationSection}${shellSection}${modeSection}${agentSection}${preferences}${memoryBlock}${projectBlock}${debugContext}${projectContextFiles}`;
 
   debug('[getSystemPrompt] full prompt length:', fullPrompt.length);
 

@@ -20,6 +20,8 @@ export interface FakeAnthropicServer {
 export interface FakeAnthropicOptions {
   /** A tool call to make instead of Bash (checked before it; never once a tool result came back). */
   toolUse?: (body: any) => { name: string; input: Record<string, unknown> } | undefined
+  /** A tool call to make once a tool result came back (the result is still recorded), e.g. after a search loaded the tool. */
+  nextToolUse?: (body: any) => { name: string; input: Record<string, unknown> } | undefined
 }
 
 export async function startFakeAnthropicServer(command: string, options: FakeAnthropicOptions = {}): Promise<FakeAnthropicServer> {
@@ -46,13 +48,15 @@ export async function startFakeAnthropicServer(command: string, options: FakeAnt
       const toolResult = Array.isArray(last?.content) ? last.content.find((c: any) => c?.type === 'tool_result') : undefined
       const offersBash = Array.isArray(body.tools) && body.tools.some((t: any) => t?.name === 'Bash')
       let block: any
-      const picked = toolResult ? undefined : options.toolUse?.(body)
+      const picked = toolResult ? options.nextToolUse?.(body) : options.toolUse?.(body)
       if (toolResult) {
         const text = typeof toolResult.content === 'string'
           ? toolResult.content
           : (toolResult.content ?? []).map((c: any) => c?.text ?? '').join('')
         results.push(text)
-        block = { type: 'text', text: `Tool result: ${text}` }
+        block = picked
+          ? { type: 'tool_use', id: `toolu_e2e_${++counter}`, name: picked.name, input: picked.input }
+          : { type: 'text', text: `Tool result: ${text}` }
       } else if (picked) {
         block = { type: 'tool_use', id: `toolu_e2e_${++counter}`, name: picked.name, input: picked.input }
       } else if (offersBash) {

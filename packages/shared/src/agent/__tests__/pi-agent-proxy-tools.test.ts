@@ -19,7 +19,7 @@ function createAgent(agentProfile?: 'coding') {
     session: { id: 'pi-proxy-tools', workspaceRootPath: '/tmp/pi-proxy-tools-ws', createdAt: Date.now(), lastUsedAt: Date.now() },
     isHeadless: true,
     agentProfile,
-    mcpPool: { getProxyToolDefs: () => poolTools },
+    mcpPool: { getProxyToolDefs: () => poolTools, getConnectedSlugs: () => [...enabledSources], isMcpSource: () => true },
   } as unknown as BackendConfig
   const agent = new PiAgent(config)
   const sent: Array<Record<string, unknown>> = []

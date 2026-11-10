@@ -105,6 +105,11 @@ export interface StoredConfig {
   // Enable MCP Servers (MCP-04): false leaves every MCP server's tools out of both backends. Default: true.
   // See ../../mcp-config/servers-enabled.ts
   mcpEnabled?: boolean;
+  // MCP tool settings (MCP-09): Load tools when needed, Call MCP tools as code, Enable MCP Server
+  // Creation. See ../../mcp-config/tool-settings.ts
+  mcpToolSearch?: import('../../mcp-config/tool-settings.ts').McpToolSearchMode;
+  mcpToolScripting?: boolean;
+  mcpServerCreation?: boolean;
   // Windows: path to Git Bash (bash.exe) for the SDK subprocess
   gitBashPath?: string;
   // User chose "Setup later" during onboarding — skip showing onboarding on next launch

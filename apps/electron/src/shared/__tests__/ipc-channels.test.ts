@@ -290,6 +290,7 @@ const EXPECTED_CHANNELS: string[] = [
   'mcpConfig:serversList',
   'mcpConfig:serversRefresh',
   'mcpConfig:serversSetEnabled',
+  'mcpConfig:serversSetToolSettings',
   'memory:clearProject',
   'memory:deleteEntry',
   'memory:getOverview',

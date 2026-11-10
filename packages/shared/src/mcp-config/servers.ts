@@ -19,6 +19,7 @@
  * - `pending-approval`: a project folder's server waiting for the folder's MCP review (MCP-03)
  * - `mcp-off`: Enable MCP Servers is off
  */
+import type { McpToolSettings } from './tool-settings.ts'
 export type McpServerStatus =
   | 'connected'
   | 'connecting'
@@ -74,6 +75,8 @@ export type McpServerSignIn = 'oauth' | 'token'
 export interface McpServersView {
   /** Enable MCP Servers (config.json `mcpEnabled`). */
   enabled: boolean
+  /** Load tools when needed, Call MCP tools as code, Enable MCP Server Creation (MCP-09). */
+  toolSettings: McpToolSettings
   servers: McpServerRow[]
   /** `~/.nexgile/mcp.json` */
   userConfigPath: string

@@ -24,6 +24,7 @@ import { isTerminalProfileId, type TerminalProfileId } from '../../terminal/prof
 import { normalizeAgentIgnoreSettings, type AgentIgnoreSettings } from '../../ignore/settings.ts';
 import { isValidSkillListBudget } from '../../skills/skill-list.ts';
 import { resetMcpServersEnabledCache } from '../../mcp-config/servers-enabled.ts';
+import { getMcpToolSettings, isMcpToolSearchMode, resetMcpToolSettingsCache, type McpToolSettings } from '../../mcp-config/tool-settings.ts';
 
 // Legacy updateApiKey() removed - use setupLlmConnection IPC handler instead.
 
@@ -670,4 +671,35 @@ export function setMcpServersEnabled(enabled: boolean): void {
   config.mcpEnabled = enabled;
   saveConfig(config);
   resetMcpServersEnabledCache();
+}
+
+/**
+ * Change the MCP tool settings (Settings → MCP Servers, MCP-09): Load tools when needed, Call MCP
+ * tools as code, Enable MCP Server Creation. Read with `getMcpToolSettings`
+ * (mcp-config/tool-settings.ts). Returns the settings now in effect.
+ */
+export function setMcpToolSettings(patch: Partial<McpToolSettings>): McpToolSettings {
+  if (patch.toolSearch !== undefined && !isMcpToolSearchMode(patch.toolSearch)) {
+    throw new Error(`Invalid Load tools when needed value: ${String(patch.toolSearch)}. Use auto, on or off.`);
+  }
+  for (const key of ['toolScripting', 'serverCreation'] as const) {
+    if (patch[key] !== undefined && typeof patch[key] !== 'boolean') throw new Error(`${key} must be true or false`);
+  }
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save the MCP tool settings: config.json is not initialized');
+  if (patch.toolSearch !== undefined) {
+    if (patch.toolSearch === 'auto') delete config.mcpToolSearch;
+    else config.mcpToolSearch = patch.toolSearch;
+  }
+  if (patch.toolScripting !== undefined) {
+    if (patch.toolScripting) config.mcpToolScripting = true;
+    else delete config.mcpToolScripting;
+  }
+  if (patch.serverCreation !== undefined) {
+    if (patch.serverCreation) config.mcpServerCreation = true;
+    else delete config.mcpServerCreation;
+  }
+  saveConfig(config);
+  resetMcpToolSettingsCache();
+  return getMcpToolSettings();
 }

@@ -34,6 +34,7 @@ import {
   createGrepToolDefinition,
   createFindToolDefinition,
   createLsToolDefinition,
+  createToolSearchExtension,
   type BashOperations,
 } from '@earendil-works/pi-coding-agent';
 import type {
@@ -69,6 +70,7 @@ registerBunOAuthFlows();
 import { resolvePiModel, isDeniedMiniModelId } from './model-resolution.ts';
 import { pickProviderAppropriateMiniModel } from './pick-mini-model.ts';
 import { queryMiniModel } from './mini-model-query.ts';
+import { buildToolAllowlist, TOOL_SEARCH_TOOL_NAME } from './tool-allowlist.ts';
 import {
   NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
   createCraftSettingsManager,
@@ -203,11 +205,15 @@ type InboundMessage =
   | { type: 'token_update'; piAuth: { provider: string; credential: PiCredential } }
   | { type: 'shutdown' };
 
+/** The SDK tool-search extension's tool (Load tools when needed, MCP-09). */
+
 /** Proxy tool definition from main process */
 interface ProxyToolDef {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /** Load tools when needed (MCP-09): registered `deferred`, loaded by `tool_search` */
+  deferred?: boolean;
 }
 
 /** Canonical tool metadata propagated on Pi tool start events */
@@ -735,7 +741,9 @@ async function ensureSession(): Promise<AgentSession> {
   const proxyTools = buildProxyTools();
   const disabled = new Set(disabledToolNames);
   const wrappedAll = wrapToolsWithHooks([...builtinDefs, ...webTools, ...proxyTools].filter(tool => !disabled.has(tool.name)));
-  const toolAllowlist = wrappedAll.map(t => t.name);
+  // Load tools when needed (MCP-09): deferred MCP tools are registered but not declared; tool_search loads them
+  const deferredNames = new Set(proxyToolDefs.filter(def => def.deferred).map(def => def.name));
+  const toolAllowlist = buildToolAllowlist(wrappedAll.map(t => t.name), deferredNames);
   debugLog(`Session tools: ${builtinDefs.length} builtin + ${webTools.length} web + ${proxyTools.length} proxy = ${wrappedAll.length} total`);
 
   // Build session options.
@@ -845,7 +853,10 @@ async function ensureSession(): Promise<AgentSession> {
     settingsManager,
     systemPromptOverride,
     // LM Studio speculative decoding and other per-connection body fields (PRV-01)
-    extraExtensions: [createRequestBodyExtension(() => initConfig?.customEndpoint)],
+    extraExtensions: [
+      createRequestBodyExtension(() => initConfig?.customEndpoint),
+      ...(toolAllowlist.includes(TOOL_SEARCH_TOOL_NAME) ? [createToolSearchExtension()] : []),
+    ],
   });
 
   // Create the session — tools flow through customTools + allowlist (see comment above).
@@ -1112,6 +1123,8 @@ function buildProxyTools(): ToolDefinition<any, any>[] {
 
   return proxyToolDefs.map<ToolDefinition<any, any>>(def => ({
     name: def.name,
+    // Load tools when needed (MCP-09): left out of requests until tool_search loads it
+    ...(def.deferred ? { exposure: 'deferred' as const } : {}),
     label: def.name
       .replace(/^mcp__.*?__/, '')
       .replace(/_/g, ' ')

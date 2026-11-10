@@ -56,7 +56,8 @@ import {
 import { resetMcpServerSettingsCache } from '@nexgile/shared/mcp-config/server-settings'
 import { loadRawSourcePermissions, setConnectorToolRule } from '@nexgile/shared/agent'
 import { getOutputLogStore } from '@nexgile/shared/output-logs'
-import { setMcpServersEnabled } from '@nexgile/shared/config/storage'
+import { setMcpServersEnabled, setMcpToolSettings } from '@nexgile/shared/config/storage'
+import { getMcpToolSettings, type McpToolSettings } from '@nexgile/shared/mcp-config/tool-settings'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import {
   deleteSource,
@@ -241,6 +242,7 @@ export class McpServersService {
     servers.sort((a, b) => a.name.localeCompare(b.name))
     return {
       enabled: mcpOn,
+      toolSettings: getMcpToolSettings(),
       servers,
       userConfigPath: getUserMcpConfigPath(),
       projectRoot,
@@ -437,6 +439,17 @@ export class McpServersService {
     }
     await this.reloadSessions(null)
     for (const root of this.ownPools.keys()) this.onChanged(root)
+  }
+
+  /**
+   * The MCP tool settings (MCP-09). Running sessions pick them up at their next turn (Pi: the next
+   * prompt's tool set; Claude: its MCP servers per turn, tool search at the next query); the pages
+   * showing the list are told.
+   */
+  setToolSettings(patch: Partial<McpToolSettings>): McpToolSettings {
+    const settings = setMcpToolSettings(patch)
+    for (const root of this.ownPools.keys()) this.onChanged(root)
+    return settings
   }
 
   // ============================================================

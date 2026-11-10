@@ -7,6 +7,7 @@
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
 import type { McpServerActionResult, McpServerDetail, McpServersView } from '@nexgile/shared/mcp-config/servers'
+import { isMcpToolSearchMode, type McpToolSettings } from '@nexgile/shared/mcp-config/tool-settings'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -16,6 +17,7 @@ import { projectRootFor } from './mcp-config'
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.mcpConfig.SERVERS_LIST,
   RPC_CHANNELS.mcpConfig.SERVERS_SET_ENABLED,
+  RPC_CHANNELS.mcpConfig.SERVERS_SET_TOOL_SETTINGS,
   RPC_CHANNELS.mcpConfig.SERVERS_REFRESH,
   RPC_CHANNELS.mcpConfig.SERVER_START,
   RPC_CHANNELS.mcpConfig.SERVER_SET_ENABLED,
@@ -92,6 +94,21 @@ export function registerMcpServersHandlers(server: RpcServer, deps: HandlerDeps)
     if (typeof enabled !== 'boolean') throw new Error('enabled must be true or false')
     log.info(`Enable MCP Servers: ${enabled ? 'on' : 'off'}`)
     await svc.setMcpEnabled(enabled)
+  })
+
+  server.handle(RPC_CHANNELS.mcpConfig.SERVERS_SET_TOOL_SETTINGS, async (_ctx, _workspaceId: string, patch: unknown): Promise<McpToolSettings> => {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Invalid MCP tool settings')
+    const { toolSearch, toolScripting, serverCreation } = patch as Record<string, unknown>
+    if (toolSearch !== undefined && !isMcpToolSearchMode(toolSearch)) throw new Error('toolSearch must be auto, on or off')
+    if (toolScripting !== undefined && typeof toolScripting !== 'boolean') throw new Error('toolScripting must be true or false')
+    if (serverCreation !== undefined && typeof serverCreation !== 'boolean') throw new Error('serverCreation must be true or false')
+    const next = svc.setToolSettings({
+      ...(toolSearch !== undefined ? { toolSearch } : {}),
+      ...(toolScripting !== undefined ? { toolScripting } : {}),
+      ...(serverCreation !== undefined ? { serverCreation } : {}),
+    })
+    log.info(`MCP tool settings: load tools when needed ${next.toolSearch}, call as code ${next.toolScripting ? 'on' : 'off'}, server creation ${next.serverCreation ? 'on' : 'off'}`)
+    return next
   })
 
   server.handle(RPC_CHANNELS.mcpConfig.SERVERS_REFRESH, async (_ctx, workspaceId: string, sessionId?: string): Promise<void> => {

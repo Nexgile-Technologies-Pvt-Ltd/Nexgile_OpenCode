@@ -41,10 +41,11 @@ const ALWAYS_TOOLS = new Set([
 /** App tools in a group (the other app tools are always available). */
 const APP_READ_TOOLS = new Set(['source_list_resources', 'source_read_resource', 'security_scan']);
 const APP_COMMAND_TOOLS = new Set(['dev_server']);
-const APP_MCP_TOOLS = new Set(['source_list_prompts', 'source_get_prompt', 'browser_tool', 'browser_request_takeover', 'browser_handle_dialog']);
+const APP_MCP_TOOLS = new Set(['source_list_prompts', 'source_get_prompt', 'browser_tool', 'browser_request_takeover', 'browser_handle_dialog', 'run_tool_script']);
 
 /** MCP servers built into the app (their tools are the app's own). */
-const APP_MCP_SERVERS = new Set(['session', 'workspace']);
+/** `tool_script`: Call MCP tools as code (MCP-09); its tool needs the mcp group. */
+const APP_MCP_SERVERS = new Set(['session', 'workspace', 'tool_script']);
 
 /** App tools offered only in planning modes (Plan), as in the Coding Agent. */
 const PLANNING_ONLY_APP_TOOLS = new Set(['plan_exit']);

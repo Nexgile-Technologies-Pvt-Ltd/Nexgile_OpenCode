@@ -13,6 +13,7 @@
 
 /// <reference path="../types/incr-regex-package.d.ts" />
 
+import { RUN_TOOL_SCRIPT_TOOL_NAME } from './tool-script/names.ts';
 import { homedir } from 'os';
 import { existsSync, realpathSync } from 'fs';
 import { debug } from '../utils/debug.ts';
@@ -1868,6 +1869,8 @@ const ALWAYS_ALLOWED_TOOLS = new Set([
   'browser_tool',
   'browser_request_takeover',
   'browser_handle_dialog',
+  // Call MCP tools as code (MCP-09): each MCP call inside the script is checked on its own
+  RUN_TOOL_SCRIPT_TOOL_NAME,
 ]);
 
 /** Always-allowed tools that also come as an MCP tool of any server (mcp__plan__SubmitPlan). */

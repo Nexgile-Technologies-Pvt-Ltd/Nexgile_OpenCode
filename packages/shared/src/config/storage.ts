@@ -99,6 +99,7 @@ export {
   getTerminalCommandTimeoutSeconds,
   setTerminalCommandTimeoutSeconds,
   setMcpServersEnabled,
+  setMcpToolSettings,
   getSkillListBudget,
   setSkillListBudget,
   getDefaultTerminalProfileId,

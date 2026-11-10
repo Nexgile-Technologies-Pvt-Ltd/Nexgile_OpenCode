@@ -15,7 +15,12 @@ import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
 import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
-import type { ProxyToolDef } from '../../mcp/mcp-pool.ts'
+import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
+import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
+import { estimateToolDefinitionTokens, getMcpToolSettings, shouldDeferMcpTools, type McpToolSettings } from '../../mcp-config/tool-settings.ts'
+import { getModelContextWindow } from '../../config/models.ts'
+import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
+import { describeRunToolScript, RUN_TOOL_SCRIPT_INPUT_SCHEMA, type ScriptTool } from '../tool-script/run-tool-script.ts'
 import { join } from 'path'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { PI_BACKEND_SESSION_TOOL_NAMES } from './helpers.ts'
@@ -296,8 +301,46 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
 
   // The session's mode (MSH-01) offers only its groups' tools
   const mode = this.getMode();
-  return [...sessionToolDefs, ...(this.mcpPool?.getProxyToolDefs() ?? [])]
+  return [...sessionToolDefs, ...mcpToolDefsFor(this)]
     .filter(def => isToolOfferedInMode(mode, def.name));
+}
+
+/**
+ * The pool's tools as Pi gets them, after the MCP tool settings (MCP-09), read per call so a
+ * change reaches the session at its next prompt:
+ * - Call MCP tools as code: the MCP sources' tools give way to one `run_tool_script` tool.
+ * - Load tools when needed: the MCP sources' tools are sent `deferred`, for `tool_search`.
+ * API sources' tools are not MCP tools: both settings leave them as they are.
+ */
+function mcpToolDefsFor(agent: PiAgent): ProxyToolDef[] {
+  const pool = agent.mcpPool;
+  if (!pool) return [];
+  return piMcpToolDefs(pool, getMcpToolSettings(), () => agent.toolScriptTools(), getModelContextWindow(agent.getModel()));
+}
+
+/** The pool's tool defs after the MCP tool settings (see mcpToolDefsFor). Exported for tests. */
+export function piMcpToolDefs(
+  pool: Pick<McpClientPool, 'getConnectedSlugs' | 'isMcpSource' | 'getProxyToolDefs'>,
+  settings: McpToolSettings,
+  scriptTools: () => ScriptTool[],
+  contextWindow: number | undefined,
+): ProxyToolDef[] {
+  const mcpPrefixes = pool.getConnectedSlugs().filter(slug => pool.isMcpSource(slug)).map(slug => proxyToolName(slug, ''));
+  const isMcpTool = (name: string) => mcpPrefixes.some(prefix => name.startsWith(prefix));
+  const defs = pool.getProxyToolDefs();
+  if (settings.toolScripting) {
+    const others = defs.filter(def => !isMcpTool(def.name));
+    const tools = scriptTools();
+    if (tools.length === 0) return others;
+    return [...others, {
+      name: RUN_TOOL_SCRIPT_TOOL_NAME,
+      description: describeRunToolScript(tools),
+      inputSchema: { ...RUN_TOOL_SCRIPT_INPUT_SCHEMA, properties: { ...RUN_TOOL_SCRIPT_INPUT_SCHEMA.properties }, required: [...RUN_TOOL_SCRIPT_INPUT_SCHEMA.required] },
+    }];
+  }
+  const mcpDefs = defs.filter(def => isMcpTool(def.name));
+  const defer = shouldDeferMcpTools(settings.toolSearch, estimateToolDefinitionTokens(mcpDefs), contextWindow);
+  return defer ? defs.map(def => (isMcpTool(def.name) ? { ...def, deferred: true } : def)) : defs;
 }
 
 /**
