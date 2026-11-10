@@ -55,6 +55,38 @@ function browserScript(docPath: string, url: string) {
   }
 }
 
+/** The fake model's script for a refused site: read the guide, navigate, report what the tool said. */
+function refusedScript(docPath: string, url: string) {
+  return (body: any): FakeTurn | undefined => {
+    if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
+    const messages: any[] = body.messages ?? []
+    const lastUser = [...messages].reverse().find(m => m.role === 'user')
+    if (!lastUser || !messageText(lastUser).includes('in my Chrome')) return undefined
+    const toolResults = messages.filter(m => m.role === 'tool').map(messageText)
+    if (lastMessageRole(body) === 'user') return { toolCalls: [{ name: 'read', arguments: { path: docPath } }] }
+    if (toolResults.length === 1) return { toolCalls: [{ name: 'mcp__session__browser_tool', arguments: { command: `navigate ${url}` } }] }
+    return { content: `Chrome says: ${toolResults.at(-1)}` }
+  }
+}
+
+/** Launch the user's Chrome with the extension and pair it with the code shown in Settings › Browser. */
+async function pairChrome(window: Page): Promise<Page> {
+  await window.getByRole('radio', { name: 'Your Chrome' }).click()
+  const code = (await window.getByTestId('chrome-connection-code').textContent())?.trim() ?? ''
+  chrome = await chromium.launchPersistentContext(chromeProfile, {
+    headless: false,
+    args: [`--disable-extensions-except=${EXTENSION_DIR}`, `--load-extension=${EXTENSION_DIR}`, '--no-first-run'],
+  })
+  chrome.serviceWorkers()[0] ?? await chrome.waitForEvent('serviceworker')
+  const popup = await chrome.newPage()
+  await popup.goto(`chrome-extension://${EXTENSION_ID}/popup.html`)
+  await popup.getByLabel('Connection code').fill(code)
+  await popup.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(popup.getByRole('status')).toContainText('Connected to Nexgile Code')
+  await expect(window.getByRole('status', { name: 'Chrome connection' })).toHaveText('Connected')
+  return popup
+}
+
 test.beforeEach(async () => {
   siteUserAgents.length = 0
   site = createServer((req, res) => {
@@ -133,5 +165,34 @@ test('the agent browses in the user\'s own Chrome through the extension (CW-53)'
   await openBrowserSettings(window)
   await window.getByRole('radio', { name: 'Built-in browser' }).click()
   await expect(popup.getByRole('status')).not.toContainText('Connected to Nexgile Code')
+  expect(running.pageErrors).toEqual([])
+})
+
+test('the site block-list also applies when the agent uses the user\'s Chrome (CW-54 with CW-53)', async ({ launch, profile }) => {
+  test.skip(!chromiumInstalled, 'Playwright Chromium is not installed: run `bunx playwright install chromium`')
+  const blockedUrl = siteUrl.replace('127.0.0.1', 'localhost')
+  llm = await startFakeLlmServer({ reply: 'ok', respond: refusedScript(join(profile.configDir, 'docs', 'browser-tools.md'), `${blockedUrl}secret`) })
+  const running = await launch()
+  const { window } = running
+  await setUpCustomEndpoint(window, llm.baseUrl)
+
+  // Settings › Browser: block localhost, then choose "Your Chrome" and pair it
+  await openBrowserSettings(window)
+  await window.getByLabel('Block-list').fill('localhost')
+  await window.getByRole('button', { name: 'Save site access' }).click()
+  await expect(window.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
+  await pairChrome(window)
+
+  await window.keyboard.press('Escape')
+  await window.getByRole('button', { name: /^Permission Mode:/ }).click()
+  await window.getByRole('option', { name: /^Execute —/ }).click()
+  await sendMessage(window, 'Open the secret page in my Chrome')
+
+  // The agent is told why, in the built-in browser's words, and Chrome never contacted the site
+  const answer = visible(window.getByText('Chrome says:', { exact: false }))
+  await expect(answer).toContainText(`Navigation to ${blockedUrl}secret was refused`, { timeout: 90_000 })
+  await expect(answer).toContainText('is blocked by the browser\'s site block-list (entry "localhost")')
+  expect(siteUserAgents).toEqual([])
+  expect(chrome!.pages().some(p => p.url().startsWith(blockedUrl))).toBe(false)
   expect(running.pageErrors).toEqual([])
 })

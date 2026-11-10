@@ -10,6 +10,8 @@
 import { existsSync } from 'fs'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import type { BrowserPaneFns } from '@nexgile/shared/agent'
+import { getBrowserSitePolicy } from '@nexgile/shared/config/storage'
+import { compileBrowserSitePolicy, evaluateSitePolicy, type CompiledSitePolicy } from '@nexgile/shared/config/browser-site-policy'
 import {
   SECURITY_CHALLENGE_PAGE_SCRIPT,
   classifySecurityChallenge,
@@ -33,6 +35,26 @@ export function normalizeNavigationUrl(url: string): string {
   return looksLikeHost ? `https://${trimmed}` : `https://duckduckgo.com/?q=${encodeURIComponent(trimmed)}`
 }
 
+/**
+ * The site allow-list and block-list (issue #16) as saved in Settings, read each time so a change
+ * applies to the next command without a restart. An unreadable config refuses nothing.
+ */
+export function storedSitePolicy(): CompiledSitePolicy {
+  try {
+    return compileBrowserSitePolicy(getBrowserSitePolicy())
+  } catch {
+    return compileBrowserSitePolicy(null)
+  }
+}
+
+/** Thrown when the site policy refuses a page in the user's Chrome; same wording as the built-in browser. */
+export class ChromeSitePolicyError extends Error {
+  constructor(readonly url: string, message: string) {
+    super(`Navigation to ${url} was refused: ${message}`)
+    this.name = 'ChromeSitePolicyError'
+  }
+}
+
 function instanceIdFor(tabId: number): string {
   return `chrome-tab-${tabId}`
 }
@@ -49,6 +71,7 @@ export class ChromeBrowserController {
   constructor(
     private readonly server: ChromeExtensionServer,
     private readonly workspaceForSession: (sessionId: string) => string | null = () => null,
+    private readonly sitePolicy: () => CompiledSitePolicy = storedSitePolicy,
   ) {
     server.on('event', (name: string, params: any) => this.onEvent(name, params))
     server.on('disconnected', () => {
@@ -64,9 +87,13 @@ export class ChromeBrowserController {
   private onEvent(name: string, params: any): void {
     const tab = typeof params?.tabId === 'number' ? this.tabById(params.tabId) : undefined
     if (!tab) return
-    if (name === 'debugger.event') tab.handleCdpEvent(params.method, params.params)
-    else if (name === 'tabs.updated') tab.handleTabUpdate(params as ChromeTabInfo)
-    else if (name === 'debugger.detached') tab.handleDetached()
+    if (name === 'debugger.event') {
+      tab.handleCdpEvent(params.method, params.params)
+      if (params.method === 'Page.frameNavigated' && !params.params?.frame?.parentId) this.leaveIfRefused(tab)
+    } else if (name === 'tabs.updated') {
+      tab.handleTabUpdate(params as ChromeTabInfo)
+      this.leaveIfRefused(tab)
+    } else if (name === 'debugger.detached') tab.handleDetached()
     else if (name === 'tabs.removed') {
       tab.markClosed()
       for (const [sessionId, t] of this.tabs) if (t === tab) this.tabs.delete(sessionId)
@@ -121,6 +148,39 @@ export class ChromeBrowserController {
     throw new Error(`Navigation timed out after ${timeoutMs / 1000}s`)
   }
 
+  /**
+   * Any way the agent tab reaches a refused page (a form it submitted, a script, a redirect, a
+   * link): leave it for about:blank. The command that caused it reports the refusal.
+   */
+  private leaveIfRefused(tab: ChromeTab): void {
+    if (tab.isClosed || evaluateSitePolicy(tab.url, this.sitePolicy()).allowed) return
+    void tab.send('Page.navigate', { url: 'about:blank' }).catch(() => {})
+  }
+
+  /** Throw before opening a page the site policy refuses. */
+  private assertSiteAllowed(url: string): void {
+    const decision = evaluateSitePolicy(url, this.sitePolicy())
+    if (!decision.allowed) throw new ChromeSitePolicyError(url, decision.message)
+  }
+
+  /**
+   * After a navigation, link click or redirect: if the tab ended up on a page the site policy
+   * refuses, leave it (about:blank) and say why. The agent tab is the only one checked; the
+   * user's own tabs are never touched.
+   */
+  private async enforceSitePolicy(tab: ChromeTab): Promise<void> {
+    const { url } = await this.refreshInfo(tab)
+    const decision = evaluateSitePolicy(url, this.sitePolicy())
+    if (decision.allowed) return
+    try {
+      await tab.send('Page.navigate', { url: 'about:blank' })
+      await this.refreshInfo(tab)
+    } catch {
+      // The error below still reports the refusal
+    }
+    throw new ChromeSitePolicyError(url, decision.message)
+  }
+
   private async refreshInfo(tab: ChromeTab): Promise<{ url: string; title: string }> {
     const info = await this.server.request<ChromeTabInfo | null>('tabs.get', { tabId: tab.tabId })
     if (info) tab.handleTabUpdate(info)
@@ -146,9 +206,11 @@ export class ChromeBrowserController {
       navigate: async (url) => {
         const t = await tab()
         const target = normalizeNavigationUrl(url)
+        this.assertSiteAllowed(target)
         const result = await t.send('Page.navigate', { url: target })
         if (result?.errorText) throw new Error(`Navigation to "${target}" failed: ${result.errorText}`)
         await this.waitForLoad(t, NAVIGATION_TIMEOUT_MS)
+        await this.enforceSitePolicy(t)
         return this.refreshInfo(t)
       },
       snapshot: async () => {
@@ -168,6 +230,7 @@ export class ChromeBrowserController {
         } else if (options?.waitFor === 'network-idle') {
           await fns.waitFor({ kind: 'network-idle', timeoutMs: options.timeoutMs })
         }
+        await this.enforceSitePolicy(t)
         return { via, ...(note ? { note } : {}) }
       },
       clickAt: async (x, y) => (await tab()).cdp.clickAtCoordinates(x, y),
@@ -314,11 +377,13 @@ export class ChromeBrowserController {
         const t = await tab()
         await this.evaluate(t, 'history.back()')
         await this.waitForLoad(t, NAVIGATION_TIMEOUT_MS).catch(() => {})
+        await this.enforceSitePolicy(t)
       },
       goForward: async () => {
         const t = await tab()
         await this.evaluate(t, 'history.forward()')
         await this.waitForLoad(t, NAVIGATION_TIMEOUT_MS).catch(() => {})
+        await this.enforceSitePolicy(t)
       },
       evaluate: async (expression) => this.evaluate(await tab(), expression),
       focusWindow: async (instanceId) => {

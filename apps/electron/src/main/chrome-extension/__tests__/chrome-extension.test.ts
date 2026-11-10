@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import WebSocket from 'ws'
 import { ChromeExtensionServer, CHROME_EXTENSION_ORIGIN, CHROME_EXTENSION_PATH, formatConnectionCode, newPairingToken } from '../server'
 import { ChromeBrowserController, normalizeNavigationUrl } from '../chrome-browser'
+import { compileBrowserSitePolicy } from '@nexgile/shared/config/browser-site-policy'
 
 const servers: ChromeExtensionServer[] = []
 const sockets: WebSocket[] = []
@@ -165,5 +166,80 @@ describe('browser commands in Chrome', () => {
     expect(normalizeNavigationUrl('example.com/path')).toBe('https://example.com/path')
     expect(normalizeNavigationUrl('http://127.0.0.1:3000')).toBe('http://127.0.0.1:3000')
     expect(normalizeNavigationUrl('cheap flights')).toBe('https://duckduckgo.com/?q=cheap%20flights')
+  })
+
+  describe('site allow-list and block-list (issue #16) in the user\'s Chrome', () => {
+    /** A fake Chrome tab whose Page.navigate may land somewhere else (a redirect). */
+    async function setup(policy: { allowList?: string[]; blockList?: string[] }, redirects: Record<string, string> = {}) {
+      const { server, port, token } = await startServer()
+      const state = { url: 'about:blank' }
+      const ext = await fakeExtension(port, token, {
+        'tabs.create': (p) => ({ tabId: 9, windowId: 1, url: p.url, title: '', status: 'complete' }),
+        'tabs.get': () => ({ tabId: 9, url: state.url, title: 'Page', status: 'complete' }),
+        'debugger.attach': () => true,
+        'debugger.send': (p) => {
+          if (p.method === 'Page.navigate') { state.url = redirects[p.params.url] ?? p.params.url; return { frameId: 'f' } }
+          if (p.method === 'Runtime.evaluate') {
+            if (p.params.expression === 'document.readyState') return { result: { value: 'complete' } }
+            if (p.params.expression === 'history.back()') { state.url = 'https://blocked.test/old'; return { result: { value: null } } }
+            return { result: { value: null } }
+          }
+          return {}
+        },
+      })
+      await ext.welcomed
+      const compiled = compileBrowserSitePolicy({ allowList: policy.allowList ?? [], blockList: policy.blockList ?? [] })
+      const controller = new ChromeBrowserController(server, () => null, () => compiled)
+      const navigations = () => ext.calls.filter(c => c.method === 'debugger.send' && c.params.method === 'Page.navigate').map(c => c.params.params.url)
+      return { ext, state, fns: controller.paneFnsFor('s'), navigations }
+    }
+
+    it('refuses a blocked site before opening it, with the built-in browser\'s wording', async () => {
+      const { ext, fns, navigations } = await setup({ blockList: ['blocked.test'] })
+      await expect(fns.navigate('https://www.blocked.test/page')).rejects.toThrow('Navigation to https://www.blocked.test/page was refused: www.blocked.test is blocked by the browser\'s site block-list (entry "blocked.test")')
+      expect(navigations()).toEqual([])
+    })
+
+    it('refuses a site that is not on the allow-list, and opens one that is', async () => {
+      const { fns, navigations } = await setup({ allowList: ['ok.test'] })
+      await expect(fns.navigate('other.test')).rejects.toThrow('other.test is not on the browser\'s site allow-list')
+      expect((await fns.navigate('docs.ok.test/a')).url).toBe('https://docs.ok.test/a')
+      expect(navigations()).toEqual(['https://docs.ok.test/a'])
+    })
+
+    it('the block-list wins over the allow-list', async () => {
+      const { fns } = await setup({ allowList: ['ok.test'], blockList: ['bad.ok.test'] })
+      await expect(fns.navigate('https://bad.ok.test')).rejects.toThrow('blocked')
+    })
+
+    it('leaves a page a redirect landed on when it is refused', async () => {
+      const { fns, state, navigations } = await setup({ blockList: ['blocked.test'] }, { 'https://ok.test/go': 'https://blocked.test/landing' })
+      await expect(fns.navigate('https://ok.test/go')).rejects.toThrow('Navigation to https://blocked.test/landing was refused')
+      expect(navigations()).toEqual(['https://ok.test/go', 'about:blank'])
+      expect(state.url).toBe('about:blank')
+    })
+
+    it('checks history navigation too', async () => {
+      const { fns, navigations } = await setup({ blockList: ['blocked.test'] })
+      await fns.navigate('https://ok.test')
+      const error = await fns.goBack().then(() => null, (e: Error) => e)
+      expect(String(error)).toContain('Navigation to https://blocked.test/old was refused')
+      expect(navigations().at(-1)).toBe('about:blank')
+    })
+
+    it('leaves a refused page the tab reached on its own (a form, a script)', async () => {
+      const { ext, fns, navigations } = await setup({ blockList: ['blocked.test'] })
+      await fns.navigate('https://ok.test')
+      ext.emit('tabs.updated', { tabId: 9, url: 'https://blocked.test/form-target', status: 'loading' })
+      await new Promise(r => setTimeout(r, 100))
+      expect(navigations().at(-1)).toBe('about:blank')
+    })
+
+    it('does not check the app\'s own and non-web pages, nor anything without a policy', async () => {
+      const blocked = await setup({ allowList: ['ok.test'] })
+      expect((await blocked.fns.navigate('about:blank')).url).toBe('about:blank')
+      const open = await setup({})
+      expect((await open.fns.navigate('https://anything.test')).url).toBe('https://anything.test')
+    })
   })
 })
