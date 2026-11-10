@@ -443,11 +443,11 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
     if (!source) return
     try {
       await window.electronAPI.deleteSource(workspaceId, sourceSlug)
-      toast.success(t('sourceInfo.deletedSource', { name: source.config.name }))
+      toast.success(t(source.config.type === 'mcp' ? 'sourceInfo.deletedServer' : 'sourceInfo.deletedSource', { name: source.config.name }))
       navigateToSource() // Navigate to source list, preserving filter
       onDelete?.()
     } catch (err) {
-      toast.error(t('sourceInfo.failedToDelete'), {
+      toast.error(t(source.config.type === 'mcp' ? 'sourceInfo.failedToDeleteServer' : 'sourceInfo.failedToDelete'), {
         description: err instanceof Error ? err.message : undefined,
       })
     }
@@ -485,6 +485,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
             <SourceMenu
               sourceSlug={sourceSlug}
               sourceName={sourceName}
+              isMcpServer={source?.config.type === 'mcp'}
               onOpenInNewWindow={handleOpenInNewWindow}
               onShowInFinder={handleOpenSourceFolder}
               onDelete={projectMcp ? undefined : handleDelete}

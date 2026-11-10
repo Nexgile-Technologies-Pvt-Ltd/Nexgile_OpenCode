@@ -646,7 +646,7 @@ export default function McpMarketplacePage() {
               </Button>
             </div>
           )}
-          <p className="mt-2 text-label-sm text-tertiary">{t('settings.directory.perTaskHint')}</p>
+          <p className="mt-2 text-label-sm text-tertiary">{t('mcpMarketplace.perTaskHint')}</p>
         </SettingsSection>
       )}
       {installTarget && activeWorkspaceId && (

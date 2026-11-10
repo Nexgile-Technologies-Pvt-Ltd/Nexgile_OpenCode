@@ -30,6 +30,8 @@ export interface SourceMenuProps {
   sourceSlug: string
   /** Source name for display */
   sourceName: string
+  /** An MCP server: its menu says "Delete server", never "source" (MCP-12) */
+  isMcpServer?: boolean
   /** Callbacks */
   onOpenInNewWindow: () => void
   onShowInFinder: () => void
@@ -46,6 +48,7 @@ export interface SourceMenuProps {
 export function SourceMenu({
   sourceSlug,
   sourceName,
+  isMcpServer = false,
   onOpenInNewWindow,
   onShowInFinder,
   onDelete,
@@ -85,7 +88,7 @@ export function SourceMenu({
           {/* Delete */}
           <MenuItem onClick={onDelete} variant="destructive">
             <Trash2 className="h-3.5 w-3.5" />
-            <span className="flex-1">{t("sidebarMenu.deleteSource")}</span>
+            <span className="flex-1">{isMcpServer ? t("sidebarMenu.deleteServer") : t("sidebarMenu.deleteSource")}</span>
           </MenuItem>
         </>
       )}

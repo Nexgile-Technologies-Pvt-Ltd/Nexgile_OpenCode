@@ -94,7 +94,7 @@ export const STARTER_HOOKS: readonly StarterHook[] = [
   {
     id: 'figma-check',
     category: 'design',
-    requires: 'A Figma MCP source turned on in the session.',
+    requires: 'A Figma MCP server turned on in the session.',
     hook: {
       name: 'Figma design check',
       description: 'When a UI file is saved, compares it with the matching Figma design.',

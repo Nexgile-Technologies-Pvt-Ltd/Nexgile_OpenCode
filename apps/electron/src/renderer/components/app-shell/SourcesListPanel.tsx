@@ -170,6 +170,7 @@ export function SourcesListPanel({
             <SourceMenu
               sourceSlug={source.config.slug}
               sourceName={source.config.name}
+              isMcpServer={source.config.type === 'mcp'}
               onOpenInNewWindow={() => window.electronAPI.openUrl(`nexgilecode://sources/source/${source.config.slug}?window=focused`)}
               onShowInFinder={() => window.electronAPI.showInFolder(source.folderPath)}
               onDelete={projectMcp ? undefined : () => onDeleteSource(source.config.slug)}

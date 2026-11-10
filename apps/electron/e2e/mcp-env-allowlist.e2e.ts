@@ -98,7 +98,7 @@ test('KR-113: only approved variables expand in MCP config, and the user and age
   // Source page: a warning names the variable and field; the server got the literal text, HOME expanded
   await openSource(window, 'Env check')
   const warning = window.getByTestId('mcp-env-warning')
-  await expect(warning).toContainText("Some variables in this source's config were not expanded")
+  await expect(warning).toContainText("Some variables in this server's config were not expanded")
   await expect(warning).toContainText('${KR113_SECRET} (env.KR113_TOKEN)')
   await expect(warning).not.toContainText('HOME')
   await expect(window.getByText(`token=\${KR113_SECRET} data=${profile.home}/data arg=--home=${profile.home}`)).toBeVisible({ timeout: 30_000 })
@@ -124,7 +124,7 @@ test('KR-113: only approved variables expand in MCP config, and the user and age
   await expect(window.getByRole('button', { name: 'Save approved variables' })).toBeDisabled()
   await list.fill(kept)
   await window.getByRole('button', { name: 'Save approved variables' }).click()
-  await expect(window.getByRole('status').filter({ hasText: 'Saved. Sources use the new list' })).toBeVisible()
+  await expect(window.getByRole('status').filter({ hasText: 'Saved. MCP servers use the new list' })).toBeVisible()
   expect(readConfig(profile.configDir).mcpApprovedEnvVars).not.toContain('KR113_SECRET')
   await closeSettings(window)
 

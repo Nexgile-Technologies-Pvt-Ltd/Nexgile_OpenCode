@@ -80,11 +80,13 @@ function statusDotClass(status: McpServerStatus): string {
 function originBadge(t: (key: string, options?: Record<string, unknown>) => string, row: McpServerRow): string {
   switch (row.origin) {
     case 'user': return t('mcpServers.origin.global')
+    // A server kept in this workspace's own sources folder is a workspace server too (MCP-12)
+    case 'source':
     case 'workspace': return t('mcpServers.origin.workspace')
     case 'project': return row.originTool && row.readOnly ? row.originTool : t('mcpServers.origin.folder')
     case 'plugin': return t('mcpServers.origin.plugin', { plugin: row.originDetail ?? '' })
     case 'claude-code': return t('mcpServers.origin.claudeCode')
-    default: return t('mcpServers.origin.source')
+    default: return t('mcpServers.origin.workspace')
   }
 }
 

@@ -2094,14 +2094,16 @@ function AppShellContent({
   // Delete Source - simplified since agents system is removed
   const handleDeleteSource = useCallback(async (sourceSlug: string) => {
     if (!activeWorkspace) return
+    // An MCP server is named a server, never a "source" (MCP-12)
+    const isMcpServer = sources.find(source => source.config.slug === sourceSlug)?.config.type === 'mcp'
     try {
       await window.electronAPI.deleteSource(activeWorkspace.id, sourceSlug)
-      toast.success(t('toast.deletedSource'))
+      toast.success(t(isMcpServer ? 'toast.deletedServer' : 'toast.deletedSource'))
     } catch (error) {
       console.error('[Chat] Failed to delete source:', error)
-      toast.error(t('toast.failedToDeleteSource'))
+      toast.error(t(isMcpServer ? 'toast.failedToDeleteServer' : 'toast.failedToDeleteSource'))
     }
-  }, [activeWorkspace])
+  }, [activeWorkspace, sources])
 
   // Delete Skill
   const handleDeleteSkill = useCallback(async (skillSlug: string) => {
