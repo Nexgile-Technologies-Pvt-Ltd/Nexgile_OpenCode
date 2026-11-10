@@ -82,6 +82,8 @@ export interface HooksJsonSecurity {
   httpHookAllowedEnvVars?: string[];
   /** `false` stops every project prompt, verifier and agent hook on this machine. */
   allowProjectModelHooks?: boolean;
+  /** `false` stops every project hook on this machine, approved or not (MSH-17). */
+  allowProjectHooks?: boolean;
 }
 
 /** Where a hook comes from. Claude Code and plugin hooks are added by MSH-16 / COW-01. */
@@ -195,7 +197,7 @@ const TYPE_FIELDS: Record<HooksJsonActionType, readonly string[]> = {
   mcp_tool: ['server', 'tool', 'input'],
 };
 const TYPED_FIELDS = new Set(Object.values(TYPE_FIELDS).flat());
-const SECURITY_KEYS = new Set(['allowedHttpHookUrls', 'httpHookAllowedEnvVars', 'allowProjectModelHooks']);
+const SECURITY_KEYS = new Set(['allowedHttpHookUrls', 'httpHookAllowedEnvVars', 'allowProjectModelHooks', 'allowProjectHooks']);
 const MATCHER_KEYS = new Set(['tools', 'excludeTools', 'paths', 'modes', 'subjects']);
 const FILE_KEYS = new Set(['$schema', 'version', 'hooks', 'security']);
 const CLAUDE_FILE_KEYS = new Set(['$schema', 'version', 'hooks', 'security', 'disableAllHooks']);
@@ -503,6 +505,10 @@ export function parseHooksJsonSecurity(raw: unknown, report: (message: string) =
   if (raw.allowProjectModelHooks !== undefined) {
     if (typeof raw.allowProjectModelHooks !== 'boolean') errors.push('"security.allowProjectModelHooks" must be true or false');
     else security.allowProjectModelHooks = raw.allowProjectModelHooks;
+  }
+  if (raw.allowProjectHooks !== undefined) {
+    if (typeof raw.allowProjectHooks !== 'boolean') errors.push('"security.allowProjectHooks" must be true or false');
+    else security.allowProjectHooks = raw.allowProjectHooks;
   }
   for (const message of errors) report(message);
   return security;

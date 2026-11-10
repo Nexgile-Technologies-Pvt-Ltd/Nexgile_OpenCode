@@ -66,6 +66,9 @@ export interface StoredConfig {
   autoCompactWindow?: number;  // Auto-compact when the context reaches this many tokens (100000–1000000), in Claude and Pi sessions. Unset: each SDK's default, near the model's full window (1M on Opus 5.5)
   subagentModel?: SubagentModel;  // Claude: model for subagents whose call names none (never above the session's model). Unset: same as the session
   hookModel?: HookModel;  // Model of prompt and verifier hooks (MSH-13): the connection's fast model (unset) or the session's
+  hookProfile?: string;  // Profile (LLM connection slug) prompt and verifier hooks ask (MSH-17). Unset: the task's own
+  hooksEnabled?: boolean;  // Settings → Hooks → Enable hooks (MSH-17). Unset: on; false stops every hook
+  hooksVerboseLogging?: boolean;  // Settings → Hooks → Log full hook output to the Output panel (MSH-17). Default: off
   intentDetection?: boolean;  // Smart intent detection: a message read as a question is answered without changes (changes ask first). Default: true
   // Token optimization
   rtkEnabled?: boolean;  // Route Bash commands through rtk to compress tool output (default: false). https://github.com/rtk-ai/rtk

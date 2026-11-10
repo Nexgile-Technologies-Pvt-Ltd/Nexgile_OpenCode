@@ -184,14 +184,14 @@ test('prompt and http hooks refuse commands, a verifier keeps the agent working,
   await expect(row('Release policy server').getByTestId('hook-action-type')).toHaveText('HTTP')
   await expect(row('No TODO left').getByTestId('hook-action-type')).toHaveText('Verifier')
 
-  // Settings → AI → Model for prompt hooks: the fast model by default, the session's on request
-  await openSettingsPage(window, 'AI')
+  // Settings → Hooks → Model for prompt hooks (MSH-17): the fast model by default, the main one on request
+  await openSettingsPage(window, 'Hooks')
   const dialog = window.getByRole('dialog')
   await expect(dialog.getByText('Model for prompt hooks')).toBeVisible()
   const picker = dialog.getByRole('button', { name: /Fast model/ })
   await picker.scrollIntoViewIfNeeded()
   await picker.click()
-  await window.getByRole('button', { name: /Hooks ask the session's model/ }).click()
+  await window.getByRole('button', { name: /Main model/ }).click()
   await expect.poll(() => JSON.parse(readFileSync(join(profile.configDir, 'config.json'), 'utf-8')).hookModel).toBe('session')
   await closeSettings(window)
 

@@ -970,6 +970,9 @@ export const RPC_CHANNELS = {
     APPROVE: 'hooks:approve',
     NEVER: 'hooks:never',
     REVOKE: 'hooks:revoke',
+    /** Settings → Hooks (MSH-17): switches, model for prompt hooks, create/open hooks.json */
+    SET_SETTINGS: 'hooks:setSettings',
+    OPEN_FILE: 'hooks:openFile',
     CHANGED: 'hooks:changed',
   },
   resources: {

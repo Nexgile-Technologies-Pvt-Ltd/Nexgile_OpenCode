@@ -28,6 +28,7 @@ import PluginsSettingsPage from './PluginsSettingsPage'
 import SkillsSettingsPage from './SkillsSettingsPage'
 import SlashCommandsSettingsPage from './SlashCommandsSettingsPage'
 import ModesSettingsPage from './ModesSettingsPage'
+import HooksSettingsPage from './HooksSettingsPage'
 import DirectorySettingsPage from './DirectorySettingsPage'
 import McpServersSettingsPage from './McpServersSettingsPage'
 import McpMarketplacePage from './McpMarketplacePage'
@@ -57,6 +58,7 @@ export const SETTINGS_PAGE_COMPONENTS: Record<SettingsSubpage, ComponentType> = 
   permissions: PermissionsSettingsPage,
   labels: LabelsSettingsPage,
   modes: ModesSettingsPage,
+  hooks: HooksSettingsPage,
   skills: SkillsSettingsPage,
   'slash-commands': SlashCommandsSettingsPage,
   plugins: PluginsSettingsPage,

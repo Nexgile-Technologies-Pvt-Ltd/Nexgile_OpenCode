@@ -1,15 +1,29 @@
 import { existsSync, watch, type FSWatcher } from 'fs'
 import { randomUUID } from 'crypto'
 import { join } from 'path'
-import { RPC_CHANNELS, type HookDetailResult, type HookRunResponse, type HooksListResult, type HookTrustResult, type SaveHookPayload } from '@nexgile/shared/protocol'
-import { isFolderTrusted } from '@nexgile/shared/config'
+import { RPC_CHANNELS, type HookDetailResult, type HookRunResponse, type HooksListResult, type HooksSettingsPatch, type HooksSettingsState, type HookTrustResult, type SaveHookPayload } from '@nexgile/shared/protocol'
+import {
+  getHookModel,
+  getHookProfile,
+  getHooksEnabled,
+  getHooksVerboseLogging,
+  isFolderTrusted,
+  setHookModel,
+  setHookProfile,
+  setHooksEnabled,
+  setHooksVerboseLogging,
+} from '@nexgile/shared/config'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { approveListedProjectHooks, listApprovableProjectHooks } from '@nexgile/shared/agent-hooks'
 import {
   appendHookRunRecord,
   approveProjectHooks,
+  areHooksEnabled,
+  areProjectHooksAllowedByPolicy,
   areProjectHooksNever,
+  ensureHooksJsonFile,
+  hooksJsonPathFor,
   createAgentHookRunRecord,
   forgetProjectHookApproval,
   getApprovalStateByFingerprint,
@@ -48,7 +62,26 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.hooks.APPROVE,
   RPC_CHANNELS.hooks.NEVER,
   RPC_CHANNELS.hooks.REVOKE,
+  RPC_CHANNELS.hooks.SET_SETTINGS,
+  RPC_CHANNELS.hooks.OPEN_FILE,
 ] as const
+
+/** Settings → Hooks (MSH-17): the switches, the model for prompt hooks and the two hooks.json files. */
+function buildHooksSettings(projectRoot: string): HooksSettingsState {
+  const profile = getHookProfile()
+  const globalPath = hooksJsonPathFor('global', projectRoot)
+  const projectPath = hooksJsonPathFor('project', projectRoot)
+  return {
+    enabled: getHooksEnabled(),
+    verboseLogging: getHooksVerboseLogging(),
+    ...(profile ? { hookProfile: profile } : {}),
+    hookModel: getHookModel(),
+    projectHooksAllowed: areProjectHooksAllowedByPolicy(),
+    globalFile: { path: globalPath, exists: existsSync(globalPath) },
+    projectFile: { path: projectPath, exists: existsSync(projectPath) },
+  }
+}
+
 
 /** The folder's project hooks and their approval, for "Review hooks" (MSH-15). */
 function buildHookTrust(projectRoot: string): HookTrustResult {
@@ -146,7 +179,7 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
     // hooks.json lives in .nexgile/, Claude Code's settings files in .claude/
     watchHookFolders(server, workspaceId, [projectHooksDir, globalHooksDir, join(projectRoot, '.nexgile'), join(projectRoot, '.claude')])
     log?.info(`HOOKS_LIST: ${hooks.length} hook(s), ${issues.length} invalid, ${automations.length} from automations.json, ${hooksJson.length} from hooks.json and Claude Code settings (project root ${projectRoot})`)
-    return { projectRoot, projectHooksDir, globalHooksDir, hooks, issues, automations, hooksJson }
+    return { projectRoot, projectHooksDir, globalHooksDir, hooks, issues, automations, hooksJson, settings: buildHooksSettings(projectRoot) }
   })
 
   server.handle(RPC_CHANNELS.hooks.GET, async (_ctx, workspaceId: string, scope: string, id: string, workingDirectory?: string): Promise<HookDetailResult | null> => {
@@ -210,9 +243,12 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
     if (!loaded) throw new Error('Hook not found')
     if (!loaded.hook) throw new Error(`The hook file is not valid: ${loaded.issue?.messages.join('; ') ?? 'unknown error'}`)
     const hook = loaded.hook
+    // Settings → Hooks → Enable hooks off stops every hook, the Run button's too (MSH-17)
+    if (!areHooksEnabled()) throw new Error('Hooks are turned off. Turn on "Enable hooks" in Settings → Hooks to run them.')
     // Project hooks run only once approved as they are now, also from the Run button (MSH-15)
     if (hook.scope === 'project') {
       if (!isFolderTrusted(projectRoot)) throw new Error('Trust this folder before running its hooks.')
+      if (!areProjectHooksAllowedByPolicy()) throw new Error('Project hooks are switched off by your machine-wide policy ("allowProjectHooks" in your global hooks.json).')
       const state = getHookApprovalState(projectRoot, hook)
       if (state !== 'approved') {
         throw new Error(state === 'never'
@@ -295,6 +331,29 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
     log?.info(`HOOKS_NEVER: ${projectRoot}`)
     changed(workspaceId, projectRoot)
     return buildHookTrust(projectRoot)
+  })
+
+  // Settings → Hooks (MSH-17): Enable hooks, Log full hook output, Model for prompt hooks
+  server.handle(RPC_CHANNELS.hooks.SET_SETTINGS, async (_ctx, patch: HooksSettingsPatch) => {
+    if (typeof patch?.enabled === 'boolean') setHooksEnabled(patch.enabled)
+    if (typeof patch?.verboseLogging === 'boolean') setHooksVerboseLogging(patch.verboseLogging)
+    if (patch?.hookModel === 'fast' || patch?.hookModel === 'session') setHookModel(patch.hookModel)
+    if (patch && 'hookProfile' in patch) setHookProfile(typeof patch.hookProfile === 'string' && patch.hookProfile ? patch.hookProfile : null)
+    log?.info(`HOOKS_SET_SETTINGS: ${JSON.stringify(patch)}`)
+    // Machine-wide: every window's Hooks panel and Settings → Hooks list again
+    pushTyped(server, RPC_CHANNELS.hooks.CHANGED, { to: 'all' }, '*')
+  })
+
+  // Create global hooks / Create project hooks, or open the file there is (never overwritten)
+  server.handle(RPC_CHANNELS.hooks.OPEN_FILE, async (_ctx, workspaceId: string, scope: string, workingDirectory?: string) => {
+    const { projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
+    if (scope !== 'global' && scope !== 'project') throw new Error(`Unknown hooks file scope "${String(scope)}"`)
+    const result = ensureHooksJsonFile(scope, projectRoot)
+    if (result.created) {
+      log?.info(`HOOKS_OPEN_FILE: created a starter ${scope} hooks.json at ${result.path}`)
+      changed(workspaceId, projectRoot)
+    }
+    return result
   })
 
   // Revoke Hook Approval: the folder's project hooks stop at their next run, and the user is asked again

@@ -22,3 +22,5 @@ export * from './trust.ts';
 export * from './claude-format.ts';
 export * from './skill-hooks.ts';
 export * from './list.ts';
+export * from './settings.ts';
+export * from './starter.ts';

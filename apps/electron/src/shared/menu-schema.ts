@@ -417,6 +417,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   skills: 'Zap',
   'slash-commands': 'SquareTerminal',
   plugins: 'Puzzle',
+  hooks: 'Webhook',
   directory: 'Store',
   mcp: 'Server',
   'mcp-marketplace': 'Server',

@@ -17,6 +17,10 @@
  * (`.claude/settings*.json`, `~/.claude/settings.json`), are listed in the same
  * groups as read-only rows (MSH-16); a Claude Code hook carries a
  * "Claude format" badge naming the Claude Code event it was written for.
+ *
+ * Settings → Hooks (MSH-17) holds the switches (Enable hooks, Log full hook
+ * output, Model for prompt hooks) and the hooks.json files: the panel says when
+ * hooks are off or project hooks are off by policy, and links there.
  */
 
 import * as React from 'react'
@@ -36,6 +40,7 @@ import { StarterHooksDialog } from '../hooks-panel/StarterHooksDialog'
 import { HookReviewDialog, HookStateBadge } from '../hooks-panel/HookReviewDialog'
 import { Button } from '@/components/ui/button'
 import { hookMatcherText, hookTriggerLabel } from '../hooks-panel/hook-format'
+import { navigate, routes } from '@/lib/navigate'
 
 /** The action types of hooks.json (MSH-13), as the list names them. */
 const HOOK_ACTION_TYPE_LABELS = {
@@ -288,9 +293,19 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
   ]
   const projectNote = projectItems.length === 0
     ? t('hooks.noWorkspaceHooks')
+    : data.settings?.projectHooksAllowed === false ? t('hooks.policyDisabledNote')
     : data.hooks.some(h => h.scope === 'project' && h.untrusted) || hooksJson.some(e => e.scope === 'project' && e.untrusted) ? t('hooks.untrustedNote')
       : trustedProjectHooks.some(h => h.approval === 'never') ? t('hooks.review.neverNote')
         : trustedProjectHooks.some(h => h.approval === 'pending') ? t('hooks.review.pendingNote') : undefined
+
+  const openHookSettings = () => navigate(routes.view.settings('hooks'))
+  // Settings → Hooks → Enable hooks off: say so above everything (MSH-17)
+  const offBanner = data.settings?.enabled === false ? (
+    <div role="status" data-testid="hooks-off-banner" className="mx-gutter mt-3 flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/5 p-3 text-label-sm text-secondary">
+      <span>{t('hooks.offBanner')}</span>
+      <Button variant="secondary" size="sm" className="self-start" onClick={openHookSettings}>{t('hooks.openSettings')}</Button>
+    </div>
+  ) : null
 
   if (projectItems.length === 0 && globalItems.length === 0 && data.automations.length === 0) {
     return (
@@ -300,9 +315,15 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
         title={t('hooks.emptyTitle')}
         description={t('hooks.emptyDescription')}
       >
+        {offBanner}
         <Button variant="secondary" size="sm" onClick={() => setGalleryOpen(true)}>
           {t('hooks.gallery.browse')}
         </Button>
+        {!offBanner && (
+          <Button variant="ghost" size="sm" onClick={openHookSettings}>
+            {t('hooks.openSettings')}
+          </Button>
+        )}
         <StarterHooksDialog open={galleryOpen} onOpenChange={setGalleryOpen} workspaceId={workspaceId} workingDirectory={workingDirectory} />
       </EntityListEmptyScreen>
     )
@@ -311,6 +332,7 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
   return (
     <ScrollArea className={cn('flex-1', className)}>
       <div data-list-role="hooks" className="pb-4">
+        {offBanner}
         <Group label={t('hooks.groupWorkspace')} note={projectNote}>
           {projectItems.map(i => i.node)}
         </Group>
@@ -320,6 +342,11 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
             {trustedProjectHooks.some(h => h.approval !== 'pending') && (
               <Button variant="ghost" size="sm" onClick={() => void revoke()}>{t('hooks.review.revoke')}</Button>
             )}
+          </div>
+        )}
+        {!offBanner && (
+          <div className="flex flex-wrap gap-2 px-gutter pb-2">
+            <Button variant="ghost" size="sm" onClick={openHookSettings}>{t('hooks.openSettings')}</Button>
           </div>
         )}
         <HookReviewDialog open={reviewOpen} onOpenChange={setReviewOpen} workspaceId={workspaceId} workingDirectory={workingDirectory} onDecided={() => void reload()} />

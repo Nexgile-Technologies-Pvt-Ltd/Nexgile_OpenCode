@@ -26,6 +26,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { basename, isAbsolute, resolve } from 'node:path';
 import { appendOutputLog } from '../output-logs/store.ts';
+import { HOOK_OUTPUT_NOT_LOGGED_NOTE, isHookVerboseLogging } from './settings.ts';
 import { matchesAnyGlob } from '../utils/glob-match.ts';
 import { canonicalToolName, hookRelativePath } from './matcher.ts';
 import {
@@ -713,7 +714,7 @@ export async function runHooksJsonHooks(
 }
 
 /** One Output-panel line for a run. */
-export function describeHookRun(report: HookRunReport): { level: 'info' | 'warn' | 'error'; message: string } {
+export function describeHookRun(report: HookRunReport, options: { verbose?: boolean } = {}): { level: 'info' | 'warn' | 'error'; message: string } {
   const head = `${report.event} hook "${report.hookId}" (${report.origin ?? report.scope})`;
   const what = report.status === 'skipped'
     ? 'was skipped'
@@ -728,11 +729,13 @@ export function describeHookRun(report: HookRunReport): { level: 'info' | 'warn'
         : `exited ${report.exitCode ?? 'without a code'} in ${report.durationMs} ms`;
   const output = [report.stdout.trim(), report.stderr.trim()].filter(Boolean).join('\n');
   const level = report.status === 'ok' ? 'info' : report.status === 'blocked' ? 'warn' : 'error';
-  return { level, message: `${head} ${what}${report.note ? ` — ${report.note}` : ''}${output ? `\n${output}` : ''}` };
+  // Without "Log full hook output" (MSH-17) the line says there was output, not what it was
+  const shown = !output ? '' : options.verbose === false ? ` — ${HOOK_OUTPUT_NOT_LOGGED_NOTE}` : `\n${output}`;
+  return { level, message: `${head} ${what}${report.note ? ` — ${report.note}` : ''}${shown}` };
 }
 
 /** Mirror a run into the Output panel's Hooks channel (never throws). */
 export function logHookRun(report: HookRunReport): void {
-  const { level, message } = describeHookRun(report);
+  const { level, message } = describeHookRun(report, { verbose: isHookVerboseLogging() });
   appendOutputLog({ channel: 'hooks', level, source: report.hookId, message });
 }

@@ -29,6 +29,7 @@ import { basename, isAbsolute, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getHooksJsonApprovalState } from './trust.ts';
+import { areHooksEnabled, areProjectHooksAllowedByPolicy } from './settings.ts';
 import {
   BARE_PAYLOAD_HOOK_EVENTS,
   BUDGETED_TOOL_HOOK_EVENTS,
@@ -371,11 +372,14 @@ export class HookSession {
 
   /** The hooks an event would run (cheap: nothing runs). */
   hooksFor(event: HookEventName, input: HookEmitInput = {}): LoadedHooksJsonHook[] {
+    // Settings → Hooks → Enable hooks off: no hook runs (MSH-17)
+    if (!areHooksEnabled()) return [];
     return selectHooksForEvent(this.getSnapshot().hooks, this.context(event, input), this.options.projectRoot);
   }
 
   /** True when some hook of the event exists at all (matcher not checked). */
   hasHooksForEvent(event: HookEventName): boolean {
+    if (!areHooksEnabled()) return false;
     return this.getSnapshot().hooks.some(h => h.hook.event === event && h.hook.enabled && !h.untrusted);
   }
 
@@ -431,7 +435,8 @@ export class HookSession {
         // Trust is read at each run: revoking it stops project hooks at their next run
         // and so is approval (MSH-15): a project hook runs only as the user approved it
         // and a plugin's hook only while the plugin is enabled (COW-01)
-        mayRun: loaded => isStillActive(loaded) && (loaded.scope !== 'project' || (this.isTrusted() && this.isApproved(loaded) && this.projectModelHooksAllowed(loaded))),
+        // and the machine-wide policy (global hooks.json security.allowProjectHooks, MSH-17) can stop every project hook
+        mayRun: loaded => isStillActive(loaded) && (loaded.scope !== 'project' || (this.isTrusted() && this.isApproved(loaded) && this.projectModelHooksAllowed(loaded) && this.projectHooksAllowed())),
         runAction: request => this.runAction(request),
         takeAgentInstruction: (loaded, files) => this.agentInstructions.take(loaded, files),
         onRun: (report, loaded) => {
@@ -468,6 +473,12 @@ export class HookSession {
       }
     }
     return outcome;
+  }
+
+  /** `security.allowProjectHooks: false` in the global file stops every project hook (read at each run). */
+  private projectHooksAllowed(): boolean {
+    if (this.snapshot?.security?.allowProjectHooks === false) return false;
+    return areProjectHooksAllowedByPolicy();
   }
 
   /** `security.allowProjectModelHooks: false` in the global file stops project prompt, verifier and agent hooks. */

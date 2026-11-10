@@ -30,6 +30,7 @@ import {
   ToggleRight,
   UserCircle,
   Zap,
+  Webhook,
 } from 'lucide-react'
 import type { SettingsSubpage } from '../../../shared/types'
 
@@ -51,6 +52,7 @@ export const PluginsIcon = ({ className }: IconProps) => <Puzzle className={clas
 export const SlashCommandsIcon = ({ className }: IconProps) => <SquareTerminal className={className} />
 export const SkillsIcon = ({ className }: IconProps) => <Zap className={className} />
 export const ModesIcon = ({ className }: IconProps) => <Shapes className={className} />
+export const HooksSettingsIcon = ({ className }: IconProps) => <Webhook className={className} />
 export const DirectoryIcon = ({ className }: IconProps) => <Store className={className} />
 export const McpMarketplaceIcon = ({ className }: IconProps) => <Server className={className} />
 export const SkillsMarketplaceIcon = ({ className }: IconProps) => <Store className={className} />
@@ -77,6 +79,7 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   permissions: PermissionsIcon,
   labels: LabelsIcon,
   modes: ModesIcon,
+  hooks: HooksSettingsIcon,
   skills: SkillsIcon,
   'slash-commands': SlashCommandsIcon,
   plugins: PluginsIcon,

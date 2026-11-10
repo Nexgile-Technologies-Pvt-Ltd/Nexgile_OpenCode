@@ -457,6 +457,53 @@ export function setHookModel(model: HookModel | null): void {
   saveConfig(config);
 }
 
+/**
+ * The profile (LLM connection slug) prompt and verifier hooks ask (MSH-17,
+ * Settings → Hooks → Model for prompt hooks), or undefined for the task's own.
+ * A profile that no longer exists falls back to the task's own.
+ */
+export function getHookProfile(): string | undefined {
+  const config = loadStoredConfig();
+  const slug = config?.hookProfile;
+  if (typeof slug !== 'string' || !slug) return undefined;
+  return config?.llmConnections?.some(connection => connection.slug === slug) ? slug : undefined;
+}
+
+/** Set the profile of prompt and verifier hooks; `null` (or empty) is the task's own profile. */
+export function setHookProfile(slug: string | null): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  if (slug) config.hookProfile = slug;
+  else delete config.hookProfile;
+  saveConfig(config);
+}
+
+/** Settings → Hooks → Enable hooks (MSH-17): off stops every hook in every workspace. Default on. */
+export function getHooksEnabled(): boolean {
+  return loadStoredConfig()?.hooksEnabled !== false;
+}
+
+export function setHooksEnabled(enabled: boolean): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  if (enabled) delete config.hooksEnabled;
+  else config.hooksEnabled = false;
+  saveConfig(config);
+}
+
+/** Settings → Hooks → Log full hook output (MSH-17). Default off. */
+export function getHooksVerboseLogging(): boolean {
+  return loadStoredConfig()?.hooksVerboseLogging === true;
+}
+
+export function setHooksVerboseLogging(enabled: boolean): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  if (enabled) config.hooksVerboseLogging = true;
+  else delete config.hooksVerboseLogging;
+  saveConfig(config);
+}
+
 /** Models a subagent can be moved to, cheapest first (the Agent tool's `model` aliases). */
 export const SUBAGENT_MODELS = ['haiku', 'sonnet'] as const;
 

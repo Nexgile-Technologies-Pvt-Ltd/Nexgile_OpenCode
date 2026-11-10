@@ -8,7 +8,8 @@
  */
 
 import { createBackendFromConnection, resolveSessionConnection } from '@nexgile/shared/agent/backend'
-import { getHookModel, getLlmConnection, getUtilityModel } from '@nexgile/shared/config'
+import { getActiveWorkspace, getHookModel, getHookProfile, getLlmConnection, getUtilityModel, getWorkspaces } from '@nexgile/shared/config'
+import type { HookProfileRequest } from '@nexgile/shared/hooks/profile-asker'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import type { AgentInstance, ManagedSession } from './managed-session'
@@ -88,6 +89,19 @@ export async function askSessionModel(
 ): Promise<string> {
   const managed = this.sessions.get(sessionId)
   if (!managed) throw new Error('Session not found')
+  // Settings → Hooks → Model for prompt hooks (MSH-17): a chosen profile is asked instead
+  const profile = getHookProfile()
+  if (profile && profile !== managed.llmConnection) {
+    return askHookProfile({
+      profile,
+      systemPrompt: request.systemPrompt,
+      prompt: request.prompt,
+      fast: getHookModel() !== 'session',
+      maxTokens: 2048,
+      workspaceRootPath: managed.workspace.rootPath,
+      ...(request.signal ? { signal: request.signal } : {}),
+    })
+  }
   const mini = await acquireSessionMiniAgent(managed, request.purpose ?? 'thread-check')
   if (!mini) throw new Error('No model connection is set up for this session')
   try {
@@ -99,5 +113,43 @@ export async function askSessionModel(
     return result.text
   } finally {
     mini.release()
+  }
+}
+
+/**
+ * MSH-17: one plain request to a profile (LLM connection) other than the
+ * session's, for prompt and verifier hooks (Settings → Hooks → Model for prompt
+ * hooks) and THR-06 checks. A temporary headless agent on that connection, on
+ * its fast model unless the user chose the main one, destroyed afterwards.
+ */
+export async function askHookProfile(request: HookProfileRequest): Promise<string> {
+  const connection = getLlmConnection(request.profile)
+  if (!connection) throw new Error(`The profile "${request.profile}" no longer exists`)
+  const workspace = (request.workspaceRootPath ? getWorkspaces().find(w => w.rootPath === request.workspaceRootPath) : undefined) ?? getActiveWorkspace()
+  if (!workspace) throw new Error('No workspace to ask the hook profile from')
+  const mainModel = connection.defaultModel
+  const model = request.fast ? getUtilityModel(connection, mainModel) ?? mainModel : mainModel
+  const agent = createBackendFromConnection(request.profile, {
+    workspace,
+    ...(mainModel ? { model: mainModel } : {}),
+    ...(model ? { miniModel: model } : {}),
+    session: {
+      id: `hook-profile-${Date.now().toString(36)}`,
+      workspaceRootPath: workspace.rootPath,
+      llmConnection: request.profile,
+      createdAt: Date.now(),
+      lastUsedAt: Date.now(),
+    },
+    isHeadless: true,
+  }, buildBackendHostRuntimeContext()) as AgentInstance
+  try {
+    await agent.postInit()
+    const result = await agent.queryLlm(
+      { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: request.maxTokens ?? 1024 },
+      request.signal ? { signal: request.signal } : undefined,
+    )
+    return result.text
+  } finally {
+    agent.destroy()
   }
 }

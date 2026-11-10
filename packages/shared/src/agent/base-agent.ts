@@ -35,6 +35,7 @@ import type { PermissionMode } from './mode-manager.ts';
 import type { LoadedSource } from '../sources/types.ts';
 import { buildCallLlmRequest, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from './llm-tool.ts';
 import { getLlmConnections, getDefaultLlmConnection, getHookModel } from '../config/storage.ts';
+import { getHookProfileAsker, hookAsksFastModel, resolveHookProfile } from '../hooks/profile-asker.ts';
 import { proxyToolName } from '../mcp/proxy-tool-name.ts';
 import { loadAllSources } from '../sources/storage.ts';
 import type { ApiServerConfig } from '../mcp/mcp-pool.ts';
@@ -776,7 +777,23 @@ export abstract class BaseAgent implements AgentBackend {
         },
         // prompt and verifier hooks (MSH-13): one plain completion of the session's connection
         askModel: async ({ systemPrompt, prompt, model, signal }) => {
-          const result = await this.queryLlm({ prompt, systemPrompt, ...(model ? { model } : {}), maxTokens: 1024 }, { signal });
+          // Settings → Hooks → Model for prompt hooks (MSH-17): another profile, or a global hook's apiConfigId naming one
+          const profile = resolveHookProfile(model, this.config.connectionSlug);
+          if (profile) {
+            const ask = getHookProfileAsker();
+            if (!ask) throw new Error(`the profile "${profile}" cannot be asked here`);
+            return ask({
+              profile,
+              systemPrompt,
+              prompt,
+              fast: hookAsksFastModel(),
+              maxTokens: 1024,
+              ...(signal ? { signal } : {}),
+              ...(this.config.workspace?.rootPath ? { workspaceRootPath: this.config.workspace.rootPath } : {}),
+            });
+          }
+          const ownModel = model && getLlmConnection(model) ? undefined : model;
+          const result = await this.queryLlm({ prompt, systemPrompt, ...(ownModel ? { model: ownModel } : {}), maxTokens: 1024 }, { signal });
           return result.text;
         },
         // Settings → AI → Model for prompt hooks: the connection's fast model (the default) or the session's

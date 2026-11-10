@@ -181,6 +181,7 @@
     "./hooks": "./src/hooks/index.ts",
     "./file-events": "./src/file-events/index.ts",
     "./hooks/gallery": "./src/hooks/gallery.ts",
+    "./hooks/profile-asker": "./src/hooks/profile-asker.ts",
     "./hooks/types": "./src/hooks/types.ts",
     "./hooks/verifier-tools": "./src/hooks/verifier-tools.ts",
     "./specs": "./src/specs/index.ts",

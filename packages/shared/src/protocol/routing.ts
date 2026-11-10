@@ -789,6 +789,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.hooks.APPROVE,
   RPC_CHANNELS.hooks.NEVER,
   RPC_CHANNELS.hooks.REVOKE,
+  RPC_CHANNELS.hooks.SET_SETTINGS,
+  RPC_CHANNELS.hooks.OPEN_FILE,
   RPC_CHANNELS.hooks.CHANGED,
 
   // projects — workspace projects

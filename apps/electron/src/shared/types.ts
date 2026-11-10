@@ -1566,6 +1566,10 @@ export interface ElectronAPI {
   approveHooks(workspaceId: string, workingDirectory?: string, ids?: string[]): Promise<HookTrustResult>
   setHooksNever(workspaceId: string, workingDirectory?: string): Promise<HookTrustResult>
   revokeHookApprovals(workspaceId: string, workingDirectory?: string): Promise<HookTrustResult>
+  /** Settings → Hooks (MSH-17): change the switches or the model for prompt hooks. */
+  setHooksSettings(patch: import('@nexgile/shared/protocol').HooksSettingsPatch): Promise<void>
+  /** The scope's hooks.json, created from the commented starter when there is none (never overwritten). */
+  openHooksJsonFile(workspaceId: string, scope: 'global' | 'project', workingDirectory?: string): Promise<{ path: string; created: boolean }>
   onHooksChanged(callback: (workspaceId: string) => void): () => void
 
   // Language

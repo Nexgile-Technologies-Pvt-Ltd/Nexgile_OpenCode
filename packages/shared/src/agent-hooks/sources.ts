@@ -24,6 +24,7 @@ import { getProjectAgentsDir } from '../nexgile-project/paths.ts';
 import { createAgentHookRunRecord, createShellHookRunRecord, runShellHookAction } from '../hooks/runner.ts';
 import { clampHookTimeout } from '../hooks/schema.ts';
 import { appendOutputLog } from '../output-logs/store.ts';
+import { areHooksEnabled, areProjectHooksAllowedByPolicy, HOOK_OUTPUT_NOT_LOGGED_NOTE, isHookVerboseLogging } from '../hooks/settings.ts';
 import type { HookConfirmOption, HookDefinition, HookFileScope, HookTrigger, LoadedHook } from '../hooks/types.ts';
 import {
   AGENT_HOOK_TRIGGERS,
@@ -126,8 +127,11 @@ function agentHookForApproval(agent: CustomAgentDefinition, hook: RunnableAgentH
  * (MSH-15); user and built-in agents are the user's own.
  */
 export function runnableCustomAgentHooks(projectRoot: string, agent: CustomAgentDefinition | null | undefined): RunnableAgentHook[] {
+  if (!areHooksEnabled()) return [];
   const hooks = hooksFromCustomAgent(agent);
   if (!agent || agent.scope !== 'workspace') return hooks;
+  // A workspace agent's hooks are project hooks: the machine-wide policy can stop them (MSH-17)
+  if (!areProjectHooksAllowedByPolicy()) return [];
   return hooks.filter(hook => getHookApprovalState(projectRoot, agentHookForApproval(agent, hook)) === 'approved');
 }
 
@@ -319,7 +323,7 @@ export function recordAgentHookRuns(
           channel: 'hooks',
           level: run.ok ? 'info' : 'warn',
           source: run.hook.name,
-          message: `${trigger} hook (${run.hook.origin ?? 'agent'}): ${run.ok ? 'ok' : `failed${run.exitCode != null ? ` (exit ${run.exitCode})` : ''}`} in ${run.durationMs} ms${run.output ? `\n${run.output}` : ''}`,
+          message: `${trigger} hook (${run.hook.origin ?? 'agent'}): ${run.ok ? 'ok' : `failed${run.exitCode != null ? ` (exit ${run.exitCode})` : ''}`} in ${run.durationMs} ms${!run.output ? '' : isHookVerboseLogging() ? `\n${run.output}` : ` — ${HOOK_OUTPUT_NOT_LOGGED_NOTE}`}`,
         });
       }
     } catch {

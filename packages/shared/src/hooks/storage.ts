@@ -12,6 +12,7 @@
  */
 
 import { appendOutputLog } from '../output-logs/store.ts';
+import { areHooksEnabled, areProjectHooksAllowedByPolicy, HOOK_OUTPUT_NOT_LOGGED_NOTE, isHookVerboseLogging } from './settings.ts';
 import {
   appendFileSync,
   existsSync,
@@ -150,7 +151,10 @@ export function isHookRunnable(loaded: LoadedHook): boolean {
  * lapses or is revoked takes effect at the next hook.
  */
 export function loadRunnableHooks(projectRoot: string, options: LoadAllHooksOptions = {}): LoadedHook[] {
-  return loadAllHooks(projectRoot, options).hooks.filter(isHookRunnable);
+  // Settings → Hooks → Enable hooks off: nothing runs (MSH-17)
+  if (!areHooksEnabled()) return [];
+  const projectAllowed = areProjectHooksAllowedByPolicy();
+  return loadAllHooks(projectRoot, options).hooks.filter(loaded => isHookRunnable(loaded) && (projectAllowed || loaded.scope !== 'project'));
 }
 
 /**
@@ -298,7 +302,7 @@ export function readHookRunRecords(
 }
 
 /** One readable Output-panel line for a hook run, and its level. Exported for tests. */
-export function describeHookRunRecord(record: HookRunRecord): { level: 'info' | 'warn' | 'error'; message: string } {
+export function describeHookRunRecord(record: HookRunRecord, options: { verbose?: boolean } = {}): { level: 'info' | 'warn' | 'error'; message: string } {
   const where = record.filePath
     ? ` on ${record.filePath}`
     : record.toolName
@@ -319,14 +323,16 @@ export function describeHookRunRecord(record: HookRunRecord): { level: 'info' | 
       : `exited ${record.exitCode ?? 'without a code'}`;
   const output = [record.stdout?.trim(), record.stderr?.trim()].filter(Boolean).join('\n');
   const level = record.ok ? 'info' : record.timedOut || record.error ? 'error' : 'warn';
+  // Without "Log full hook output" (MSH-17) the line says there was output, not what it was
+  const shown = !output ? '' : options.verbose === false ? ` — ${HOOK_OUTPUT_NOT_LOGGED_NOTE}` : `\n${output}`;
   return {
     level,
-    message: `${head}: ${outcome} in ${record.durationMs} ms${output ? `\n${output}` : ''}`,
+    message: `${head}: ${outcome} in ${record.durationMs} ms${shown}`,
   };
 }
 
 /** Mirror a hook run into the Output panel's Hooks channel (never throws). */
 function logHookRunToOutput(record: HookRunRecord): void {
-  const { level, message } = describeHookRunRecord(record);
+  const { level, message } = describeHookRunRecord(record, { verbose: isHookVerboseLogging() });
   appendOutputLog({ channel: 'hooks', level, source: record.name, message });
 }

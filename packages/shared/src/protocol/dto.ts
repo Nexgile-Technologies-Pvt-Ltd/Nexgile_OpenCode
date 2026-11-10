@@ -1254,6 +1254,32 @@ export interface HooksListResult {
   automations: import('../hooks/types').AutomationHookEntry[]
   /** hooks.json hooks, Claude Code's settings-file hooks and plugins' hooks (read-only, MSH-16). */
   hooksJson?: import('../hooks/types').HooksJsonListEntry[]
+  /** Settings → Hooks (MSH-17): the switches and the two hooks.json files. */
+  settings?: HooksSettingsState
+}
+
+/** Settings → Hooks (MSH-17): the machine's hook switches and this folder's hooks.json files. */
+export interface HooksSettingsState {
+  /** Enable hooks: off stops every hook in every workspace. */
+  enabled: boolean
+  /** Log full hook output to the Output panel. */
+  verboseLogging: boolean
+  /** The profile prompt and verifier hooks ask (an LLM connection slug); unset: the task's own. */
+  hookProfile?: string
+  /** That profile's fast model (default) or its main one. */
+  hookModel: 'fast' | 'session'
+  /** False when the global hooks.json's `security.allowProjectHooks` is false. */
+  projectHooksAllowed: boolean
+  globalFile: { path: string; exists: boolean }
+  projectFile: { path: string; exists: boolean }
+}
+
+/** A change to Settings → Hooks (MSH-17); `hookProfile: null` goes back to the task's own profile. */
+export interface HooksSettingsPatch {
+  enabled?: boolean
+  verboseLogging?: boolean
+  hookProfile?: string | null
+  hookModel?: 'fast' | 'session'
 }
 
 /** A project hook as the "Review hooks" list shows it (MSH-15). */
