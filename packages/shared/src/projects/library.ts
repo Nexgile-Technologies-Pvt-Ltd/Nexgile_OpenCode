@@ -93,6 +93,8 @@ interface LibraryFile {
 export interface ProjectLibraryEntry extends LibraryItem {
   /** Bytes of the copy (a folder: all its files). */
   sizeBytes: number;
+  /** How many files the copy holds: 1 for a file, all of a folder's files for a folder. */
+  fileCount: number;
   /** A file's MIME type. */
   mimeType?: string;
   /** Absolute path of the copy, for Open and Reveal in folder. */
@@ -173,6 +175,13 @@ function requireProject(workspaceRootPath: string, projectSlug: string): string 
  */
 function settled(workspaceRootPath: string, projectSlug: string): { dir: string; library: LibraryFile } {
   const dir = requireProject(workspaceRootPath, projectSlug);
+  const { library, changed } = settle(workspaceRootPath, projectSlug, dir);
+  if (changed) writeLibrary(workspaceRootPath, projectSlug, library);
+  return { dir, library };
+}
+
+/** The settled record of `dir` (see settled), without writing it; `changed` = it differs from library.json. */
+function settle(workspaceRootPath: string, projectSlug: string, dir: string): { library: LibraryFile; changed: boolean } {
   const library = readLibrary(workspaceRootPath, projectSlug);
   const there = readdirSync(dir, { withFileTypes: true })
     .filter((entry) => !hidden(entry.name) && (entry.isFile() || entry.isDirectory()));
@@ -189,8 +198,7 @@ function settled(workspaceRootPath: string, projectSlug: string): { dir: string;
       copiedAt: lstatSync(join(dir, entry.name)).mtimeMs,
     }));
   const next: LibraryFile = { version: 1, items: [...kept, ...found] };
-  if (found.length > 0 || kept.length !== library.items.length) writeLibrary(workspaceRootPath, projectSlug, next);
-  return { dir, library: next };
+  return { library: next, changed: found.length > 0 || kept.length !== library.items.length };
 }
 
 function newId(): string {
@@ -384,16 +392,22 @@ export function listProjectLibrary(workspaceRootPath: string, projectSlug: strin
     .map((item): ProjectLibraryEntry => {
       const absolutePath = join(dir, item.name);
       let sizeBytes = 0;
+      let fileCount = item.kind === 'folder' ? 0 : 1;
       try {
-        sizeBytes = item.kind === 'folder'
-          ? listFolderCopy(absolutePath).reduce((sum, file) => sum + file.size, 0)
-          : lstatSync(absolutePath).size;
+        if (item.kind === 'folder') {
+          const files = listFolderCopy(absolutePath);
+          sizeBytes = files.reduce((sum, file) => sum + file.size, 0);
+          fileCount = files.length;
+        } else {
+          sizeBytes = lstatSync(absolutePath).size;
+        }
       } catch {
         // Gone meanwhile: listed with no size until the next settle drops it.
       }
       return {
         ...item,
         sizeBytes,
+        fileCount,
         absolutePath,
         ...(item.kind === 'file' ? { mimeType: getMimeType(absolutePath) } : {}),
         ...originalNow(item),
@@ -500,6 +514,50 @@ export function addProjectLibraryFolder(
   writeLibrary(workspaceRootPath, projectSlug, library);
   const entry = listProjectLibrary(workspaceRootPath, projectSlug).find((e) => e.id === item.id)!;
   return { entry, leftOut: pick.leftOut, ...(pick.leftOut ? { notice: folderNotice(basename(folder), pick) } : {}) };
+}
+
+/** Copies a copied folder (every file in it, no symbolic links) into `target`, which must not exist. */
+function copyFolderCopy(folder: string, target: string): void {
+  mkdirSync(target);
+  try {
+    for (const file of listFolderCopy(folder)) {
+      mkdirSync(dirname(join(target, file.relative)), { recursive: true });
+      copyFileSync(join(folder, file.relative), join(target, file.relative));
+    }
+  } catch (error) {
+    rmSync(target, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/**
+ * **Import from project** (PRJ-01): copies every file and folder of one project's Library into
+ * another. Each row keeps where it came from, so an added file or folder still says when its
+ * original changed and can be replaced, and a session's output still names its session. A
+ * name the target already has gets " (2)". The source project is only read (its library.json
+ * is never rewritten). Returns how many files and folders were copied.
+ */
+export function copyProjectLibrary(workspaceRootPath: string, sourceSlug: string, targetSlug: string): number {
+  if (!projectExists(workspaceRootPath, sourceSlug)) {
+    throw new LibraryError('projectNotFound', `Project not found: ${sourceSlug}`);
+  }
+  const sourceDir = getProjectAssetsPath(workspaceRootPath, sourceSlug);
+  if (!existsSync(sourceDir)) return 0;
+  const { library: source } = settle(workspaceRootPath, sourceSlug, sourceDir);
+  const { dir, library } = settled(workspaceRootPath, targetSlug);
+  const copiedAt = Date.now();
+  let copied = 0;
+  // Oldest first, so the target lists them in the source's order.
+  for (const item of [...source.items].sort((a, b) => a.copiedAt - b.copiedAt)) {
+    const from = join(sourceDir, item.name);
+    const name = freeName(dir, item.name);
+    if (item.kind === 'folder') copyFolderCopy(from, join(dir, name));
+    else copyFileSync(from, join(dir, name));
+    library.items.push({ ...item, id: newId(), name, copiedAt: copiedAt + copied });
+    copied++;
+  }
+  if (copied > 0) writeLibrary(workspaceRootPath, targetSlug, library);
+  return copied;
 }
 
 // ============================================================

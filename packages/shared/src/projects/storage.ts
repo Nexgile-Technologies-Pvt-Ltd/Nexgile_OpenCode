@@ -39,7 +39,7 @@ import type {
 } from './types.ts';
 import { isProjectIconId } from './icons.ts';
 import type { MemoryMode } from '@nexgile/session-tools-core';
-import { listProjectLibraryFilesForPrompt } from './library.ts';
+import { addProjectLibraryFiles, copyProjectLibrary, listProjectLibraryFilesForPrompt } from './library.ts';
 import { assertProjectInstructionsLength, normalizeProjectGoal } from './instructions.ts';
 import { assertValidCostLimit } from './usage.ts';
 
@@ -334,10 +334,11 @@ export function createProject(
 }
 
 /**
- * Copy a project's context into another project ("Import from project"): every file of
- * `assets/` and every saved link, plus the instructions (`details`) unless
+ * Copy a project's context into another project ("Import from project"): every file and
+ * folder of its Library (each keeping its original or its session, see
+ * `copyProjectLibrary`) and every saved link, plus the instructions (`details`) unless
  * `includeDetails` is false. Sessions, MEMORY.md and settings are not copied, and the
- * source is only read. Copied files keep their names (a clash gets `-2`, `-3`, …) and a
+ * source is only read. Copies keep their names (a clash gets " (2)", " (3)", …) and a
  * link the target already has is not added twice.
  */
 export function copyProjectContext(
@@ -351,11 +352,7 @@ export function copyProjectContext(
   if (!projectExists(workspaceRootPath, targetSlug)) throw new Error(`Project not found: ${targetSlug}`);
   if (sourceSlug === targetSlug) throw new Error('A project cannot import from itself');
 
-  let assetsCopied = 0;
-  for (const asset of listProjectAssets(workspaceRootPath, sourceSlug)) {
-    uploadProjectAsset(workspaceRootPath, targetSlug, { filename: asset.filename, sourcePath: asset.absolutePath });
-    assetsCopied++;
-  }
+  const assetsCopied = copyProjectLibrary(workspaceRootPath, sourceSlug, targetSlug);
 
   let urlsCopied = 0;
   const targetUrls = new Set(listProjectContextUrls(workspaceRootPath, targetSlug).map((entry) => entry.url));
@@ -399,7 +396,17 @@ export function createProjectWithContext(
         includeDetails: !input.details?.trim(),
       });
     }
-    for (const asset of assets ?? []) uploadProjectAsset(workspaceRootPath, config.slug, asset);
+    // Files picked from disk go into the Library like Add files… (its limits, and each
+    // remembers its original, so "original changed" and Replace work); text or base64
+    // contents have no original and are stored as they are.
+    const picked = (assets ?? []).filter((asset) => asset.sourcePath && asset.base64 === undefined && asset.text === undefined);
+    if (picked.length > 0) {
+      const { failed } = addProjectLibraryFiles(workspaceRootPath, config.slug, picked.map((asset) => asset.sourcePath!));
+      if (failed.length > 0) throw new Error(`Could not copy ${failed[0]!.name}: ${failed[0]!.reason}`);
+    }
+    for (const asset of assets ?? []) {
+      if (!picked.includes(asset)) uploadProjectAsset(workspaceRootPath, config.slug, asset);
+    }
     for (const entry of contextUrls ?? []) addProjectContextUrl(workspaceRootPath, config.slug, entry);
   } catch (error) {
     deleteProject(workspaceRootPath, config.slug);

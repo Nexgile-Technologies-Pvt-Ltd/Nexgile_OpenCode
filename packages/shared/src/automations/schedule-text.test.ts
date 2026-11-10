@@ -48,6 +48,16 @@ describe('parseScheduleText', () => {
   })
 })
 
+describe('a time before the days', () => {
+  it('reads the days after the time and keeps them out of the prompt', () => {
+    expect(parseScheduleText('at 9pm every day back up the database')).toMatchObject({ cron: '0 21 * * *', prompt: 'back up the database' });
+    expect(parseScheduleText('at 9 on weekdays triage')).toMatchObject({ cron: '0 9 * * 1-5', prompt: 'triage' });
+    expect(parseScheduleText('at 7:30 every monday plan the week')).toMatchObject({ cron: '30 7 * * 1', prompt: 'plan the week' });
+    // A time alone still means every day.
+    expect(parseScheduleText('at 9 send the digest')).toMatchObject({ cron: '0 9 * * *', prompt: 'send the digest' });
+  });
+});
+
 describe('buildScheduleDraft', () => {
   it('fills both the schedule and the prompt from the text', () => {
     expect(buildScheduleDraft('every weekday at 9 summarise new issues', { title: 'Triage', userMessages: ['hi'] })).toEqual({

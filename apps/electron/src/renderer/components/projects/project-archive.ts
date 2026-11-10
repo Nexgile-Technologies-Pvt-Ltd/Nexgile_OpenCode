@@ -28,6 +28,8 @@ export interface ProjectDeleteSummary {
   files: number | null
   links: number
   scheduledTasks: number
+  /** Environment secrets removed from the credential store (PRJ-07). */
+  secrets: number
   /** Sessions that stay and are unlinked from the project. */
   sessions: number
 }
@@ -47,6 +49,7 @@ export function summarizeProjectDelete(
     files: input.fileCount,
     links: project.config.contextUrls?.length ?? 0,
     scheduledTasks: input.automations.filter(a => a.projectId === id).length,
+    secrets: project.config.environment?.secretNames?.length ?? 0,
     sessions,
   }
 }

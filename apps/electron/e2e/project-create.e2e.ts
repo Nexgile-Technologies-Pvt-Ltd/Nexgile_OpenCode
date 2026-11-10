@@ -168,6 +168,14 @@ test('Import from project copies instructions, files and links and leaves the so
   await window.getByLabel('Link URL').fill('https://example.com/style-guide')
   await window.getByRole('button', { name: 'Add link' }).click()
   await expect(window.getByRole('list', { name: 'Links' }).getByText('https://example.com/style-guide')).toBeVisible()
+  // A folder added to its Library (PRJ-05) travels with the import too.
+  const brand = join(profile.home, 'brand')
+  mkdirSync(join(brand, 'logos'), { recursive: true })
+  writeFileSync(join(brand, 'guide.md'), '# Brand guide')
+  writeFileSync(join(brand, 'logos', 'logo.svg'), '<svg/>')
+  await answerOpenDialog(app, [brand])
+  await window.getByRole('button', { name: 'Add folder...' }).click()
+  await expect(window.getByText('Added "brand" (2 files)')).toBeVisible()
   const sourceBefore = projectConfigs(profile.configDir).find(p => p.name === 'Website')!
   const sourceRoot = join(workspaceRoot(profile.configDir), 'projects', sourceBefore.slug)
   writeFileSync(join(sourceRoot, 'MEMORY.md'), '## note\n\nSource memory.\n')
@@ -182,7 +190,7 @@ test('Import from project copies instructions, files and links and leaves the so
 
   await expect(dialog.getByPlaceholder('Project name')).toHaveValue('Website (copy)')
   await expect(dialog.getByRole('textbox', { name: 'Instructions' })).toHaveValue('Write in British English.')
-  await expect(dialog.getByTestId('import-summary').getByText('files: 1 · links: 1', { exact: false })).toBeVisible()
+  await expect(dialog.getByTestId('import-summary').getByText('files: 3 · links: 1', { exact: false })).toBeVisible()
   await screenshot(window, 'prj01-5-import-form')
   await dialog.getByPlaceholder('Project name').fill('Website v2')
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
@@ -191,15 +199,17 @@ test('Import from project copies instructions, files and links and leaves the so
   // The copy has the instructions, file and link, and no memory.
   await window.getByRole('button', { name: 'Context', exact: true }).click()
   await expect(window.getByText('brief.md')).toBeVisible()
+  await expect(window.getByText('brand', { exact: true }).first()).toBeVisible()
   await expect(window.getByRole('list', { name: 'Links' }).getByText('https://example.com/style-guide')).toBeVisible()
   const copy = projectConfigs(profile.configDir).find(p => p.name === 'Website v2')!
   expect(copy.details).toBe('Write in British English.')
   expect(existsSync(join(workspaceRoot(profile.configDir), 'projects', copy.slug, 'MEMORY.md'))).toBe(false)
+  expect(readFileSync(join(workspaceRoot(profile.configDir), 'projects', copy.slug, 'assets', 'brand', 'logos', 'logo.svg'), 'utf-8')).toBe('<svg/>')
 
   // The source is unchanged.
   const sourceAfter = projectConfigs(profile.configDir).find(p => p.name === 'Website')!
   expect(sourceAfter).toEqual(sourceBefore)
-  expect(readdirSync(join(sourceRoot, 'assets'))).toEqual(['brief.md'])
+  expect(readdirSync(join(sourceRoot, 'assets')).sort()).toEqual(['brand', 'brief.md'])
   expect(readFileSync(join(sourceRoot, 'MEMORY.md'), 'utf-8')).toBe('## note\n\nSource memory.\n')
 
   expect(pageErrors).toEqual([])

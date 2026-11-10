@@ -118,6 +118,13 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
           />
         </label>
 
+        {/* The text after /schedule named no schedule this form could read: say what it starts on */}
+        {!draft.scheduleFromText && (
+          <p role="note" className="text-label-sm text-secondary" data-testid="schedule-default-note">
+            {t('scheduleCommand.defaultSchedule')}
+          </p>
+        )}
+
         <CronBuilder value={cron} onChange={setCron} timezone={timezone} />
 
         <DialogFooter>

@@ -3,9 +3,17 @@
  * "Import from project" (instructions, files and links; never sessions or memory).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import {
+  addProjectLibraryFiles,
+  addProjectLibraryFolder,
+  getProjectLibraryPath,
+  listProjectLibrary,
+  replaceProjectLibraryItem,
+  saveSessionOutputToLibrary,
+} from '../library.ts';
 import {
   addProjectContextUrl,
   appendProjectMemoryEntry,
@@ -138,7 +146,7 @@ describe('createProjectWithContext', () => {
   it('a file that cannot be copied removes the half-made project', () => {
     expect(() =>
       createProjectWithContext(workspaceRoot, { name: 'X', assets: [{ filename: 'a.txt', sourcePath: join(tempDir, 'missing.txt') }] }),
-    ).toThrow(/does not exist/);
+    ).toThrow(/is not a file/);
     expect(loadWorkspaceProjects(workspaceRoot)).toHaveLength(0);
   });
 });
@@ -153,7 +161,7 @@ describe('copyProjectContext', () => {
     const result = copyProjectContext(workspaceRoot, source.slug, target.slug);
 
     expect(result).toEqual({ assetsCopied: 2, urlsCopied: 1, detailsCopied: true });
-    expect(listProjectAssets(workspaceRoot, target.slug).map(a => a.filename).sort()).toEqual(['brief-2.md', 'brief.md', 'logo.png']);
+    expect(listProjectAssets(workspaceRoot, target.slug).map(a => a.filename).sort()).toEqual(['brief (2).md', 'brief.md', 'logo.png']);
     expect(readFileSync(join(getProjectAssetsPath(workspaceRoot, target.slug), 'brief.md'), 'utf-8')).toBe('mine');
     expect(listProjectContextUrls(workspaceRoot, target.slug)).toHaveLength(2);
   });
@@ -161,5 +169,81 @@ describe('copyProjectContext', () => {
   it('refuses to copy a project into itself', () => {
     const source = makeSource();
     expect(() => copyProjectContext(workspaceRoot, source.slug, source.slug)).toThrow(/itself/);
+  });
+});
+
+describe('Import from project and the Library (PRJ-01 with PRJ-05)', () => {
+  it('copies folders added to the Library, and every row keeps its original or its session', () => {
+    const source = createProject(workspaceRoot, { name: 'Source', details: 'Read the docs folder.' });
+    const docs = join(tempDir, 'docs');
+    mkdirSync(join(docs, 'guides'), { recursive: true });
+    writeFileSync(join(docs, 'readme.md'), 'readme');
+    writeFileSync(join(docs, 'guides', 'setup.md'), 'setup');
+    const brief = join(tempDir, 'brief.md');
+    writeFileSync(brief, 'v1');
+    addProjectLibraryFolder(workspaceRoot, source.slug, docs);
+    addProjectLibraryFiles(workspaceRoot, source.slug, [brief]);
+    const sessionDir = join(tempDir, 'session');
+    mkdirSync(sessionDir);
+    writeFileSync(join(sessionDir, 'report.csv'), 'a,b');
+    saveSessionOutputToLibrary(workspaceRoot, source.slug, {
+      sessionId: 'sess_1', sessionName: 'Weekly report', path: 'report.csv', baseDir: sessionDir, allowedRoots: [sessionDir],
+    });
+    const before = snapshotProjectFolder(source.slug);
+
+    const copy = createProjectWithContext(workspaceRoot, { name: 'Copy', copyFromProjectId: source.id });
+
+    const rows = listProjectLibrary(workspaceRoot, copy.slug);
+    expect(rows.map(r => `${r.kind}:${r.name}:${r.origin}`).sort()).toEqual([
+      'file:brief.md:added', 'file:report.csv:produced', 'folder:docs:added',
+    ]);
+    const folder = rows.find(r => r.kind === 'folder')!;
+    expect(folder.fileCount).toBe(2);
+    expect(readFileSync(join(folder.absolutePath, 'guides', 'setup.md'), 'utf-8')).toBe('setup');
+    expect(folder.source).toBe(docs);
+    expect(rows.find(r => r.name === 'report.csv')).toMatchObject({ sessionId: 'sess_1', sessionName: 'Weekly report' });
+    // The imported file still knows its original: a change shows, and Replace copies it again.
+    writeFileSync(brief, 'v2, longer');
+    utimesSync(brief, new Date(), new Date(Date.now() + 5_000));
+    const imported = listProjectLibrary(workspaceRoot, copy.slug).find(r => r.name === 'brief.md')!;
+    expect(imported.changed).toBe(true);
+    replaceProjectLibraryItem(workspaceRoot, copy.slug, imported.id);
+    expect(readFileSync(join(getProjectAssetsPath(workspaceRoot, copy.slug), 'brief.md'), 'utf-8')).toBe('v2, longer');
+    // The source is only read.
+    expect(snapshotProjectFolder(source.slug)).toEqual(before);
+  });
+
+  it('never writes a library.json into a source that has none', () => {
+    const source = makeSource();
+    expect(existsSync(getProjectLibraryPath(workspaceRoot, source.slug))).toBe(false);
+    createProjectWithContext(workspaceRoot, { name: 'Copy', copyFromProjectId: source.id });
+    expect(existsSync(getProjectLibraryPath(workspaceRoot, source.slug))).toBe(false);
+  });
+});
+
+describe('files picked in the New project form (PRJ-01 with PRJ-05)', () => {
+  it('go into the Library with their original, so "original changed" and Replace work', () => {
+    const file = join(tempDir, 'spec.md');
+    writeFileSync(file, 'v1');
+    const project = createProjectWithContext(workspaceRoot, { name: 'P', assets: [{ filename: 'spec.md', sourcePath: file }] });
+    expect(listProjectLibrary(workspaceRoot, project.slug)[0]).toMatchObject({ name: 'spec.md', origin: 'added', source: file });
+    writeFileSync(file, 'v2, longer');
+    utimesSync(file, new Date(), new Date(Date.now() + 5_000));
+    expect(listProjectLibrary(workspaceRoot, project.slug)[0]!.changed).toBe(true);
+  });
+
+  it('follow the Add files limits, and a refused pick leaves no project behind', () => {
+    const assets = Array.from({ length: 101 }, (_, i) => {
+      const path = join(tempDir, `f${i}.txt`);
+      writeFileSync(path, 'x');
+      return { filename: `f${i}.txt`, sourcePath: path };
+    });
+    expect(() => createProjectWithContext(workspaceRoot, { name: 'Too many', assets })).toThrow(/at most 100 files/);
+    expect(loadWorkspaceProjects(workspaceRoot)).toHaveLength(0);
+  });
+
+  it('text and base64 contents are still stored as they are', () => {
+    const project = createProjectWithContext(workspaceRoot, { name: 'P', assets: [{ filename: 'note.md', text: '# Note' }] });
+    expect(readFileSync(join(getProjectAssetsPath(workspaceRoot, project.slug), 'note.md'), 'utf-8')).toBe('# Note');
   });
 });
