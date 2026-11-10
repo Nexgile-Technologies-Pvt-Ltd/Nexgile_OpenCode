@@ -577,6 +577,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.permissions.DEFAULTS_CHANGED,
   RPC_CHANNELS.permissions.SET_PRESET,
   RPC_CHANNELS.permissions.REMOVE_RULE,
+  RPC_CHANNELS.permissions.WORKSPACE_CHANGED,
 
   // skills — skill content per-workspace (not openEditor/openFinder which are local OS)
   RPC_CHANNELS.skills.GET,

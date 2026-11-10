@@ -290,6 +290,7 @@ export const CHANNEL_MAP = {
   setSourceToolPermission: invoke(RPC_CHANNELS.sources.SET_TOOL_PERMISSION),
   setPermissionPreset: invoke(RPC_CHANNELS.permissions.SET_PRESET),
   removePermissionRule: invoke(RPC_CHANNELS.permissions.REMOVE_RULE),
+  onWorkspacePermissionsChanged: listener(RPC_CHANNELS.permissions.WORKSPACE_CHANGED),
   listTrustedFolders: invoke(RPC_CHANNELS.trust.LIST),
   addTrustedFolder: invoke(RPC_CHANNELS.trust.ADD),
   removeTrustedFolder: invoke(RPC_CHANNELS.trust.REMOVE),

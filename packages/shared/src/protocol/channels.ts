@@ -317,6 +317,8 @@ export const RPC_CHANNELS = {
     SET_PRESET: 'permissions:setPreset',
     /** Remove one saved rule from the workspace permissions.json */
     REMOVE_RULE: 'permissions:removeRule',
+    /** A workspace permissions.json changed on disk (Settings → Permissions re-reads it) */
+    WORKSPACE_CHANGED: 'permissions:workspaceChanged',
   },
   /** Workspace trust and the trusted-folders list (issue #15) */
   trust: {

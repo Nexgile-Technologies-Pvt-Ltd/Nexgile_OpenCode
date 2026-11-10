@@ -218,6 +218,16 @@ export default function PermissionsSettingsPage() {
     loadPermissions()
   }, [activeWorkspaceId])
 
+  // Re-read the workspace permissions.json when it changes on disk ("Always Deny"
+  // on a prompt, a hand edit, Remove in Saved rules)
+  useEffect(() => {
+    if (!activeWorkspaceId || !window.electronAPI?.onWorkspacePermissionsChanged) return
+    return window.electronAPI.onWorkspacePermissionsChanged(async (workspaceId) => {
+      if (workspaceId !== activeWorkspaceId) return
+      setCustomConfig(await window.electronAPI.getWorkspacePermissionsConfig(activeWorkspaceId))
+    })
+  }, [activeWorkspaceId])
+
   // Listen for default permissions changes (file watcher)
   useEffect(() => {
     if (!window.electronAPI?.onDefaultPermissionsChanged) return

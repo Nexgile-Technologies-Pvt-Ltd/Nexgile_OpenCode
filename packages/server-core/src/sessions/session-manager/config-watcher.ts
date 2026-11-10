@@ -195,6 +195,10 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
       sessionLog.info('Default permissions changed')
       this.broadcastDefaultPermissionsChanged()
     },
+    onWorkspacePermissionsChange: () => {
+      sessionLog.info(`Workspace permissions changed in ${workspaceId}`)
+      this.broadcastWorkspacePermissionsChanged(workspaceId)
+    },
     onPluginsChange: () => {
       sessionLog.info(`Plugins changed in ${workspaceRootPath}`)
       this.broadcastPluginsChanged(workspaceId, loadInstalledPlugins(workspaceRootPath))
@@ -364,6 +368,11 @@ export function broadcastPagesChanged(this: SessionManager, workspaceId: string,
   if (!this.eventSink) return
   sessionLog.info(`Broadcasting pages changed (${pages.length} pages)`)
   this.eventSink(RPC_CHANNELS.pages.CHANGED, { to: 'workspace', workspaceId }, workspaceId, pages)
+}
+
+export function broadcastWorkspacePermissionsChanged(this: SessionManager, workspaceId: string): void {
+  if (!this.eventSink) return
+  this.eventSink(RPC_CHANNELS.permissions.WORKSPACE_CHANGED, { to: 'workspace', workspaceId }, workspaceId)
 }
 
 export function broadcastDefaultPermissionsChanged(this: SessionManager): void {

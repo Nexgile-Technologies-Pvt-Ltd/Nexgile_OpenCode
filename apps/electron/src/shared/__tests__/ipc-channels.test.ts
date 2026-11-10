@@ -318,6 +318,7 @@ const EXPECTED_CHANNELS: string[] = [
   'permissions:getDefaults',
   'permissions:removeRule',
   'permissions:setPreset',
+  'permissions:workspaceChanged',
   'pi:getApiKeyProviders',
   'pi:getProviderBaseUrl',
   'pi:getProviderModels',

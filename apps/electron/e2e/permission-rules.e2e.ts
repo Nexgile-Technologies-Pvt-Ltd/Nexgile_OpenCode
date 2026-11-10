@@ -92,6 +92,12 @@ test('"Always Deny" saves a rule and later runs are blocked in every mode (KR-42
   await window.getByRole('button', { name: 'Remove rule git push *' }).click()
   await expect(window.getByTestId('saved-permission-rules')).toContainText('No saved rules yet')
   expect(JSON.parse(readFileSync(permissionsFile, 'utf-8')).rules).toEqual([])
+  // A change to permissions.json while the page is open shows up without reopening it.
+  writeFileSync(permissionsFile, JSON.stringify({ rules: [{ capability: 'shell', match: 'npm publish *', effect: 'ask' }] }, null, 2))
+  await expect(window.getByTestId('saved-permission-rule')).toContainText('npm publish *', { timeout: 15_000 })
+  await expect(window.getByTestId('saved-permission-rule')).toContainText('Needs approval')
+  writeFileSync(permissionsFile, JSON.stringify({ rules: [] }, null, 2))
+  await expect(window.getByTestId('saved-permission-rules')).toContainText('No saved rules yet', { timeout: 15_000 })
   await closeSettings(window)
   await setMode(window, 'Ask')
   await newChat(window)
