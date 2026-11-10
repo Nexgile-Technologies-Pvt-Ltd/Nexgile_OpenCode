@@ -14,6 +14,7 @@
  * separate process, avoiding bundling issues in the Electron main process.
  */
 
+import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
@@ -1405,7 +1406,10 @@ function handleSessionEvent(event: AgentSessionEvent): void {
       // any subsequent SDK event is dispatched, so the follow-up
       // `pi_turn_anchor` event is delivered to the main process in the right
       // order (after this `message_end`, before the next event).
-      const sdkMessageId = (msg as { id?: string }).id;
+      // pi-ai's AssistantMessage has no `id` (1.x): without one no anchor was ever recorded and
+      // every branch from an earlier message forked the whole history (KR-109). Any id unique to
+      // this message works: it only pairs this event with the anchor event below.
+      const sdkMessageId = (msg as { id?: string }).id || randomUUID();
       if (sdkMessageId) {
         forwardedEvent = {
           ...(event as Record<string, unknown>),
