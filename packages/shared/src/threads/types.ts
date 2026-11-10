@@ -105,6 +105,56 @@ export const threadWorktreeKeptSchema = z.object({
 })
 export type ThreadWorktreeKept = z.infer<typeof threadWorktreeKeptSchema>
 
+/** THR-06: the most "Done when" lines a thread takes, and the longest one (the reference's limits). */
+export const THREADS_MAX_DONE_WHEN = 10
+export const THREADS_DONE_WHEN_MAX = 300
+/** THR-06: how often **Verify threads** sends a thread back before it shows with the check's note. */
+export const THREAD_VERIFY_ROUNDS = 2
+
+/**
+ * THR-06: what **Verify threads** found (the reference's `threadVerificationSchema`): a check, at
+ * the end of the thread's turn, of its changes against its "Done when" lines. `passed`: every line
+ * is met (`note`: what it noticed besides). `failed`: it sent the thread back with `note`, `rounds`
+ * times; after `THREAD_VERIFY_ROUNDS` the thread finishes unverified with the note. `unchecked`:
+ * the check could not run or reached no verdict (`note` says why). Cleared when the thread gets new
+ * work or its lines change.
+ */
+export const threadVerificationSchema = z.object({
+  state: z.enum(['passed', 'failed', 'unchecked']),
+  rounds: z.number().int().min(0),
+  note: z.string().optional(),
+  at: isoTime,
+})
+export type ThreadVerification = z.infer<typeof threadVerificationSchema>
+
+/** THR-06: one finding of **Second opinion before review**. */
+export const secondOpinionFindingSchema = z.object({
+  /** The file it is about, relative to the thread's folder; absent: the change as a whole. */
+  file: nonEmpty.optional(),
+  line: z.number().int().positive().optional(),
+  problem: nonEmpty,
+  why: z.string().optional(),
+  severity: z.enum(['high', 'medium', 'low']),
+})
+export type SecondOpinionFinding = z.infer<typeof secondOpinionFindingSchema>
+
+/**
+ * THR-06: what **Second opinion before review** found (the reference's second-opinion record).
+ * `none`: no findings. `sent`: the findings went back to the thread, which works on them.
+ * `settled`: it finished again; `addressed` counts the findings whose file it changed since.
+ * `unreviewed`: the review reached no answer (`note` says why).
+ */
+export const threadSecondOpinionSchema = z.object({
+  state: z.enum(['none', 'sent', 'settled', 'unreviewed']),
+  findings: z.array(secondOpinionFindingSchema),
+  addressed: z.number().int().min(0).optional(),
+  note: z.string().optional(),
+  at: isoTime,
+  /** Each changed file's content hash when the review ran, to count what was addressed. */
+  fileStamps: z.record(z.string(), z.string()).optional(),
+})
+export type ThreadSecondOpinion = z.infer<typeof threadSecondOpinionSchema>
+
 /** One thread of a project (the reference's `threadRecordSchema`, the fields OpenCode uses). */
 export const threadRecordSchema = z.object({
   id: nonEmpty,
@@ -156,6 +206,15 @@ export const threadRecordSchema = z.object({
   /** Resolved: by the person, by the coordinator, or after 7 idle days. */
   resolvedAt: isoTime.optional(),
   resolvedBy: z.enum(['person', 'coordinator', 'auto']).optional(),
+  /** THR-06: what Verify threads found at its last finish. One that cannot be read is dropped. */
+  verification: threadVerificationSchema.optional().catch(undefined),
+  /** THR-06: what Second opinion before review found at its last finish. */
+  secondOpinion: threadSecondOpinionSchema.optional().catch(undefined),
+  /**
+   * THR-06: notes for the thread that wait for its next message from the app (the person changed
+   * its "Done when" lines while it was not working), oldest first.
+   */
+  pendingNotes: z.array(nonEmpty).max(20).optional(),
   /** THR-18: reported since the person last opened it (a dot on its Overview row). */
   unread: z.boolean().optional(),
   /** THR-18: pinned by the person: it sorts first in the Overview, under Pinned. */

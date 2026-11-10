@@ -28,6 +28,8 @@ export interface ThreadFirstMessageInput {
   mode?: string
   /** How its result is checked, one line each. */
   doneWhen?: readonly string[]
+  /** THR-06: the project verifies threads before review (and the thread has lines to check). */
+  verify?: boolean
 }
 
 /** `text` with no tag of `tag` left in it, opening or closing, however it is spaced or cased. */
@@ -40,10 +42,16 @@ function tagged(tag: string, text: string): string {
 }
 
 /** How every thread reports (the reference's `threadReportRules`, the parts that apply here). */
-export function threadReportRules(doneWhen: readonly string[] = []): string {
+export function threadReportRules(doneWhen: readonly string[] = [], verify = false): string {
   return [
     ...(doneWhen.length > 0
-      ? ['## Done when', 'Your work is done when each of these holds. Check each one yourself and say how in your report.', ...doneWhen.map(line => `- ${line}`), '']
+      ? [
+          '## Done when',
+          'Your work is done when each of these holds. Check each one yourself and say how in your report.',
+          ...doneWhen.map(line => `- ${line}`),
+          ...(verify ? ['Before your work shows as finished, a separate check reads your changes against these lines; when one is not met, you are sent back with what is missing.'] : []),
+          '',
+        ]
       : []),
     '## Your report',
     '- When what you were asked for is done, call `report_to_project` with the outcome "finished", then end your turn. Lead with the result: `summary` is one or two sentences on what is now true, not on what you tried.',
@@ -82,7 +90,7 @@ export function buildThreadFirstMessage(input: ThreadFirstMessageInput): string 
         ]),
     ...(chat ? ['You run in Chat mode: answer or explore, and change no file.'] : []),
     '',
-    threadReportRules(input.doneWhen ?? []),
+    threadReportRules(input.doneWhen ?? [], input.verify ?? false),
   )
   return sections.join('\n')
 }

@@ -17,7 +17,10 @@ import type { ProjectTools } from '@nexgile/shared/projects/tools'
 import { readProjectChat, readThreadsIndex, ThreadsRecordError, updateThreads } from '@nexgile/shared/threads'
 import { summarizeProjectThreads, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
 import { needsYouKeys, newSnooze, snoozeHolds, validThreadTitle } from '@nexgile/shared/threads/overview'
+import { doneWhenChangedNote, doneWhenOverLimit, readDoneWhenLines, sameLines } from '@nexgile/shared/threads/verify'
 import {
+  THREADS_DONE_WHEN_MAX,
+  THREADS_MAX_DONE_WHEN,
   THREAD_COLORS,
   type ProjectThreadsChangedEvent,
   type ProjectThreadsState,
@@ -27,7 +30,8 @@ import {
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
-import { ThreadRunner, type ThreadRunnerSessions } from './runner'
+import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
+import { ThreadRunner, type ThreadChecks, type ThreadRunnerSessions } from './runner'
 import type { ThreadWorktrees } from './worktrees'
 
 export interface ThreadsServiceHost {
@@ -46,6 +50,15 @@ export interface ThreadsServiceHost {
   /** THR-21: pins (undefined: releases) the project tools a thread's session uses. */
   setSessionTools?: (sessionId: string, tools: ProjectTools | null | undefined) => void
   log?: { info(message: string): void; warn(message: string): void }
+}
+
+/**
+ * THR-06: the project's **Verify threads before review** and **Second opinion before review**
+ * (THR-21's Project settings > General > Quality and review; both off by default).
+ */
+export function threadChecksOf(config: Parameters<typeof projectThreadSettings>[0]): ThreadChecks {
+  const { verify, secondOpinion } = projectThreadSettings(config)
+  return { verify, secondOpinion }
 }
 
 /** Why a thread may not work in `folder`, or null when it may. */
@@ -104,6 +117,8 @@ export class ThreadsService {
           worktrees: this.host.worktrees,
           keepAwake: (on) => this.host.keepAwake?.(on),
           setSessionTools: (sessionId, tools) => this.host.setSessionTools?.(sessionId, tools),
+          // THR-06: Verify threads / Second opinion before review, from the project's settings.
+          checks: (project) => threadChecksOf(project.config),
           log: this.host.log,
         },
         (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
@@ -202,6 +217,37 @@ export class ThreadsService {
       })
     }
     this.changed(workspaceId, config.id)
+    return changed
+  }
+
+  /**
+   * THR-06: the person's **Edit** / **Add** of a thread's "Done when" lines on its card: at most
+   * `THREADS_MAX_DONE_WHEN` lines of `THREADS_DONE_WHEN_MAX` characters. What Verify found goes
+   * (it checked other lines), and the thread is told with its next message from the app.
+   */
+  setDoneWhen(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): ThreadRecord {
+    const { workspaceRootPath: root, config } = this.project(workspaceId, projectIdOrSlug)
+    const lines = readDoneWhenLines(typeof text === 'string' ? text : '')
+    const over = doneWhenOverLimit(lines)
+    if (over === 'too_many') throw new Error(`A thread takes at most ${THREADS_MAX_DONE_WHEN} "Done when" lines.`)
+    if (over === 'too_long') throw new Error(`Each "Done when" line takes at most ${THREADS_DONE_WHEN_MAX} characters.`)
+    let changed: ThreadRecord | undefined
+    let same = false
+    updateThreads(root, config.slug, threads => {
+      const th = threads.find(t => t.id === threadId)
+      if (!th) return
+      changed = th
+      if (sameLines(th.doneWhen, lines)) {
+        same = true
+        return
+      }
+      th.doneWhen = lines
+      th.verification = undefined
+      // A thread that has started is told; a Queued one reads its lines in its first message.
+      if (th.sessionId) th.pendingNotes = [...(th.pendingNotes ?? []), doneWhenChangedNote(lines)].slice(-20)
+    })
+    if (!changed) throw new Error(`Thread not found: ${threadId}`)
+    if (!same) this.changed(workspaceId, config.id)
     return changed
   }
 

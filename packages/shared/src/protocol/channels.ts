@@ -1037,6 +1037,8 @@ export const RPC_CHANNELS = {
     GET_SETTINGS_INFO: 'threads:getSettingsInfo',
     RESTART_COORDINATOR: 'threads:restartCoordinator',
     MEASURE_WORKTREES: 'threads:measureWorktrees',
+    /** THR-06: Edit / Add on a thread's card: its "Done when" lines. */
+    SET_DONE_WHEN: 'threads:setDoneWhen',
   },
   pages: {
     GET: 'pages:get',

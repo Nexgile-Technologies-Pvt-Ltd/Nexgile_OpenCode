@@ -2,6 +2,8 @@
  * THR-18 (#159): the person's marks on a thread (Rename…, Pin, Color, Snooze) and its unread
  * dot. They are kept on the thread in threads.json, so they survive an app restart; a snooze
  * that no longer holds is taken off when the page reads the project.
+ *
+ * THR-06 (#147): the "Done when" lines the person edits on a thread's card.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -10,7 +12,7 @@ import { join } from 'node:path'
 import { createProject } from '@nexgile/shared/projects'
 import { newThreadsId, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { isSnoozed } from '@nexgile/shared/threads/overview'
-import { ThreadsService } from './service'
+import { ThreadsService, threadChecksOf } from './service'
 
 let dir: string
 let root: string
@@ -118,5 +120,42 @@ describe('thread marks (THR-18)', () => {
     const [thread] = readThreadsIndex(root, project.slug).threads
     expect(thread!.color).toBeUndefined()
     expect(thread!.snoozed).toBeUndefined()
+  })
+})
+
+describe('Done when (THR-06)', () => {
+  it('saves the lines from the card, clears the check, and tells a started thread', () => {
+    const project = createProject(root, { name: 'Shop' })
+    const thread = addThread(project.slug, { doneWhen: ['npm test passes'], verification: { state: 'passed', rounds: 0, at: new Date().toISOString() } })
+    const saved = service().setDoneWhen('ws', project.id, thread.id, '- npm test passes\n\n2. GET /health returns 200 \n')
+    expect(saved.doneWhen).toEqual(['npm test passes', 'GET /health returns 200'])
+    const after = readThreadsIndex(root, project.slug).threads[0]!
+    expect(after.verification).toBeUndefined()
+    expect(after.pendingNotes).toEqual(['The person changed how your work is checked. Your "Done when" lines are now:\n- npm test passes\n- GET /health returns 200\nYour report answers each of them.'])
+    expect(changes).toBe(1)
+
+    // The same lines again change nothing; none at all tells it they were removed.
+    service().setDoneWhen('ws', project.id, thread.id, 'npm test passes\nGET /health returns 200')
+    expect(changes).toBe(1)
+    service().setDoneWhen('ws', project.id, thread.id, '  ')
+    expect(readThreadsIndex(root, project.slug).threads[0]!.doneWhen).toEqual([])
+    expect(readThreadsIndex(root, project.slug).threads[0]!.pendingNotes).toHaveLength(2)
+  })
+
+  it('does not queue a note for a thread that has not started, and refuses too many or too long lines', () => {
+    const project = createProject(root, { name: 'Shop' })
+    const thread = addThread(project.slug, { sessionId: undefined })
+    service().setDoneWhen('ws', project.id, thread.id, 'npm test passes')
+    expect(readThreadsIndex(root, project.slug).threads[0]!.pendingNotes).toBeUndefined()
+    const eleven = Array.from({ length: 11 }, (_, i) => `line ${i}`).join('\n')
+    expect(() => service().setDoneWhen('ws', project.id, thread.id, eleven)).toThrow('at most 10 "Done when" lines')
+    expect(() => service().setDoneWhen('ws', project.id, thread.id, 'x'.repeat(301))).toThrow('at most 300 characters')
+    expect(() => service().setDoneWhen('ws', project.id, 'thr_nope', 'x')).toThrow('Thread not found')
+  })
+
+  it('reads Verify and Second opinion from the project settings, both off by default', () => {
+    expect(threadChecksOf({})).toEqual({ verify: false, secondOpinion: false })
+    expect(threadChecksOf({ threadSettings: { verify: true } })).toEqual({ verify: true, secondOpinion: false })
+    expect(threadChecksOf({ threadSettings: { verify: 'yes', secondOpinion: true } })).toEqual({ verify: false, secondOpinion: true })
   })
 })

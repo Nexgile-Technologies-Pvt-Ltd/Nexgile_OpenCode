@@ -22,6 +22,7 @@ import type { ProjectChatEntry, ProjectThreadsState, ThreadRecord, ThreadReport 
 import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import { ProjectOverview, ThreadColorStripe } from './ProjectOverview'
 import { setupBlocksStart, worktreeKeptText } from '@nexgile/shared/threads/worktrees'
+import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -157,6 +158,8 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
                 key={entry.id}
                 entry={entry}
                 thread={'threadId' in entry && entry.threadId ? threads.get(entry.threadId) : undefined}
+                workspaceId={workspaceId}
+                projectSlug={projectSlug}
                 onStop={(threadId) => stopThread(workspaceId, projectSlug, threadId, t)}
                 onAction={(action, threadId) => threadAction(action, workspaceId, projectSlug, threadId, t)}
               />
@@ -303,7 +306,14 @@ const OUTCOME_COLORS: Record<ThreadReport['outcome'], BadgeColor> = {
   stopped: 'default',
 }
 
-function ChatEntry({ entry, thread, onStop, onAction }: { entry: ProjectChatEntry; thread?: ThreadRecord; onStop: (threadId: string) => void; onAction: (action: ThreadAction, threadId: string) => void }) {
+function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction }: {
+  entry: ProjectChatEntry
+  thread?: ThreadRecord
+  workspaceId: string
+  projectSlug: string
+  onStop: (threadId: string) => void
+  onAction: (action: ThreadAction, threadId: string) => void
+}) {
   const { t } = useTranslation()
   switch (entry.kind) {
     case 'user_message':
@@ -338,6 +348,11 @@ function ChatEntry({ entry, thread, onStop, onAction }: { entry: ProjectChatEntr
           )}
         </div>
         {thread && <ThreadSetupLine thread={thread} onAction={(action) => onAction(action, thread.id)} />}
+        {thread && (
+          <div className="px-3 pb-2">
+            <ThreadCardChecks workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />
+          </div>
+        )}
         </li>
       )
     case 'thread_report':
@@ -347,6 +362,7 @@ function ChatEntry({ entry, thread, onStop, onAction }: { entry: ProjectChatEntr
           <div className="whitespace-pre-wrap">{entry.report.summary}</div>
           {entry.report.did && <div className="whitespace-pre-wrap text-secondary">{entry.report.did}</div>}
           {entry.report.waitsOn && <div className="text-secondary">{t('threads.report.waitsOn', { what: entry.report.waitsOn })}</div>}
+          <ReportDoneWhen doneWhen={entry.report.doneWhen} />
         </li>
       )
     case 'event':

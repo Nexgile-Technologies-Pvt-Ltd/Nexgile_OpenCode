@@ -1326,6 +1326,8 @@ export interface ElectronAPI {
     restartCoordinator(workspaceId: string, projectIdOrSlug: string): Promise<void>
     /** THR-21: Check disk use: what the project's thread worktrees take on disk. */
     measureWorktrees(workspaceId: string, projectIdOrSlug: string): Promise<{ bytes: number; worktrees: number }>
+    /** THR-06: Edit / Add on a thread's card: its "Done when" lines, one per line. */
+    setDoneWhen(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
   }
 
   // Settings > Browser (BRW-01)

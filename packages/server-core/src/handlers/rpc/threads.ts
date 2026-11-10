@@ -36,6 +36,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.GET_SETTINGS_INFO,
   RPC_CHANNELS.threads.RESTART_COORDINATOR,
   RPC_CHANNELS.threads.MEASURE_WORKTREES,
+  RPC_CHANNELS.threads.SET_DONE_WHEN,
 ] as const
 
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -125,6 +126,13 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (!patch || typeof patch !== 'object') throw new Error('Nothing to change')
     return getThreadsService().setThreadMarks(workspace.id, projectIdOrSlug, threadId, patch)
+  })
+
+  // THR-06: Edit / Add on a thread's card: its "Done when" lines, one per line.
+  server.handle(RPC_CHANNELS.threads.SET_DONE_WHEN, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, text: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    return getThreadsService().setDoneWhen(workspace.id, projectIdOrSlug, threadId, text)
   })
 
   // THR-18: a thread opened from the Overview, or Mark all as read.

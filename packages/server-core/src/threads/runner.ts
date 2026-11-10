@@ -42,6 +42,14 @@ import {
 } from '@nexgile/shared/threads'
 import { takesPlace, threadState } from '@nexgile/shared/threads/state'
 import { setupBlocksStart, threadTrailer, wantsWorktree } from '@nexgile/shared/threads/worktrees'
+import {
+  nextVerification,
+  secondOpinionMessage,
+  verifyRoundsLeft,
+  verifySentBackMessage,
+} from '@nexgile/shared/threads/verify'
+import { THREAD_VERIFY_ROUNDS } from '@nexgile/shared/threads/types'
+import { countAddressed, fileStamps, folderChanges, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { projectThreadSettings, projectThreadsAtOnce, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
 import type { ReportToProjectToolInput } from '@nexgile/session-tools-core'
@@ -53,7 +61,26 @@ import { ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
->
+> & Partial<Pick<ISessionManager, 'askSessionModel'>>
+
+/** THR-06: the project's checks of a finishing thread (Project settings > General). */
+export interface ThreadChecks {
+  /** **Verify threads before review**. */
+  verify: boolean
+  /** **Second opinion before review**. */
+  secondOpinion: boolean
+}
+
+/**
+ * THR-06: where a thread's own changes are, for Second opinion: its folder and what it left from.
+ * A thread in a worktree of its own (THR-05) is reviewed against its base; one that works in the
+ * project's folder itself has no branch of its own and is not reviewed, as in the reference.
+ */
+export type ThreadWorkBase = (thread: ThreadRecord) => { folder: string; base: string } | undefined
+
+/** A thread's worktree and the branch it started from, while the worktree is there. */
+export const threadWorkBase: ThreadWorkBase = thread =>
+  thread.worktree && thread.base && !thread.worktreeRemovedAt ? { folder: thread.workDir ?? thread.worktree, base: thread.base } : undefined
 
 export interface ThreadRunnerHost {
   sessions: ThreadRunnerSessions
@@ -72,6 +99,12 @@ export interface ThreadRunnerHost {
    * reaches new threads only); undefined forgets it once the thread is done.
    */
   setSessionTools?(sessionId: string, tools: LoadedProject['config']['tools'] | null | undefined): void
+  /** THR-06: the project's Verify / Second opinion settings (absent: both off). */
+  checks?(project: LoadedProject): ThreadChecks
+  /** THR-06: where a thread's own changes are, for Second opinion (absent: its worktree and base, `threadWorkBase`). */
+  workBase?: ThreadWorkBase
+  /** THR-06: the model a check asks, for a thread's session (absent: the session's prompt-hook model). */
+  ask?(sessionId: string): ThreadCheckAsk | undefined
   log?: { info(message: string): void; warn(message: string): void }
   /** THR-05: thread worktrees (default: under `~/.nexgile/worktrees`). */
   worktrees?: ThreadWorktrees
@@ -93,6 +126,10 @@ interface ThreadSession {
   report?: ThreadReport
   /** The person asked it to stop. */
   stopping?: boolean
+  /** THR-06: its finish is being checked (Verify threads, Second opinion). */
+  checking?: boolean
+  /** The folder it works in. */
+  folder?: string
   offActivity?: () => void
   activityCheck?: ReturnType<typeof setTimeout>
 }
@@ -199,6 +236,11 @@ export class ThreadRunner {
     if (!thread) throw new Error(`Thread not found: ${threadId}`)
     const state = threadState(thread)
     const live = thread.sessionId ? this.bySession.get(thread.sessionId) : undefined
+    if (live?.checking) {
+      // Its finish is being checked: it stops once the check returns.
+      live.stopping = true
+      return
+    }
     if (live && thread.running) {
       live.stopping = true
       await this.host.sessions.cancelProcessing(thread.sessionId!)
@@ -576,7 +618,7 @@ export class ThreadRunner {
     // THR-05: in git, every commit it makes carries its trailer.
     if (place.kind === 'worktree' || place.git) setThreadCommandEnv(sessionId, this.worktrees.commandEnv(config.id, thread.id))
 
-    const live: ThreadSession = { workspaceId, projectId: config.id, threadId: thread.id }
+    const live: ThreadSession = { workspaceId, projectId: config.id, threadId: thread.id, folder: place.dir === 'none' ? undefined : place.dir }
     this.bySession.set(sessionId, live)
     this.host.setSessionTools?.(sessionId, config.tools ?? null)
     if (settings.keepAwake) this.setAwake(sessionId, true)
@@ -616,6 +658,7 @@ export class ThreadRunner {
       ...(place.kind === 'worktree'
         ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) } }
         : { plainFolder: place.plain }),
+      verify: (this.host.checks?.(project).verify ?? false) && thread.doneWhen.length > 0,
     })
     void Promise.resolve()
       .then(() => this.host.sessions.sendMessage(sessionId, message))
@@ -688,12 +731,151 @@ export class ThreadRunner {
       this.forget(evt.sessionId)
       return
     }
+    if (live.checking) return
     const stoppedByPerson = !!live.stopping || evt.reason === 'interrupted'
     const report = live.report && !stoppedByPerson ? live.report : fallbackReport(thread, evt, stoppedByPerson)
     live.report = undefined
     live.stopping = undefined
+    // THR-06: a finish is checked first (Verify threads, Second opinion) when the project asks.
+    if (report.outcome === 'finished' && this.checksDue(project, thread)) {
+      live.checking = true
+      void this.checkThenFinish(evt.sessionId, live, project, thread, report, evt.finalText ?? '')
+        .catch((error: unknown) => {
+          this.host.log?.warn(`[threads] the check of ${thread.id} failed: ${error instanceof Error ? error.message : String(error)}`)
+          this.finish(live.workspaceId, project, thread.id, report)
+          return undefined
+        })
+        .then(sendBack => {
+          live.checking = undefined
+          // Sent back: the thread works on (its turn ends here again). A send resolves only when
+          // that turn ends, so it is not awaited while the check holds the thread.
+          if (sendBack) {
+            void this.sendToThread(project.workspaceRootPath, project.config.slug, thread.id, evt.sessionId, sendBack).catch((error: unknown) => {
+              if (!this.bySession.has(evt.sessionId)) return
+              this.ended({ sessionId: evt.sessionId, workspaceId: live.workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
+            })
+          }
+          void this.schedule(live.workspaceId, project.config.id)
+        })
+      return
+    }
     this.finish(live.workspaceId, project, thread.id, report, report.outcome === 'stopped' ? 'person' : undefined)
     void this.schedule(live.workspaceId, project.config.id)
+  }
+
+  // ─── Checks (THR-06) ──────────────────────────────────────────────────────
+
+  /** Whether a finishing thread is checked: Verify with lines and rounds left, or Second opinion. */
+  private checksDue(project: LoadedProject, thread: ThreadRecord): boolean {
+    const checks = this.host.checks?.(project)
+    if (!checks) return false
+    const verify = checks.verify && thread.doneWhen.length > 0 && verifyRoundsLeft(thread.verification)
+    const review = checks.secondOpinion && !!this.workBaseOf(thread)
+    return verify || review
+  }
+
+  private workBaseOf(thread: ThreadRecord): { folder: string; base: string } | undefined {
+    return this.host.workBase ? this.host.workBase(thread) : threadWorkBase(thread)
+  }
+
+  private askFor(sessionId: string): ThreadCheckAsk | undefined {
+    const own = this.host.ask?.(sessionId)
+    if (own) return own
+    const ask = this.host.sessions.askSessionModel
+    if (!ask) return undefined
+    return ({ systemPrompt, prompt, signal }) => ask.call(this.host.sessions, sessionId, { systemPrompt, prompt, signal, purpose: 'thread-check' })
+  }
+
+  /** A message from the app to a thread: its waiting notes first (THR-06), then `text`. */
+  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string): Promise<void> {
+    let notes: string[] = []
+    updateThreads(root, slug, threads => {
+      const th = threads.find(t => t.id === threadId)
+      if (!th?.pendingNotes?.length) return
+      notes = th.pendingNotes
+      th.pendingNotes = undefined
+    })
+    return this.host.sessions.sendMessage(sessionId, [...notes, text].join('\n\n'))
+  }
+
+  /**
+   * Verify threads, then Second opinion, at a thread's finish. A "no" from the check sends it back
+   * (at most `THREAD_VERIFY_ROUNDS` times); findings from the review go back once. Otherwise its
+   * report is recorded. While this runs the thread stays Working. Returns what the thread is sent
+   * back with, if anything; the caller sends it once the check let go of the thread.
+   */
+  private async checkThenFinish(sessionId: string, live: ThreadSession, project: LoadedProject, thread: ThreadRecord, report: ThreadReport, finalText: string): Promise<string | undefined> {
+    const { workspaceRootPath: root, config } = project
+    const checks = this.host.checks?.(project) ?? { verify: false, secondOpinion: false }
+    const ask = this.askFor(sessionId)
+    const folder = live.folder
+    const stoppedNow = () => {
+      if (!live.stopping) return false
+      live.stopping = undefined
+      this.finish(live.workspaceId, project, thread.id, fallbackReport(thread, { reason: 'interrupted' }, true), 'person')
+      return true
+    }
+    const record = (change: (th: ThreadRecord) => void) => {
+      updateThreads(root, config.slug, threads => {
+        const th = threads.find(t => t.id === thread.id)
+        if (th) change(th)
+      })
+      this.host.changed(live.workspaceId, config.id)
+    }
+    const account = [report.summary, report.did, finalText].filter(s => s && s.trim()).join('\n\n')
+
+    // Verify threads before review.
+    if (checks.verify && thread.doneWhen.length > 0 && verifyRoundsLeft(thread.verification)) {
+      const found = ask && folder
+        ? await runVerifyCheck(ask, { asked: thread.task, doneWhen: thread.doneWhen, files: (await folderChanges(folder, threadWorkBase(thread)?.base))?.files, lastMessage: account }, folder)
+        : { state: 'unchecked' as const, note: 'the check could not be set up.' }
+      if (stoppedNow()) return undefined
+      const next = nextVerification(thread.verification, found, new Date().toISOString())
+      record(th => { th.verification = next })
+      this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} verify ${found.state}${found.state === 'failed' ? ` (round ${next.rounds})` : ''}`)
+      if (found.state === 'failed' && next.rounds <= THREAD_VERIFY_ROUNDS) {
+        record(th => { th.lastActivityAt = new Date().toISOString() })
+        return verifySentBackMessage(found.note, next.rounds)
+      }
+    }
+
+    // Second opinion before review: once per round of work; its second finish is not reviewed again.
+    const base = checks.secondOpinion ? this.workBaseOf(thread) : undefined
+    const current = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id)
+    if (base && ask && current) {
+      const previous = current.secondOpinion
+      if (previous?.state === 'sent') {
+        record(th => {
+          th.secondOpinion = { ...previous, state: 'settled', addressed: countAddressed(base.folder, previous.findings, previous.fileStamps), at: new Date().toISOString() }
+        })
+      } else if (!previous) {
+        const changes = await folderChanges(base.folder, base.base)
+        if (changes && changes.files.length > 0) {
+          const person = thread.fromEntryId ? readProjectChat(root, config.slug).find(e => e.id === thread.fromEntryId) : undefined
+          const found = await runSecondOpinion(ask, {
+            asked: thread.task,
+            doneWhen: thread.doneWhen,
+            ...(person?.kind === 'user_message' ? { personMessage: person.text } : {}),
+            files: changes.files,
+            diff: changes.diff,
+          }, base.folder)
+          if (stoppedNow()) return undefined
+          const at = new Date().toISOString()
+          if (!found.ok) {
+            record(th => { th.secondOpinion = { state: 'unreviewed', findings: [], note: found.note, at } })
+          } else if (found.findings.length === 0) {
+            record(th => { th.secondOpinion = { state: 'none', findings: [], at } })
+          } else {
+            const stamps = fileStamps(base.folder, found.findings.flatMap(f => (f.file ? [f.file] : [])))
+            record(th => { th.secondOpinion = { state: 'sent', findings: found.findings, at, fileStamps: stamps } })
+            return secondOpinionMessage(found.findings)
+          }
+        }
+      }
+    }
+    if (stoppedNow()) return undefined
+    this.finish(live.workspaceId, project, thread.id, report)
+    return undefined
   }
 
   /** Records a thread's report: on the thread, and under its card in the chat. */

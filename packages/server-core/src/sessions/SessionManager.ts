@@ -1230,6 +1230,11 @@ export class SessionManager implements ISessionManager {
     return miniCompletion.runSessionMiniCompletion.call(this, sessionId, prompt, purpose)
   }
 
+  /** THR-06: one plain request on the session's connection (the prompt-hook model), for a check of its work. */
+  askSessionModel(sessionId: string, request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string }): Promise<string> {
+    return miniCompletion.askSessionModel.call(this, sessionId, request)
+  }
+
   processEvent(managed: ManagedSession, event: AgentEvent): Promise<void> {
     return processEventModule.processEvent.call(this, managed, event)
   }

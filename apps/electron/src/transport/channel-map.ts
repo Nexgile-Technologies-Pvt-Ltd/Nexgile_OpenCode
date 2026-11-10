@@ -833,6 +833,7 @@ export const CHANNEL_MAP = {
   'threads.getSettingsInfo': invoke(RPC_CHANNELS.threads.GET_SETTINGS_INFO),
   'threads.restartCoordinator': invoke(RPC_CHANNELS.threads.RESTART_COORDINATOR),
   'threads.measureWorktrees': invoke(RPC_CHANNELS.threads.MEASURE_WORKTREES),
+  'threads.setDoneWhen': invoke(RPC_CHANNELS.threads.SET_DONE_WHEN),
 
   // Pages
   getPages: invoke(RPC_CHANNELS.pages.GET),

@@ -2,10 +2,14 @@
  * THR-04 (#145): running a project's threads. With a limit of 3 the 4th thread is Queued and
  * starts when one stops; each report shows under its card with Finished / Blocked / Failed /
  * Stopped; a thread started in Chat mode runs in Chat.
+ *
+ * THR-06 (#147): Verify threads sends back a thread whose "Done when" line is not met, and a pass
+ * shows Verified; Second opinion's findings go back once.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadReportCallbacks, isThreadSession } from '@nexgile/shared/agent'
@@ -13,9 +17,11 @@ import { createProject, loadProject, loadProjectById } from '@nexgile/shared/pro
 import { appendProjectChatEntry, newThreadsId, orderProjectChat, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord, type ThreadReport } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
+import { secondOpinionLine, verificationLine } from '@nexgile/shared/threads/verify'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { fallbackReport, reportFromTool, ThreadRunner, threadModeSlug, type ThreadRunnerSessions } from './runner'
+import type { ThreadCheckAsk } from './verify'
 
 class FakeSessions {
   readonly created: Array<CreateSessionOptions & { id: string }> = []
@@ -24,6 +30,7 @@ class FakeSessions {
   waiting = new Set<string>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   private readonly activity = new Map<string, () => void>()
+  private readonly turns = new Map<string, () => void>()
 
   readonly api = {
     createSession: async (_ws: string, options?: CreateSessionOptions) => {
@@ -31,7 +38,11 @@ class FakeSessions {
       this.created.push({ ...options!, id })
       return { id } as never
     },
-    sendMessage: async (sessionId: string, message: string) => { this.sent.set(sessionId, message) },
+    // As the session manager's: the send resolves once the turn it starts has ended.
+    sendMessage: (sessionId: string, message: string) => {
+      this.sent.set(sessionId, message)
+      return new Promise<void>(resolve => { this.turns.set(sessionId, resolve) })
+    },
     onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
       this.complete.add(listener)
       return () => { this.complete.delete(listener) }
@@ -49,6 +60,7 @@ class FakeSessions {
 
   end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string) {
     for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
+    this.turns.get(sessionId)?.()
   }
 
   poke(sessionId: string) { this.activity.get(sessionId)?.() }
@@ -226,5 +238,123 @@ describe('reports', () => {
     expect(fallbackReport(th, { reason: 'complete' }, true).outcome).toBe('stopped')
     expect(fallbackReport(th, { reason: 'error' }, false).outcome).toBe('failed')
     expect(fallbackReport(th, { reason: 'timeout' }, false).outcome).toBe('failed')
+  })
+})
+
+describe('checks (THR-06)', () => {
+  /** A runner whose project has Verify (and Second opinion) on, asking `ask`. */
+  function checkedRunner(ask: ThreadCheckAsk, opts: { secondOpinion?: boolean; base?: string } = {}): ThreadRunner {
+    return new ThreadRunner(
+      {
+        sessions: sessions.api,
+        settings: () => settings,
+        changed: () => {},
+        isFolderTrusted: () => true,
+        checks: () => ({ verify: true, secondOpinion: !!opts.secondOpinion }),
+        ...(opts.base ? { workBase: () => ({ folder, base: opts.base! }) } : {}),
+        ask: () => ask,
+      },
+      (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+    )
+  }
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 200 && !done(); i++) await Bun.sleep(10)
+    expect(done()).toBe(true)
+  }
+  const verdicts = (...answers: string[]) => {
+    const asked: string[] = []
+    const ask: ThreadCheckAsk = async ({ prompt }) => {
+      asked.push(prompt)
+      return answers.shift() ?? '{"tool": "verdict", "ok": true}'
+    }
+    return { ask, asked }
+  }
+
+  it('sends back a thread whose "npm test passes" line is not met, then shows Verified once it is', async () => {
+    const { ask, asked } = verdicts(
+      '{"tool": "glob", "pattern": "**/*.test.js"}',
+      '{"tool": "verdict", "ok": false, "reason": "npm test passes: sum.test.js still expects 3."}',
+      '{"tool": "verdict", "ok": true}',
+    )
+    runner = checkedRunner(ask)
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Fix tests'], { doneWhen: ['npm test passes'] })
+    await runner.schedule('ws', project.id)
+    expect(sessions.sent.get('s1')).toContain('a separate check')
+
+    sessions.end('s1', 'complete', 'Fixed the tests.')
+    await until(() => sessions.sent.get('s1')?.includes('sent it back (1 of 2)') ?? false)
+    expect(sessions.sent.get('s1')).toContain('sum.test.js still expects 3.')
+    expect(asked[0]).toContain('1. npm test passes')
+    expect(asked[1]).toContain('<turn n="1"')
+    expect(thread(project.slug, 'Fix tests')).toMatchObject({ running: true, verification: { state: 'failed', rounds: 1 } })
+    expect(threadState(thread(project.slug, 'Fix tests'))).toBe('working')
+    expect(thread(project.slug, 'Fix tests').lastReport).toBeUndefined()
+
+    sessions.end('s1', 'complete', 'Fixed sum.test.js too.')
+    await until(() => thread(project.slug, 'Fix tests').lastReport !== undefined)
+    expect(thread(project.slug, 'Fix tests').verification).toMatchObject({ state: 'passed', rounds: 1 })
+    expect(verificationLine(thread(project.slug, 'Fix tests'))?.key).toBe('threads.verify.verified')
+    expect(threadState(thread(project.slug, 'Fix tests'))).toBe('finished')
+  })
+
+  it('sends a thread back at most twice, then lets it finish as Not verified', async () => {
+    const no = '{"tool": "verdict", "ok": false, "reason": "npm test fails."}'
+    const { ask } = verdicts(no, no, no)
+    runner = checkedRunner(ask)
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Stubborn'], { doneWhen: ['npm test passes'] })
+    await runner.schedule('ws', project.id)
+    sessions.end('s1', 'complete', 'Done.')
+    await until(() => sessions.sent.get('s1')?.includes('(1 of 2)') ?? false)
+    sessions.end('s1', 'complete', 'Done again.')
+    await until(() => sessions.sent.get('s1')?.includes('(2 of 2)') ?? false)
+    sessions.end('s1', 'complete', 'Done a third time.')
+    await until(() => thread(project.slug, 'Stubborn').lastReport !== undefined)
+    expect(thread(project.slug, 'Stubborn').verification).toMatchObject({ state: 'failed', rounds: 2 })
+    expect(verificationLine(thread(project.slug, 'Stubborn'))).toEqual({ key: 'threads.verify.notVerified', values: { note: 'npm test fails.' } })
+  })
+
+  it('finishes a thread with no "Done when" lines unchecked, and says when the check reached no verdict', async () => {
+    const { ask, asked } = verdicts('not json', 'still not json', 'nope', 'no', 'no', 'no', 'no')
+    runner = checkedRunner(ask)
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['No lines'])
+    addThreads(project.slug, ['Mute check'], { doneWhen: ['GET /health returns 200'] })
+    await runner.schedule('ws', project.id)
+    sessions.end('s1', 'complete', 'Done.')
+    expect(thread(project.slug, 'No lines').verification).toBeUndefined()
+    expect(threadState(thread(project.slug, 'No lines'))).toBe('finished')
+    sessions.end('s2', 'complete', 'Done.')
+    await until(() => thread(project.slug, 'Mute check').lastReport !== undefined)
+    expect(asked).toHaveLength(7)
+    expect(verificationLine(thread(project.slug, 'Mute check'))).toEqual({ key: 'threads.verify.unchecked', values: { note: 'the check reached no verdict.' } })
+  })
+
+  it('sends second-opinion findings back once, then counts those addressed', async () => {
+    execFileSync('git', ['init', '-q'], { cwd: folder })
+    execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'base'], { cwd: folder })
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: folder, encoding: 'utf-8' }).trim()
+    writeFileSync(join(folder, 'health.ts'), 'export const health = () => 500\n')
+    const { ask, asked } = verdicts(
+      '{"tool": "verdict", "ok": true}',
+      '{"tool": "verdict", "findings": [{"file": "health.ts", "line": 1, "problem": "Returns 500, not 200.", "severity": "high"}]}',
+      '{"tool": "verdict", "ok": true}',
+    )
+    runner = checkedRunner(ask, { secondOpinion: true, base })
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Health'], { doneWhen: ['GET /health returns 200'] })
+    await runner.schedule('ws', project.id)
+    sessions.end('s1', 'complete', 'Added it.')
+    await until(() => sessions.sent.get('s1')?.includes('Returns 500, not 200.') ?? false)
+    expect(asked[1]).toContain('health.ts')
+    expect(thread(project.slug, 'Health').secondOpinion).toMatchObject({ state: 'sent', findings: [{ file: 'health.ts', severity: 'high' }] })
+
+    writeFileSync(join(folder, 'health.ts'), 'export const health = () => 200\n')
+    sessions.end('s1', 'complete', 'Fixed it.')
+    await until(() => thread(project.slug, 'Health').lastReport !== undefined)
+    expect(asked).toHaveLength(3) // verified again; not reviewed a second time
+    expect(thread(project.slug, 'Health').secondOpinion).toMatchObject({ state: 'settled', addressed: 1 })
+    expect(secondOpinionLine(thread(project.slug, 'Health').secondOpinion)).toEqual({ key: 'threads.secondOpinion.addressed', values: { count: 1, addressed: 1 } })
   })
 })

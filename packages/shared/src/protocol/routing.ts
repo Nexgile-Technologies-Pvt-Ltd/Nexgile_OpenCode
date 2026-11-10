@@ -837,6 +837,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.GET_SETTINGS_INFO,
   RPC_CHANNELS.threads.RESTART_COORDINATOR,
   RPC_CHANNELS.threads.MEASURE_WORKTREES,
+  RPC_CHANNELS.threads.SET_DONE_WHEN,
 
   // pages — workspace pages (mini dashboards)
   RPC_CHANNELS.pages.GET,

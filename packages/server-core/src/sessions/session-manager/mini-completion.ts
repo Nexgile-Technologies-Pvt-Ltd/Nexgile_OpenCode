@@ -8,7 +8,7 @@
  */
 
 import { createBackendFromConnection, resolveSessionConnection } from '@nexgile/shared/agent/backend'
-import { getLlmConnection, getUtilityModel } from '@nexgile/shared/config'
+import { getHookModel, getLlmConnection, getUtilityModel } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import type { AgentInstance, ManagedSession } from './managed-session'
@@ -71,6 +71,32 @@ export async function runSessionMiniCompletion(
   if (!mini) throw new Error('No model connection is set up for this session')
   try {
     return await mini.agent.runMiniCompletion(prompt)
+  } finally {
+    mini.release()
+  }
+}
+
+/**
+ * THR-06: one plain request on the session's model connection, for a check of the session's work
+ * (Verify threads, Second opinion). The model is the one chosen for prompt hooks in Settings → AI:
+ * the connection's fast model (the default) or the session's own.
+ */
+export async function askSessionModel(
+  this: SessionManager,
+  sessionId: string,
+  request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string },
+): Promise<string> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed) throw new Error('Session not found')
+  const mini = await acquireSessionMiniAgent(managed, request.purpose ?? 'thread-check')
+  if (!mini) throw new Error('No model connection is set up for this session')
+  try {
+    const model = getHookModel() === 'session' ? managed.model : undefined
+    const result = await mini.agent.queryLlm(
+      { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: 2048 },
+      request.signal ? { signal: request.signal } : undefined,
+    )
+    return result.text
   } finally {
     mini.release()
   }
