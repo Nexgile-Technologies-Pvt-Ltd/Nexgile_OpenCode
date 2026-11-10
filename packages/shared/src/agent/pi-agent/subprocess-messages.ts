@@ -290,7 +290,11 @@ export function handleSubprocessEvent(this: PiAgent, event: Record<string, unkno
   // may report success (including after a timeout/stop discarded the request).
   if (eventType === 'compaction_end' && event.reason === 'manual') return;
   // Each SDK turn is one model response and its tool calls: a step for Supervised mode (#35).
-  if (eventType === 'turn_start') this.supervisedStep += 1;
+  if (eventType === 'turn_start') {
+    this.supervisedStep += 1;
+    // A new model response: the hooks' per-turn budgets start again (MSH-12)
+    this.noteModelTurnStart();
+  }
   let adaptedEvent = event;
 
   if (eventType === 'tool_execution_start') {

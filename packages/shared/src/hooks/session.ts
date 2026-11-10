@@ -13,6 +13,10 @@
  *   fourth is bypassed with a warning.
  * - **FileChanged.** Files a FileChanged hook names in `matcher.subjects` are
  *   watched for the session's life, whoever changes them.
+ * - **Per-turn budgets.** The tool events and the file events each may run 32
+ *   hooks and spend 60 s per turn (one model response and its tool calls); past
+ *   that their hooks are skipped until the next turn with one warning, except
+ *   PreToolUse guards. The backends call {@link HookSession.resetTurnBudgets}.
  */
 
 import { unwatchFile, watchFile, type Stats } from 'node:fs';
@@ -22,9 +26,17 @@ import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getHooksJsonApprovalState } from './trust.ts';
 import {
   BARE_PAYLOAD_HOOK_EVENTS,
+  BUDGETED_TOOL_HOOK_EVENTS,
   COMPLETION_HOOK_EVENTS,
+  FILE_HOOK_EVENTS,
   HOOK_COMPLETION_BLOCK_BUDGET,
   HOOK_COMPLETION_BYPASS_WARNING,
+  HOOK_FILE_BUDGET_EXHAUSTED_WARNING,
+  HOOK_FILE_EVENTS_MAX_PER_TURN,
+  HOOK_FILE_EVENTS_WALL_CLOCK_BUDGET_MS,
+  HOOK_MAX_PER_TURN,
+  HOOK_TOOL_BUDGET_EXHAUSTED_WARNING,
+  HOOK_TURN_WALL_CLOCK_BUDGET_MS,
   type HookEventName,
 } from './events.ts';
 import {
@@ -231,6 +243,8 @@ export class HookSession {
   private snapshot: HooksJsonSnapshot | null = null;
   private readonly instanceId = randomUUID().slice(0, 8);
   private completionBlocks = 0;
+  private readonly toolEventBudget = new TurnBudget(HOOK_MAX_PER_TURN, HOOK_TURN_WALL_CLOCK_BUDGET_MS, HOOK_TOOL_BUDGET_EXHAUSTED_WARNING);
+  private readonly fileEventBudget = new TurnBudget(HOOK_FILE_EVENTS_MAX_PER_TURN, HOOK_FILE_EVENTS_WALL_CLOCK_BUDGET_MS, HOOK_FILE_BUDGET_EXHAUSTED_WARNING);
   private readonly watched = new Map<string, (curr: Stats, prev: Stats) => void>();
   private readonly fileQueues = new Map<string, Promise<void>>();
   private disposed = false;
@@ -342,6 +356,19 @@ export class HookSession {
       if (COMPLETION_HOOK_EVENTS.has(event)) this.completionBlocks = 0;
       return { ...emptyHookOutcome(event), extras: [] };
     }
+    // Past its per-turn budget an event kind's hooks are skipped for the rest of the
+    // turn, all but the guards: a PreToolUse hook that must not be bypassed runs on every call.
+    const budget = this.budgetFor(event);
+    const budgetNotices: string[] = [];
+    if (budget?.exhausted) {
+      const warning = budget.takeWarning();
+      if (warning) {
+        budgetNotices.push(warning);
+        this.options.onNotice?.(warning);
+      }
+      hooks = hooks.filter(loaded => isGuardHook(loaded, event));
+      if (hooks.length === 0) return { ...emptyHookOutcome(event), notices: budgetNotices, extras: [] };
+    }
     const ctx = this.context(event, input);
     const identity = { ...this.options, instanceId: this.instanceId, mode: ctx.mode };
     const projectRoot = this.options.projectRoot;
@@ -361,6 +388,7 @@ export class HookSession {
         // and a plugin's hook only while the plugin is enabled (COW-01)
         mayRun: loaded => isStillActive(loaded) && (loaded.scope !== 'project' || (this.isTrusted() && this.isApproved(loaded))),
         onRun: (report, loaded) => {
+          budget?.spend(report.durationMs);
           if (loaded?.hook.once && report.status === 'ok') this.dropOnceHook(loaded);
           try {
             (this.options.onRun ?? logHookRun)(report);
@@ -373,6 +401,8 @@ export class HookSession {
       const message = error instanceof Error ? error.message : String(error);
       return { ...emptyHookOutcome(event), notices: [`${event} hooks failed: ${message}`], extras: [] };
     }
+
+    if (budgetNotices.length > 0) outcome = { ...outcome, notices: [...budgetNotices, ...outcome.notices] };
 
     // hookSpecificOutput.watchPaths: the latest list replaces the one before (an empty one clears it)
     const watch = [...outcome.extras].reverse().find(entry => Array.isArray((entry.extra as HookAnswerExtra).watchPaths));
@@ -401,6 +431,22 @@ export class HookSession {
   /** A new user message starts a new run of completion blocks. */
   resetCompletionBudget(): void {
     this.completionBlocks = 0;
+  }
+
+  /**
+   * A new turn (model response) starts: the tool and file events' per-turn budgets
+   * start again. Called by the backends on each model response, and on each user message.
+   */
+  resetTurnBudgets(): void {
+    this.toolEventBudget.reset();
+    this.fileEventBudget.reset();
+  }
+
+  /** The budget an event's hooks spend and are skipped by: the file events their own, the tool events theirs, the rest none. */
+  private budgetFor(event: HookEventName): TurnBudget | undefined {
+    if (FILE_HOOK_EVENTS.has(event)) return this.fileEventBudget;
+    if (BUDGETED_TOOL_HOOK_EVENTS.has(event)) return this.toolEventBudget;
+    return undefined;
   }
 
   // ==========================================================================
@@ -488,4 +534,44 @@ function hookRelativePathOrAbsolute(absolutePath: string, projectRoot: string): 
   if (path === root) return '.';
   if (path.startsWith(root + '/') || path.startsWith(root + '\\')) return path.slice(root.length + 1).replace(/\\/g, '/');
   return path;
+}
+
+/** A guard: a PreToolUse hook that is never skipped for budget reasons. */
+export function isGuardHook(loaded: LoadedHooksJsonHook, event: HookEventName): boolean {
+  return event === 'PreToolUse' && (loaded.hook.enforcement === 'security' || loaded.hook.failureMode === 'block');
+}
+
+/** Invocations and wall clock one kind of event may spend in a turn. */
+class TurnBudget {
+  private invocations = 0;
+  private wallClockMs = 0;
+  private warned = false;
+
+  constructor(
+    private readonly maxInvocations: number,
+    private readonly maxWallClockMs: number,
+    private readonly exhaustedMessage: string,
+  ) {}
+
+  get exhausted(): boolean {
+    return this.invocations >= this.maxInvocations || this.wallClockMs >= this.maxWallClockMs;
+  }
+
+  spend(durationMs: number): void {
+    this.invocations += 1;
+    if (Number.isFinite(durationMs) && durationMs > 0) this.wallClockMs += durationMs;
+  }
+
+  /** The warning, the first time it is asked for in a turn; after that, none. */
+  takeWarning(): string | undefined {
+    if (this.warned) return undefined;
+    this.warned = true;
+    return this.exhaustedMessage;
+  }
+
+  reset(): void {
+    this.invocations = 0;
+    this.wallClockMs = 0;
+    this.warned = false;
+  }
 }

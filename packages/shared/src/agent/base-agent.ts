@@ -666,6 +666,15 @@ export abstract class BaseAgent implements AgentBackend {
   // hooks.json hooks (MSH-12)
   // ============================================================
 
+  /**
+   * A model response starts (Pi `turn_start`, Claude `message_start`): the hooks'
+   * per-turn budgets for the tool and file events start again (MSH-12 limits).
+   * Cheap: nothing is read when the session never used hooks.
+   */
+  noteModelTurnStart(): void {
+    this._hooksJson?.getSession().resetTurnBudgets();
+  }
+
   /** The session's hooks.json hooks (global and project, read once per session). */
   protected get hooksJson(): AgentHooksRuntime {
     if (!this._hooksJson) {
@@ -1830,6 +1839,7 @@ ${formattedMessages}
       context.push(...start.agentContext);
     }
     this.hooksJson.getSession().resetCompletionBudget();
+    this.hooksJson.getSession().resetTurnBudgets();
     if (isCompactCommand) {
       const preCompact = await this.emitHookEvent('PreCompact', { subject: 'manual', fields: { compact: { trigger: 'manual', cause: 'button', ...this.contextUsageFields() } } });
       if (preCompact.blocked) return { refusal: `A PreCompact hook ("${preCompact.blockedBy}") cancelled the condense: ${preCompact.reason}`, context };

@@ -136,6 +136,29 @@ export const COMPLETION_HOOK_EVENTS: ReadonlySet<HookEventName> = new Set<HookEv
 export const HOOK_COMPLETION_BLOCK_BUDGET = 3;
 export const HOOK_COMPLETION_BYPASS_WARNING = 'Final-validation hooks blocked completion {count} times and were bypassed. Verify the result manually.';
 
+/**
+ * Per-turn budgets (the reference's `HOOK_MAX_PER_TURN`, `HOOK_TURN_WALL_CLOCK_BUDGET_MS`,
+ * `HOOK_FILE_EVENTS_MAX_PER_TURN`, `HOOK_FILE_EVENTS_WALL_CLOCK_BUDGET_MS`). A turn is one
+ * model response and its tool calls. The tool events (PreToolUse, PostToolUse,
+ * PostToolUseFailure) and the file events each have their own budget, so a write that
+ * changes many files cannot spend the one PreToolUse runs on. Past a budget, that kind's
+ * hooks are skipped for the rest of the turn with one warning, except PreToolUse guards
+ * (`"enforcement": "security"` or `"failureMode": "block"`), which run on every call.
+ */
+export const HOOK_MAX_PER_TURN = 32;
+export const HOOK_TURN_WALL_CLOCK_BUDGET_MS = 60_000;
+export const HOOK_FILE_EVENTS_MAX_PER_TURN = 32;
+export const HOOK_FILE_EVENTS_WALL_CLOCK_BUDGET_MS = 60_000;
+export const BUDGETED_TOOL_HOOK_EVENTS: ReadonlySet<HookEventName> = new Set<HookEventName>([
+  'PreToolUse',
+  'PostToolUse',
+  'PostToolUseFailure',
+]);
+export const HOOK_TOOL_BUDGET_EXHAUSTED_WARNING =
+  'Tool hooks are skipped for the rest of this turn: they used up the per-turn budget. PreToolUse hooks with "enforcement": "security" or "failureMode": "block" still run on every call.';
+export const HOOK_FILE_BUDGET_EXHAUSTED_WARNING =
+  'File-event hooks are skipped for the rest of this turn: they used up their per-turn budget. Tool hooks have a budget of their own and keep running.';
+
 /** Events about one tool call: `tools`, `excludeTools` and `paths` match the call. */
 export const TOOL_HOOK_EVENTS: ReadonlySet<HookEventName> = new Set<HookEventName>([
   'PreToolUse',

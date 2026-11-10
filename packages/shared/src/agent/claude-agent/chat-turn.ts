@@ -1017,6 +1017,10 @@ This is a branched conversation. All prior messages in this conversation are par
           if (event.type === 'content_block_delta' || event.type === 'message_start') {
             receivedAssistantContent = true;
           }
+          // A new model response of the main agent: the hooks' per-turn budgets start again (MSH-12)
+          if (event.type === 'message_start' && !(message as { parent_tool_use_id?: string | null }).parent_tool_use_id) {
+            this.noteModelTurnStart();
+          }
         }
 
         // Capture session ID for conversation continuity (only when it changes)

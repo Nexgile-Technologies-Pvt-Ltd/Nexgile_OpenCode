@@ -96,6 +96,12 @@ as the Nexgile Coding Agent:
   sets them. `env` cannot set `PATH`, `NODE_OPTIONS`, `LD_PRELOAD`,
   `LD_LIBRARY_PATH`, `DYLD_*`, `SHELL`, `IFS` or `NEXGILE_*`. A hook started
   by a hook runs no hooks of its own.
+- **Limits per turn:** the tool events (PreToolUse, PostToolUse,
+  PostToolUseFailure) may run 32 hooks and spend 60 seconds in one turn, and
+  the file events (PostFileCreate, PostFileSave, PostFileDelete) the same
+  again. Past that their hooks are skipped until the next turn, with
+  one warning; a PreToolUse guard (`"enforcement": "security"` or
+  `"failureMode": "block"`) still runs on every call.
 - **Matchers:** `tools` takes the app's tool names, the Coding Agent's names
   (`execute_command`, `read_file`, `write_to_file`, `apply_diff`, …),
   `mcp:<server>/<tool>` (with `*` wildcards) and `custom:<name>`;
