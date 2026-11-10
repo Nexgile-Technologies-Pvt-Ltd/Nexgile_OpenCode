@@ -60,6 +60,7 @@ test('#docs adds the installed library docs and registry docs to the message (KR
   // A project session working in the folder where widget-kit is installed.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: /^Start from scratch/ }).click()
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await window.getByRole('button', { name: 'Settings', exact: true }).last().click()

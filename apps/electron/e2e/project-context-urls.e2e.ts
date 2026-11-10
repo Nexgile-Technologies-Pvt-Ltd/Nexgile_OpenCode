@@ -36,6 +36,7 @@ test('saves URLs as project context, hands them to project sessions, and keeps t
   // Create a project from the sidebar's Projects view.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: /^Start from scratch/ }).click()
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()

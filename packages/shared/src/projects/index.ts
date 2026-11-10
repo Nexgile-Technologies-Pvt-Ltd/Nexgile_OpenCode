@@ -12,6 +12,10 @@ export type {
   ProjectPromptContext,
   ProjectContextUrl,
   AddProjectContextUrlInput,
+  UploadProjectAssetInput,
+  ProjectFolderCheck,
+  ProjectFolderProblem,
+  ProjectFolderProblemCode,
 } from './types.ts';
 
 export {
@@ -36,6 +40,8 @@ export {
   // Create/update/delete
   generateProjectSlug,
   createProject,
+  createProjectWithContext,
+  copyProjectContext,
   updateProject,
   deleteProject,
   projectExists,
@@ -54,4 +60,3 @@ export {
   buildProjectPromptContext,
 } from './storage.ts';
 
-export type { UploadProjectAssetInput } from './storage.ts';

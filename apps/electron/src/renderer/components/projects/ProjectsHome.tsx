@@ -9,12 +9,13 @@
  */
 
 import * as React from 'react'
-import { useAtomValue } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { ArrowUpDown, Check, FolderKanban, MoreHorizontal, Search, X } from 'lucide-react'
+import { ArrowUpDown, Check, FileText, FolderKanban, MoreHorizontal, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { projectsAtom } from '@/atoms/projects'
+import { newProjectRequestAtom, projectDraftsAtom, readDraft } from '@/atoms/project-drafts'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
@@ -48,6 +49,18 @@ export function ProjectsHome() {
   const [query, setQuery] = React.useState('')
   const [view, setView] = React.useState<ProjectListView>('active')
   const projectActions = useProjectActions(activeWorkspaceId)
+  const [drafts, setDrafts] = useAtom(projectDraftsAtom)
+  const requestNewProject = useSetAtom(newProjectRequestAtom)
+  // A New project form closed after typing (PRJ-01): resume it or delete it from here.
+  const draft = readDraft(drafts, activeWorkspaceId)
+  const deleteDraft = () => {
+    if (!activeWorkspaceId) return
+    setDrafts(prev => {
+      const copy = { ...prev }
+      delete copy[activeWorkspaceId]
+      return copy
+    })
+  }
 
   const dateFormat = React.useMemo(
     () => new Intl.DateTimeFormat(i18n.resolvedLanguage, { month: 'short', day: 'numeric' }),
@@ -189,6 +202,19 @@ export function ProjectsHome() {
           </div>
 
           <div className="mt-10 flex flex-col gap-8">
+            {draft && !query.trim() && view === 'active' && (
+              <section>
+                <h2 className="mb-3 text-[15px] text-secondary">{t('newProject.drafts')}</h2>
+                <div className="grid grid-cols-1 gap-3 @min-[40rem]/panel:grid-cols-2">
+                  <DraftCard
+                    name={draft.name.trim() || t('newProject.untitled')}
+                    date={formatDate(draft.savedAt || Date.now())}
+                    onResume={() => requestNewProject({ resume: true, nonce: Date.now() })}
+                    onDelete={deleteDraft}
+                  />
+                </div>
+              </section>
+            )}
             {visible.length === 0 ? (
               <p className="py-16 text-center text-copy text-tertiary">
                 {query.trim() ? t('projectsPage.noMatches') : view === 'archived' ? t('projectsPage.emptyArchived') : t('projectsPage.empty')}
@@ -310,6 +336,62 @@ function ProjectCard({
             <span className="flex-1">{item.label}</span>
           </StyledContextMenuItem>
         ))}
+      </StyledContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+/** The workspace's New project draft, shown above the projects (PRJ-01). */
+function DraftCard({ name, date, onResume, onDelete }: { name: string; date: string; onResume: () => void; onDelete: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <ContextMenu modal={true}>
+      <ContextMenuTrigger asChild>
+        <div className="group relative" data-testid="project-draft-card">
+          <button
+            type="button"
+            onClick={onResume}
+            aria-label={t('newProject.resumeDraftNamed', { name })}
+            className="flex h-16 w-full items-center gap-3 rounded-xl border border-dashed border-border px-4 text-left transition-[background-color] duration-micro hover:bg-fill-hover"
+          >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-fill-hover">
+              <FileText className="size-4 text-secondary" aria-hidden="true" />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-[15px] text-foreground">{name}</span>
+              <span className="truncate text-label text-tertiary">{t('newProject.draft')} · {date}</span>
+            </span>
+          </button>
+          <div className="absolute inset-y-0 right-3 flex items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t('projectsPage.projectActions', { name })}
+                  className="flex size-7 items-center justify-center rounded-md text-secondary hover:bg-fill-pressed hover:text-foreground data-[state=open]:bg-fill-pressed"
+                >
+                  <MoreHorizontal className="size-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <StyledDropdownMenuContent align="end" minWidth="min-w-40">
+                <StyledDropdownMenuItem onClick={onResume}>
+                  <span className="flex-1">{t('newProject.resumeDraft')}</span>
+                </StyledDropdownMenuItem>
+                <StyledDropdownMenuItem variant="destructive" onClick={onDelete}>
+                  <span className="flex-1">{t('newProject.deleteDraft')}</span>
+                </StyledDropdownMenuItem>
+              </StyledDropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </ContextMenuTrigger>
+      <StyledContextMenuContent>
+        <StyledContextMenuItem onClick={onResume}>
+          <span className="flex-1">{t('newProject.resumeDraft')}</span>
+        </StyledContextMenuItem>
+        <StyledContextMenuItem variant="destructive" onClick={onDelete}>
+          <span className="flex-1">{t('newProject.deleteDraft')}</span>
+        </StyledContextMenuItem>
       </StyledContextMenuContent>
     </ContextMenu>
   )

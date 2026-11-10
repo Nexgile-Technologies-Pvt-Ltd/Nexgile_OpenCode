@@ -117,6 +117,61 @@ export interface CreateProjectInput {
   details?: string;
   colorTheme?: string;
   color?: string;
+  /** Files copied into `assets/` when the project is made (New project → Files). */
+  assets?: UploadProjectAssetInput[];
+  /** Web pages saved as context when the project is made. */
+  contextUrls?: AddProjectContextUrlInput[];
+  /**
+   * "Import from project": copy the instructions (`details`, unless `details` is given),
+   * the assets and the links of this project (by id) into the new one. Sessions and
+   * MEMORY.md are never copied, and the source is left unchanged.
+   */
+  copyFromProjectId?: string;
+}
+
+/** One file for a project's `assets/` folder: base64, text, or a path to copy from. */
+export interface UploadProjectAssetInput {
+  filename: string;
+  /** Base64-encoded contents (preferred for cross-process IPC) */
+  base64?: string;
+  /** Raw text contents (for small text/markdown uploads) */
+  text?: string;
+  /** Absolute source path on disk; copied into the assets folder */
+  sourcePath?: string;
+}
+
+/** What "Before you start" found wrong with a project folder. */
+export type ProjectFolderProblemCode =
+  /** No path was given, or it is not absolute. */
+  | 'not-absolute'
+  /** Nothing exists at the path. */
+  | 'missing'
+  /** The path is a file, not a folder. */
+  | 'not-directory'
+  /** The folder exists but its contents cannot be listed. */
+  | 'not-readable'
+  /** The folder is a Git repository but `git` could not be run. */
+  | 'git-unavailable'
+  /** `git` runs but does not accept the folder as a repository (for example "dubious ownership"). */
+  | 'git-error';
+
+export interface ProjectFolderProblem {
+  code: ProjectFolderProblemCode;
+  /** Extra detail from the system (an error message, git's stderr), not translated. */
+  detail?: string;
+}
+
+/** Result of the "Before you start" check of a project's folder (server-side). */
+export interface ProjectFolderCheck {
+  /** The path that was checked (absolute, `~` expanded). */
+  path: string;
+  /** True when the folder can be read (git problems do not block creating the project). */
+  readable: boolean;
+  /** True when the folder is inside a Git repository. */
+  isGitRepository: boolean;
+  /** Empty when everything passed. */
+  problems: ProjectFolderProblem[];
+  checkedAt: number;
 }
 
 /**

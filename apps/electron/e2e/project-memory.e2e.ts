@@ -42,6 +42,7 @@ function workspaceRoot(configDir: string, home: string): string {
 async function createProject(window: Page, root: string, name: string): Promise<string> {
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: /^Start from scratch/ }).click()
   await window.getByPlaceholder('Project name').fill(name)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name })).toBeVisible()

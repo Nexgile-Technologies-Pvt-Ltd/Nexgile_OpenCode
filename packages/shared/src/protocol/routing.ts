@@ -709,6 +709,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.projects.DELETE_ASSET,
   RPC_CHANNELS.projects.ADD_URL,
   RPC_CHANNELS.projects.REMOVE_URL,
+  RPC_CHANNELS.projects.CHECK_FOLDER,
   RPC_CHANNELS.projects.CHANGED,
 
   // pages — workspace pages (mini dashboards)

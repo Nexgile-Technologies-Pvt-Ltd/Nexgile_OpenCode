@@ -867,6 +867,7 @@ export const RPC_CHANNELS = {
     DELETE_ASSET: 'projects:deleteAsset',
     ADD_URL: 'projects:addUrl',
     REMOVE_URL: 'projects:removeUrl',
+    CHECK_FOLDER: 'projects:checkFolder',
     CHANGED: 'projects:changed',
   },
   pages: {

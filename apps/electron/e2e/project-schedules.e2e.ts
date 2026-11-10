@@ -51,6 +51,7 @@ test('creates a schedule on a project page, runs it on its cron in that project,
   // A project to schedule work in.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: /^Start from scratch/ }).click()
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByRole('heading', { name: PROJECT })).toBeVisible()

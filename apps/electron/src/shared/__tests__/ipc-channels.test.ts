@@ -360,6 +360,7 @@ const EXPECTED_CHANNELS: string[] = [
   'projects:addUrl',
   'projects:archive',
   'projects:changed',
+  'projects:checkFolder',
   'projects:create',
   'projects:delete',
   'projects:deleteAsset',

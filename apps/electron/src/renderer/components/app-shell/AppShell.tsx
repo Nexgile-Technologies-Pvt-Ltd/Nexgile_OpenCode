@@ -184,6 +184,7 @@ import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { CreateProjectDialog } from "../projects/CreateProjectDialog"
 import { useProjectActions } from "../projects/ProjectActions"
+import { newProjectRequestAtom } from "@/atoms/project-drafts"
 import { FeedbackDialog } from "../feedback/FeedbackDialog"
 import { EditPopover, getEditConfig, type EditContextKey } from "@/components/ui/EditPopover"
 import SettingsNavigator from "@/pages/settings/SettingsNavigator"
@@ -317,6 +318,7 @@ function AppShellContent({
   const [allSessionsListOpen, setAllSessionsListOpen] = useState(false)
   // Create Project dialog (sidebar, Projects page "New project")
   const [createProjectDialogOpen, setCreateProjectDialogOpen] = useState(false)
+  const [resumeProjectDraft, setResumeProjectDraft] = useState(false)
   const [feedbackDialogOpen, setFeedbackDialogOpen] = useState(false)
   // Search palette (sidebar "Search", ⌘K / Ctrl+K)
   const [searchPaletteOpen, setSearchPaletteOpen] = React.useState(false)
@@ -1969,17 +1971,21 @@ function AppShellContent({
     if (!activeWorkspace?.id) return
     setCreateProjectDialogOpen(true)
   }, [activeWorkspace?.id])
-  const handleCreateProjectSubmit = useCallback(async (name: string) => {
-    if (!activeWorkspace?.id) return
+  // The New project form creates the project itself (PRJ-01); open what it made.
+  const handleProjectCreated = useCallback((project: { slug: string }) => {
     setCreateProjectDialogOpen(false)
-    try {
-      const project = await window.electronAPI.createProject(activeWorkspace.id, { name })
-      navigate(routes.view.projects(project.slug))
-    } catch (err) {
-      console.error('[AppShell] Failed to create project:', err)
-      toast.error(t('projectsList.createFailed'))
-    }
-  }, [activeWorkspace?.id, navigate, t])
+    setResumeProjectDraft(false)
+    navigate(routes.view.projects(project.slug))
+  }, [navigate])
+  // Projects page → a draft's Resume opens the form on that draft.
+  const [newProjectRequest, setNewProjectRequest] = useAtom(newProjectRequestAtom)
+  useEffect(() => {
+    if (!newProjectRequest) return
+    setNewProjectRequest(null)
+    if (!activeWorkspace?.id) return
+    setResumeProjectDraft(newProjectRequest.resume)
+    setCreateProjectDialogOpen(true)
+  }, [newProjectRequest, setNewProjectRequest, activeWorkspace?.id])
 
   /**
    * Resolve the "inherit sole active filter" rule for new sessions. Only
@@ -3216,8 +3222,10 @@ function AppShellContent({
       />
       <CreateProjectDialog
         open={createProjectDialogOpen}
-        onCancel={() => setCreateProjectDialogOpen(false)}
-        onSubmit={handleCreateProjectSubmit}
+        workspaceId={activeWorkspaceId ?? null}
+        resumeDraft={resumeProjectDraft}
+        onClose={() => { setCreateProjectDialogOpen(false); setResumeProjectDraft(false) }}
+        onCreated={handleProjectCreated}
       />
 
       {/* Asks to update rtk when Token Optimization is on but the installed rtk corrupts output */}

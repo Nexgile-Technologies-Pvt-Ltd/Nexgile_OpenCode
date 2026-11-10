@@ -34,6 +34,7 @@ import type {
   ProjectContextUrl,
   AddProjectContextUrlInput,
   ProjectPromptContext,
+  UploadProjectAssetInput,
 } from './types.ts';
 import type { MemoryMode } from '@nexgile/session-tools-core';
 
@@ -313,6 +314,7 @@ export function createProject(
     workingDirectory: input.workingDirectory,
     details: input.details,
     colorTheme: input.colorTheme,
+    ...(input.color ? { color: input.color } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -321,6 +323,81 @@ export function createProject(
   ensureProjectAssetsDir(workspaceRootPath, slug);
 
   return config;
+}
+
+/**
+ * Copy a project's context into another project ("Import from project"): every file of
+ * `assets/` and every saved link, plus the instructions (`details`) unless
+ * `includeDetails` is false. Sessions, MEMORY.md and settings are not copied, and the
+ * source is only read. Copied files keep their names (a clash gets `-2`, `-3`, …) and a
+ * link the target already has is not added twice.
+ */
+export function copyProjectContext(
+  workspaceRootPath: string,
+  sourceSlug: string,
+  targetSlug: string,
+  options: { includeDetails?: boolean } = {},
+): { assetsCopied: number; urlsCopied: number; detailsCopied: boolean } {
+  const source = loadProjectConfig(workspaceRootPath, sourceSlug);
+  if (!source) throw new Error(`Project not found: ${sourceSlug}`);
+  if (!projectExists(workspaceRootPath, targetSlug)) throw new Error(`Project not found: ${targetSlug}`);
+  if (sourceSlug === targetSlug) throw new Error('A project cannot import from itself');
+
+  let assetsCopied = 0;
+  for (const asset of listProjectAssets(workspaceRootPath, sourceSlug)) {
+    uploadProjectAsset(workspaceRootPath, targetSlug, { filename: asset.filename, sourcePath: asset.absolutePath });
+    assetsCopied++;
+  }
+
+  let urlsCopied = 0;
+  const targetUrls = new Set(listProjectContextUrls(workspaceRootPath, targetSlug).map((entry) => entry.url));
+  for (const entry of listProjectContextUrls(workspaceRootPath, sourceSlug)) {
+    if (targetUrls.has(entry.url)) continue;
+    addProjectContextUrl(workspaceRootPath, targetSlug, { url: entry.url, title: entry.title, note: entry.note });
+    targetUrls.add(entry.url);
+    urlsCopied++;
+  }
+
+  const detailsCopied = options.includeDetails !== false && !!source.details?.trim();
+  if (detailsCopied) updateProject(workspaceRootPath, targetSlug, { details: source.details });
+
+  return { assetsCopied, urlsCopied, detailsCopied };
+}
+
+/**
+ * Create a project with its starting context in one step (New project form): the config,
+ * the files in `input.assets`, the links in `input.contextUrls`, and, for "Import from
+ * project", what `copyProjectContext` copies from `input.copyFromProjectId`. Instructions
+ * typed in the form win over the imported ones. If any step fails the half-made project
+ * is removed and the error is thrown, so a failed Create leaves nothing behind.
+ */
+export function createProjectWithContext(
+  workspaceRootPath: string,
+  input: CreateProjectInput,
+): ProjectConfig {
+  // Resolve the source first: an unknown source must fail before anything is written.
+  const source = input.copyFromProjectId ? loadProjectById(workspaceRootPath, input.copyFromProjectId) : null;
+  if (input.copyFromProjectId && !source) {
+    throw new Error(`Project to import from was not found: ${input.copyFromProjectId}`);
+  }
+  // Validate every link up front for the same reason.
+  for (const entry of input.contextUrls ?? []) normalizeProjectContextUrl(entry.url);
+
+  const { assets, contextUrls, copyFromProjectId: _copyFrom, ...base } = input;
+  const config = createProject(workspaceRootPath, base);
+  try {
+    if (source) {
+      copyProjectContext(workspaceRootPath, source.config.slug, config.slug, {
+        includeDetails: !input.details?.trim(),
+      });
+    }
+    for (const asset of assets ?? []) uploadProjectAsset(workspaceRootPath, config.slug, asset);
+    for (const entry of contextUrls ?? []) addProjectContextUrl(workspaceRootPath, config.slug, entry);
+  } catch (error) {
+    deleteProject(workspaceRootPath, config.slug);
+    throw error;
+  }
+  return loadProjectConfig(workspaceRootPath, config.slug) ?? config;
 }
 
 /**
@@ -419,15 +496,7 @@ export function listProjectAssets(
   return assets;
 }
 
-export interface UploadProjectAssetInput {
-  filename: string;
-  /** Base64-encoded contents (preferred for cross-process IPC) */
-  base64?: string;
-  /** Raw text contents (for small text/markdown uploads) */
-  text?: string;
-  /** Absolute source path on disk; copied into the assets folder */
-  sourcePath?: string;
-}
+export type { UploadProjectAssetInput } from './types.ts';
 
 /**
  * Upload (write) an asset into the project's assets directory.

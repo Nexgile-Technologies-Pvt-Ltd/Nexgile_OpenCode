@@ -67,6 +67,7 @@ test('#git diff, #repository, #url and #folder add their context to the message'
   // A project whose working directory is the repository; its sessions start there.
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: /^Start from scratch/ }).click()
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await window.getByRole('button', { name: 'Settings', exact: true }).last().click()
@@ -137,6 +138,7 @@ test('#folder, #repository and #git diff never send files .nexgileignore exclude
 
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: /^Start from scratch/ }).click()
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await window.getByRole('button', { name: 'Settings', exact: true }).last().click()
@@ -185,6 +187,7 @@ test('#current, #code and Ctrl/Cmd+L never send an open file .nexgileignore excl
   await completeOnboardingWithFakeLlm(window, llm)
   await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
   await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByRole('button', { name: /^Start from scratch/ }).click()
   await window.getByPlaceholder('Project name').fill(PROJECT)
   await window.getByRole('button', { name: 'Create', exact: true }).click()
   await window.getByRole('button', { name: 'Settings', exact: true }).last().click()

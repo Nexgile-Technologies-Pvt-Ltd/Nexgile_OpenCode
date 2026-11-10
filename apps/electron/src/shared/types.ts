@@ -1254,6 +1254,8 @@ export interface ElectronAPI {
   deleteProjectAsset(workspaceId: string, projectSlug: string, filename: string): Promise<void>
   addProjectUrl(workspaceId: string, projectSlug: string, input: import('@nexgile/shared/projects/types').AddProjectContextUrlInput): Promise<import('@nexgile/shared/projects/types').ProjectContextUrl>
   removeProjectUrl(workspaceId: string, projectSlug: string, idOrUrl: string): Promise<boolean>
+  /** "Before you start": can the folder be read, and does Git run there when it is a repository (PRJ-01). */
+  checkProjectFolder(workspaceId: string, path: string): Promise<import('@nexgile/shared/projects/types').ProjectFolderCheck>
   onProjectsChanged(callback: (workspaceId: string, projects: unknown) => void): () => void
 
   // Pages (workspace-scoped mini dashboards)

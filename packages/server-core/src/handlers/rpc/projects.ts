@@ -17,6 +17,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.projects.DELETE_ASSET,
   RPC_CHANNELS.projects.ADD_URL,
   RPC_CHANNELS.projects.REMOVE_URL,
+  RPC_CHANNELS.projects.CHECK_FOLDER,
 ] as const
 
 export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -48,21 +49,43 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
       ?? loadProjectById(workspace.rootPath, projectIdOrSlug)
   })
 
-  // Create a new project
+  // Create a new project (New project form, PRJ-01): name plus, optionally, its folder,
+  // instructions, files, links, and a project to import instructions, files and links from.
   server.handle(RPC_CHANNELS.projects.CREATE, async (_ctx, workspaceId: string, input: import('@nexgile/shared/projects').CreateProjectInput) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    const { createProject } = await import('@nexgile/shared/projects')
-    const project = createProject(workspace.rootPath, {
+    const workingDirectory = input.workingDirectory?.trim() || undefined
+    if (workingDirectory) {
+      // The form ran "Before you start" already; check again here so a folder that went
+      // away (or a caller that skipped the form) never becomes a project's folder.
+      const { checkProjectFolder, folderCheckBlocksCreate } = await import('../../services/project-folder-check')
+      const check = await checkProjectFolder(workingDirectory)
+      if (folderCheckBlocksCreate(check)) {
+        const problem = check.problems[0]
+        throw new Error(`The folder cannot be read (${problem?.code ?? 'unknown'}${problem?.detail ? `: ${problem.detail}` : ''}): ${check.path}`)
+      }
+    }
+    const { createProjectWithContext } = await import('@nexgile/shared/projects')
+    const project = createProjectWithContext(workspace.rootPath, {
       name: input.name?.trim() || 'New Project',
       description: input.description,
-      workingDirectory: input.workingDirectory,
-      details: input.details,
+      workingDirectory,
+      details: input.details?.trim() || undefined,
       colorTheme: input.colorTheme,
+      color: input.color,
+      assets: input.assets,
+      contextUrls: input.contextUrls,
+      copyFromProjectId: input.copyFromProjectId,
     })
     await broadcastChanged(workspaceId, workspace.rootPath)
-    log.info(`Created project: ${project.slug}`)
+    log.info(`Created project: ${project.slug}${input.copyFromProjectId ? ` (imported from ${input.copyFromProjectId})` : ''}`)
     return project
+  })
+
+  // "Before you start": check a folder before it becomes a project's folder.
+  server.handle(RPC_CHANNELS.projects.CHECK_FOLDER, async (_ctx, _workspaceId: string, path: string) => {
+    const { checkProjectFolder } = await import('../../services/project-folder-check')
+    return checkProjectFolder(path)
   })
 
   // Update project (partial patch). Slug stays stable.
