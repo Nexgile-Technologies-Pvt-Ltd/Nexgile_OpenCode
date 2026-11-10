@@ -9,6 +9,7 @@ import { join, parse as parsePath } from 'path'
 import { existsSync, mkdirSync } from 'fs'
 import { app, type Session as ElectronSession } from 'electron'
 import { mainLog } from '../logger'
+import { userFolderPath } from '../user-folders'
 import { MAX_NETWORK_LOG_ENTRIES } from './constants'
 import { originOf } from './sign-in-popups'
 import type { BrowserInstance, BrowserNetworkEntry, BrowserDownloadEntry } from './types'
@@ -56,7 +57,7 @@ export function resolveDownloadsDir(this: BrowserPaneManager, instance: BrowserI
     }
   }
   // Fallback: OS downloads folder for manual/unbound windows
-  return app.getPath('downloads')
+  return userFolderPath(app, 'downloads')
 }
 
 export function uniqueFilename(this: BrowserPaneManager, dir: string, filename: string): string {

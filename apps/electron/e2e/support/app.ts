@@ -5,7 +5,7 @@
  * the app that is already running.
  */
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +13,20 @@ import { fileURLToPath } from 'node:url'
 
 export const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const APP_DIR = join(REPO_ROOT, 'apps', 'electron')
+
+/**
+ * Makes `app.getPath('documents' | 'downloads')` throw in the running app, as Electron does on
+ * Windows when a known folder can't be resolved (e.g. it points at a missing location).
+ */
+export async function breakKnownFolders(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ app: electronApp }) => {
+    const original = electronApp.getPath.bind(electronApp)
+    electronApp.getPath = ((name: Parameters<typeof electronApp.getPath>[0]) => {
+      if (name === 'documents' || name === 'downloads') throw new Error(`Failed to get '${name}' path`)
+      return original(name)
+    }) as typeof electronApp.getPath
+  })
+}
 
 /** Path of the Electron binary installed by the `electron` package. */
 function electronBinary(): string {
@@ -33,8 +47,12 @@ export interface AppProfile {
 
 export function createProfile(): AppProfile {
   const base = mkdtempSync(join(tmpdir(), 'nexgile-e2e-'))
+  // A real user's home folder always exists: tests that save there (exports) and the app's
+  // first-run setup must not fail on a missing folder (Windows creates nothing in it).
+  const home = join(base, 'home')
+  mkdirSync(home, { recursive: true })
   return {
-    home: join(base, 'home'),
+    home,
     configDir: join(base, 'config'),
     userDataDir: join(base, 'user-data'),
     dispose: () => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),

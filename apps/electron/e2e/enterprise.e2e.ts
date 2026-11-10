@@ -7,6 +7,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { breakKnownFolders } from './support/app'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { otlpAttr, startFakeOtlpCollector, type FakeOtlpCollector } from './support/fake-otlp-collector'
 import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
@@ -171,6 +172,9 @@ test.describe('audit export', () => {
       dialog.showSaveDialog = (async () => ({ canceled: false, filePath: path })) as typeof dialog.showSaveDialog
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog
     }, savePath)
+
+    // Windows can fail to resolve Documents (Electron's getPath throws): exporting still works.
+    await breakKnownFolders(app)
 
     // JSON Lines, content off (the default)
     await stubDialogs(jsonl)

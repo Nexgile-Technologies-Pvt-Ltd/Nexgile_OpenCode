@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from '@playwright/test'
 import { expect, test } from './support/fixtures'
+import { breakKnownFolders } from './support/app'
 import { lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
 
@@ -57,6 +58,9 @@ test('exports a chat, with its tool calls, to a Markdown file from the session m
   await expect(transcriptMessage(window, REPLY)).toBeVisible({ timeout: 90_000 })
   await sendPrompt(window, 'please list the folder')
   await expect(transcriptMessage(window, 'The folder has one file.')).toBeVisible({ timeout: 90_000 })
+
+  // Windows can fail to resolve Documents (Electron's getPath throws): exporting still works.
+  await breakKnownFolders(app)
 
   // Session menu (right-click the chat in the sidebar) → Export as Markdown…
   const target = join(profile.home, 'exported-chat.md')

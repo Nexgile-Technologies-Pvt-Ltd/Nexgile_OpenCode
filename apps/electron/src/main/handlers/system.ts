@@ -8,6 +8,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from './handler-deps'
 import { applyDefaultZoom } from '../zoom'
+import { userFolderPath, userHomePath } from '../user-folders'
 import { TITLE_BAR_OVERLAY_HEIGHT } from '../../shared/window-chrome'
 
 export const GUI_HANDLED_CHANNELS = [
@@ -254,7 +255,7 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
     const dialogOptions = {
       title: options.title,
       // Only the name is taken from the caller; the folder is the last one used, else Documents
-      defaultPath: join(lastSaveDirectory ?? app.getPath('documents'), basename(options.defaultFileName)),
+      defaultPath: join(lastSaveDirectory ?? userFolderPath(app, 'documents'), basename(options.defaultFileName)),
       filters: options.filters,
       properties: ['createDirectory', 'showOverwriteConfirmation'] as Array<'createDirectory' | 'showOverwriteConfirmation'>,
     }
@@ -278,7 +279,7 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
       ?? undefined
     const dialogOptions = {
       title: options.title,
-      defaultPath: join(lastSaveDirectory ?? app.getPath('documents'), basename(options.defaultFileName)),
+      defaultPath: join(lastSaveDirectory ?? userFolderPath(app, 'documents'), basename(options.defaultFileName)),
       filters: [{ name: 'PDF', extensions: ['pdf'] }],
       properties: ['createDirectory', 'showOverwriteConfirmation'] as Array<'createDirectory' | 'showOverwriteConfirmation'>,
     }
@@ -412,7 +413,7 @@ export async function exportLogs(env: DiagnosticsEnv): Promise<import('@nexgile/
     workspaces: getWorkspaces().map(ws => ({ id: ws.id, name: ws.name, rootPath: ws.rootPath })),
     loadSources: (rootPath) => loadWorkspaceSources(rootPath) as unknown as Array<{ config: Record<string, unknown> }>,
   })
-  const result = diagnostics.writeDebugZip(diagnostics.resolveExportFolder(app.getPath('downloads'), app.getPath('home')), {
+  const result = diagnostics.writeDebugZip(diagnostics.resolveExportFolder(userFolderPath(app, 'downloads'), userHomePath(app)), {
     groups: diagnostics.collectLogGroups(mainLogFile),
     systemInfo,
   })

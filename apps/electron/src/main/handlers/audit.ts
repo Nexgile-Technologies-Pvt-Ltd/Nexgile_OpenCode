@@ -9,6 +9,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { AuditExportOptions, AuditExportResult, AuditVerifyResult } from '@nexgile/shared/audit/types'
 import type { HandlerDeps } from './handler-deps'
+import { userFolderPath } from '../user-folders'
 
 export const GUI_HANDLED_CHANNELS = [
   RPC_CHANNELS.audit.EXPORT,
@@ -36,7 +37,7 @@ export function registerAuditGuiHandlers(server: RpcServer, deps: HandlerDeps): 
     const win = await parentWindow(deps, ctx.webContentsId)
     const saveOptions: Electron.SaveDialogOptions = {
       title: 'Export audit record',
-      defaultPath: join(app.getPath('documents'), defaultFileName(format)),
+      defaultPath: join(userFolderPath(app, 'documents'), defaultFileName(format)),
       filters: format === 'csv'
         ? [{ name: 'CSV', extensions: ['csv'] }]
         : [{ name: 'JSON Lines', extensions: ['jsonl'] }],

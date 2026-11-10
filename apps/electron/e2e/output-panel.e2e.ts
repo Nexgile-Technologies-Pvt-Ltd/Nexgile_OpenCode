@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { unzipSync, strFromU8 } from 'fflate'
 import { expect, test } from './support/fixtures'
-import { REPO_ROOT } from './support/app'
+import { REPO_ROOT, breakKnownFolders } from './support/app'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt, transcriptMessage } from './support/setup'
 
@@ -110,8 +110,10 @@ test('KR-117: MCP server logs and hook runs show in the Output panel', async ({ 
 })
 
 test('KR-133: Export logs writes a debug zip and the log folders are listed', async ({ launch, profile }) => {
-  const { window, pageErrors } = await launch()
+  const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
+  // Windows can fail to resolve Downloads (Electron's getPath throws): the zip goes to <home>/Downloads.
+  await breakKnownFolders(app)
 
   await window.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+U' : 'Control+Shift+U')
   await expect(window.getByText('Logs folder', { exact: true })).toBeVisible()
