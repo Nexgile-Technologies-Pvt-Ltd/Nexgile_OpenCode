@@ -18,8 +18,9 @@
 
 import { app, dialog, ipcMain, type IpcMainEvent } from 'electron'
 import { existsSync, statSync } from 'fs'
-import { writeFile } from 'fs/promises'
+import { mkdir, writeFile } from 'fs/promises'
 import { join } from 'path'
+import { stepArtifactDir } from './steps'
 import {
   BROWSER_FIELD_PICKER_KINDS,
   BROWSER_FIELD_PICKER_MAX_OPTIONS,
@@ -293,12 +294,17 @@ function answerLeave(manager: BrowserPaneManager, instance: BrowserInstance, acc
   return accept ? 'Left the page.' : 'Stayed on the page.'
 }
 
-/** Save the page as a PDF, as it would print: into `filePath`, or the browser's downloads folder. */
+/**
+ * Save the page as a PDF, as it would print: into `filePath` (the person's choice), or the browser's
+ * step files for the agent, so its step can open it ("Open the PDF") and nothing lands in the
+ * person's Downloads unasked.
+ */
 async function savePagePdf(manager: BrowserPaneManager, instance: BrowserInstance, filePath?: string): Promise<string> {
   const data = await instance.pageView.webContents.printToPDF({ printBackground: true })
   let target = filePath
   if (!target) {
-    const dir = manager.resolveDownloadsDir(instance)
+    const dir = stepArtifactDir(instance, 'pdf')
+    await mkdir(dir, { recursive: true })
     const base = (instance.title || 'page').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'page'
     target = join(dir, manager.uniqueFilename(dir, `${base}.pdf`))
   }
@@ -369,6 +375,7 @@ export async function answerPageCard(this: BrowserPaneManager, id: string, answe
     const choice = await dialog.showSaveDialog(parent, { defaultPath, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (choice.canceled || !choice.filePath) return { ok: false }
     const saved = await savePagePdf(this, instance, choice.filePath)
+    this.noteStep(instance, 'You saved the page as a PDF', { artifact: { kind: 'pdf', path: saved } })
     closeCard(this, instance, { result: `The user saved the page as a PDF: ${saved}` })
     return { ok: true, result: saved }
   }
@@ -441,6 +448,8 @@ export async function pageCardsForSession(this: BrowserPaneManager, sessionId: s
         return { exists: true, card: null, result: 'Closed the print request without saving.' }
       }
       const saved = await savePagePdf(this, instance)
+      // Answering the print card is no browser_tool command: the save is a note of the session that opens the PDF
+      this.noteStep(instance, 'The agent saved the page as a PDF', { artifact: { kind: 'pdf', path: saved } })
       closeCard(this, instance, { result: `Saved the page as a PDF: ${saved}` })
       return { exists: true, card: null, result: `Saved the page as a PDF, laid out as it would print: ${saved}` }
     }

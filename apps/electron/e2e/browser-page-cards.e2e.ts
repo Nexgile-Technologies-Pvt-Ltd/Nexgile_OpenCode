@@ -6,8 +6,9 @@
  * file field the file chooser card (`upload <path>`). While the agent has the page, the card says
  * the agent answers it; Take over lets the user answer. The user picks a date in the calendar,
  * a file "From workspace…" (only the files the field takes) and one with Browse… (the OS dialog).
+ * A print request saved as a PDF, by the agent or the user, is a step that opens the PDF (BRW-05).
  */
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -192,5 +193,71 @@ test('confirm(), a date field and a file field become cards the agent and the us
   goOn.resolve()
   await expect.poll(() => llm!.toolResult(11), { timeout: 30_000 }).toBeDefined()
   await expect(window.getByText('The form is filled in.').first()).toBeVisible({ timeout: 60_000 })
+  expect(pageErrors).toEqual([])
+})
+
+test('a print request saved as a PDF is a step that opens the PDF, by the agent or the user (BRW-05, BRW-11)', async ({ launch, profile }) => {
+  site = await startSiteServer()
+  const form = `${site.allowedOrigin}/form`
+  llm = await startScriptedLlmServer({
+    model: MODEL,
+    script: [
+      { toolPattern: /^read$/i, arguments: { path: join(profile.configDir, 'docs', 'browser-tools.md') } },
+      { toolPattern: /browser_tool$/, arguments: { command: ['navigate', form] } },
+      // 2: the Print button calls window.print()
+      { toolPattern: /browser_tool$/, arguments: { command: 'click-at 120 415' } },
+      { toolPattern: /browser_handle_dialog$/, arguments: { accept: true } },
+    ],
+    finalReply: 'Saved it.',
+  })
+
+  const { app, window, pageErrors } = await launch()
+  await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
+  await sendMessage(window, 'Save the form as a PDF')
+  await expect.poll(() => llm!.toolResult(3), { timeout: 120_000 }).toBeDefined()
+
+  // The agent's PDF is kept with the browser's step files, not in Downloads
+  const saved = llm.toolResult(3)!
+  expect(saved).toContain('Saved the page as a PDF, laid out as it would print:')
+  const agentPdf = saved.slice(saved.indexOf(':') + 1).trim().split('\n')[0]!.trim()
+  expect(agentPdf).toContain(join('browser', 'artifacts'))
+  expect(agentPdf).toMatch(/\.pdf$/)
+  expect(existsSync(agentPdf)).toBe(true)
+  expect(readFileSync(agentPdf).subarray(0, 5).toString()).toBe('%PDF-')
+  await expect(window.getByText('Saved it.').first()).toBeVisible({ timeout: 60_000 })
+
+  // Its step opens the PDF
+  const stepsButton = window.getByRole('button', { name: 'Steps: what the agent did in this session' })
+  if (!(await stepsButton.isVisible().catch(() => false))) await window.getByRole('button', { name: 'Browser', exact: true }).click()
+  await expect(stepsButton).toBeVisible({ timeout: 30_000 })
+  if ((await stepsButton.getAttribute('aria-pressed')) !== 'true') await stepsButton.click()
+  const steps = window.locator('[data-browser-steps]')
+  const pdfLinks = steps.getByRole('button', { name: 'Open the PDF' })
+  await expect(pdfLinks).toHaveCount(1, { timeout: 30_000 })
+  await expect(pdfLinks.first()).toHaveAttribute('title', agentPdf)
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = []
+    ;(globalThis as { __openedPaths?: string[] }).__openedPaths = opened
+    shell.openPath = async (path: string) => { opened.push(path); return '' }
+  })
+  await pdfLinks.first().click()
+  await expect.poll(() => app.evaluate(() => (globalThis as { __openedPaths?: string[] }).__openedPaths ?? [])).toEqual([agentPdf])
+
+  // The user saves one where they choose: a note of the session that opens it
+  const userPdf = join(profile.home, 'chosen.pdf')
+  await app.evaluate(({ dialog }, target) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath: target })) as typeof dialog.showSaveDialog
+  }, userPdf)
+  await inPage(app, form, `setTimeout(() => document.getElementById('print').click(), 0); true`)
+  const printCard = card(window, 'print')
+  await expect(printCard).toBeVisible({ timeout: 30_000 })
+  const takeOver = printCard.getByRole('button', { name: 'Take over' })
+  if (await takeOver.isVisible().catch(() => false)) await takeOver.click()
+  await printCard.getByRole('button', { name: 'Save as PDF' }).click()
+  await expect(printCard).toHaveCount(0)
+  await expect.poll(() => existsSync(userPdf)).toBe(true)
+  const note = steps.locator('li', { hasText: 'You saved the page as a PDF' })
+  await expect(note).toHaveAttribute('data-step-status', 'note')
+  await expect(note.getByRole('button', { name: 'Open the PDF' })).toHaveAttribute('title', userPdf)
   expect(pageErrors).toEqual([])
 })

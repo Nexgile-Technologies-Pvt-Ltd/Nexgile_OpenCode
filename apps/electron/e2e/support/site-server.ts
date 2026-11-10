@@ -113,7 +113,8 @@ export async function startSiteServer(): Promise<SiteServer> {
         <label for="doc" style="position:absolute;left:20px;top:230px">Invoice</label>
         <input id="doc" type="file" accept=".txt" style="${at(260)}" onchange="document.getElementById('result').textContent = 'file:' + (this.files[0] ? this.files[0].name : '')" oncancel="document.getElementById('result').textContent = 'file:cancelled'">
         <label for="colour" style="position:absolute;left:20px;top:310px">Country</label>
-        <select id="colour" style="${at(340)}" onchange="document.getElementById('result').textContent = 'country:' + this.value"><option value="fr">France</option><option value="gb">United Kingdom</option></select>`))
+        <select id="colour" style="${at(340)}" onchange="document.getElementById('result').textContent = 'country:' + this.value"><option value="fr">France</option><option value="gb">United Kingdom</option></select>
+        <button id="print" style="${at(400)}" onclick="window.print(); document.getElementById('result').textContent = 'printed'">Print</button>`))
       return
     }
     if (path === '/signin') {
