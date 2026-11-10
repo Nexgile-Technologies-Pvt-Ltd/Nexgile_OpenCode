@@ -1,4 +1,7 @@
+import type { ProviderConfig as ProviderConfigInput } from '@earendil-works/pi-coding-agent';
+import { mistralConversationsApi } from '@earendil-works/pi-ai/api/mistral-conversations.lazy';
 import { CLOUDFLARE_AI_GATEWAY_PROVIDER, parseCloudflareGatewayUrl } from '../../shared/src/config/cloudflare-gateway.ts';
+import { isCodestralModel, type ProviderOptions } from '../../shared/src/config/provider-options.ts';
 
 /**
  * Environment the Pi SDK reads a tenant-specific endpoint from, derived from the
@@ -25,6 +28,9 @@ export function providerEndpointEnv(provider: string | undefined, baseUrl: strin
 const REGIONAL_BASE_URL_HOSTS: Readonly<Record<string, readonly string[]>> = {
   // OpenAI data residency (the OpenAI EU / OpenAI US presets, PRV-05)
   openai: ['eu.api.openai.com', 'us.api.openai.com'],
+  // Z.ai entrypoints (PRV-02): international (api.z.ai) or China (open.bigmodel.cn),
+  // coding plan or standard API
+  zai: ['api.z.ai', 'open.bigmodel.cn'],
 };
 
 /**
@@ -44,4 +50,53 @@ export function providerBaseUrlOverride(provider: string | undefined, baseUrl: s
   } catch {
     return null;
   }
+}
+
+/** A provider registration that changes where (some of) a built-in provider's models are called. */
+export interface ProviderEndpointOverride {
+  provider: string;
+  config: ProviderConfigInput;
+  /** For the debug log. */
+  description: string;
+}
+
+/**
+ * Every endpoint change a connection makes to its Pi provider:
+ * - a regional base URL (OpenAI EU / US, Z.ai entrypoints), from `providerBaseUrlOverride`;
+ * - Bedrock's VPC endpoint (PRV-02): all models are called there;
+ * - Mistral's Codestral base URL (PRV-02): only `codestral-*` models are called there.
+ * Custom endpoints have their own provider and get none.
+ */
+export function providerEndpointOverrides(
+  provider: string | undefined,
+  baseUrl: string | undefined,
+  options: ProviderOptions | undefined,
+): ProviderEndpointOverride[] {
+  const overrides: ProviderEndpointOverride[] = [];
+  const regional = providerBaseUrlOverride(provider, baseUrl);
+  if (regional) {
+    overrides.push({ provider: regional.provider, config: { baseUrl: regional.baseUrl }, description: `base URL ${regional.baseUrl}` });
+  }
+  const vpc = options?.bedrock?.vpcEndpoint?.trim();
+  if (provider === 'amazon-bedrock' && vpc) {
+    overrides.push({ provider, config: { baseUrl: vpc.replace(/\/+$/, '') }, description: `VPC endpoint ${vpc}` });
+  }
+  const codestral = options?.mistral?.codestralBaseUrl?.trim().replace(/\/+$/, '');
+  if (provider === 'mistral' && codestral) {
+    const streams = mistralConversationsApi();
+    overrides.push({
+      provider,
+      config: {
+        api: 'mistral-conversations',
+        // The built-in Mistral stream, with Codestral models pointed at their own base URL
+        streamSimple: (model, context, streamOptions) => streams.streamSimple(
+          isCodestralModel(model.id) ? { ...model, baseUrl: codestral } : model,
+          context,
+          streamOptions,
+        ),
+      },
+      description: `Codestral base URL ${codestral}`,
+    });
+  }
+  return overrides;
 }

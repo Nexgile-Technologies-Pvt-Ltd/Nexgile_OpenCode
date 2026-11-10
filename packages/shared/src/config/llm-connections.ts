@@ -18,6 +18,7 @@ import {
 } from './models';
 import type { CredentialManager } from '../credentials/manager.ts';
 import type { ProfileModelSettings } from './profile-settings.ts';
+import type { ProviderOptions } from './provider-options.ts';
 import type { FoundryConnectionConfig, VertexConnectionConfig } from './provider-catalog.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isModelAllowed } from '../managed-settings/match.ts';
@@ -130,6 +131,18 @@ export interface CustomEndpointConfig {
    * as `draft_model` with every chat request.
    */
   draftModel?: string;
+  /**
+   * OpenAI Compatible "Use custom Host header" (PRV-02): sent as the `Host` header
+   * with every request, for gateways that route by host name.
+   */
+  hostHeader?: string;
+  /**
+   * OpenAI Compatible reasoning toggle (PRV-02): the endpoint's models take a
+   * reasoning effort, sent as `reasoning_effort` from the session's thinking level.
+   */
+  reasoning?: boolean;
+  /** Ollama context window size (PRV-02), sent as `options.num_ctx` (minimum 128). */
+  numCtx?: number;
 }
 
 /**
@@ -272,6 +285,13 @@ export interface LlmConnection {
    * comes from providerType, piAuthProvider, baseUrl and customEndpoint.
    */
   providerPreset?: string;
+
+  /**
+   * Provider-specific options (PRV-02): Bedrock auth extras, custom ARN, inference
+   * scope, service tier, VPC endpoint, prompt caching and 1M context; OpenRouter
+   * provider routing; Mistral's Codestral base URL. See `provider-options.ts`.
+   */
+  providerOptions?: ProviderOptions;
 
   /** GCP Vertex AI settings (PRV-01). A pasted credentials JSON is in the credential store. */
   vertex?: VertexConnectionConfig;
@@ -1088,7 +1108,9 @@ export function toBedrockNativeId(modelId: string, regionPrefix?: string): strin
   const nativeId = BEDROCK_MODEL_MAP[normalizedModelId]
   if (!nativeId) return normalizedModelId
   if (!regionPrefix || regionPrefix === 'us') return nativeId
-  // BEDROCK_MODEL_MAP stores us.* variants — swap the region prefix
+  // 'none': the in-region model id, without an inference profile (PRV-02)
+  if (regionPrefix === 'none') return nativeId.replace(/^us\./, '')
+  // BEDROCK_MODEL_MAP stores us.* variants — swap the region prefix (eu, global, …)
   return nativeId.replace(/^us\./, `${regionPrefix}.`)
 }
 

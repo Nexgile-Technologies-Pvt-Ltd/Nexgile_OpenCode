@@ -1,5 +1,5 @@
 import { RPC_CHANNELS, SETUP_CONNECTION_TEST_TIMEOUT_MS, type LlmConnectionSetup, type ListProviderModelsParams, type ListProviderModelsResult } from '@nexgile/shared/protocol'
-import { getLlmConnections, getLlmConnection, addLlmConnection, updateLlmConnection, deleteLlmProfile, duplicateLlmConnection, detachLlmProfileCredentials, validateProfileName, ProfileError, PROFILE_ERROR_MESSAGES, type ProfileErrorCode, getDefaultLlmConnection, setDefaultLlmConnection, touchLlmConnection, isCompatProvider, isAnthropicProvider, getDefaultModelsForConnection, getDefaultModelForConnection, type LlmConnection, type LlmConnectionWithStatus, toBedrockNativeId, deriveBedrockRegionPrefix } from '@nexgile/shared/config'
+import { getLlmConnections, getLlmConnection, addLlmConnection, updateLlmConnection, deleteLlmProfile, duplicateLlmConnection, detachLlmProfileCredentials, validateProfileName, ProfileError, PROFILE_ERROR_MESSAGES, type ProfileErrorCode, getDefaultLlmConnection, setDefaultLlmConnection, touchLlmConnection, isCompatProvider, isAnthropicProvider, getDefaultModelsForConnection, getDefaultModelForConnection, type LlmConnection, type LlmConnectionWithStatus, toBedrockNativeId, fromBedrockNativeId, bedrockInferencePrefix, bedrockAuthTypeFor, normalizeProviderOptions, validateBedrockArn } from '@nexgile/shared/config'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { setSetupDeferred } from '@nexgile/shared/config/storage'
 import {
@@ -196,7 +196,26 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       // Pi+Bedrock auth method override — set authType for IAM or environment auth.
       // providerType stays 'pi' (Bedrock routes through Pi SDK).
       if (setup.bedrockAuthMethod) {
-        updates.authType = setup.bedrockAuthMethod
+        updates.authType = bedrockAuthTypeFor(setup.bedrockAuthMethod)
+      }
+
+      // Provider-specific options (PRV-02). A custom ARN must be well formed and in the
+      // connection's region before it replaces the model id on every request.
+      if (setup.providerOptions !== undefined) {
+        const providerOptions = normalizeProviderOptions(setup.providerOptions)
+        const arn = providerOptions?.bedrock?.customArn
+        if (arn) {
+          const check = validateBedrockArn(arn, providerOptions?.bedrock?.region ?? setup.awsRegion)
+          if (!check.ok) {
+            return { success: false, error: check.error === 'invalidArnFormat'
+              ? 'Invalid ARN format. Please check the format requirements.'
+              : `The ARN's region (${check.arnRegion}) does not match the selected AWS region.` }
+          }
+        }
+        if (setup.bedrockAuthMethod === 'profile' && !providerOptions?.bedrock?.profile) {
+          return { success: false, error: 'Enter the AWS profile name.' }
+        }
+        updates.providerOptions = providerOptions
       }
 
       // Resolved Anthropic OAuth identity (issue #838). Threaded through SETUP so
@@ -242,10 +261,17 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         // For Pi+Bedrock, normalize bare Anthropic IDs to Bedrock-native before adding pi/ prefix
         // so that resolvePiModel() can find them in the amazon-bedrock registry.
         // Use the configured AWS region to select the correct inference profile prefix (us/eu).
-        const regionPrefix = isBedrockPi ? deriveBedrockRegionPrefix(setup.awsRegion) : undefined
+        // Cross-region (us./eu.), global (global.) or in-region model ids (PRV-02)
+        const bedrockOptions = (updates.providerOptions !== undefined ? updates.providerOptions : connection.providerOptions)?.bedrock
+        const regionPrefix = isBedrockPi
+          ? bedrockInferencePrefix({ ...bedrockOptions, region: bedrockOptions?.region ?? setup.awsRegion })
+          : undefined
         const toPiModelId = (id: string) => {
           const bare = id.startsWith('pi/') ? id.slice(3) : id
-          const normalized = isBedrockPi ? toBedrockNativeId(bare, regionPrefix) : bare
+          // A form that sends Bedrock options chose the inference scope: re-map known
+          // native ids too (us. → global. …). Older callers keep native ids as they are.
+          const source = isBedrockPi && setup.providerOptions?.bedrock ? fromBedrockNativeId(bare) : bare
+          const normalized = isBedrockPi ? toBedrockNativeId(source, regionPrefix) : bare
           return `pi/${normalized}`
         }
         if (updates.models) {

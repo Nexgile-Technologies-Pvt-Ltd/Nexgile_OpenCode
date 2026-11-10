@@ -23,12 +23,23 @@ describe('connection body extras (LM Studio speculative decoding, PRV-01)', () =
 
   it('the extension reads the connection at each request', async () => {
     let endpoint: CustomEndpointConfig | undefined = { api: 'openai-completions', draftModel: 'draft-a' }
-    const extension = createRequestBodyExtension(() => endpoint)
+    const extension = createRequestBodyExtension(() => ({ customEndpoint: endpoint }))
     let handler: ((event: { type: string; payload: unknown }) => unknown) | undefined
     extension.factory({ on: (event: string, fn: typeof handler) => { if (event === 'before_provider_request') handler = fn } } as never)
     const body = { model: 'm', messages: [] }
     expect(await handler!({ type: 'before_provider_request', payload: body })).toEqual({ ...body, draft_model: 'draft-a' })
     endpoint = { api: 'openai-completions' }
     expect(await handler!({ type: 'before_provider_request', payload: body })).toBeUndefined()
+  })
+
+  it('the extension applies the connection\'s provider options (PRV-02)', async () => {
+    let order = ['anthropic']
+    const extension = createRequestBodyExtension(() => ({ provider: 'openrouter', providerOptions: { openRouter: { order, allowFallbacks: false } } }))
+    let handler: ((event: { type: string; payload: unknown }) => unknown) | undefined
+    extension.factory({ on: (event: string, fn: typeof handler) => { if (event === 'before_provider_request') handler = fn } } as never)
+    const body = { model: 'm', messages: [] }
+    expect(await handler!({ type: 'before_provider_request', payload: body })).toEqual({ ...body, provider: { order: ['anthropic'], allow_fallbacks: false } })
+    order = ['openai']
+    expect(await handler!({ type: 'before_provider_request', payload: body })).toEqual({ ...body, provider: { order: ['openai'], allow_fallbacks: false } })
   })
 })

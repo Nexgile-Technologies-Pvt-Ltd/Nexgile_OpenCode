@@ -22,6 +22,7 @@ import type { BoundPr, PrMonitorState } from './pr-watch'
 import type { BtwExchange, BtwUsage } from '../slash-commands/btw'
 import type { CustomEndpointConfig } from '../config/llm-connections'
 import type { FoundryConnectionConfig, VertexConnectionConfig } from '../config/provider-catalog'
+import type { BedrockAuthMethod, ProviderOptions } from '../config/provider-options'
 import type {
   AuthRequest as SharedAuthRequest,
   CredentialInputMode as SharedCredentialInputMode,
@@ -936,8 +937,12 @@ export interface LlmConnectionSetup {
   }
   /** AWS region for Pi+Bedrock connections */
   awsRegion?: string
-  /** Bedrock authentication method — determines auth type for Pi+Bedrock connections */
-  bedrockAuthMethod?: 'iam_credentials' | 'environment'
+  /**
+   * Bedrock authentication method — determines auth type for Pi+Bedrock connections.
+   * `profile` and `environment` use the AWS credential chain (`profile` with
+   * `providerOptions.bedrock.profile`); `api_key` stores a Bedrock API key as `credential`.
+   */
+  bedrockAuthMethod?: BedrockAuthMethod
   /**
    * Resolved Anthropic OAuth identity (issue #838), threaded through setup so it
    * persists for both new and re-auth connections. Optional and fail-soft.
@@ -957,6 +962,11 @@ export interface LlmConnectionSetup {
   foundry?: FoundryConnectionConfig
   /** Qwen Code OAuth credentials file (providerPreset 'qwen-code'). */
   credentialsPath?: string
+  /**
+   * Provider-specific options (PRV-02). `null` clears them; undefined keeps the
+   * stored ones.
+   */
+  providerOptions?: ProviderOptions | null
 }
 
 /** Request of `LLM_Connection:listProviderModels` (Refresh models in the setup form). */

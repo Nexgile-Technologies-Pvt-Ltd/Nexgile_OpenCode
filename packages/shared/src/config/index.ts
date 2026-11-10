@@ -20,3 +20,4 @@ export {
 export * from './notification-types.ts';
 export * from './trusted-folders.ts';
 export * from './provider-catalog.ts';
+export * from './provider-options.ts';

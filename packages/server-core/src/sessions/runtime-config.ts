@@ -51,6 +51,8 @@ export function buildRestartRequiredSignature(input: BackendRuntimeSignatureInpu
     slug: connection?.slug,
     providerType: connection?.providerType,
     piAuthProvider: connection?.piAuthProvider,
+    // Provider-specific options (PRV-02) go to the subprocess at init (and into its env)
+    providerOptions: connection?.providerOptions,
   }))
 }
 
@@ -67,6 +69,7 @@ export function buildBackendRuntimeSignature(input: BackendRuntimeSignatureInput
         providerType: connection.providerType,
         authType: connection.authType,
         defaultModel: connection.defaultModel,
+        providerOptions: connection.providerOptions,
         ...(isCompatProvider(connection.providerType)
           ? {
               baseUrl: connection.baseUrl,
@@ -81,6 +84,10 @@ export function buildBackendRuntimeSignature(input: BackendRuntimeSignatureInput
                     headers: connection.customEndpoint.headers,
                     // LM Studio speculative decoding (PRV-01): sent with every request
                     draftModel: connection.customEndpoint.draftModel,
+                    // OpenAI Compatible / Ollama options (PRV-02)
+                    hostHeader: connection.customEndpoint.hostHeader,
+                    reasoning: connection.customEndpoint.reasoning,
+                    numCtx: connection.customEndpoint.numCtx,
                   })
                 : undefined,
               models: normalizeCustomModels(connection),

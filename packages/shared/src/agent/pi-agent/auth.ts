@@ -138,6 +138,20 @@ export function buildAwsEnv(
 
   const env: Record<string, string> = {};
 
+  // Provider options (PRV-02): the region for every auth method, a named profile,
+  // and a Bedrock API key as the bearer token the AWS SDK sends.
+  const connection = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug) : null;
+  const bedrock = connection?.providerOptions?.bedrock;
+  if (bedrock?.region) env.AWS_REGION = bedrock.region;
+  if (bedrock?.profile && connection?.authType === 'environment') {
+    env.AWS_PROFILE = bedrock.profile;
+    this.debug(`Using AWS profile ${bedrock.profile} for Bedrock`);
+  }
+  if (piAuth?.credential.type === 'api_key' && connection?.authType === 'api_key') {
+    env.AWS_BEARER_TOKEN_BEDROCK = piAuth.credential.key;
+    this.debug('Injecting Bedrock API key as AWS_BEARER_TOKEN_BEDROCK');
+  }
+
   if (piAuth?.credential.type === 'iam') {
     env.AWS_ACCESS_KEY_ID = piAuth.credential.accessKeyId;
     env.AWS_SECRET_ACCESS_KEY = piAuth.credential.secretAccessKey;

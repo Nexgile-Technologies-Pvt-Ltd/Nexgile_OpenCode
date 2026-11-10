@@ -1,3 +1,5 @@
+import { endpointRequestHeaders } from '../../shared/src/config/provider-options.ts'
+
 export type CustomEndpointInput = 'text' | 'image'
 
 /** Custom endpoint protocol — determines which streaming adapter Pi SDK uses. */
@@ -19,11 +21,19 @@ export interface CustomEndpointConfig {
   headers?: Record<string, string>
   /** LM Studio speculative decoding: sent as `draft_model` in every chat request body. */
   draftModel?: string
+  /** OpenAI Compatible "Use custom Host header" (PRV-02): sent as `Host`. */
+  hostHeader?: string
+  /** OpenAI Compatible reasoning toggle (PRV-02): models take a reasoning effort. */
+  reasoning?: boolean
+  /** Ollama `num_ctx` (PRV-02), sent as `options.num_ctx`. */
+  numCtx?: number
 }
 
 export interface CustomEndpointModelDefaults {
   supportsImages?: boolean
   maxTokens?: number
+  /** Endpoint-wide reasoning toggle (PRV-02); a model's own `reasoning` wins. */
+  reasoning?: boolean
 }
 
 /** USD per million tokens, as the Pi SDK counts cost. */
@@ -116,7 +126,7 @@ export function buildCustomEndpointModelDef(
   return {
     id,
     name: id,
-    reasoning: overrides?.reasoning ?? false,
+    reasoning: overrides?.reasoning ?? defaults?.reasoning ?? false,
     input,
     cost: {
       input: cost?.input ?? 0,
@@ -135,9 +145,8 @@ export function buildCustomEndpointModelDef(
  * ask for the app's name). Only string values; undefined when there are none.
  */
 export function customEndpointProviderHeaders(
-  customEndpoint: Pick<CustomEndpointConfig, 'headers'> | undefined,
+  customEndpoint: Pick<CustomEndpointConfig, 'headers' | 'hostHeader'> | undefined,
 ): Record<string, string> | undefined {
-  const entries = Object.entries(customEndpoint?.headers ?? {})
-    .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[0].trim() !== '')
-  return entries.length > 0 ? Object.fromEntries(entries) : undefined
+  // Custom headers and the Host header (PRV-02), checked as header names / values
+  return endpointRequestHeaders(customEndpoint)
 }

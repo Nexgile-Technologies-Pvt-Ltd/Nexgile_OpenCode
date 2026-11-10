@@ -146,6 +146,8 @@ export function updateLlmConnection(slug: string, updates: Partial<Omit<LlmConne
     providerPreset: 'providerPreset' in updates ? (updates.providerPreset || undefined) : existing.providerPreset,
     vertex: 'vertex' in updates ? updates.vertex : existing.vertex,
     foundry: 'foundry' in updates ? updates.foundry : existing.foundry,
+    // Provider-specific options (PRV-02). `in` so a save can clear them.
+    providerOptions: 'providerOptions' in updates ? updates.providerOptions : existing.providerOptions,
     credentialsPath: 'credentialsPath' in updates ? (updates.credentialsPath || undefined) : existing.credentialsPath,
     // Resolved Anthropic OAuth identity (issue #838) — preserved across unrelated saves
     oauthAccountUuid: updates.oauthAccountUuid !== undefined ? updates.oauthAccountUuid : existing.oauthAccountUuid,

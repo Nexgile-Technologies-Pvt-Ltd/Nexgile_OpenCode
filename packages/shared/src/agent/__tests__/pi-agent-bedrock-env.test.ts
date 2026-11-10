@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import { PiAgent } from '../pi-agent.ts'
 import type { BackendConfig } from '../backend/types.ts'
+import { addLlmConnection } from '../../config/storage/llm-connections.ts'
+import { loadStoredConfig, saveConfig } from '../../config/storage.ts'
 
 function createConfig(): BackendConfig {
   return {
@@ -64,6 +66,39 @@ describe('PiAgent Bedrock env handling', () => {
 
     expect(env).toEqual({})
 
+    agent.destroy()
+  })
+
+  // PRV-02: the connection's Bedrock options reach the AWS SDK through the env
+  function storeBedrockConnection(slug: string, authType: 'environment' | 'api_key', bedrock: Record<string, unknown>) {
+    if (!process.env.NEXGILE_CONFIG_DIR) throw new Error('Run from the repository root so the test preload sets NEXGILE_CONFIG_DIR')
+    if (!loadStoredConfig()) saveConfig({ workspaces: [], activeWorkspaceId: null, activeSessionId: null } as never)
+    addLlmConnection({
+      slug, name: slug, providerType: 'pi', piAuthProvider: 'amazon-bedrock', authType,
+      providerOptions: { bedrock }, createdAt: Date.now(),
+    } as never)
+  }
+
+  it('buildAwsEnv sets AWS_PROFILE and AWS_REGION for a profile connection', () => {
+    storeBedrockConnection('prv02-env-profile', 'environment', { region: 'eu-west-1', profile: 'team-dev' })
+    const agent = new PiAgent({ ...createConfig(), connectionSlug: 'prv02-env-profile' })
+    const env = (agent as any).buildAwsEnv(null, { piAuthProvider: 'amazon-bedrock' }) as Record<string, string>
+    expect(env.AWS_PROFILE).toBe('team-dev')
+    expect(env.AWS_REGION).toBe('eu-west-1')
+    expect(env.AWS_BEARER_TOKEN_BEDROCK).toBeUndefined()
+    agent.destroy()
+  })
+
+  it('buildAwsEnv sends a Bedrock API key as AWS_BEARER_TOKEN_BEDROCK', () => {
+    storeBedrockConnection('prv02-env-api-key', 'api_key', { region: 'us-west-2' })
+    const agent = new PiAgent({ ...createConfig(), connectionSlug: 'prv02-env-api-key' })
+    const env = (agent as any).buildAwsEnv(
+      { credential: { type: 'api_key', key: 'bedrock-key' } },
+      { piAuthProvider: 'amazon-bedrock' },
+    ) as Record<string, string>
+    expect(env.AWS_BEARER_TOKEN_BEDROCK).toBe('bedrock-key')
+    expect(env.AWS_REGION).toBe('us-west-2')
+    expect(env.AWS_PROFILE).toBeUndefined()
     agent.destroy()
   })
 })

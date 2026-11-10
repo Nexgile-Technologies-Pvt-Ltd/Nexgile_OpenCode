@@ -9,6 +9,7 @@
  * Follows the Appearance settings pattern: app-level defaults + workspace overrides.
  */
 
+import type { ProviderOptions } from '@config/provider-options'
 import { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, IconButton } from '@/components/ui/button'
@@ -62,7 +63,7 @@ import { MentionBadge } from '@/components/ui/mention-badge'
 import { findMentionMatches } from '@/lib/mentions'
 import type { LoadedSkill, LoadedSource } from '../../../shared/types'
 import { getModelShortName, type ModelDefinition } from '@config/models'
-import { getModelsForProviderType, resolveMidStreamBehavior, type CustomEndpointApi, type MidStreamBehavior } from '@config/llm-connections'
+import { getModelsForProviderType, resolveMidStreamBehavior, type CustomEndpointApi, type CustomEndpointConfig, type MidStreamBehavior } from '@config/llm-connections'
 import type { FoundryConnectionConfig, VertexConnectionConfig } from '@config/provider-catalog'
 import { toast } from 'sonner'
 import { validateProfileName, isProfileErrorCode, type ProfileErrorCode } from '@nexgile/shared/config/profile-settings'
@@ -943,6 +944,9 @@ export default function AiSettingsPage() {
     foundry?: FoundryConnectionConfig
     credentialsPath?: string
     lmStudioDraftModel?: string
+    providerOptions?: ProviderOptions
+    customEndpoint?: CustomEndpointConfig
+    authType?: string
     connectionSlug?: string
   } | undefined>(undefined)
   const setFullscreenOverlayOpen = useSetAtom(fullscreenOverlayOpenAtom)
@@ -1245,6 +1249,10 @@ export default function AiSettingsPage() {
       foundry: connection.foundry,
       credentialsPath: connection.credentialsPath,
       lmStudioDraftModel: connection.customEndpoint?.draftModel,
+      // Provider-specific options (PRV-02)
+      providerOptions: connection.providerOptions,
+      customEndpoint: connection.customEndpoint,
+      authType: connection.authType,
       connectionSlug: connection.slug,
     })
 

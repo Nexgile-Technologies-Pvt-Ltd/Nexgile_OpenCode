@@ -11,6 +11,7 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { getProxyEnvVars } from '../../config/proxy-env.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
+import { getLlmConnection } from '../../config/storage.ts'
 import { loadProjectById, buildProjectPromptContext } from '../../projects/storage.ts'
 import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
@@ -251,6 +252,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     baseUrl: runtime.baseUrl,
     customEndpoint: runtime.customEndpoint,
     customModels: runtime.customModels,
+    // Provider-specific options (PRV-02): applied to each request by the subprocess
+    providerOptions: this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.providerOptions : undefined,
     autoCompactWindow: this.config.autoCompactWindow,
     // Default terminal profile (#32): the bash tool runs commands in this shell.
     shellProfile: this.shellProfile ?? undefined,

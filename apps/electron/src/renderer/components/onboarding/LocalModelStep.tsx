@@ -1,7 +1,8 @@
 /**
  * LocalModelStep — Onboarding step for local model configuration (Ollama).
  *
- * Shows endpoint URL and model fields only — no API key input.
+ * Shows endpoint URL and model fields, plus Ollama's optional API key and
+ * context window size (num_ctx, PRV-02).
  * Pre-filled with Ollama defaults (localhost:11434, qwen3-coder).
  */
 
@@ -11,11 +12,17 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 import { StepFormLayout, BackButton, ContinueButton } from "./primitives"
+import { OllamaNumCtxField } from "@/components/apisetup/ProviderOptionsFields"
+import { normalizeNumCtx } from "@config/provider-options"
 
 export interface LocalModelSubmitData {
   baseUrl: string
   model: string
   models: string[]
+  /** Optional Ollama API key (authenticated instances, Ollama cloud). */
+  apiKey?: string
+  /** Ollama context window size, sent as `options.num_ctx`. */
+  numCtx?: number
 }
 
 interface LocalModelStepProps {
@@ -42,6 +49,9 @@ export function LocalModelStep({
   const [baseUrl, setBaseUrl] = useState('http://localhost:11434')
   const [model, setModel] = useState('qwen3-coder')
   const [modelError, setModelError] = useState<string | null>(null)
+  const [apiKey, setApiKey] = useState('')
+  const [numCtx, setNumCtx] = useState('')
+  const [numCtxError, setNumCtxError] = useState<string | null>(null)
 
   const isDisabled = status === 'validating'
 
@@ -59,11 +69,19 @@ export function LocalModelStep({
       return
     }
 
+    const ctx = numCtx.trim()
+    if (ctx && !normalizeNumCtx(ctx)) {
+      setNumCtxError(t('apiSetup.provider.ollamaNumCtxInvalid'))
+      return
+    }
+
     setModelError(null)
     onSubmit({
       baseUrl: trimmedUrl,
       model: parsedModels[0],
       models: parsedModels,
+      ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+      ...(ctx ? { numCtx: normalizeNumCtx(ctx) } : {}),
     })
   }
 
@@ -139,6 +157,39 @@ export function LocalModelStep({
             {t("onboarding.localModel.modelHelper")}
           </p>
         </div>
+
+        {/* Ollama API key (PRV-02) */}
+        <div className="space-y-2">
+          <Label htmlFor="local-api-key">
+            {t("apiSetup.provider.ollamaApiKey")}{' '}
+            <span className="text-tertiary">· {t("apiSetup.provider.optional")}</span>
+          </Label>
+          <div className={cn(
+            "rounded-md shadow-minimal transition-colors",
+            "bg-sunken focus-within:bg-background"
+          )}>
+            <Input
+              id="local-api-key"
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              className="border-0 bg-transparent shadow-none"
+              disabled={isDisabled}
+              data-testid="local-api-key"
+            />
+          </div>
+          <p className="text-label-sm text-tertiary">{t("apiSetup.provider.ollamaApiKeyHelp")}</p>
+        </div>
+
+        <OllamaNumCtxField
+          value={numCtx}
+          onChange={(value) => {
+            setNumCtx(value)
+            setNumCtxError(null)
+          }}
+          disabled={isDisabled}
+          error={numCtxError}
+        />
 
         {/* Error message */}
         {status === 'error' && errorMessage && (

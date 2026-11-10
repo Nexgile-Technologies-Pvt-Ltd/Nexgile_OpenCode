@@ -19,6 +19,7 @@ import type { ProviderChoice } from '@/components/onboarding/ProviderSelectStep'
 import type { LocalModelSubmitData } from '@/components/onboarding/LocalModelStep'
 import type { ApiKeySubmitData } from '@/components/apisetup'
 import type { CustomEndpointConfig } from '@config/llm-connections'
+import type { BedrockAuthMethod } from '@config/provider-options'
 import { getCatalogProvider } from '@config/provider-catalog'
 import type { SetupNeeds, LlmConnectionSetup, ClaudeOAuthIdentityDto } from '../../shared/types'
 
@@ -147,7 +148,7 @@ export function apiSetupMethodToConnectionSetup(
     customEndpoint?: CustomEndpointConfig
     iamCredentials?: { accessKeyId: string; secretAccessKey: string; sessionToken?: string }
     awsRegion?: string
-    bedrockAuthMethod?: 'iam_credentials' | 'environment'
+    bedrockAuthMethod?: BedrockAuthMethod
     oauthIdentity?: ClaudeOAuthIdentityDto
   } & CatalogSetupFields,
   editingSlug: string | null,
@@ -195,12 +196,13 @@ export function apiSetupMethodToConnectionSetup(
         vertexCredentialsJson: options.vertexCredentialsJson,
         foundry: options.foundry,
         credentialsPath: options.credentialsPath,
+        providerOptions: options.providerOptions,
       }
   }
 }
 
 /** PRV-01 catalog provider fields of a setup (provider-catalog.ts). */
-type CatalogSetupFields = Pick<ApiKeySubmitData, 'providerPreset' | 'vertex' | 'vertexCredentialsJson' | 'foundry' | 'credentialsPath'>
+type CatalogSetupFields = Pick<ApiKeySubmitData, 'providerPreset' | 'vertex' | 'vertexCredentialsJson' | 'foundry' | 'credentialsPath' | 'providerOptions'>
 
 function catalogSetupFields(data: ApiKeySubmitData): CatalogSetupFields {
   return {
@@ -209,6 +211,7 @@ function catalogSetupFields(data: ApiKeySubmitData): CatalogSetupFields {
     vertexCredentialsJson: data.vertexCredentialsJson,
     foundry: data.foundry,
     credentialsPath: data.credentialsPath,
+    providerOptions: data.providerOptions,
   }
 }
 
@@ -272,7 +275,7 @@ export function useOnboarding({
       customEndpoint?: CustomEndpointConfig
       iamCredentials?: { accessKeyId: string; secretAccessKey: string; sessionToken?: string }
       awsRegion?: string
-      bedrockAuthMethod?: 'iam_credentials' | 'environment'
+      bedrockAuthMethod?: BedrockAuthMethod
       oauthIdentity?: ClaudeOAuthIdentityDto
     } & CatalogSetupFields,
     methodOverride?: ApiSetupMethod,
@@ -305,6 +308,7 @@ export function useOnboarding({
         vertexCredentialsJson: options?.vertexCredentialsJson,
         foundry: options?.foundry,
         credentialsPath: options?.credentialsPath,
+        providerOptions: options?.providerOptions,
       }, connectionSlugOverride ?? editingSlug, existingSlugs)
       // Use new unified API
       const result = await window.electronAPI.setupLlmConnection(
@@ -432,7 +436,8 @@ export function useOnboarding({
 
       // Bedrock (Pi+amazon-bedrock) — skip API key validation and connection test
       if (data.bedrockAuthMethod) {
-        const saved = await handleSaveConfig(undefined, {
+        // A Bedrock API key (PRV-02) is the connection's credential; other methods store none
+        const saved = await handleSaveConfig(data.apiKey.trim() || undefined, {
           baseUrl: data.baseUrl,
           connectionDefaultModel: data.connectionDefaultModel,
           models: data.models,
@@ -441,6 +446,7 @@ export function useOnboarding({
           iamCredentials: data.iamCredentials,
           awsRegion: data.awsRegion,
           bedrockAuthMethod: data.bedrockAuthMethod,
+          providerOptions: data.providerOptions,
         })
         if (saved) {
           setState(s => ({ ...s, credentialStatus: 'success', step: 'complete' }))
@@ -757,11 +763,12 @@ export function useOnboarding({
 
     try {
       // apiSetupMethod was set to 'anthropic_api_key' when entering local-model step
-      const saved = await handleSaveConfig(undefined, {
+      // Ollama API key and num_ctx (PRV-02): the key is the connection's credential
+      const saved = await handleSaveConfig(data.apiKey?.trim() || undefined, {
         baseUrl: data.baseUrl,
         connectionDefaultModel: data.model,
         models: data.models,
-        customEndpoint: { api: 'openai-completions' },
+        customEndpoint: { api: 'openai-completions', ...(data.numCtx ? { numCtx: data.numCtx } : {}) },
       })
 
       if (saved) {

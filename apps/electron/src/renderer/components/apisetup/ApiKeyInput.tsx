@@ -59,6 +59,31 @@ import {
   type RefreshModelsState,
   type VertexFieldValues,
 } from "./CatalogProviderFields"
+import {
+  BedrockOptionsFields,
+  CodestralBaseUrlField,
+  OllamaNumCtxField,
+  OpenAiCompatibleOptionsFields,
+  OpenRouterRoutingFields,
+  ZaiEntrypointField,
+  type BedrockOptionValues,
+  type OpenAiCompatibleValues,
+  type OpenRouterRoutingValues,
+} from "./ProviderOptionsFields"
+import {
+  bedrockAuthMethodOf,
+  isOllamaUrl,
+  isValidHeaderName,
+  isValidVpcEndpoint,
+  normalizeNumCtx,
+  parseProviderOrder,
+  validateBedrockArn,
+  zaiEntrypointBaseUrl,
+  zaiEntrypointForUrl,
+  type BedrockAuthMethod,
+  type ProviderOptions,
+  type ZaiEntrypoint,
+} from '@config/provider-options'
 
 export type ApiKeyStatus = 'idle' | 'validating' | 'success' | 'error'
 
@@ -82,7 +107,9 @@ export interface ApiKeySubmitData {
   /** AWS region for Pi+Bedrock */
   awsRegion?: string
   /** Bedrock authentication method — determines auth type for Pi+Bedrock connections */
-  bedrockAuthMethod?: 'iam_credentials' | 'environment'
+  bedrockAuthMethod?: BedrockAuthMethod
+  /** Provider-specific options (PRV-02); null clears the stored ones */
+  providerOptions?: ProviderOptions | null
   /** PRV-01 catalog provider id (provider-catalog.ts); the server routes the connection from it. */
   providerPreset?: string
   /** GCP Vertex AI settings */
@@ -129,6 +156,12 @@ export interface ApiKeyInputProps {
     lmStudioDraftModel?: string
     /** Slug of the connection being edited: lets Refresh models use its stored key. */
     connectionSlug?: string
+    /** Provider-specific options of the connection being edited (PRV-02) */
+    providerOptions?: ProviderOptions
+    /** Custom endpoint settings of the connection being edited (headers, Host header, reasoning, num_ctx) */
+    customEndpoint?: CustomEndpointConfig
+    /** Auth type of the connection being edited (Bedrock: which sign-in it uses) */
+    authType?: string
   }
 }
 
@@ -285,11 +318,52 @@ export function ApiKeyInput({
   const [modelError, setModelError] = useState<string | null>(null)
 
   // Bedrock auth state
-  const [bedrockAuthMethod, setBedrockAuthMethod] = useState<'iam_credentials' | 'environment'>('iam_credentials')
+  const savedBedrock = initialPreset === 'amazon-bedrock' ? initialValues?.providerOptions?.bedrock : undefined
+  const [bedrockAuthMethod, setBedrockAuthMethod] = useState<BedrockAuthMethod>(
+    initialPreset === 'amazon-bedrock' && initialValues?.authType ? bedrockAuthMethodOf(initialValues.authType, savedBedrock) : 'iam_credentials',
+  )
   const [awsAccessKeyId, setAwsAccessKeyId] = useState('')
   const [awsSecretAccessKey, setAwsSecretAccessKey] = useState('')
   const [awsSessionToken, setAwsSessionToken] = useState('')
-  const [awsRegion, setAwsRegion] = useState('us-east-1')
+  const [awsRegion, setAwsRegion] = useState(savedBedrock?.region ?? 'us-east-1')
+  // Provider-specific options (PRV-02)
+  const [awsProfile, setAwsProfile] = useState(savedBedrock?.profile ?? '')
+  const [bedrockApiKey, setBedrockApiKey] = useState(
+    initialPreset === 'amazon-bedrock' && initialValues?.authType === 'api_key' ? initialValues?.apiKey ?? '' : '',
+  )
+  const [bedrockOptions, setBedrockOptions] = useState<BedrockOptionValues>({
+    useCustomArn: !!savedBedrock?.customArn,
+    customArn: savedBedrock?.customArn ?? '',
+    crossRegion: savedBedrock?.crossRegion !== false,
+    globalInference: savedBedrock?.globalInference === true,
+    serviceTier: savedBedrock?.serviceTier ?? 'standard',
+    useVpcEndpoint: !!savedBedrock?.vpcEndpoint,
+    vpcEndpoint: savedBedrock?.vpcEndpoint ?? '',
+    promptCaching: savedBedrock?.promptCaching !== false,
+    enable1MContext: savedBedrock?.enable1MContext === true,
+  })
+  const savedEndpoint = initialValues?.customEndpoint
+  const [compatOptions, setCompatOptions] = useState<OpenAiCompatibleValues>({
+    headers: initialPreset === 'custom'
+      ? Object.entries(savedEndpoint?.headers ?? {}).map(([name, value]) => ({ name, value }))
+      : [],
+    useHostHeader: initialPreset === 'custom' && !!savedEndpoint?.hostHeader,
+    hostHeader: initialPreset === 'custom' ? savedEndpoint?.hostHeader ?? '' : '',
+    reasoning: initialPreset === 'custom' && savedEndpoint?.reasoning === true,
+  })
+  const [numCtx, setNumCtx] = useState(savedEndpoint?.numCtx ? String(savedEndpoint.numCtx) : '')
+  const savedRouting = initialPreset === 'openrouter' ? initialValues?.providerOptions?.openRouter : undefined
+  const [openRouterRouting, setOpenRouterRouting] = useState<OpenRouterRoutingValues>({
+    order: (savedRouting?.order ?? []).join(', '),
+    allowFallbacks: savedRouting?.allowFallbacks !== false,
+  })
+  const [codestralBaseUrl, setCodestralBaseUrl] = useState(
+    initialPreset === 'mistral' ? initialValues?.providerOptions?.mistral?.codestralBaseUrl ?? '' : '',
+  )
+  const [zaiEntrypoint, setZaiEntrypoint] = useState<ZaiEntrypoint>(
+    initialPreset === 'zai' ? zaiEntrypointForUrl(initialValues?.baseUrl) : 'international_coding',
+  )
+  const [optionsError, setOptionsError] = useState<string | null>(null)
 
   // Pi model tier state (for providers with many models like OpenRouter, Vercel)
   const [piModels, setPiModels] = useState<PiModelInfo[]>([])
@@ -470,6 +544,8 @@ export function ApiKeyInput({
       setBaseUrl(preset.url)
     }
     setModelError(null)
+    setOptionsError(null)
+    if (preset.key === 'zai') setZaiEntrypoint('international_coding')
     // Pre-fill recommended model for Ollama; clear for all others
     // (Default provider presets hide the field entirely, others default to provider model IDs when empty)
     if (preset.key === 'ollama') {
@@ -524,8 +600,54 @@ export function ApiKeyInput({
     }
   }
 
+  // Provider-specific options (PRV-02)
+  const isOpenAiCompatCustom = activePreset === 'custom' && customApi === 'openai-completions'
+  const isOllamaEndpoint = isOpenAiCompatCustom && isOllamaUrl(baseUrl)
+
+  /** OpenRouter routing / Codestral base URL of the chosen provider; null clears stored options. */
+  const buildProviderOptions = (): ProviderOptions | null => {
+    if (activePreset === 'openrouter') {
+      const order = parseProviderOrder(openRouterRouting.order)
+      return order.length > 0 ? { openRouter: { order, allowFallbacks: openRouterRouting.allowFallbacks } } : null
+    }
+    if (activePreset === 'mistral' && codestralBaseUrl.trim()) {
+      return { mistral: { codestralBaseUrl: codestralBaseUrl.trim() } }
+    }
+    return null
+  }
+
+  /**
+   * The custom endpoint with the OpenAI Compatible options (custom headers, Host header,
+   * reasoning) and Ollama's num_ctx, or null after showing why they cannot be saved.
+   */
+  const withEndpointOptions = (endpoint: CustomEndpointConfig | undefined): CustomEndpointConfig | undefined | null => {
+    if (!endpoint || endpoint.api !== 'openai-completions' || activePreset !== 'custom') return endpoint
+    const rows = compatOptions.headers.filter(row => row.name.trim() || row.value.trim())
+    const badRow = rows.find(row => !isValidHeaderName(row.name.trim()) || /[\r\n]/.test(row.value))
+    if (badRow) {
+      setOptionsError(t('apiSetup.provider.invalidHeaderName', { name: badRow.name.trim() || '…' }))
+      return null
+    }
+    const ctx = numCtx.trim()
+    if (isOllamaEndpoint && ctx && !normalizeNumCtx(ctx)) {
+      setOptionsError(t('apiSetup.provider.ollamaNumCtxInvalid'))
+      return null
+    }
+    const headers = Object.fromEntries(rows.map(row => [row.name.trim(), row.value]))
+    const hostHeader = compatOptions.useHostHeader ? compatOptions.hostHeader.trim() : ''
+    const numCtxValue = isOllamaEndpoint ? normalizeNumCtx(ctx) : undefined
+    return {
+      ...endpoint,
+      ...(rows.length > 0 ? { headers } : {}),
+      ...(hostHeader ? { hostHeader } : {}),
+      ...(compatOptions.reasoning ? { reasoning: true } : {}),
+      ...(numCtxValue ? { numCtx: numCtxValue } : {}),
+    }
+  }
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    setOptionsError(null)
 
     const effectivePiAuthProvider = isPiApiKeyFlow
       ? resolvePiAuthProviderForSubmit(activePreset, lastNonCustomPreset)
@@ -555,6 +677,7 @@ export function ApiKeyInput({
         models,
         piAuthProvider: effectivePiAuthProvider,
         modelSelectionMode: 'userDefined3Tier',
+        providerOptions: buildProviderOptions(),
       })
       return
     }
@@ -570,12 +693,36 @@ export function ApiKeyInput({
         setModelError('Secret Access Key is required for IAM authentication.')
         return
       }
+      if (bedrockAuthMethod === 'profile' && !awsProfile.trim()) {
+        setOptionsError(t('apiSetup.provider.awsProfileRequired'))
+        return
+      }
+      if (bedrockAuthMethod === 'api_key' && !bedrockApiKey.trim()) {
+        setOptionsError(t('apiSetup.provider.awsApiKeyRequired'))
+        return
+      }
+      const region = awsRegion.trim() || 'us-east-1'
+      const customArn = bedrockOptions.useCustomArn ? bedrockOptions.customArn.trim() : ''
+      if (bedrockOptions.useCustomArn) {
+        const check = validateBedrockArn(customArn, region)
+        if (!check.ok) {
+          setOptionsError(check.error === 'invalidArnFormat'
+            ? t('apiSetup.provider.invalidArnFormat')
+            : t('apiSetup.provider.arnRegionMismatch', { arnRegion: check.arnRegion, region }))
+          return
+        }
+      }
+      const vpcEndpoint = bedrockOptions.useVpcEndpoint ? bedrockOptions.vpcEndpoint.trim() : ''
+      if (vpcEndpoint && !isValidVpcEndpoint(vpcEndpoint)) {
+        setOptionsError(t('apiSetup.provider.invalidVpcEndpoint'))
+        return
+      }
       const parsedModels = parseModelList(connectionDefaultModel)
       onSubmit({
-        apiKey: '',
+        apiKey: bedrockAuthMethod === 'api_key' ? bedrockApiKey.trim() : '',
         piAuthProvider: effectivePiAuthProvider,
         bedrockAuthMethod,
-        awsRegion: awsRegion.trim() || 'us-east-1',
+        awsRegion: region,
         ...(bedrockAuthMethod === 'iam_credentials' ? {
           iamCredentials: {
             accessKeyId: awsAccessKeyId.trim(),
@@ -583,6 +730,19 @@ export function ApiKeyInput({
             ...(awsSessionToken.trim() ? { sessionToken: awsSessionToken.trim() } : {}),
           },
         } : {}),
+        providerOptions: {
+          bedrock: {
+            region,
+            ...(bedrockAuthMethod === 'profile' ? { profile: awsProfile.trim() } : {}),
+            ...(customArn ? { customArn } : {}),
+            crossRegion: bedrockOptions.crossRegion,
+            globalInference: bedrockOptions.globalInference,
+            serviceTier: bedrockOptions.serviceTier,
+            ...(vpcEndpoint ? { vpcEndpoint } : {}),
+            promptCaching: bedrockOptions.promptCaching,
+            enable1MContext: bedrockOptions.enable1MContext,
+          },
+        },
         connectionDefaultModel: parsedModels[0],
         models: parsedModels.length > 0 ? parsedModels : undefined,
       })
@@ -610,6 +770,8 @@ export function ApiKeyInput({
       brandedOpenAiCompatPresets: OPENAI_COMPAT_CUSTOM_URL_PRESETS,
       fallbackPiAuthProvider: effectivePiAuthProvider,
     })
+    const endpointWithOptions = withEndpointOptions(customEndpoint)
+    if (endpointWithOptions === null) return
 
     onSubmit({
       apiKey: apiKey.trim(),
@@ -620,7 +782,8 @@ export function ApiKeyInput({
       modelSelectionMode: isPiApiKeyFlow
         ? (parsedModels.length > 0 ? 'userDefined3Tier' : 'automaticallySyncedFromProvider')
         : undefined,
-      customEndpoint,
+      customEndpoint: endpointWithOptions,
+      providerOptions: isPiApiKeyFlow ? buildProviderOptions() : undefined,
     })
   }
 
@@ -861,7 +1024,7 @@ export function ApiKeyInput({
           <Label htmlFor="base-url" className="font-normal text-secondary">{t(catalog.baseUrlLabelKey)}</Label>
         )}
         {/* Base URL input - hidden for default provider presets (Anthropic/OpenAI), Bedrock and fixed catalog endpoints */}
-        {!isDefaultProviderPreset && !isBedrock && showsBaseUrlField && (
+        {!isDefaultProviderPreset && !isBedrock && activePreset !== 'zai' && showsBaseUrlField && (
           <div className={cn(
             "field-surface rounded-md"
           )}>
@@ -877,6 +1040,18 @@ export function ApiKeyInput({
           </div>
         )}
       </div>
+      )}
+
+      {/* Z.ai entrypoint (PRV-02): picks the base URL */}
+      {activePreset === 'zai' && (
+        <ZaiEntrypointField
+          value={zaiEntrypoint}
+          onChange={(entrypoint) => {
+            setZaiEntrypoint(entrypoint)
+            setBaseUrl(zaiEntrypointBaseUrl(entrypoint))
+          }}
+          disabled={isDisabled}
+        />
       )}
 
       {/* Protocol Toggle — visible as soon as Custom preset is selected */}
@@ -912,6 +1087,38 @@ export function ApiKeyInput({
             Most third-party APIs (Ollama, vLLM, DashScope) use OpenAI Compatible.
           </p>
         </div>
+      )}
+
+      {/* OpenAI Compatible options and Ollama's num_ctx (PRV-02) */}
+      {isOpenAiCompatCustom && (
+        <OpenAiCompatibleOptionsFields
+          values={compatOptions}
+          onChange={(patch) => {
+            setCompatOptions(v => ({ ...v, ...patch }))
+            setOptionsError(null)
+          }}
+          disabled={isDisabled}
+        />
+      )}
+      {isOllamaEndpoint && (
+        <OllamaNumCtxField
+          value={numCtx}
+          onChange={(value) => {
+            setNumCtx(value)
+            setOptionsError(null)
+          }}
+          disabled={isDisabled}
+        />
+      )}
+      {isPiApiKeyFlow && activePreset === 'openrouter' && (
+        <OpenRouterRoutingFields
+          values={openRouterRouting}
+          onChange={(patch) => setOpenRouterRouting(v => ({ ...v, ...patch }))}
+          disabled={isDisabled}
+        />
+      )}
+      {isPiApiKeyFlow && activePreset === 'mistral' && (
+        <CodestralBaseUrlField value={codestralBaseUrl} onChange={setCodestralBaseUrl} disabled={isDisabled} />
       )}
 
       {/* PRV-01 provider sections */}
@@ -973,14 +1180,20 @@ export function ApiKeyInput({
               isDisabled && "opacity-50 pointer-events-none"
             )}>
               {([
-                { value: 'iam_credentials' as const, label: 'IAM Credentials' },
-                { value: 'environment' as const, label: 'Environment (AWS CLI)' },
+                { value: 'iam_credentials' as const, label: t('apiSetup.provider.awsAuthIam') },
+                { value: 'profile' as const, label: t('apiSetup.provider.awsAuthProfile') },
+                { value: 'api_key' as const, label: t('apiSetup.provider.awsAuthApiKey') },
+                { value: 'environment' as const, label: t('apiSetup.provider.awsAuthEnvironment') },
               ]).map(({ value, label }) => (
                 <button
                   key={value}
                   type="button"
                   disabled={isDisabled}
-                  onClick={() => setBedrockAuthMethod(value)}
+                  data-testid={`bedrock-auth-${value}`}
+                  onClick={() => {
+                    setBedrockAuthMethod(value)
+                    setOptionsError(null)
+                  }}
                   className={cn(
                     "flex-1 rounded-sm py-1 text-label-sm font-medium transition-colors duration-micro ease-out-subtle hover:duration-instant",
                     bedrockAuthMethod === value
@@ -1058,6 +1271,64 @@ export function ApiKeyInput({
             </div>
           )}
 
+          {/* AWS profile (PRV-02) */}
+          {bedrockAuthMethod === 'profile' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="aws-profile" className="text-label-sm font-normal text-secondary">
+                {t('apiSetup.provider.awsProfileName')}
+              </Label>
+              <div className="field-surface rounded-md">
+                <Input
+                  id="aws-profile"
+                  type="text"
+                  value={awsProfile}
+                  onChange={(e) => {
+                    setAwsProfile(e.target.value)
+                    setOptionsError(null)
+                  }}
+                  placeholder={t('apiSetup.provider.awsProfileNamePlaceholder')}
+                  className="border-0 bg-transparent shadow-none"
+                  disabled={isDisabled}
+                  data-testid="aws-profile"
+                />
+              </div>
+              <p className="text-label-sm text-tertiary">{t('apiSetup.provider.awsProfileHint')}</p>
+            </div>
+          )}
+
+          {/* Amazon Bedrock API key (PRV-02) */}
+          {bedrockAuthMethod === 'api_key' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="aws-bedrock-api-key" className="text-label-sm font-normal text-secondary">
+                {t('apiSetup.provider.awsApiKey')}
+              </Label>
+              <div className="field-surface relative rounded-md">
+                <Input
+                  id="aws-bedrock-api-key"
+                  type={showValue ? 'text' : 'password'}
+                  value={bedrockApiKey}
+                  onChange={(e) => {
+                    setBedrockApiKey(e.target.value)
+                    setOptionsError(null)
+                  }}
+                  placeholder={t('apiSetup.provider.awsApiKeyPlaceholder')}
+                  className="pr-10 border-0 bg-transparent shadow-none"
+                  disabled={isDisabled}
+                  data-testid="aws-bedrock-api-key"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowValue(!showValue)}
+                  className="absolute right-2 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center text-tertiary hover:text-foreground"
+                  tabIndex={-1}
+                  aria-label={showValue ? t('common.hide') : t('common.show')}
+                >
+                  {showValue ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Environment info */}
           {bedrockAuthMethod === 'environment' && (
             <div className="rounded-md bg-foreground-2 p-3">
@@ -1084,7 +1355,21 @@ export function ApiKeyInput({
               />
             </div>
           </div>
+
+          {/* Bedrock options (PRV-02) */}
+          <BedrockOptionsFields
+            values={bedrockOptions}
+            onChange={(patch) => {
+              setBedrockOptions(v => ({ ...v, ...patch }))
+              setOptionsError(null)
+            }}
+            disabled={isDisabled}
+          />
         </>
+      )}
+
+      {optionsError && (
+        <p className="text-xs text-destructive" data-testid="provider-options-error">{optionsError}</p>
       )}
 
       {/* Model Selection — 3 tier dropdowns for Pi providers, text input for custom/compat */}

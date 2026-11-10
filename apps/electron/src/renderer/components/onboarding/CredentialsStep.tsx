@@ -5,6 +5,7 @@
  * with StepFormLayout for the onboarding wizard context.
  */
 
+import type { ProviderOptions } from '@config/provider-options'
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Check, ExternalLink } from "lucide-react"
@@ -17,7 +18,7 @@ import {
   OAuthConnect,
   type OAuthStatus,
 } from "../apisetup"
-import type { CustomEndpointApi } from '@config/llm-connections'
+import type { CustomEndpointApi, CustomEndpointConfig } from '@config/llm-connections'
 import type { FoundryConnectionConfig, VertexConnectionConfig } from '@config/provider-catalog'
 
 export type CredentialStatus = ApiKeyStatus | OAuthStatus
@@ -48,6 +49,9 @@ interface CredentialsStepProps {
     foundry?: FoundryConnectionConfig
     credentialsPath?: string
     lmStudioDraftModel?: string
+    providerOptions?: ProviderOptions
+    customEndpoint?: CustomEndpointConfig
+    authType?: string
     connectionSlug?: string
   }
 }

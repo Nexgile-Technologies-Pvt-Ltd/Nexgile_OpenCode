@@ -110,7 +110,8 @@ import {
   createSystemPromptOverride,
   type SystemPromptOverride,
 } from './system-prompt-override.ts';
-import { createRequestBodyExtension } from './request-body-extras.ts';
+import { createRequestBodyExtension, type RequestBodyContext } from './request-body-extras.ts';
+import type { ProviderOptions } from '../../shared/src/config/provider-options.ts';
 import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS } from './compaction-wait.ts';
 import type { PiCompactResult, PiContextUsagePayload, PiIgnoreResultFilter, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
@@ -126,7 +127,7 @@ import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
 import { toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
-import { providerBaseUrlOverride, providerEndpointEnv } from './provider-endpoint-env.ts';
+import { providerEndpointEnv, providerEndpointOverrides } from './provider-endpoint-env.ts';
 
 // ============================================================
 // Types — JSONL Protocol
@@ -160,6 +161,8 @@ interface InitMessage {
   /** Compact once context reaches this many tokens (config.json `autoCompactWindow`). */
   autoCompactWindow?: number;
   piAuth?: { provider: string; credential: PiCredential };
+  /** Provider-specific options of the connection (PRV-02, `LlmConnection.providerOptions`). */
+  providerOptions?: ProviderOptions;
   /** Default terminal profile (#32): the bash tool runs commands in this shell. Unset: bash. */
   shellProfile?: TerminalProfile;
 }
@@ -564,6 +567,7 @@ function registerCustomEndpointModels(
       {
         supportsImages: initConfig?.customEndpoint?.supportsImages === true,
         maxTokens: initConfig?.customEndpoint?.maxTokens,
+        reasoning: initConfig?.customEndpoint?.reasoning === true,
       },
       customModelOverrides.get(id),
       api,
@@ -854,7 +858,7 @@ async function ensureSession(): Promise<AgentSession> {
     systemPromptOverride,
     // LM Studio speculative decoding and other per-connection body fields (PRV-01)
     extraExtensions: [
-      createRequestBodyExtension(() => initConfig?.customEndpoint),
+      createRequestBodyExtension(requestBodyContext),
       ...(toolAllowlist.includes(TOOL_SEARCH_TOOL_NAME) ? [createToolSearchExtension()] : []),
     ],
   });
@@ -1263,7 +1267,7 @@ async function queryLlm(
         agentDir: ephemeralAgentDir,
         settingsManager: ephemeralSettings,
         systemPromptOverride: ephemeralPromptOverride,
-        extraExtensions: [createRequestBodyExtension(() => initConfig?.customEndpoint)],
+        extraExtensions: [createRequestBodyExtension(requestBodyContext)],
       }),
     };
 
@@ -1586,19 +1590,27 @@ function applyProviderEndpointEnv(config: InitMessage): void {
  * base URL in the registry, so its models are called there with the stored key.
  * Custom endpoints have their own provider and are left alone.
  */
-let baseUrlOverrideProvider: string | null = null;
+let baseUrlOverrideProviders: string[] = [];
 function applyProviderBaseUrlOverride(registry: PiModelRegistry): void {
-  // An edited connection: drop the previous override first (restores the built-in provider)
-  if (baseUrlOverrideProvider) {
-    registry.unregisterProvider(baseUrlOverrideProvider);
-    baseUrlOverrideProvider = null;
-  }
+  // An edited connection: drop the previous overrides first (restores the built-in provider)
+  for (const provider of baseUrlOverrideProviders) registry.unregisterProvider(provider);
+  baseUrlOverrideProviders = [];
   if (!initConfig || initConfig.customEndpoint) return;
-  const override = providerBaseUrlOverride(initConfig.piAuth?.provider, initConfig.baseUrl);
-  if (!override) return;
-  registry.registerProvider(override.provider, { baseUrl: override.baseUrl });
-  baseUrlOverrideProvider = override.provider;
-  debugLog(`Provider ${override.provider}: base URL ${override.baseUrl}`);
+  // Regional base URLs, Bedrock VPC endpoint, Codestral base URL (PRV-02)
+  for (const override of providerEndpointOverrides(initConfig.piAuth?.provider, initConfig.baseUrl, initConfig.providerOptions)) {
+    registry.registerProvider(override.provider, override.config);
+    baseUrlOverrideProviders.push(override.provider);
+    debugLog(`Provider ${override.provider}: ${override.description}`);
+  }
+}
+
+/** What each provider request is changed from (read per request, see request-body-extras.ts). */
+function requestBodyContext(): RequestBodyContext {
+  return {
+    customEndpoint: initConfig?.customEndpoint,
+    provider: initConfig?.piAuth?.provider,
+    providerOptions: initConfig?.providerOptions,
+  };
 }
 
 /** Craft wire auth with the provider id the Pi SDK knows (see pi-provider-ids.ts). */

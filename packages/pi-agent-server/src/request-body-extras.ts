@@ -1,5 +1,6 @@
 import type { ExtensionAPI, InlineExtension } from '@earendil-works/pi-coding-agent'
 import type { CustomEndpointConfig } from './custom-endpoint-models.ts'
+import { applyProviderOptionsToPayload, type ProviderOptions } from '../../shared/src/config/provider-options.ts'
 
 /**
  * Fields a connection adds to every chat request body its endpoint receives.
@@ -30,14 +31,40 @@ export function applyBodyExtras(payload: unknown, extras: Record<string, unknown
 
 export const NEXGILE_REQUEST_BODY_EXTENSION_NAME = 'nexgile-request-body-extras'
 
+/** What a request is changed from: the connection's endpoint and provider options. */
+export interface RequestBodyContext {
+  customEndpoint?: CustomEndpointConfig | null
+  /** Pi provider id of the connection (after `toPiProviderId`). */
+  provider?: string
+  providerOptions?: ProviderOptions
+}
+
 /**
- * Inline extension that adds the connection's body extras to each provider
- * request. `getCustomEndpoint` is read per request, so a runtime config update
+ * The provider request with every connection-level change applied: the endpoint's
+ * body extras (LM Studio draft model, PRV-01) and the provider options (PRV-02:
+ * Bedrock ARN / service tier / 1M context / prompt caching, OpenRouter routing,
+ * Ollama `num_ctx`). Undefined when nothing changes.
+ */
+export function transformProviderRequest(payload: unknown, context: RequestBodyContext): unknown {
+  const extended = applyBodyExtras(payload, customEndpointBodyExtras(context.customEndpoint))
+  const base = extended ?? payload
+  const withOptions = applyProviderOptionsToPayload(base, {
+    // A custom endpoint is its own provider, whatever piAuth names
+    provider: context.customEndpoint ? 'custom-endpoint' : context.provider,
+    providerOptions: context.providerOptions,
+    numCtx: context.customEndpoint?.numCtx,
+  })
+  return withOptions ?? extended
+}
+
+/**
+ * Inline extension that adds the connection's request changes to each provider
+ * request. `getContext` is read per request, so a runtime config update
  * (an edited connection) applies to the next request.
  */
-export function createRequestBodyExtension(getCustomEndpoint: () => CustomEndpointConfig | undefined | null): InlineExtension {
+export function createRequestBodyExtension(getContext: () => RequestBodyContext): InlineExtension {
   const factory = (pi: ExtensionAPI): void => {
-    pi.on('before_provider_request', (event) => applyBodyExtras(event.payload, customEndpointBodyExtras(getCustomEndpoint())))
+    pi.on('before_provider_request', (event) => transformProviderRequest(event.payload, getContext()))
   }
   return { name: NEXGILE_REQUEST_BODY_EXTENSION_NAME, factory, hidden: true }
 }

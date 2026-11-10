@@ -84,6 +84,30 @@ const CustomEndpointSchema = z.object({
   maxTokens: z.number().int().positive().optional(),
   headers: z.record(z.string(), z.string()).optional(),
   draftModel: z.string().min(1).optional(),
+  hostHeader: z.string().min(1).optional(),
+  reasoning: z.boolean().optional(),
+  numCtx: z.number().int().min(128).optional(),
+});
+
+const ProviderOptionsSchema = z.object({
+  bedrock: z.object({
+    region: z.string().optional(),
+    profile: z.string().optional(),
+    customArn: z.string().optional(),
+    crossRegion: z.boolean().optional(),
+    globalInference: z.boolean().optional(),
+    serviceTier: z.enum(['standard', 'flex', 'priority']).optional(),
+    vpcEndpoint: z.string().optional(),
+    promptCaching: z.boolean().optional(),
+    enable1MContext: z.boolean().optional(),
+  }).optional(),
+  openRouter: z.object({
+    order: z.array(z.string()).optional(),
+    allowFallbacks: z.boolean().optional(),
+  }).optional(),
+  mistral: z.object({
+    codestralBaseUrl: z.string().optional(),
+  }).optional(),
 });
 
 const ProfileModelSettingsSchema = z.object({
@@ -118,6 +142,7 @@ const LlmConnectionSchema = z.object({
   modelSettings: ProfileModelSettingsSchema.optional(),
   credentialsFrom: z.string().min(1).optional(),
   providerPreset: z.string().min(1).optional(),
+  providerOptions: ProviderOptionsSchema.optional(),
   vertex: z.object({
     family: z.enum(['gemini', 'claude']),
     projectId: z.string(),
