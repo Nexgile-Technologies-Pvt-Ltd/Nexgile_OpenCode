@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'bun:test';
 import { bashQuoteRemoval, parseBash } from '../../bash-parse.ts';
 import { getAlwaysAskMatch } from '../always-ask.ts';
-import { shellPaths, shellWordToPath } from '../folder-scope.ts';
+import { getFolderScopeViolation, shellPaths, shellWordToPath } from '../folder-scope.ts';
 import { getBashPathArguments } from '../ignore-guard.ts';
 import { collectShellCommands, isDeviceTarget, shellPathToNative } from '../shell-commands.ts';
 
@@ -107,5 +107,43 @@ describe('Git Bash paths on Windows (item 5)', () => {
 
   it('POSIX paths are unchanged on Linux and macOS', () => {
     expect(shellPaths('ls /c/x 2>/dev/null', '/home/u/p', 'linux').map(p => p.path)).toEqual(['/c/x']);
+  });
+});
+
+describe('cd follows the folder instead of counting as a write (F6)', () => {
+  it('reads the folder and resolves later relative paths inside it', () => {
+    expect(shellPaths('cd /c/NexgileQA/project && ls', String.raw`C:\NexgileQA\project`, 'win32')).toEqual([
+      { path: String.raw`C:\NexgileQA\project`, access: 'read' },
+    ]);
+    expect(shellPaths('cd /etc && echo x > hosts.bak', '/home/u/p', 'linux')).toEqual([
+      { path: '/etc', access: 'read' },
+      { path: '/etc/hosts.bak', access: 'write' },
+    ]);
+    expect(shellPaths('cd src && cp a.ts ../out/a.ts', '/home/u/p', 'linux')).toEqual([
+      { path: '/home/u/p/src', access: 'read' },
+      { path: '/home/u/p/out/a.ts', access: 'write' },
+    ]);
+    expect(shellPaths('pushd /tmp/x && touch y/z', '/home/u/p', 'linux').map(p => p.path)).toEqual(['/tmp/x', '/tmp/x/y/z']);
+  });
+
+  it('a folder outside the home folder is a read, so system folders need no prompt', () => {
+    expect(getFolderScopeViolation('Bash', { command: 'cd /usr/share && ls' }, { workingDirectory: '/home/u/p', workspaceRootPath: '/home/u/ws' })).toBeNull();
+    const violation = getFolderScopeViolation('Bash', { command: 'cd /usr/share && echo x > note.txt' }, { workingDirectory: '/home/u/p', workspaceRootPath: '/home/u/ws' });
+    expect(violation).toMatchObject({ access: 'write', paths: ['/usr/share/note.txt'] });
+  });
+});
+
+describe('protected paths written with backslashes (F7)', () => {
+  it('keeps the redirect target intact', () => {
+    const [cmd] = collectShellCommands(String.raw`echo x > "C:\Users\Administrator\.nexgile\trusted-folders.json"`);
+    expect(cmd!.redirects).toEqual([{ op: '>', target: String.raw`C:\Users\Administrator\.nexgile\trusted-folders.json` }]);
+  });
+});
+
+describe('.nexgileignore sees Windows shell paths (F1)', () => {
+  it('converts Git Bash paths and keeps backslash paths', () => {
+    expect(getBashPathArguments('cat /c/NexgileQA/project/secret/key.txt', String.raw`C:\NexgileQA\project`, 'win32')).toEqual([String.raw`C:\NexgileQA\project\secret\key.txt`]);
+    expect(getBashPathArguments(String.raw`cat "C:\NexgileQA\project\secret\token.txt"`, String.raw`C:\NexgileQA\project`, 'win32')).toEqual([String.raw`C:\NexgileQA\project\secret\token.txt`]);
+    expect(getBashPathArguments('cat /c/x/key.txt', '/home/u', 'linux')).toEqual(['/c/x/key.txt']);
   });
 });

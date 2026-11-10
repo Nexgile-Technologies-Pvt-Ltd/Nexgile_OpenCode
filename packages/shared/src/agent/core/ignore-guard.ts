@@ -61,7 +61,7 @@ export function globLiteralPrefix(pattern: string): string | null {
 }
 
 /** Paths a Bash command names as arguments or redirect targets (best-effort, see file header). */
-export function getBashPathArguments(command: string, cwd: string): string[] {
+export function getBashPathArguments(command: string, cwd: string, platform: NodeJS.Platform = process.platform): string[] {
   const words: string[] = [];
   try {
     collectWords(parseBash(command) as unknown as ShellAstNode, words, false);
@@ -89,7 +89,7 @@ export function getBashPathArguments(command: string, cwd: string): string[] {
     }
     word = word.replace(/^(?:\$HOME|\$\{HOME\})(?=\/|$)/, homedir());
     // Git Bash on Windows: `/c/x` is C:\x
-    word = shellPathToNative(word);
+    word = shellPathToNative(word, platform);
     if (!word || word.includes('$') || word.includes('`') || word.includes('://')) continue;
     const looksLikePath = !/\s/.test(word) && (/[/.*?[]/.test(word) || word.startsWith('~'));
     if (!looksLikePath) {

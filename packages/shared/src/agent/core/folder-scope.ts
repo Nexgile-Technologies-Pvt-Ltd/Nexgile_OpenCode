@@ -130,6 +130,16 @@ export function isInFolderScope(absPath: string, access: ScopeAccess, ctx: Folde
 export function shellPaths(command: string, base: string, platform: NodeJS.Platform = process.platform): Array<{ path: string; access: ScopeAccess }> {
   const found: Array<{ path: string; access: ScopeAccess }> = [];
   for (const cmd of collectShellCommands(command)) {
+    // `cd`/`pushd` write nothing: the folder is a read, and later relative paths
+    // resolve inside it (`cd /etc && echo x > f` writes /etc/f). Windows QA run, F6.
+    // Commands are followed in order without subshell scoping, which can only make
+    // a later relative path look further away, never closer.
+    const moved = cmd.redirects.length === 0 ? changedDirectory(cmd.argv, base, platform) : null;
+    if (moved) {
+      found.push({ path: moved, access: 'read' });
+      base = moved;
+      continue;
+    }
     for (const redirect of cmd.redirects) {
       if (/^\d+$/.test(redirect.target) || redirect.target.startsWith('&')) continue;
       const abs = shellWordToPath(redirect.target, base, platform);
@@ -150,6 +160,16 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     }
   }
   return found;
+}
+
+/** The folder `cd <dir>` / `pushd <dir>` moves to, or null for any other command (and for `cd -`, `cd $X`). */
+function changedDirectory(argv: string[], base: string, platform: NodeJS.Platform): string | null {
+  const name = commandBaseName(argv[0] ?? '');
+  if (name !== 'cd' && name !== 'pushd') return null;
+  const args = argv.slice(1).filter(a => a !== '--' && !/^-[LPe@]+$/.test(a));
+  if (args.length > 1) return null;
+  if (args.length === 0) return platform === 'win32' ? win32.resolve(homedir()) : posix.resolve(homedir());
+  return shellWordToPath(args[0]!, base, platform);
 }
 
 /**
