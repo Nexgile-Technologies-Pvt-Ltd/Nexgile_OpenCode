@@ -19,6 +19,7 @@ import { isDelegatedTaskSession, isThreadSession } from '../session-scoped-tool-
 import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
+import { isCanonicalBrowserToolName } from '../browser-tool-names.ts'
 import { estimateToolDefinitionTokens, getMcpToolSettings, shouldDeferMcpTools, type McpToolSettings } from '../../mcp-config/tool-settings.ts'
 import { getModelContextWindow } from '../../config/models.ts'
 import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
@@ -309,46 +310,54 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
   // (a mode limited to some MCP servers, only theirs: MCP-10)
   const mode = this.getMode();
   const serverNames = mcpServerNamesLookup(this.config.workspace.rootPath);
-  return [...sessionToolDefs, ...mcpToolDefsFor(this)]
-    .filter(def => isToolOfferedInMode(mode, def.name, serverNames));
+  return piToolDefsFor(this, sessionToolDefs, name => isToolOfferedInMode(mode, name, serverNames));
 }
 
 /**
- * The pool's tools as Pi gets them, after the MCP tool settings (MCP-09), read per call so a
- * change reaches the session at its next prompt:
+ * The session tools and the pool's tools as Pi gets them, after the MCP tool settings (MCP-09),
+ * read per call so a change reaches the session at its next prompt:
  * - Call MCP tools as code: the MCP sources' tools give way to one `run_tool_script` tool.
- * - Load tools when needed: the MCP sources' tools are sent `deferred`, for `tool_search`.
+ * - Load tools when needed: the MCP sources' tools and the browser tool are sent `deferred`, for
+ *   `tool_search` (the Coding Agent defers MCP and browser tools together).
  * API sources' tools are not MCP tools: both settings leave them as they are.
  */
-function mcpToolDefsFor(agent: PiAgent): ProxyToolDef[] {
-  const pool = agent.mcpPool;
-  if (!pool) return [];
-  return piMcpToolDefs(pool, getMcpToolSettings(), () => agent.toolScriptTools(), getModelContextWindow(agent.getModel()));
+function piToolDefsFor(agent: PiAgent, sessionToolDefs: ProxyToolDef[], offered: (name: string) => boolean): ProxyToolDef[] {
+  const pool = agent.mcpPool ?? { getConnectedSlugs: () => [], isMcpSource: () => false, getProxyToolDefs: () => [] };
+  return piMcpToolDefs(pool, getMcpToolSettings(), () => agent.toolScriptTools(), getModelContextWindow(agent.getModel()), sessionToolDefs, offered);
 }
 
-/** The pool's tool defs after the MCP tool settings (see mcpToolDefsFor). Exported for tests. */
+/**
+ * The session tools (`sessionDefs`, first) and the pool's tool defs after the MCP tool settings
+ * (see piToolDefsFor) that `offered` keeps (the session's mode). Auto measures the deferrable
+ * tools together: the MCP tools (unless a script replaces them) and the browser tool. Exported
+ * for tests.
+ */
 export function piMcpToolDefs(
   pool: Pick<McpClientPool, 'getConnectedSlugs' | 'isMcpSource' | 'getProxyToolDefs'>,
   settings: McpToolSettings,
   scriptTools: () => ScriptTool[],
   contextWindow: number | undefined,
+  sessionDefs: readonly ProxyToolDef[] = [],
+  offered: (name: string) => boolean = () => true,
 ): ProxyToolDef[] {
   const mcpPrefixes = pool.getConnectedSlugs().filter(slug => pool.isMcpSource(slug)).map(slug => proxyToolName(slug, ''));
   const isMcpTool = (name: string) => mcpPrefixes.some(prefix => name.startsWith(prefix));
-  const defs = pool.getProxyToolDefs();
+  let defs = pool.getProxyToolDefs();
   if (settings.toolScripting) {
-    const others = defs.filter(def => !isMcpTool(def.name));
+    defs = defs.filter(def => !isMcpTool(def.name));
     const tools = scriptTools();
-    if (tools.length === 0) return others;
-    return [...others, {
-      name: RUN_TOOL_SCRIPT_TOOL_NAME,
-      description: describeRunToolScript(tools),
-      inputSchema: { ...RUN_TOOL_SCRIPT_INPUT_SCHEMA, properties: { ...RUN_TOOL_SCRIPT_INPUT_SCHEMA.properties }, required: [...RUN_TOOL_SCRIPT_INPUT_SCHEMA.required] },
-    }];
+    if (tools.length > 0) {
+      defs.push({
+        name: RUN_TOOL_SCRIPT_TOOL_NAME,
+        description: describeRunToolScript(tools),
+        inputSchema: { ...RUN_TOOL_SCRIPT_INPUT_SCHEMA, properties: { ...RUN_TOOL_SCRIPT_INPUT_SCHEMA.properties }, required: [...RUN_TOOL_SCRIPT_INPUT_SCHEMA.required] },
+      });
+    }
   }
-  const mcpDefs = defs.filter(def => isMcpTool(def.name));
-  const defer = shouldDeferMcpTools(settings.toolSearch, estimateToolDefinitionTokens(mcpDefs), contextWindow);
-  return defer ? defs.map(def => (isMcpTool(def.name) ? { ...def, deferred: true } : def)) : defs;
+  const all = [...sessionDefs, ...defs].filter(def => offered(def.name));
+  const isDeferrable = (name: string) => isMcpTool(name) || isCanonicalBrowserToolName(name);
+  const defer = shouldDeferMcpTools(settings.toolSearch, estimateToolDefinitionTokens(all.filter(def => isDeferrable(def.name))), contextWindow);
+  return defer ? all.map(def => (isDeferrable(def.name) ? { ...def, deferred: true } : def)) : all;
 }
 
 /**

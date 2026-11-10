@@ -1984,7 +1984,7 @@
   "mcpServers.toolScripting.description": "让 Nexgile 编写一个简短脚本，在一轮中调用多个 MCP 工具，而不是每个工具一轮。开启后，单个 MCP 工具不再直接提供给模型——脚本工具是调用它们的唯一方式。脚本中的每次调用都像直接调用一样需要批准。脚本在受限的解释器中运行，无法访问文件、进程、网络或环境。",
   "mcpServers.toolScripting.title": "以代码调用 MCP 工具",
   "mcpServers.toolSearch.auto": "自动",
-  "mcpServers.toolSearch.description": "MCP 服务器的工具可以不随每个请求发送：模型只获得它们的名称，并通过工具搜索加载所需的工具，加载后在任务剩余时间内保留。即使连接了很多工具，请求也保持精简。加载工具不会执行任何操作；调用仍照常需要批准。“自动”仅在这些工具会占用模型上下文十分之一以上时这样做；“从不”会在每个请求中发送所有工具。",
+  "mcpServers.toolSearch.description": "MCP 服务器的工具和浏览器工具可以不随每个请求发送：模型只获得它们的名称，并通过工具搜索加载所需的工具，加载后在任务剩余时间内保留。即使连接了很多工具，请求也保持精简。加载工具不会执行任何操作；调用仍照常需要批准。“自动”仅在这些工具会占用模型上下文十分之一以上时这样做；“从不”会在每个请求中发送所有工具。",
   "mcpServers.toolSearch.off": "从不",
   "mcpServers.toolSearch.on": "始终",
   "mcpServers.toolSearch.title": "需要时加载工具",

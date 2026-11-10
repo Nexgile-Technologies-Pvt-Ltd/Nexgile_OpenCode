@@ -1984,7 +1984,7 @@
   "mcpServers.toolScripting.description": "A Nexgile rövid szkriptet írhat, amely egy körben több MCP-eszközt hív meg, eszközönként egy kör helyett. Bekapcsolva az egyes MCP-eszközöket a modell nem kapja meg közvetlenül – csak a szkripteszközzel érhetők el. A szkript minden hívását ugyanúgy jóvá kell hagyni, mint egy közvetlen hívást. A szkriptek elzárt értelmezőben futnak, fájl-, folyamat-, hálózati és környezeti hozzáférés nélkül.",
   "mcpServers.toolScripting.title": "MCP-eszközök hívása kódként",
   "mcpServers.toolSearch.auto": "Auto",
-  "mcpServers.toolSearch.description": "Az MCP-szerverek eszközei kimaradhatnak a kérésekből: a modell megkapja a nevüket, és eszközkereséssel betölti, amelyekre szüksége van; ezek a feladat végéig megmaradnak. Így sok csatlakoztatott eszköz mellett is kicsik maradnak a kérések. A betöltés semmit sem futtat; a hívást a szokásos módon kell jóváhagyni. Az Auto csak akkor teszi ezt, ha ezek az eszközök a modell kontextusának több mint tizedét foglalnák el; a Soha minden kéréssel minden eszközt elküld.",
+  "mcpServers.toolSearch.description": "Az MCP-szerverek eszközei és a böngészőeszköz kimaradhatnak a kérésekből: a modell megkapja a nevüket, és eszközkereséssel betölti, amelyekre szüksége van; ezek a feladat végéig megmaradnak. Így sok csatlakoztatott eszköz mellett is kicsik maradnak a kérések. A betöltés semmit sem futtat; a hívást a szokásos módon kell jóváhagyni. Az Auto csak akkor teszi ezt, ha ezek az eszközök a modell kontextusának több mint tizedét foglalnák el; a Soha minden kéréssel minden eszközt elküld.",
   "mcpServers.toolSearch.off": "Soha",
   "mcpServers.toolSearch.on": "Mindig",
   "mcpServers.toolSearch.title": "Eszközök betöltése igény szerint",

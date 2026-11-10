@@ -1984,7 +1984,7 @@
   "mcpServers.toolScripting.description": "Nexgile schreibt ein kurzes Skript, das mehrere MCP-Tools in einem Durchgang aufruft, statt einen Durchgang pro Tool. Wenn dies aktiv ist, werden dem Modell einzelne MCP-Tools nicht mehr direkt angeboten – das Skript-Tool ist der einzige Weg zu ihnen. Jeder Aufruf in einem Skript wird wie ein direkter Aufruf genehmigt. Skripte laufen in einem abgeschotteten Interpreter ohne Zugriff auf Dateien, Prozesse, Netzwerk oder Umgebung.",
   "mcpServers.toolScripting.title": "MCP-Tools als Code aufrufen",
   "mcpServers.toolSearch.auto": "Auto",
-  "mcpServers.toolSearch.description": "Die Tools von MCP-Servern können aus jeder Anfrage herausgelassen werden: Das Modell erhält ihre Namen und lädt die benötigten per Tool-Suche, die dann für den Rest der Aufgabe bleiben. So bleiben Anfragen auch mit vielen Tools klein. Das Laden führt nichts aus; ein Aufruf wird wie immer genehmigt. Auto tut dies nur, wenn diese Tools mehr als ein Zehntel des Modellkontexts belegen würden; Nie sendet jedes Tool mit jeder Anfrage.",
+  "mcpServers.toolSearch.description": "Die Tools von MCP-Servern und das Browser-Tool können aus jeder Anfrage herausgelassen werden: Das Modell erhält ihre Namen und lädt die benötigten per Tool-Suche, die dann für den Rest der Aufgabe bleiben. So bleiben Anfragen auch mit vielen Tools klein. Das Laden führt nichts aus; ein Aufruf wird wie immer genehmigt. Auto tut dies nur, wenn diese Tools mehr als ein Zehntel des Modellkontexts belegen würden; Nie sendet jedes Tool mit jeder Anfrage.",
   "mcpServers.toolSearch.off": "Nie",
   "mcpServers.toolSearch.on": "Immer",
   "mcpServers.toolSearch.title": "Tools bei Bedarf laden",

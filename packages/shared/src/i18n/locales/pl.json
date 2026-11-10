@@ -2012,7 +2012,7 @@
   "mcpServers.toolScripting.description": "Pozwól Nexgile napisać krótki skrypt, który w jednej turze wywoła kilka narzędzi MCP, zamiast jednej tury na narzędzie. Gdy to jest włączone, pojedyncze narzędzia MCP nie są już oferowane modelowi bezpośrednio — narzędzie skryptu jest jedyną drogą do nich. Każde wywołanie w skrypcie jest zatwierdzane jak wywołanie bezpośrednie. Skrypty działają w odizolowanym interpreterze bez dostępu do plików, procesów, sieci i środowiska.",
   "mcpServers.toolScripting.title": "Wywołuj narzędzia MCP jako kod",
   "mcpServers.toolSearch.auto": "Auto",
-  "mcpServers.toolSearch.description": "Narzędzia serwerów MCP mogą być pomijane w każdym żądaniu: model dostaje ich nazwy i ładuje potrzebne przez wyszukiwanie narzędzi; załadowane zostają do końca zadania. Żądania pozostają małe przy wielu podłączonych narzędziach. Załadowanie niczego nie uruchamia; wywołanie jest zatwierdzane jak zawsze. Auto robi to tylko wtedy, gdy te narzędzia zajęłyby ponad jedną dziesiątą kontekstu modelu; Nigdy wysyła wszystkie narzędzia w każdym żądaniu.",
+  "mcpServers.toolSearch.description": "Narzędzia serwerów MCP i narzędzie przeglądarki mogą być pomijane w każdym żądaniu: model dostaje ich nazwy i ładuje potrzebne przez wyszukiwanie narzędzi; załadowane zostają do końca zadania. Żądania pozostają małe przy wielu podłączonych narzędziach. Załadowanie niczego nie uruchamia; wywołanie jest zatwierdzane jak zawsze. Auto robi to tylko wtedy, gdy te narzędzia zajęłyby ponad jedną dziesiątą kontekstu modelu; Nigdy wysyła wszystkie narzędzia w każdym żądaniu.",
   "mcpServers.toolSearch.off": "Nigdy",
   "mcpServers.toolSearch.on": "Zawsze",
   "mcpServers.toolSearch.title": "Ładuj narzędzia w razie potrzeby",

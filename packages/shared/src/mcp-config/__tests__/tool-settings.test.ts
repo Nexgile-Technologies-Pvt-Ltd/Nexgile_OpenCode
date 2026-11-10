@@ -164,6 +164,31 @@ describe('Pi tool set after the MCP tool settings', () => {
     expect(piMcpToolDefs(pool, settings({}), scriptTools, 100).filter(def => def.deferred)).toHaveLength(2)
   })
 
+  const browser: ProxyToolDef = { name: 'mcp__session__browser_tool', description: 'Browser', inputSchema: { type: 'object', properties: { command: { type: 'string' } } } }
+  const callLlm: ProxyToolDef = { name: 'mcp__session__call_llm', description: 'LLM', inputSchema: { type: 'object', properties: {} } }
+
+  it('Always defers the browser tool with the MCP tools, never the other session tools', () => {
+    const out = piMcpToolDefs(pool, settings({ toolSearch: 'on' }), scriptTools, 200_000, [browser, callLlm])
+    expect(out.map(def => def.name)).toEqual(['mcp__session__browser_tool', 'mcp__session__call_llm', 'mcp__issues__list_issues', 'mcp__issues__get_issue', 'mcp__crm__api_crm'])
+    expect(out.filter(def => def.deferred).map(def => def.name)).toEqual(['mcp__session__browser_tool', 'mcp__issues__list_issues', 'mcp__issues__get_issue'])
+    expect(piMcpToolDefs(pool, settings({ toolSearch: 'off' }), scriptTools, 200_000, [browser]).some(def => def.deferred)).toBe(false)
+  })
+
+  it('Auto counts the browser tool with the MCP tools, and still defers it while a script replaces them', () => {
+    const big: ProxyToolDef = { ...browser, description: 'x'.repeat(4_000) }
+    // The MCP tools alone stay under a tenth of 2,000 tokens; with the browser tool they pass it
+    expect(piMcpToolDefs(pool, settings({}), scriptTools, 2_000).some(def => def.deferred)).toBe(false)
+    expect(piMcpToolDefs(pool, settings({}), scriptTools, 2_000, [big]).filter(def => def.deferred)).toHaveLength(3)
+    const scripted = piMcpToolDefs(pool, settings({ toolScripting: true, toolSearch: 'on' }), scriptTools, 200_000, [browser])
+    expect(scripted.filter(def => def.deferred).map(def => def.name)).toEqual(['mcp__session__browser_tool'])
+    expect(scripted.find(def => def.name === RUN_TOOL_SCRIPT_TOOL_NAME)?.deferred).toBeUndefined()
+  })
+
+  it('leaves out what the session\'s mode does not offer before measuring', () => {
+    const out = piMcpToolDefs(pool, settings({ toolSearch: 'on' }), scriptTools, 200_000, [browser], name => !name.startsWith('mcp__issues__'))
+    expect(out.map(def => def.name)).toEqual(['mcp__session__browser_tool', 'mcp__crm__api_crm'])
+  })
+
   it('scripting replaces the MCP tools with run_tool_script', () => {
     const out = piMcpToolDefs(pool, settings({ toolScripting: true, toolSearch: 'on' }), scriptTools, 200_000)
     expect(out.map(def => def.name)).toEqual(['mcp__crm__api_crm', RUN_TOOL_SCRIPT_TOOL_NAME])
