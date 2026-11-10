@@ -3,9 +3,10 @@
  *
  * Shows what the server runs or connects to, its runtime requirement (Node.js, Python or
  * Docker) and whether this computer has it, asks **Install to** Global (user mcp.json) or This
- * project (the folder's `.nexgile/mcp.json`), and asks for the values the server needs. Secret
+ * folder (the folder's `.nexgile/mcp.json`), and asks for the values the server needs. Secret
  * values go to the credential store, never into mcp.json. The security scan's findings (➕, as
- * for install links) are shown before Install.
+ * for install links) are shown before Add ("Save and add" when it asks for values). A failed
+ * install offers Open configuration, the file it would have written.
  */
 
 import * as React from 'react'
@@ -74,6 +75,9 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
   const missing = inputs.filter(i => i.isRequired && !(values[i.name] ?? '').trim()).map(i => i.name)
   const installedHere = info?.installs.find(i => i.scope === scope)
   const local = !!entry?.mcp.command
+  // Where to find out how to get a key: the server's own page
+  const credentialPage = [entry?.homepage, entry?.repository].find(url => !!url && /^https?:\/\//.test(url))
+  const configPath = scope === 'global' ? info?.globalPath : info?.projectPath
 
   const install = async () => {
     if (!entry) return
@@ -215,6 +219,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
                   <KeyRound className="size-3.5" aria-hidden />
                   {t('mcpMarketplace.install.credentials')}
                 </div>
+                <p className="text-label-sm text-secondary">{t('mcpMarketplace.install.credentialsHint')}</p>
                 {inputs.map((input) => (
                   <label key={input.name} className="flex flex-col gap-1">
                     <span className="flex items-center gap-1.5 text-label text-foreground">
@@ -234,7 +239,16 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
                     />
                   </label>
                 ))}
-                <p className="text-label-sm text-muted-foreground">{t('mcpMarketplace.install.secretsNote')}</p>
+                {inputs.some(i => !i.isSecret) && <p className="text-label-sm text-muted-foreground">{t('mcpMarketplace.install.secretsNote')}</p>}
+                {credentialPage && (
+                  <button
+                    type="button"
+                    className="self-start text-label-sm text-accent hover:underline"
+                    onClick={() => void window.electronAPI.openUrl(credentialPage)}
+                  >
+                    {t('mcpMarketplace.install.getCredential')}
+                  </button>
+                )}
               </section>
             )}
 
@@ -242,7 +256,16 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
           </div>
         )}
 
-        {error && <p role="alert" className="text-label text-destructive">{error}</p>}
+        {error && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-label text-destructive">
+            <span className="min-w-0 flex-1">{error}</span>
+            {configPath && (
+              <Button variant="ghost" size="sm" onClick={() => void window.electronAPI.openFile(configPath)}>
+                {t('mcpMarketplace.install.openConfiguration')}
+              </Button>
+            )}
+          </div>
+        )}
 
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
@@ -254,7 +277,9 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
               title={missing.length > 0 ? t('mcpMarketplace.install.missing', { names: missing.join(', ') }) : undefined}
             >
               {installing ? <Spinner className="text-sm" /> : null}
-              {t('mcpInstall.install')}
+              {installing
+                ? t('mcpMarketplace.install.installing')
+                : t(inputs.length > 0 ? 'mcpMarketplace.install.saveAndAdd' : 'mcpMarketplace.install.action')}
             </Button>
           )}
         </DialogFooter>

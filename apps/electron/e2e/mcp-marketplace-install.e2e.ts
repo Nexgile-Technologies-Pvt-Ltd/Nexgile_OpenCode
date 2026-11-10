@@ -40,6 +40,7 @@ function registryServers() {
         title: 'Weather Tools',
         description: 'Weather forecasts for your location',
         version: weatherVersion,
+        repository: { url: 'https://github.com/e2e/weather-mcp', source: 'github' },
         packages: [{
           registryType: 'npm', identifier: '@e2e/weather-mcp', version: weatherVersion, transport: { type: 'stdio' },
           environmentVariables: [
@@ -152,6 +153,9 @@ test('installs, updates and uninstalls marketplace servers, with secrets kept ou
     await window.getByLabel('Search MCP servers').fill('e2e')
     await expect(row(window, 'Weather Tools')).toHaveAttribute('data-state', 'available')
     await expect(row(window, 'Notes Remote')).toHaveAttribute('data-state', 'available')
+    await expect(row(window, 'Weather Tools').getByTestId('mcp-marketplace-meta')).toContainText('stdio')
+    await expect(row(window, 'Weather Tools').getByTestId('mcp-marketplace-needs-credentials')).toHaveText('Needs credentials')
+    await expect(row(window, 'Notes Remote').getByTestId('mcp-marketplace-needs-credentials')).toHaveCount(0)
 
     // AC1: a server needing an API key → the install dialog asks for it.
     await row(window, 'Weather Tools').getByRole('button', { name: 'Install Weather Tools' }).click()
@@ -169,8 +173,11 @@ test('installs, updates and uninstalls marketplace servers, with secrets kept ou
     await expect(credentials).toBeVisible()
     await expect(credentials.getByLabel('WEATHER_API_KEY')).toHaveAttribute('type', 'password')
     await expect(credentials.getByLabel('WEATHER_UNITS')).toHaveValue('metric')
-    await expect(credentials).toContainText('never in mcp.json')
-    const install = dialog.getByRole('button', { name: 'Install', exact: true })
+    await expect(credentials).toContainText('This server needs credentials')
+    await expect(credentials).toContainText('Stored securely in Nexgile Code, never written to your MCP config file.')
+    await expect(credentials.getByText('Required', { exact: true })).toBeVisible()
+    await expect(credentials.getByRole('button', { name: 'How to get one' })).toBeVisible()
+    const install = dialog.getByRole('button', { name: 'Save and add', exact: true })
     await expect(install).toBeDisabled()
     await credentials.getByLabel('WEATHER_API_KEY').fill(SECRET)
     await expect(install).toBeEnabled()
@@ -195,7 +202,7 @@ test('installs, updates and uninstalls marketplace servers, with secrets kept ou
     await expect(dialog.getByTestId('mcp-marketplace-runtime')).toContainText('Runs remotely')
     await expect(dialog.getByTestId('mcp-marketplace-credentials')).toHaveCount(0)
     await dialog.getByRole('radio', { name: /This folder/ }).check()
-    await dialog.getByRole('button', { name: 'Install', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click()
     await expect(dialog).toBeHidden()
     await expect(row(window, 'Notes Remote')).toHaveAttribute('data-state', 'installed')
     expect(serverNames(projectMcp)).toEqual(['notes-remote'])
