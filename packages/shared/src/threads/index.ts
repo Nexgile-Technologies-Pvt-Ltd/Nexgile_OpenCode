@@ -4,10 +4,12 @@
  * A Project runs threads: its page gains Chat (the project chat with its coordinator), Threads
  * and Overview while the `threads.enabled` setting is on. Records live in the project's folder
  * (`projects/{slug}/threads/`). Browser-safe parts: `@nexgile/shared/threads/settings`,
- * `@nexgile/shared/threads/types`.
+ * `@nexgile/shared/threads/types`,
+ * `@nexgile/shared/threads/project-settings` (THR-21).
  */
 
 export * from './settings.ts'
+export * from './project-settings.ts'
 export * from './types.ts'
 export * from './state.ts'
 export * from './overview.ts'

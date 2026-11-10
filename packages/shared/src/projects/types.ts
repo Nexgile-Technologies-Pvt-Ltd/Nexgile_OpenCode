@@ -130,6 +130,14 @@ export interface ProjectConfig {
    * Absent = on (the New project form ticks it to start with).
    */
   threadsOpenPullRequests?: boolean;
+  /**
+   * The project's thread settings (THR-21): profiles and efforts, Verify threads, Second
+   * opinion, insights, landing, keep awake, Start threads, Threads at once, Thread approvals,
+   * Notifications, New issues start threads. Every field optional; read them with
+   * `projectThreadSettings` (`@nexgile/shared/threads/project-settings`), which fills the
+   * defaults. Written only by RPC `threads:updateProjectSettings`.
+   */
+  threadSettings?: import('../threads/project-settings.ts').StoredProjectThreadSettings;
 }
 
 /**

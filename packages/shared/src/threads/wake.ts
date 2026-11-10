@@ -135,9 +135,10 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>):
     case 'thread_report':
       return `[${at}] thread “${oneLine(titles.get(entry.threadId) ?? entry.threadId)}” reported ${entry.report.outcome}: ${oneLine(cutText(entry.report.summary, 300))}`
     case 'event':
-      return entry.event === 'first_look'
-        ? `[${at}] app: taking a first look at ${oneLine(entry.folder ?? '')}`
-        : null
+      if (entry.event === 'first_look') return `[${at}] app: taking a first look at ${oneLine(entry.folder ?? '')}`
+      // THR-21: the person restarted the coordinator; what the stopped reply answered comes again.
+      if (entry.event === 'coordinator_restarted') return `[${at}] app: the person restarted the coordinator; your reply in progress was lost`
+      return null
   }
 }
 

@@ -219,9 +219,10 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
    * THR-03: a line from the app the person sees (the page words it from `event`): the first look
    * (`first_look`, with its folder), or a coordinator turn that failed (`coordinator_failed`).
    * THR-05: how **Update from base** went for a thread (`update_from_base`).
+   * THR-21: the person restarted the coordinator (`coordinator_restarted`).
    */
   entry('event', {
-    event: z.enum(['first_look', 'coordinator_failed', 'update_from_base']),
+    event: z.enum(['first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted']),
     folder: z.string().optional(),
     detail: z.string().optional(),
     /** THR-05 `update_from_base`: the thread it was for, and how it went. */
@@ -261,6 +262,14 @@ export interface ThreadMarksPatch {
   pinned?: boolean
   color?: ThreadColor | null
   snooze?: { until?: string } | null
+}
+
+/** THR-21: what Project settings shows beside the project's thread settings. */
+export interface ProjectThreadsSettingsInfo {
+  /** Whether this computer can be kept awake while threads work (false on a headless server). */
+  keepAwakeAvailable: boolean
+  /** The project's folder and whether it is a git repository; null without a folder. */
+  folder: { path: string; isGit: boolean } | null
 }
 
 /** Pushed on `threads:changed` when a project's chat or threads change. */

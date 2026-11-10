@@ -7,6 +7,10 @@
  *
  * While Threads is on (`threads.enabled`, THR-01) the page also has Chat (the project chat with
  * its coordinator), Threads and Overview; turned off, they are gone and the rest works as before.
+ *
+ * Settings (THR-21) holds the Coding Agent's Project settings pages as sections, with a row of
+ * links to each: General, Instructions, Folders, Memory, Environment, Tools, Thread approvals,
+ * Usage and Notifications (the thread-only ones while Threads is on).
  */
 
 import * as React from 'react'
@@ -38,6 +42,15 @@ import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
 import { ProjectEnvironmentSection, ProjectRunBar } from '@/components/projects/ProjectEnvironment'
 import { ProjectInstructionsSection } from '@/components/projects/ProjectInstructions'
 import { ProjectToolsSection } from '@/components/projects/ProjectTools'
+import {
+  ProjectFoldersSection,
+  ProjectNotificationsSection,
+  ProjectSettingsAnchor,
+  ProjectSettingsNav,
+  ProjectSettingsTabLink,
+  ProjectThreadApprovalsSection,
+  ProjectThreadGeneralSettings,
+} from '@/components/projects/ProjectThreadSettings'
 import { ProjectUsageSection } from '@/components/projects/ProjectUsage'
 import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
@@ -528,10 +541,14 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             />
           )}
 
-          {/* Settings tab: the project's settings, then its Tools (PRJ-08) */}
+          {/* Settings tab (THR-21): the reference's Project settings pages as sections, in its
+              order: General, Instructions, Folders, Memory, Environment, Tools, Thread approvals,
+              Usage, Notifications. The thread-only ones show while Threads is on. */}
           {tab === 'settings' && (
             <>
-            <Info_Section title={t('projectInfo.tabSettings')}>
+            <ProjectSettingsNav threadsEnabled={threadsEnabled} />
+            <ProjectSettingsAnchor id="general">
+            <Info_Section title={t('projectSettings.general.tab')}>
               <div className="space-y-4 px-3.5 py-3.5">
                 <Field label={t('projectInfo.title')}>
                   <Input
@@ -604,30 +621,99 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                   </div>
                   <div className="mt-1 text-label-sm text-tertiary">{t('projectInfo.iconHint')}</div>
                 </div>
-                <div className="flex items-center justify-between gap-3 pt-2">
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <Button variant="primary" onClick={handleSaveSettings} disabled={saving}>
+                    {saving ? t('common.saving') : t('common.save')}
+                  </Button>
+                </div>
+              </div>
+              {/* THR-21: profiles and efforts, review, landing, keep awake, Threads at once, the coordinator */}
+              {threadsEnabled && workspaceId && <ProjectThreadGeneralSettings workspaceId={workspaceId} project={project} />}
+              {/* Archive or delete (PRJ-04) */}
+              <div className="space-y-2 border-t border-separator px-3.5 py-3.5" data-testid="project-settings-archive">
+                <div className="text-label font-medium text-foreground">{t('projectSettings.archive.heading')}</div>
+                <div className="text-label-sm text-tertiary">{t('projectSettings.archive.hint')}</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {archived ? (
+                    <Button size="sm" variant="secondary" onClick={() => void projectActions.unarchive(project)}>
+                      <ArchiveRestore className="size-3.5" />
+                      {t('projectArchive.unarchive')}
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="secondary" onClick={() => void projectActions.archive(project)}>
+                      <Archive className="size-3.5" />
+                      {t('projectSettings.archive.archive')}
+                    </Button>
+                  )}
                   {canDeleteProject(project) ? (
-                    <Button variant="danger" onClick={() => projectActions.requestDelete(project)}>
+                    <Button size="sm" variant="danger" onClick={() => projectActions.requestDelete(project)}>
                       <Trash2 className="size-3.5" />
                       {t('projectInfo.deleteProject')}
                     </Button>
                   ) : (
                     <span className="text-label-sm text-tertiary">{t('projectArchive.deleteNeedsUnarchive')}</span>
                   )}
-                  <Button variant="primary" onClick={handleSaveSettings} disabled={saving}>
-                    {saving ? t('common.saving') : t('common.save')}
-                  </Button>
                 </div>
               </div>
             </Info_Section>
-            {workspaceId && <ProjectToolsSection workspaceId={workspaceId} project={project} />}
+            </ProjectSettingsAnchor>
+            <ProjectSettingsAnchor id="instructions">
+              <ProjectSettingsTabLink
+                title={t('projectInstructions.tab')}
+                hint={t('projectSettings.instructions.hint')}
+                onOpen={() => setTab('instructions')}
+                testId="project-settings-instructions"
+              />
+            </ProjectSettingsAnchor>
+            {workspaceId && (
+              <ProjectSettingsAnchor id="folders">
+                <ProjectFoldersSection
+                  workspaceId={workspaceId}
+                  project={project}
+                  threadsEnabled={threadsEnabled}
+                  readOnly={archived}
+                  onChooseFolder={() => { void handleChooseFolder() }}
+                />
+              </ProjectSettingsAnchor>
+            )}
+            <ProjectSettingsAnchor id="memory">
+              <ProjectSettingsTabLink
+                title={t('projectMemory.tab')}
+                hint={t('projectSettings.memory.hint')}
+                onOpen={() => setTab('memory')}
+                testId="project-settings-memory"
+              />
+            </ProjectSettingsAnchor>
+            {/* Environment (PRJ-07): variables, secrets in the credential store, setup and run commands */}
+            {workspaceId && (
+              <ProjectSettingsAnchor id="environment">
+                <ProjectEnvironmentSection workspaceId={workspaceId} project={project} />
+              </ProjectSettingsAnchor>
+            )}
+            {/* Tools (PRJ-08): a change reaches new threads only (THR-21) */}
+            {workspaceId && (
+              <ProjectSettingsAnchor id="tools">
+                <ProjectToolsSection workspaceId={workspaceId} project={project} threadsEnabled={threadsEnabled} />
+              </ProjectSettingsAnchor>
+            )}
+            {threadsEnabled && workspaceId && (
+              <ProjectSettingsAnchor id="approvals">
+                <ProjectThreadApprovalsSection workspaceId={workspaceId} project={project} />
+              </ProjectSettingsAnchor>
+            )}
+            {/* Usage and the cost limit (PRJ-10) */}
+            {workspaceId && (
+              <ProjectSettingsAnchor id="usage">
+                <ProjectUsageSection workspaceId={workspaceId} project={project} />
+              </ProjectSettingsAnchor>
+            )}
+            {threadsEnabled && workspaceId && (
+              <ProjectSettingsAnchor id="notifications">
+                <ProjectNotificationsSection workspaceId={workspaceId} project={project} />
+              </ProjectSettingsAnchor>
+            )}
             </>
           )}
-
-          {/* Settings tab: Usage and the cost limit (PRJ-10) */}
-          {tab === 'settings' && workspaceId && <ProjectUsageSection workspaceId={workspaceId} project={project} />}
-
-          {/* Settings tab: Environment (PRJ-07) */}
-          {tab === 'settings' && workspaceId && <ProjectEnvironmentSection workspaceId={workspaceId} project={project} />}
 
           {/* Metadata read-out for quick reference */}
           <Info_Section title={t('projectInfo.metadata')}>

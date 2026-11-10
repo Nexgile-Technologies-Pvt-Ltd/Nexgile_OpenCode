@@ -641,7 +641,7 @@ app.whenReady().then(async () => {
       }
 
       // Pre-import power manager (async import needed for applyPlatformToSubsystems)
-      const { onSessionStarted, onSessionStopped } = await import('./power-manager')
+      const { onSessionStarted, onSessionStopped, setThreadsKeepAwake } = await import('./power-manager')
 
       // Client ID tracking for Electron IPC bridge (webContentsId → clientId)
       const clientMap = new Map<number, string>()
@@ -683,6 +683,14 @@ app.whenReady().then(async () => {
             onSessionStopped: () => {
               onSessionStopped()
               refreshAppTray()
+            },
+            // THR-21: Keep the computer awake while threads work
+            keepThreadsAwake: (on) => {
+              try {
+                setThreadsKeepAwake(on)
+              } catch (err) {
+                mainLog.warn('[power] Could not keep the computer awake for threads:', err instanceof Error ? err.message : err)
+              }
             },
             captureException: (error, context) => {
               Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {

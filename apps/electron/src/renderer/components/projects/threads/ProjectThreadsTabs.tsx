@@ -361,6 +361,14 @@ function ChatEntry({ entry, thread, onStop, onAction }: { entry: ProjectChatEntr
           </li>
         )
       }
+      if (entry.event === 'coordinator_restarted') {
+        return (
+          <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="coordinator-restarted">
+            <RotateCcw className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>{t('threads.chat.coordinatorRestarted')}</span>
+          </li>
+        )
+      }
       return (
         <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="coordinator-failed">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />

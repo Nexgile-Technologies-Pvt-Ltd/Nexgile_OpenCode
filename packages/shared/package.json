@@ -73,6 +73,7 @@
     "./threads/state": "./src/threads/state.ts",
     "./threads/overview": "./src/threads/overview.ts",
     "./threads/worktrees": "./src/threads/worktrees.ts",
+    "./threads/project-settings": "./src/threads/project-settings.ts",
     "./memory": "./src/memory/index.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",

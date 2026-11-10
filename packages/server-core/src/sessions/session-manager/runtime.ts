@@ -24,12 +24,19 @@ export interface SessionRuntimeHooks {
   captureException: (error: unknown, context?: { errorSource?: string; sessionId?: string }) => void
   onSessionStarted: () => void
   onSessionStopped: () => void
+  /**
+   * THR-21: keep the computer from sleeping while a thread of a project with **Keep the computer
+   * awake while threads work** is working. Null where the host cannot (a headless server): the
+   * setting then says "Not available on this computer."
+   */
+  keepThreadsAwake: ((on: boolean) => void) | null
 }
 
 export const defaultSessionRuntimeHooks: SessionRuntimeHooks = {
   updateBadgeCount: () => {},
   onSessionStarted: () => {},
   onSessionStopped: () => {},
+  keepThreadsAwake: null,
   captureException: (error, context) => {
     const err = error instanceof Error ? error : new Error(String(error))
     if (_platform?.captureError) {

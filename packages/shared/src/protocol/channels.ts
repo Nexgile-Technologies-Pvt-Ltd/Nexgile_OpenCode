@@ -1032,6 +1032,11 @@ export const RPC_CHANNELS = {
     UPDATE_FROM_BASE: 'threads:updateFromBase',
     RETRY_SETUP: 'threads:retrySetup',
     START_ANYWAY: 'threads:startAnyway',
+    // THR-21: Project settings for threads
+    UPDATE_PROJECT_SETTINGS: 'threads:updateProjectSettings',
+    GET_SETTINGS_INFO: 'threads:getSettingsInfo',
+    RESTART_COORDINATOR: 'threads:restartCoordinator',
+    MEASURE_WORKTREES: 'threads:measureWorktrees',
   },
   pages: {
     GET: 'pages:get',

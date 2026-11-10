@@ -13,6 +13,8 @@ import type { ThreadMarksPatch } from '@nexgile/shared/threads/types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { configureThreadsService, getThreadsService } from '../../threads/service'
+import { sessionRuntimeHooks } from '../../sessions/session-manager/runtime'
+import { setThreadSessionTools } from '../../sessions/session-manager/project-tools'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.GET_SETTINGS,
@@ -30,6 +32,10 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.UPDATE_FROM_BASE,
   RPC_CHANNELS.threads.RETRY_SETUP,
   RPC_CHANNELS.threads.START_ANYWAY,
+  RPC_CHANNELS.threads.UPDATE_PROJECT_SETTINGS,
+  RPC_CHANNELS.threads.GET_SETTINGS_INFO,
+  RPC_CHANNELS.threads.RESTART_COORDINATOR,
+  RPC_CHANNELS.threads.MEASURE_WORKTREES,
 ] as const
 
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -42,6 +48,10 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     onChanged: (event) => {
       pushTyped(server, RPC_CHANNELS.threads.CHANGED, { to: 'workspace', workspaceId: event.workspaceId }, event)
     },
+    // THR-21: Keep the computer awake while threads work (the desktop app's power manager), and a
+    // thread's session keeps the project's Tools as they were when it started.
+    keepAwake: (on) => sessionRuntimeHooks.keepThreadsAwake?.(on),
+    setSessionTools: setThreadSessionTools,
     log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
   }))
 
@@ -99,6 +109,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     return result
   })
 
+  registerThreadsProjectSettingsHandlers(server)
+
   // THR-04: Stop on a thread's card. A Working thread is interrupted; a Queued one leaves the queue.
   server.handle(RPC_CHANNELS.threads.STOP_THREAD, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
@@ -138,4 +150,70 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   threadAction(RPC_CHANNELS.threads.UPDATE_FROM_BASE, (ws, p, t) => getThreadsService().runner.updateFromBase(ws, p, t))
   threadAction(RPC_CHANNELS.threads.RETRY_SETUP, (ws, p, t) => getThreadsService().runner.retrySetup(ws, p, t))
   threadAction(RPC_CHANNELS.threads.START_ANYWAY, (ws, p, t) => getThreadsService().runner.startAnyway(ws, p, t))
+}
+
+/**
+ * THR-21: Project settings for threads. Registered with the other threads handlers; split out so
+ * the settings' RPCs read as one group.
+ */
+export function registerThreadsProjectSettingsHandlers(server: RpcServer): void {
+  const workspaceOf = (workspaceId: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    return workspace
+  }
+
+  // Saves a change from Project settings. Only this writes `threadSettings` (projects:update
+  // leaves it alone), so no coordinator tool, project file or repository sets them.
+  server.handle(RPC_CHANNELS.threads.UPDATE_PROJECT_SETTINGS, async (_ctx, workspaceId: string, projectIdOrSlug: string, patch: unknown) => {
+    const workspace = workspaceOf(workspaceId)
+    const { loadProject, loadProjectById, updateProject, loadWorkspaceProjects } = await import('@nexgile/shared/projects')
+    const { applyProjectThreadSettingsPatch, projectThreadSettings } = await import('@nexgile/shared/threads/project-settings')
+    const project = loadProject(workspace.rootPath, projectIdOrSlug) ?? loadProjectById(workspace.rootPath, projectIdOrSlug)
+    if (!project) throw new Error(`Project not found: ${projectIdOrSlug}`)
+    const threadSettings = applyProjectThreadSettingsPatch(project.config.threadSettings, patch)
+    const updated = updateProject(workspace.rootPath, project.config.slug, { threadSettings })
+    pushTyped(server, RPC_CHANNELS.projects.CHANGED, { to: 'workspace', workspaceId: workspace.id }, workspace.id, loadWorkspaceProjects(workspace.rootPath))
+    // Threads at once may have grown: Queued threads start if they now have a place.
+    if (patch && typeof patch === 'object' && 'threadsAtOnce' in patch) {
+      try {
+        void getThreadsService().runner.schedule(workspace.id, updated.id)
+      } catch {
+        // A host that runs no threads has nothing to start.
+      }
+    }
+    return projectThreadSettings(updated)
+  })
+
+  // What the settings show beside the values: keep awake available here, the folder's kind.
+  server.handle(RPC_CHANNELS.threads.GET_SETTINGS_INFO, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+    const workspace = workspaceOf(workspaceId)
+    const project = getThreadsService().project(workspace.id, projectIdOrSlug)
+    const raw = project.config.workingDirectory?.trim()
+    let folder: { path: string; isGit: boolean } | null = null
+    if (raw) {
+      const { expandPath } = await import('@nexgile/shared/utils')
+      const { existsSync } = await import('node:fs')
+      const { findGitRoot } = await import('../../services/project-folder-check')
+      const path = expandPath(raw)
+      folder = { path, isGit: existsSync(path) && findGitRoot(path) !== null }
+    }
+    return { keepAwakeAvailable: sessionRuntimeHooks.keepThreadsAwake !== null, folder }
+  })
+
+  // Restart coordinator: the reply it is writing is lost; threads are not affected.
+  server.handle(RPC_CHANNELS.threads.RESTART_COORDINATOR, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+    const workspace = workspaceOf(workspaceId)
+    await getThreadsService().coordinator.restart(workspace.id, projectIdOrSlug)
+  })
+
+  // Check disk use: what the project's thread worktrees take on disk, measured on request.
+  server.handle(RPC_CHANNELS.threads.MEASURE_WORKTREES, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+    const workspace = workspaceOf(workspaceId)
+    const project = getThreadsService().project(workspace.id, projectIdOrSlug)
+    const { readThreadsIndex } = await import('@nexgile/shared/threads')
+    const { measureWorktreeDiskUse, threadWorktreePaths } = await import('../../threads/worktree-disk-use')
+    const threads = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads as unknown as Array<Record<string, unknown>>
+    return measureWorktreeDiskUse(threadWorktreePaths(threads))
+  })
 }

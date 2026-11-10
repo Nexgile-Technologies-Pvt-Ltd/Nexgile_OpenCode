@@ -39,6 +39,7 @@ import {
   type ThreadReport,
 } from '@nexgile/shared/threads'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
+import { projectThreadSettings, projectThreadsAtOnce } from '@nexgile/shared/threads/project-settings'
 import type { StartThreadToolInput, StartThreadToolResult, ThreadListToolRow, ThreadsToolCallbacks } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { findGitRoot } from '../services/project-folder-check'
@@ -46,6 +47,8 @@ import { threadModeSlug } from './runner'
 
 /** What the coordinator needs of the session manager. */
 export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'>
+  // THR-21: Coordinator effort on each turn, and Restart coordinator.
+  & Partial<Pick<ISessionManager, 'setSessionThinkingLevel' | 'cancelProcessing'>>
 
 export interface CoordinatorHost {
   sessions: CoordinatorSessions
@@ -89,6 +92,8 @@ export class ProjectCoordinator {
   private readonly pending = new Map<string, CoordinatorWakeEvent[]>()
   private readonly running = new Map<string, Promise<void>>()
   private readonly bindings = new Map<string, Binding>()
+  /** THR-21: the turn running now, per project: its session and what it answers. */
+  private readonly current = new Map<string, { sessionId?: string; events: CoordinatorWakeEvent[]; restarted?: boolean }>()
 
   constructor(
     private readonly host: CoordinatorHost,
@@ -182,6 +187,34 @@ export class ProjectCoordinator {
     })
   }
 
+  /**
+   * **Restart coordinator** (THR-21): the reply it is writing stops and is lost; what it was
+   * answering goes to a fresh coordinator chat, and the project chat says it was restarted.
+   * Threads are not affected.
+   */
+  async restart(workspaceId: string, projectIdOrSlug: string): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const key = `${workspaceId}:${config.id}`
+    const turn = this.current.get(key)
+    const previous = readThreadsIndex(root, config.slug).coordinatorSessionId
+    // The next turn starts a fresh coordinator chat.
+    updateThreadsIndex(root, config.slug, index => { index.coordinatorSessionId = undefined })
+    if (previous) this.bindings.delete(previous)
+    appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'event',
+      event: 'coordinator_restarted',
+    })
+    this.host.log?.info(`[threads] coordinator of ${config.slug} restarted`)
+    this.host.changed(workspaceId, config.id)
+    if (turn) {
+      turn.restarted = true
+      if (turn.sessionId) await this.host.sessions.cancelProcessing?.(turn.sessionId, true).catch(() => {})
+    }
+  }
+
   /** The tools of a coordinator session, or null when the session is no project's coordinator. */
   toolCallbacksFor(sessionId: string): ThreadsToolCallbacks | null {
     const binding = this.bindings.get(sessionId)
@@ -227,8 +260,13 @@ export class ProjectCoordinator {
     const { workspaceRootPath: root, config } = project
     const persons = events.filter((e): e is Extract<CoordinatorWakeEvent, { kind: 'person' }> => e.kind === 'person')
     const replyTo = persons.at(-1)?.entry.id
+    const key = `${workspaceId}:${config.id}`
+    const turn: { sessionId?: string; events: CoordinatorWakeEvent[]; restarted?: boolean } = { events }
+    this.current.set(key, turn)
     try {
       const sessionId = await this.ensureSession(workspaceId, project)
+      turn.sessionId = sessionId
+      if (turn.restarted) throw new Error('restarted')
       this.bindings.set(sessionId, { workspaceId, projectId: config.id, replyTo })
       const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
       const settings = this.host.settings()
@@ -240,7 +278,7 @@ export class ProjectCoordinator {
           folderIsGit: folder ? existsSync(folder) && findGitRoot(folder) !== null : false,
           folderTrusted: folder ? this.host.isFolderTrusted(folder) : null,
           openPullRequests: config.threadsOpenPullRequests !== false,
-          maxAtOnce: settings.maxAtOnce,
+          maxAtOnce: projectThreadsAtOnce(config, settings.maxAtOnce),
         },
         instructions: config.details ?? '',
         memory: loadProjectMemory(root, config.slug, 1500) ?? '',
@@ -249,6 +287,7 @@ export class ProjectCoordinator {
         events,
       })
       const reply = (await this.waitForReply(sessionId, () => this.host.sessions.sendMessage(sessionId, wake))).trim()
+      if (turn.restarted) throw new Error('restarted')
       if (reply && reply !== COORDINATOR_NO_REPLY) {
         appendProjectChatEntry(root, config.slug, {
           id: newThreadsId('msg'),
@@ -259,6 +298,11 @@ export class ProjectCoordinator {
         })
       }
     } catch (error) {
+      if (turn.restarted) {
+        // Restart coordinator: its reply is lost, and what it answered wakes the fresh chat first.
+        this.pending.set(key, [...events, ...(this.pending.get(key) ?? [])])
+        return
+      }
       const detail = error instanceof Error ? error.message : String(error)
       this.host.log?.warn(`[threads] coordinator of ${config.slug} failed: ${detail}`)
       appendProjectChatEntry(root, config.slug, {
@@ -268,6 +312,8 @@ export class ProjectCoordinator {
         event: 'coordinator_failed',
         detail,
       })
+    } finally {
+      if (this.current.get(key) === turn) this.current.delete(key)
     }
     this.host.changed(workspaceId, config.id)
   }
@@ -275,14 +321,26 @@ export class ProjectCoordinator {
   /** The project's coordinator session: the one on record while it exists, else a new one. */
   private async ensureSession(workspaceId: string, project: LoadedProject): Promise<string> {
     const { workspaceRootPath: root, config } = project
+    // THR-21: Coordinator profile and effort, as they are set now.
+    const { coordinator, threads } = projectThreadSettings(config)
+    // "Same as threads": the coordinator's profile defaults to the threads'.
+    const connection = coordinator.connection ?? threads.connection
+    const effort = coordinator.effort
     const recorded = readThreadsIndex(root, config.slug).coordinatorSessionId
-    if (recorded && (await this.host.sessions.getSession(recorded))) return recorded
+    const existing = recorded ? await this.host.sessions.getSession(recorded) : null
+    // A chat keeps its connection once it started: another profile takes a fresh coordinator chat.
+    if (recorded && existing && (!connection || existing.llmConnection === connection)) {
+      if (effort && existing.thinkingLevel !== effort) this.host.sessions.setSessionThinkingLevel?.(recorded, effort)
+      return recorded
+    }
     const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
     const session = await this.host.sessions.createSession(workspaceId, {
       name: `${config.name} · Coordinator`,
       hidden: true,
       modeSlug: COORDINATOR_MODE_SLUG,
       projectId: config.id,
+      ...(connection ? { llmConnection: connection } : {}),
+      ...(effort ? { thinkingLevel: effort } : {}),
       // Coordinator mode reads only (no edit, command or MCP tool): nothing it does asks the person,
       // and nobody would see a prompt in a hidden chat.
       permissionMode: 'allow-all',

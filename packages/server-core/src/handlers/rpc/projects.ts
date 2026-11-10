@@ -222,8 +222,9 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const { updateProject } = await import('@nexgile/shared/projects')
-    // The environment changes only through SAVE_ENVIRONMENT / SET_SECRET (checked there)
-    const { environment: _environment, ...rest } = patch ?? {}
+    // The environment changes only through SAVE_ENVIRONMENT / SET_SECRET (checked there), and the
+    // thread settings only through threads:updateProjectSettings (THR-21)
+    const { environment: _environment, threadSettings: _threadSettings, ...rest } = patch ?? {}
     const updated = updateProject(workspace.rootPath, projectSlug, rest)
     await broadcastChanged(workspaceId, workspace.rootPath)
     return updated

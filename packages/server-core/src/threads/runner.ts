@@ -43,6 +43,7 @@ import {
 import { takesPlace, threadState } from '@nexgile/shared/threads/state'
 import { setupBlocksStart, threadTrailer, wantsWorktree } from '@nexgile/shared/threads/worktrees'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
+import { projectThreadSettings, projectThreadsAtOnce, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
 import type { ReportToProjectToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -61,6 +62,16 @@ export interface ThreadRunnerHost {
   isFolderTrusted(folder: string): boolean
   /** A thread reported: the coordinator is told. */
   onReport?(workspaceId: string, project: LoadedProject, thread: ThreadRecord, report: ThreadReport): void
+  /**
+   * THR-21: whether a thread of a project with **Keep the computer awake while threads work** on
+   * is working. The host keeps the computer from sleeping while it is true.
+   */
+  keepAwake?(on: boolean): void
+  /**
+   * THR-21: a thread's session keeps the project's Tools as they were when it started (a change
+   * reaches new threads only); undefined forgets it once the thread is done.
+   */
+  setSessionTools?(sessionId: string, tools: LoadedProject['config']['tools'] | null | undefined): void
   log?: { info(message: string): void; warn(message: string): void }
   /** THR-05: thread worktrees (default: under `~/.nexgile/worktrees`). */
   worktrees?: ThreadWorktrees
@@ -131,6 +142,8 @@ export function reportFromTool(thread: Pick<ThreadRecord, 'task'>, input: Report
 
 export class ThreadRunner {
   private readonly bySession = new Map<string, ThreadSession>()
+  /** THR-21: the working thread sessions of projects that keep the computer awake. */
+  private readonly awake = new Set<string>()
   private readonly scheduling = new Map<string, Promise<void>>()
   private offComplete: (() => void) | null = null
   /** THR-05: threads whose worktree's setup command runs now (`<projectId>/<threadId>`): each takes a place. */
@@ -377,7 +390,8 @@ export class ThreadRunner {
       }, 'app_closed')
     }
 
-    const max = Math.max(1, this.host.settings().maxAtOnce)
+    // THR-21: the project's own Threads at once, else Settings → Threads'.
+    const max = projectThreadsAtOnce(config, this.host.settings().maxAtOnce)
     for (;;) {
       const threads = readThreadsIndex(root, config.slug).threads
       if (threads.filter(takesPlace).length + this.settingUpIn(config.id) >= max) return
@@ -536,6 +550,8 @@ export class ThreadRunner {
       })
       return true
     }
+    // THR-21: Thread profile and effort, and Threads run in auto mode, as they are when it starts.
+    const settings = projectThreadSettings(config)
     let sessionId: string
     try {
       const session = await this.host.sessions.createSession(workspaceId, {
@@ -543,6 +559,10 @@ export class ThreadRunner {
         modeSlug,
         projectId: config.id,
         workingDirectory: place.dir,
+        ...(settings.threads.connection ? { llmConnection: settings.threads.connection } : {}),
+        ...(settings.threads.effort ? { thinkingLevel: settings.threads.effort } : {}),
+        // Auto mode: each action that would ask is screened instead (Guarded); off: the person's own default.
+        ...(threadsRunInAutoMode(settings.approvals) ? { permissionMode: 'guarded' as const } : {}),
       })
       sessionId = session.id
     } catch (error) {
@@ -558,6 +578,8 @@ export class ThreadRunner {
 
     const live: ThreadSession = { workspaceId, projectId: config.id, threadId: thread.id }
     this.bySession.set(sessionId, live)
+    this.host.setSessionTools?.(sessionId, config.tools ?? null)
+    if (settings.keepAwake) this.setAwake(sessionId, true)
     setThreadReportCallbacks(sessionId, {
       report: async (input) => {
         live.report = reportFromTool(thread, input)
@@ -689,6 +711,11 @@ export class ThreadRunner {
       // THR-18: reported since the person last opened it (a dot on its Overview row).
       th.unread = true
     })
+    const sessionId = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)?.sessionId
+    if (sessionId) {
+      this.setAwake(sessionId, false)
+      this.host.setSessionTools?.(sessionId, undefined)
+    }
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'thread_report', threadId, report })
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} reported ${report.outcome}`)
     this.host.changed(workspaceId, config.id)
@@ -700,5 +727,20 @@ export class ThreadRunner {
     const live = this.bySession.get(sessionId)
     live?.offActivity?.()
     this.bySession.delete(sessionId)
+    this.setAwake(sessionId, false)
+    this.host.setSessionTools?.(sessionId, undefined)
+  }
+
+  /** Whether a thread keeps the computer awake now (tests). */
+  isKeepingAwake(): boolean {
+    return this.awake.size > 0
+  }
+
+  private setAwake(sessionId: string, on: boolean): void {
+    const before = this.awake.size > 0
+    if (on) this.awake.add(sessionId)
+    else this.awake.delete(sessionId)
+    const after = this.awake.size > 0
+    if (before !== after) this.host.keepAwake?.(after)
   }
 }

@@ -35,9 +35,11 @@ interface ToolItem {
 interface ProjectToolsSectionProps {
   workspaceId: string
   project: LoadedProject
+  /** THR-21: say that a change reaches new threads only (a working thread keeps its tools). */
+  threadsEnabled?: boolean
 }
 
-export function ProjectToolsSection({ workspaceId, project }: ProjectToolsSectionProps) {
+export function ProjectToolsSection({ workspaceId, project, threadsEnabled }: ProjectToolsSectionProps) {
   const { t } = useTranslation()
   const workspaceSources = useAtomValue(sourcesAtom)
   const [skills, setSkills] = React.useState<LoadedSkill[]>([])
@@ -143,7 +145,10 @@ export function ProjectToolsSection({ workspaceId, project }: ProjectToolsSectio
   }
 
   return (
-    <Info_Section title={t('projectTools.title')} description={t('projectTools.description')}>
+    <Info_Section
+      title={t('projectTools.title')}
+      description={threadsEnabled ? `${t('projectTools.description')} ${t('projectTools.threadsHint')}` : t('projectTools.description')}
+    >
       <div data-testid="project-tools">
         {renderList('sources', sourceItems)}
         {renderList('skills', skillItems)}

@@ -1318,6 +1318,14 @@ export interface ElectronAPI {
     retrySetup(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void>
     /** THR-05: start a thread whose setup failed without it. */
     startAnyway(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void>
+    /** THR-21: save a change to the project's thread settings (Project settings); null puts a field back to its default. */
+    updateProjectSettings(workspaceId: string, projectIdOrSlug: string, patch: import('@nexgile/shared/threads/project-settings').ProjectThreadSettingsPatch): Promise<import('@nexgile/shared/threads/project-settings').ProjectThreadSettings>
+    /** THR-21: what Project settings shows beside the settings (keep awake available, the folder's kind). */
+    getSettingsInfo(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/threads/types').ProjectThreadsSettingsInfo>
+    /** THR-21: Restart coordinator: its reply in progress is lost; threads are not affected. */
+    restartCoordinator(workspaceId: string, projectIdOrSlug: string): Promise<void>
+    /** THR-21: Check disk use: what the project's thread worktrees take on disk. */
+    measureWorktrees(workspaceId: string, projectIdOrSlug: string): Promise<{ bytes: number; worktrees: number }>
   }
 
   // Settings > Browser (BRW-01)

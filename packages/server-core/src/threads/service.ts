@@ -13,6 +13,7 @@
 import { isFolderTrusted } from '@nexgile/shared/config'
 import { loadProject, loadProjectById, loadWorkspaceProjects } from '@nexgile/shared/projects'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
+import type { ProjectTools } from '@nexgile/shared/projects/tools'
 import { readProjectChat, readThreadsIndex, ThreadsRecordError, updateThreads } from '@nexgile/shared/threads'
 import { summarizeProjectThreads, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
 import { needsYouKeys, newSnooze, snoozeHolds, validThreadTitle } from '@nexgile/shared/threads/overview'
@@ -40,6 +41,10 @@ export interface ThreadsServiceHost {
   worktrees?: ThreadWorktrees
   /** A project's chat or threads changed: the page reloads them. */
   onChanged(event: ProjectThreadsChangedEvent): void
+  /** THR-21: keeps the computer awake while it is told true; absent where the host cannot. */
+  keepAwake?: (on: boolean) => void
+  /** THR-21: pins (undefined: releases) the project tools a thread's session uses. */
+  setSessionTools?: (sessionId: string, tools: ProjectTools | null | undefined) => void
   log?: { info(message: string): void; warn(message: string): void }
 }
 
@@ -97,6 +102,8 @@ export class ThreadsService {
             return projectRunEnv(project.config, secrets)
           },
           worktrees: this.host.worktrees,
+          keepAwake: (on) => this.host.keepAwake?.(on),
+          setSessionTools: (sessionId, tools) => this.host.setSessionTools?.(sessionId, tools),
           log: this.host.log,
         },
         (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
