@@ -930,6 +930,10 @@ export interface ElectronAPI {
   getMemoryOverview(workspaceId: string | null): Promise<import('@nexgile/shared/memory').MemoryOverview>
   setMemorySettings(workspaceId: string | null, patch: Partial<import('@nexgile/shared/memory').MemorySettings>): Promise<import('@nexgile/shared/memory').MemorySettings>
   deleteMemoryEntry(workspaceId: string | null, entry: { scope: import('@nexgile/shared/memory').MemoryScope; id: string; projectId?: string }): Promise<boolean>
+  // Memory section of a project's page (PRJ-03)
+  getProjectMemory(workspaceId: string, projectId: string): Promise<import('@nexgile/shared/memory').ProjectMemoryView | null>
+  updateMemoryEntry(workspaceId: string, entry: { projectId: string; id: string; content: string }): Promise<import('@nexgile/shared/memory').MemoryEntry | null>
+  clearProjectMemory(workspaceId: string, projectId: string): Promise<number>
 
   // Appearance settings
   getRichToolDescriptions(): Promise<boolean>

@@ -34,9 +34,15 @@ export {
   deleteGlobalMemoryEntry,
   getMemoryOverview,
   deleteMemoryEntry,
+  updateProjectMemoryEntry,
+  updateMemoryEntry,
+  clearProjectMemory,
+  clearProjectMemoryById,
+  getProjectMemoryView,
+  USER_MEMORY_WRITER,
   formatMemoryForAgent,
 } from './store.ts';
-export type { MemoryEntry, MemoryScope, MemoryOverview, ProjectMemorySummary, ProfileField } from './store.ts';
+export type { MemoryEntry, MemoryScope, MemoryOverview, ProjectMemorySummary, ProjectMemoryView, ProfileField } from './store.ts';
 export { formatMemoryPolicyForPrompt, formatMemoryPolicyChangeNotice, memoryPolicyChanged } from './prompt.ts';
 export { resolveMemoryPolicyForSession, getSessionMemoryPolicy } from './session-policy.ts';
 export type { SessionMemoryFields } from './session-policy.ts';

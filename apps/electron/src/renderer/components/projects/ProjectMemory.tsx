@@ -1,0 +1,274 @@
+/**
+ * Memory section of a project's page (PRJ-03, issue #205; Cowork: Memory with "Use account
+ * memory" on the project).
+ *
+ * - The project's "Use account memory" switch (the same `useAccountMemory` setting as
+ *   Settings → Memory): off, new sessions in the project get no account memory.
+ * - The project memory's entries (MEMORY.md, one per `##` section), each with its type,
+ *   who last wrote it, Edit and Delete. An edit changes what the next session receives.
+ * - "Clear project memory", after a confirmation.
+ *
+ * Every call names the project by id, so this page can only read or change this project's
+ * memory; other projects' memories never show here.
+ */
+
+import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { Eraser, Pencil, RefreshCw, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import type { MemoryEntry, ProjectMemoryView } from '@nexgile/shared/memory'
+import { Info_Section } from '@/components/info'
+import { Button, IconButton } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
+
+interface ProjectMemorySectionProps {
+  workspaceId: string
+  projectId: string
+  projectSlug: string
+  projectName: string
+}
+
+function formatDate(ms: number | undefined): string | undefined {
+  if (!ms) return undefined
+  try {
+    return new Date(ms).toLocaleString()
+  } catch {
+    return undefined
+  }
+}
+
+export function ProjectMemorySection({ workspaceId, projectId, projectSlug, projectName }: ProjectMemorySectionProps) {
+  const { t } = useTranslation()
+  const [view, setView] = React.useState<ProjectMemoryView | null>(null)
+  const [loading, setLoading] = React.useState(true)
+  const [refreshing, setRefreshing] = React.useState(false)
+  const [editingId, setEditingId] = React.useState<string | null>(null)
+  const [draft, setDraft] = React.useState('')
+  const [savingEdit, setSavingEdit] = React.useState(false)
+
+  const load = React.useCallback(async () => {
+    try {
+      setView(await window.electronAPI.getProjectMemory(workspaceId, projectId))
+    } catch (error) {
+      console.error('[ProjectMemory] Failed to load memory:', error)
+      toast.error(t('settings.memory.loadFailed'))
+    } finally {
+      setLoading(false)
+    }
+  }, [workspaceId, projectId, t])
+
+  React.useEffect(() => {
+    void load()
+  }, [load])
+
+  // The switch lives in the project's config.json: reload when the project changes elsewhere.
+  React.useEffect(() => {
+    const off = window.electronAPI.onProjectsChanged((wsId: string) => {
+      if (wsId === workspaceId) void load()
+    })
+    return () => {
+      if (typeof off === 'function') off()
+    }
+  }, [workspaceId, load])
+
+  const refresh = React.useCallback(async () => {
+    setRefreshing(true)
+    await load()
+    setRefreshing(false)
+  }, [load])
+
+  const setUseAccountMemory = React.useCallback(async (enabled: boolean) => {
+    setView(prev => (prev ? { ...prev, useAccountMemory: enabled } : prev))
+    try {
+      await window.electronAPI.updateProject(workspaceId, projectSlug, { useAccountMemory: enabled })
+    } catch (error) {
+      console.error('[ProjectMemory] Failed to save Use account memory:', error)
+      toast.error(t('settings.memory.saveFailed'))
+      void load()
+    }
+  }, [workspaceId, projectSlug, load, t])
+
+  const startEdit = React.useCallback((entry: MemoryEntry) => {
+    setEditingId(entry.id)
+    setDraft(entry.content || entry.title)
+  }, [])
+
+  const saveEdit = React.useCallback(async (entry: MemoryEntry) => {
+    if (!draft.trim()) return
+    setSavingEdit(true)
+    try {
+      const updated = await window.electronAPI.updateMemoryEntry(workspaceId, { projectId, id: entry.id, content: draft })
+      if (!updated) {
+        toast.error(t('projectMemory.saveFailed'))
+      } else {
+        toast.success(t('projectMemory.saved'))
+        setEditingId(null)
+      }
+    } catch (error) {
+      console.error('[ProjectMemory] Failed to edit memory:', error)
+      toast.error(t('projectMemory.saveFailed'))
+    } finally {
+      setSavingEdit(false)
+    }
+    await load()
+  }, [draft, workspaceId, projectId, load, t])
+
+  const deleteEntry = React.useCallback(async (entry: MemoryEntry) => {
+    try {
+      const deleted = await window.electronAPI.deleteMemoryEntry(workspaceId, { scope: 'project', id: entry.id, projectId })
+      if (!deleted) toast.error(t('settings.memory.deleteFailed'))
+    } catch (error) {
+      console.error('[ProjectMemory] Failed to delete memory:', error)
+      toast.error(t('settings.memory.deleteFailed'))
+    }
+    if (editingId === entry.id) setEditingId(null)
+    await load()
+  }, [workspaceId, projectId, editingId, load, t])
+
+  const clearAll = React.useCallback(async () => {
+    if (!window.confirm(t('projectMemory.clearConfirm', { name: projectName }))) return
+    try {
+      const count = await window.electronAPI.clearProjectMemory(workspaceId, projectId)
+      toast.success(t('projectMemory.cleared', { count }))
+    } catch (error) {
+      console.error('[ProjectMemory] Failed to clear memory:', error)
+      toast.error(t('projectMemory.clearFailed'))
+    }
+    setEditingId(null)
+    await load()
+  }, [workspaceId, projectId, projectName, load, t])
+
+  if (loading || !view) {
+    return (
+      <Info_Section title={t('projectMemory.title')}>
+        <div className="px-3.5 py-6 text-label text-tertiary">{loading ? t('common.loading') : t('settings.memory.loadFailed')}</div>
+      </Info_Section>
+    )
+  }
+
+  const listLabel = t('projectMemory.entriesTitle')
+  const writer = (entry: MemoryEntry): string => {
+    if (entry.writtenBy === 'user') return t('projectMemory.writtenByUser')
+    if (entry.writtenBy === 'session' && entry.source) return t('projectMemory.writtenBySession', { name: entry.source })
+    return entry.title && entry.writtenBy === 'unknown' ? entry.title : t('projectMemory.writtenByUnknown')
+  }
+
+  return (
+    <>
+      <Info_Section title={t('projectMemory.title')} description={t('projectMemory.description')}>
+        {view.settings.mode === 'off' && (
+          <div className="border-b border-separator px-3.5 py-2.5 text-label-sm text-secondary" role="note">
+            {t('projectMemory.memoryOff')}
+          </div>
+        )}
+        <label className="flex min-h-11 cursor-pointer items-start gap-3 px-3.5 py-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-label font-medium text-foreground">{t('settings.memory.useAccountMemory')}</div>
+            <div className="mt-0.5 text-label-sm text-tertiary">{t('settings.memory.useAccountMemoryDesc')}</div>
+          </div>
+          <Switch
+            aria-label={t('settings.memory.useAccountMemory')}
+            checked={view.useAccountMemory}
+            onCheckedChange={(enabled) => { void setUseAccountMemory(enabled) }}
+          />
+        </label>
+      </Info_Section>
+
+      <Info_Section
+        title={listLabel}
+        count={view.entries.length}
+        actions={
+          <div className="flex items-center gap-2">
+            <Button size="md" variant="secondary" onClick={() => { void refresh() }} disabled={refreshing}>
+              <RefreshCw className={refreshing ? 'size-3.5 animate-spin' : 'size-3.5'} />
+              {t('settings.memory.refresh')}
+            </Button>
+            <Button size="md" variant="secondary" onClick={() => { void clearAll() }} disabled={view.entries.length === 0}>
+              <Eraser className="size-3.5" />
+              {t('projectMemory.clear')}
+            </Button>
+          </div>
+        }
+      >
+        {view.entries.length === 0 ? (
+          <div className="px-3.5 py-6 text-label text-tertiary">{t('projectMemory.empty')}</div>
+        ) : (
+          <ul aria-label={listLabel} className="divide-y divide-separator">
+            {view.entries.map((entry) => {
+              const text = entry.content || entry.title
+              const short = text.slice(0, 60)
+              const editing = editingId === entry.id
+              const when = formatDate(entry.createdAt)
+              return (
+                <li key={entry.id} className="flex items-start gap-3 px-3.5 py-2.5" data-memory-type={entry.type}>
+                  <span className="mt-0.5 shrink-0 rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-secondary">
+                    {t(`settings.memory.types.${entry.type}`)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    {editing ? (
+                      <form
+                        className="space-y-2"
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          void saveEdit(entry)
+                        }}
+                      >
+                        <Textarea
+                          aria-label={t('projectMemory.editLabel')}
+                          value={draft}
+                          onChange={(e) => setDraft(e.target.value)}
+                          rows={Math.min(10, Math.max(3, draft.split('\n').length + 1))}
+                          autoFocus
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') setEditingId(null)
+                            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                              e.preventDefault()
+                              void saveEdit(entry)
+                            }
+                          }}
+                        />
+                        <div className="flex justify-end gap-2">
+                          <Button type="button" size="md" variant="secondary" onClick={() => setEditingId(null)}>
+                            {t('common.cancel')}
+                          </Button>
+                          <Button type="submit" size="md" variant="primary" disabled={savingEdit || !draft.trim()}>
+                            {savingEdit ? t('common.saving') : t('common.save')}
+                          </Button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <div className="whitespace-pre-wrap break-words text-label text-foreground">{text}</div>
+                        <div className="mt-0.5 truncate text-label-sm text-tertiary">
+                          {[writer(entry), when].filter(Boolean).join(' · ')}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  {!editing && (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <IconButton
+                        size="sm"
+                        aria-label={t('projectMemory.editEntry', { text: short })}
+                        icon={<Pencil className="size-3.5" />}
+                        onClick={() => startEdit(entry)}
+                      />
+                      <IconButton
+                        size="sm"
+                        aria-label={t('settings.memory.deleteEntry', { text: short })}
+                        icon={<Trash2 className="size-3.5" />}
+                        onClick={() => { void deleteEntry(entry) }}
+                        className="text-destructive hover:bg-destructive-tint hover:text-destructive"
+                      />
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </Info_Section>
+    </>
+  )
+}

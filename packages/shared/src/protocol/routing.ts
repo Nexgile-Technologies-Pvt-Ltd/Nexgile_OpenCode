@@ -684,6 +684,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.memory.GET_OVERVIEW,
   RPC_CHANNELS.memory.SET_SETTINGS,
   RPC_CHANNELS.memory.DELETE_ENTRY,
+  RPC_CHANNELS.memory.GET_PROJECT,
+  RPC_CHANNELS.memory.UPDATE_ENTRY,
+  RPC_CHANNELS.memory.CLEAR_PROJECT,
   // hooks — hook files (.nexgile/hooks, global hooks) resolved on the workspace's server
   RPC_CHANNELS.hooks.LIST,
   RPC_CHANNELS.hooks.GET,

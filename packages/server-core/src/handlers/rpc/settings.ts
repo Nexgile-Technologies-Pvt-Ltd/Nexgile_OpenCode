@@ -52,6 +52,9 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.memory.GET_OVERVIEW,
   RPC_CHANNELS.memory.SET_SETTINGS,
   RPC_CHANNELS.memory.DELETE_ENTRY,
+  RPC_CHANNELS.memory.GET_PROJECT,
+  RPC_CHANNELS.memory.UPDATE_ENTRY,
+  RPC_CHANNELS.memory.CLEAR_PROJECT,
   RPC_CHANNELS.tools.GET_COMPUTER_USE_SETTINGS,
   RPC_CHANNELS.tools.SET_COMPUTER_USE_SETTINGS,
   RPC_CHANNELS.settings.GET_NETWORK_PROXY,
@@ -539,6 +542,35 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     const { deleteMemoryEntry } = await import('@nexgile/shared/memory')
     const workspace = workspaceId ? getWorkspaceByNameOrId(workspaceId) : null
     return deleteMemoryEntry(workspace?.rootPath, input)
+  })
+
+  // Memory section of a project's page (PRJ-03): its entries, edit, clear. The project is
+  // named by id, so a call can only ever read or change that one project's MEMORY.md.
+  server.handle(RPC_CHANNELS.memory.GET_PROJECT, async (_ctx, workspaceId: string, projectId: string) => {
+    if (typeof projectId !== 'string' || !projectId) throw new Error('Invalid project')
+    const { getProjectMemoryView } = await import('@nexgile/shared/memory')
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    return workspace ? getProjectMemoryView(workspace.rootPath, projectId) : null
+  })
+
+  server.handle(RPC_CHANNELS.memory.UPDATE_ENTRY, async (
+    _ctx,
+    workspaceId: string,
+    input: { projectId: string; id: string; content: string },
+  ) => {
+    if (!input || typeof input.projectId !== 'string' || typeof input.id !== 'string' || typeof input.content !== 'string') {
+      throw new Error('Invalid memory entry')
+    }
+    const { updateMemoryEntry } = await import('@nexgile/shared/memory')
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    return updateMemoryEntry(workspace?.rootPath, input)
+  })
+
+  server.handle(RPC_CHANNELS.memory.CLEAR_PROJECT, async (_ctx, workspaceId: string, projectId: string) => {
+    if (typeof projectId !== 'string' || !projectId) throw new Error('Invalid project')
+    const { clearProjectMemoryById } = await import('@nexgile/shared/memory')
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    return clearProjectMemoryById(workspace?.rootPath, projectId)
   })
 
   // ============================================================

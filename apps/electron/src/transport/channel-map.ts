@@ -509,6 +509,9 @@ export const CHANNEL_MAP = {
   getMemoryOverview: invoke(RPC_CHANNELS.memory.GET_OVERVIEW),
   setMemorySettings: invoke(RPC_CHANNELS.memory.SET_SETTINGS),
   deleteMemoryEntry: invoke(RPC_CHANNELS.memory.DELETE_ENTRY),
+  getProjectMemory: invoke(RPC_CHANNELS.memory.GET_PROJECT),
+  updateMemoryEntry: invoke(RPC_CHANNELS.memory.UPDATE_ENTRY),
+  clearProjectMemory: invoke(RPC_CHANNELS.memory.CLEAR_PROJECT),
 
   // Prompt caching & context
   getExtendedPromptCache: invoke(RPC_CHANNELS.caching.GET_EXTENDED_PROMPT_CACHE),

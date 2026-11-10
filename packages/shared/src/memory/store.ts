@@ -27,6 +27,7 @@ import {
   loadProjectMemory,
   loadWorkspaceProjects,
 } from '../projects/storage.ts';
+import type { LoadedProject } from '../projects/types.ts';
 import { atomicWriteFileSync } from '../utils/files.ts';
 import { getMemorySettings } from './settings.ts';
 
@@ -49,6 +50,11 @@ export interface MemoryEntry {
   createdAt?: number;
   /** The session that wrote the note (from its heading), if known. */
   source?: string;
+  /**
+   * Who last wrote a project entry, from its heading: a session, the user (changed it on
+   * the project's Memory page), or `unknown` (no `<time> — <writer>` heading).
+   */
+  writtenBy?: 'session' | 'user' | 'unknown';
 }
 
 export interface ProjectMemorySummary {
@@ -60,6 +66,11 @@ export interface ProjectMemorySummary {
   archived: boolean;
   memoryPath: string;
   entries: MemoryEntry[];
+}
+
+/** One project's memory plus the memory mode: the Memory section of the project page. */
+export interface ProjectMemoryView extends ProjectMemorySummary {
+  settings: MemorySettings;
 }
 
 export interface MemoryOverview {
@@ -116,10 +127,22 @@ const HEADING_PATTERN = new RegExp(
   `^(\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z)\\s+—\\s+(.*?)(?:\\s+\\[(${PROJECT_MEMORY_TYPES.join('|')})\\])?$`,
 );
 
+/**
+ * Writer named in the heading of an entry the user changed on the Memory page. The agent
+ * reads MEMORY.md as is, so it is plain words; a session with this exact name is quoted
+ * by `formatProjectMemoryHeading`, so the two never mix.
+ */
+export const USER_MEMORY_WRITER = 'edited by the user';
+
 /** Heading project_memory_append writes: `<ISO time> — <session> [<type>]`. */
 export function formatProjectMemoryHeading(at: Date, sessionName: string, type?: ProjectMemoryType): string {
-  const who = sessionName.replace(/\s+/g, ' ').replace(/\[/g, '(').replace(/\]/g, ')').trim();
+  let who = sessionName.replace(/\s+/g, ' ').replace(/\[/g, '(').replace(/\]/g, ')').trim();
+  if (who.toLowerCase() === USER_MEMORY_WRITER) who = `"${who}"`;
   return `${at.toISOString()} — ${who}${type ? ` [${type}]` : ''}`;
+}
+
+function userEditHeading(at: Date, type?: ProjectMemoryType): string {
+  return `${at.toISOString()} — ${USER_MEMORY_WRITER}${type ? ` [${type}]` : ''}`;
 }
 
 /** Parse MEMORY.md into typed entries (in file order). */
@@ -134,7 +157,8 @@ export function parseProjectMemory(content: string): MemoryEntry[] {
       title: section.heading ?? '',
       content: section.body,
       ...(Number.isFinite(createdAt) ? { createdAt } : {}),
-      ...(parsed?.[2] ? { source: parsed[2] } : {}),
+      ...(parsed?.[2] && parsed[2] !== USER_MEMORY_WRITER ? { source: parsed[2] } : {}),
+      writtenBy: !parsed?.[2] ? 'unknown' as const : parsed[2] === USER_MEMORY_WRITER ? 'user' as const : 'session' as const,
     };
   });
 }
@@ -169,6 +193,61 @@ export function deleteProjectMemoryEntry(workspaceRootPath: string, projectSlug:
   else if (!next.endsWith('\n')) next += '\n';
   atomicWriteFileSync(path, next.replace(/^\n+/, ''));
   return true;
+}
+
+/** Write MEMORY.md with blank-line runs collapsed, no leading blank lines and one final newline. */
+function writeMemoryFile(path: string, content: string): void {
+  let next = content.replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '');
+  if (!next.trim()) next = '';
+  else if (!next.endsWith('\n')) next += '\n';
+  atomicWriteFileSync(path, next);
+}
+
+/**
+ * Change the text of one entry of a project's MEMORY.md (the project page's Edit). The
+ * entry keeps its place and type; its heading records the user as the last writer, with
+ * the time of the change. Returns the changed entry, or null when no entry has that id
+ * (deleted, or changed since the view loaded) or the new text is empty (use Delete).
+ * Like delete, it rewrites the file from a fresh read, so notes appended since are kept.
+ */
+export function updateProjectMemoryEntry(
+  workspaceRootPath: string,
+  projectSlug: string,
+  id: string,
+  content: string,
+  now: Date = new Date(),
+): MemoryEntry | null {
+  const text = content.replace(/\r\n?/g, '\n').trim();
+  if (!text) return null;
+  const path = getProjectMemoryPath(workspaceRootPath, projectSlug);
+  const current = readFileOrEmpty(path);
+  if (!current) return null;
+  const section = splitSections(current).find((s) => entryId('project', s.raw.trim()) === id);
+  if (!section) return null;
+  const parsed = section.heading ? HEADING_PATTERN.exec(section.heading) : null;
+  const type = parsed?.[3] as ProjectMemoryType | undefined;
+  // A hand-written `## Title` section keeps its title; a note heading records the edit.
+  const heading = section.heading === null ? null : parsed ? userEditHeading(now, type) : section.heading;
+  const replacement = heading === null ? `${text}\n` : `## ${heading}\n\n${text}\n`;
+  const lines = current.split('\n');
+  const before = lines.slice(0, section.start).join('\n');
+  const after = lines.slice(section.end).join('\n');
+  writeMemoryFile(path, [before, replacement, after].filter((part) => part.length > 0).join('\n'));
+  const raw = replacement.trim();
+  return listProjectMemoryEntries(workspaceRootPath, projectSlug).find((e) => e.id === entryId('project', raw)) ?? null;
+}
+
+/**
+ * Empty a project's MEMORY.md (the project page's "Clear project memory"). The file stays,
+ * empty, so sessions keep appending to the same path. Returns how many entries it held.
+ */
+export function clearProjectMemory(workspaceRootPath: string, projectSlug: string): number {
+  const path = getProjectMemoryPath(workspaceRootPath, projectSlug);
+  const current = readFileOrEmpty(path);
+  if (!current) return 0;
+  const count = parseProjectMemory(current).length;
+  atomicWriteFileSync(path, '');
+  return count;
 }
 
 // ============================================================
@@ -232,21 +311,58 @@ export function deleteGlobalMemoryEntry(id: string): boolean {
 // Overview (memory view) and memory_read
 // ============================================================
 
+function summarizeProjectMemory(workspaceRootPath: string, project: LoadedProject): ProjectMemorySummary {
+  return {
+    projectId: project.config.id,
+    projectName: project.config.name,
+    projectSlug: project.config.slug,
+    useAccountMemory: project.config.useAccountMemory !== false,
+    archived: !!project.config.archivedAt,
+    memoryPath: getProjectMemoryPath(workspaceRootPath, project.config.slug),
+    entries: listProjectMemoryEntries(workspaceRootPath, project.config.slug),
+  };
+}
+
 export function getMemoryOverview(workspaceRootPath: string | undefined): MemoryOverview {
   const projects = workspaceRootPath ? loadWorkspaceProjects(workspaceRootPath) : [];
   return {
     settings: getMemorySettings(),
     global: { path: getPreferencesPath(), entries: listGlobalMemoryEntries() },
-    projects: projects.map((project) => ({
-      projectId: project.config.id,
-      projectName: project.config.name,
-      projectSlug: project.config.slug,
-      useAccountMemory: project.config.useAccountMemory !== false,
-      archived: !!project.config.archivedAt,
-      memoryPath: getProjectMemoryPath(workspaceRootPath!, project.config.slug),
-      entries: listProjectMemoryEntries(workspaceRootPath!, project.config.slug),
-    })),
+    projects: projects.map((project) => summarizeProjectMemory(workspaceRootPath!, project)),
   };
+}
+
+/**
+ * One project's memory, for the Memory section of its page: its entries, its "Use account
+ * memory" switch and the memory mode (the section says when memory is off). Null when the
+ * project does not exist.
+ */
+export function getProjectMemoryView(
+  workspaceRootPath: string,
+  projectId: string,
+): ProjectMemoryView | null {
+  const project = loadProjectById(workspaceRootPath, projectId);
+  if (!project) return null;
+  return { ...summarizeProjectMemory(workspaceRootPath, project), settings: getMemorySettings() };
+}
+
+/** Change one project entry's text (see updateProjectMemoryEntry), by project id. */
+export function updateMemoryEntry(
+  workspaceRootPath: string | undefined,
+  input: { projectId: string; id: string; content: string },
+): MemoryEntry | null {
+  if (!workspaceRootPath || !input.projectId) return null;
+  const project = loadProjectById(workspaceRootPath, input.projectId);
+  if (!project) return null;
+  return updateProjectMemoryEntry(workspaceRootPath, project.config.slug, input.id, input.content);
+}
+
+/** Empty one project's memory, by project id. Returns how many entries were removed. */
+export function clearProjectMemoryById(workspaceRootPath: string | undefined, projectId: string): number {
+  if (!workspaceRootPath || !projectId) return 0;
+  const project = loadProjectById(workspaceRootPath, projectId);
+  if (!project) return 0;
+  return clearProjectMemory(workspaceRootPath, project.config.slug);
 }
 
 /** Delete one entry from the memory view. `projectId` is required for project entries. */

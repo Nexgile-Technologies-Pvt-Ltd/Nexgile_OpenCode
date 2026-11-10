@@ -1,8 +1,8 @@
 /**
  * ProjectInfoPage
  *
- * Workspace-project detail page with four tabs: Sessions, Scheduled, Assets, Settings.
- * v1 scope only — no memory tab, no provider selection, no plugin marketplace.
+ * Workspace-project detail page with tabs: Sessions, Scheduled, Assets, Memory, Settings.
+ * No provider selection, no plugin marketplace.
  */
 
 import * as React from 'react'
@@ -26,13 +26,14 @@ import { cn } from '@/lib/utils'
 import { PROJECT_COLOR_PALETTE } from '@/utils/project-colors'
 import { InlineColorPickerRow } from '@/components/ui/inline-color-picker-row'
 import { ProjectSchedulesSection } from '@/components/projects/ProjectSchedules'
+import { ProjectMemorySection } from '@/components/projects/ProjectMemory'
 import type { LoadedProject, ProjectAsset, ProjectContextUrl } from '@nexgile/shared/projects/types'
 
 interface ProjectInfoPageProps {
   projectSlug: string
 }
 
-type TabKey = 'sessions' | 'schedules' | 'assets' | 'settings'
+type TabKey = 'sessions' | 'schedules' | 'assets' | 'memory' | 'settings'
 
 export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const { t } = useTranslation()
@@ -277,6 +278,9 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             <TabButton active={tab === 'assets'} onClick={() => setTab('assets')}>
               {t('projectInfo.tabAssets')}
             </TabButton>
+            <TabButton active={tab === 'memory'} onClick={() => setTab('memory')}>
+              {t('projectMemory.tab')}
+            </TabButton>
             <TabButton active={tab === 'settings'} onClick={() => setTab('settings')}>
               {t('projectInfo.tabSettings')}
             </TabButton>
@@ -439,6 +443,16 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
               )}
             </Info_Section>
             </>
+          )}
+
+          {/* Memory tab: Use account memory, the project's memories, clear (PRJ-03) */}
+          {tab === 'memory' && workspaceId && (
+            <ProjectMemorySection
+              workspaceId={workspaceId}
+              projectId={project.config.id}
+              projectSlug={project.config.slug}
+              projectName={project.config.name}
+            />
           )}
 
           {/* Settings tab */}

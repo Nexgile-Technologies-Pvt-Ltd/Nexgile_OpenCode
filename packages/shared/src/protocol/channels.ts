@@ -583,6 +583,12 @@ export const RPC_CHANNELS = {
     SET_SETTINGS: 'memory:setSettings',
     /** Delete one memory entry from the view. */
     DELETE_ENTRY: 'memory:deleteEntry',
+    /** One project's memory for the Memory section of its page (PRJ-03). */
+    GET_PROJECT: 'memory:getProject',
+    /** Change the text of one project memory entry (PRJ-03). */
+    UPDATE_ENTRY: 'memory:updateEntry',
+    /** Empty one project's memory (PRJ-03). */
+    CLEAR_PROJECT: 'memory:clearProject',
   },
   caching: {
     GET_EXTENDED_PROMPT_CACHE: 'caching:getExtendedPromptCache',
