@@ -47,6 +47,7 @@ export const SETTINGS_PAGES = [
   { id: 'labels' as const, labelKey: 'settings.labels.title', descriptionKey: 'settings.labels.description' },
   { id: 'modes' as const, labelKey: 'settings.modes.title', descriptionKey: 'settings.modes.description' },
   { id: 'skills' as const, labelKey: 'settings.skills.title', descriptionKey: 'settings.skills.description' },
+  { id: 'slash-commands' as const, labelKey: 'settings.slashCommands.title', descriptionKey: 'settings.slashCommands.description' },
   { id: 'plugins' as const, labelKey: 'settings.plugins.title', descriptionKey: 'settings.plugins.description' },
   { id: 'directory' as const, labelKey: 'settings.directory.title', descriptionKey: 'settings.directory.description' },
   { id: 'mcp' as const, labelKey: 'settings.mcp.title', descriptionKey: 'settings.mcp.description' },

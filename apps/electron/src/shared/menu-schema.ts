@@ -415,6 +415,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   labels: 'Tag',
   modes: 'Shapes',
   skills: 'Zap',
+  'slash-commands': 'SquareTerminal',
   plugins: 'Puzzle',
   directory: 'Store',
   mcp: 'Server',

@@ -122,4 +122,21 @@ describe('run_slash_command', () => {
     const mcp = await runSlashCommandForAgent.call(m as never, session({ mcpPool: fakePool([]) }), 'mcp__gh__summarize', '7')
     expect(mcp.ok && mcp.prompt).toContain('Summarize PR 7')
   })
+
+  it('refuses while "Enable model-initiated slash commands" is off (MSH-11)', async () => {
+    const { CONFIG_FILE } = await import('@nexgile/shared/config/storage/config-file')
+    const { existsSync, readFileSync } = await import('fs')
+    const saved = existsSync(CONFIG_FILE) ? readFileSync(CONFIG_FILE, 'utf-8') : null
+    const config = saved ? JSON.parse(saved) : { workspaces: [], activeWorkspaceId: null, activeSessionId: null }
+    try {
+      write(CONFIG_FILE, JSON.stringify({ ...config, runSlashCommand: false }))
+      const off = await runSlashCommandForAgent.call(manager() as never, session(), 'deploy-notes', '2.1')
+      expect(off).toEqual({ ok: false, error: "Running slash commands is off. The user can turn on 'Enable model-initiated slash commands' in Settings → Slash Commands." })
+      write(CONFIG_FILE, JSON.stringify({ ...config, runSlashCommand: true }))
+      expect((await runSlashCommandForAgent.call(manager() as never, session(), 'deploy-notes', '2.1')).ok).toBe(true)
+    } finally {
+      if (saved === null) rmSync(CONFIG_FILE, { force: true })
+      else writeFileSync(CONFIG_FILE, saved)
+    }
+  })
 })

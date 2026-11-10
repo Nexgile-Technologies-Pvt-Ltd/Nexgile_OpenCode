@@ -382,6 +382,14 @@ export const RPC_CHANNELS = {
     COMMAND_FILES_CHANGED: 'plugins:commandFilesChanged',
     /** (workspaceId, text, workingDirectory?) → SlashInvocationResolution | null */
     RESOLVE_INVOCATION: 'plugins:resolveInvocation',
+    /** (workspaceId, workingDirectory?) → SlashCommandsSettingsView: Settings → Slash Commands (MSH-11) */
+    COMMANDS_LIST: 'plugins:commandsList',
+    /** (workspaceId, workingDirectory, request: CreateCommandFileRequest) → CreateCommandFileResult (MSH-11) */
+    COMMANDS_CREATE: 'plugins:commandsCreate',
+    /** (workspaceId, workingDirectory, path) → DeleteCommandFileResult (MSH-11) */
+    COMMANDS_DELETE: 'plugins:commandsDelete',
+    /** (enabled) → void: "Enable model-initiated slash commands" (MSH-11) */
+    COMMANDS_SET_RUN_SLASH_COMMAND: 'plugins:commandsSetRunSlashCommand',
     /** (workspaceId, name) → reveal the plugin folder in Finder/Explorer */
     OPEN_FOLDER: 'plugins:openFolder',
     /** (workspaceId, url, { ref?, path?, acceptScan? }?) → PluginInstallResult: GitHub URL, clone URL or local repository (#63) */

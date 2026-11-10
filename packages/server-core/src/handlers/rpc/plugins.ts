@@ -5,7 +5,7 @@
 
 import { existsSync } from 'fs'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { getRunSlashCommandEnabled, getWorkspaceByNameOrId, isFolderTrusted, setRunSlashCommandEnabled } from '@nexgile/shared/config'
 import {
   approvePluginReview,
   checkPluginUpdates,
@@ -37,7 +37,8 @@ import { annotateSkillOverrides, isSkillRunnable, loadAllSkills, skillOverrideRe
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
-import { discoverCommandFiles } from '@nexgile/shared/slash-commands/commands'
+import { commandFileInfo, createCommandFile, deleteCommandFile, discoverCommandFiles, type CreateCommandFileRequest, type CreateCommandFileResult, type DeleteCommandFileResult } from '@nexgile/shared/slash-commands/commands'
+import type { SlashCommandsSettingsView } from '@nexgile/shared/slash-commands/command-names'
 import { commandProjectRoot } from '../../sessions/session-manager/slash-command-files'
 import { watchCommandFolders } from './command-file-watcher'
 
@@ -51,6 +52,10 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.plugins.VALIDATE,
   RPC_CHANNELS.plugins.LIST_INVOCATIONS,
   RPC_CHANNELS.plugins.RESOLVE_INVOCATION,
+  RPC_CHANNELS.plugins.COMMANDS_LIST,
+  RPC_CHANNELS.plugins.COMMANDS_CREATE,
+  RPC_CHANNELS.plugins.COMMANDS_DELETE,
+  RPC_CHANNELS.plugins.COMMANDS_SET_RUN_SLASH_COMMAND,
   RPC_CHANNELS.plugins.OPEN_FOLDER,
   RPC_CHANNELS.plugins.INSTALL_FROM_GIT,
   RPC_CHANNELS.plugins.INSTALL_FROM_ARCHIVE,
@@ -163,6 +168,60 @@ export function registerPluginsHandlers(server: RpcServer, deps: HandlerDeps): v
       pushTyped(server, RPC_CHANNELS.plugins.COMMAND_FILES_CHANGED, { to: 'workspace', workspaceId: workspace.id }, workspace.id)
     })
     return listSlashInvocations(loadInstalledPlugins(workspace.rootPath), runnableSkills(workspace.rootPath, workingDirectory), commandFiles)
+  })
+
+  // Settings → Slash Commands (MSH-11): list, create and delete command files
+  const commandFilesChanged = (workspaceId: string) =>
+    pushTyped(server, RPC_CHANNELS.plugins.COMMAND_FILES_CHANGED, { to: 'workspace', workspaceId }, workspaceId)
+
+  server.handle(RPC_CHANNELS.plugins.COMMANDS_LIST, async (_ctx, workspaceId: string, workingDirectory?: string): Promise<SlashCommandsSettingsView> => {
+    const workspace = requireWorkspace(workspaceId)
+    const projectRoot = commandProjectRoot(workspace.rootPath, existingDir(workingDirectory))
+    // The same watch the `/` menu sets up: an edit outside the app lists the files again
+    watchCommandFolders(workspace.id, projectRoot, () => commandFilesChanged(workspace.id))
+    return {
+      folder: projectRoot,
+      folderTrusted: projectRoot ? isFolderTrusted(projectRoot) : false,
+      files: discoverCommandFiles({ projectRoot }).map(commandFileInfo),
+      runSlashCommand: getRunSlashCommandEnabled(),
+    }
+  })
+
+  server.handle(RPC_CHANNELS.plugins.COMMANDS_CREATE, async (_ctx, workspaceId: string, workingDirectory: string | undefined, request: CreateCommandFileRequest): Promise<CreateCommandFileResult> => {
+    const workspace = requireWorkspace(workspaceId)
+    if (!request || typeof request.name !== 'string') throw new Error('A command needs a name')
+    const projectRoot = commandProjectRoot(workspace.rootPath, existingDir(workingDirectory))
+    const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
+    const result = createCommandFile({
+      name: request.name,
+      scope: request.scope === 'project' ? 'project' : 'global',
+      projectRoot,
+      description: text(request.description),
+      argumentHint: text(request.argumentHint),
+      mode: text(request.mode),
+    })
+    deps.platform.logger?.info(`COMMANDS_CREATE: ${result.ok ? result.path : `refused (${result.error.code})`}`)
+    if (result.ok) {
+      // At once, not when the watcher notices: the folder may not have existed (nothing watched it)
+      watchCommandFolders(workspace.id, projectRoot, () => commandFilesChanged(workspace.id))
+      commandFilesChanged(workspace.id)
+    }
+    return result
+  })
+
+  server.handle(RPC_CHANNELS.plugins.COMMANDS_DELETE, async (_ctx, workspaceId: string, workingDirectory: string | undefined, path: string): Promise<DeleteCommandFileResult> => {
+    const workspace = requireWorkspace(workspaceId)
+    if (typeof path !== 'string' || !path) throw new Error('No command file given')
+    const projectRoot = commandProjectRoot(workspace.rootPath, existingDir(workingDirectory))
+    const result = deleteCommandFile({ path, projectRoot })
+    deps.platform.logger?.info(`COMMANDS_DELETE: ${path} → ${result.ok ? 'deleted' : result.error}`)
+    // The list again, whatever happened: the row goes, or a stale one is corrected
+    commandFilesChanged(workspace.id)
+    return result
+  })
+
+  server.handle(RPC_CHANNELS.plugins.COMMANDS_SET_RUN_SLASH_COMMAND, async (_ctx, enabled: boolean) => {
+    setRunSlashCommandEnabled(enabled === true)
   })
 
   server.handle(RPC_CHANNELS.plugins.RESOLVE_INVOCATION, async (_ctx, workspaceId: string, text: string, workingDirectory?: string): Promise<SlashInvocationResolution | null> => {

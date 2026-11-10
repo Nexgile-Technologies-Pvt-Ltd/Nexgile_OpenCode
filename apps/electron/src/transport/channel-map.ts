@@ -342,6 +342,11 @@ export const CHANNEL_MAP = {
   resolveSlashInvocation: invoke(RPC_CHANNELS.plugins.RESOLVE_INVOCATION),
   onPluginsChanged: listener(RPC_CHANNELS.plugins.CHANGED),
   onCommandFilesChanged: listener(RPC_CHANNELS.plugins.COMMAND_FILES_CHANGED),
+  // Settings → Slash Commands (MSH-11)
+  listSlashCommandsSettings: invoke(RPC_CHANNELS.plugins.COMMANDS_LIST),
+  createCommandFile: invoke(RPC_CHANNELS.plugins.COMMANDS_CREATE),
+  deleteCommandFile: invoke(RPC_CHANNELS.plugins.COMMANDS_DELETE),
+  setRunSlashCommandEnabled: invoke(RPC_CHANNELS.plugins.COMMANDS_SET_RUN_SLASH_COMMAND),
   // Plugin sources and updates (#63)
   installPluginFromGit: invoke(RPC_CHANNELS.plugins.INSTALL_FROM_GIT),
   installPluginFromArchive: invoke(RPC_CHANNELS.plugins.INSTALL_FROM_ARCHIVE),

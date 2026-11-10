@@ -105,6 +105,8 @@ export {
   setMcpToolSettings,
   getSkillListBudget,
   setSkillListBudget,
+  getRunSlashCommandEnabled,
+  setRunSlashCommandEnabled,
   getDefaultTerminalProfileId,
   setDefaultTerminalProfileId,
   getAgentIgnoreSettings,

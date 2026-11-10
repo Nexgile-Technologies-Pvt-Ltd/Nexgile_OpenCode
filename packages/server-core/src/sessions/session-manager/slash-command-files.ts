@@ -13,6 +13,7 @@
 
 import { resolve } from 'path'
 import { getSourcesBySlugs } from '@nexgile/shared/sources'
+import { getRunSlashCommandEnabled } from '@nexgile/shared/config'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import {
   buildCommandFileMessage,
@@ -126,6 +127,10 @@ function modelCommandList(files: CommandFile[]): string {
 }
 
 export async function runSlashCommandForAgent(this: SessionManager, managed: ManagedSession, rawName: string, args: string): Promise<RunSlashCommandResult> {
+  // Settings → Slash Commands (MSH-11): the Coding Agent's RUN_SLASH_COMMAND switch
+  if (!getRunSlashCommandEnabled()) {
+    return { ok: false, error: "Running slash commands is off. The user can turn on 'Enable model-initiated slash commands' in Settings → Slash Commands." }
+  }
   const name = rawName.trim().replace(/^\//, '')
   if (!name) return { ok: false, error: 'Name the command to run.' }
   const key = name.toLowerCase()

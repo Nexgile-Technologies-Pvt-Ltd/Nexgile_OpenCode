@@ -792,6 +792,7 @@ function commandFileUnusedReason(item: SlashInvocation, t: Translate): string {
     case 'builtin': return t('slash.commandFile.unused.builtin', { name: unused.by })
     case 'shadowed': return t('slash.commandFile.unused.shadowed', { path: unused.by })
     case 'untrusted': return t('slash.commandFile.unused.untrusted')
+    case 'name': return t('slash.commandFile.unused.name', { name: item.name })
   }
 }
 

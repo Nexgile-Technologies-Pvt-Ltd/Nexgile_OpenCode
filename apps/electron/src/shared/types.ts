@@ -779,6 +779,11 @@ export interface ElectronAPI {
   onPluginsChanged(callback: (workspaceId: string, plugins: LoadedPlugin[]) => void): () => void
   /** A command file folder changed (MSH-10) */
   onCommandFilesChanged(callback: (workspaceId: string) => void): () => void
+  // Settings → Slash Commands (MSH-11)
+  listSlashCommandsSettings(workspaceId: string, workingDirectory?: string): Promise<import('@nexgile/shared/slash-commands/command-names').SlashCommandsSettingsView>
+  createCommandFile(workspaceId: string, workingDirectory: string | undefined, request: import('@nexgile/shared/slash-commands/commands').CreateCommandFileRequest): Promise<import('@nexgile/shared/slash-commands/commands').CreateCommandFileResult>
+  deleteCommandFile(workspaceId: string, workingDirectory: string | undefined, path: string): Promise<import('@nexgile/shared/slash-commands/commands').DeleteCommandFileResult>
+  setRunSlashCommandEnabled(enabled: boolean): Promise<void>
   // Plugin sources and updates (#63)
   /**
    * Install from a GitHub URL (`…/tree/{branch}/{folder}` picks a folder), a clone URL or a local

@@ -23,8 +23,8 @@
  * Node-only (reads files). Parsed files are cached by inode, size and modification time.
  */
 
-import { readdirSync, realpathSync, statSync, type Stats } from 'node:fs';
-import { basename, join, relative, sep } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync, type Stats } from 'node:fs';
+import { basename, join, relative, resolve, sep } from 'node:path';
 import { resolveConfigDir } from '../config/paths.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { readPluginMarkdownFile } from '../plugins/manifest.ts';
@@ -32,6 +32,7 @@ import { expandCommandArguments } from '../plugins/invocations.ts';
 import { BUILTIN_SLASH_COMMAND_NAMES, EDITOR_COMMAND_IDS } from './editor-commands.ts';
 import { PROMPT_COMMAND_IDS } from './prompt-commands.ts';
 import { parseNamedArguments } from './mcp-prompts.ts';
+import { buildCommandFileTemplate, commandFileName, validateNewCommandName, type CommandNameError, type NewCommandFields } from './command-names.ts';
 
 export type CommandFileScope = 'project' | 'global';
 export type CommandFileOrigin = 'nexgile' | 'claude' | 'cursor' | 'copilot';
@@ -45,7 +46,9 @@ export type CommandFileUnused =
   /** Another command file of that name comes first (`by`: its display path) */
   | { code: 'shadowed'; by: string }
   /** Project commands run only in trusted folders */
-  | { code: 'untrusted' };
+  | { code: 'untrusted' }
+  /** The file's name cannot be typed after `/` (letters, digits, `.`, `-` and `_` only) */
+  | { code: 'name' };
 
 export interface CommandFileInfo {
   /** Text after the slash */
@@ -212,7 +215,8 @@ function loadFolder(root: string, folder: CommandFolder, scope: CommandFileScope
   const files: CommandFile[] = [];
   for (const path of listCommandPaths(dir, folder.ext)) {
     const name = commandName(path, folder.ext);
-    if (!NAME_PATTERN.test(name)) continue;
+    // Listed (MSH-11) so Settings can say why it is not used, but `/name` never reaches it
+    const badName = !NAME_PATTERN.test(name);
     const parsed = readCommand(path);
     if (!parsed) continue;
     const fm = parsed.frontmatter;
@@ -234,6 +238,7 @@ function loadFolder(root: string, folder: CommandFolder, scope: CommandFileScope
       ...(model ? { model } : {}),
       ...(tools && tools.length > 0 ? { tools } : {}),
       body: parsed.body,
+      ...(badName ? { unused: { code: 'name' } as const } : {}),
     });
   }
   return files;
@@ -252,7 +257,7 @@ export function discoverCommandFiles(options: CommandDiscoveryOptions = {}): Com
     for (const folder of PROJECT_COMMAND_FOLDERS) {
       const files = loadFolder(projectRoot, folder, 'project', path => toDisplay(path, projectRoot, ''));
       for (const file of files) {
-        if (!trusted) file.unused = { code: 'untrusted' };
+        if (!trusted && !file.unused) file.unused = { code: 'untrusted' };
         all.push(file);
       }
     }
@@ -372,4 +377,71 @@ export function buildCommandFileMessage(file: CommandFile, args: string, ctx: { 
   }
   if (file.tools && file.tools.length > 0) lines.push('', `The command is meant to use these tools: ${file.tools.join(', ')}.`);
   return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Settings → Slash Commands (MSH-11): create and delete command files
+// ---------------------------------------------------------------------------
+
+export interface CreateCommandFileRequest extends NewCommandFields {
+  /** As typed: the file is named `commandFileName(name)` */
+  name: string;
+  scope: CommandFileScope;
+  /** The session's folder; required for a folder command */
+  projectRoot?: string | null;
+  /** Defaults to `<config>/commands` */
+  globalDir?: string;
+}
+
+export type CreateCommandFileResult =
+  | { ok: true; name: string; path: string }
+  | { ok: false; error: CommandNameError | { code: 'noFolder' } };
+
+/**
+ * Write a new command file: `<folder>/.nexgile/commands/<name>.md` or `<config>/commands/<name>.md`,
+ * refusing the names `/name` would never reach and a file that is already there (never overwritten).
+ */
+export function createCommandFile(request: CreateCommandFileRequest): CreateCommandFileResult {
+  const scope: CommandFileScope = request.scope === 'project' ? 'project' : 'global';
+  const projectRoot = request.projectRoot ?? null;
+  if (scope === 'project' && !projectRoot) return { ok: false, error: { code: 'noFolder' } };
+  const name = commandFileName(request.name ?? '');
+  const dir = scope === 'project' ? join(projectRoot!, '.nexgile', 'commands') : (request.globalDir ?? globalCommandsDir());
+  const existing = discoverCommandFiles({ projectRoot: scope === 'project' ? projectRoot : null, projectTrusted: true, globalDir: request.globalDir });
+  const error = validateNewCommandName(name, scope, existing);
+  if (error) return { ok: false, error };
+  const path = join(dir, `${name}.md`);
+  // A file in a sub-folder or with other casing is not listed under that name: check the file too
+  if (existsSync(path)) return { ok: false, error: { code: 'exists', name } };
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path, buildCommandFileTemplate(request), { encoding: 'utf8', flag: 'wx' });
+  return { ok: true, name, path };
+}
+
+export interface DeleteCommandFileRequest {
+  /** The file's path, as listed */
+  path: string;
+  projectRoot?: string | null;
+  globalDir?: string;
+}
+
+export type DeleteCommandFileResult = { ok: true } | { ok: false; error: 'notFound' | 'readOnly' };
+
+/**
+ * Delete a command file listed for this folder. Only `.nexgile` command files (the folder's or the
+ * global ones) are deleted; another tool's file is read in place and never deleted from here.
+ */
+export function deleteCommandFile(request: DeleteCommandFileRequest): DeleteCommandFileResult {
+  const target = resolve(request.path ?? '');
+  const files = discoverCommandFiles({ projectRoot: request.projectRoot ?? null, projectTrusted: true, globalDir: request.globalDir });
+  const file = files.find(candidate => resolve(candidate.path) === target);
+  if (!file) return { ok: false, error: 'notFound' };
+  if (file.origin !== 'nexgile') return { ok: false, error: 'readOnly' };
+  try {
+    unlinkSync(file.path);
+  } catch {
+    return { ok: false, error: 'notFound' };
+  }
+  cache.delete(file.path);
+  return { ok: true };
 }

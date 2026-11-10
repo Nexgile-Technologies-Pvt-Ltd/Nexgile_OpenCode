@@ -25,6 +25,7 @@ import {
   Store,
   ShieldCheck,
   Sparkles,
+  SquareTerminal,
   Tag,
   ToggleRight,
   UserCircle,
@@ -47,6 +48,7 @@ export const WorkspaceIcon = ({ className }: IconProps) => <Building2 className=
 export const PermissionsIcon = ({ className }: IconProps) => <ShieldCheck className={className} />
 export const LabelsIcon = ({ className }: IconProps) => <Tag className={className} />
 export const PluginsIcon = ({ className }: IconProps) => <Puzzle className={className} />
+export const SlashCommandsIcon = ({ className }: IconProps) => <SquareTerminal className={className} />
 export const SkillsIcon = ({ className }: IconProps) => <Zap className={className} />
 export const ModesIcon = ({ className }: IconProps) => <Shapes className={className} />
 export const DirectoryIcon = ({ className }: IconProps) => <Store className={className} />
@@ -76,6 +78,7 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   labels: LabelsIcon,
   modes: ModesIcon,
   skills: SkillsIcon,
+  'slash-commands': SlashCommandsIcon,
   plugins: PluginsIcon,
   directory: DirectoryIcon,
   mcp: McpMarketplaceIcon,

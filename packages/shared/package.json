@@ -202,6 +202,7 @@
     "./slash-commands/btw": "./src/slash-commands/btw.ts",
     "./slash-commands/prompt-commands": "./src/slash-commands/prompt-commands.ts",
     "./slash-commands/commands": "./src/slash-commands/commands.ts",
+    "./slash-commands/command-names": "./src/slash-commands/command-names.ts",
     "./slash-commands/mcp-prompts": "./src/slash-commands/mcp-prompts.ts",
     "./slash-commands/batch": "./src/slash-commands/batch.ts",
     "./slash-commands/import-plan": "./src/slash-commands/import-plan.ts",

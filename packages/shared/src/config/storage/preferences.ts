@@ -584,6 +584,22 @@ export function setTerminalCommandTimeoutSeconds(seconds: number | null): void {
   saveConfig(config);
 }
 
+/**
+ * Whether the model may run your slash commands with `run_slash_command` (MSH-11, the Coding
+ * Agent's "Enable model-initiated slash commands"). On unless switched off: OpenCode offered the
+ * tool before the switch existed (MSH-10). Read on every call, so a change applies to running sessions.
+ */
+export function getRunSlashCommandEnabled(): boolean {
+  return loadStoredConfig()?.runSlashCommand !== false;
+}
+
+export function setRunSlashCommandEnabled(enabled: boolean): void {
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save the slash command setting: config.json is not initialized');
+  config.runSlashCommand = !!enabled;
+  saveConfig(config);
+}
+
 /** The default terminal profile (#32), or null for "Automatic". An unknown stored id counts as Automatic. */
 export function getDefaultTerminalProfileId(): TerminalProfileId | null {
   const stored = loadStoredConfig()?.defaultTerminalProfile;
