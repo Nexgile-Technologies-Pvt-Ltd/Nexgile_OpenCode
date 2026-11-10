@@ -146,6 +146,8 @@
     "./skills/settings-view": "./src/skills/settings-view.ts",
     "./skills/marketplace": "./src/skills/marketplace/index.ts",
     "./skills/marketplace/types": "./src/skills/marketplace/types.ts",
+    "./skills/skills-policy": "./src/skills/skills-policy.ts",
+    "./skills/skill-scan": "./src/skills/skill-scan.ts",
     "./automations": "./src/automations/index.ts",
     "./automations/resolve-config-path": "./src/automations/resolve-config-path.ts",
     "./automations/project-schedules": "./src/automations/project-schedules.ts",

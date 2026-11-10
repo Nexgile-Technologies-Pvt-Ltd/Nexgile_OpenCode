@@ -51,6 +51,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { navigate, routes } from '@/lib/navigate'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
 import { SettingsPage, SettingsSection, SettingsCard } from '@/components/settings'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 
@@ -328,7 +329,9 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
       const code = e instanceof Error ? e.message.replace(/^.*Error invoking remote method '[^']+': (Error: )?/, '') : ''
       setError(code === 'alreadyExists'
         ? t('settings.skills.validation.alreadyExists', { name: name.trim() })
-        : code === 'noProjectFolder' ? t('settings.skills.validation.noProjectFolder') : t('settings.skills.createFailed'))
+        : code === 'noProjectFolder' ? t('settings.skills.validation.noProjectFolder')
+          : code === 'forbiddenByPolicy' ? t('settings.skills.validation.forbiddenByPolicy')
+            : code === 'policyFailedClosed' ? t('settings.skills.validation.policyFailedClosed') : t('settings.skills.createFailed'))
     } finally {
       setBusy(false)
     }
@@ -432,6 +435,7 @@ function ConfirmDialog({ open, onOpenChange, title, description, confirm, destru
 export default function SkillsSettingsPage() {
   const { t } = useTranslation()
   const { activeWorkspaceId, activeSessionWorkingDirectory } = useAppShellContext()
+  const policy = useSkillsPolicy(activeWorkspaceId, activeSessionWorkingDirectory)
   const [view, setView] = useState<SkillsSettingsView | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [filter, setFilter] = useState<StateFilter>('all')
@@ -537,6 +541,9 @@ export default function SkillsSettingsPage() {
           {t('settings.skills.addSkill')}
         </Button>
       </div>
+
+      {/* The organisation's skills policy (SKL-04): what it turns off and keeps out */}
+      {policy && <SkillsPolicyBanner policy={policy} />}
 
       {!view ? (
         <SettingsCard divided={false}>

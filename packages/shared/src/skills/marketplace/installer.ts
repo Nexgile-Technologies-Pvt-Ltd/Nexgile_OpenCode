@@ -35,15 +35,23 @@ import {
   type GitHubRequestOptions,
 } from './github.ts';
 import {
+  MarketplaceFailure,
   getMarketplaceSkill,
   getPinnedPreview,
   marketplaceFailure,
   pinSkill,
   rememberMarketplaceSkills,
+  scanExtraOf,
+  scanPinnedPreview,
   toMarketplaceError,
   type PinnedPreview,
   type ResolvePreviewOptions,
 } from './preview.ts';
+import { assertInstallAllowed, channelAllowed, marketplacePolicyFailure, marketplaceVerdict } from './policy.ts';
+import { markNewFindings, parseStoredScan, shownScan, storedScan } from './scan.ts';
+import { currentSkillsPolicy } from '../policy-state.ts';
+import { scanLevelOf, type SkillsPolicyDecision, type SkillsPolicyScanLevel } from '../skills-policy.ts';
+import { skillScanGate, type SkillScanSummary } from '../skill-scan.ts';
 import type {
   MarketplaceInstallScope,
   MarketplaceInstallState,
@@ -84,6 +92,8 @@ export interface SkillMarker {
   installedAt: string;
   /** sha256 of every file written, by path relative to the skill folder */
   files: Record<string, string>;
+  /** The install scan of these files, finding keys included (SKL-04) */
+  scan?: SkillScanSummary;
 }
 
 const SOURCE_IDS = new Set<SkillsCatalogSourceId>(['anthropic', 'vercel', 'smithery', 'github', 'github-url']);
@@ -117,6 +127,7 @@ export function parseMarker(value: unknown): SkillMarker | undefined {
     treeSha: value.treeSha as string,
     installedAt: value.installedAt as string,
     files: { ...(value.files as Record<string, string>) },
+    ...(parseStoredScan(value.scan) ? { scan: parseStoredScan(value.scan)! } : {}),
   };
 }
 
@@ -270,6 +281,7 @@ export async function listMarketplaceInstalls(ctx: InstallerContext & { checkRem
         treeSha: marker.treeSha,
         installedAt: marker.installedAt,
         modifiedLocally: isModifiedLocally(dir, marker),
+        ...(marker.scan ? { scan: shownScan(marker.scan) } : {}),
       };
       if (ctx.checkRemote) {
         const latest = await remoteTreeSha(marker);
@@ -411,20 +423,29 @@ export async function installMarketplaceSkill(req: SkillInstallRequest, ctx: Ins
   try {
     const scope = checkScope(req);
     const base = marketplaceSkillsDir(scope, ctx);
+    // The skills policy (SKL-04), before anything is fetched
+    const decision = ctx.policy ?? currentSkillsPolicy();
     let pin = getPinnedPreview(key);
     if (!pin) {
       const skill = key ? findMarketplaceSkill(key, ctx) : undefined;
       if (!skill) throw marketplaceFailure('not_found', 'This skill is not in the catalog. Refresh the marketplace and try again.');
+      assertInstallAllowed(decision, skill);
       pin = await pinSkill(skill, ctx);
     }
+    assertInstallAllowed(decision, { ...pin.skill, name: pin.name });
     const target = join(base, pin.name);
     assertTargetFree(target, pin.installKey, pin.name, scope);
+
+    // The install scan of exactly what is written (SKL-04)
+    const level = scanLevelOf(decision);
+    const scan = await scanPinnedPreview(pin, level, ctx);
+    enforceScanGate(scan, level, { acceptFindings: req.acceptFindings === true });
 
     const tmpRoot = stagingRoot(base);
     const staging = join(tmpRoot, randomName());
     try {
       const marker = stage(pin, staging, (ctx.now ?? Date.now)());
-      writeMarker(staging, marker);
+      writeMarker(staging, scan ? { ...marker, scan: storedScan(scan) } : marker);
       mkdirSync(base, { recursive: true });
       // Checked again right before the move: a folder made meanwhile still wins
       assertTargetFree(target, pin.installKey, pin.name, scope);
@@ -435,7 +456,41 @@ export async function installMarketplaceSkill(req: SkillInstallRequest, ctx: Ins
     invalidateSkillsCache();
     return { ok: true, key, installKey: pin.installKey, name: pin.name, scope, skillPath: target, action: 'install' };
   } catch (error) {
-    return { ok: false, key, error: toMarketplaceError(error, 'installation') };
+    return { ok: false, key, error: toMarketplaceError(error, 'installation', ctx.signal), ...scanExtraOf(error) };
+  }
+}
+
+/**
+ * Throws when the install scan stops an install or update: High findings under
+ * `block-high`, or under `warn` without the tick. `requireRead` (an update)
+ * also waits for any finding to be read, unless the tree it was read for is confirmed.
+ */
+function enforceScanGate(
+  scan: SkillScanSummary | undefined,
+  level: SkillsPolicyScanLevel,
+  options: { acceptFindings: boolean; requireRead?: { confirmed: boolean; name: string }; treeSha?: string },
+): void {
+  if (!scan) return;
+  const gate = skillScanGate(scan, level);
+  const extra = { scan, scanPolicy: level, ...(options.treeSha ? { treeSha: options.treeSha } : {}) };
+  if (gate.kind === 'blocked') {
+    throw new MarketplaceFailure({
+      code: 'scan_blocked',
+      message: `Not installed: the scan found ${gate.high} High finding${gate.high === 1 ? '' : 's'}, and your organisation's skills policy blocks High findings (scanBeforeInstall: block-high).`,
+    }, extra);
+  }
+  const total = scan.counts.high + scan.counts.medium + scan.counts.low;
+  if (options.requireRead && total > 0 && !options.requireRead.confirmed) {
+    throw new MarketplaceFailure({
+      code: 'findings',
+      message: `The new version of ${options.requireRead.name} has findings to read before it is installed. Nothing was updated yet.`,
+    }, extra);
+  }
+  if (gate.kind === 'needs-acceptance' && !options.acceptFindings) {
+    throw new MarketplaceFailure({
+      code: 'findings',
+      message: `The scan found ${gate.high} High finding${gate.high === 1 ? '' : 's'}. Read ${gate.high === 1 ? 'it' : 'them'}, then tick "I have read these findings and want to install it anyway" to install.`,
+    }, extra);
   }
 }
 
@@ -458,6 +513,8 @@ export async function updateMarketplaceSkill(req: SkillInstallRequest, ctx: Inst
   const key = typeof req?.key === 'string' ? req.key : '';
   try {
     const { dir, marker, base, scope } = findOwned(req, ctx);
+    const decision = ctx.policy ?? currentSkillsPolicy();
+    assertInstallAllowed(decision, getMarketplaceSkill(marker.key) ?? skillFromMarker(marker));
     const previewed = getPinnedPreview(marker.key);
     const installedAt = Date.parse(marker.installedAt);
     const pin = previewed && previewed.installKey === marker.installKey && previewed.pinnedAt > (Number.isNaN(installedAt) ? Infinity : installedAt)
@@ -466,12 +523,22 @@ export async function updateMarketplaceSkill(req: SkillInstallRequest, ctx: Inst
     if (pin.name !== marker.name) {
       throw marketplaceFailure('validation', `The skill was renamed to "${pin.name}" upstream. Uninstall "${marker.name}" and install it again.`, { name: marker.name, newName: pin.name });
     }
+    // The install scan of the new version, marking what is new since the installed one (SKL-04).
+    // An update with findings waits until they were read for exactly this tree.
+    const level = scanLevelOf(decision);
+    const fresh = await scanPinnedPreview(pin, level, ctx);
+    const scan = fresh ? markNewFindings(fresh, marker.scan?.keys ?? 'unknown') : undefined;
+    enforceScanGate(scan, level, {
+      acceptFindings: req.acceptFindings === true,
+      requireRead: { confirmed: typeof req.confirmTreeSha === 'string' && req.confirmTreeSha === pin.treeSha, name: marker.name },
+      treeSha: pin.treeSha,
+    });
     const tmpRoot = stagingRoot(base);
     const staging = join(tmpRoot, randomName());
     const backup = join(tmpRoot, `${randomName()}.backup`);
     try {
       const next = stage(pin, staging, (ctx.now ?? Date.now)());
-      writeMarker(staging, next);
+      writeMarker(staging, fresh ? { ...next, scan: storedScan(fresh) } : next);
       renameSync(dir, backup);
       try {
         renameSync(staging, dir);
@@ -490,7 +557,7 @@ export async function updateMarketplaceSkill(req: SkillInstallRequest, ctx: Inst
     invalidateSkillsCache();
     return { ok: true, key: marker.key, installKey: marker.installKey, name: marker.name, scope, skillPath: dir, action: 'update' };
   } catch (error) {
-    return { ok: false, key, error: toMarketplaceError(error, 'installation') };
+    return { ok: false, key, error: toMarketplaceError(error, 'installation', ctx.signal), ...scanExtraOf(error) };
   }
 }
 
@@ -518,8 +585,11 @@ export async function uninstallMarketplaceSkill(req: SkillInstallRequest, ctx: I
  * https github.com links to a repository or a folder are accepted, and the folder must
  * hold a SKILL.md. A link to an Official skill opens that skill (Official wins).
  */
-export async function resolveGitHubSkillUrl(url: string, opts: GitHubRequestOptions = {}): Promise<SkillResolveUrlResult> {
+export async function resolveGitHubSkillUrl(url: string, opts: GitHubRequestOptions & { policy?: SkillsPolicyDecision } = {}): Promise<SkillResolveUrlResult> {
   try {
+    // `installFromUrl: false` (SKL-04): the link is refused before anything is requested
+    const decision = opts.policy ?? currentSkillsPolicy();
+    if (!channelAllowed(decision, 'url')) throw marketplacePolicyFailure(decision, 'turnedOff');
     const location = parseGitHubUrl(url);
     if (!location) {
       throw marketplaceFailure('unsupported', 'Only https://github.com links that point to a repository or a skill folder are supported.');
@@ -552,6 +622,7 @@ export async function resolveGitHubSkillUrl(url: string, opts: GitHubRequestOpti
       locationKey,
       ...(parsed.license ? { license: parsed.license } : {}),
     };
+    if (marketplaceVerdict(decision, skill) === 'notAllowed') skill.notAllowed = true;
     rememberMarketplaceSkills([skill]);
     return { ok: true, skill };
   } catch (error) {

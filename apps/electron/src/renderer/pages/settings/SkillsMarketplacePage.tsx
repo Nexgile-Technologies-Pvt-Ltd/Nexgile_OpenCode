@@ -37,7 +37,9 @@ import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { LoadedSkill } from '../../../shared/types'
 import { SCOPE_LABEL_KEYS, SkillDetailView, SkillsErrorNotice } from './SkillDetailView'
-import { INSTALL_SCOPE_LABEL_KEYS, InstallBadges, SkillInstallActions, type SkillOp, type SkillOpStatus } from './SkillInstallActions'
+import { INSTALL_SCOPE_LABEL_KEYS, InstallBadges, SkillInstallActions, type SkillOp, type SkillOpOptions, type SkillOpStatus } from './SkillInstallActions'
+import { SkillScanProgressLine, newScanRequestId } from './SkillScanCard'
+import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
 import { SOURCE_NAMES } from '@nexgile/shared/skills/marketplace/types'
 import type {
   MarketplaceInstallScope,
@@ -150,6 +152,7 @@ function SkillRow({ skill, onOpen }: { skill: MarketplaceSkill; onOpen: () => vo
             </Badge>
           )}
           {skill.updateAvailable && <Badge tone="accent" testId="skills-marketplace-update-available">{t('skillsMarketplace.badge.updateAvailable')}</Badge>}
+          {skill.notAllowed && <Badge testId="skills-marketplace-not-allowed">{t('skillsMarketplace.notAllowed')}</Badge>}
           {skill.modifiedLocally && (
             <Badge testId="skills-marketplace-modified">
               <PenLine className="size-3" aria-hidden />
@@ -459,20 +462,28 @@ export default function SkillsMarketplacePage() {
   const [detail, setDetail] = React.useState<SkillDetailResult | undefined>()
   const [detailLoading, setDetailLoading] = React.useState(false)
   const detailRequestRef = React.useRef(0)
+  // The preview request in flight: its downloads' and scan's progress line and Cancel (SKL-04)
+  const [detailScanId, setDetailScanId] = React.useState<string | undefined>()
+  const policy = useSkillsPolicy(activeWorkspaceId, workingDirectory)
 
   const loadDetail = React.useCallback(async (skill: MarketplaceSkill) => {
     const request = ++detailRequestRef.current
+    const scanId = newScanRequestId()
+    setDetailScanId(scanId)
     setDetailLoading(true)
     setDetail(undefined)
     try {
-      const result = await window.electronAPI.getSkillsMarketplaceDetail(skill.key, workingDirectory)
+      const result = await window.electronAPI.getSkillsMarketplaceDetail(skill.key, workingDirectory, scanId)
       if (request === detailRequestRef.current) setDetail(result)
     } catch (error) {
       if (request === detailRequestRef.current) {
         setDetail({ ok: false, key: skill.key, error: { code: 'network', message: error instanceof Error ? error.message : String(error) } })
       }
     } finally {
-      if (request === detailRequestRef.current) setDetailLoading(false)
+      if (request === detailRequestRef.current) {
+        setDetailLoading(false)
+        setDetailScanId(undefined)
+      }
     }
   }, [workingDirectory])
 
@@ -541,11 +552,13 @@ export default function SkillsMarketplacePage() {
     }
   }, [activeWorkspaceId, catalogTab, debouncedQuery, workingDirectory, t])
 
+  // A changed skills policy asks the tab again: a catalog it turned on or off (SKL-04)
+  const policyStamp = policy ? JSON.stringify([policy.failedClosed, policy.catalogs, policy.installFromUrl, policy.allowedSources, policy.forbiddenSkills]) : ''
   React.useEffect(() => {
     setSkills([])
     setPage(null)
     void load()
-  }, [load])
+  }, [load, policyStamp])
 
   const loadMore = async () => {
     if (!activeWorkspaceId || !catalogTab || !page?.nextCursor) return
@@ -579,16 +592,18 @@ export default function SkillsMarketplacePage() {
 
   const runOp = async (op: SkillOp, skillKey: string, request: SkillInstallRequest) => {
     if (!activeWorkspaceId) return
-    setOpStatus(current => ({ ...current, [skillKey]: { state: 'running', op } }))
-    const fail = (error: SkillsMarketplaceError) => setOpStatus(current => ({ ...current, [skillKey]: { state: 'failed', op, scope: request.scope, error } }))
+    const requestId = op === 'uninstall' ? undefined : newScanRequestId()
+    setOpStatus(current => ({ ...current, [skillKey]: { state: 'running', op, ...(requestId ? { requestId } : {}) } }))
+    const fail = (error: SkillsMarketplaceError, scan?: Pick<Extract<SkillOpStatus, { state: 'failed' }>, 'scan' | 'scanPolicy' | 'treeSha'>) =>
+      setOpStatus(current => ({ ...current, [skillKey]: { state: 'failed', op, scope: request.scope, error, ...scan } }))
     try {
-      const body: SkillInstallRequest = { ...request, ...(workingDirectory ? { workingDirectory } : {}) }
+      const body: SkillInstallRequest = { ...request, ...(workingDirectory ? { workingDirectory } : {}), ...(requestId ? { requestId } : {}) }
       const result = op === 'install'
         ? await window.electronAPI.installMarketplaceSkill(activeWorkspaceId, body)
         : op === 'update'
           ? await window.electronAPI.updateMarketplaceSkill(activeWorkspaceId, body)
           : await window.electronAPI.uninstallMarketplaceSkill(activeWorkspaceId, body)
-      if (!result.ok) return fail(result.error)
+      if (!result.ok) return fail(result.error, { scan: result.scan, scanPolicy: result.scanPolicy, treeSha: result.treeSha })
       setOpStatus(current => {
         const { [skillKey]: _done, ...rest } = current
         return rest
@@ -635,6 +650,8 @@ export default function SkillsMarketplacePage() {
       description={t('skillsMarketplace.description')}
       actions={<HeaderMenu route={routes.view.settings('skills-marketplace')} />}
     >
+      {policy && <div className="-mt-2 mb-3"><SkillsPolicyBanner policy={policy} /></div>}
+      {openSkill && detailLoading && <div className="mb-2"><SkillScanProgressLine requestId={detailScanId} /></div>}
       {openSkill ? (
         <SkillDetailView
           skill={openSkill}
@@ -650,8 +667,8 @@ export default function SkillsMarketplacePage() {
               installed={openSkillInstalls}
               hasProject={!!workingDirectory}
               status={opStatus[openSkill.key]}
-              onInstall={(scope: MarketplaceInstallScope) => void runOp('install', openSkill.key, { key: openSkill.key, scope })}
-              onUpdate={(state, force) => void runOp('update', openSkill.key, { installKey: state.installKey, scope: state.scope, ...(force ? { force } : {}) })}
+              onInstall={(scope: MarketplaceInstallScope, options?: SkillOpOptions) => void runOp('install', openSkill.key, { key: openSkill.key, scope, ...options })}
+              onUpdate={(state, force, options?: SkillOpOptions) => void runOp('update', openSkill.key, { installKey: state.installKey, scope: state.scope, ...(force ? { force } : {}), ...options })}
               onUninstall={(state, force) => void runOp('uninstall', openSkill.key, { installKey: state.installKey, scope: state.scope, ...(force ? { force } : {}) })}
               onDismissError={() => setOpStatus(current => {
                 const { [openSkill.key]: _dismissed, ...rest } = current
@@ -692,7 +709,7 @@ export default function SkillsMarketplacePage() {
             {t('skillsMarketplace.community.notReviewed')}
           </div>
         )}
-        {tab === 'community' && <AddFromUrl onResolved={openDetail} />}
+        {tab === 'community' && !(policy?.failedClosed !== undefined || policy?.installFromUrl === false) && <AddFromUrl onResolved={openDetail} />}
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <div className="relative min-w-48 flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-tertiary" aria-hidden />
@@ -749,6 +766,16 @@ export default function SkillsMarketplacePage() {
           )
         ) : (
           <>
+            {page?.turnedOff ? (
+              <SettingsCard>
+                <div className="flex flex-col gap-1 px-6 py-6 text-center" data-testid="skills-marketplace-turned-off">
+                  <p className="m-0 text-label font-medium">{t('skillsMarketplace.turnedOff')}</p>
+                  <p className="m-0 text-label-sm text-secondary">
+                    {policy?.failedClosed ? t('settings.skills.policy.failedClosed', { reason: policy.failedClosed }) : t('skillsMarketplace.turnedOffHint')}
+                  </p>
+                </div>
+              </SettingsCard>
+            ) : (<>
             <StatusBanner page={page} offline={!online} onRetry={() => void refresh()} retrying={refreshing} />
             {loading && skills.length === 0 ? (
               <div className="flex items-center justify-center py-12">
@@ -773,6 +800,7 @@ export default function SkillsMarketplacePage() {
                 </Button>
               </div>
             )}
+            </>)}
           </>
         )}
       </SettingsSection>

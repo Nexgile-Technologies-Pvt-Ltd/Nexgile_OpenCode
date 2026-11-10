@@ -50,6 +50,8 @@ const SEVERITY_RANK: Record<ScanSeverity, number> = { critical: 0, high: 1, medi
 export interface ScanOptions {
   kind: 'plugin' | 'skill';
   name: string;
+  /** Called once per file read (the skill install scan's progress line, SKL-04) */
+  onFile?: (relPath: string) => void;
 }
 
 function emptyCounts(): Record<ScanSeverity, number> {
@@ -312,6 +314,7 @@ export function scanPackage(root: string, options: ScanOptions): SecurityScanRep
       if (!stat.isFile()) continue;
 
       fileCount++;
+      options.onFile?.(rel);
       totalBytes += stat.size;
       const ext = extname(entry).toLowerCase();
 

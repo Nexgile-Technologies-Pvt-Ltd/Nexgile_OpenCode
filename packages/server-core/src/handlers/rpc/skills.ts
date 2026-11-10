@@ -1,6 +1,8 @@
 import { join } from 'path'
 import { existsSync, readdirSync, statSync } from 'fs'
 import { RPC_CHANNELS, type SkillFile } from '@nexgile/shared/protocol'
+import type { SkillScanProgress } from '@nexgile/shared/skills/skill-scan'
+import type { SkillsPolicySummary } from '@nexgile/shared/skills/skills-policy'
 import type { MarketplaceInstallState, SkillDetailResult, SkillInstallRequest, SkillInstallResult, SkillResolveUrlResult, SkillsMarketplacePage, SkillsMarketplaceQuery } from '@nexgile/shared/skills/marketplace/types'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
@@ -25,6 +27,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.skills.MARKETPLACE_UNINSTALL,
   RPC_CHANNELS.skills.MARKETPLACE_INSTALLED,
   RPC_CHANNELS.skills.MARKETPLACE_RESOLVE_URL,
+  RPC_CHANNELS.skills.MARKETPLACE_SCAN_CANCEL,
+  RPC_CHANNELS.skills.GET_POLICY,
 ] as const
 
 const GITHUB_TOKEN_ID = { type: 'github_token' } as const
@@ -46,6 +50,66 @@ async function pushSkillsChanged(server: RpcServer, workspaceId: string, workspa
 }
 
 const OVERRIDE_SCOPES = new Set(['machine', 'workspace'])
+
+// ============================================================
+// The install scan's progress line and Cancel (SKL-04)
+// ============================================================
+
+/** How often the progress line may change */
+const SCAN_PROGRESS_INTERVAL_MS = 150
+/** Request ids are the app's own: a short random string */
+const MAX_REQUEST_ID_LENGTH = 200
+const runningScans = new Map<string, AbortController>()
+
+interface ScanSession {
+  signal: AbortSignal
+  onScanProgress: (progress: SkillScanProgress) => void
+  end(): void
+}
+
+/**
+ * A scan session for one preview, install or update. Without a request id there is
+ * nothing to cancel it by and nothing to show progress against: it still runs.
+ */
+function startScanSession(server: RpcServer, clientId: string, requestId: unknown): ScanSession {
+  const controller = new AbortController()
+  const key = typeof requestId === 'string' && requestId && requestId.length <= MAX_REQUEST_ID_LENGTH ? requestId : undefined
+  let lastSent = 0
+  let ended = false
+  if (key) {
+    runningScans.get(key)?.abort()
+    runningScans.set(key, controller)
+  }
+  return {
+    signal: controller.signal,
+    onScanProgress: (progress) => {
+      if (!key || ended) return
+      const now = Date.now()
+      if (progress.done !== progress.total && progress.done !== 0 && now - lastSent < SCAN_PROGRESS_INTERVAL_MS) return
+      lastSent = now
+      pushTyped(server, RPC_CHANNELS.skills.MARKETPLACE_SCAN_PROGRESS, { to: 'client', clientId }, { requestId: key, progress })
+    },
+    end: () => {
+      ended = true
+      if (key && runningScans.get(key) === controller) runningScans.delete(key)
+    },
+  }
+}
+
+/** For tests: how many scans can be cancelled now */
+export function runningSkillScanCount(): number {
+  return runningScans.size
+}
+
+/** Where the managed skills policy came from, for the banner's file line */
+async function skillsPolicyLocation(): Promise<string | undefined> {
+  try {
+    const { getManagedSettingsState } = await import('@nexgile/shared/managed-settings')
+    return getManagedSettingsState().origins.skillsPolicy
+  } catch {
+    return undefined
+  }
+}
 
 /** The session's folder from the app, when it exists on this server (a Project install's target) */
 function existingFolder(dir: unknown): string | undefined {
@@ -240,8 +304,12 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
   // Skills Marketplace (SKL-01): one page of the Official or Community tab
   server.handle(RPC_CHANNELS.skills.MARKETPLACE_SEARCH, async (_ctx, workspaceId: string, query: SkillsMarketplaceQuery): Promise<SkillsMarketplacePage> => {
     const tab = query?.tab === 'community' ? 'community' : 'official'
-    const { searchSkillsMarketplace, markInstalledSkills, rememberMarketplaceSkills, listMarketplaceInstalls, annotateMarketplaceInstalls } = await import('@nexgile/shared/skills/marketplace')
+    const { searchSkillsMarketplace, markInstalledSkills, rememberMarketplaceSkills, listMarketplaceInstalls, annotateMarketplaceInstalls, tabAllowed, markNotAllowed } = await import('@nexgile/shared/skills/marketplace')
+    const { currentSkillsPolicy } = await import('@nexgile/shared/skills')
     const githubToken = await readGithubToken()
+    // A catalog the skills policy turned off is not asked at all (SKL-04)
+    const decision = currentSkillsPolicy()
+    if (!tabAllowed(decision, tab)) return { tab, skills: [], sources: [], status: 'ok', githubToken: !!githubToken, turnedOff: true }
     const result = await searchSkillsMarketplace({
       tab,
       query: typeof query?.query === 'string' ? query.query.slice(0, 200) : undefined,
@@ -261,6 +329,8 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
     }
     // Marketplace installs (SKL-03): their scopes, and Modified locally, by location
     skills = annotateMarketplaceInstalls(skills, await listMarketplaceInstalls({ projectRoot: existingFolder(query?.workingDirectory) }))
+    // Entries the skills policy does not allow: preview only (SKL-04)
+    skills = markNotAllowed(skills, decision)
     return { tab, ...result, skills, githubToken: !!githubToken }
   })
 
@@ -275,27 +345,61 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
   })
 
   // Skill detail preview (SKL-02): pinned to a commit, files downloaded to a temp folder only
-  server.handle(RPC_CHANNELS.skills.MARKETPLACE_DETAIL, async (_ctx, key: string, workingDirectory?: string): Promise<SkillDetailResult> => {
+  server.handle(RPC_CHANNELS.skills.MARKETPLACE_DETAIL, async (ctx, key: string, workingDirectory?: string, requestId?: string): Promise<SkillDetailResult> => {
     const { resolveSkillDetail, findMarketplaceSkill } = await import('@nexgile/shared/skills/marketplace')
     const id = typeof key === 'string' ? key : ''
     // An installed skill whose catalog did not load is found through its marker
     if (id) findMarketplaceSkill(id, { projectRoot: existingFolder(workingDirectory) })
-    return resolveSkillDetail(id, { token: await readGithubToken() })
+    const session = startScanSession(server, ctx.clientId, requestId)
+    try {
+      return await resolveSkillDetail(id, { token: await readGithubToken(), signal: session.signal, onScanProgress: session.onScanProgress })
+    } finally {
+      session.end()
+    }
+  })
+
+  // Cancel stops the downloads and the scan; the request then answers that nothing was installed (SKL-04)
+  server.handle(RPC_CHANNELS.skills.MARKETPLACE_SCAN_CANCEL, async (_ctx, requestId: string) => {
+    const controller = typeof requestId === 'string' ? runningScans.get(requestId) : undefined
+    if (controller) {
+      runningScans.delete(requestId)
+      controller.abort()
+    }
+  })
+
+  // The organisation's skills policy (SKL-04): what it turns off and what it keeps out of this folder
+  server.handle(RPC_CHANNELS.skills.GET_POLICY, async (_ctx, workspaceId: string, workingDirectory?: string): Promise<SkillsPolicySummary> => {
+    const { buildSkillsPolicySummary, loadAllSkills } = await import('@nexgile/shared/skills')
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    const projectRoot = existingFolder(workingDirectory)
+    const location = await skillsPolicyLocation()
+    return buildSkillsPolicySummary({
+      workspaceRoot: workspace?.rootPath ?? '',
+      projectRoot,
+      ...(location ? { location } : {}),
+      loaded: workspace ? loadAllSkills(workspace.rootPath, projectRoot) : [],
+    })
   })
 
   // Install / update / uninstall a marketplace skill (SKL-03); the windows then see the new skill list
-  const runInstallOp = async (op: 'install' | 'update' | 'uninstall', workspaceId: string, request: SkillInstallRequest): Promise<SkillInstallResult> => {
+  const runInstallOp = async (clientId: string, op: 'install' | 'update' | 'uninstall', workspaceId: string, request: SkillInstallRequest): Promise<SkillInstallResult> => {
     const marketplace = await import('@nexgile/shared/skills/marketplace')
     const fn = op === 'install' ? marketplace.installMarketplaceSkill : op === 'update' ? marketplace.updateMarketplaceSkill : marketplace.uninstallMarketplaceSkill
-    const result = await fn(request, { projectRoot: existingFolder(request?.workingDirectory), token: await readGithubToken() })
+    const session = startScanSession(server, clientId, request?.requestId)
+    let result: SkillInstallResult
+    try {
+      result = await fn(request, { projectRoot: existingFolder(request?.workingDirectory), token: await readGithubToken(), signal: session.signal, onScanProgress: session.onScanProgress })
+    } finally {
+      session.end()
+    }
     deps.platform.logger?.info(`SKILLS_MARKETPLACE_${op.toUpperCase()}: ${result.ok ? `${result.name} (${result.scope}) ${result.skillPath}` : `${result.key} failed: ${result.error.code}`}`)
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (result.ok && workspace) await pushSkillsChanged(server, workspace.id, workspace.rootPath)
     return result
   }
-  server.handle(RPC_CHANNELS.skills.MARKETPLACE_INSTALL, (_ctx, workspaceId: string, request: SkillInstallRequest) => runInstallOp('install', workspaceId, request))
-  server.handle(RPC_CHANNELS.skills.MARKETPLACE_UPDATE, (_ctx, workspaceId: string, request: SkillInstallRequest) => runInstallOp('update', workspaceId, request))
-  server.handle(RPC_CHANNELS.skills.MARKETPLACE_UNINSTALL, (_ctx, workspaceId: string, request: SkillInstallRequest) => runInstallOp('uninstall', workspaceId, request))
+  server.handle(RPC_CHANNELS.skills.MARKETPLACE_INSTALL, (ctx, workspaceId: string, request: SkillInstallRequest) => runInstallOp(ctx.clientId, 'install', workspaceId, request))
+  server.handle(RPC_CHANNELS.skills.MARKETPLACE_UPDATE, (ctx, workspaceId: string, request: SkillInstallRequest) => runInstallOp(ctx.clientId, 'update', workspaceId, request))
+  server.handle(RPC_CHANNELS.skills.MARKETPLACE_UNINSTALL, (ctx, workspaceId: string, request: SkillInstallRequest) => runInstallOp(ctx.clientId, 'uninstall', workspaceId, request))
 
   server.handle(RPC_CHANNELS.skills.MARKETPLACE_INSTALLED, async (_ctx, _workspaceId: string, options?: { workingDirectory?: string; checkRemote?: boolean }): Promise<MarketplaceInstallState[]> => {
     const { listMarketplaceInstalls } = await import('@nexgile/shared/skills/marketplace')

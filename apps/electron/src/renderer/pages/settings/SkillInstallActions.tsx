@@ -12,6 +12,9 @@ import { AlertTriangle, CheckCircle2, PenLine } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { SkillsErrorNotice } from './SkillDetailView'
+import { SkillScanCard, SkillScanOffNote, SkillScanProgressLine } from './SkillScanCard'
+import { skillScanAllows, skillScanGate, type SkillScanSummary } from '@nexgile/shared/skills/skill-scan'
+import type { SkillsPolicyScanLevel } from '@nexgile/shared/skills/skills-policy'
 import type {
   MarketplaceInstallScope,
   MarketplaceInstallState,
@@ -22,8 +25,78 @@ import type {
 export type SkillOp = 'install' | 'update' | 'uninstall'
 
 export type SkillOpStatus =
-  | { state: 'running'; op: SkillOp }
-  | { state: 'failed'; op: SkillOp; scope: MarketplaceInstallScope; error: SkillsMarketplaceError }
+  | { state: 'running'; op: SkillOp; requestId?: string }
+  | {
+    state: 'failed'
+    op: SkillOp
+    scope: MarketplaceInstallScope
+    error: SkillsMarketplaceError
+    /** The install scan held it back (SKL-04): its findings */
+    scan?: SkillScanSummary
+    scanPolicy?: SkillsPolicyScanLevel
+    treeSha?: string
+  }
+
+/** What "Install anyway" / "Update anyway" send (SKL-04) */
+export interface SkillOpOptions {
+  acceptFindings?: boolean
+  confirmTreeSha?: string
+}
+
+/** Codes with which the install scan held an install or update back */
+const SCAN_GATE_CODES = new Set<SkillsMarketplaceError['code']>(['findings', 'scan_blocked'])
+
+/**
+ * An install or update the install scan held back: its findings, the tick when
+ * High findings wait for it, and the button that goes ahead with exactly what was
+ * read. Under `block-high` only Not now.
+ */
+function ScanGateNotice({ status, onConfirm, onDismiss }: {
+  status: Extract<SkillOpStatus, { state: 'failed' }>
+  onConfirm: (options: SkillOpOptions) => void
+  onDismiss: () => void
+}) {
+  const { t } = useTranslation()
+  const [acceptedFor, setAcceptedFor] = React.useState<typeof status | undefined>()
+  const accepted = acceptedFor === status
+  const { error, scan, scanPolicy, treeSha } = status
+  const isUpdate = status.op === 'update'
+  const gate = skillScanGate(scan, scanPolicy ?? scan?.policy ?? 'warn')
+  // An update confirms the tree whose findings were read; without one there is nothing to confirm
+  const canConfirm = error.code === 'findings' && gate.kind !== 'blocked' && (!isUpdate || Boolean(treeSha))
+  const allowed = skillScanAllows(scan, scanPolicy, accepted)
+  return (
+    <div role="alert" data-testid="skill-scan-gate-notice" data-error-code={error.code} className="flex flex-col gap-2 rounded-[8px] border border-warning/40 px-3 py-2 text-label-sm">
+      <div className="flex flex-col gap-1">
+        <span className="font-medium">{t(`skillsMarketplace.errors.${error.code}`)}</span>
+        {error.message && <span className="break-words text-secondary">{error.message}</span>}
+      </div>
+      {scan && (
+        <SkillScanCard
+          scan={scan}
+          level={scanPolicy}
+          variant={isUpdate ? 'update' : 'preview'}
+          accepted={accepted}
+          onAcceptedChange={canConfirm ? (next) => setAcceptedFor(next ? status : undefined) : undefined}
+          data-testid="skill-scan-gate"
+        />
+      )}
+      <div className="flex flex-wrap gap-2">
+        {canConfirm && (
+          <Button
+            size="sm"
+            disabled={!allowed}
+            data-testid="skill-scan-confirm"
+            onClick={() => onConfirm({ ...(accepted ? { acceptFindings: true } : {}), ...(isUpdate && treeSha ? { confirmTreeSha: treeSha } : {}) })}
+          >
+            {isUpdate ? t('settings.skills.scan.updateAnyway') : t('settings.skills.scan.installAnyway')}
+          </Button>
+        )}
+        <Button variant="ghost" size="sm" onClick={onDismiss} data-testid="skill-scan-not-now">{t('settings.skills.scan.notNow')}</Button>
+      </div>
+    </div>
+  )
+}
 
 export const INSTALL_SCOPE_LABEL_KEYS: Record<MarketplaceInstallScope, string> = {
   global: 'skillsMarketplace.scope.global',
@@ -65,8 +138,8 @@ export interface SkillInstallActionsProps {
   /** A Project install needs the session's folder */
   hasProject: boolean
   status: SkillOpStatus | undefined
-  onInstall: (scope: MarketplaceInstallScope) => void
-  onUpdate: (state: MarketplaceInstallState, force?: boolean) => void
+  onInstall: (scope: MarketplaceInstallScope, options?: SkillOpOptions) => void
+  onUpdate: (state: MarketplaceInstallState, force?: boolean, options?: SkillOpOptions) => void
   onUninstall: (state: MarketplaceInstallState, force?: boolean) => void
   onDismissError: () => void
 }
@@ -83,6 +156,11 @@ export function SkillInstallActions({ detail, installed, hasProject, status, onI
   const needsForce = failed?.error.code === 'modified_locally' ? failed : undefined
   const upToDate = installedHere ? (installedHere.updateAvailable === undefined ? detail.treeSha === installedHere.treeSha : !installedHere.updateAvailable) : false
   const scopeLabel = (s: MarketplaceInstallScope) => t(INSTALL_SCOPE_LABEL_KEYS[s])
+  const scanGate = failed && SCAN_GATE_CODES.has(failed.error.code) ? failed : undefined
+  // The tick on the preview's scan card belongs to this preview (SKL-04)
+  const [acceptedFor, setAcceptedFor] = React.useState<SkillDetail | undefined>()
+  const accepted = acceptedFor === detail
+  const notAllowed = detail.skill.notAllowed === true
 
   return (
     <div className="flex flex-col gap-2 rounded-[8px] border border-border/60 p-3" data-testid="skill-install-actions">
@@ -101,9 +179,30 @@ export function SkillInstallActions({ detail, installed, hasProject, status, onI
       </div>
       {!hasProject && <p className="m-0 text-caption text-tertiary">{t('skillsMarketplace.detail.projectUnavailable')}</p>}
 
+      {/* The install scan of what Install writes (SKL-04) */}
+      {!installedHere && detail.scan && (
+        <SkillScanCard
+          scan={detail.scan}
+          level={detail.scanPolicy}
+          accepted={accepted}
+          // No tick for an entry the skills policy does not allow: there is no Install
+          onAcceptedChange={notAllowed ? undefined : (next) => setAcceptedFor(next ? detail : undefined)}
+          data-testid="skill-scan-preview"
+        />
+      )}
+      {!installedHere && !detail.scan && detail.scanPolicy === 'off' && <SkillScanOffNote />}
+
       <div className="flex flex-wrap items-center gap-2">
-        {!installedHere && (
-          <Button size="sm" disabled={busy} aria-busy={busy && status?.op === 'install'} onClick={() => onInstall(scope)}>
+        {!installedHere && notAllowed && (
+          <span className="text-label-sm text-secondary" data-testid="skill-not-allowed">{t('skillsMarketplace.notAllowed')}</span>
+        )}
+        {!installedHere && !notAllowed && (
+          <Button
+            size="sm"
+            disabled={busy || !skillScanAllows(detail.scan, detail.scanPolicy, accepted)}
+            aria-busy={busy && status?.op === 'install'}
+            onClick={() => onInstall(scope, accepted ? { acceptFindings: true } : undefined)}
+          >
             {busy && status?.op === 'install' ? t('skillsMarketplace.detail.installing') : t('skillsMarketplace.detail.install')}
           </Button>
         )}
@@ -122,7 +221,25 @@ export function SkillInstallActions({ detail, installed, hasProject, status, onI
         )}
       </div>
 
-      {failed && !needsForce && (
+      {busy && <SkillScanProgressLine requestId={status?.state === 'running' ? status.requestId : undefined} />}
+
+      {scanGate && (
+        <ScanGateNotice
+          status={scanGate}
+          onConfirm={(options) => {
+            if (scanGate.op === 'update') {
+              const target = installed.find(state => state.scope === scanGate.scope)
+              if (target) onUpdate(target, false, options)
+            } else onInstall(scanGate.scope, options)
+          }}
+          onDismiss={onDismissError}
+        />
+      )}
+
+      {/* The scan the installed version got, kept in its .nexgile-skill.json (SKL-04) */}
+      {installedHere?.scan && <SkillScanCard scan={installedHere.scan} variant="installed" data-testid="skill-scan-installed" />}
+
+      {failed && !needsForce && !scanGate && (
         <SkillsErrorNotice error={failed.error} onDismiss={onDismissError}>
           {failed.error.code !== 'conflict' && failed.error.code !== 'validation' && (
             <Button variant="secondary" size="sm" onClick={() => {

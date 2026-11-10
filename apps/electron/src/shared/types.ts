@@ -122,6 +122,8 @@ import type {
   MarketplacesView,
 } from '@nexgile/shared/catalog/types';
 import type { MarketplaceInstallState, SkillDetailResult, SkillInstallRequest, SkillInstallResult, SkillResolveUrlResult, SkillsMarketplacePage, SkillsMarketplaceQuery } from '@nexgile/shared/skills/marketplace/types';
+import type { SkillScanProgressEvent } from '@nexgile/shared/skills/skill-scan';
+import type { SkillsPolicySummary } from '@nexgile/shared/skills/skills-policy';
 export type { CatalogEntry, CatalogInstallResult, CatalogListing, CatalogListingEntry, CatalogRegistryStatus, CatalogSettingsView, MarketplacesView };
 import type { McpInstallPreview, McpInstallResult, ProjectMcpReview } from '@nexgile/shared/mcp-config/types';
 export type { McpInstallPreview, McpInstallResult, ProjectMcpReview };
@@ -737,7 +739,7 @@ export interface ElectronAPI {
   /** Save (or with null, remove) the optional GitHub token the marketplace sends to GitHub */
   setSkillsMarketplaceGithubToken(token: string | null): Promise<{ githubToken: boolean }>
   /** Preview a catalog skill by key (SKL-02): SKILL.md, files, license, pinned commit; nothing installed */
-  getSkillsMarketplaceDetail(key: string, workingDirectory?: string): Promise<SkillDetailResult>
+  getSkillsMarketplaceDetail(key: string, workingDirectory?: string, requestId?: string): Promise<SkillDetailResult>
   /** Install, update or uninstall a marketplace skill in Global or Project (SKL-03) */
   installMarketplaceSkill(workspaceId: string, request: SkillInstallRequest): Promise<SkillInstallResult>
   updateMarketplaceSkill(workspaceId: string, request: SkillInstallRequest): Promise<SkillInstallResult>
@@ -746,6 +748,12 @@ export interface ElectronAPI {
   getMarketplaceSkillInstalls(workspaceId: string, options: { workingDirectory?: string; checkRemote?: boolean }): Promise<MarketplaceInstallState[]>
   /** Add from GitHub URL: a GitHub folder link → a catalog entry to preview */
   resolveSkillGithubUrl(url: string): Promise<SkillResolveUrlResult>
+  /** Cancel the install scan (and downloads) of the request with this id (SKL-04) */
+  cancelSkillScan(requestId: string): Promise<void>
+  /** The progress line of a running preview, install or update (SKL-04) */
+  onSkillScanProgress(callback: (event: SkillScanProgressEvent) => void): () => void
+  /** The organisation's skills policy, with what it keeps out of this folder (SKL-04) */
+  getSkillsPolicy(workspaceId: string, workingDirectory?: string): Promise<SkillsPolicySummary>
   getSkillFiles?(workspaceId: string, skillSlug: string): Promise<SkillFile[]>
   deleteSkill(workspaceId: string, skillSlug: string): Promise<void>
   openSkillInEditor(workspaceId: string, skillSlug: string): Promise<void>

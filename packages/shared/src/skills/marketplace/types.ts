@@ -5,6 +5,9 @@
  * Smithery's skill registry and GitHub repositories tagged `agent-skills` (Community).
  */
 
+import type { SkillScanSummary } from '../skill-scan.ts'
+import type { SkillsPolicyScanLevel } from '../skills-policy.ts'
+
 export type SkillsMarketplaceTab = 'official' | 'community'
 
 export type SkillsCatalogTier = 'official' | 'community'
@@ -56,6 +59,8 @@ export interface MarketplaceSkill {
   updateAvailable?: boolean
   /** A marketplace install of it was edited since it was installed (SKL-03) */
   modifiedLocally?: boolean
+  /** The skills policy does not allow it (its name or its source, SKL-04): preview only, no Install */
+  notAllowed?: boolean
 }
 
 export type SkillsCatalogSourceState = 'ok' | 'error' | 'unreachable' | 'rate_limited'
@@ -97,6 +102,8 @@ export interface SkillsMarketplacePage {
   status: SkillsMarketplaceStatus
   /** A GitHub token is saved in the credential store */
   githubToken: boolean
+  /** The skills policy turned this catalog off (SKL-04): nothing was requested */
+  turnedOff?: boolean
 }
 
 // ============================================================
@@ -112,7 +119,11 @@ export interface SkillsMarketplacePage {
  * - `network`: GitHub or the registry could not be reached;
  * - `rate_limited`: GitHub's limit is spent (`details.resetAt`, ISO);
  * - `not_found`: unknown skill, or not installed;
- * - `unsupported`: e.g. a project install without a folder, or a link that is not a GitHub folder.
+ * - `unsupported`: e.g. a project install without a folder, or a link that is not a GitHub folder;
+ *   also what the skills policy refuses (`details.policy`: `turnedOff`, `notAllowed`, `failedClosed`);
+ * - `findings`: the install scan found something to read first (SKL-04);
+ * - `scan_blocked`: High findings under `scanBeforeInstall: block-high`;
+ * - `scan_cancelled`: the person cancelled the scan; nothing was installed.
  */
 export type SkillsMarketplaceErrorCode =
   | 'validation'
@@ -123,6 +134,9 @@ export type SkillsMarketplaceErrorCode =
   | 'rate_limited'
   | 'not_found'
   | 'unsupported'
+  | 'findings'
+  | 'scan_blocked'
+  | 'scan_cancelled'
 
 export interface SkillsMarketplaceError {
   code: SkillsMarketplaceErrorCode
@@ -164,6 +178,10 @@ export interface SkillDetail {
   installKey: string
   /** Git tree sha of the folder at `commitSha`: an install with another one has an update (SKL-03) */
   treeSha: string
+  /** The install scan of these files (SKL-04); absent when the policy switches it off */
+  scan?: SkillScanSummary
+  /** The `scanBeforeInstall` level it was scanned under */
+  scanPolicy?: SkillsPolicyScanLevel
 }
 
 export type SkillDetailResult =
@@ -193,6 +211,8 @@ export interface MarketplaceInstallState {
   updateAvailable?: boolean
   /** Files on disk differ from what was installed */
   modifiedLocally: boolean
+  /** The scan the installed version got, kept in its marker (SKL-04) */
+  scan?: SkillScanSummary
 }
 
 export interface SkillInstallRequest {
@@ -205,10 +225,25 @@ export interface SkillInstallRequest {
   workingDirectory?: string
   /** Update / uninstall: go ahead although the files were modified locally */
   force?: boolean
+  /** "I have read these findings and want to install it anyway" was ticked (SKL-04) */
+  acceptFindings?: boolean
+  /** Update: the new version's tree whose findings were read ("Update anyway") */
+  confirmTreeSha?: string
+  /** Names the request for its scan's progress line and Cancel */
+  requestId?: string
 }
 
 export type SkillInstallResult =
   | { ok: true; key: string; installKey: string; name: string; scope: MarketplaceInstallScope; skillPath: string; action: 'install' | 'update' | 'uninstall' }
-  | { ok: false; key: string; error: SkillsMarketplaceError }
+  | {
+    ok: false
+    key: string
+    error: SkillsMarketplaceError
+    /** When the install scan held it back: the findings to show */
+    scan?: SkillScanSummary
+    scanPolicy?: SkillsPolicyScanLevel
+    /** Update: the new version's tree, for "Update anyway" */
+    treeSha?: string
+  }
 
 export type SkillResolveUrlResult = { ok: true; skill: MarketplaceSkill } | { ok: false; error: SkillsMarketplaceError }

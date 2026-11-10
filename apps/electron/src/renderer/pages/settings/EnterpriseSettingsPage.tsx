@@ -132,6 +132,7 @@ const MANAGED_KEY_LABELS: Record<ManagedSettingKey, string> = {
   teamSteering: 'settings.enterprise.managed.key.teamSteering',
   teamSteeringPaths: 'settings.enterprise.managed.key.teamSteeringPaths',
   updateChannel: 'settings.enterprise.managed.key.updateChannel',
+  skillsPolicy: 'settings.enterprise.managed.key.skillsPolicy',
 }
 
 function ManagedSettingsSection() {
@@ -153,6 +154,14 @@ function ManagedSettingsSection() {
         return (settings.teamSteering ?? []).map(doc => doc.name).join(', ')
       case 'updateChannel':
         return settings.updateChannel === 'beta' ? t('settings.about.updateChannelBeta') : t('settings.about.updateChannelStable')
+      case 'skillsPolicy': {
+        // SKL-04: the keys it sets; Settings → Skills says what each one does
+        const value = settings.skillsPolicy
+        if (!value) return ''
+        if ('failedClosed' in value) return t('settings.enterprise.managed.skillsPolicyFailedClosed')
+        const keys = Object.keys(value.policy).filter(key => key !== '$schema' && key !== 'version')
+        return keys.length > 0 ? keys.join(', ') : t('settings.enterprise.managed.skillsPolicyEmpty')
+      }
     }
   }
 

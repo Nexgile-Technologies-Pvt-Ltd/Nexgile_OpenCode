@@ -20,6 +20,8 @@ import type { LoadedSkill, SkillMetadata, SkillSource } from './types.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
 import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
 import { recordSkillScan } from './scans.ts';
+import { currentSkillsPolicy, skillsPolicyFingerprint } from './policy-state.ts';
+import type { SkillsPolicyDecision } from './skills-policy.ts';
 import {
   validateIconValue,
   findIconFile,
@@ -227,6 +229,11 @@ export function loadWorkspaceSkills(workspaceRoot: string): LoadedSkill[] {
 // (workspaceRoot, projectRoot) pair with a 5-minute safety TTL.
 
 const skillsCache = new Map<string, { skills: LoadedSkill[]; ts: number }>();
+
+/** Whether the skills policy (SKL-04) keeps a skill out by its name or folder name */
+export function isSkillForbiddenByPolicy(skill: Pick<LoadedSkill, 'slug' | 'metadata'>, policy: SkillsPolicyDecision = currentSkillsPolicy()): boolean {
+  return policy.isForbidden(skill.metadata.name) || policy.isForbidden(skill.slug);
+}
 const SKILLS_CACHE_TTL = 5 * 60_000; // 5 minutes
 
 /** Invalidate the skills cache (call on working dir change or skill file events). */
@@ -248,7 +255,10 @@ export function invalidateSkillsCache(): void {
 export function loadAllSkills(workspaceRoot: string, projectRoot?: string): LoadedSkill[] {
   // Project skills load only from a trusted folder (issue #15, KR-130).
   if (projectRoot && !isFolderTrusted(projectRoot)) projectRoot = undefined;
-  const cacheKey = `${workspaceRoot}::${projectRoot ?? ''}`;
+  // The skills policy (SKL-04): no project skills, forbidden names. A changed policy is a new list.
+  const policy = currentSkillsPolicy();
+  if (projectRoot && !policy.allowProjectSkills) projectRoot = undefined;
+  const cacheKey = `${workspaceRoot}::${projectRoot ?? ''}::${skillsPolicyFingerprint()}`;
   const now = Date.now();
   const cached = skillsCache.get(cacheKey);
   if (cached && now - cached.ts < SKILLS_CACHE_TTL) {
@@ -280,7 +290,7 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
     }
   }
 
-  const result = Array.from(skillsBySlug.values());
+  const result = Array.from(skillsBySlug.values()).filter(skill => !isSkillForbiddenByPolicy(skill, policy));
   skillsCache.set(cacheKey, { skills: result, ts: now });
   return result;
 }
@@ -294,23 +304,25 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
  * @param projectRoot - Optional project root for project-level skills
  */
 export function loadSkillBySlug(workspaceRoot: string, slug: string, projectRoot?: string): LoadedSkill | null {
-  // Highest priority: project-level (only from a trusted folder, issue #15)
-  if (projectRoot && isFolderTrusted(projectRoot)) {
+  const policy = currentSkillsPolicy();
+  const allowed = (skill: LoadedSkill | null) => (skill && !isSkillForbiddenByPolicy(skill, policy) ? skill : null);
+  // Highest priority: project-level (only from a trusted folder, issue #15; not when the skills policy says no, SKL-04)
+  if (projectRoot && policy.allowProjectSkills && isFolderTrusted(projectRoot)) {
     const projectSkillsDir = join(projectRoot, PROJECT_AGENT_SKILLS_DIR);
     const skill = loadSkillFromDir(projectSkillsDir, slug, 'project');
-    if (skill) return skill;
+    if (skill) return allowed(skill);
   }
 
   // Medium priority: workspace
   const workspaceSkill = loadSkillFromDir(getWorkspaceSkillsPath(workspaceRoot), slug, 'workspace');
-  if (workspaceSkill) return workspaceSkill;
+  if (workspaceSkill) return allowed(workspaceSkill);
 
   // Low priority: global
   const globalSkill = loadSkillFromDir(GLOBAL_AGENT_SKILLS_DIR, slug, 'global');
-  if (globalSkill) return globalSkill;
+  if (globalSkill) return allowed(globalSkill);
 
   // Lowest priority: enabled plugins
-  return loadPluginSkills(workspaceRoot).find(skill => skill.slug === slug) ?? null;
+  return allowed(loadPluginSkills(workspaceRoot).find(skill => skill.slug === slug) ?? null);
 }
 
 /**

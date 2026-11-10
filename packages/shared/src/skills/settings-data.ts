@@ -3,6 +3,7 @@
  * The counts line comes from `buildSkillList`, the same function the agent's list comes from.
  */
 
+import { currentSkillsPolicy } from './policy-state.ts';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { getSkillListBudget } from '../config/storage/preferences.ts';
@@ -103,6 +104,10 @@ export function createSkillStub(input: {
 }): string {
   const problem = validateNewSkill(input.name, input.description);
   if (problem) throw new Error(problem);
+  // The skills policy (SKL-04): a forbidden name is never created; a policy that cannot be read creates nothing
+  const policy = currentSkillsPolicy();
+  if (policy.failedClosed) throw new Error('policyFailedClosed');
+  if (policy.isForbidden(input.name.trim())) throw new Error('forbiddenByPolicy');
   const dir = skillLocationDir(input.location, input.workspaceRoot, input.projectRoot);
   if (!dir) throw new Error('noProjectFolder');
   const name = input.name.trim();

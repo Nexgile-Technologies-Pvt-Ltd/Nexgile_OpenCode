@@ -634,6 +634,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.skills.MARKETPLACE_UNINSTALL,
   RPC_CHANNELS.skills.MARKETPLACE_INSTALLED,
   RPC_CHANNELS.skills.MARKETPLACE_RESOLVE_URL,
+  RPC_CHANNELS.skills.MARKETPLACE_SCAN_CANCEL,
+  RPC_CHANNELS.skills.MARKETPLACE_SCAN_PROGRESS,
+  RPC_CHANNELS.skills.GET_POLICY,
 
   // plugins — per-workspace plugin packages (installFromFolder reads a path on the workspace's server)
   RPC_CHANNELS.plugins.LIST,

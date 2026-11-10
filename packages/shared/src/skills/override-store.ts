@@ -7,6 +7,7 @@
  * seen missing goes in `skillOverridesMissingSince`, and after 90 days the choice is forgotten.
  */
 
+import { currentSkillsPolicy } from './policy-state.ts';
 import { loadStoredConfig, saveConfig } from '../config/storage/config-file.ts';
 import { loadWorkspaceConfig, saveWorkspaceConfig } from '../workspaces/storage.ts';
 import {
@@ -56,7 +57,9 @@ export function readWorkspaceSkillOverrides(workspaceRootPath: string | undefine
 export function skillOverrideResolver(workspaceRootPath: string | undefined): (slug: string) => SkillOverrideState {
   const machine = readMachineSkillOverrides();
   const workspace = readWorkspaceSkillOverrides(workspaceRootPath);
-  return (slug) => effectiveSkillOverride(slug, machine, workspace);
+  // A skill the organisation requires (SKL-04 `requiredSkills`) stays On whatever was chosen
+  const policy = currentSkillsPolicy();
+  return (slug) => (policy.isRequired(slug) ? 'on' : effectiveSkillOverride(slug, machine, workspace));
 }
 
 /** Change one scope's stored choices; `update` edits the holder in place. Returns false when it cannot be saved. */

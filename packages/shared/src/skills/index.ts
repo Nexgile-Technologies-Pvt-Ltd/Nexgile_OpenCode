@@ -20,7 +20,12 @@ export {
   listSkillSlugs,
   skillNeedsIconDownload,
   downloadSkillIcon,
+  isSkillForbiddenByPolicy,
 } from './storage.ts';
+export * from './skills-policy.ts';
+export * from './skill-scan.ts';
+export { currentSkillsPolicy, currentSkillsPolicyState, skillsPolicyFingerprint } from './policy-state.ts';
+export { POLICY_PROJECT_SKILL_DIRS, buildSkillsPolicySummary, listSkillsBlockedByPolicy, missingRequiredSkills } from './policy-blocked.ts';
 export {
   SKILL_SCANS_FILE,
   installSkillFromFolder,

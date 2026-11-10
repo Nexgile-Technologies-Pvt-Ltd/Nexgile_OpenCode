@@ -11,6 +11,7 @@ import type { LoadedSource } from '../sources/types'
 import type { ThreadsSettings } from '../threads/settings'
 import type { ProjectThreadsChangedEvent } from '../threads/types'
 import type { LoadedSkill } from '../skills/types'
+import type { SkillScanProgressEvent } from '../skills/skill-scan'
 import type { SpecSyncFilesResult, SpecTaskStoppedEvent } from '../specs/types'
 import type { LoadedPlugin } from '../plugins/types'
 import type { ClaudeCodeSyncStatus } from '../claude-code-sync/types'
@@ -49,6 +50,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.automations.CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.hooks.CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.skills.CHANGED]: [workspaceId: string, skills: LoadedSkill[]]
+  // The install scan's progress line (SKL-04), by the request that runs it
+  [RPC_CHANNELS.skills.MARKETPLACE_SCAN_PROGRESS]: [event: SkillScanProgressEvent]
   [RPC_CHANNELS.plugins.CHANGED]: [workspaceId: string, plugins: LoadedPlugin[]]
   // A command file was added, changed or removed (MSH-10); the client lists the invocations again
   [RPC_CHANNELS.plugins.COMMAND_FILES_CHANGED]: [workspaceId: string]

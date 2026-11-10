@@ -359,6 +359,12 @@ export const RPC_CHANNELS = {
     MARKETPLACE_INSTALLED: 'skills:marketplaceInstalled',
     /** (url) → SkillResolveUrlResult: Add from GitHub URL */
     MARKETPLACE_RESOLVE_URL: 'skills:marketplaceResolveUrl',
+    /** (requestId) → void: Cancel the scan of a running preview, install or update (SKL-04) */
+    MARKETPLACE_SCAN_CANCEL: 'skills:marketplaceScanCancel',
+    /** push (SkillScanProgressEvent): the progress line of a running preview, install or update */
+    MARKETPLACE_SCAN_PROGRESS: 'skills:marketplaceScanProgress',
+    /** (workspaceId, workingDirectory?) → SkillsPolicySummary: the organisation's skills policy (SKL-04) */
+    GET_POLICY: 'skills:getPolicy',
   },
   /** Plugin packages (#62): bundles of skills, sources, commands and agents */
   plugins: {

@@ -12,6 +12,7 @@
  * more than its use.
  */
 
+import { currentSkillsPolicy } from '../skills/policy-state.ts';
 import { join } from 'node:path';
 import type { LoadedSkill } from '../skills/types.ts';
 import { loadSkillsFromDir, PROJECT_AGENT_SKILLS_DIR } from '../skills/storage.ts';
@@ -33,6 +34,8 @@ export function loadSkillHooks(skill: LoadedSkill): ClaudeHooksParseResult {
 /** The hooks of the project's own skills (`.agents/skills`), for approval. */
 export function loadProjectSkillHooks(projectRoot: string): ClaudeHooksParseResult {
   const result: ClaudeHooksParseResult = { hooks: [], issues: [] };
+  // The skills policy (SKL-04) can keep a repository's skills from loading: their hooks too
+  if (!currentSkillsPolicy().allowProjectSkills) return result;
   let skills: LoadedSkill[] = [];
   try {
     skills = loadSkillsFromDir(join(projectRoot, PROJECT_AGENT_SKILLS_DIR), 'project');

@@ -9,6 +9,7 @@
  */
 
 import { parsePermissionMode } from '../agent/mode-types.ts';
+import { parseSkillsPolicy } from '../skills/skills-policy.ts';
 import type {
   ManagedSettingKey,
   ManagedSettings,
@@ -146,6 +147,16 @@ export function parseManagedSettings(raw: unknown, location: string): ParsedMana
         const channel = updateChannel(value);
         if (channel) settings.updateChannel = channel;
         else problem(rawKey, `"${String(value)}" is not an update channel (use stable or beta).`);
+        break;
+      }
+      case 'skillsPolicy': {
+        // Strict: a policy that cannot be used is kept as failed closed, never dropped
+        const parsed = parseSkillsPolicy(value);
+        if (parsed.ok) settings.skillsPolicy = { policy: parsed.policy };
+        else {
+          settings.skillsPolicy = { failedClosed: parsed.reason };
+          problem(rawKey, `The skills policy cannot be used: ${parsed.reason}. Installing skills is off until it is fixed.`);
+        }
         break;
       }
     }

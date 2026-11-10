@@ -9,6 +9,7 @@
  */
 
 import type { PermissionMode } from '../agent/mode-types.ts';
+import type { ManagedSkillsPolicy } from '../skills/skills-policy.ts';
 
 /** Update channels the app can follow. */
 export type UpdateChannel = 'stable' | 'beta';
@@ -40,6 +41,11 @@ export interface ManagedSettings {
   teamSteeringPaths?: string[];
   /** Update channel the app follows. */
   updateChannel?: UpdateChannel;
+  /**
+   * The organisation's skills policy (SKL-04): the Coding Agent's
+   * `skills-policy.json` object. A value that cannot be used fails closed.
+   */
+  skillsPolicy?: ManagedSkillsPolicy;
 }
 
 export type ManagedSettingKey = keyof ManagedSettings;
@@ -51,6 +57,7 @@ export const MANAGED_SETTING_KEYS: readonly ManagedSettingKey[] = [
   'teamSteering',
   'teamSteeringPaths',
   'updateChannel',
+  'skillsPolicy',
 ] as const;
 
 /** Where a policy was read from. */

@@ -29,6 +29,11 @@ import {
 } from './github.ts';
 import type { MarketplaceSkill, SkillDetailResult, SkillPreviewWarning, SkillsMarketplaceError, SkillsMarketplaceErrorCode } from './types.ts';
 import { MAX_FILE_BYTES, MAX_TOTAL_BYTES, safeJoin, validateFolderListing, validateSkillMdContent } from './validate.ts';
+import { SkillScanCancelled, scanSkillFolder, shownScan } from './scan.ts';
+import { marketplacePolicyFailure, marketplaceVerdict } from './policy.ts';
+import { currentSkillsPolicy } from '../policy-state.ts';
+import { scanLevelOf, type SkillsPolicyDecision, type SkillsPolicyScanLevel } from '../skills-policy.ts';
+import type { SkillScanProgress, SkillScanSummary } from '../skill-scan.ts';
 
 // ============================================================
 // The host's index of skills the app may name
@@ -54,21 +59,40 @@ export function getMarketplaceSkill(key: string): MarketplaceSkill | undefined {
 // Errors
 // ============================================================
 
+/** What a failure the install scan caused carries for the findings card (SKL-04) */
+export interface ScanFailureExtra {
+  scan: SkillScanSummary;
+  scanPolicy: SkillsPolicyScanLevel;
+  /** Update: the new version's tree, for "Update anyway" */
+  treeSha?: string;
+}
+
 /** A failure already shaped for the app */
 export class MarketplaceFailure extends Error {
-  constructor(readonly error: SkillsMarketplaceError) {
+  constructor(readonly error: SkillsMarketplaceError, readonly scanExtra?: ScanFailureExtra) {
     super(error.message);
     this.name = 'MarketplaceFailure';
   }
 }
+
+/** The scan a failed install or update shows, when the scan refused it */
+export function scanExtraOf(error: unknown): Partial<ScanFailureExtra> {
+  if (!(error instanceof MarketplaceFailure) || !error.scanExtra) return {};
+  const { scan, scanPolicy, treeSha } = error.scanExtra;
+  return { scan: shownScan(scan), scanPolicy, ...(treeSha ? { treeSha } : {}) };
+}
+
+const CANCELLED_MESSAGE = 'The scan was cancelled. Nothing was installed.';
 
 export function marketplaceFailure(code: SkillsMarketplaceErrorCode, message: string, details?: Record<string, string>): MarketplaceFailure {
   return new MarketplaceFailure(details ? { code, message, details } : { code, message });
 }
 
 /** Map anything thrown onto an error the app can show */
-export function toMarketplaceError(error: unknown, fallback: SkillsMarketplaceErrorCode): SkillsMarketplaceError {
+export function toMarketplaceError(error: unknown, fallback: SkillsMarketplaceErrorCode, signal?: AbortSignal): SkillsMarketplaceError {
   if (error instanceof MarketplaceFailure) return error.error;
+  // Cancel stops the downloads and the scan (SKL-04)
+  if (error instanceof SkillScanCancelled || signal?.aborted) return { code: 'scan_cancelled', message: CANCELLED_MESSAGE };
   if (error instanceof GitHubError) {
     switch (error.code) {
       case 'rate_limited':
@@ -104,6 +128,21 @@ export interface PinnedPreview {
   pinnedAt: number;
   /** Temporary folder holding exactly the listed files, verified */
   dir: string;
+  /** The install scan of `dir`, by the level it ran under (SKL-04) */
+  scans?: Partial<Record<SkillsPolicyScanLevel, SkillScanSummary>>;
+}
+
+/**
+ * The install scan of a pinned preview (SKL-04): what Install would write.
+ * Kept on the pin, so an Install after the preview does not scan again.
+ */
+export async function scanPinnedPreview(pin: PinnedPreview, level: SkillsPolicyScanLevel, opts: Pick<ResolvePreviewOptions, 'signal' | 'onScanProgress' | 'now'> = {}): Promise<SkillScanSummary | undefined> {
+  if (level === 'off') return undefined;
+  const cached = pin.scans?.[level];
+  if (cached) return cached;
+  const scan = await scanSkillFolder(pin.dir, pin.name, level, { signal: opts.signal, onProgress: opts.onScanProgress, now: opts.now });
+  pin.scans = { ...pin.scans, [level]: scan };
+  return scan;
 }
 
 const pinned = new Map<string, PinnedPreview>();
@@ -145,6 +184,10 @@ export interface ResolvePreviewOptions extends GitHubRequestOptions {
   /** Where the temporary preview folders go (default: the OS temp folder) */
   previewRoot?: string;
   now?: () => number;
+  /** The skills policy (SKL-04). Default: the managed setting in force now. */
+  policy?: SkillsPolicyDecision;
+  /** The progress line beside Cancel: downloads, then the install scan */
+  onScanProgress?: (progress: SkillScanProgress) => void;
 }
 
 /** The last path segment of the skill folder (the repository name for a repo-root skill) */
@@ -157,9 +200,12 @@ function remoteFolderName(location: GitHubLocation): string {
  * Download every listed file into `dir`, each checked against the size limits and the
  * blob sha GitHub listed. Sequential, so a failure stops at once.
  */
-async function downloadInto(location: GitHubLocation, commitSha: string, files: GitHubFolderFile[], dir: string, opts: GitHubRequestOptions): Promise<void> {
+async function downloadInto(location: GitHubLocation, commitSha: string, files: GitHubFolderFile[], dir: string, opts: GitHubRequestOptions, onProgress?: (progress: SkillScanProgress) => void): Promise<void> {
   let totalBytes = 0;
+  let done = 0;
+  onProgress?.({ phase: 'download', done, total: files.length });
   for (const file of files) {
+    if (opts.signal?.aborted) throw new SkillScanCancelled();
     const content = await fetchRawFile(location.owner, location.repo, commitSha, file.repoPath, opts);
     if (content.length > MAX_FILE_BYTES) throw marketplaceFailure('validation', `"${file.path}" is larger than the per-file limit. Nothing was installed.`, { file: file.path });
     totalBytes += content.length;
@@ -170,6 +216,7 @@ async function downloadInto(location: GitHubLocation, commitSha: string, files: 
     const destination = safeJoin(dir, file.path);
     mkdirSync(dirname(destination), { recursive: true });
     writeFileSync(destination, content, { flag: 'wx' });
+    onProgress?.({ phase: 'download', done: ++done, total: files.length });
   }
 }
 
@@ -203,7 +250,7 @@ export async function pinSkill(skill: MarketplaceSkill, opts: ResolvePreviewOpti
     mkdirSync(root, { recursive: true });
     dir = mkdtempSync(join(root, 'preview-'));
     try {
-      await downloadInto(location, commitSha, files, dir, gh);
+      await downloadInto(location, commitSha, files, dir, gh, opts.onScanProgress);
     } catch (error) {
       rmSync(dir, { recursive: true, force: true });
       throw error;
@@ -251,12 +298,20 @@ export async function resolveSkillDetail(key: string, opts: ResolvePreviewOption
     return { ok: false, key, error: { code: 'not_found', message: 'This skill is not in the catalog. Refresh the marketplace and try again.' } };
   }
   try {
+    // A channel the skills policy turned off makes no request at all (SKL-04)
+    const decision = opts.policy ?? currentSkillsPolicy();
+    if (marketplaceVerdict(decision, skill) === 'turnedOff') throw marketplacePolicyFailure(decision, 'turnedOff');
     const resolved = await pinSkill(skill, opts);
     const license = resolved.license ?? skill.license;
+    const scanPolicy = scanLevelOf(decision);
+    const scan = await scanPinnedPreview(resolved, scanPolicy, opts);
+    const notAllowed = marketplaceVerdict(decision, { ...skill, name: resolved.name }) === 'notAllowed';
     return {
       ok: true,
       detail: {
-        skill: { ...skill, name: resolved.name, ...(license ? { license } : {}) },
+        skill: { ...skill, name: resolved.name, ...(license ? { license } : {}), ...(notAllowed ? { notAllowed: true } : {}) },
+        ...(scan ? { scan: shownScan(scan) } : {}),
+        scanPolicy,
         skillMd: resolved.skillMd,
         files: resolved.files.map(file => ({ path: file.path, size: file.size })),
         totalBytes: resolved.totalBytes,
@@ -268,6 +323,6 @@ export async function resolveSkillDetail(key: string, opts: ResolvePreviewOption
       },
     };
   } catch (error) {
-    return { ok: false, key, error: toMarketplaceError(error, 'network') };
+    return { ok: false, key, error: toMarketplaceError(error, 'network', opts.signal) };
   }
 }
