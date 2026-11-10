@@ -5,6 +5,7 @@ export function clearBlockAnnotationMarkers(root: HTMLElement): void {
   const blocks = root.querySelectorAll<HTMLElement>('[data-ca-block-annotated="true"]')
   blocks.forEach((block) => {
     block.removeAttribute('data-ca-block-annotated')
+    // eslint-disable-next-line craft-styles/no-nonstandard-shadows -- clears the marker set below on a rendered DOM node
     block.style.boxShadow = ''
     block.style.backgroundColor = ''
   })
@@ -27,5 +28,6 @@ export function applyBlockAnnotationMarker(root: HTMLElement, annotation: Annota
 
   target.setAttribute('data-ca-block-annotated', 'true')
   target.style.backgroundColor = annotationColorToCss(annotation.style?.color)
+  // eslint-disable-next-line craft-styles/no-nonstandard-shadows -- marks a rendered DOM node; no React className to put a utility on
   target.style.boxShadow = 'inset 0 0 0 1px color-mix(in srgb, var(--info) 22%, transparent)'
 }

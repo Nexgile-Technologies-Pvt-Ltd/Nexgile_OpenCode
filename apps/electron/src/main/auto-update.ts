@@ -226,7 +226,7 @@ autoUpdater.autoInstallOnAppQuit = true
  * the user's choice in Settings, else stable (issue #79). Read on every check,
  * so a channel change applies to the next one. Leaving beta never downgrades.
  */
-function useLatestReleaseFeed(): void {
+function applyLatestReleaseFeed(): void {
   const channel = getUpdateChannel()
   autoUpdater.allowDowngrade = false
   autoUpdater.allowPrerelease = channel === 'beta'
@@ -241,12 +241,12 @@ export function getUpdateChannelInfo(): UpdateChannelState {
 /** Save the user's update channel (refused while managed) and point the updater at it. */
 export function setUpdateChannelPreference(channel: UpdateChannel): UpdateChannelState {
   setUpdateChannel(channel)
-  useLatestReleaseFeed()
+  applyLatestReleaseFeed()
   autoUpdateLog.info(`Update channel set to ${channel}`)
   return getUpdateChannelState()
 }
 
-useLatestReleaseFeed()
+applyLatestReleaseFeed()
 
 // Unpackaged runs (dev, end-to-end tests) skip updates unless NEXGILE_FORCE_DEV_UPDATES=1.
 // A packaged app reads its updater cache settings from app-update.yml (written by
@@ -465,7 +465,7 @@ export async function checkForUpdates(options: CheckOptions = {}): Promise<Updat
   const { autoDownload = true, manual = false } = options
 
   if (manual) clearUpdateHoldVersion()
-  useLatestReleaseFeed()
+  applyLatestReleaseFeed()
 
   // Temporarily override autoDownload for this check if needed
   // (e.g., manual check from settings shouldn't auto-download on metered connections)
@@ -695,7 +695,7 @@ export async function installVersion(version: string): Promise<UpdateInfo> {
     throw error
   } finally {
     autoUpdater.autoDownload = previousAutoDownload
-    useLatestReleaseFeed()
+    applyLatestReleaseFeed()
   }
   return getUpdateInfo()
 }
