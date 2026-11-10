@@ -280,7 +280,16 @@ export async function rebuildMenu(): Promise<void> {
           click: async () => {
             const { exportLogs } = await import('./handlers/system')
             const { getLogFilePath } = await import('./logger')
-            await exportLogs({ getLogFilePath, isDebugMode, logger: mainLog }).catch(err => mainLog.error('[menu] Export logs failed:', err))
+            await exportLogs({ getLogFilePath, isDebugMode, logger: mainLog }).catch(async (err) => {
+              mainLog.error('[menu] Export logs failed:', err)
+              // Say so: on success the zip is shown in its folder, a failure must not pass silently
+              const { dialog } = await import('electron')
+              await dialog.showMessageBox({
+                type: 'error',
+                message: i18n.t('settings.output.exportFailed'),
+                detail: err instanceof Error ? err.message : String(err),
+              })
+            })
           }
         },
         { role: 'toggleDevTools' as const, label: i18n.t("menu.toggleDevTools") },

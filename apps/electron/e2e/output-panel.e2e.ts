@@ -149,6 +149,62 @@ test('KR-133: Export logs writes a debug zip and the log folders are listed', as
   expect(pageErrors).toEqual([])
 })
 
+test('KR-133: Export logs says when the zip cannot be written (QA 2026-11-10 item 9)', async ({ launch, profile }) => {
+  const { app, window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  // Downloads can't be resolved and the fallback <home>/Downloads is a file: nowhere to write the zip
+  await breakKnownFolders(app)
+  mkdirSync(profile.home, { recursive: true })
+  writeFileSync(join(profile.home, 'Downloads'), 'not a folder')
+
+  // Output panel button
+  await window.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+U' : 'Control+Shift+U')
+  await window.getByRole('button', { name: 'Export logs' }).click()
+  await expect(window.getByText('Could not export logs').first()).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Export logs' })).toBeEnabled()
+  // The reason stays on the row after the toast has gone
+  await expect(window.getByTestId('export-logs-error')).toContainText(/Could not export logs: .*Downloads/)
+  await window.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+
+  // Help > Export Logs… in the app menu
+  await window.getByRole('button', { name: 'Nexgile Code menu' }).click()
+  await window.getByRole('menuitem', { name: 'Help' }).click()
+  await window.getByRole('menuitem', { name: 'Export Logs…' }).click()
+  await expect(window.getByText('Could not export logs')).not.toHaveCount(0)
+
+  // Help > Export Logs… in the macOS menu bar (the only platform with a native menu) shows an error dialog
+  if (process.platform === 'darwin') await checkNativeMenuExportError(app)
+
+  expect(pageErrors).toEqual([])
+})
+
+async function checkNativeMenuExportError(app: import('@playwright/test').ElectronApplication): Promise<void> {
+  await app.evaluate(({ dialog }) => {
+    ;(globalThis as any).__shownErrors = []
+    dialog.showMessageBox = (async (...args: unknown[]) => {
+      const options = args.find(a => a && typeof a === 'object' && 'message' in (a as object)) as { message: string; detail?: string }
+      ;(globalThis as any).__shownErrors.push(`${options.message}: ${options.detail ?? ''}`)
+      return { response: 0, checkboxChecked: false }
+    }) as typeof dialog.showMessageBox
+  })
+  await app.evaluate(({ Menu }) => {
+    const find = (items: Electron.MenuItem[]): Electron.MenuItem | undefined => {
+      for (const item of items) {
+        if (item.label === 'Export Logs…') return item
+        const inner = item.submenu ? find(item.submenu.items) : undefined
+        if (inner) return inner
+      }
+      return undefined
+    }
+    const item = find(Menu.getApplicationMenu()?.items ?? [])
+    if (!item) throw new Error('no Export Logs… item in the application menu')
+    item.click()
+  })
+  await expect.poll(() => app.evaluate(() => (globalThis as any).__shownErrors as string[])).toEqual([
+    expect.stringMatching(/^Could not export logs: .+/),
+  ])
+}
+
 test('CW-22: the first launch after an update shows the update status inside the task', async ({ launch, profile }) => {
   const first = await launch()
   await completeOnboardingWithFakeLlm(first.window, llm)

@@ -61,6 +61,7 @@ export default function OutputSettingsPage() {
   const [problemsOnly, setProblemsOnly] = useState(false)
   const [logsInfo, setLogsInfo] = useState<LogsInfo | null>(null)
   const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
   const logRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
 
@@ -130,6 +131,7 @@ export default function OutputSettingsPage() {
 
   const handleExport = useCallback(async () => {
     setExporting(true)
+    setExportError(null)
     try {
       const result = await window.electronAPI.exportLogs()
       toast.success(t('settings.output.exported'), {
@@ -138,7 +140,10 @@ export default function OutputSettingsPage() {
       })
       refreshLogsInfo()
     } catch (error) {
-      toast.error(t('settings.output.exportFailed'), { description: error instanceof Error ? error.message : String(error) })
+      const message = error instanceof Error ? error.message : String(error)
+      toast.error(t('settings.output.exportFailed'), { description: message })
+      // A toast goes away after a few seconds; the row keeps saying why until the next attempt
+      setExportError(message)
     } finally {
       setExporting(false)
     }
@@ -233,7 +238,9 @@ export default function OutputSettingsPage() {
         <SettingsCard>
           <SettingsRow
             label={t('settings.output.exportLogs')}
-            description={t('settings.output.exportLogsDesc')}
+            description={exportError
+              ? <span className="text-destructive" role="alert" data-testid="export-logs-error">{t('settings.output.exportFailed')}: {exportError}</span>
+              : t('settings.output.exportLogsDesc')}
             action={
               <Button variant="secondary" size="sm" onClick={handleExport} disabled={exporting}>
                 <Download />
