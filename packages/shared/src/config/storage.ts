@@ -194,5 +194,6 @@ export { getNetworkProxySettings, setNetworkProxySettings } from './storage/netw
 export { getOpenTelemetrySettings, setOpenTelemetrySettings } from './storage/open-telemetry.ts';
 export { getBrowserSitePolicy, setBrowserSitePolicy } from './storage/browser-site-policy.ts';
 export { getBrowserSettings, setBrowserSettings, onBrowserSettingsChanged, isBrowserToolAvailable } from './storage/browser-settings.ts';
+export { getThreadsSettings, setThreadsSettings, onThreadsSettingsChanged } from './storage/threads-settings.ts';
 export { getMcpApprovedEnvVars, getMcpApprovedEnvVarSettings, setMcpApprovedEnvVars } from './storage/mcp-env-allowlist.ts';
 export type { McpApprovedEnvVarSettings } from './mcp-env-expansion.ts';

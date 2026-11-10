@@ -20,11 +20,13 @@ import {
   actions,
   actionsByCategory,
   formatHotkeyKeys,
+  isActionHidden,
   hotkeyFromKeyboardEvent,
   useActionRegistry,
   type ActionId,
 } from '@/actions'
 import { ACTION_LABEL_KEYS } from '@/actions/labels'
+import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -259,6 +261,7 @@ export default function ShortcutsPage() {
   const { keybindings, userOverrides, resetAllKeybindings, openKeybindingsFile } = useActionRegistry()
   const [recordingId, setRecordingId] = React.useState<ActionId | null>(null)
   const stopRecording = React.useCallback(() => setRecordingId(null), [])
+  const threadsEnabled = useThreadsEnabled()
   const hasOverrides = Object.keys(userOverrides).length > 0
 
   const run = (task: () => Promise<void>, failureKey: string) => async () => {
@@ -303,7 +306,10 @@ export default function ShortcutsPage() {
       </SettingsSection>
 
       {/* Registry-driven sections */}
-      {Object.entries(actionsByCategory).map(([category, categoryActions]) => (
+      {Object.entries(actionsByCategory)
+        .map(([category, categoryActions]) => [category, categoryActions.filter(action => !isActionHidden(action, { threads: threadsEnabled }))] as const)
+        .filter(([, categoryActions]) => categoryActions.length > 0)
+        .map(([category, categoryActions]) => (
         <SettingsSection key={category} title={t(`shortcuts.category.${category.toLowerCase()}`)}>
           <SettingsCard>
             {categoryActions.map(action => (

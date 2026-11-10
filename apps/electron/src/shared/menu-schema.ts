@@ -425,6 +425,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   output: 'ScrollText',
   preferences: 'UserCircle',
   memory: 'Brain',
+  threads: 'GitFork',
 }
 
 /**

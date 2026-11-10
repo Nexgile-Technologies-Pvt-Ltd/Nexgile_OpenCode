@@ -92,6 +92,31 @@ export const actions = {
     defaultHotkey: null,
     category: 'General',
   },
+  // Threads in projects (THR-01): command palette only, hidden while Threads is turned off
+  'threads.openChat': {
+    id: 'threads.openChat',
+    label: 'Open Project Chat',
+    description: "Open the project's chat with its coordinator",
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
+  'threads.openThreads': {
+    id: 'threads.openThreads',
+    label: 'Open Project Threads',
+    description: "Open the project's threads",
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
+  'threads.openOverview': {
+    id: 'threads.openOverview',
+    label: 'Open Project Overview',
+    description: "Open the Overview of the project's threads",
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
   'hooks.reviewWorkspaceHooks': {
     id: 'hooks.reviewWorkspaceHooks',
     label: 'Review Workspace Hooks',

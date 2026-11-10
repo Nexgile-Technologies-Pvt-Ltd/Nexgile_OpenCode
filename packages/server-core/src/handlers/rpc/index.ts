@@ -23,6 +23,7 @@ export type { ServerHandlerContext } from '../../bootstrap/headless-start'
 export { getHealthCheck } from './server'
 import { registerSettingsHandlers } from './settings'
 import { registerProjectsHandlers } from './projects'
+import { registerThreadsHandlers } from './threads'
 import { registerPagesHandlers } from './pages'
 import { registerSkillsHandlers } from './skills'
 import { registerPluginsHandlers } from './plugins'
@@ -67,6 +68,7 @@ export function registerCoreRpcHandlers(
   if (serverCtx) registerServerHandlers(server, deps, serverCtx)
   registerSettingsHandlers(server, deps)
   registerProjectsHandlers(server, deps)
+  registerThreadsHandlers(server, deps)
   registerPagesHandlers(server, deps)
   registerPrWatchHandlers(server, deps)
   registerCodingReposHandlers(server, deps)

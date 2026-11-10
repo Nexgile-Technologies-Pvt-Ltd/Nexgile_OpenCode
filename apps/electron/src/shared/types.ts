@@ -1225,6 +1225,15 @@ export interface ElectronAPI {
     showExtensionFolder(): Promise<string>
   }
 
+  // Threads in projects (THR-01): the threads.* settings and a project's chat and threads
+  threads: {
+    getSettings(): Promise<import('@nexgile/shared/threads/settings').ThreadsSettings>
+    setSettings(patch: Partial<import('@nexgile/shared/threads/settings').ThreadsSettings>): Promise<import('@nexgile/shared/threads/settings').ThreadsSettings>
+    onSettingsChanged(callback: (settings: import('@nexgile/shared/threads/settings').ThreadsSettings) => void): () => void
+    getProject(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/threads/types').ProjectThreadsState>
+    onChanged(callback: (event: import('@nexgile/shared/threads/types').ProjectThreadsChangedEvent) => void): () => void
+  }
+
   // Settings > Browser (BRW-01)
   browserSettings: {
     get(): Promise<BrowserSettingsState>

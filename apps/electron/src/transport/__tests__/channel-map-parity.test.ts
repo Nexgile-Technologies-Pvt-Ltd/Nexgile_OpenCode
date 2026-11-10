@@ -16,6 +16,7 @@ type TerminalKeys = `terminal.${FunctionKeys<ElectronAPI['terminal']>}`
 type DebugKeys = `debug.${FunctionKeys<ElectronAPI['debug']>}`
 type LspKeys = `lsp.${FunctionKeys<ElectronAPI['lsp']>}`
 type BrowserSettingsKeys = `browserSettings.${FunctionKeys<ElectronAPI['browserSettings']>}`
+type ThreadsKeys = `threads.${FunctionKeys<ElectronAPI['threads']>}`
 
 // Methods excluded from CHANNEL_MAP because they are implemented directly in the preload
 // (no IPC round-trip to the main process). Each reads local state or orchestrates client-side.
@@ -36,7 +37,7 @@ type ApiToChannelMapKeys = Exclude<
   | 'onTransferProgress' // direct IPC listener — transfer progress
   | 'changeLanguage' // direct IPC to main process — syncs i18n language
   | 'getFilePath' // renderer-local — webUtils.getPathForFile, no IPC round-trip
-> | BrowserPaneKeys | BrowserCookiesKeys | ChromeBrowserKeys | BrowserWorkflowKeys | TerminalKeys | DebugKeys | LspKeys | BrowserSettingsKeys
+> | BrowserPaneKeys | BrowserCookiesKeys | ChromeBrowserKeys | BrowserWorkflowKeys | TerminalKeys | DebugKeys | LspKeys | BrowserSettingsKeys | ThreadsKeys
 type ChannelMapKeys = keyof typeof CHANNEL_MAP & string
 
 type AssertNever<T extends never> = true

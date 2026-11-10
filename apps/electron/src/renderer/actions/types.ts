@@ -14,6 +14,20 @@ export interface ActionDefinition {
    *  - 'navigatorFocus'           — only when navigator is focused
    *  @see evaluateWhen() in keybinding-context.ts */
   when?: string
+  /** A feature switch the action belongs to: while it is off, the action is hidden
+   *  (command palette, Settings > Shortcuts) and does not run. See `isActionHidden`. */
+  feature?: ActionFeature
+}
+
+/** Feature switches actions can belong to. `threads`: the `threads.enabled` setting (THR-01). */
+export type ActionFeature = 'threads'
+
+/** Which feature switches are on, as the renderer knows them. */
+export type ActionFeatures = Readonly<Record<ActionFeature, boolean>>
+
+/** Whether an action is hidden because its feature is turned off. */
+export function isActionHidden(action: ActionDefinition, features: ActionFeatures): boolean {
+  return action.feature !== undefined && !features[action.feature]
 }
 
 export type ActionId = keyof typeof import('./definitions').actions

@@ -1,0 +1,167 @@
+/**
+ * Thread records of an OpenCode Project (THR-01, issue #142).
+ *
+ * A project that runs threads keeps them inside its own folder, next to `config.json`:
+ *
+ * ```
+ * {workspace}/projects/{slug}/
+ *   config.json        the project (name, goal, folder, instructions...)
+ *   threads/
+ *     chat.jsonl       the project chat: one entry per line, appended
+ *     threads.json     the threads: title, task, state, report
+ * ```
+ *
+ * The record format follows the Coding Agent's (`~/.nexgile/projects/_threaded/<id>/chat.jsonl`
+ * and `threads.json`, `packages/types/src/projects.ts`), field for field where a field exists
+ * here, so shared tooling reads both. OpenCode runs a thread as a session of the project, so a
+ * thread names its `sessionId` where the reference names its `taskId`.
+ *
+ * Pure and browser-safe: the renderer draws the chat and the Threads tab from these.
+ */
+
+import { z } from 'zod'
+import { THREAD_ISOLATIONS } from './settings.ts'
+
+/** The version of `threads.json`; a newer one is refused, never half-read or overwritten. */
+export const THREADS_STATE_VERSION = 1
+
+/** A thread's title, at most this long (the reference's `THREADS_TITLE_MAX`). */
+export const THREADS_TITLE_MAX = 80
+
+const nonEmpty = z.string().min(1)
+const isoTime = z.string().min(1)
+
+// ─── Threads ────────────────────────────────────────────────────────────────
+
+/** How a thread's work ended, in its report (the reference's `threadOutcomeSchema`). */
+export const THREAD_OUTCOMES = ['finished', 'blocked', 'failed', 'stopped'] as const
+export const threadOutcomeSchema = z.enum(THREAD_OUTCOMES)
+export type ThreadOutcome = z.infer<typeof threadOutcomeSchema>
+
+/** A thread's report: how it ended first, then what it did (the reference's `threadReportSchema`, its core fields). */
+export const threadReportSchema = z.object({
+  outcome: threadOutcomeSchema,
+  /** The result, first: one or two sentences. */
+  summary: z.string(),
+  /** What it was asked. */
+  asked: z.string(),
+  /** What it did. */
+  did: z.string(),
+  /** What it assumed. */
+  assumed: z.array(z.string()),
+  /** What it could not reach. */
+  couldNotReach: z.array(z.string()),
+  /** What it waits on, if anything. */
+  waitsOn: z.string().optional(),
+  /** Each "Done when" line: met or not, and how it was checked. */
+  doneWhen: z.array(z.object({ line: nonEmpty, met: z.boolean(), how: z.string() })),
+})
+export type ThreadReport = z.infer<typeof threadReportSchema>
+
+/** Why a thread stopped without reporting (the reference's `threadStopReasonSchema`, the reasons used here). */
+export const threadStopReasonSchema = z.enum(['person', 'coordinator', 'app_closed', 'cost_limit', 'error'])
+export type ThreadStopReason = z.infer<typeof threadStopReasonSchema>
+
+/** One thread of a project (the reference's `threadRecordSchema`, the fields OpenCode uses). */
+export const threadRecordSchema = z.object({
+  id: nonEmpty,
+  /** A few words saying its goal; the coordinator sets it, the person can rename it. */
+  title: nonEmpty.max(THREADS_TITLE_MAX),
+  /** Its task in the coordinator's words. */
+  task: z.string(),
+  /** The person's message it was started for: the chat entry its card sits under. */
+  fromEntryId: nonEmpty.optional(),
+  createdAt: isoTime,
+  /** Its last step, report or message. */
+  lastActivityAt: isoTime.optional(),
+  /** The project session it runs in; absent while it waits to start (Queued). */
+  sessionId: nonEmpty.optional(),
+  /** The mode it runs in; absent: `code`. */
+  mode: nonEmpty.optional(),
+  /** The project folder it works in. */
+  folder: z.string(),
+  isolation: z.enum(THREAD_ISOLATIONS),
+  /** Threads of this project it waits for. */
+  waitsFor: z.array(nonEmpty),
+  /** How its result is checked, one line each. */
+  doneWhen: z.array(nonEmpty),
+  labels: z.array(nonEmpty),
+  /** Working: its session has a turn running. Cleared when the turn ends. */
+  running: z.boolean().optional(),
+  /** Asked the person something it waits on (a question, an approval): Needs you. */
+  needsYou: z.boolean().optional(),
+  /** Its latest report. */
+  lastReport: z.object({ at: isoTime, report: threadReportSchema }).optional(),
+  /** Why it stopped without reporting; cleared when it works again. */
+  stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
+  /** Resolved: by the person, by the coordinator, or after 7 idle days. */
+  resolvedAt: isoTime.optional(),
+  resolvedBy: z.enum(['person', 'coordinator', 'auto']).optional(),
+})
+export type ThreadRecord = z.infer<typeof threadRecordSchema>
+
+/** `threads.json`: every thread of the project, resolved ones included. */
+export const threadsIndexSchema = z.object({
+  version: z.literal(THREADS_STATE_VERSION),
+  threads: z.array(threadRecordSchema),
+})
+export type ThreadsIndex = z.infer<typeof threadsIndexSchema>
+
+// ─── The project chat ───────────────────────────────────────────────────────
+
+const entry = <K extends string, S extends z.ZodRawShape>(kind: K, shape: S) =>
+  z.object({ id: nonEmpty, at: isoTime, kind: z.literal(kind), ...shape })
+
+/**
+ * One line of the project chat (`chat.jsonl`), as the reference's `projectChatEntrySchema`.
+ * Lines are appended; a torn last line is skipped on read. Live cards (`thread_card`) carry
+ * only what names them: the page draws the rest from the thread record.
+ */
+export const projectChatEntrySchema = z.discriminatedUnion('kind', [
+  entry('user_message', {
+    text: z.string(),
+    /** Attached files, as paths. */
+    files: z.array(nonEmpty),
+    editedAt: isoTime.optional(),
+    deletedAt: isoTime.optional(),
+  }),
+  entry('coordinator_message', {
+    text: z.string(),
+    /** The person's message it answers. */
+    replyTo: nonEmpty.optional(),
+  }),
+  /** A started thread, under the person's message. Title and state are read live. */
+  entry('thread_card', {
+    threadId: nonEmpty,
+    replyTo: nonEmpty.optional(),
+    /** The title when the card was posted, for a thread whose record is gone. */
+    title: nonEmpty,
+  }),
+  /** A thread's report, under its card. */
+  entry('thread_report', { threadId: nonEmpty, report: threadReportSchema }),
+])
+export type ProjectChatEntry = z.infer<typeof projectChatEntrySchema>
+export type ProjectChatEntryKind = ProjectChatEntry['kind']
+
+// ─── What the project page reads ────────────────────────────────────────────
+
+/** A project's threads state, as the project page's Chat, Threads and Overview tabs read it. */
+export interface ProjectThreadsState {
+  projectId: string
+  projectSlug: string
+  chat: ProjectChatEntry[]
+  threads: ThreadRecord[]
+  /**
+   * Threads run only in a trusted folder. null: the project has no folder yet (it can answer
+   * questions, but a thread that changes code has nowhere to work).
+   */
+  folderTrusted: boolean | null
+  /** The project's folder, when it has one. */
+  folder: string | null
+}
+
+/** Pushed on `threads:changed` when a project's chat or threads change. */
+export interface ProjectThreadsChangedEvent {
+  workspaceId: string
+  projectId: string
+}

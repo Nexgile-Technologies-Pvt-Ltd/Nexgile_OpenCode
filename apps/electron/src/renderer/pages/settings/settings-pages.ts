@@ -35,6 +35,7 @@ import EnterpriseSettingsPage from './EnterpriseSettingsPage'
 import OutputSettingsPage from './OutputSettingsPage'
 import AccountSettingsPage from './AccountSettingsPage'
 import MemorySettingsPage from './MemorySettingsPage'
+import ThreadsSettingsPage from './ThreadsSettingsPage'
 import OfficeSettingsPage from './OfficeSettingsPage'
 
 /**
@@ -63,6 +64,7 @@ export const SETTINGS_PAGE_COMPONENTS: Record<SettingsSubpage, ComponentType> = 
   enterprise: EnterpriseSettingsPage,
   account: AccountSettingsPage,
   memory: MemorySettingsPage,
+  threads: ThreadsSettingsPage,
   office: OfficeSettingsPage,
 }
 

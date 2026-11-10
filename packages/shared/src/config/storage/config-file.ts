@@ -91,6 +91,8 @@ export interface StoredConfig {
   networkProxy?: import('../types.ts').NetworkProxySettings;
   // OpenTelemetry export of agent activity (issue #80)
   openTelemetry?: import('../../telemetry/otlp/config.ts').OpenTelemetrySettings;
+  // Threads in projects (THR-01, issue #142): the Coding Agent's `threads.*` settings, same names and defaults. See ../../threads/settings.ts
+  threads?: Partial<import('../../threads/settings.ts').ThreadsSettings>;
   // Built-in browser site allow-list / block-list (issue #16). See ../browser-site-policy.ts
   browserSitePolicy?: import('../browser-site-policy.ts').BrowserSitePolicy;
   // Settings > Browser switches (BRW-01, issue #127). See ../browser-settings.ts

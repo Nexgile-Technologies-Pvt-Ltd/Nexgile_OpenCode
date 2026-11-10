@@ -8,6 +8,8 @@ import type { KeybindingsState } from '../keybindings/format'
 import type { EditorSettingsState } from '../editor-settings/format'
 import type { ExtensionContributions, ExtensionsState, ExtensionWindowRequest } from '../extensions/types'
 import type { LoadedSource } from '../sources/types'
+import type { ThreadsSettings } from '../threads/settings'
+import type { ProjectThreadsChangedEvent } from '../threads/types'
 import type { LoadedSkill } from '../skills/types'
 import type { SpecSyncFilesResult, SpecTaskStoppedEvent } from '../specs/types'
 import type { LoadedPlugin } from '../plugins/types'
@@ -61,6 +63,9 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.browserSettings.CHANGED]: [state: BrowserSettingsState]
   [RPC_CHANNELS.claudeCodeSync.CHANGED]: [workspaceId: string, status: ClaudeCodeSyncStatus]
   [RPC_CHANNELS.projects.CHANGED]: [workspaceId: string, projects: LoadedProject[]]
+  // Threads in projects (THR-01)
+  [RPC_CHANNELS.threads.SETTINGS_CHANGED]: [settings: ThreadsSettings]
+  [RPC_CHANNELS.threads.CHANGED]: [event: ProjectThreadsChangedEvent]
   [RPC_CHANNELS.pages.CHANGED]: [workspaceId: string, pages: LoadedPage[]]
   // PR watcher: to the subscribing client only
   [RPC_CHANNELS.prWatch.CHANGED]: [sessionId: string, state: PrWatchSessionState]

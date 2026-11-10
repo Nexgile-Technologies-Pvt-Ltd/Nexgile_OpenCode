@@ -773,6 +773,13 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.projects.GET_USAGE,
   RPC_CHANNELS.projects.CHANGED,
 
+  // threads — threads in projects (THR-01): run where the workspace's projects are
+  RPC_CHANNELS.threads.GET_SETTINGS,
+  RPC_CHANNELS.threads.SET_SETTINGS,
+  RPC_CHANNELS.threads.SETTINGS_CHANGED,
+  RPC_CHANNELS.threads.GET_PROJECT,
+  RPC_CHANNELS.threads.CHANGED,
+
   // pages — workspace pages (mini dashboards)
   RPC_CHANNELS.pages.GET,
   RPC_CHANNELS.pages.GET_ONE,

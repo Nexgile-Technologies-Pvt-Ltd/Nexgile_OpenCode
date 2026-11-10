@@ -23,7 +23,8 @@ import type { WorkbenchFileList } from "@nexgile/shared/protocol"
 import { cn } from "@/lib/utils"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
-import { actions, useAction, useActionRegistry, type ActionId } from "@/actions"
+import { actions, isActionHidden, useAction, useActionRegistry, type ActionId } from "@/actions"
+import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
 import { ACTION_LABEL_KEYS, actionCategoryKey } from "@/actions/labels"
 import { openFileInWorkbench } from "@/atoms/workbench"
 import { useWorkbenchRoot } from "@/components/workbench/use-workbench-root"
@@ -200,6 +201,8 @@ function useFileList(root: string | null, roots: string[]): FilesState | null {
 
 function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAfterClose }: BodyProps) {
   const { t } = useTranslation()
+  // Commands of a feature that is turned off are not listed (the Threads commands, THR-01).
+  const threadsEnabled = useThreadsEnabled()
   const { execute, getHotkeyKeys } = useActionRegistry()
   const [query, setQuery] = React.useState(initialQuery)
   const deferredQuery = React.useDeferredValue(query)
@@ -224,6 +227,7 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
     if (mode !== "commands") return []
     const rows: (PaletteRow & { kind: "command"; score: number })[] = []
     for (const id of Object.keys(actions) as ActionId[]) {
+      if (isActionHidden(actions[id], { threads: threadsEnabled })) continue
       const label = t(ACTION_LABEL_KEYS[id])
       const category = t(actionCategoryKey(actions[id].category))
       const match = fuzzyMatch(text, label) ?? (fuzzyMatch(text, `${category} ${label}`) ? { score: -1000, positions: [] } : null)
@@ -239,7 +243,7 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
       || (text ? b.score - a.score : recent(a.id) - recent(b.id))
       || a.label.localeCompare(b.label),
     )
-  }, [mode, text, enabled, t])
+  }, [mode, text, enabled, t, threadsEnabled])
 
   const fileQuery = mode === "files" ? splitFileQuery(text) : { name: "" }
   const fileRows = React.useMemo((): PaletteRow[] => {

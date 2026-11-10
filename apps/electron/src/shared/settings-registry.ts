@@ -57,6 +57,7 @@ export const SETTINGS_PAGES = [
   { id: 'output' as const, labelKey: 'settings.output.title', descriptionKey: 'settings.output.description' },
   { id: 'preferences' as const, labelKey: 'settings.preferences.title', descriptionKey: 'settings.preferences.description' },
   { id: 'memory' as const, labelKey: 'settings.memory.title', descriptionKey: 'settings.memory.description' },
+  { id: 'threads' as const, labelKey: 'settings.threads.title', descriptionKey: 'settings.threads.description' },
 ] satisfies readonly SettingsPageDefinition[]
 
 /**

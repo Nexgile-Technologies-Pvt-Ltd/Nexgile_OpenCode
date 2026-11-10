@@ -1,0 +1,52 @@
+/**
+ * Threads in projects (THR-01, issue #142): the `threads.*` settings and a project's chat and
+ * threads for the project page's Chat, Threads and Overview tabs.
+ *
+ * Registering these handlers reads nothing: the threads service starts on the first request
+ * that needs it (lazy start, so app start-up does not change with the number of projects).
+ */
+
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
+import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import type { HandlerDeps } from '../handler-deps'
+import { configureThreadsService, getThreadsService } from '../../threads/service'
+
+export const HANDLED_CHANNELS = [
+  RPC_CHANNELS.threads.GET_SETTINGS,
+  RPC_CHANNELS.threads.SET_SETTINGS,
+  RPC_CHANNELS.threads.GET_PROJECT,
+] as const
+
+export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
+  const log = deps.platform.logger
+
+  configureThreadsService(() => ({
+    resolveWorkspaceRoot: (workspaceId) => getWorkspaceByNameOrId(workspaceId)?.rootPath ?? null,
+    onChanged: (event) => {
+      pushTyped(server, RPC_CHANNELS.threads.CHANGED, { to: 'workspace', workspaceId: event.workspaceId }, event)
+    },
+    log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
+  }))
+
+  server.handle(RPC_CHANNELS.threads.GET_SETTINGS, async () => {
+    const { getThreadsSettings } = await import('@nexgile/shared/config/storage')
+    return getThreadsSettings()
+  })
+
+  server.handle(RPC_CHANNELS.threads.SET_SETTINGS, async (_ctx, patch: Partial<ThreadsSettings> | null) => {
+    const { setThreadsSettings } = await import('@nexgile/shared/config/storage')
+    const next = setThreadsSettings(patch ?? {})
+    pushTyped(server, RPC_CHANNELS.threads.SETTINGS_CHANGED, { to: 'all' }, next)
+    return next
+  })
+
+  // The project page's Chat, Threads and Overview: the project's chat, its threads, and whether
+  // its folder may take a thread. Starts the threads service on first use.
+  server.handle(RPC_CHANNELS.threads.GET_PROJECT, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    return getThreadsService().getProjectState(workspace.id, projectIdOrSlug)
+  })
+}

@@ -70,6 +70,33 @@ describe('a project keeps its sessions, files and settings when threads are turn
   });
 });
 
+describe('with the real thread records (NAM-05, re-checked under THR-01)', () => {
+  it('a project with sessions, files and settings keeps them all once it has a chat and threads', async () => {
+    const { appendProjectChatEntry, readProjectChat, readThreadsIndex, updateThreads } = await import('../../threads/storage.ts');
+    const project = createProject(root, { name: 'Release', workingDirectory: '/code/app', details: 'Ship v2', goal: 'Ship v2 by Friday' });
+    updateProject(root, project.slug, { color: '#6366f1', tools: setProjectToolSwitch(undefined, 'skills', 'pdf', false) });
+    uploadProjectAsset(root, project.slug, { filename: 'notes.md', text: '# Notes' });
+    const session = await createSession(root, { name: 'Draft notes', projectId: project.id });
+    const configBefore = readFileSync(join(getProjectPath(root, project.slug), 'config.json'), 'utf-8');
+
+    const at = new Date().toISOString();
+    appendProjectChatEntry(root, project.slug, { id: 'msg_1', at, kind: 'user_message', text: 'Add a health endpoint', files: [] });
+    updateThreads(root, project.slug, threads => {
+      threads.push({ id: 'thr_1', title: 'Health endpoint', task: 'Add /health', createdAt: at, folder: '/code/app', isolation: 'worktree', waitsFor: [], doneWhen: [], labels: [] });
+    });
+
+    // The thread records did not touch the project's config, files or sessions.
+    expect(readFileSync(join(getProjectPath(root, project.slug), 'config.json'), 'utf-8')).toBe(configBefore);
+    expect(listProjectAssets(root, project.slug).map(a => a.filename)).toEqual(['notes.md']);
+    expect(listSessions(root).find(s => s.id === session.id)?.projectId).toBe(project.id);
+    expect(loadWorkspaceProjects(root)).toHaveLength(1);
+    // And a project change keeps the records.
+    updateProject(root, project.slug, { name: 'Release 2' });
+    expect(readProjectChat(root, project.slug).map(e => e.id)).toEqual(['msg_1']);
+    expect(readThreadsIndex(root, project.slug).threads.map(t => t.id)).toEqual(['thr_1']);
+  });
+});
+
 describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const en = JSON.parse(readFileSync(join(import.meta.dir, '../../i18n/locales/en.json'), 'utf-8')) as Record<string, string>;
   // Screens about OpenCode Projects: every `project…` key group (projectInfo, projectUsage, …) plus these.
@@ -77,6 +104,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const PROJECT_AREAS = new Set([
     'automations', 'historyView', 'kanban', 'newProject', 'pages', 'searchPalette', 'sessionMenu',
     'sidebar', 'sidebarMenu', 'tasks', 'toast',
+    // Threads run in an OpenCode Project (THR-01): its Chat, Threads and Overview
+    'threads',
   ]);
   const isProjectArea = (key: string) => {
     const area = key.split('.')[0]!;
@@ -85,13 +114,14 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const PROJECT_KEYS = new Set([
     'settings.ai.chatStarters.promptPlaceholder', 'settings.appearance.projectColorTreatment',
     'settings.appearance.projectColorTreatmentDesc', 'settings.labels.aboutText1',
+    'shortcuts.action.openProjectChat', 'shortcuts.action.openProjectThreads', 'shortcuts.action.openProjectOverview',
   ]);
 
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       // A cloud provider's "project ID" (Google Cloud) is that provider's word, not ours
       .filter(([key, value]) => /\bprojects?\b(?!\s+ID\b)/i.test(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.'))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.'))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });

@@ -950,6 +950,14 @@ export const RPC_CHANNELS = {
     GET_USAGE: 'projects:getUsage',
     CHANGED: 'projects:changed',
   },
+  // Threads in projects (THR-01): the threads.* settings and a project's chat and threads
+  threads: {
+    GET_SETTINGS: 'threads:getSettings',
+    SET_SETTINGS: 'threads:setSettings',
+    SETTINGS_CHANGED: 'threads:settingsChanged',
+    GET_PROJECT: 'threads:getProject',
+    CHANGED: 'threads:changed',
+  },
   pages: {
     GET: 'pages:get',
     GET_ONE: 'pages:getOne',

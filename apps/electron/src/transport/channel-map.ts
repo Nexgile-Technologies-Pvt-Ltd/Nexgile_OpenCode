@@ -769,6 +769,13 @@ export const CHANNEL_MAP = {
   getProjectUsage: invoke(RPC_CHANNELS.projects.GET_USAGE),
   onProjectsChanged: listener(RPC_CHANNELS.projects.CHANGED),
 
+  // Threads in projects (THR-01)
+  'threads.getSettings': invoke(RPC_CHANNELS.threads.GET_SETTINGS),
+  'threads.setSettings': invoke(RPC_CHANNELS.threads.SET_SETTINGS),
+  'threads.onSettingsChanged': listener(RPC_CHANNELS.threads.SETTINGS_CHANGED),
+  'threads.getProject': invoke(RPC_CHANNELS.threads.GET_PROJECT),
+  'threads.onChanged': listener(RPC_CHANNELS.threads.CHANGED),
+
   // Pages
   getPages: invoke(RPC_CHANNELS.pages.GET),
   getPage: invoke(RPC_CHANNELS.pages.GET_ONE),

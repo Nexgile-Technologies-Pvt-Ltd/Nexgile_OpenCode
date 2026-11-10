@@ -4,12 +4,15 @@
  * Workspace-project detail page. Its sections follow Cowork's (PRJ-02): Sessions,
  * Instructions, Context (folder, files, links), Scheduled tasks, Memory, Settings. An
  * optional Goal shows in the header. No provider selection, no plugin marketplace.
+ *
+ * While Threads is on (`threads.enabled`, THR-01) the page also has Chat (the project chat with
+ * its coordinator), Threads and Overview; turned off, they are gone and the rest works as before.
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useCallback, useMemo } from 'react'
-import { useAtomValue } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { Archive, ArchiveRestore, ExternalLink, FolderOpen, Link2, Plus, Target, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useActiveWorkspace, useAppShellContext } from '@/context/AppShellContext'
@@ -39,12 +42,15 @@ import { ProjectUsageSection } from '@/components/projects/ProjectUsage'
 import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
 import type { LoadedProject, ProjectContextUrl } from '@nexgile/shared/projects/types'
+import { ProjectChatTab, ProjectOverviewTab, ProjectThreadsTab } from '@/components/projects/threads/ProjectThreadsTabs'
+import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
+import { THREADS_PROJECT_TABS, projectPageTabRequestAtom, type ProjectPageTab } from '@/atoms/project-page'
 
 interface ProjectInfoPageProps {
   projectSlug: string
 }
 
-type TabKey = 'sessions' | 'instructions' | 'context' | 'schedules' | 'memory' | 'settings'
+type TabKey = ProjectPageTab
 
 export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const { t } = useTranslation()
@@ -57,6 +63,20 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<TabKey>('sessions')
+  const threadsEnabled = useThreadsEnabled()
+  const [tabRequest, setTabRequest] = useAtom(projectPageTabRequestAtom)
+
+  // A Threads command (or another page) asked for one of this project's tabs.
+  useEffect(() => {
+    if (!tabRequest || tabRequest.projectSlug !== projectSlug) return
+    setTab(tabRequest.tab)
+    setTabRequest(null)
+  }, [tabRequest, projectSlug, setTabRequest])
+
+  // Threads turned off while one of its tabs was open: back to Sessions.
+  useEffect(() => {
+    if (!threadsEnabled && THREADS_PROJECT_TABS.includes(tab)) setTab('sessions')
+  }, [threadsEnabled, tab])
   const [editName, setEditName] = useState('')
   const [editDescription, setEditDescription] = useState('')
   const [editWorkingDir, setEditWorkingDir] = useState('')
@@ -285,10 +305,23 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
           {workspaceId && !archived && <ProjectRunBar workspaceId={workspaceId} project={project} />}
 
           {/* Tab bar */}
-          <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5">
+          <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5" data-testid="project-tabs">
             <TabButton active={tab === 'sessions'} onClick={() => setTab('sessions')}>
               {t('projectInfo.tabSessions')}
             </TabButton>
+            {threadsEnabled && (
+              <>
+                <TabButton active={tab === 'chat'} onClick={() => setTab('chat')}>
+                  {t('threads.tab.chat')}
+                </TabButton>
+                <TabButton active={tab === 'threads'} onClick={() => setTab('threads')}>
+                  {t('threads.tab.threads')}
+                </TabButton>
+                <TabButton active={tab === 'overview'} onClick={() => setTab('overview')}>
+                  {t('threads.tab.overview')}
+                </TabButton>
+              </>
+            )}
             <TabButton active={tab === 'instructions'} onClick={() => setTab('instructions')}>
               {t('projectInstructions.tab')}
             </TabButton>
@@ -305,6 +338,17 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
               {t('projectInfo.tabSettings')}
             </TabButton>
           </div>
+
+          {/* Threads (THR-01): the project chat, its threads and their Overview */}
+          {threadsEnabled && workspaceId && tab === 'chat' && (
+            <ProjectChatTab workspaceId={workspaceId} projectSlug={project.config.slug} projectId={project.config.id} />
+          )}
+          {threadsEnabled && workspaceId && tab === 'threads' && (
+            <ProjectThreadsTab workspaceId={workspaceId} projectSlug={project.config.slug} projectId={project.config.id} />
+          )}
+          {threadsEnabled && workspaceId && tab === 'overview' && (
+            <ProjectOverviewTab workspaceId={workspaceId} projectSlug={project.config.slug} projectId={project.config.id} />
+          )}
 
           {/* Sessions tab */}
           {tab === 'sessions' && (

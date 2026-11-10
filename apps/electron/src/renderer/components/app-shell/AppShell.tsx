@@ -180,6 +180,8 @@ import { HookReviewDialog } from "../hooks-panel/HookReviewDialog"
 import { APP_EVENTS, AGENT_EVENTS, type AutomationFilterKind, AUTOMATION_TYPE_TO_FILTER_KIND } from "../automations/types"
 import { useAutomations } from "@/hooks/useAutomations"
 import { useProjects } from "@/hooks/useProjects"
+import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
+import { projectForThreadsCommand, projectPageTabRequestAtom, type ProjectPageTab } from "@/atoms/project-page"
 import { usePages } from "@/hooks/usePages"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { PanelHeader } from "./PanelHeader"
@@ -1075,6 +1077,25 @@ function AppShellContent({
   useAction('mcp.openProjectConfig', () => openMcpConfig('project'))
   useAction('mcp.openMarketplace', () => navigate(routes.view.settings('mcp-marketplace')))
   useAction('skills.openMarketplace', () => navigate(routes.view.settings('skills-marketplace')))
+
+  // Threads commands (THR-01): open the project on screen, or the focused session's project, on
+  // its Chat, Threads or Overview tab; with neither, the Projects list. Hidden while Threads is off.
+  const threadsEnabled = useThreadsEnabled()
+  const setProjectTabRequest = useSetAtom(projectPageTabRequestAtom)
+  const openProjectTab = React.useCallback((tab: ProjectPageTab) => {
+    const projectPageSlug = isProjectsNavigation(navState) && navState.details?.type === 'project' ? navState.details.projectSlug : null
+    const sessionProjectId = effectiveSessionId ? store.get(sessionMetaMapAtom).get(effectiveSessionId)?.projectId : null
+    const slug = projectForThreadsCommand({ projectPageSlug, sessionProjectId, projects })
+    if (!slug) {
+      navigate(routes.view.projects())
+      return
+    }
+    setProjectTabRequest({ projectSlug: slug, tab })
+    navigate(routes.view.projects(slug))
+  }, [navState, effectiveSessionId, projects, setProjectTabRequest, store])
+  useAction('threads.openChat', () => openProjectTab('chat'), { enabled: () => threadsEnabled }, [threadsEnabled])
+  useAction('threads.openThreads', () => openProjectTab('threads'), { enabled: () => threadsEnabled }, [threadsEnabled])
+  useAction('threads.openOverview', () => openProjectTab('overview'), { enabled: () => threadsEnabled }, [threadsEnabled])
 
   // Terminal toggle (Ctrl+`) - the focused session's terminal panel
   useAction('view.toggleTerminal', () => {

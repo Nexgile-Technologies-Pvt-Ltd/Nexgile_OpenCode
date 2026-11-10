@@ -14,6 +14,7 @@ import {
   Building2,
   FileCode2,
   FileSpreadsheet,
+  GitFork,
   Globe,
   Keyboard,
   Palette,
@@ -32,6 +33,7 @@ import type { SettingsSubpage } from '../../../shared/types'
 
 type IconProps = { className?: string }
 
+export const ThreadsSettingsIcon = ({ className }: IconProps) => <GitFork className={className} />
 export const MemoryIcon = ({ className }: IconProps) => <Brain className={className} />
 export const AppSettingsIcon = ({ className }: IconProps) => <ToggleRight className={className} />
 export const AiSettingsIcon = ({ className }: IconProps) => <Sparkles className={className} />
@@ -81,5 +83,6 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   enterprise: EnterpriseSettingsIcon,
   account: AccountSettingsIcon,
   memory: MemoryIcon,
+  threads: ThreadsSettingsIcon,
   office: OfficeSettingsIcon,
 }
