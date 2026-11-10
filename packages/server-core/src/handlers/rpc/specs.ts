@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, watch, writeFileSync, type FSWatcher } from 'fs'
-import { dirname, join } from 'path'
+import { dirname, join, resolve } from 'path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getProjectNexgileDir, getProjectSpecsDir, NEXGILE_PROJECT_DIR_NAME, NEXGILE_SPECS_DIR_NAME, resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
@@ -167,7 +167,12 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
     const projectRoot = projectRootFor(workspace.rootPath, workingDirectory)
     const { listSpecs } = await import('@nexgile/shared/specs')
     ensureWatch(projectRoot, workspaceId)
-    return { projectRoot, specs: listSpecs(projectRoot) }
+    return {
+      projectRoot,
+      specsDir: getProjectSpecsDir(projectRoot),
+      isWorkspaceFolder: resolve(projectRoot) === resolve(workspace.rootPath),
+      specs: listSpecs(projectRoot),
+    }
   })
 
   // One spec with its documents' contents

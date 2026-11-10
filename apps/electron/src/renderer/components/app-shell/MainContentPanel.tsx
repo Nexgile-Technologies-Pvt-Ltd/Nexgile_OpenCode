@@ -97,6 +97,7 @@ export function MainContentPanel({
     automationTestResults,
     getAutomationHistory,
     activeSessionWorkingDirectory,
+    specsWorkingDirectory,
     isCompactMode,
   } = useAppShellContext()
 
@@ -301,7 +302,7 @@ export function MainContentPanel({
           <SpecInfoPage
             specName={navState.details.specName}
             workspaceId={activeWorkspaceId || ''}
-            workingDirectory={activeSessionWorkingDirectory}
+            workingDirectory={specsWorkingDirectory}
           />
         </Panel>
       )

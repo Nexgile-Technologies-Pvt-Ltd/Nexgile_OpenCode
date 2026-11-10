@@ -61,6 +61,8 @@ export interface AppShellContextType {
   chatStarters?: Array<{ label: string; prompt: string }>
   /** Working directory of the active session — needed for project-level skill resolution */
   activeSessionWorkingDirectory?: string
+  /** Folder the Specs navigator shows (its own choice, see hooks/useSpecsFolder.ts) */
+  specsWorkingDirectory?: string
   /** All label configs (tree) for label menu and badge display */
   labels?: import('@nexgile/shared/labels').LabelConfig[]
   /** Callback when session labels change */

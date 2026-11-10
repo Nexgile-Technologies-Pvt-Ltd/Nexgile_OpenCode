@@ -189,6 +189,10 @@ export interface SpecSyncFilesResult {
 export interface SpecsListResult {
   /** The folder `.nexgile/` lives in (session working directory, workspace default or workspace folder) */
   projectRoot: string;
+  /** `<projectRoot>/.nexgile/specs`, with the platform's separators (for display) */
+  specsDir?: string;
+  /** No project folder was found: the specs live in the workspace's own folder */
+  isWorkspaceFolder?: boolean;
   specs: SpecSummary[];
 }
 

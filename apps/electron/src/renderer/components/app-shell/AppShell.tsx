@@ -166,7 +166,9 @@ import { SkillsListPanel } from "./SkillsListPanel"
 import { SpecsListPanel } from "./SpecsListPanel"
 import { NewSpecDialog } from "../specs/NewSpecDialog"
 import { useSpecActions } from "../specs/useSpecActions"
-import { useSpecs } from "@/hooks/useSpecs"
+import { useSpecs, useSpecsList } from "@/hooks/useSpecs"
+import { useSpecsFolder } from "@/hooks/useSpecsFolder"
+import { getRecentWorkingDirs, normalizeRecentWorkingDirs } from "./input/working-directory-history"
 import { SteeringListPanel, NewSteeringFileButton, GenerateSteeringDocsButton } from "./SteeringListPanel"
 import { AutomationsListPanel } from "../automations/AutomationsListPanel"
 import { ProjectsListPanel } from "./ProjectsListPanel"
@@ -1303,9 +1305,26 @@ function AppShellContent({
     })
   }, [activeWorkspaceId, activeSessionWorkingDirectory])
 
-  // Specs of the active project (.nexgile/specs of the active session's working directory)
-  const specsState = useSpecs(activeWorkspaceId, activeSessionWorkingDirectory)
-  const specActions = useSpecActions(activeWorkspaceId, activeSessionWorkingDirectory)
+  // Specs of the focused chat's project, for the composer's # menu (specsAtom)
+  useSpecs(activeWorkspaceId, activeSessionWorkingDirectory)
+  // The Specs navigator keeps a folder of its own: the one picked in the panel, else the focused
+  // chat's, else the last chat folder seen (QA: a chat without a folder emptied the panel)
+  const specsFolder = useSpecsFolder(activeWorkspaceId, activeSessionWorkingDirectory)
+  const specsWorkingDirectory = specsFolder.folder
+  const specsState = useSpecsList(isSpecsNavigation(navState) ? activeWorkspaceId : null, specsWorkingDirectory)
+  const specActions = useSpecActions(activeWorkspaceId, specsWorkingDirectory)
+  const specsRecentFolders = React.useMemo(() => {
+    if (!isSpecsNavigation(navState) || !activeWorkspaceId) return []
+    const fromSessions = [...sessionMetaMap.values()]
+      .filter(meta => meta.workspaceId === activeWorkspaceId && meta.workingDirectory)
+      .sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0))
+      .map(meta => meta.workingDirectory!)
+    return normalizeRecentWorkingDirs([...getRecentWorkingDirs(activeWorkspaceId), ...fromSessions], 8)
+  }, [navState, activeWorkspaceId, sessionMetaMap])
+  const handleBrowseSpecsFolder = React.useCallback(async () => {
+    const picked = await window.electronAPI.openFolderDialog()
+    if (picked) specsFolder.choose(picked)
+  }, [specsFolder])
   const [newSpecOpen, setNewSpecOpen] = useState(false)
 
   // Filter session metadata by active workspace
@@ -1590,6 +1609,7 @@ function AppShellContent({
     skills,
     chatStarters,
     activeSessionWorkingDirectory,
+    specsWorkingDirectory,
     labels: displayLabelConfigs,
     onSessionLabelsChange: handleSessionLabelsChange,
     enabledModes,
@@ -1611,7 +1631,7 @@ function AppShellContent({
     automationTestResults,
     getAutomationHistory,
     onReplayAutomation: handleReplayAutomation,
-  }), [contextValue, handleDeleteSession, sources, skills, chatStarters, activeSessionWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, activeWorkspaceId, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation])
+  }), [contextValue, handleDeleteSession, sources, skills, chatStarters, activeSessionWorkingDirectory, specsWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, activeWorkspaceId, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation])
 
   // Persist expanded folders to localStorage (workspace-scoped)
   React.useEffect(() => {
@@ -2676,6 +2696,12 @@ function AppShellContent({
               <SpecsListPanel
                 specs={specsState.specs}
                 projectRoot={specsState.projectRoot}
+                specsDir={specsState.specsDir}
+                isWorkspaceFolder={specsState.isWorkspaceFolder}
+                folderSource={specsFolder.source}
+                recentFolders={specsRecentFolders}
+                onChooseFolder={specsFolder.choose}
+                onBrowseFolder={() => void handleBrowseSpecsFolder()}
                 selectedSpecName={navState.details?.type === 'spec' ? navState.details.specName : null}
                 onSpecClick={(spec) => navigate(routes.view.specs(spec.name))}
                 onNewSpec={() => setNewSpecOpen(true)}
@@ -3109,7 +3135,7 @@ function AppShellContent({
           open={newSpecOpen}
           onOpenChange={setNewSpecOpen}
           workspaceId={activeWorkspaceId}
-          workingDirectory={activeSessionWorkingDirectory}
+          workingDirectory={specsWorkingDirectory}
         />
       )}
 
