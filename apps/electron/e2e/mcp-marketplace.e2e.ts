@@ -225,8 +225,9 @@ test('browses the MCP Registry and Smithery with search, categories, paging and 
     const root = readJson(join(profile.configDir, 'config.json')).workspaces[0].rootPath as string
     await expect.poll(() => existsSync(join(root, 'sources', 'neon-postgres', 'config.json')), { timeout: 15_000 }).toBe(true)
     expect(readJson(join(root, 'sources', 'neon-postgres', 'config.json'))).toMatchObject({ mcpJson: { scope: 'user', name: 'neon-postgres' }, mcp: { transport: 'http', url: 'https://server.smithery.ai/neon/postgres/mcp' } })
+    // Back returns to the MCP Servers page (MCP-04), which lists it
     await window.getByRole('button', { name: 'Back to MCP servers' }).click()
-    await expect(window.locator('[data-list-role="sources"]').getByText('neon-postgres')).toBeVisible()
+    await expect(window.locator('[data-testid="mcp-server-row"]', { hasText: 'neon-postgres' })).toBeVisible()
   } finally {
     await registries.stop()
   }

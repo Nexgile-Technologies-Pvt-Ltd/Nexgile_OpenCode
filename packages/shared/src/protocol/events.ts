@@ -53,6 +53,8 @@ export interface BroadcastEventMap {
   // A command file was added, changed or removed (MSH-10); the client lists the invocations again
   [RPC_CHANNELS.plugins.COMMAND_FILES_CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.mcpConfig.PROJECT_CHANGED]: [workspaceId: string]
+  // An MCP server started, stopped, failed or changed (MCP-04): the MCP Servers page lists them again
+  [RPC_CHANNELS.mcpConfig.SERVERS_CHANGED]: [workspaceId: string]
   [RPC_CHANNELS.specs.CHANGED]: [workspaceId: string, projectRoot: string]
   [RPC_CHANNELS.specs.SYNCED]: [workspaceId: string, result: SpecSyncFilesResult]
   [RPC_CHANNELS.specs.TASK_STOPPED]: [workspaceId: string, event: SpecTaskStoppedEvent]

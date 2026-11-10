@@ -320,6 +320,8 @@ export interface ISessionManager {
   watchProjectMcp(workspaceId: string, workspaceRootPath: string, projectRoot?: string | null): import('@nexgile/shared/mcp-config').ProjectMcpState
   /** The folder whose project MCP files a session uses. */
   getSessionProjectRoot(sessionId: string): string | null
+  /** Rebuild the sources of every idle session with an agent in a workspace (MCP-04's switches). */
+  reloadSourcesForWorkspace(workspaceRootPath: string): Promise<void>
   /**
    * Manually notify the ConfigWatcher of a file change.
    * Workaround for Bun's fs.watch on Linux not detecting atomic renames.

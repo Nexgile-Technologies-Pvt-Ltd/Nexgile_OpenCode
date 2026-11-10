@@ -76,6 +76,14 @@ export const actions = {
     defaultHotkey: null,
     category: 'General',
   },
+  // MCP Servers page (MCP-04): status of every MCP server, Enable MCP Servers
+  'mcp.openServers': {
+    id: 'mcp.openServers',
+    label: 'Open MCP Servers',
+    description: 'See every MCP server, its status and tools, and turn MCP servers on or off',
+    defaultHotkey: null,
+    category: 'General',
+  },
   // MCP marketplace (MCP-01): servers from the MCP Registry and Smithery
   'mcp.openMarketplace': {
     id: 'mcp.openMarketplace',

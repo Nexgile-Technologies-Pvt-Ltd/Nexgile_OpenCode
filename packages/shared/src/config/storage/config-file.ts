@@ -102,6 +102,9 @@ export interface StoredConfig {
   // Variables that ${VAR} references in MCP source config may expand (issue #17). Unset means the
   // default list. See ../mcp-env-expansion.ts
   mcpApprovedEnvVars?: string[];
+  // Enable MCP Servers (MCP-04): false leaves every MCP server's tools out of both backends. Default: true.
+  // See ../../mcp-config/servers-enabled.ts
+  mcpEnabled?: boolean;
   // Windows: path to Git Bash (bash.exe) for the SDK subprocess
   gitBashPath?: string;
   // User chose "Setup later" during onboarding — skip showing onboarding on next launch

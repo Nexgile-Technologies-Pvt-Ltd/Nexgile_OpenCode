@@ -48,6 +48,7 @@ export const SETTINGS_PAGES = [
   { id: 'skills' as const, labelKey: 'settings.skills.title', descriptionKey: 'settings.skills.description' },
   { id: 'plugins' as const, labelKey: 'settings.plugins.title', descriptionKey: 'settings.plugins.description' },
   { id: 'directory' as const, labelKey: 'settings.directory.title', descriptionKey: 'settings.directory.description' },
+  { id: 'mcp' as const, labelKey: 'settings.mcp.title', descriptionKey: 'settings.mcp.description' },
   { id: 'mcp-marketplace' as const, labelKey: 'settings.mcpMarketplace.title', descriptionKey: 'settings.mcpMarketplace.description' },
   { id: 'skills-marketplace' as const, labelKey: 'settings.skillsMarketplace.title', descriptionKey: 'settings.skillsMarketplace.description' },
   { id: 'office' as const, labelKey: 'settings.office.title', descriptionKey: 'settings.office.description' },

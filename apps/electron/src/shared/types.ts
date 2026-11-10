@@ -797,6 +797,14 @@ export interface ElectronAPI {
   listMcpMarketplaceInstalled(workspaceId: string, options?: { sessionId?: string }): Promise<McpInstalledItem[]>
   updateMcpMarketplaceInstall(workspaceId: string, installId: string): Promise<McpInstallOutcome>
   uninstallMcpMarketplaceInstall(workspaceId: string, installId: string): Promise<McpInstallOutcome>
+  /** MCP Servers page (MCP-04): servers with status and counts, Enable MCP Servers, Refresh, Start / Retry, switch, Delete */
+  listMcpServers(workspaceId: string, sessionId?: string): Promise<import('@nexgile/shared/mcp-config/servers').McpServersView>
+  setMcpServersEnabled(workspaceId: string, enabled: boolean): Promise<void>
+  refreshMcpServers(workspaceId: string, sessionId?: string): Promise<void>
+  startMcpServer(workspaceId: string, slug: string): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
+  setMcpServerEnabled(workspaceId: string, slug: string, enabled: boolean): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
+  deleteMcpServer(workspaceId: string, slug: string): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
+  onMcpServersChanged(callback: (workspaceId: string) => void): () => void
   listCatalog(workspaceId: string, options?: { refresh?: boolean }): Promise<CatalogListing>
   installCatalogEntry(workspaceId: string, registryId: string, entryId: string, options?: { acceptScan?: string; sourceName?: string }): Promise<CatalogInstallResult>
   /** The MCP marketplace (MCP-01): live registries merged with the catalog's MCP servers */

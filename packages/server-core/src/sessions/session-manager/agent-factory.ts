@@ -36,6 +36,7 @@ import {
 } from '@nexgile/shared/sessions'
 import { loadWorkspaceSources, loadAllSources, getSourcesBySlugs, isSourceUsable, loadSourceConfig } from '@nexgile/shared/sources'
 import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
+import { isMcpServersEnabled, MCP_SERVERS_DISABLED_MESSAGE } from '@nexgile/shared/mcp-config/servers-enabled'
 import { listTaskSlugs, parseTaskSpec, uniqueTaskSlug } from '@nexgile/shared/tasks'
 import { createTaskFromSpec, resolveCreateTaskProjectId } from '../../tasks'
 import { buildPagesToolCallbacks } from '../../pages/tool-callbacks'
@@ -163,7 +164,10 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     })
     // Withdrawn project MCP approval (MCP-03): the server stops at its next call.
     managed.mcpPool.callGuard = (slug) => {
-      const projectMcp = loadSourceConfig(managed.workspace.rootPath, slug)?.projectMcp
+      const sourceConfig = loadSourceConfig(managed.workspace.rootPath, slug)
+      // Enable MCP Servers off (MCP-04): a call that reaches the pool anyway is refused
+      if (sourceConfig?.type === 'mcp' && !isMcpServersEnabled()) return MCP_SERVERS_DISABLED_MESSAGE
+      const projectMcp = sourceConfig?.projectMcp
       if (!projectMcp || isProjectMcpApproved(projectMcp.projectRoot)) return null
       return `The MCP servers of ${projectMcp.projectRoot} are not approved (${projectMcp.file} changed, or approval was withdrawn). Review them in Sources to use "${projectMcp.name}" again.`
     }

@@ -98,6 +98,7 @@ export {
   setRtkEnabled,
   getTerminalCommandTimeoutSeconds,
   setTerminalCommandTimeoutSeconds,
+  setMcpServersEnabled,
   getSkillListBudget,
   setSkillListBudget,
   getDefaultTerminalProfileId,

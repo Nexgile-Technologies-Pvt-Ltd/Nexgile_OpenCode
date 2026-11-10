@@ -23,6 +23,7 @@ import { isValidCommandTimeoutSeconds, resolveCommandTimeoutSeconds } from '../.
 import { isTerminalProfileId, type TerminalProfileId } from '../../terminal/profiles.ts';
 import { normalizeAgentIgnoreSettings, type AgentIgnoreSettings } from '../../ignore/settings.ts';
 import { isValidSkillListBudget } from '../../skills/skill-list.ts';
+import { resetMcpServersEnabledCache } from '../../mcp-config/servers-enabled.ts';
 
 // Legacy updateApiKey() removed - use setupLlmConnection IPC handler instead.
 
@@ -657,4 +658,16 @@ export function setSkillListBudget(budget: number | null): void {
   if (budget === null) delete config.skillListBudget;
   else config.skillListBudget = budget;
   saveConfig(config);
+}
+
+/**
+ * Turn MCP servers on or off app-wide (Settings → MCP Servers → Enable MCP Servers, MCP-04).
+ * Read with `isMcpServersEnabled` (mcp-config/servers-enabled.ts).
+ */
+export function setMcpServersEnabled(enabled: boolean): void {
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save Enable MCP Servers: config.json is not initialized');
+  config.mcpEnabled = enabled;
+  saveConfig(config);
+  resetMcpServersEnabledCache();
 }

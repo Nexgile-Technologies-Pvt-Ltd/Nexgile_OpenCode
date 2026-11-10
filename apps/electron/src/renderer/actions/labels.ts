@@ -45,6 +45,7 @@ export const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'mcp.openWorkspaceConfig': 'shortcuts.action.openWorkspaceMcpConfig',
   'mcp.openProjectConfig': 'shortcuts.action.openProjectMcpConfig',
   'mcp.openMarketplace': 'shortcuts.action.openMcpMarketplace',
+  'mcp.openServers': 'shortcuts.action.openMcpServers',
   'skills.openMarketplace': 'shortcuts.action.openSkillsMarketplace',
   'threads.openChat': 'shortcuts.action.openProjectChat',
   'threads.openThreads': 'shortcuts.action.openProjectThreads',

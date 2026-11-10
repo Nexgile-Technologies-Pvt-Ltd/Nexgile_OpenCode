@@ -75,6 +75,7 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   skills: SkillsIcon,
   plugins: PluginsIcon,
   directory: DirectoryIcon,
+  mcp: McpMarketplaceIcon,
   'mcp-marketplace': McpMarketplaceIcon,
   'skills-marketplace': SkillsMarketplaceIcon,
   shortcuts: ShortcutsIcon,

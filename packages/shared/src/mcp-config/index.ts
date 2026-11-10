@@ -263,6 +263,26 @@ export function removeServerFromMcpConfig(path: string, name: string): boolean {
   return true
 }
 
+/**
+ * Sets or clears a server's `"disabled": true` in an mcp.json, keeping everything else in the
+ * file (MCP-04's switch). Returns false when the file or the server is not there. Throws when
+ * the file does not parse.
+ */
+export function setServerDisabledInMcpConfig(path: string, name: string, disabled: boolean): boolean {
+  if (!existsSync(path)) return false
+  const text = readFileSync(path, 'utf-8')
+  const parsed = parseMcpConfig(text)
+  if (!parsed.valid) throw new Error(`${path} has errors; fix it before changing a server (${parsed.errors[0]})`)
+  const raw = text.trim() ? JSON.parse(stripJsonComments(text.replace(/^\uFEFF/, ''))) as Record<string, unknown> : {}
+  const servers = { ...((raw.mcpServers as Record<string, unknown> | undefined) ?? {}) }
+  const entry = servers[name]
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false
+  const { disabled: _previous, ...rest } = entry as Record<string, unknown>
+  servers[name] = disabled ? { ...rest, disabled: true } : rest
+  writeFileSync(path, `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`, 'utf-8')
+  return true
+}
+
 /** One server's entry as written in an mcp.json (raw JSON), or null. */
 export function readRawServerEntry(path: string, name: string): Record<string, unknown> | null {
   if (!existsSync(path)) return null

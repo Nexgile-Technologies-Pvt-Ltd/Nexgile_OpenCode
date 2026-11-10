@@ -27,6 +27,7 @@ import LabelsSettingsPage from './LabelsSettingsPage'
 import PluginsSettingsPage from './PluginsSettingsPage'
 import SkillsSettingsPage from './SkillsSettingsPage'
 import DirectorySettingsPage from './DirectorySettingsPage'
+import McpServersSettingsPage from './McpServersSettingsPage'
 import McpMarketplacePage from './McpMarketplacePage'
 import SkillsMarketplacePage from './SkillsMarketplacePage'
 import ShortcutsPage from './ShortcutsPage'
@@ -56,6 +57,7 @@ export const SETTINGS_PAGE_COMPONENTS: Record<SettingsSubpage, ComponentType> = 
   skills: SkillsSettingsPage,
   plugins: PluginsSettingsPage,
   directory: DirectorySettingsPage,
+  mcp: McpServersSettingsPage,
   'mcp-marketplace': McpMarketplacePage,
   'skills-marketplace': SkillsMarketplacePage,
   shortcuts: ShortcutsPage,

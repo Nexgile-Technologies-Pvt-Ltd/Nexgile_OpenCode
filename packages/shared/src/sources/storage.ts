@@ -9,6 +9,7 @@
  */
 
 import { isProjectMcpApproved } from '../mcp-config/project-files.ts';
+import { isMcpServersEnabled } from '../mcp-config/servers-enabled.ts';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'fs';
 import { join, basename } from 'path';
 import { randomUUID } from 'crypto';
@@ -401,6 +402,9 @@ export function getEnabledSources(workspaceRootPath: string): LoadedSource[] {
  */
 export function isSourceUsable(source: LoadedSource): boolean {
   if (!source.config.enabled) return false;
+
+  // Enable MCP Servers off (MCP-04): no MCP server runs, in either backend.
+  if (source.config.type === 'mcp' && !isMcpServersEnabled()) return false;
 
   // A server a project folder declares runs only once the user approved that folder's
   // MCP files as they are now (MCP-03).

@@ -1076,6 +1076,7 @@ function AppShellContent({
   useAction('mcp.openWorkspaceConfig', () => openMcpConfig('workspace'))
   useAction('mcp.openProjectConfig', () => openMcpConfig('project'))
   useAction('mcp.openMarketplace', () => navigate(routes.view.settings('mcp-marketplace')))
+  useAction('mcp.openServers', () => navigate(routes.view.settings('mcp')))
   useAction('skills.openMarketplace', () => navigate(routes.view.settings('skills-marketplace')))
 
   // Threads commands (THR-01): open the project on screen, or the focused session's project, on

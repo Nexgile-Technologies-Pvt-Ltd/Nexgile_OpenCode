@@ -8,6 +8,7 @@ import { loadProjectById } from '@nexgile/shared/projects'
 import { isProjectToolOn, type ProjectTools } from '@nexgile/shared/projects/tools'
 import type { LoadedSource } from '@nexgile/shared/sources'
 import { isSkillRunnable, skillOverrideResolver, type SkillOverrideState } from '@nexgile/shared/skills'
+import { isMcpServersEnabled } from '@nexgile/shared/mcp-config/servers-enabled'
 
 /** The session's project tools, or undefined when it has no project (or the project narrows nothing). */
 export function projectToolsFor(workspaceRootPath: string, projectId: string | undefined): ProjectTools | undefined {
@@ -45,8 +46,11 @@ export function sourceSlugsOnForSession(managed: SessionRef, slugs: readonly str
 
 /** The sources that are on for the session's project (what the agent is told exists). */
 export function sourcesOnForSession(managed: SessionRef, sources: readonly LoadedSource[]): LoadedSource[] {
+  // Enable MCP Servers off (MCP-04): the agent is not told of MCP servers at all
+  const mcpOn = isMcpServersEnabled()
+  const listed = mcpOn ? sources : sources.filter(s => s.config.type !== 'mcp')
   const tools = projectToolsFor(managed.workspace.rootPath, managed.projectId)
-  return tools?.sources ? sources.filter(s => isProjectToolOn(tools, 'sources', s.config.slug)) : [...sources]
+  return tools?.sources ? listed.filter(s => isProjectToolOn(tools, 'sources', s.config.slug)) : [...listed]
 }
 
 /** How long a skill check reuses the skill choices it read: one message checks every skill at once. */

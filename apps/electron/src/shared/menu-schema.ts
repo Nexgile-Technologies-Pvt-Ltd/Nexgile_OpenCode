@@ -416,6 +416,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   skills: 'Zap',
   plugins: 'Puzzle',
   directory: 'Store',
+  mcp: 'Server',
   'mcp-marketplace': 'Server',
   'skills-marketplace': 'Store',
   office: 'FileSpreadsheet',

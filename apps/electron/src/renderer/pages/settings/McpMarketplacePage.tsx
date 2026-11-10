@@ -520,7 +520,7 @@ export default function McpMarketplacePage() {
       actions={<HeaderMenu route={routes.view.settings('mcp-marketplace')} />}
     >
       <div className="-mt-3 flex flex-wrap items-center justify-between gap-2">
-        <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate(routes.view.sourcesMcp())}>
+        <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate(routes.view.settings('mcp'))}>
           <ArrowLeft aria-hidden />
           {t('mcpMarketplace.back')}
         </Button>

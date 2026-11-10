@@ -212,6 +212,37 @@ function mcpConfigChanged(oldConfig: SdkMcpServerConfig, newConfig: SdkMcpServer
   return false;
 }
 
+/**
+ * Watches every pool's MCP server connections (MCP-04): the MCP Servers page shows a
+ * server as connected while any session (or the page itself) has it running, caches the
+ * tools it listed, and keeps its last failure. In-process API sources are not reported.
+ */
+export interface McpPoolObserver {
+  connected?(event: { pool: McpClientPool; workspaceRootPath?: string; slug: string; tools: Tool[] }): void;
+  /** What the server offers beyond tools, once the background probe finished. */
+  features?(event: { pool: McpClientPool; workspaceRootPath?: string; slug: string; features?: McpSourceFeatures }): void;
+  disconnected?(event: { pool: McpClientPool; workspaceRootPath?: string; slug: string }): void;
+  failed?(event: { pool: McpClientPool; workspaceRootPath?: string; slug: string; error: string }): void;
+}
+
+let poolObserver: McpPoolObserver | null = null;
+
+/** Install the process-wide observer (null removes it). Returns the previous one. */
+export function setMcpPoolObserver(observer: McpPoolObserver | null): McpPoolObserver | null {
+  const previous = poolObserver;
+  poolObserver = observer;
+  return previous;
+}
+
+function notifyObserver(run: (observer: McpPoolObserver) => void): void {
+  if (!poolObserver) return;
+  try {
+    run(poolObserver);
+  } catch (error) {
+    console.warn(`[McpClientPool] Observer failed: ${errorMessage(error)}`);
+  }
+}
+
 export class McpClientPool {
   /** Active MCP clients keyed by source slug */
   private clients = new Map<string, PoolClient>();
@@ -413,10 +444,17 @@ export class McpClientPool {
       await this.registerClient(slug, new CraftMcpClient(clientConfig, { logSource: slug, wrapStdio: this.wrapStdioFor(slug), managedCheckDone: true }));
     } catch (error) {
       this.outputLog(slug, 'error', `Connection failed: ${errorMessage(error)}`);
+      notifyObserver(o => o.failed?.({ pool: this, workspaceRootPath: this.workspaceRootPath, slug, error: errorMessage(error) }));
       throw error;
     }
     this.activeConfigs.set(slug, config);
     this.outputLog(slug, 'info', `Connected in ${Date.now() - startedAt} ms: ${this.toolCache.get(slug)?.length ?? 0} tools`);
+    const client = this.clients.get(slug);
+    notifyObserver(o => o.connected?.({ pool: this, workspaceRootPath: this.workspaceRootPath, slug, tools: this.toolCache.get(slug) ?? [] }));
+    void this.whenFeaturesProbed(slug).then(() => {
+      if (this.clients.get(slug) !== client) return;
+      notifyObserver(o => o.features?.({ pool: this, workspaceRootPath: this.workspaceRootPath, slug, features: this.features.get(slug) }));
+    });
   }
 
   /**
@@ -461,7 +499,10 @@ export class McpClientPool {
     if (client) {
       await client.close().catch(() => {});
       this.clients.delete(slug);
-      if (this.activeConfigs.has(slug)) this.outputLog(slug, 'info', 'Disconnected');
+      if (this.activeConfigs.has(slug)) {
+        this.outputLog(slug, 'info', 'Disconnected');
+        notifyObserver(o => o.disconnected?.({ pool: this, workspaceRootPath: this.workspaceRootPath, slug }));
+      }
     }
 
     // Remove proxy tool entries for this slug
@@ -481,7 +522,10 @@ export class McpClientPool {
     const closePromises = Array.from(this.clients.values()).map(c => c.close().catch(() => {}));
     await Promise.all(closePromises);
     for (const slug of this.activeConfigs.keys()) {
-      if (this.clients.has(slug)) this.outputLog(slug, 'info', 'Disconnected');
+      if (this.clients.has(slug)) {
+        this.outputLog(slug, 'info', 'Disconnected');
+        notifyObserver(o => o.disconnected?.({ pool: this, workspaceRootPath: this.workspaceRootPath, slug }));
+      }
     }
     this.clients.clear();
     this.toolCache.clear();

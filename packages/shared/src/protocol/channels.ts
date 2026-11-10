@@ -425,6 +425,20 @@ export const RPC_CHANNELS = {
     MARKETPLACE_UPDATE: 'mcpConfig:marketplaceUpdate',
     /** (workspaceId, installId) → McpInstallOutcome: remove from its file, with its secrets */
     MARKETPLACE_UNINSTALL: 'mcpConfig:marketplaceUninstall',
+    /** (workspaceId, sessionId?) → McpServersView: the MCP Servers page (MCP-04) */
+    SERVERS_LIST: 'mcpConfig:serversList',
+    /** (workspaceId, enabled) → void: Enable MCP Servers (config.json `mcpEnabled`) */
+    SERVERS_SET_ENABLED: 'mcpConfig:serversSetEnabled',
+    /** (workspaceId, sessionId?) → void: Refresh MCP Servers (re-read the files, restart running servers) */
+    SERVERS_REFRESH: 'mcpConfig:serversRefresh',
+    /** (workspaceId, slug) → McpServerActionResult: Start / Retry */
+    SERVER_START: 'mcpConfig:serverStart',
+    /** (workspaceId, slug, enabled) → McpServerActionResult: the row switch */
+    SERVER_SET_ENABLED: 'mcpConfig:serverSetEnabled',
+    /** (workspaceId, slug) → McpServerActionResult: Delete */
+    SERVER_DELETE: 'mcpConfig:serverDelete',
+    /** push (workspaceId): a server started, stopped, failed or changed */
+    SERVERS_CHANGED: 'mcpConfig:serversChanged',
   },
   catalog: {
     /** (workspaceId, { refresh? }) → CatalogListing */
