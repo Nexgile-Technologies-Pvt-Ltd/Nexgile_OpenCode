@@ -139,6 +139,7 @@ const EXPECTED_CHANNELS: string[] = [
   'decisions:setApiKey',
   'decisions:setSettings',
   'decisions:test',
+  'deeplink:listenerReady',
   'deeplink:navigate',
   'dialog:openFolder',
   'dialog:savePdfFile',
