@@ -8,6 +8,9 @@
  * - Reset to default restores a built-in mode's changed role definition.
  * - Preview System Prompt shows the full system prompt of the selected mode.
  * - Export writes a YAML file; importing it in a session on another folder recreates the mode.
+ * - The links under the custom instructions create and open the rules files the modes read.
+ * - A mode limited to an MCP server that is not connected says so; deleting a mode defined by an
+ *   agent file names the file and moves it to the trash.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -30,6 +33,11 @@ test.afterEach(async () => {
 
 const shots = process.env.MSH05_SCREENSHOTS
 const modeChip = (window: Page) => window.getByRole('button', { name: 'Mode', exact: true })
+
+function write(path: string, content: string): void {
+  mkdirSync(join(path, '..'), { recursive: true })
+  writeFileSync(path, content)
+}
 
 async function selectMode(window: Page, query: string, slug: string): Promise<void> {
   await window.getByTestId('mode-select-trigger').click()
@@ -155,6 +163,30 @@ test('Settings → Modes: create, rename, delete, reset, preview, export and imp
   expect(exported).toContain('slug: docs-writer')
   expect(exported).toContain('name: Docs Author')
 
+  // The rules links: the mode's folder rules file and the one for all modes, created and opened
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = []
+    ;(globalThis as { __openedPaths?: string[] }).__openedPaths = opened
+    shell.openPath = (async (path: string) => { opened.push(path); return '' }) as typeof shell.openPath
+  })
+  const openedPaths = () => app.evaluate(() => (globalThis as { __openedPaths?: string[] }).__openedPaths ?? [])
+  await expect(window.getByTestId('mode-rules-hint')).toHaveText('Custom instructions specific to Docs Author mode can also be loaded from the .nexgile/rules-docs-writer/ folder in this folder or from the global ~/.nexgile/rules-docs-writer/.')
+  const modeRulesFile = join(folder, '.nexgile', 'rules-docs-writer', 'rules.md')
+  await window.getByTestId('mode-rules-folder-link').click()
+  await expect.poll(() => existsSync(modeRulesFile)).toBe(true)
+  await expect.poll(openedPaths).toContain(modeRulesFile)
+  await expect(window.getByTestId('global-rules-hint')).toHaveText('Instructions can also be loaded from the .nexgile/rules/ folder in this folder or from the global ~/.nexgile/rules/.')
+  const allModesRulesFile = join(folder, '.nexgile', 'rules', 'rules.md')
+  await window.getByTestId('global-rules-folder-link').click()
+  await expect.poll(() => existsSync(allModesRulesFile)).toBe(true)
+  await expect.poll(openedPaths).toContain(allModesRulesFile)
+  // A rule for all modes reaches the mode's system prompt
+  writeFileSync(allModesRulesFile, 'ALL-MODES-RULE-31: answer in English.')
+  await window.getByTestId('preview-prompt-button').click()
+  await expect(preview.getByTestId('system-prompt-text')).toContainText('ALL-MODES-RULE-31: answer in English.')
+  await preview.getByRole('button', { name: 'Close', exact: true }).first().click()
+  await expect(preview).toHaveCount(0)
+
   // AC: delete asks first; Cancel keeps the mode, Delete removes it
   await window.getByTestId('delete-mode-button').click()
   const del = window.getByTestId('delete-mode-dialog')
@@ -198,6 +230,30 @@ test('Settings → Modes: create, rename, delete, reset, preview, export and imp
   await closeSettings(window)
   await modeChip(window).click()
   await expect(window.locator('[data-mode-option="docs-writer"]')).toContainText('Docs Author')
+  await window.keyboard.press('Escape')
+
+  // A mode limited to an MCP server that is not connected here: "(not connected)"
+  writeFileSync(otherModesFile, readFileSync(otherModesFile, 'utf-8').replace('customModes:\n', 'customModes:\n  - slug: mcp-limited\n    name: MCP Limited\n    roleDefinition: You use one server.\n    groups: [read, mcp]\n    allowedMcpServers: [gone-server]\n'))
+  const helperAgent = join(otherFolder, '.nexgile', 'agents', 'helper.md')
+  write(helperAgent, '---\nslug: helper\nname: Helper Agent\nroleDefinition: You help.\ngroups: [read]\n---\nHelp briefly.\n')
+  await openSettingsPage(window, 'Modes')
+  await selectMode(window, 'limited', 'mcp-limited')
+  await window.getByTestId('edit-tools-button').click()
+  await expect(window.getByTestId('mcp-server-not-connected')).toHaveText('gone-server (not connected)')
+  await window.getByTestId('edit-tools-button').click()
+
+  // Deleting a mode defined by an agent file: the dialog names the file, which goes to the trash
+  await selectMode(window, 'helper', 'helper')
+  await window.getByTestId('delete-mode-button').click()
+  const deleteAgent = window.getByTestId('delete-mode-dialog')
+  await expect(deleteAgent.getByTestId('delete-mode-agent-file')).toHaveText(`Its definition file ${helperAgent} will be moved to the trash.`)
+  if (shots) await window.screenshot({ path: join(shots, 'msh05-delete-agent-file.png') })
+  await deleteAgent.getByTestId('delete-mode-confirm').click()
+  await expect(window.getByTestId('mode-fields')).toHaveAttribute('data-mode', 'code')
+  await expect.poll(() => existsSync(helperAgent)).toBe(false)
+  await closeSettings(window)
+  await modeChip(window).click()
+  await expect(window.locator('[data-mode-option="helper"]')).toHaveCount(0)
   await window.keyboard.press('Escape')
 
   expect(pageErrors).toEqual([])

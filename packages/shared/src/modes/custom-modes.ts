@@ -74,6 +74,8 @@ export interface ModeImportResult {
 export interface ModeDeleteCheck {
   /** The mode's rules folder, when it has one: deleted with the mode */
   rulesFolderPath?: string;
+  /** The mode's `agents/*.md` definition files (folder and global): moved to the trash with the mode */
+  agentFilePaths?: string[];
 }
 
 /** A built-in mode with its changed texts. Empty or missing texts keep the built-in one. */

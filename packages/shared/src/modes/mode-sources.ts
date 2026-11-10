@@ -154,12 +154,21 @@ function readForeignModesFiles(projectRoot: string): ModeFilesResult {
   return result;
 }
 
-/** The rules folders of a mode, in the order their text is added: global, then the folder's. */
+/** The rules folder every mode reads (`rules/`), before the mode's own `rules-<slug>/`. */
+export const ALL_MODES_RULES_FOLDER = 'rules';
+
+/**
+ * The rules folders of a mode, in the order their text is added: the ones for all modes (global,
+ * then the folder's), then the mode's own (global, then the folder's), as in the Coding Agent.
+ */
 export function modeRulesFolders(slug: string, options: { projectRoot?: string | null; configDir: string }): string[] {
   const current = normalizeModeSlug(slug);
   const slugs = [current, ...legacySlugsFor(current)];
   const bases = [options.configDir, ...(options.projectRoot ? [join(options.projectRoot, '.nexgile')] : [])];
-  return bases.flatMap(base => slugs.map(s => join(base, `rules-${s}`)));
+  return [
+    ...bases.map(base => join(base, ALL_MODES_RULES_FOLDER)),
+    ...bases.flatMap(base => slugs.map(s => join(base, `rules-${s}`))),
+  ];
 }
 
 const MAX_RULES_FILES = 50;
@@ -189,7 +198,7 @@ function looksLikeText(content: string): boolean {
 }
 
 /**
- * The text of a mode's rules folders (`rules-<slug>/`), each file under a `# Rules from <path>:`
+ * The text of a mode's rules folders (`rules/` for all modes, then `rules-<slug>/`), each file under a `# Rules from <path>:`
  * heading, or '' when there are none. A folder's rules only apply once the folder is trusted
  * (`projectTrusted`), like its other context files.
  */

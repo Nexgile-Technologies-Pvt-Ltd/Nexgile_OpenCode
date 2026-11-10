@@ -14,6 +14,7 @@ import {
   exportMode,
   getFolderModesPath,
   getGlobalCustomModesPath,
+  ensureRulesFile,
   importModes,
   listModes,
   loadCustomModes,
@@ -100,7 +101,7 @@ describe('custom modes on disk', () => {
     expect(modeSchemaErrors({ ...REVIEWER, slug: 'a_b', name: '' })).toMatchObject({ slug: expect.any(String), name: 'Name is required' });
   });
 
-  it('rename keeps the mode in place; delete removes it and its rules folder', () => {
+  it('rename keeps the mode in place; delete removes it and its rules folder', async () => {
     saveCustomMode('first', { ...REVIEWER, slug: 'first', name: 'First' }, here.projectRoot(), { isNew: true });
     saveCustomMode(REVIEWER.slug, REVIEWER, here.projectRoot(), { isNew: true });
     saveCustomMode('first', { ...REVIEWER, slug: 'first', name: 'Renamed' }, here.projectRoot());
@@ -112,10 +113,24 @@ describe('custom modes on disk', () => {
     writeFileSync(join(rules, 'rules.md'), 'Use short sentences.');
     expect(checkDeleteCustomMode('docs-writer', here.projectRoot())).toEqual({ rulesFolderPath: rules });
     expect(modeRulesFolderHasContent('docs-writer', here.projectRoot())).toBe(true);
-    deleteCustomMode('docs-writer', here.projectRoot());
+    await deleteCustomMode('docs-writer', here.projectRoot());
     expect(loadCustomModes(here.projectRoot()).modes.map(m => m.slug)).toEqual(['first']);
     expect(existsSync(rules)).toBe(false);
-    expect(() => deleteCustomMode('docs-writer', here.projectRoot())).toThrow('Mode not found');
+    await expect(deleteCustomMode('docs-writer', here.projectRoot())).rejects.toThrow('Mode not found');
+  });
+
+  it('the rules links create the rules file (empty) and keep one that exists', () => {
+    const modeFile = ensureRulesFile('docs-writer', 'project', here.projectRoot());
+    expect(modeFile).toBe(join(folder, '.nexgile', 'rules-docs-writer', 'rules.md'));
+    expect(readFileSync(modeFile, 'utf-8')).toBe('');
+    writeFileSync(modeFile, 'Kept.');
+    expect(ensureRulesFile('docs-writer', 'project', here.projectRoot())).toBe(modeFile);
+    expect(readFileSync(modeFile, 'utf-8')).toBe('Kept.');
+    expect(ensureRulesFile(null, 'project', here.projectRoot())).toBe(join(folder, '.nexgile', 'rules', 'rules.md'));
+    expect(ensureRulesFile(null, 'global', here.projectRoot())).toBe(join(configDir, 'rules', 'rules.md'));
+    expect(ensureRulesFile('docs-writer', 'global', here.projectRoot())).toBe(join(configDir, 'rules-docs-writer', 'rules.md'));
+    expect(() => ensureRulesFile(null, 'project', {})).toThrow('Open a folder');
+    expect(() => ensureRulesFile('bad slug', 'project', here.projectRoot())).toThrow('not a valid mode slug');
   });
 
   it('keeps entries and keys of the file it does not understand', () => {
@@ -260,7 +275,7 @@ describe('mode files besides .nexgilemodes (MSH-06)', () => {
     expect(listing.warnings.some(warning => warning.includes('Unknown key "colour" is ignored'))).toBe(true);
   });
 
-  it('another tool\'s mode and a global agent file are not changed here; delete says where the mode is', () => {
+  it('another tool\'s mode and a global agent file are not changed here; delete says where the mode is', async () => {
     mkdirSync(join(configDir, 'agents'), { recursive: true });
     writeFileSync(join(configDir, 'agents', 'global-agent.md'), agentFile('global-agent'));
     writeFileSync(join(folder, '.roomodes'), JSON.stringify({ customModes: [{ slug: 'roo-mode', name: 'Roo', roleDefinition: 'R', groups: ['read'] }] }));
@@ -268,8 +283,32 @@ describe('mode files besides .nexgilemodes (MSH-06)', () => {
     expect(() => saveCustomMode('roo-mode', { ...roo, roleDefinition: 'Changed' }, here.projectRoot())).toThrow("another tool's file");
     const global = loadCustomModes(here.projectRoot()).modes.find(mode => mode.slug === 'global-agent')!;
     expect(() => saveCustomMode('global-agent', { ...global, roleDefinition: 'Changed' }, here.projectRoot())).toThrow('Change it in that file');
-    expect(() => deleteCustomMode('roo-mode', here.projectRoot())).toThrow('Delete it there');
+    await expect(deleteCustomMode('roo-mode', here.projectRoot())).rejects.toThrow('Delete it there');
     expect(readFileSync(join(folder, '.roomodes'), 'utf-8')).toContain('roo-mode');
+  });
+
+  it('deleting a mode defined by agent files names them, then moves them to the trash with its rules folder', async () => {
+    mkdirSync(join(configDir, 'agents'), { recursive: true });
+    const globalAgent = join(configDir, 'agents', 'helper.md');
+    writeFileSync(globalAgent, agentFile('helper'));
+    mkdirSync(join(folder, '.nexgile', 'agents'), { recursive: true });
+    const folderAgent = join(folder, '.nexgile', 'agents', 'helper.md');
+    writeFileSync(folderAgent, agentFile('helper'));
+    const rules = join(folder, '.nexgile', 'rules-helper');
+    mkdirSync(rules, { recursive: true });
+    writeFileSync(join(rules, 'rules.md'), 'Rule.');
+    expect(checkDeleteCustomMode('helper', here.projectRoot())).toEqual({ rulesFolderPath: rules, agentFilePaths: [folderAgent, globalAgent] });
+
+    const trashed: string[] = [];
+    await deleteCustomMode('helper', here.projectRoot(), async file => { trashed.push(file); rmSync(file); });
+    expect(trashed).toEqual([folderAgent, globalAgent]);
+    expect(existsSync(rules)).toBe(false);
+    expect(loadCustomModes(here.projectRoot()).modes.some(mode => mode.slug === 'helper')).toBe(false);
+
+    // No trash (or a trash that fails): the file is deleted
+    writeFileSync(globalAgent, agentFile('helper'));
+    await deleteCustomMode('helper', here.projectRoot(), async () => { throw new Error('no trash') });
+    expect(existsSync(globalAgent)).toBe(false);
   });
 
   it('an untrusted folder\'s modes load without their model and never replace a built-in or global mode', () => {

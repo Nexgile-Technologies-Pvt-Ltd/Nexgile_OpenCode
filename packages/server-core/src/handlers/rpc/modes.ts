@@ -27,6 +27,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.modes.SYSTEM_PROMPT,
   RPC_CHANNELS.modes.RULES_HAS_CONTENT,
   RPC_CHANNELS.modes.OPEN_CONFIG,
+  RPC_CHANNELS.modes.OPEN_RULES_FILE,
 ] as const
 
 const PROMPT_FIELDS = new Set<ModePromptField>(['roleDefinition', 'description', 'whenToUse', 'customInstructions'])
@@ -74,7 +75,9 @@ export function registerModesHandlers(server: RpcServer, deps: HandlerDeps): voi
 
   server.handle(RPC_CHANNELS.modes.DELETE, async (_ctx, workspaceId: string, workingDirectory: string | undefined, slug: string) => {
     const { projectRoot } = await locate(workspaceId, workingDirectory)
-    ;(await store()).deleteCustomMode(slug, { projectRoot })
+    // Agent files go to the trash, as in the Coding Agent (deleted where there is none)
+    const trash = deps.platform.trashItem
+    await (await store()).deleteCustomMode(slug, { projectRoot }, trash ? file => trash(file) : undefined)
     log(`MODES_DELETE: "${slug}"`)
   })
 
@@ -129,6 +132,11 @@ export function registerModesHandlers(server: RpcServer, deps: HandlerDeps): voi
   server.handle(RPC_CHANNELS.modes.RULES_HAS_CONTENT, async (_ctx, workspaceId: string, workingDirectory: string | undefined, slug: string) => {
     const { projectRoot } = await locate(workspaceId, workingDirectory)
     return (await store()).modeRulesFolderHasContent(slug, { projectRoot })
+  })
+
+  server.handle(RPC_CHANNELS.modes.OPEN_RULES_FILE, async (_ctx, workspaceId: string, workingDirectory: string | undefined, slug: string | null, scope: CustomModeSource) => {
+    const { projectRoot } = await locate(workspaceId, workingDirectory)
+    return (await store()).ensureRulesFile(typeof slug === 'string' && slug ? slug : null, sourceOf(scope), { projectRoot })
   })
 
   server.handle(RPC_CHANNELS.modes.OPEN_CONFIG, async (_ctx, workspaceId: string, workingDirectory: string | undefined, source: CustomModeSource) => {

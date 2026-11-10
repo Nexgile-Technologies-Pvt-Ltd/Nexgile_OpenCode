@@ -52,6 +52,8 @@ export interface PlatformServices {
   openPath?(path: string): Promise<void>
   openExternal?(url: string): Promise<void>
   showItemInFolder?(path: string): void
+  /** Move a file to the OS trash (absent on headless) */
+  trashItem?(path: string): Promise<void>
 
   // -- App lifecycle (no-ops on headless) --
   quit?(): void

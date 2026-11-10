@@ -16,10 +16,10 @@
  */
 
 import * as React from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
-import { Check, ChevronDown, Copy, Download, FileJson, Pencil, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, Copy, Download, FileJson, Pencil, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react'
 import {
   EDITABLE_TOOL_GROUPS,
   freshModeName,
@@ -71,6 +71,16 @@ function FieldHeader({ title, resetLabel, onReset, resetTestId }: { title: strin
         </Button>
       )}
     </div>
+  )
+}
+
+/** A file path in a sentence that opens (creating it if missing) when clicked. */
+function RulesLink({ onOpen, testId, children }: { onOpen: () => void; testId: string; children?: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onOpen} data-testid={testId}
+      className="inline cursor-pointer p-0 font-mono text-accent underline underline-offset-2 hover:text-foreground">
+      {children}
+    </button>
   )
 }
 
@@ -142,7 +152,7 @@ export default function ModesSettingsPage() {
   const [createOpen, setCreateOpen] = React.useState(false)
   const [form, setForm] = React.useState<NewModeForm | null>(null)
   const [formErrors, setFormErrors] = React.useState<ModeFieldErrors>({})
-  const [deleteTarget, setDeleteTarget] = React.useState<{ slug: string; name: string; rulesFolderPath?: string } | null>(null)
+  const [deleteTarget, setDeleteTarget] = React.useState<{ slug: string; name: string; rulesFolderPath?: string; agentFilePaths?: string[] } | null>(null)
   const [importOpen, setImportOpen] = React.useState(false)
   const [importLevel, setImportLevel] = React.useState<CustomModeSource>('project')
   const [importing, setImporting] = React.useState(false)
@@ -243,7 +253,7 @@ export default function ModesSettingsPage() {
     if (!customMode) return
     try {
       const check = await window.electronAPI.checkDeleteCustomMode(workspaceId!, workingDirectory, customMode.slug)
-      setDeleteTarget({ slug: customMode.slug, name: customMode.name, rulesFolderPath: check.rulesFolderPath })
+      setDeleteTarget({ slug: customMode.slug, name: customMode.name, rulesFolderPath: check.rulesFolderPath, agentFilePaths: check.agentFilePaths })
     } catch (error) {
       toast.error(t('prompts.toast.deleteFailed', { error: errorText(error) }))
     }
@@ -302,6 +312,16 @@ export default function ModesSettingsPage() {
     }
   }
 
+  // The links under the custom instructions: open the rules file, created empty when missing
+  const openRulesFile = async (modeSlug: string | null, scope: CustomModeSource) => {
+    try {
+      const path = await window.electronAPI.openModeRulesFile(workspaceId!, workingDirectory, modeSlug, scope)
+      await window.electronAPI.openFile(path)
+    } catch (error) {
+      toast.error(errorText(error))
+    }
+  }
+
   const showSystemPrompt = async (copy: boolean) => {
     try {
       const text = await window.electronAPI.getModeSystemPrompt(workspaceId!, workingDirectory, current.slug)
@@ -348,6 +368,8 @@ export default function ModesSettingsPage() {
   const editGroup = current.groups.find(entry => Array.isArray(entry) && entry[0] === 'edit' && entry[1]?.fileRegex)
   const mcpSources = (enabledSources ?? []).filter(source => source.config.type === 'mcp')
   const hasMcp = customMode?.groups.some(entry => getGroupName(entry) === 'mcp') ?? false
+  // Servers the mode is limited to that are not connected here (Coding Agent McpServerChecklist)
+  const missingMcpServers = (customMode?.allowedMcpServers ?? []).filter(server => !mcpSources.some(source => source.config.slug === server))
 
   const sourceBadge = customMode ? t(customMode.source === 'project' ? 'prompts.modes.badge.folder' : 'prompts.modes.badge.global') : t('prompts.modes.badge.builtIn')
   const slug = current.slug
@@ -544,6 +566,12 @@ export default function ModesSettingsPage() {
                           {source.config.name}
                         </label>
                       ))}
+                      {missingMcpServers.map(server => (
+                        <div key={server} className="flex items-center gap-1 text-label-sm text-destructive" data-testid="mcp-server-not-connected">
+                          <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+                          {t('prompts.tools.mcpServerNotConnected', { name: server })}
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -558,6 +586,16 @@ export default function ModesSettingsPage() {
           <FieldHeader title={t('prompts.customInstructions.title')} resetLabel={t('prompts.customInstructions.resetToDefault')} onReset={isCustom ? undefined : () => resetField('customInstructions')} resetTestId="custom-instructions-reset" />
           <p className="m-0 mb-2 text-label-sm text-secondary">{t('prompts.customInstructions.description', { modeName: current.name })}</p>
           <CommitField multiline rows={10} value={current.customInstructions ?? ''} onCommit={value => saveField('customInstructions', value)} testId={`${slug}-custom-instructions-textarea`} ariaLabel={t('prompts.customInstructions.title')} />
+          <p className="m-0 mt-1.5 text-caption text-tertiary" data-testid="mode-rules-hint">
+            <Trans
+              i18nKey="prompts.customInstructions.loadFromFile"
+              values={{ mode: current.name, slug }}
+              components={{
+                span: <RulesLink testId="mode-rules-folder-link" onOpen={() => void openRulesFile(slug, 'project')} />,
+                0: <RulesLink testId="mode-rules-global-link" onOpen={() => void openRulesFile(slug, 'global')} />,
+              }}
+            />
+          </p>
         </div>
 
         <div className="flex gap-2">
@@ -569,6 +607,15 @@ export default function ModesSettingsPage() {
       <SettingsSection title={t('prompts.globalCustomInstructions.title')} description={t('prompts.globalCustomInstructions.description')}>
         <CommitField multiline rows={4} value={listing?.customInstructions ?? ''} ariaLabel={t('prompts.globalCustomInstructions.title')} testId="global-custom-instructions-textarea"
           onCommit={value => void run(() => window.electronAPI.setGlobalModeInstructions(value))} />
+        <p className="m-0 mt-1.5 text-caption text-tertiary" data-testid="global-rules-hint">
+          <Trans
+            i18nKey="prompts.globalCustomInstructions.loadFromFile"
+            components={{
+              span: <RulesLink testId="global-rules-folder-link" onOpen={() => void openRulesFile(null, 'project')} />,
+              0: <RulesLink testId="global-rules-global-link" onOpen={() => void openRulesFile(null, 'global')} />,
+            }}
+          />
+        </p>
       </SettingsSection>
 
       {/* Create New Mode */}
@@ -656,6 +703,9 @@ export default function ModesSettingsPage() {
             <DialogDescription>
               {deleteTarget && t('prompts.deleteMode.message', { modeName: deleteTarget.name })}
               {deleteTarget?.rulesFolderPath && <span className="mt-2 block">{t('prompts.deleteMode.rulesFolder', { folderPath: deleteTarget.rulesFolderPath })}</span>}
+              {deleteTarget?.agentFilePaths?.map(filePath => (
+                <span key={filePath} className="mt-2 block [overflow-wrap:anywhere]" data-testid="delete-mode-agent-file">{t('prompts.deleteMode.agentFile', { filePath })}</span>
+              ))}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

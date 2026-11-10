@@ -90,8 +90,9 @@ export function resolveSessionModeIn(modeSlug: string | null | undefined, ctx: M
 }
 
 /**
- * The text of a mode's rules folders (MSH-06): `<config>/rules-<slug>/`, then the folder's
- * `.nexgile/rules-<slug>/` once the folder is trusted ('' when there are none).
+ * The text of a mode's rules folders (MSH-06): `<config>/rules/` and the folder's `.nexgile/rules/`
+ * for every mode, then `<config>/rules-<slug>/` and the folder's `.nexgile/rules-<slug>/`; the
+ * folder's only once it is trusted ('' when there are none).
  */
 export function modeRulesFor(mode: ModeConfig, ctx: ModePromptContext): string {
   let projectRoot: string | undefined;

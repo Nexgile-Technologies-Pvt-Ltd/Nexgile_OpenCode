@@ -735,6 +735,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.modes.SYSTEM_PROMPT,
   RPC_CHANNELS.modes.RULES_HAS_CONTENT,
   RPC_CHANNELS.modes.OPEN_CONFIG,
+  RPC_CHANNELS.modes.OPEN_RULES_FILE,
   RPC_CHANNELS.modes.CHANGED,
 
   // statuses — workspace metadata

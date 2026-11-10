@@ -906,6 +906,8 @@ export interface ElectronAPI {
   modeRulesHaveContent(workspaceId: string, workingDirectory: string | undefined, slug: string): Promise<boolean>
   /** Create the modes file if missing and return its path (Edit Global / Folder Modes) */
   openModesConfig(workspaceId: string, workingDirectory: string | undefined, source: import('@nexgile/shared/modes').CustomModeSource): Promise<string>
+  /** Create a rules file if missing and return its path: `rules-<slug>/rules.md` for a mode, `rules/rules.md` (slug null) for all modes */
+  openModeRulesFile(workspaceId: string, workingDirectory: string | undefined, slug: string | null, scope: import('@nexgile/shared/modes').CustomModeSource): Promise<string>
 
   // Steering docs (E6-2): draft product.md / tech.md / structure.md, plus the prompt that refines them
   generateSteeringDocs(workspaceId: string, workingDirectory: string | undefined, options?: { overwrite?: boolean }): Promise<{ steeringDir: string; written: string[]; skipped: string[]; refinePrompt: string }>

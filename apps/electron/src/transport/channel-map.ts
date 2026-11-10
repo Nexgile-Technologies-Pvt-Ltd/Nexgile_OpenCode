@@ -437,6 +437,7 @@ export const CHANNEL_MAP = {
   getModeSystemPrompt: invoke(RPC_CHANNELS.modes.SYSTEM_PROMPT),
   modeRulesHaveContent: invoke(RPC_CHANNELS.modes.RULES_HAS_CONTENT),
   openModesConfig: invoke(RPC_CHANNELS.modes.OPEN_CONFIG),
+  openModeRulesFile: invoke(RPC_CHANNELS.modes.OPEN_RULES_FILE),
 
   // Steering docs (E6-2)
   generateSteeringDocs: invoke(RPC_CHANNELS.steeringDocs.GENERATE),

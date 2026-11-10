@@ -20,7 +20,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { resolveConfigDir } from '../config/paths.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { DEFAULT_MODES, getAllModes, isBuiltinModeSlug, normalizeModeSlug } from './builtin.ts';
-import { loadForeignModesFiles, loadModeAgentsDir, type ModeFileWarning } from './mode-sources.ts';
+import { ALL_MODES_RULES_FOLDER, loadForeignModesFiles, loadModeAgentsDir, type ModeFileWarning } from './mode-sources.ts';
 import {
   effectiveCustomModes,
   modeNamedLike,
@@ -419,33 +419,64 @@ export function saveCustomMode(slug: string, config: ModeConfig, location: Modes
   return mode;
 }
 
-/** What deleting a mode also removes (the confirmation names its rules folder). */
+/**
+ * The `agents/*.md` files that define the mode, the folder's then the global one (MSH-06): the
+ * Coding Agent moves them to the trash when the mode is deleted.
+ */
+export function modeAgentFiles(slug: string, location: ModesLocation = {}): Array<{ file: string; source: CustomModeSource }> {
+  const dirs: Array<{ dir: string; source: CustomModeSource }> = [];
+  if (location.projectRoot) dirs.push({ dir: join(location.projectRoot, '.nexgile', 'agents'), source: 'project' });
+  dirs.push({ dir: join(resolveConfigDir(), 'agents'), source: 'global' });
+  return dirs.flatMap(({ dir, source }) => {
+    const file = loadModeAgentsDir(dir).files[slug];
+    return file && existsSync(file) ? [{ file, source }] : [];
+  });
+}
+
+/** What deleting a mode also removes (the confirmation names its rules folder and agent files). */
 export function checkDeleteCustomMode(slug: string, location: ModesLocation = {}): ModeDeleteCheck {
   const mode = loadCustomModes(location).modes.find(m => m.slug === slug);
   if (!mode) throw new Error('Mode not found');
+  const check: ModeDeleteCheck = {};
   const folder = getModeRulesFolder(slug, mode.source ?? 'global', location.projectRoot);
-  return folder && existsSync(folder) ? { rulesFolderPath: folder } : {};
+  if (folder && existsSync(folder)) check.rulesFolderPath = folder;
+  const agentFiles = modeAgentFiles(slug, location).map(entry => entry.file);
+  if (agentFiles.length > 0) check.agentFilePaths = agentFiles;
+  return check;
 }
 
-/** Remove a custom mode from the folder's and the global file, with its rules folder. */
-export function deleteCustomMode(slug: string, location: ModesLocation = {}): void {
+const removeFile = async (file: string) => { rmSync(file, { force: true }); };
+
+/**
+ * Remove a custom mode from the folder's and the global file, with its rules folder, and move its
+ * agent files to the trash (`trash`; deleted outright when there is no trash). A mode read from
+ * another tool's file (`.roomodes`, `.kilocodemodes`) is deleted there.
+ */
+export async function deleteCustomMode(slug: string, location: ModesLocation = {}, trash: (file: string) => Promise<void> = removeFile): Promise<void> {
   const globalFile = getGlobalCustomModesPath();
   const folderFile = folderModesFile(location);
   const inGlobal = readModesFile(globalFile, 'global').raw.some(m => entrySlug(m) === slug);
   const inFolder = folderFile ? readModesFile(folderFile, 'project').raw.some(m => entrySlug(m) === slug) : false;
-  if (!inGlobal && !inFolder) {
-    // A mode read from an agent file or another tool's file is deleted there (MSH-06)
+  const agentFiles = modeAgentFiles(slug, location);
+  if (!inGlobal && !inFolder && agentFiles.length === 0) {
     const definition = loadCustomModesWithDetails(location).definitions.get(slug);
-    if (definition && (definition.kind === 'agent' || definition.kind === 'foreign')) {
+    if (definition?.kind === 'foreign') {
       throw new Error(`The mode "${slug}" is defined in ${definition.file}. Delete it there.`);
     }
     throw new Error('Mode not found');
   }
-  const source: CustomModeSource = inFolder ? 'project' : 'global';
+  const source: CustomModeSource = inFolder || agentFiles.some(entry => entry.source === 'project') ? 'project' : 'global';
   if (inFolder && folderFile) updateModesInFile(folderFile, modes => modes.filter(m => entrySlug(m) !== slug));
   if (inGlobal) updateModesInFile(globalFile, modes => modes.filter(m => entrySlug(m) !== slug));
   const rules = getModeRulesFolder(slug, source, location.projectRoot);
   if (rules && existsSync(rules)) rmSync(rules, { recursive: true, force: true });
+  for (const { file } of agentFiles) {
+    try {
+      await trash(file);
+    } catch {
+      await removeFile(file);
+    }
+  }
 }
 
 /** Change (or with undefined, reset) the texts of a built-in mode. */
@@ -470,6 +501,22 @@ export function saveGlobalModeInstructions(text: string): void {
 }
 
 /** True when the mode's rules folder holds a non-empty file (Export then carries it). */
+/**
+ * Create a rules file if it is missing and return its path (the Coding Agent's links under the
+ * custom instructions): `rules-<slug>/rules.md` for a mode, `rules/rules.md` for all modes, in
+ * the folder's `.nexgile/` or the global config folder.
+ */
+export function ensureRulesFile(slug: string | null, scope: CustomModeSource, location: ModesLocation = {}): string {
+  const folder = slug
+    ? getModeRulesFolder(slug, scope, location.projectRoot)
+    : scope === 'global' ? join(resolveConfigDir(), ALL_MODES_RULES_FOLDER) : location.projectRoot ? join(location.projectRoot, '.nexgile', ALL_MODES_RULES_FOLDER) : undefined;
+  if (!folder) throw new Error(slug && !/^[a-zA-Z0-9-]+$/.test(slug) ? `"${slug}" is not a valid mode slug.` : 'Open a folder to keep rules in it.');
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, 'rules.md');
+  if (!existsSync(file)) writeFileSync(file, '');
+  return file;
+}
+
 export function modeRulesFolderHasContent(slug: string, location: ModesLocation = {}): boolean {
   const mode = loadCustomModes(location).modes.find(m => m.slug === slug);
   const folder = getModeRulesFolder(slug, mode?.source ?? 'project', location.projectRoot);

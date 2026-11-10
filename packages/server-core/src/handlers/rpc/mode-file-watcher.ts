@@ -4,8 +4,8 @@
  * so the mode picker, the `/` menu and Settings → Modes list them again without a restart.
  *
  * - the folder: `.nexgilemodes`, `.roomodes`, `.kilocodemodes` (the folder itself, not its subfolders)
- * - `<folder>/.nexgile/`: `agents/*.md` and `rules-<slug>/`
- * - the config folder: `custom_modes.yaml`, `mode-prompts.json`, `agents/`, `rules-<slug>/`
+ * - `<folder>/.nexgile/`: `agents/*.md`, `rules/` and `rules-<slug>/`
+ * - the config folder: `custom_modes.yaml`, `mode-prompts.json`, `agents/`, `rules/`, `rules-<slug>/`
  */
 
 import { existsSync, watch, type FSWatcher } from 'fs'
@@ -16,12 +16,12 @@ const DEBOUNCE_MS = 200
 
 /** Files in a folder or the config folder whose change can change the modes. */
 const ROOT_FILES = new Set(['.nexgilemodes', '.roomodes', '.kilocodemodes', '.nexgile'])
-const CONFIG_FILES = new Set(['custom_modes.yaml', 'mode-prompts.json', 'agents'])
+const CONFIG_FILES = new Set(['custom_modes.yaml', 'mode-prompts.json', 'agents', 'rules'])
 
 /** True for a change under `.nexgile/` or the config folder that can change the modes. */
 function isModesPath(relative: string): boolean {
   const first = relative.split(/[\\/]/)[0] ?? ''
-  return first === 'agents' || first.startsWith('rules-')
+  return first === 'agents' || first === 'rules' || first.startsWith('rules-')
 }
 
 interface Target {

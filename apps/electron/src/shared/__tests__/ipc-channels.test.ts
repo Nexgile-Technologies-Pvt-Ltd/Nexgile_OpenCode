@@ -330,6 +330,7 @@ const EXPECTED_CHANNELS: string[] = [
   'modes:import',
   'modes:list',
   'modes:openConfig',
+  'modes:openRulesFile',
   'modes:resetPromptField',
   'modes:rulesHasContent',
   'modes:save',
