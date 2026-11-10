@@ -5,7 +5,7 @@
  */
 
 import { randomBytes } from 'crypto'
-import type { RecordedStep, RecordedTarget, WorkflowRecordingStatus } from '../../shared/browser-workflow-types'
+import type { RecordedStep, RecordedTarget, RecordingMode, WorkflowRecordingStatus } from '../../shared/browser-workflow-types'
 import { buildCaptureScript, STOP_CAPTURE_SCRIPT, WORKFLOW_RECORDER_WORLD_ID, WORKFLOW_SIGNAL_PREFIX } from './capture-script'
 import { mergeStep } from '../../shared/browser-workflow-steps'
 import { BROWSER_EMPTY_STATE_PAGE } from '../browser-pane-manager/constants'
@@ -23,6 +23,7 @@ export interface RecordableContents {
 
 interface Recording {
   instanceId: string
+  mode: RecordingMode
   contents: RecordableContents
   signal: string
   steps: RecordedStep[]
@@ -126,20 +127,21 @@ export class WorkflowRecorder {
     return {
       recording: this.recording !== null,
       instanceId: this.recording?.instanceId ?? null,
+      ...(this.recording ? { mode: this.recording.mode } : {}),
       steps: this.recording ? [...this.recording.steps] : [],
     }
   }
 
   /** Starts recording the tab; a recording in another tab stops first. */
-  start(instanceId: string, contents: RecordableContents): WorkflowRecordingStatus {
+  start(instanceId: string, contents: RecordableContents, mode: RecordingMode = 'workflow'): WorkflowRecordingStatus {
     if (this.recording) this.stop()
     const signal = `${WORKFLOW_SIGNAL_PREFIX}${randomBytes(12).toString('hex')}:`
-    const recording: Recording = { instanceId, contents, signal, steps: [], listeners: [] }
+    const recording: Recording = { instanceId, mode, contents, signal, steps: [], listeners: [] }
     this.recording = recording
 
     const add = (step: RecordedStep) => {
       if (this.recording !== recording) return
-      recording.steps = mergeStep(recording.steps, step)
+      recording.steps = mergeStep(recording.steps, step, { keepCausedNavigation: recording.mode === 'test' })
     }
     const currentUrl = () => (contents.isDestroyed() ? '' : contents.getURL())
     const inject = () => {

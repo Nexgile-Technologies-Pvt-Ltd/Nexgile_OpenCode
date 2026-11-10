@@ -128,7 +128,7 @@ describe('session tool filtering helpers', () => {
       const pages = ['list_pages', 'get_page', 'create_page', 'update_page', 'write_page_data', 'delete_page'];
       const prTools = ['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge'];
       expect(names({ profile: 'coding' })).toEqual([
-        'SubmitPlan', 'switch_mode', 'run_slash_command', 'security_scan', 'plan_exit', 'mermaid_validate', 'source_test', 'transform_data', 'send_developer_feedback', 'call_llm', 'spawn_session',
+        'SubmitPlan', 'switch_mode', 'run_slash_command', 'security_scan', 'run_journeys', 'plan_exit', 'mermaid_validate', 'source_test', 'transform_data', 'send_developer_feedback', 'call_llm', 'spawn_session',
         'browser_tool', 'browser_request_takeover', 'browser_handle_dialog', 'dev_server', 'memory_read', 'update_folder_instructions', ...pages, ...prTools, 'get_session_info', 'list_sessions', 'list_background_tasks',
       ]);
       expect(names({ profile: 'coding', includeDeveloperFeedback: false })).toEqual(names({ profile: 'coding' }).filter(name => name !== 'send_developer_feedback'));

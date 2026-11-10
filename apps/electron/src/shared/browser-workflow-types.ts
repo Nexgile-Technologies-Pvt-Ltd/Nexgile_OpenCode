@@ -16,15 +16,21 @@ export interface RecordedTarget {
 }
 
 export type RecordedStep =
-  | { type: 'navigate'; url: string; at: number }
+  /** `caused`: the page a click or Enter led to, kept only by Record test (BRW-09) */
+  | { type: 'navigate'; url: string; caused?: boolean; at: number }
   | { type: 'click'; target: RecordedTarget; at: number }
   | { type: 'fill'; target: RecordedTarget; value: string; secret?: boolean; at: number }
   | { type: 'select'; target: RecordedTarget; value: string; at: number }
   | { type: 'check'; target: RecordedTarget; checked: boolean; at: number }
   | { type: 'key'; key: string; target?: RecordedTarget; at: number }
 
+/** What a recording is for: a workflow saved as a skill, or a test saved as a journey (BRW-09) */
+export type RecordingMode = 'workflow' | 'test'
+
 export interface WorkflowRecordingStatus {
   recording: boolean
+  /** Record workflow or Record test; missing means workflow */
+  mode?: RecordingMode
   /** The browser tab being recorded */
   instanceId: string | null
   steps: RecordedStep[]
@@ -35,6 +41,23 @@ export interface SaveWorkflowRequest {
   /** What the workflow is for, in the user's words */
   description?: string
   steps: RecordedStep[]
+}
+
+export interface SaveJourneyTestRequest {
+  /** The chat whose folder the test goes in */
+  sessionId: string
+  name: string
+  steps: RecordedStep[]
+}
+
+export interface SaveJourneyTestResult {
+  /** The file on disk */
+  path: string
+  /** The file relative to the chat's folder, with `/` (what run_journeys takes) */
+  relative: string
+  /** The `E2E_` variables the test reads */
+  variables: string[]
+  stepCount: number
 }
 
 export interface SaveWorkflowResult {

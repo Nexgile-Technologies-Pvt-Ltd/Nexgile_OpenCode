@@ -252,8 +252,8 @@ export interface BrowserEngineCheck {
   useSystemChrome: boolean
 }
 import type { AgentBrowserChoice, ChromeBrowserStatus } from './chrome-browser-types'
-export type { RecordedStep, RecordedTarget, WorkflowRecordingStatus, SaveWorkflowRequest, SaveWorkflowResult } from './browser-workflow-types'
-import type { RecordedStep, WorkflowRecordingStatus, SaveWorkflowRequest, SaveWorkflowResult } from './browser-workflow-types'
+export type { RecordedStep, RecordedTarget, RecordingMode, WorkflowRecordingStatus, SaveWorkflowRequest, SaveWorkflowResult, SaveJourneyTestRequest, SaveJourneyTestResult } from './browser-workflow-types'
+import type { RecordedStep, RecordingMode, WorkflowRecordingStatus, SaveWorkflowRequest, SaveWorkflowResult, SaveJourneyTestRequest, SaveJourneyTestResult } from './browser-workflow-types'
 
 export type TransportMode = 'local' | 'remote'
 
@@ -1306,13 +1306,15 @@ export interface ElectronAPI {
 
   // Recording a workflow in the built-in browser for the agent to repeat (issue #76)
   browserWorkflow: {
-    /** Starts recording a browser tab (a recording in another tab stops first) */
-    start(instanceId: string): Promise<WorkflowRecordingStatus>
+    /** Starts recording a browser tab (a recording in another tab stops first): a workflow, or a test (BRW-09) */
+    start(instanceId: string, mode?: RecordingMode): Promise<WorkflowRecordingStatus>
     /** Stops recording; resolves with the recorded steps */
     stop(): Promise<RecordedStep[]>
     status(): Promise<WorkflowRecordingStatus>
     /** Saves the steps as a skill in the current workspace */
     save(request: SaveWorkflowRequest): Promise<SaveWorkflowResult>
+    /** Saves the steps as a Playwright journey in the chat's e2e folder (Record test, BRW-09) */
+    saveTest(request: SaveJourneyTestRequest): Promise<SaveJourneyTestResult>
   }
 
   // Integrated terminal (desktop only): each session's shell (terminal id = the session id) and

@@ -109,6 +109,7 @@ const EXPECTED_CHANNELS: string[] = [
   'browser-settings:set',
   'browser-settings:set-secret',
   'browser-workflow:save',
+  'browser-workflow:save-test',
   'browser-workflow:start',
   'browser-workflow:status',
   'browser-workflow:stop',

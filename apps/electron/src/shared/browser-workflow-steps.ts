@@ -17,12 +17,17 @@ function sameTarget(a: RecordedTarget | undefined, b: RecordedTarget | undefined
 }
 
 /** Adds one reported step to the list, or folds it into the last one. Returns the new list. */
-export function mergeStep(steps: RecordedStep[], step: RecordedStep): RecordedStep[] {
+export function mergeStep(steps: RecordedStep[], step: RecordedStep, options: { keepCausedNavigation?: boolean } = {}): RecordedStep[] {
   const last = steps.at(-1)
   if (step.type === 'navigate') {
     if (!/^https?:|^file:/i.test(step.url)) return steps
-    // Following a click or Enter: the page change is part of that step
-    if (last && (last.type === 'click' || last.type === 'key' || last.type === 'check') && step.at - last.at <= CAUSED_NAVIGATION_MS) return steps
+    // Following a click or Enter: the page change is part of that step. A test (BRW-09) keeps it,
+    // marked, to check the page arrived there.
+    if (last && (last.type === 'click' || last.type === 'key' || last.type === 'check') && step.at - last.at <= CAUSED_NAVIGATION_MS) {
+      return options.keepCausedNavigation ? [...steps, { ...step, caused: true }] : steps
+    }
+    // A redirect after a page change a test kept: the page it ended on
+    if (last?.type === 'navigate' && last.caused && step.at - last.at <= CAUSED_NAVIGATION_MS) return [...steps.slice(0, -1), { ...step, caused: true }]
     // Already there
     const lastUrl = [...steps].reverse().find((s): s is Extract<RecordedStep, { type: 'navigate' }> => s.type === 'navigate')?.url
     if (last?.type === 'navigate' && lastUrl === step.url) return steps
@@ -59,7 +64,7 @@ export function describeStep(step: RecordedStep, options: { hints?: boolean } = 
   const hint = options.hints === false ? () => '' : selectorHint
   switch (step.type) {
     case 'navigate':
-      return `Go to ${step.url}`
+      return step.caused ? `The page goes to ${step.url}` : `Go to ${step.url}`
     case 'click':
       return `Click ${targetText(step.target)}${hint(step.target)}`
     case 'fill':

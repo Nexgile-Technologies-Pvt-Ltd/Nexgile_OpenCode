@@ -83,6 +83,12 @@ A project's approved `.nexgile/browser.json` can declare environments (local, de
 - **Never ask the user for a password or a code** that a name covers. A name of a file the user has not approved fills nothing: the error says so, and they approve it in Settings > Browser.
 - **Saved sign-ins.** After a sign-in goes through, the user may keep it (cookies and site storage in the keychain for 30 days; never for production). The next browser session of that name on that environment opens with it, and its `navigate` result says so. If the site asks you to sign in anyway, the saved one no longer works: sign in as usual, and the user is offered to save the new one.
 
+## Journeys: Record test and `run_journeys`
+
+A journey is a Playwright test saved in the chat's `e2e` folder (`e2e/<name>.spec.ts`). The user records one with **Record test** in the Browser panel (Record workflow, next to it, saves a skill instead), or you write one. Write it with relative addresses (`page.goto('/login')`) and read accounts from `process.env.E2E_<ACCOUNT>_<FIELD>` (`E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD`, `E2E_ADMIN_OTP_KEY`): never a password, a code or a fill name such as `STAGING_ADMIN_PASSWORD`. Tag a journey `@smoke` to let it run in production, `@seed` when it needs seed data (local and dev only).
+
+A journey passes only when `run_journeys` reruns it: it runs the files with the project's own Playwright Test in each environment of `.nexgile/browser.json` (each one's address as `baseURL`, its test accounts as the `E2E_` variables), with no retries, and returns the grid with each failure, page health per journey, and what was not checked. A `toHaveScreenshot` without a baseline yet is "not checked", never failed; pass `update_baselines: true` only to make a baseline you were asked for. If `@playwright/test` is not installed in the folder, tell the user; never install it or a browser yourself.
+
 ## Page health
 
 Every `browser_tool` result that reaches a page ends with one line saying what went wrong on the session's page since the previous result, so you see an error an action caused without asking for `console` or `network`:

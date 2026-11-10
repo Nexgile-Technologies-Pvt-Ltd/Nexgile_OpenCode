@@ -1215,6 +1215,18 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // security_scan (MSH-08): the diff scan `/security-review` calls, on this session's project
       securityScanFn: async (args: { scope: string; base?: string | null; commit?: string | null }) =>
         runSecurityScanForAgent(managed.id, resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory }), args),
+      // run_journeys (BRW-09): the project's own Playwright Test in this session's folder; the run's
+      // reports and traces go in the session's folder, never the project
+      runJourneysFn: async (args) => {
+        const cwd = managed.workingDirectory
+        if (!cwd) return { ok: false as const, error: 'This chat has no folder: journeys are rerun from the e2e folder of the chat\'s folder.' }
+        const { runJourneys } = await import('@nexgile/shared/journeys')
+        const outcome = await runJourneys(args, {
+          cwd,
+          runsDir: join(getSessionStoragePath(managed.workspace.rootPath, managed.id), 'journey-runs'),
+        })
+        return outcome.ok ? { ok: true as const, text: outcome.text } : { ok: false as const, error: outcome.error }
+      },
       // archive_session — archive/unarchive ANOTHER session by ID. Scoped to the
       // invoking session's workspace and blocked mid-turn (guard logic lives in
       // archive-guards.ts so it is unit-testable); delegates to the existing

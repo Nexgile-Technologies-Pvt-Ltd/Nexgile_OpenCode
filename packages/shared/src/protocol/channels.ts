@@ -845,6 +845,8 @@ export const RPC_CHANNELS = {
     STOP: 'browser-workflow:stop',
     STATUS: 'browser-workflow:status',
     SAVE: 'browser-workflow:save',
+    /** Record test (BRW-09): save the steps as a Playwright journey in the chat's e2e folder */
+    SAVE_TEST: 'browser-workflow:save-test',
   },
   /** Integrated terminal: one PTY per session, in the desktop app's main process */
   terminal: {

@@ -352,6 +352,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.browserWorkflow.STOP,
   RPC_CHANNELS.browserWorkflow.STATUS,
   RPC_CHANNELS.browserWorkflow.SAVE,
+  RPC_CHANNELS.browserWorkflow.SAVE_TEST,
 
   // gitbash — Windows-specific local
   RPC_CHANNELS.gitbash.CHECK,

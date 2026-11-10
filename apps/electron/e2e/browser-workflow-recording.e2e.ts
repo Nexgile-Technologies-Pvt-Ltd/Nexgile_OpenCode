@@ -100,7 +100,7 @@ test('records a workflow in the browser and the agent repeats it (CW-55)', async
 
   // Open the browser beside the chat and go to the site
   await window.getByRole('button', { name: 'Browser', exact: true }).click()
-  await expect(window.getByRole('button', { name: 'Record a workflow' })).toBeEnabled()
+  await expect(window.getByRole('button', { name: 'Record workflow' })).toBeEnabled()
   const instanceId = await window.evaluate(async () => {
     const list: Array<{ id: string }> = await (globalThis as any).electronAPI.browserPane.list()
     return list[0]?.id ?? ''
@@ -112,7 +112,7 @@ test('records a workflow in the browser and the agent repeats it (CW-55)', async
   const page = await browserPage(running, siteUrl)
 
   // Record: the user does the task by hand
-  await window.getByRole('button', { name: 'Record a workflow' }).click()
+  await window.getByRole('button', { name: 'Record workflow' }).click()
   await expect(window.getByRole('status', { name: 'Recording a workflow' })).toContainText('Steps: 1')
   await page.getByLabel('Order number').click()
   await page.keyboard.type('A-1001')
@@ -171,7 +171,7 @@ test('Record works after the tab it pointed at was closed while the pane was shu
 
   const browserButton = window.getByRole('button', { name: 'Browser', exact: true })
   await browserButton.click()
-  await expect(window.getByRole('button', { name: 'Record a workflow' })).toBeEnabled()
+  await expect(window.getByRole('button', { name: 'Record workflow' })).toBeEnabled()
   const first = await window.evaluate(async () => {
     const list: Array<{ id: string }> = await (globalThis as any).electronAPI.browserPane.list()
     return list[0]?.id ?? ''
@@ -180,12 +180,12 @@ test('Record works after the tab it pointed at was closed while the pane was shu
 
   // The pane is shut, and meanwhile its tab's browser goes away (the agent closed it)
   await window.getByRole('button', { name: 'Close browser', exact: true }).click()
-  await expect(window.getByRole('button', { name: 'Record a workflow' })).toHaveCount(0)
+  await expect(window.getByRole('button', { name: 'Record workflow' })).toHaveCount(0)
   await window.evaluate(async (id) => { await (globalThis as any).electronAPI.browserPane.destroy(id) }, first)
 
   // Reopened, Record starts on a live tab instead of doing nothing
   await browserButton.click()
-  await window.getByRole('button', { name: 'Record a workflow' }).click()
+  await window.getByRole('button', { name: 'Record workflow' }).click()
   await expect(window.getByRole('status', { name: 'Recording a workflow' })).toBeVisible()
   const recordingOn = await window.evaluate(async () => (await (globalThis as any).electronAPI.browserWorkflow.status()).instanceId)
   expect(recordingOn).not.toBe(first)
@@ -203,14 +203,14 @@ test('a recording started on a new tab leaves out the app\'s own empty page (QA 
 
   // A fresh tab shows the app's empty page; Record starts there
   await window.getByRole('button', { name: 'Browser', exact: true }).click()
-  await expect(window.getByRole('button', { name: 'Record a workflow' })).toBeEnabled()
+  await expect(window.getByRole('button', { name: 'Record workflow' })).toBeEnabled()
   const instanceId = await window.evaluate(async () => {
     const list: Array<{ id: string }> = await (globalThis as any).electronAPI.browserPane.list()
     return list[0]?.id ?? ''
   })
   await expect.poll(() => running.app.evaluate(({ webContents }) =>
     webContents.getAllWebContents().some(contents => contents.getURL().includes('browser-empty-state.html'))), { timeout: 15_000 }).toBe(true)
-  await window.getByRole('button', { name: 'Record a workflow' }).click()
+  await window.getByRole('button', { name: 'Record workflow' }).click()
   await expect(window.getByRole('status', { name: 'Recording a workflow' })).toContainText('Steps: 0')
 
   // Then the user goes to the site and does something there

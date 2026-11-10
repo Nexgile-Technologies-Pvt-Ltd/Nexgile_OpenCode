@@ -249,6 +249,15 @@ export interface ResolveFillContext {
 
 /** The value behind a fill name. Errors never carry a value. */
 export async function resolveFillValue(target: BrowserFillTarget, context: ResolveFillContext): Promise<string> {
+  const value = await resolveAccountValue(target, context)
+  return target.field === 'authenticator' ? totpCode(value) : value
+}
+
+/**
+ * The stored value behind an account field, as written: an authenticator's key, not its current
+ * code. `run_journeys` (BRW-09) hands these to a rerun as `E2E_` variables. Errors never carry a value.
+ */
+export async function resolveAccountValue(target: Pick<BrowserFillTarget, 'name' | 'ref' | 'field'>, context: ResolveFillContext): Promise<string> {
   const { ref, name } = target
   let value: string | undefined
   switch (ref.kind) {
@@ -283,7 +292,7 @@ export async function resolveFillValue(target: BrowserFillTarget, context: Resol
     }
   }
   if (!value) throw new Error(`${name} has no value.`)
-  return target.field === 'authenticator' ? totpCode(value) : value
+  return value
 }
 
 /**

@@ -753,6 +753,7 @@ export const CHANNEL_MAP = {
   'browserWorkflow.stop': invoke(RPC_CHANNELS.browserWorkflow.STOP),
   'browserWorkflow.status': invoke(RPC_CHANNELS.browserWorkflow.STATUS),
   'browserWorkflow.save': invoke(RPC_CHANNELS.browserWorkflow.SAVE),
+  'browserWorkflow.saveTest': invoke(RPC_CHANNELS.browserWorkflow.SAVE_TEST),
 
   // LLM Connections
   listLlmConnections: invoke(RPC_CHANNELS.llmConnections.LIST),

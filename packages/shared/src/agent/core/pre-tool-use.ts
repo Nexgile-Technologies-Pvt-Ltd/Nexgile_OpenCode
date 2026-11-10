@@ -768,6 +768,7 @@ export function projectSkillOffReason(slug: string): string {
 
 export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
+  if (isRunJourneysToolName(ctx.toolName)) return checkRunJourneysCall(ctx);
   const result = runChecks(ctx);
   if (result.type !== 'prompt' || result.promptType === 'admin_approval') return result;
   const denyRule = suggestDenyRule(ctx.toolName, expandToolPaths(ctx.toolName, ctx.input).input, {
@@ -832,6 +833,41 @@ function checkDevServerCall(ctx: PreToolUseInput): PreToolUseCheckResult {
       return shell.byRule ? { type: 'allow', byRule: shell.byRule } : { type: 'allow' };
     case 'prompt':
       return { ...shell, description: `Start a dev server: ${command}`, modifiedInput: undefined };
+    default:
+      return { type: 'allow' };
+  }
+}
+
+function isRunJourneysToolName(toolName: string): boolean {
+  return toolName === 'run_journeys' || toolName.endsWith('__run_journeys');
+}
+
+/** The command `run_journeys` runs, as the user would type it: `npx playwright test e2e/a.spec.ts …`. */
+export function runJourneysCommand(input: Record<string, unknown>): string {
+  const files = Array.isArray(input.files) ? input.files.filter((f): f is string => typeof f === 'string') : [];
+  const environments = Array.isArray(input.environments) ? input.environments.filter((e): e is string => typeof e === 'string') : [];
+  const quoted = files.map(f => /^[A-Za-z0-9._@+/-]+$/.test(f) ? f : `'${f.replace(/'/g, `'\\''`)}'`);
+  const where = environments.length ? ` (environments: ${environments.join(', ')})` : '';
+  return `npx playwright test ${quoted.join(' ')}${input.update_baselines === true ? ' --update-snapshots=changed' : ''}${where ? ` # ${where.trim()}` : ''}`;
+}
+
+/**
+ * `run_journeys` (BRW-09) runs the project's Playwright Test, which runs the journeys' code, so it
+ * is judged exactly as that Bash command would be (permission rules, mode, Ask prompts); the
+ * tool's own input is kept.
+ */
+function checkRunJourneysCall(ctx: PreToolUseInput): PreToolUseCheckResult {
+  const command = runJourneysCommand(ctx.input);
+  const description = 'Rerun saved journeys with Playwright Test';
+  const shell = runPreToolUseChecks({ ...ctx, toolName: 'Bash', input: { command, description } });
+  switch (shell.type) {
+    case 'allow':
+    case 'block':
+      return shell;
+    case 'modify':
+      return shell.byRule ? { type: 'allow', byRule: shell.byRule } : { type: 'allow' };
+    case 'prompt':
+      return { ...shell, description: `${description}: ${command}`, modifiedInput: undefined };
     default:
       return { type: 'allow' };
   }

@@ -351,6 +351,12 @@ export interface SessionToolContext {
    */
   securityScan?(args: { scope: string; base?: string | null; commit?: string | null }): Promise<SecurityScanToolResult>;
 
+  /**
+   * Rerun saved journeys per environment and return the grid (BRW-09 `run_journeys`). Injected by
+   * backend (SessionManager): it runs the project's own Playwright Test in the session's folder.
+   */
+  runJourneys?(args: import('./handlers/run-journeys.ts').RunJourneysToolArgs): Promise<RunJourneysToolResult>;
+
   /** Archive (archived=true) or unarchive (archived=false) another session by ID. Injected by backend. */
   archiveSession?(sessionId: string, archived: boolean): void | Promise<void>;
 
@@ -1387,6 +1393,11 @@ export type RunSlashCommandResult =
 
 /** What `securityScan` gave: the scan wrapped in `<untrusted_scanner_output>`, or why it refused. */
 export type SecurityScanToolResult =
+  | { ok: true; text: string }
+  | { ok: false; error: string };
+
+/** What `runJourneys` gave: the grid, or why nothing could run. */
+export type RunJourneysToolResult =
   | { ok: true; text: string }
   | { ok: false; error: string };
 

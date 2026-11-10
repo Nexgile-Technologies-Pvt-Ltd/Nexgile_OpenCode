@@ -79,6 +79,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'runJourneys', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.runJourneysFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'archiveSession', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.archiveSessionFn;

@@ -311,6 +311,45 @@ describe('runPreToolUseChecks', () => {
   });
 
   // ============================================================
+  // run_journeys (BRW-09): judged as `npx playwright test <files>`
+  // ============================================================
+
+  describe('run_journeys', () => {
+    it('is blocked where the Bash command is blocked (Explore)', () => {
+      mockShouldAllowToolInMode.mockImplementation((toolName: string, input: Record<string, unknown>) =>
+        toolName === 'Bash' && String(input.command).startsWith('npx playwright test e2e/sign-in.spec.ts')
+          ? { allowed: false, reason: 'Bash is not allowed in Explore mode' }
+          : { allowed: true, reason: '' });
+      const result = runPreToolUseChecks(createInput({
+        toolName: 'mcp__session__run_journeys',
+        input: { files: ['e2e/sign-in.spec.ts'], environments: ['staging'] },
+        permissionMode: 'safe',
+      }));
+      expect(result.type).toBe('block');
+    });
+
+    it('asks in Ask mode, naming the command, and keeps the tool input', () => {
+      mockEffectivePermissionMode = 'ask';
+      const result = runPreToolUseChecks(createInput({
+        toolName: 'run_journeys',
+        input: { files: ['e2e/sign-in.spec.ts'], environments: ['staging'], update_baselines: true },
+        permissionMode: 'ask',
+      }));
+      expect(result.type).toBe('prompt');
+      if (result.type === 'prompt') {
+        expect(result.description).toBe('Rerun saved journeys with Playwright Test: npx playwright test e2e/sign-in.spec.ts --update-snapshots=changed # (environments: staging)');
+        expect(result.modifiedInput).toBeUndefined();
+      }
+    });
+
+    it('runs without asking in Execute', () => {
+      mockEffectivePermissionMode = 'allow-all';
+      const result = runPreToolUseChecks(createInput({ toolName: 'run_journeys', input: { files: ['e2e/a.spec.ts'] }, permissionMode: 'allow-all' }));
+      expect(result.type).toBe('allow');
+    });
+  });
+
+  // ============================================================
   // Step 2: Source blocking
   // ============================================================
 

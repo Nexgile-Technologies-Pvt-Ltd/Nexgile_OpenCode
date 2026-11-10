@@ -156,6 +156,7 @@ export type {
   SwitchModeResult,
   RunSlashCommandResult,
   SecurityScanToolResult,
+  RunJourneysToolResult,
   BackgroundTaskInfo,
   SendAgentMessageResult,
   ResolvedLabelsResult,
@@ -260,6 +261,7 @@ export {
   handleSwitchMode,
   handleRunSlashCommand,
   handleSecurityScan,
+  handleRunJourneys,
   handlePlanExit,
   PLAN_FILE_EXTENSIONS,
   // SubmitPlan
@@ -428,3 +430,5 @@ export {
   isPathWithinDirectory,
   isPathWithinDirectoryForCreation,
 } from './runtime/path-security.ts';
+
+export type { RunJourneysToolArgs } from './handlers/run-journeys.ts';

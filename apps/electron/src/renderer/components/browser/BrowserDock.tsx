@@ -19,7 +19,7 @@ import * as React from 'react'
 import { useAtom, useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Circle, Cookie, Globe, ListOrdered, Square, Link, Maximize2, Minimize2, MoreHorizontal, MousePointerClick, PenLine, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
+import { Circle, Cookie, FlaskConical, Globe, ListOrdered, Square, Link, Maximize2, Minimize2, MoreHorizontal, MousePointerClick, PenLine, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { navigate, routes } from '@/lib/navigate'
@@ -30,8 +30,10 @@ import {
   StyledDropdownMenuItem,
 } from '@/components/ui/styled-dropdown'
 import { browserDockTabsAtom, EMPTY_DOCK_TABS, type BrowserDockTabs } from '@/atoms/browser-dock'
-import type { BrowserInstanceInfo, RecordedStep, WorkflowRecordingStatus } from '../../../shared/types'
+import type { BrowserInstanceInfo, RecordedStep, RecordingMode, WorkflowRecordingStatus } from '../../../shared/types'
 import { WorkflowSaveDialog } from './WorkflowSaveDialog'
+import { JourneySaveDialog } from './JourneySaveDialog'
+import { defaultJourneyName } from '../../../shared/browser-journey-test'
 import { useBrowserSettings } from '@/hooks/useBrowserSettings'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { BrowserSessionBar, currentBrowserPanelSession, listBrowserPanelSessions, type BrowserPanelSession } from './BrowserSessionBar'
@@ -140,6 +142,8 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   const [recording, setRecording] = React.useState<WorkflowRecordingStatus | null>(null)
   const [recordedSteps, setRecordedSteps] = React.useState<RecordedStep[] | null>(null)
   const [recordedName, setRecordedName] = React.useState('')
+  /** Record test (BRW-09): the steps to save as a journey */
+  const [recordedTestSteps, setRecordedTestSteps] = React.useState<RecordedStep[] | null>(null)
 
   const updateDock = React.useCallback((fn: (dock: BrowserDockTabs) => BrowserDockTabs) => {
     setAllDocks(prev => ({ ...prev, [sessionId]: fn(prev[sessionId] ?? EMPTY_DOCK_TABS) }))
@@ -250,11 +254,11 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     return () => clearInterval(timer)
   }, [isRecording])
 
-  const startRecording = async () => {
+  const startRecording = async (mode: RecordingMode = 'workflow') => {
     const instanceId = dock.active
     if (!instanceId) return
     try {
-      setRecording(await window.electronAPI.browserWorkflow.start(instanceId))
+      setRecording(await window.electronAPI.browserWorkflow.start(instanceId, mode))
     } catch (error) {
       console.error('[BrowserDock] Failed to start recording:', error)
       const message = error instanceof Error ? error.message : String(error)
@@ -267,9 +271,17 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
 
   const stopRecording = async () => {
     const instanceId = recording?.instanceId
+    const mode = recording?.mode ?? 'workflow'
     const steps = await window.electronAPI.browserWorkflow.stop()
     setRecording({ recording: false, instanceId: null, steps: [] })
     const info = instanceId ? infos[instanceId] : undefined
+    if (mode === 'test') {
+      // A journey is named after where it starts: /visits/new → "visits new"
+      const start = steps.find(step => step.type === 'navigate')
+      setRecordedName(defaultJourneyName(start?.type === 'navigate' ? start.url : info?.url))
+      setRecordedTestSteps(steps)
+      return
+    }
     let name = info?.title?.trim() ?? ''
     if (!name && info?.url) { try { name = new URL(info.url).hostname } catch { /* keep empty */ } }
     setRecordedName(name)
@@ -627,7 +639,7 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         </PaneButton>
 
         {isRecording ? (
-          <div role="status" aria-label={t('browser.workflow.recording')} className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-destructive-tint pl-2.5 pr-1 text-[13px] text-destructive">
+          <div role="status" aria-label={recording?.mode === 'test' ? t('browser.journey.recording') : t('browser.workflow.recording')} className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-destructive-tint pl-2.5 pr-1 text-[13px] text-destructive">
             <span className="size-2 shrink-0 animate-pulse rounded-full bg-destructive-solid" aria-hidden="true" />
             <span className="whitespace-nowrap">{t('browser.workflow.recordingSteps', { count: recording?.steps.length ?? 0 })}</span>
             <button
@@ -640,9 +652,14 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
             </button>
           </div>
         ) : (
-          <PaneButton label={t('browser.workflow.record')} onClick={() => { void startRecording() }} disabled={!dock.active}>
-            <Circle className="size-[16px]" strokeWidth={2} />
-          </PaneButton>
+          <>
+            <PaneButton label={t('browser.workflow.record')} onClick={() => { void startRecording('workflow') }} disabled={!dock.active}>
+              <Circle className="size-[16px]" strokeWidth={2} />
+            </PaneButton>
+            <PaneButton label={t('browser.journey.record')} tooltip={t('browser.journey.recordHint')} onClick={() => { void startRecording('test') }} disabled={!dock.active}>
+              <FlaskConical className="size-[16px]" strokeWidth={1.75} />
+            </PaneButton>
+          </>
         )}
 
         <BrowserRecordButton
@@ -806,11 +823,18 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         sessionId={sessionId}
         onClose={() => setRecordedSteps(null)}
       />
+
+      <JourneySaveDialog
+        steps={recordedTestSteps}
+        defaultName={recordedName}
+        sessionId={sessionId}
+        onClose={() => setRecordedTestSteps(null)}
+      />
     </div>
   )
 }
 
-function PaneButton({ label, onClick, disabled, pressed, children }: { label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; children: React.ReactNode }) {
+function PaneButton({ label, tooltip, onClick, disabled, pressed, children }: { label: string; tooltip?: string; onClick: () => void; disabled?: boolean; pressed?: boolean; children: React.ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -829,7 +853,7 @@ function PaneButton({ label, onClick, disabled, pressed, children }: { label: st
         </button>
       </TooltipTrigger>
       {/* Above: below the row, the native browser views would cover it */}
-      <TooltipContent side="top">{label}</TooltipContent>
+      <TooltipContent side="top" className={tooltip ? 'max-w-[280px]' : undefined}>{tooltip ? <><span className="font-medium">{label}</span><br />{tooltip}</> : label}</TooltipContent>
     </Tooltip>
   )
 }

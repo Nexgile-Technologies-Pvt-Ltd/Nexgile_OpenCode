@@ -26,6 +26,7 @@ import { handleSourceTest } from './handlers/source-test.ts';
 import { handlePlanExit, handleSwitchMode } from './handlers/modes.ts';
 import { handleRunSlashCommand } from './handlers/run-slash-command.ts';
 import { handleSecurityScan } from './handlers/security-scan.ts';
+import { handleRunJourneys } from './handlers/run-journeys.ts';
 import {
   handleSourceOAuthTrigger,
   handleGoogleOAuthTrigger,
@@ -103,6 +104,20 @@ export const SecurityScanSchema = z.object({
   scope: z.enum(['uncommitted', 'staged', 'unpushed', 'branch', 'commit']).describe('The diff to scan: uncommitted, staged, unpushed, branch or commit.'),
   base: z.string().nullable().optional().describe('For branch (required) and unpushed without an upstream: the commit the diff is taken against, preferably the merge-base object ID. A ref that starts with "-" is refused. null for the other scopes.'),
   commit: z.string().nullable().optional().describe('For commit (required): the object ID of the commit to scan, as git rev-parse printed it. A ref that starts with "-" is refused. null for the other scopes.'),
+});
+
+/** Rerun saved journeys (BRW-09). Keep the device list in sync with JOURNEY_DEVICES in @nexgile/shared/journeys. */
+export const RunJourneysSchema = z.object({
+  files: z.array(z.string()).describe('The saved journey files to rerun, relative to the chat\'s folder (e2e/<name>.spec.ts), at most 50.'),
+  environments: z.array(z.string()).nullable().optional().describe('The environments to rerun in, by their names in .nexgile/browser.json (at most 6). null for ["local"].'),
+  devices: z.array(z.enum(['desktop', 'phone', 'tablet'])).nullable().optional().describe('The devices to rerun on, each its own column ("local · phone"): desktop (1280×720), phone (an emulated Pixel 7), tablet (an emulated Galaxy Tab S9). null for ["desktop"].'),
+  base_url: z.string().nullable().optional().describe('The address the app runs on now, for a local, dev or preview environment (for example the dev server you started: http://localhost:5173). Staging and production always use their own address. null when none applies.'),
+  update_baselines: z.boolean().nullable().optional().describe('true to write the toHaveScreenshot baselines of these journeys: missing ones are made and ones that differ are rewritten, beside each journey in <file>-snapshots/. Otherwise null: a journey with no baseline yet is not checked, and one whose page no longer looks like its baseline fails. Set it only to make a baseline you were asked for, or when your change alters that screen on purpose, never to make a failing comparison pass.'),
+  not_checked: z.array(z.object({
+    what: z.string().describe('What could not be checked, in a few words.'),
+    why: z.enum(['native_desktop', 'native_mobile', 'real_person', 'other']).describe('native_desktop, native_mobile, real_person, or other.'),
+    detail: z.string().nullable().optional().describe('How a person can check it instead. null for nothing more.'),
+  })).nullable().optional().describe('What the requirement asks for that a browser cannot check: a native app, or a step only a real person can do (an SMS code to a real phone, a production CAPTCHA, a real payment). Reported as "not checked", never as passed. null for none.'),
 });
 
 export const PlanExitSchema = z.object({
@@ -574,6 +589,17 @@ The new mode's role, tools and instructions take effect with the next message: a
   run_slash_command: `Run a slash command, as the user would by typing /name in the composer: a custom command file (.nexgile/commands, .claude/commands, .cursor/commands, .github/prompts, or the global ones), a built-in prompt command (init, review, security-review, create-skill), or an MCP server's prompt (mcp__<source>__<prompt>).
 
 The result is the command's instructions with its arguments filled in: follow them in this turn. Commands marked disable-model-invocation, and the app's own commands (btw, context, goal…), are only for the user and are refused. An unknown name returns the commands you can run.`,
+
+  run_journeys: `Rerun saved end-to-end journeys and get the pass/fail grid: journeys down, environments (on each device) across.
+
+A journey is a Playwright test saved in an e2e folder of the chat's folder (e2e/<name>.spec.ts or .spec.js), written by you or by the user with Record test in the Browser panel. This tool runs those files with the project's own Playwright Test, in each environment, with no retries, and reads the result from the runner's own report. A journey passes ONLY when it passes here; what you saw while driving the browser is not a pass.
+
+Each environment's run gets:
+- its address as Playwright's baseURL (and BASE_URL), so use relative paths: page.goto('/login');
+- its test accounts (.nexgile/browser.json, approved by the user) as E2E_<ACCOUNT>_<FIELD> variables (E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_ADMIN_OTP_KEY), the same names in every environment, so one journey runs in all of them. Read them with process.env. Never write a password, a code or an environment's own fill name (STAGING_ADMIN_PASSWORD) into a test;
+- its guardrails: production runs only journeys tagged @smoke, and a journey tagged @seed runs only where there is seed data (local, dev).
+
+The result is the grid, each failure with its message, screenshot and trace, each journey's page health (console errors, page errors, failed requests) when its page had any, what was not checked (a toHaveScreenshot with no baseline yet is "not checked", never failed, and your not_checked items), the baselines written, what the guardrails left out, and what could not run and why. Each environment's rerun is a command the user approves like any other. @playwright/test must be installed in the folder: never install it, or a browser, yourself.`,
 
   security_scan: `Run the security scanner (the app's own rules: "Nexgile rules", for secrets, injection, unsafe deserialization, disabled TLS checks, and credential and shell patterns) over the files a diff changes, and return only the findings on the changed lines.
 
@@ -1060,6 +1086,9 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   // Slash commands (MSH-10): expands a command for the model; the work it describes goes through the usual tools
   { name: 'run_slash_command', description: TOOL_DESCRIPTIONS.run_slash_command, inputSchema: RunSlashCommandSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleRunSlashCommand },
   { name: 'security_scan', description: TOOL_DESCRIPTIONS.security_scan, inputSchema: SecurityScanSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSecurityScan },
+  // Rerun saved journeys (BRW-09). Judged like the Bash command `npx playwright test <files>` (see pre-tool-use),
+  // so Explore blocks it and Ask asks.
+  { name: 'run_journeys', description: TOOL_DESCRIPTIONS.run_journeys, inputSchema: RunJourneysSchema, executionMode: 'registry', safeMode: 'allow', handler: handleRunJourneys },
   { name: 'plan_exit', description: TOOL_DESCRIPTIONS.plan_exit, inputSchema: PlanExitSchema, executionMode: 'registry', safeMode: 'allow', handler: handlePlanExit },
   { name: 'config_validate', description: TOOL_DESCRIPTIONS.config_validate, inputSchema: ConfigValidateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleConfigValidate },
   { name: 'skill_validate', description: TOOL_DESCRIPTIONS.skill_validate, inputSchema: SkillValidateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSkillValidate },
@@ -1154,6 +1183,8 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   switch_mode: 'always',
   run_slash_command: 'always',
   security_scan: 'always',
+  // Rerun the journeys a web app's checks are saved as (BRW-09)
+  run_journeys: 'always',
   plan_exit: 'always',
   list_background_tasks: 'always',
   // Dev servers in named terminals: core to building and checking web apps
