@@ -20,3 +20,28 @@ export function providerEndpointEnv(provider: string | undefined, baseUrl: strin
   }
   return {};
 }
+
+/** Regional endpoints of a Pi provider that a connection may use instead of its default one. */
+const REGIONAL_BASE_URL_HOSTS: Readonly<Record<string, readonly string[]>> = {
+  // OpenAI data residency (the OpenAI EU / OpenAI US presets, PRV-05)
+  openai: ['eu.api.openai.com', 'us.api.openai.com'],
+};
+
+/**
+ * The base URL to put on a Pi provider for this connection, when the connection's
+ * base URL is one of the provider's regional endpoints (Pi provider ids, after
+ * `toPiProviderId`). Any other base URL leaves the provider's own one in place.
+ */
+export function providerBaseUrlOverride(provider: string | undefined, baseUrl: string | undefined): { provider: string; baseUrl: string } | null {
+  const url = baseUrl?.trim();
+  if (!provider || !url) return null;
+  const hosts = REGIONAL_BASE_URL_HOSTS[provider];
+  if (!hosts) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' || !hosts.includes(parsed.hostname)) return null;
+    return { provider, baseUrl: url.replace(/\/+$/, '') };
+  } catch {
+    return null;
+  }
+}

@@ -505,8 +505,10 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       }
     }
     const { getModels } = await import('@earendil-works/pi-ai/compat')
+    const { toPiProviderId } = await import('@nexgile/shared/config')
     try {
-      const models = getModels(provider as Parameters<typeof getModels>[0])
+      // The preset key is Craft's id: Azure OpenAI is `azure` in the Pi SDK, OpenAI EU/US are `openai`
+      const models = getModels(toPiProviderId(provider) as Parameters<typeof getModels>[0])
       const sorted = [...models].sort((a, b) => b.cost.output - a.cost.output || b.cost.input - a.cost.input)
       return {
         models: sorted.map(m => ({

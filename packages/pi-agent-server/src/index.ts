@@ -120,7 +120,7 @@ import { createProfileBashToolDefinition } from './profile-shell.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
 import { toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
-import { providerEndpointEnv } from './provider-endpoint-env.ts';
+import { providerBaseUrlOverride, providerEndpointEnv } from './provider-endpoint-env.ts';
 
 // ============================================================
 // Types — JSONL Protocol
@@ -632,6 +632,8 @@ async function createAuthenticatedRuntime(): Promise<{
       } else if (hasCustomEndpoint && !initConfig?.customEndpoint) {
         debugLog('Custom endpoint without protocol config — models may not resolve. Set customEndpoint.api for proper routing.');
       }
+
+      applyProviderBaseUrlOverride(modelRegistry);
 
       // Publish at creation (not in ensureSession) so update_runtime_config can
       // re-register custom endpoint models even before any session exists.
@@ -1553,6 +1555,26 @@ function applyProviderEndpointEnv(config: InitMessage): void {
   }
 }
 
+/**
+ * A regional endpoint of a known provider (OpenAI EU / US) replaces the provider's
+ * base URL in the registry, so its models are called there with the stored key.
+ * Custom endpoints have their own provider and are left alone.
+ */
+let baseUrlOverrideProvider: string | null = null;
+function applyProviderBaseUrlOverride(registry: PiModelRegistry): void {
+  // An edited connection: drop the previous override first (restores the built-in provider)
+  if (baseUrlOverrideProvider) {
+    registry.unregisterProvider(baseUrlOverrideProvider);
+    baseUrlOverrideProvider = null;
+  }
+  if (!initConfig || initConfig.customEndpoint) return;
+  const override = providerBaseUrlOverride(initConfig.piAuth?.provider, initConfig.baseUrl);
+  if (!override) return;
+  registry.registerProvider(override.provider, { baseUrl: override.baseUrl });
+  baseUrlOverrideProvider = override.provider;
+  debugLog(`Provider ${override.provider}: base URL ${override.baseUrl}`);
+}
+
 /** Craft wire auth with the provider id the Pi SDK knows (see pi-provider-ids.ts). */
 function toPiAuth(piAuth: NonNullable<InitMessage['piAuth']>): NonNullable<InitMessage['piAuth']> {
   return { ...piAuth, provider: toPiProviderId(piAuth.provider) };
@@ -1881,6 +1903,7 @@ async function handleUpdateRuntimeConfig(msg: RuntimeConfigUpdateMessage): Promi
       customModels: msg.customModels,
     };
     applyProviderEndpointEnv(initConfig);
+    if (piModelRegistry) applyProviderBaseUrlOverride(piModelRegistry);
 
     if (piModelRegistry && initConfig.baseUrl?.trim() && initConfig.customEndpoint) {
       const modelEntries: CustomEndpointModelEntry[] = (initConfig.customModels?.length

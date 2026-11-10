@@ -32,6 +32,8 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 ## Bug Fixes
 
+- **OpenAI EU, OpenAI US and Azure OpenAI setup** — The OpenAI EU and OpenAI US presets now list OpenAI's models in the Best / Balanced / Fast pickers and send every request to the region's endpoint (`eu.api.openai.com`, `us.api.openai.com`); before, chats on them found no model. Azure OpenAI lists its models in the pickers again. Groq, Cerebras, Hugging Face and the other providers stay as they are: OpenCode retires none of them.
+
 - **Automation docs match what runs** — The automations guide the agent follows, and the automations page on the website, still described the removed `command` action and listed agent events such as `PreToolUse` and `Stop`, which never run actions. The agent could set up automations that silently did nothing. Both now list only the events that trigger automations and document webhook and script actions; scripts are the way to run your own code when an event fires. Fixes [#1117](https://github.com/craft-ai-agents/craft-agents-oss/issues/1117).
 
 - **One broken automation no longer stops the rest** — When a single automation in `automations.json` was invalid (for example one using the removed `command` action, or a typo in a cron expression or regex), the whole file was ignored and none of your automations ran, while the Automations list still showed them all. Now only that automation is skipped: the list marks it **Not running** and its page says why. If the file isn't valid JSON, the list now says so instead of showing nothing, and automations that were already running keep running until it's fixed. The list now also shows script automations, which were missing from it.

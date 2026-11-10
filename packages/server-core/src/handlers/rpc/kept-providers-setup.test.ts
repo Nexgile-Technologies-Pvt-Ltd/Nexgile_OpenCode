@@ -1,0 +1,125 @@
+/**
+ * PRV-05: Groq, Cerebras, Hugging Face (retired in the reference app) and
+ * OpenCode's own (➕) providers still add and list models. The setup screen's
+ * model lists and the connection setup go through the real RPC handlers, with
+ * the payloads the API key screen sends. No retirement list exists.
+ */
+import { beforeAll, describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import * as sharedConfig from '@nexgile/shared/config'
+import { getLlmConnection, registerPiModelResolver, getPiModelsForAuthProvider, getAllPiModels } from '@nexgile/shared/config'
+import { getCredentialManager } from '@nexgile/shared/credentials'
+import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
+import { createBuiltInConnection } from '@nexgile/server-core/domain'
+import { registerLlmConnectionsHandlers } from './llm-connections'
+
+type Handler = (ctx: unknown, ...args: any[]) => Promise<any>
+const handlers = new Map<string, Handler>()
+
+beforeAll(() => {
+  // Setup writes config.json and credentials: only into the run's throwaway config dir
+  // (scripts/test-preload.ts, loaded by `bun test` from the repo root)
+  if (!process.env.NEXGILE_CONFIG_DIR) throw new Error('Run from the repository root so the test preload sets NEXGILE_CONFIG_DIR')
+  // That folder starts without a config file
+  if (!loadStoredConfig()) saveConfig({ workspaces: [], activeWorkspaceId: null, activeSessionId: null } as never)
+  // As the app does at startup
+  registerPiModelResolver(piAuthProvider => (piAuthProvider ? getPiModelsForAuthProvider(piAuthProvider) : getAllPiModels()))
+  const server = { handle: (channel: string, handler: Handler) => handlers.set(channel, handler), push: () => {}, invokeClient: async () => undefined, hasClientCapability: () => false, findClientsWithCapability: () => [] }
+  const deps = {
+    sessionManager: { reinitializeAuth: async () => {} },
+    platform: { logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} } },
+    oauthFlowStore: {},
+  }
+  registerLlmConnectionsHandlers(server as never, deps as never)
+})
+
+const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!({ clientId: 'test' }, ...args)
+
+/** Pi catalog presets of the API key screen: preset key (stored as piAuthProvider), label, preset URL. */
+const KEPT_PI_PRESETS = [
+  { preset: 'groq', label: 'Groq', url: 'https://api.groq.com/openai/v1' },
+  { preset: 'cerebras', label: 'Cerebras', url: 'https://api.cerebras.ai/v1' },
+  { preset: 'huggingface', label: 'Hugging Face', url: 'https://router.huggingface.co/v1' },
+  { preset: 'azure-openai-responses', label: 'Azure OpenAI', url: 'https://kept-test.openai.azure.com/openai/v1' },
+  { preset: 'cloudflare-ai-gateway', label: 'Cloudflare AI Gateway', url: 'https://gateway.ai.cloudflare.com/v1/acc123/gw456' },
+  { preset: 'kimi-coding', label: 'Kimi (Coding)', url: 'https://api.kimi.com/coding' },
+  { preset: 'openai-eu', label: 'OpenAI EU', url: 'https://eu.api.openai.com/v1' },
+  { preset: 'openai-us', label: 'OpenAI US', url: 'https://us.api.openai.com/v1' },
+  { preset: 'minimax-cn', label: 'Minimax CN', url: 'https://api.minimaxi.com/anthropic' },
+  { preset: 'moonshotai-cn', label: 'Moonshot AI (CN)', url: 'https://api.moonshot.cn/v1' },
+]
+
+describe('kept providers add and list models (PRV-05)', () => {
+  for (const [index, kept] of KEPT_PI_PRESETS.entries()) {
+    it(`${kept.label}: the setup screen lists its models and the connection is added with them`, async () => {
+      // The Best / Balanced / Fast pickers are filled from this list
+      const listed = await call(RPC_CHANNELS.pi.GET_PROVIDER_MODELS, kept.preset)
+      expect(listed.models.length).toBeGreaterThan(0)
+      const tiers = [listed.models[0].id, listed.models[Math.min(1, listed.models.length - 1)].id, listed.models.at(-1).id]
+
+      // What ApiKeyInput sends for a preset with model pickers
+      // A new API key connection gets the next free pi-api-key-<n> slug
+      const slug = `pi-api-key-${index + 2}`
+      const result = await call(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, {
+        slug,
+        credential: `key-for-${kept.preset}`,
+        baseUrl: kept.url,
+        defaultModel: tiers[0],
+        models: tiers,
+        piAuthProvider: kept.preset,
+        modelSelectionMode: 'userDefined3Tier',
+      })
+      expect(result).toEqual({ success: true })
+
+      const connection = getLlmConnection(slug)!
+      expect(connection.providerType).toBe('pi')
+      expect(connection.piAuthProvider).toBe(kept.preset)
+      expect(connection.name).toBe(`Nexgile Code Backend (${kept.label})`)
+      const ids = (connection.models ?? []).map(m => (typeof m === 'string' ? m : m.id))
+      expect(ids).toEqual(tiers)
+      expect(ids).toContain(connection.defaultModel!)
+      expect(await getCredentialManager().getLlmApiKey(slug)).toBe(`key-for-${kept.preset}`)
+    })
+  }
+
+  it('Groq, Cerebras and Hugging Face are offered as API key providers under their labels', async () => {
+    const providers: Array<{ key: string; label: string }> = await call(RPC_CHANNELS.pi.GET_API_KEY_PROVIDERS)
+    for (const [key, label] of [['groq', 'Groq'], ['cerebras', 'Cerebras'], ['huggingface', 'Hugging Face']]) {
+      expect(providers).toContainEqual(expect.objectContaining({ key, label }))
+    }
+  })
+
+  it('GitHub Copilot and Claude Pro/Max connections are created with their models', () => {
+    const copilot = createBuiltInConnection('github-copilot')
+    expect(copilot).toMatchObject({ name: 'GitHub Copilot', providerType: 'pi', authType: 'oauth', piAuthProvider: 'github-copilot' })
+    expect(copilot.models!.length).toBeGreaterThan(0)
+    const claude = createBuiltInConnection('claude-max')
+    expect(claude).toMatchObject({ name: 'Claude Max', providerType: 'anthropic', authType: 'oauth' })
+    expect(claude.models!.length).toBeGreaterThan(0)
+  })
+
+  it('Manifest, OpenCode Go and an Anthropic-compatible endpoint are added as custom endpoints', async () => {
+    for (const [slug, api, url, model] of [
+      ['pi-api-key-40', 'openai-completions', 'https://app.manifest.build/v1', 'auto'],
+      ['pi-api-key-41', 'openai-completions', 'https://opencode.ai/zen/go/v1', 'kimi-k2.6'],
+      ['anthropic-api', 'anthropic-messages', 'https://llm.example.com', 'claude-opus-5-5'],
+    ] as const) {
+      const result = await call(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, {
+        slug, credential: 'custom-key', baseUrl: url, defaultModel: model, models: [model],
+        piAuthProvider: api === 'anthropic-messages' ? 'anthropic' : 'openai', customEndpoint: { api },
+      })
+      expect(result).toEqual({ success: true })
+      expect(getLlmConnection(slug)).toMatchObject({ providerType: 'pi_compat', baseUrl: url, customEndpoint: { api }, defaultModel: model })
+    }
+  })
+})
+
+describe('no retirement list (PRV-05)', () => {
+  it('has no retired providers or retirement message', () => {
+    expect(Object.keys(sharedConfig).filter(name => /retired/i.test(name))).toEqual([])
+    const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../shared/src/i18n/locales/en.json'), 'utf-8')) as Record<string, string>
+    expect(Object.entries(en).filter(([key, value]) => /retired/i.test(key) || /provider.*(retired|no longer supported)/i.test(value))).toEqual([])
+  })
+})
