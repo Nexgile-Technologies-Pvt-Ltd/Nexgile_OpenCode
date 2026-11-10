@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { LLMQueryOptions, LLMQueryRequest, LLMQueryResult } from '@nexgile/shared/agent/llm-tool'
-import { BTW_ANSWER_MAX, BTW_HISTORY_MAX, BTW_IMAGE_PLACEHOLDER, BTW_SYSTEM_PROMPT_MARKER } from '@nexgile/shared/slash-commands/btw'
+import { BTW_ANSWER_MAX, BTW_HISTORY_MAX, BTW_IMAGE_PLACEHOLDER, BTW_SYSTEM_PROMPT, BTW_SYSTEM_PROMPT_MARKER } from '@nexgile/shared/slash-commands/btw'
 import * as btw from './session-manager/btw'
 
 const configDir = mkdtempSync(join(tmpdir(), 'btw-test-'))
@@ -98,7 +98,7 @@ describe('/btw side questions', () => {
   })
 
   it('keeps the last 20 exchanges on disk, keyed by a hash of the session id, and Clear deletes them', async () => {
-    const { manager, managed } = setup(async request => ({ text: `answer to ${request.prompt.split('Side question: ')[1]}` }))
+    const { manager, managed } = setup(async request => ({ text: `answer to ${request.prompt.split('Current side question: ')[1]}` }))
     for (let i = 0; i < BTW_HISTORY_MAX + 3; i++) await btw.askBtw.call(manager, managed, `q${i}`, `id${i}`)
     const path = btw.btwHistoryPath(managed.id)
     expect(path.startsWith(join(configDir, 'btw'))).toBe(true)
@@ -122,7 +122,17 @@ describe('/btw side questions', () => {
     const { manager, managed, calls } = setup(async () => ({ text: 'EARLIER-ANSWER-1' }))
     await btw.askBtw.call(manager, managed, 'first?', 'e1')
     await btw.askBtw.call(manager, managed, 'second?', 'e2')
-    expect(calls[1]!.request.prompt).toContain('Q: first?\nA: EARLIER-ANSWER-1')
+    expect(calls[1]!.request.prompt).toContain('Previous side questions (separate from the main conversation):\n\nQuestion: first?\nAnswer: EARLIER-ANSWER-1\n\nCurrent side question: second?')
+  })
+
+  it('uses the Coding Agent system prompt and says when the question does not fit the model', async () => {
+    const { manager, managed, calls } = setup(async () => ({ text: 'ok' }))
+    await btw.askBtw.call(manager, managed, 'q?', 'p1')
+    expect(calls[0]!.request.systemPrompt).toBe(BTW_SYSTEM_PROMPT)
+    expect(calls[0]!.request.prompt).toStartWith('Conversation snapshot (reference only; it may be shortened):\n\nuser: ')
+    managed.tokenUsage.contextWindow = 100
+    const tooLarge = await btw.askBtw.call(manager, managed, 'x'.repeat(4000), 'p2')
+    expect(tooLarge).toMatchObject({ status: 'error', error: "The side question is too large for this model's context window." })
   })
 
   it('subtasks share their root chat’s side thread', async () => {

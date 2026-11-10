@@ -5,8 +5,10 @@
  * merged with the curated registry and the user's and organization's
  * registries (#63): search, category filter, Verified badges, Load more,
  * Refresh catalog, and a message when a registry (or the network) is down.
- * Install opens the install dialog (Install to Global or This project,
- * runtime, credentials); rows show Available / Installed / Update available.
+ * Add opens the install dialog (Install to Global or This folder, runtime,
+ * credentials). A row's name links to the server's page; its metadata line
+ * gives category, transport and "Needs credentials"; a badge marks Installed
+ * or Update available (no badge means available, as in the reference).
  *
  * Installed tab: only the servers installed from the marketplace, with Update
  * and Uninstall (removed from the file they were installed to).
@@ -16,7 +18,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
-import { ArrowLeft, ArrowUpCircle, BadgeCheck, RefreshCw, Search, Server, WifiOff } from 'lucide-react'
+import { ArrowLeft, ArrowUpCircle, BadgeCheck, ExternalLink, KeyRound, RefreshCw, Search, Server, WifiOff } from 'lucide-react'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -65,6 +67,23 @@ const RUNTIME_LABEL_KEYS: Record<NonNullable<McpCatalogEntry['runtime']>, string
 }
 
 const SEARCH_DELAY_MS = 300
+
+/** How the server is reached: `stdio` for a local process, else its remote transport */
+function transportOf(entry: McpCatalogEntry): string {
+  if (entry.mcp.command) return 'stdio'
+  return entry.mcp.type === 'sse' ? 'sse' : 'http'
+}
+
+/** The server takes a key or token before it will connect */
+function needsCredentials(entry: McpCatalogEntry): boolean {
+  return (entry.inputs ?? []).some(i => i.isSecret || i.isRequired) || entry.mcp.authType === 'bearer'
+}
+
+/** The server's own page (the row's name links to it) */
+function pageUrl(entry: McpCatalogEntry): string | undefined {
+  const url = entry.homepage ?? entry.repository
+  return url && /^https?:\/\//.test(url) ? url : undefined
+}
 
 function useDebounced<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = React.useState(value)
@@ -164,7 +183,20 @@ function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChang
       <EntryIcon entry={entry} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className={settingsUI.label}>{entry.name}</span>
+          {pageUrl(entry) ? (
+            <button
+              type="button"
+              className={cn(settingsUI.label, 'inline-flex items-center gap-1 text-accent hover:underline')}
+              title={t('mcpMarketplace.openPage', { name: entry.name })}
+              data-testid="mcp-marketplace-page-link"
+              onClick={() => void window.electronAPI.openUrl(pageUrl(entry)!)}
+            >
+              {entry.name}
+              <ExternalLink className="size-3" aria-hidden />
+            </button>
+          ) : (
+            <span className={settingsUI.label}>{entry.name}</span>
+          )}
           {entry.verified && (
             <span className="inline-flex items-center gap-1 rounded-sm bg-accent/10 px-1.5 py-px text-caption text-accent" data-testid="mcp-marketplace-verified">
               <BadgeCheck className="size-3" aria-hidden />
@@ -182,6 +214,20 @@ function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChang
           )}
         </div>
         <p className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2')}>{entry.description}</p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-tertiary" data-testid="mcp-marketplace-meta">
+          {entry.categories?.[0] && <span>{t(CATEGORY_LABEL_KEYS[entry.categories[0]])}</span>}
+          {entry.categories?.[0] && <span aria-hidden>·</span>}
+          <span>{transportOf(entry)}</span>
+          {needsCredentials(entry) && (
+            <>
+              <span aria-hidden>·</span>
+              <span className="inline-flex items-center gap-1 text-warning" data-testid="mcp-marketplace-needs-credentials">
+                <KeyRound className="size-3" aria-hidden />
+                {t('mcpMarketplace.needsCredentials')}
+              </span>
+            </>
+          )}
+        </p>
         <p className="mt-0.5 text-caption text-tertiary" data-testid="mcp-marketplace-source">
           {[
             entry.publisher,
@@ -205,7 +251,7 @@ function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChang
             aria-label={t('mcpMarketplace.install.installNamed', { name: entry.name })}
             onClick={() => onInstall({ registryId: item.registryId, entryId: entry.id, ...(entry.sourceName ? { sourceName: entry.sourceName } : {}) })}
           >
-            {t('mcpInstall.install')}
+            {t('mcpMarketplace.install.action')}
           </Button>
         ) : installs.length === 0 ? (
           <>
@@ -292,16 +338,17 @@ function InstalledRow({ item, workspaceId, onChanged }: { item: McpInstalledItem
   )
 }
 
-function StatusBanner({ page, offline, onRetry, retrying }: { page: McpMarketplacePage | null; offline: boolean; onRetry: () => void; retrying: boolean }) {
+function StatusBanner({ page, offline, onRetry, retrying, hasEntries }: { page: McpMarketplacePage | null; offline: boolean; onRetry: () => void; retrying: boolean; hasEntries: boolean }) {
   const { t } = useTranslation()
   const status = offline ? 'offline' : page?.status ?? 'ok'
   if (status === 'ok') return null
   const failed = (page?.sources ?? []).filter((s: McpMarketplaceSourceStatus) => s.state !== 'ok')
+  // A registry failing while results show means the list is short, not that the store is offline
   const message = status === 'offline'
     ? t('mcpMarketplace.errors.offline')
-    : status === 'unavailable'
+    : status === 'unavailable' || !hasEntries
       ? t('mcpMarketplace.errors.unavailable')
-      : t('mcpMarketplace.errors.degraded', { registries: failed.map(s => s.name).join(', ') })
+      : t('mcpMarketplace.errors.degraded')
   return (
     <div
       role="status"
@@ -535,6 +582,19 @@ export default function McpMarketplacePage() {
             )}
           </div>
           <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label={t('mcpMarketplace.categories')}>
+            <button
+              type="button"
+              aria-pressed={category === null}
+              onClick={() => setCategory(null)}
+              className={cn(
+                'rounded-full border px-2.5 py-0.5 text-label-sm transition-colors',
+                category === null
+                  ? 'border-accent bg-accent/10 text-accent'
+                  : 'border-border/60 text-secondary hover:bg-fill-hover',
+              )}
+            >
+              {t('mcpMarketplace.allCategories')}
+            </button>
             {CATEGORIES.map(id => (
               <button
                 key={id}
@@ -552,10 +612,11 @@ export default function McpMarketplacePage() {
               </button>
             ))}
           </div>
-          <StatusBanner page={page} offline={!online} onRetry={() => void refresh()} retrying={refreshing} />
+          <StatusBanner page={page} offline={!online} onRetry={() => void refresh()} retrying={refreshing} hasEntries={entries.length > 0} />
           {loading && entries.length === 0 ? (
-            <div className="flex items-center justify-center py-12">
-              <Spinner className="text-lg text-tertiary" />
+            <div role="status" className="flex items-center justify-center gap-2 py-12 text-label text-tertiary">
+              <Spinner className="text-lg" />
+              {t('mcpMarketplace.loading')}
             </div>
           ) : entries.length === 0 ? (
             <SettingsCard>
@@ -581,7 +642,7 @@ export default function McpMarketplacePage() {
             <div className="mt-3 flex justify-center">
               <Button variant="secondary" size="sm" onClick={() => void loadMore()} disabled={loadingMore}>
                 {loadingMore ? <Spinner className="text-sm" /> : null}
-                {t('mcpMarketplace.loadMore')}
+                {loadingMore ? t('mcpMarketplace.loadingMore') : t('mcpMarketplace.loadMore')}
               </Button>
             </div>
           )}

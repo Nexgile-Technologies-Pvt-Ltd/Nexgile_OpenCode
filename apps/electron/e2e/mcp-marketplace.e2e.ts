@@ -158,6 +158,10 @@ test('browses the MCP Registry and Smithery with search, categories, paging and 
     await expect(row(window, 'PG Helper').getByTestId('mcp-marketplace-verified')).toHaveCount(0)
     await expect(row(window, 'Postgres Explorer').getByTestId('mcp-marketplace-source')).toContainText('MCP Registry')
     await expect(row(window, 'Neon Postgres').getByTestId('mcp-marketplace-source')).toContainText('Smithery')
+    // The name links to the server's page; the metadata line gives the transport
+    await expect(row(window, 'Neon Postgres').getByTestId('mcp-marketplace-page-link')).toHaveAttribute('title', 'Open Neon Postgres page')
+    await expect(row(window, 'Neon Postgres').getByTestId('mcp-marketplace-meta')).toContainText('http')
+    await expect(row(window, 'Neon Postgres').getByRole('button', { name: 'Install Neon Postgres' })).toHaveText('Add')
     // AC4: the organization's blocked entry never shows.
     await expect(row(window, 'Blocked Postgres')).toHaveCount(0)
     if (shots) await window.screenshot({ path: join(shots, 'mcp01-postgres.png') })
@@ -166,15 +170,16 @@ test('browses the MCP Registry and Smithery with search, categories, paging and 
     await window.getByRole('button', { name: 'Clear filters' }).click()
     await expect(window.getByLabel('Search MCP servers')).toHaveValue('')
     await expect(window.getByRole('button', { name: 'Clear filters' })).toHaveCount(0)
-    await window.getByRole('group', { name: 'Categories' }).getByRole('button', { name: 'Design' }).click()
+    await window.getByRole('group', { name: 'Filter by category' }).getByRole('button', { name: 'Design' }).click()
     await expect(row(window, 'Figma Files')).toBeVisible()
     await expect(row(window, 'Neon Postgres')).toHaveCount(0)
-    await expect(window.getByRole('group', { name: 'Categories' }).getByRole('button', { name: 'Design' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(window.getByRole('group', { name: 'Filter by category' }).getByRole('button', { name: 'Design' })).toHaveAttribute('aria-pressed', 'true')
     if (shots) await window.screenshot({ path: join(shots, 'mcp01-design.png') })
     await window.getByRole('button', { name: 'Clear filters' }).click()
     await expect(row(window, 'Neon Postgres')).toBeVisible()
     await expect(row(window, 'Context7')).toBeVisible()
-    await expect(window.getByRole('group', { name: 'Categories' }).getByRole('button', { name: 'Design' })).toHaveAttribute('aria-pressed', 'false')
+    await expect(window.getByRole('group', { name: 'Filter by category' }).getByRole('button', { name: 'Design' })).toHaveAttribute('aria-pressed', 'false')
+    await expect(window.getByRole('group', { name: 'Filter by category' }).getByRole('button', { name: 'All categories' })).toHaveAttribute('aria-pressed', 'true')
 
     // Load more pages through the registry.
     await window.getByLabel('Search MCP servers').fill('bulk')
@@ -192,7 +197,8 @@ test('browses the MCP Registry and Smithery with search, categories, paging and 
     await window.getByRole('button', { name: 'Refresh catalog' }).click()
     const status = window.getByTestId('mcp-marketplace-status')
     await expect(status).toHaveAttribute('data-status', 'degraded')
-    await expect(status).toContainText('Some registries are not answering (Smithery)')
+    await expect(status).toContainText('Some servers could not be loaded. One of the registries did not respond, so this list is incomplete.')
+    await expect(status).toContainText('Smithery')
     await expect(row(window, 'Postgres Explorer')).toBeVisible()
     if (shots) await window.screenshot({ path: join(shots, 'mcp01-degraded.png') })
 
@@ -200,7 +206,7 @@ test('browses the MCP Registry and Smithery with search, categories, paging and 
     await registries.stop()
     await window.getByRole('button', { name: 'Refresh catalog' }).click()
     await expect(status).toHaveAttribute('data-status', 'offline')
-    await expect(status).toContainText("You're offline. Connect to the internet to browse the MCP registries.")
+    await expect(status).toContainText('Could not reach the MCP registry.')
     if (shots) await window.screenshot({ path: join(shots, 'mcp01-offline.png') })
     registries.smithery = 'ok'
     await registries.start()
@@ -212,7 +218,7 @@ test('browses the MCP Registry and Smithery with search, categories, paging and 
     await row(window, 'Neon Postgres').getByRole('button', { name: 'Install Neon Postgres' }).click()
     const dialog = window.getByTestId('mcp-marketplace-install-dialog')
     await expect(dialog.getByTestId('mcp-marketplace-install-target')).toHaveText('https://server.smithery.ai/neon/postgres/mcp')
-    await dialog.getByRole('button', { name: 'Install', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click()
     await expect(dialog).toBeHidden()
     await expect(row(window, 'Neon Postgres').getByText('Installed', { exact: true })).toBeVisible()
     expect(readJson(join(profile.configDir, 'mcp.json')).mcpServers['neon-postgres']).toMatchObject({ url: 'https://server.smithery.ai/neon/postgres/mcp' })

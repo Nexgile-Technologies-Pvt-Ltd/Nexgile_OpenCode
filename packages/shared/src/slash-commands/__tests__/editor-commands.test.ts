@@ -16,7 +16,7 @@ import {
   resolveBuiltinSlashCommand,
 } from '../index.ts'
 import { GOAL_JUDGE_MARKER, MAX_GOAL_CONTINUATIONS, buildGoalJudgePrompt, normalizeSessionGoal, parseGoalVerdict } from '../goal.ts'
-import { BTW_IMAGE_PLACEHOLDER, buildBtwPrompt, buildBtwTranscript } from '../btw.ts'
+import { BTW_IMAGE_PLACEHOLDER, BTW_SYSTEM_PROMPT, btwMaxInputTokens, buildBtwPrompt, buildBtwTranscript } from '../btw.ts'
 import { buildBatchTaskPrompt, parseBatchPlan } from '../batch.ts'
 import { applyImportPlan, planImport } from '../import-plan.ts'
 import { applySkillMigration, planSkillMigration } from '../migrate-skills.ts'
@@ -219,7 +219,7 @@ describe('/btw transcript', () => {
       msg({ role: 'user', content: 'OLD QUESTION before compaction' }),
       msg({ role: 'info', content: 'Compacted', statusType: 'compaction_complete' }),
       msg({ role: 'user', content: 'Change the auth flow', attachments: [{ type: 'image', name: 'shot.png', mimeType: 'image/png' } as never] }),
-      msg({ role: 'tool', content: '', toolName: 'Edit', toolInput: { file_path: 'auth.ts' }, toolResult: 'edited auth.ts' }),
+      msg({ role: 'tool', content: '', toolName: 'Edit', toolUseId: 'tu-1', toolInput: { file_path: 'auth.ts' }, toolResult: 'edited auth.ts' }),
       msg({ role: 'tool', content: '', toolName: 'Read', toolInput: { file_path: 'inner.ts' }, toolResult: 'SUBAGENT INTERNAL', parentToolUseId: 'agent-1' }),
       msg({ role: 'error', content: 'ERROR ROW' }),
       msg({ role: 'assistant', content: 'I changed auth.ts to use tokens.' }),
@@ -228,14 +228,42 @@ describe('/btw transcript', () => {
     const transcript = buildBtwTranscript(messages)
     expect(JSON.stringify(messages)).toBe(before)
     expect(transcript).not.toContain('OLD QUESTION')
-    expect(transcript).toContain('User:\nChange the auth flow')
-    expect(transcript).toContain(BTW_IMAGE_PLACEHOLDER)
-    expect(transcript).toContain('Tool call Edit: {"file_path":"auth.ts"}')
-    expect(transcript).toContain('Tool result: edited auth.ts')
-    expect(transcript).toContain('Assistant: I changed auth.ts to use tokens.')
+    expect(transcript).toContain(`user: Change the auth flow\n${BTW_IMAGE_PLACEHOLDER}`)
+    expect(transcript).toContain('assistant: [Tool: Edit] {"file_path":"auth.ts"}')
+    expect(transcript).toContain('user: [Tool result: tu-1] edited auth.ts')
+    expect(transcript).toContain('assistant: I changed auth.ts to use tokens.')
     expect(transcript).not.toContain('SUBAGENT INTERNAL')
     expect(transcript).not.toContain('ERROR ROW')
-    expect(buildBtwPrompt(transcript, 'what changed in auth?')).toEndWith('Side question: what changed in auth?')
+  })
+
+  it('composes the prompt as the Coding Agent does', () => {
+    expect(buildBtwPrompt('user: hi', 'what changed?', [{ question: 'a?', answer: 'b' }, { question: 'c?', answer: '' }])).toBe([
+      'Conversation snapshot (reference only; it may be shortened):',
+      'user: hi',
+      'Previous side questions (separate from the main conversation):',
+      'Question: a?\nAnswer: b',
+      'Current side question: what changed?',
+    ].join('\n\n'))
+    expect(buildBtwPrompt('', 'q')).toContain('[No completed conversation yet]')
+    expect(BTW_SYSTEM_PROMPT.split('\n')).toHaveLength(7)
+    expect(BTW_SYSTEM_PROMPT).toStartWith('You answer side questions independently of the main coding conversation.')
+  })
+
+  it('fits the model: oldest side questions go first, then the snapshot is halved', () => {
+    expect(btwMaxInputTokens(undefined)).toBe(20_800)
+    expect(btwMaxInputTokens(1_000_000)).toBe(48_000)
+    expect(btwMaxInputTokens(100)).toBe(512)
+    const earlier = Array.from({ length: 30 }, (_, i) => ({ question: `q${i}`, answer: 'a'.repeat(400) }))
+    const count = (text: string) => text.length
+    const small = buildBtwPrompt('x'.repeat(3000), 'now?', earlier, { contextWindow: 1000, countTokens: count, systemPrompt: '' })
+    expect(small.length).toBeLessThanOrEqual(650)
+    expect(small).not.toContain('Question: q0')
+    expect(small).toEndWith('Current side question: now?')
+    // Up to 20 earlier exchanges when there is room
+    const roomy = buildBtwPrompt('', 'now?', earlier)
+    expect(roomy).not.toContain('Question: q9\n')
+    expect(roomy).toContain('Question: q10\n')
+    expect(() => buildBtwPrompt('', 'x'.repeat(5000), [], { contextWindow: 100, countTokens: count })).toThrow("The side question is too large for this model's context window.")
   })
 })
 
