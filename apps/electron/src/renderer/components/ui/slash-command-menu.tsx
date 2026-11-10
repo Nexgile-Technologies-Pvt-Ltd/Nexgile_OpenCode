@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from 'cmdk'
-import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Compass, Download, FileText, Gauge, Layers, MessageCircleQuestion, Minimize2, Puzzle, Rocket, Sparkles, SquareSlash, Target, Workflow } from 'lucide-react'
+import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Compass, Download, FilePlus2, FileSearch, FileText, Gauge, Layers, MessageCircleQuestion, Minimize2, Puzzle, Rocket, ShieldCheck, Sparkles, SquareSlash, Target, WandSparkles, Workflow } from 'lucide-react'
 import { Icon_Folder } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import {
@@ -15,7 +15,7 @@ import {
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
 import { DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER, isPermissionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
-import { EDITOR_COMMAND_IDS, EDITOR_SLASH_COMMANDS, SUBAGENT_COMMANDS, type EditorCommandId } from '@nexgile/shared/slash-commands'
+import { EDITOR_SLASH_COMMANDS, PROMPT_SLASH_COMMANDS, SUBAGENT_COMMANDS, isCommandNameSteeringCannotTake, type EditorCommandId, type PromptCommandId } from '@nexgile/shared/slash-commands'
 import type { SlashInvocation } from '@nexgile/shared/plugins/types'
 
 // ============================================================================
@@ -35,7 +35,10 @@ export type TypedSlashCommandId = `skill:${string}` | `command:${string}` | `ste
 /** Editor commands (MSH-09): `/btw`, `/context`… type `/name ` and are caught by the composer on send */
 export type EditorSlashCommandId = `editor:${EditorCommandId}`
 
-export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run' | 'schedule' | AgentSlashCommandId | TypedSlashCommandId | EditorSlashCommandId
+/** Prompt commands (MSH-08): `/init`, `/review`… type `/name `; the server builds their prompt on send */
+export type PromptSlashCommandId = `prompt:${PromptCommandId}`
+
+export type SlashCommandId = PermissionMode | 'compact' | 'workflow-run' | 'schedule' | AgentSlashCommandId | TypedSlashCommandId | EditorSlashCommandId | PromptSlashCommandId
 
 /** The agent id of an `agent:<id>` command, or null for other commands. */
 export function agentIdFromSlashCommand(commandId: SlashCommandId): string | null {
@@ -712,9 +715,28 @@ export function editorSlashCommands(t: (key: string, options?: Record<string, un
   })
 }
 
-/** Whether a name is an editor command's (a steering file with that name is left out of the menu) */
-function isEditorCommandName(name: string): boolean {
-  return (EDITOR_COMMAND_IDS as readonly string[]).includes(name.toLowerCase())
+const PROMPT_COMMAND_ICONS: Record<PromptCommandId, React.ComponentType<{ className?: string }>> = {
+  init: FilePlus2,
+  review: FileSearch,
+  'security-review': ShieldCheck,
+  'create-skill': WandSparkles,
+}
+
+/** The prompt commands as `/` menu entries (descriptions from `slash.prompt.<id>.description`) */
+export function promptSlashCommands(t: (key: string, options?: Record<string, unknown>) => string): SlashCommand[] {
+  return PROMPT_SLASH_COMMANDS.map((command): SlashCommand => {
+    const Icon = PROMPT_COMMAND_ICONS[command.id]
+    return {
+      id: `prompt:${command.id}`,
+      label: `/${command.id}`,
+      description: t(`slash.prompt.${command.id}.description`, { defaultValue: command.description }),
+      ...(command.argumentHint ? { hint: command.argumentHint } : {}),
+      match: command.id,
+      icon: <Icon className={MENU_ICON_SIZE} />,
+      insertText: `/${command.id} `,
+      showDescriptionLine: true,
+    }
+  })
 }
 
 /**
@@ -726,8 +748,8 @@ export function buildSlashSections(
   t: (key: string, options?: Record<string, unknown>) => string,
 ): SlashSection[] {
   const result: SlashSection[] = []
-  // A steering file named like an editor command never replaces it (MSH-09)
-  const steering = allSteering.filter(file => !isEditorCommandName(file.name))
+  // A steering file named like an editor or prompt command (`/btw`, `/review`…) never replaces it (MSH-08/09)
+  const steering = allSteering.filter(file => !isCommandNameSteeringCannotTake(file.name))
 
   // Modes section
   result.push({
@@ -846,7 +868,9 @@ export function buildSlashSections(
     id: 'commands',
     label: 'Commands',
     items: [
-      // Editor commands first (MSH-09), then /compact, /schedule and the workflow runner
+      // Prompt commands (MSH-08) and editor commands (MSH-09) first, then /compact, /schedule and
+      // the workflow runner
+      ...promptSlashCommands(t),
       ...(editorCommands ? editorSlashCommands(t) : []),
       compactCommand,
       scheduleCommand,

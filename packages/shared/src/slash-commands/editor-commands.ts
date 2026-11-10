@@ -23,6 +23,8 @@
  * Pure data and parsing: safe to import in the renderer.
  */
 
+import { PROMPT_COMMAND_IDS } from './prompt-commands.ts';
+
 export const EDITOR_COMMAND_IDS = ['btw', 'context', 'memory', 'goal', 'batch', 'import', 'spec', 'migrate-to-skills'] as const;
 export type EditorCommandId = typeof EDITOR_COMMAND_IDS[number];
 
@@ -52,12 +54,21 @@ export const EDITOR_SLASH_COMMANDS: readonly EditorSlashCommand[] = [
  */
 export const BUILTIN_SLASH_COMMAND_NAMES: readonly string[] = ['compact', 'schedule', 'workflow-run', 'context-gatherer', 'general-task-execution'];
 
-/** Every reserved `/` name (lower case). */
-export const RESERVED_SLASH_COMMAND_NAMES: ReadonlySet<string> = new Set([...EDITOR_COMMAND_IDS, ...BUILTIN_SLASH_COMMAND_NAMES]);
+/** Every reserved `/` name (lower case): editor commands, prompt commands (MSH-08) and the rest. */
+export const RESERVED_SLASH_COMMAND_NAMES: ReadonlySet<string> = new Set([...EDITOR_COMMAND_IDS, ...PROMPT_COMMAND_IDS, ...BUILTIN_SLASH_COMMAND_NAMES]);
 
 /** Whether `/name` is a built-in or editor command that nothing else may replace. */
 export function isReservedSlashCommandName(name: string): boolean {
   return RESERVED_SLASH_COMMAND_NAMES.has(name.trim().replace(/^\//, '').toLowerCase());
+}
+
+/**
+ * Whether a steering file of this name is left out: editor and prompt commands always win over it
+ * (a steering file may still take a sub-agent command's name, E8-6).
+ */
+export function isCommandNameSteeringCannotTake(name: string): boolean {
+  const key = name.trim().replace(/^\//, '').toLowerCase();
+  return (EDITOR_COMMAND_IDS as readonly string[]).includes(key) || (PROMPT_COMMAND_IDS as readonly string[]).includes(key);
 }
 
 export function getEditorSlashCommand(id: string): EditorSlashCommand | undefined {

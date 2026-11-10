@@ -15,6 +15,9 @@
  * When a message names more than one, the order is: workflow run, agent,
  * plugin command or skill, steering file, sub-agent command.
  *
+ * Prompt commands (`/init`, `/review`, `/security-review`, `/create-skill`, MSH-08) are sent like
+ * a message; the server builds their prompt (prompt-commands.ts).
+ *
  * Editor commands (`/btw`, `/context`, `/memory`, `/goal`, `/batch`, `/import`, `/spec`,
  * `/migrate-to-skills`, MSH-09) are caught in the composer before send: editor-commands.ts.
  *
@@ -22,7 +25,9 @@
  */
 
 export * from './editor-commands.ts';
-import { EDITOR_COMMAND_IDS } from './editor-commands.ts';
+export * from './prompt-commands.ts';
+import { isCommandNameSteeringCannotTake } from './editor-commands.ts';
+import { isPromptCommandId, type PromptCommandId } from './prompt-commands.ts';
 
 export interface SubagentCommand {
   /** Text after the slash. */
@@ -93,20 +98,23 @@ export function buildSubagentCommandPrompt(command: SubagentCommand, args: strin
 }
 
 export type BuiltinSlashResolution =
+  // The server builds a prompt command's message (it reads the project), so it has none here
+  | { kind: 'prompt'; command: PromptCommandId; args: string; agentMessage?: undefined }
   | { kind: 'steering'; name: string; args: string; agentMessage: string }
   | { kind: 'subagent'; command: SubagentCommand; args: string; agentMessage: string };
 
 /**
- * Resolve `/name args` to a steering file (`[steering:name] args`) or a
- * sub-agent command. `steeringNames` are the names of the steering files the
- * session's project can use. Null when it is neither.
+ * Resolve `/name args` to a prompt command (the server builds its message), a steering file
+ * (`[steering:name] args`) or a sub-agent command. `steeringNames` are the names of the steering
+ * files the session's project can use. Null when it is none of them.
  */
 export function resolveBuiltinSlashCommand(text: string, steeringNames: readonly string[]): BuiltinSlashResolution | null {
   const parsed = parseSlashCommandText(text);
   if (!parsed || parsed.name.includes(':')) return null;
   const key = parsed.name.toLowerCase();
-  // A steering file named like an editor command (`/btw`, `/goal`…) never replaces it
-  const steering = (EDITOR_COMMAND_IDS as readonly string[]).includes(key) ? undefined : steeringNames.find(name => name.toLowerCase() === key);
+  if (isPromptCommandId(key)) return { kind: 'prompt', command: key, args: parsed.args };
+  // A steering file named like an editor or prompt command (`/btw`, `/review`…) never replaces it
+  const steering = isCommandNameSteeringCannotTake(key) ? undefined : steeringNames.find(name => name.toLowerCase() === key);
   if (steering) {
     return {
       kind: 'steering',

@@ -45,7 +45,7 @@ describe('slash menu sections (E8-6)', () => {
   it('lists modes, agents, sub-agents, skills, plugin commands, steering, commands and folders', () => {
     const sections = buildSlashSections(input(), t)
     expect(sections.map(s => s.id)).toEqual(['modes', 'agents', 'subagents', 'skills', 'plugin-commands', 'steering', 'commands', 'folders'])
-    expect(items('commands').map(c => c.id)).toEqual(['compact', 'schedule'])
+    expect(items('commands').map(c => c.id)).toEqual(['prompt:init', 'prompt:review', 'prompt:security-review', 'prompt:create-skill', 'compact', 'schedule'])
     expect(items('modes').length).toBe(DEFAULT_PERMISSION_MODES.length)
   })
 
@@ -86,9 +86,10 @@ describe('slash menu sections (E8-6)', () => {
     const sections = buildSlashSections(input({ editorCommands: true }), t)
     const commands = items('commands', sections)
     expect(commands.map(c => c.id)).toEqual([
+      'prompt:init', 'prompt:review', 'prompt:security-review', 'prompt:create-skill',
       'editor:btw', 'editor:context', 'editor:memory', 'editor:goal', 'editor:batch', 'editor:import', 'editor:spec', 'editor:migrate-to-skills', 'compact', 'schedule',
     ])
-    expect(commands[0]).toMatchObject({
+    expect(commands.find(c => c.id === 'editor:btw')).toMatchObject({
       label: '/btw',
       hint: '<question>',
       description: 'Ask a side question without interrupting the task',
@@ -99,11 +100,27 @@ describe('slash menu sections (E8-6)', () => {
     expect(commands.find(c => c.id === 'editor:spec')).toMatchObject({ hint: 'new|run|start|analyze|sync|view|trace <name>' })
     expect(commands.find(c => c.id === 'editor:context')!.hint).toBeUndefined()
     // Not offered where no session's chat page can run them
-    expect(items('commands').map(c => c.id)).toEqual(['compact', 'schedule'])
+    expect(items('commands').map(c => c.id)).toEqual(['prompt:init', 'prompt:review', 'prompt:security-review', 'prompt:create-skill', 'compact', 'schedule'])
   })
 
   it('a steering file named like an editor command does not shadow it', () => {
     const sections = buildSlashSections(input({ editorCommands: true, steering: [{ name: 'btw' }, { name: 'api-style' }] }), t)
     expect(items('steering', sections).map(c => c.id)).toEqual(['steering:api-style'])
+  })
+
+  // MSH-08: the prompt commands, offered in every composer (they are sent like a message)
+  it('lists /init, /review, /security-review and /create-skill with hints; steering cannot shadow them', () => {
+    const commands = items('commands')
+    expect(commands.find(c => c.id === 'prompt:review')).toMatchObject({
+      label: '/review',
+      hint: '[uncommitted|staged|unpushed|branch|commit|pr] [guidance]',
+      description: 'Review code changes with reviewer sub-agents',
+      insertText: '/review ',
+      showDescriptionLine: true,
+    })
+    expect(commands.find(c => c.id === 'prompt:init')!.hint).toBeUndefined()
+    const sections = buildSlashSections(input({ steering: [{ name: 'review' }, { name: 'api-style' }] }), t)
+    expect(items('steering', sections).map(c => c.id)).toEqual(['steering:api-style'])
+    expect(filterSections(sections, 'security').flatMap(s => s.items.map(i => i.id))).toEqual(['prompt:security-review'])
   })
 })

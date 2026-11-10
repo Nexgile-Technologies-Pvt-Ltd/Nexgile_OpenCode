@@ -47,6 +47,8 @@ import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { resolveBuiltinSlashCommand, type BuiltinSlashResolution } from '@nexgile/shared/slash-commands'
 import { loadEffectiveSteeringFiles } from '@nexgile/shared/steering'
 import { sourcesOnForSession, sourceSlugsOnForSession, skillCheckForSession } from './project-tools'
+import { resolve } from 'path'
+import { expandPromptCommand } from './prompt-commands'
 
 /** `/agent-id …` naming a user or workspace agent of the session's project, or null. */
 function parseSessionAgentCommand(managed: { workspace: { rootPath: string }; workingDirectory?: string }, message: string): { agentId: string; rest: string } | null {
@@ -375,13 +377,25 @@ export async function sendMessage(
     }
   }
   // `/steering-name` adds that steering file to the turn; `/context-gatherer` and
-  // `/general-task-execution` hand the request to a sub-agent (E8-6). Plugin commands and skills win.
+  // `/general-task-execution` hand the request to a sub-agent (E8-6). Plugin commands and skills
+  // win, but none can take a reserved name (`/review`, `/btw`…).
   let builtinSlash: BuiltinSlashResolution | null = null
+  let builtinAgentMessage: string | undefined
   if (!options?.hidden && !isCompactCommand && !pluginPlan?.invocation && message.trim().startsWith('/')) {
     try {
       const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
       builtinSlash = resolveBuiltinSlashCommand(message, loadEffectiveSteeringFiles({ projectRoot }).map(file => file.name))
-      if (builtinSlash) sessionLog.info(`sendMessage: /${builtinSlash.kind === 'steering' ? builtinSlash.name : builtinSlash.command.id} (${builtinSlash.kind})`)
+      if (builtinSlash) sessionLog.info(`sendMessage: /${builtinSlash.kind === 'steering' ? builtinSlash.name : builtinSlash.kind === 'prompt' ? builtinSlash.command : builtinSlash.command.id} (${builtinSlash.kind})`)
+      // `/init`, `/review`, `/security-review`, `/create-skill` (MSH-08): the prompt is built from
+      // what the app finds in the project (change set, scanner findings, instruction files)
+      if (builtinSlash?.kind === 'prompt') {
+        builtinAgentMessage = await expandPromptCommand(builtinSlash.command, builtinSlash.args, {
+          projectRoot,
+          hasProjectFolder: projectRoot !== resolve(managed.workspace.rootPath),
+        })
+      } else {
+        builtinAgentMessage = builtinSlash?.agentMessage
+      }
     } catch (e) {
       sessionLog.warn(`Failed to resolve a / command for session ${sessionId}:`, e)
     }
@@ -629,7 +643,7 @@ export async function sendMessage(
 
     sendSpan.mark('chat.starting')
     agentTelemetry().turnStarted(telemetryContext(managed), message, { attachments: attachments?.length ?? 0, hidden: options?.hidden })
-    const chatIterator = agent.chat(pluginPlan?.agentMessage ?? builtinSlash?.agentMessage ?? message, modelInputAttachments.attachments, Object.keys(chatOptions).length > 0 ? chatOptions : undefined)
+    const chatIterator = agent.chat(pluginPlan?.agentMessage ?? builtinAgentMessage ?? message, modelInputAttachments.attachments, Object.keys(chatOptions).length > 0 ? chatOptions : undefined)
     sessionLog.info('Got chat iterator, starting iteration...')
 
     for await (const event of chatIterator) {
