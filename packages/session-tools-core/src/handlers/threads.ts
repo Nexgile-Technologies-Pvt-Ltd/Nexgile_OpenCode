@@ -18,6 +18,7 @@ import type {
   ReportToProjectToolInput,
   ScheduleTaskToolInput,
   SessionToolContext,
+  StartAttemptsToolInput,
   StartThreadToolInput,
 } from '../context.ts';
 import type { ToolResult } from '../types.ts';
@@ -90,6 +91,12 @@ export async function handleProposeThreads(ctx: SessionToolContext, args: Propos
 export async function handlePlanThreads(ctx: SessionToolContext, args: PlanThreadsToolInput): Promise<ToolResult> {
   const tools = ctx.threads;
   return cardTool('plan_threads', tools?.planThreads ? () => tools.planThreads!(args) : undefined);
+}
+
+/** THR-17: `start_attempts`: an attempts card with each attempt's expected cost, or start one when the person says go. */
+export async function handleStartAttempts(ctx: SessionToolContext, args: StartAttemptsToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('start_attempts', tools?.startAttempts ? () => tools.startAttempts!(args) : undefined);
 }
 
 /** THR-08: `ask_person`: a Decision card. */

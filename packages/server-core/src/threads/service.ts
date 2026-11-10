@@ -25,6 +25,9 @@ import { SIDE_QUESTION_CONTEXT_MAX_CHARS } from '@nexgile/shared/threads/chat-ed
 import { projectThreadsAtOnce } from '@nexgile/shared/threads/project-settings'
 import { findGitRoot } from '../services/project-folder-check'
 import { ProjectSideQuestions, type SideQuestionAsker } from './side-questions'
+import { attemptModelOf, sideBySideColumn, usageSamplesOf } from './attempts'
+import { THREADS_MAX_SIDE_BY_SIDE, type SideBySideColumn, type UsageSample } from '@nexgile/shared/threads/attempts'
+import type { AttemptModel } from './coordinator'
 import {
   buildWakeLink,
   sameToken,
@@ -35,7 +38,7 @@ import {
   type WakeLink,
 } from '@nexgile/shared/threads/scheduled-tasks'
 import { resolveAutomationsConfigPath } from '@nexgile/shared/automations/resolve-config-path'
-import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, ThreadsRecordError, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
+import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, threadState, ThreadsRecordError, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
 import {
   applyOffered,
   moveBackState,
@@ -124,6 +127,10 @@ export interface ThreadsServiceHost {
   askSideQuestion?: SideQuestionAsker
   /** THR-09: how long one coordinator turn runs before the chat offers Restart (tests); default 5 min. */
   coordinatorSilentMs?: number
+  /** THR-17: what an attempt runs on (tests); default the AI connections of this computer. */
+  attemptModel?: (workspaceRootPath: string, profile: string | undefined, named: boolean) => AttemptModel
+  /** THR-17: past usage for expected costs (tests); default the workspace's session headers. */
+  usageSamples?: (workspaceRootPath: string, threadSessionIds: ReadonlySet<string>) => { threads: UsageSample[]; chats: UsageSample[] }
   log?: { info(message: string): void; warn(message: string): void }
 }
 
@@ -188,6 +195,9 @@ export class ThreadsService {
           ...(this.host.coordinatorSilentMs ? { silentMs: this.host.coordinatorSilentMs } : {}),
           // THR-24: Daily cap, over every project of every workspace.
           dailyCapRefusal: () => dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, this.threadsMadeToday()),
+          // THR-17: what attempts run on, and the past usage their expected costs come from.
+          attemptModel: (_workspaceId, root, profile, named) => (this.host.attemptModel ?? attemptModelOf)(root, profile, named),
+          usageSamples: (root, sessionIds) => (this.host.usageSamples ?? usageSamplesOf)(root, sessionIds),
           log: this.host.log,
         },
         (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
@@ -585,6 +595,74 @@ export class ThreadsService {
   async getThreadSteps(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<{ steps: ThreadStep[]; more: boolean }> {
     const { thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
     return threadSteps(await this.sessionMessages(thread.sessionId))
+  }
+
+  // ─── Attempts (THR-17) ────────────────────────────────────────────────────
+
+  /**
+   * **Compare side by side**: up to 4 threads, each with its latest report, what it changed since
+   * it left its base (files with line counts, and the diff) and its last steps.
+   */
+  async compareThreads(workspaceId: string, projectIdOrSlug: string, threadIds: string[]): Promise<SideBySideColumn[]> {
+    const project = this.project(workspaceId, projectIdOrSlug)
+    const ids = [...new Set((Array.isArray(threadIds) ? threadIds : []).filter(id => typeof id === 'string'))].slice(0, THREADS_MAX_SIDE_BY_SIDE)
+    const all = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads
+    return Promise.all(ids.map(async id => {
+      const thread = all.find(th => th.id === id)
+      if (!thread) throw new Error(`Thread not found: ${id}`)
+      const session = thread.sessionId && this.host.sessions?.getSession ? await this.host.sessions.getSession(thread.sessionId) : null
+      const cost = (session as { tokenUsage?: { costUsd?: number } } | null)?.tokenUsage?.costUsd
+      return sideBySideColumn(thread, ((session?.messages ?? []) as StepMessage[]), typeof cost === 'number' ? cost : undefined)
+    }))
+  }
+
+  /**
+   * **Keep this one**: the attempt the person keeps stays as it is; every other attempt of its card
+   * that is not resolved yet is stopped if it works and resolved by the person, its worktree saved
+   * as a snapshot and removed (Reopen brings it back). Nothing is merged. The chat says so under
+   * the kept attempt's card.
+   */
+  async keepAttempt(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<ThreadRecord> {
+    const project = this.project(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const threads = readThreadsIndex(root, config.slug).threads
+    const kept = threads.find(th => th.id === threadId)
+    if (!kept) throw new Error(`Thread not found: ${threadId}`)
+    const group = kept.attempt?.group
+    if (!group) throw new Error(`“${kept.title}” is not one of several attempts.`)
+    if (kept.resolvedAt) throw new Error(`“${kept.title}” is resolved. Reopen it first, then keep it.`)
+    const at = new Date().toISOString()
+    updateThreads(root, config.slug, list => {
+      for (const th of list) {
+        if (th.attempt?.group !== group) continue
+        if (th.id === threadId) th.attempt.keptAt = at
+        else delete th.attempt.keptAt
+      }
+    })
+    const others = threads.filter(th => th.attempt?.group === group && th.id !== threadId && !th.resolvedAt)
+    const failed: string[] = []
+    for (const other of others) {
+      try {
+        const state = threadState(other)
+        if (state === 'working' || state === 'queued' || state === 'needs_you') await this.runner.stop(workspaceId, config.id, other.id)
+        await this.runner.resolveThread(workspaceId, config.id, other.id, 'person')
+      } catch (error) {
+        failed.push(other.title)
+        this.host.log?.warn(`[threads] ${config.slug}: could not resolve attempt ${other.id}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'event',
+      event: 'attempt_kept',
+      threadId,
+      others: others.length - failed.length,
+      ...(failed.length ? { detail: failed.join(', ') } : {}),
+    })
+    this.host.log?.info(`[threads] ${config.slug}: kept attempt ${threadId}; ${others.length - failed.length} other(s) resolved`)
+    this.changed(workspaceId, config.id)
+    return readThreadsIndex(root, config.slug).threads.find(th => th.id === threadId) ?? kept
   }
 
   /** THR-07: **Show more**: one step's whole text (null when it can no longer be read). */

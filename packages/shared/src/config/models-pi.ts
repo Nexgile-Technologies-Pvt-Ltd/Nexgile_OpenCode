@@ -225,3 +225,32 @@ export function getPiProviderBaseUrl(provider: string): string | undefined {
     return undefined;
   }
 }
+
+/**
+ * THR-17: a model's prices (USD per million tokens) from the Pi SDK catalog, looked up by id
+ * (`pi/` prefix or not) in the connection's Pi provider, else in every provider; undefined when
+ * the catalog has no price for it.
+ */
+export function piModelPricing(modelId: string, piAuthProvider?: string): import('./models.ts').ModelPricing | undefined {
+  const id = modelId.replace(/^pi\//, '');
+  const providers = piAuthProvider ? [toPiProviderId(piAuthProvider), ...getProviders()] : getProviders();
+  for (const provider of providers) {
+    let models: Model<Api>[] = [];
+    try {
+      models = getModels(provider as Parameters<typeof getModels>[0]) as Model<Api>[];
+    } catch {
+      continue;
+    }
+    const model = models.find(m => m.id === id);
+    const cost = model?.cost;
+    if (!cost || (cost.input === undefined && cost.output === undefined)) continue;
+    if (!cost.input && !cost.output) continue;
+    return {
+      input: cost.input ?? 0,
+      output: cost.output ?? 0,
+      ...(cost.cacheRead !== undefined ? { cacheRead: cost.cacheRead } : {}),
+      ...(cost.cacheWrite !== undefined ? { cacheWrite: cost.cacheWrite } : {}),
+    };
+  }
+  return undefined;
+}

@@ -1436,6 +1436,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         proposeThreads: async (input) => (await coordinatorToolsFor(managed.id)).proposeThreads!(input),
         planThreads: async (input) => (await coordinatorToolsFor(managed.id)).planThreads!(input),
         askPerson: async (input) => (await coordinatorToolsFor(managed.id)).askPerson!(input),
+        // THR-17: several attempts at one task.
+        startAttempts: async (input) => (await coordinatorToolsFor(managed.id)).startAttempts!(input),
         // THR-03: what the coordinator can change when asked: the instructions and the folder.
         changeInstructions: async (input) => (await coordinatorToolsFor(managed.id)).changeInstructions!(input),
         addFolder: async (input) => (await coordinatorToolsFor(managed.id)).addFolder!(input),

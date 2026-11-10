@@ -72,8 +72,11 @@ import {
   type PlanCard,
   type SuggestedThreadsCard,
 } from '@nexgile/shared/threads/cards'
-import type { PlannedThread } from '@nexgile/shared/threads/types'
-import { projectThreadSettings, projectThreadsAtOnce } from '@nexgile/shared/threads/project-settings'
+import { THINKING_LEVEL_IDS, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import type { ModelPricing } from '@nexgile/shared/config/models'
+import { THREADS_MAX_ATTEMPTS, THREADS_MIN_ATTEMPTS, type PlannedAttempt, type PlannedThread } from '@nexgile/shared/threads/types'
+import { attemptRunsOn, attemptTaskNote, attemptThreads, attemptTitle, attemptsTotal, costSamples, expectedCost, type AttemptsCard, type UsageSample } from '@nexgile/shared/threads/attempts'
+import { projectThreadSettings, projectThreadsAtOnce, type ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
 import { projectLanding } from '@nexgile/shared/threads/pull-requests'
 import { MAX_BUDGET_USD, newBudget, parseBudget, usd, waitRefusal } from '@nexgile/shared/threads/waits'
 import type {
@@ -85,6 +88,7 @@ import type {
   ListThreadsToolInput,
   PlanThreadsToolInput,
   ProposeThreadsToolInput,
+  StartAttemptsToolInput,
   StartThreadToolInput,
   StartThreadToolResult,
   ThreadListToolRow,
@@ -122,6 +126,22 @@ export interface CoordinatorHost {
   silentMs?: number
   /** A turn runs at most this long (default 30 min). */
   maxMs?: number
+  /**
+   * THR-17: what an attempt runs on: the AI connection a profile names (by slug or name; absent:
+   * the default one), its model and that model's prices. Throws for a profile the person named
+   * that does not exist (`named`).
+   */
+  attemptModel?(workspaceId: string, workspaceRootPath: string, profile: string | undefined, named: boolean): AttemptModel
+  /** THR-17: what the project's thread sessions and the person's other chats used, for expected costs. */
+  usageSamples?(workspaceRootPath: string, threadSessionIds: ReadonlySet<string>): { threads: UsageSample[]; chats: UsageSample[] }
+}
+
+/** THR-17: the connection, model and prices an attempt runs on. */
+export interface AttemptModel {
+  connection?: string
+  connectionName?: string
+  modelId?: string
+  pricing?: ModelPricing
 }
 
 /** THR-08: a thread a card started, as its tool or the page reads it. */
@@ -481,6 +501,7 @@ export class ProjectCoordinator {
       proposeThreads: async (input) => this.proposeThreads(binding, input),
       planThreads: async (input) => this.planThreads(binding, input),
       askPerson: async (input) => this.askPerson(binding, input),
+      startAttempts: async (input) => this.startAttempts(binding, input),
       // THR-20: the project's scheduled tasks, from the person's words in the project chat.
       scheduleTask: async (input) => {
         const project = this.resolve(binding.workspaceId, binding.projectId)
@@ -730,7 +751,11 @@ export class ProjectCoordinator {
   private createThread(
     workspaceId: string,
     project: LoadedProject,
-    fields: { title: string; task: string; mode?: string; doneWhen?: readonly string[]; waitsFor?: readonly string[]; scheduled?: ThreadRecord['scheduled']; budgetUsd?: unknown },
+    fields: {
+      title: string; task: string; mode?: string; doneWhen?: readonly string[]; waitsFor?: readonly string[]; scheduled?: ThreadRecord['scheduled']; budgetUsd?: unknown
+      /** THR-17: an attempt works in a worktree, on its own profile, and names its card. */
+      isolation?: ThreadRecord['isolation']; profile?: ProjectModelChoice; attempt?: ThreadRecord['attempt']
+    },
     fromEntryId?: string,
   ): StartThreadToolResult {
     const { workspaceRootPath: root, config } = project
@@ -769,12 +794,14 @@ export class ProjectCoordinator {
       lastActivityAt: at,
       ...(fields.mode && fields.mode !== 'code' ? { mode: fields.mode } : {}),
       folder,
-      isolation: this.host.settings().defaultIsolation,
+      isolation: fields.isolation ?? this.host.settings().defaultIsolation,
       waitsFor,
       doneWhen: (fields.doneWhen ?? []).map(line => line.trim()).filter(Boolean),
       labels: [],
       ...(fields.scheduled ? { scheduled: fields.scheduled } : {}),
       ...(budget ? { budget: newBudget(budget) } : {}),
+      ...(fields.profile && Object.keys(fields.profile).length ? { profile: fields.profile } : {}),
+      ...(fields.attempt ? { attempt: fields.attempt } : {}),
     }
     const refused = waitRefusal(record, waitsFor, readThreadsIndex(root, config.slug).threads)
     if (refused) throw new Error(refused)
@@ -816,6 +843,11 @@ export class ProjectCoordinator {
       this.refuseDecided(project, cardId, 'This offer was dismissed already.')
       this.recordDecision(workspaceId, project, { cardId, action: 'dismiss' })
       return []
+    }
+    // THR-17: Start on an attempts card.
+    if (offer?.kind === 'attempts_card') {
+      if (action.action !== 'start_attempts') throw new Error(`"${action.action}" is not an action of this card`)
+      return this.startAttemptsOf(workspaceId, project, offer)
     }
     const card = this.cardOf(project, cardId)
     switch (card.kind) {
@@ -1074,6 +1106,123 @@ export class ProjectCoordinator {
     })
     this.host.changed(binding.workspaceId, project.config.id)
     return { cardId: card.id, message: `Plan card ${card.id} posted with ${threads.length} threads. Nothing starts until the person Starts it: say in your reply that the plan is ready to edit and Start.` }
+  }
+
+  // ─── Attempts (THR-17) ────────────────────────────────────────────────────
+
+  /**
+   * `start_attempts`: without `card_id`, an attempts card under the person's message with what each
+   * attempt runs on and its expected cost (nothing starts); with `card_id`, that card's attempts,
+   * once the person said go in their own message after it.
+   */
+  private startAttempts(binding: Binding, input: StartAttemptsToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const cardId = input.card_id?.trim()
+    if (cardId) {
+      const card = readProjectChat(project.workspaceRootPath, project.config.slug).find(e => e.id === cardId)
+      if (card?.kind !== 'attempts_card') throw new Error(`There is no attempts card ${cardId} in this project's chat`)
+      const already = attemptThreads(card.id, readThreadsIndex(project.workspaceRootPath, project.config.slug).threads)
+      if (already.length > 0) {
+        return { cardId: card.id, started: already.map(th => ({ threadId: th.id, title: th.title, state: threadState(th) })), message: 'These attempts were started already; do not start them again.' }
+      }
+      let text: string
+      try {
+        text = this.personsWords(project, card, input.message_id ?? undefined)
+      } catch {
+        throw new Error('The person has not answered the attempts card yet. The attempts start when they tap Start on it, or when they tell you to go in their own message after it (pass its id as message_id).')
+      }
+      const started = this.startAttemptsOf(binding.workspaceId, project, card, text)
+      return { cardId: card.id, started, message: `Started ${started.length} attempts: ${started.map(th => `"${th.title}" (${th.state})`).join(', ')}.` }
+    }
+    const card = this.offerAttempts(binding, project, input)
+    const lines = card.attempts.map(a => `- attempt ${a.index}: ${attemptRunsOn(a) ?? 'the default profile'}${a.effort ? `, ${a.effort} effort` : ''}: ${a.expectedCostUsd === undefined ? 'cost not known' : `about $${a.expectedCostUsd.toFixed(2)}`}`)
+    const total = attemptsTotal(card.attempts)
+    return {
+      cardId: card.id,
+      message: `Attempts card ${card.id} posted for "${card.title}". Nothing starts until the person taps Start on it, or tells you to go. In your reply, say what each attempt runs on and its expected cost${total !== undefined ? ` (about $${total.toFixed(2)} in all)` : ''}:\n${lines.join('\n')}`,
+    }
+  }
+
+  private offerAttempts(binding: Binding, project: LoadedProject, input: StartAttemptsToolInput): AttemptsCard {
+    const { workspaceRootPath: root, config } = project
+    const title = String(input.title ?? '').replace(/\s+/g, ' ').trim().slice(0, THREADS_TITLE_MAX)
+    const task = String(input.task ?? '').trim()
+    if (!title) throw new Error('Attempts need a title')
+    if (!task) throw new Error('Attempts need a task')
+    const asked = Array.isArray(input.attempts) ? input.attempts : []
+    if (asked.length < THREADS_MIN_ATTEMPTS || asked.length > THREADS_MAX_ATTEMPTS) throw new Error(`Give ${THREADS_MIN_ATTEMPTS} to ${THREADS_MAX_ATTEMPTS} attempts`)
+    const mode = input.mode?.trim() && input.mode.trim() !== 'code' ? input.mode.trim() : undefined
+    if (mode && threadModeSlug(mode) !== mode) throw new Error(`There is no mode "${mode}" a thread can run in`)
+    if (mode === 'chat') throw new Error('Attempts change files, each in a worktree of its own: a chat thread changes none')
+    const raw = config.workingDirectory?.trim()
+    if (!raw) throw new Error('Attempts need a git folder, so that each works in a worktree of its own, and this project has no folder. Add one in Project settings.')
+    const folder = expandPath(raw)
+    if (!existsSync(folder) || findGitRoot(folder) === null) throw new Error(`${folder} is a plain folder. Attempts need a git folder, so that each works in a worktree of its own.`)
+    const settings = projectThreadSettings(config).threads
+    const index = readThreadsIndex(root, config.slug)
+    const sessions = new Set(index.threads.flatMap(th => (th.sessionId ? [th.sessionId] : [])))
+    const samples = costSamples(...(() => {
+      const found = this.host.usageSamples?.(root, sessions) ?? { threads: [], chats: [] }
+      return [found.threads, found.chats] as const
+    })())
+    const attempts = asked.map((choice, i): PlannedAttempt => {
+      const named = typeof choice?.profile === 'string' && choice.profile.trim() ? choice.profile.trim() : undefined
+      const effort = typeof choice?.effort === 'string' && choice.effort ? choice.effort : settings.effort
+      if (effort !== undefined && !(THINKING_LEVEL_IDS as readonly string[]).includes(effort)) throw new Error(`Unknown effort "${effort}"`)
+      const model: AttemptModel = this.host.attemptModel?.(binding.workspaceId, root, named ?? settings.connection, !!named) ?? (named ? { connection: named } : {})
+      const cost = expectedCost(samples, { ...(model.connection ? { connection: model.connection } : {}), ...(model.pricing ? { pricing: model.pricing } : {}) })
+      return {
+        index: i + 1,
+        ...(model.connection ? { connection: model.connection } : {}),
+        ...(model.connectionName ? { connectionName: model.connectionName } : {}),
+        ...(model.modelId ? { modelId: model.modelId } : {}),
+        ...(effort ? { effort: effort as ThinkingLevel } : {}),
+        ...(cost !== undefined ? { expectedCostUsd: cost } : {}),
+      }
+    })
+    const replyTo = this.cardReplyTo(project, binding, input.message_id ?? undefined)
+    const card = appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'attempts_card',
+      title,
+      task,
+      folder,
+      ...(mode ? { mode } : {}),
+      attempts,
+      basis: samples.basis,
+      ...(replyTo ? { replyTo } : {}),
+    }) as AttemptsCard
+    this.host.log?.info(`[threads] ${config.slug}: attempts card ${card.id} with ${attempts.length} attempts`)
+    this.host.changed(binding.workspaceId, config.id)
+    return card
+  }
+
+  /**
+   * Starts an attempts card's attempts, once: each a thread in a worktree of its own, on its own
+   * profile and effort, titled "title (attempt N of M)", its record naming the card. `text`: the
+   * person's go in words (absent: their Start on the card).
+   */
+  private startAttemptsOf(workspaceId: string, project: LoadedProject, card: AttemptsCard, text?: string): StartedThread[] {
+    if (attemptThreads(card.id, readThreadsIndex(project.workspaceRootPath, project.config.slug).threads).length > 0 || cardOutcome(this.decisionsOf(project, card.id))) {
+      throw new Error('These attempts were started already.')
+    }
+    const of = card.attempts.length
+    const started: StartedThread[] = []
+    for (const attempt of card.attempts) {
+      const title = attemptTitle(card.title, attempt.index, of)
+      const one = this.createThread(workspaceId, project, {
+        title,
+        task: `${card.task}\n\n${attemptTaskNote(attempt.index, of)}`,
+        ...(card.mode ? { mode: card.mode } : {}),
+        isolation: 'worktree',
+        profile: { ...(attempt.connection ? { connection: attempt.connection } : {}), ...(attempt.effort ? { effort: attempt.effort } : {}) },
+        attempt: { group: card.id, index: attempt.index, of },
+      }, card.replyTo ?? card.id)
+      started.push({ threadId: one.threadId, title, state: one.state })
+    }
+    this.recordDecision(workspaceId, project, { cardId: card.id, action: 'start_attempts', threadIds: started.map(th => th.threadId), ...(text !== undefined ? { text } : {}) })
+    return started
   }
 
   private askPerson(binding: Binding, input: AskPersonToolInput): CardToolResult {

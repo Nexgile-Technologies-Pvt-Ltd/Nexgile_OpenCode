@@ -22,6 +22,7 @@
 import { z } from 'zod'
 import { THREAD_ISOLATIONS } from './settings.ts'
 import { projectModelChoiceSchema } from './project-settings.ts'
+import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts'
 
 /** The version of `threads.json`; a newer one is refused, never half-read or overwritten. */
 export const THREADS_STATE_VERSION = 1
@@ -283,6 +284,22 @@ export const threadTurnStartSchema = z.object({
 export type ThreadTurnStart = z.infer<typeof threadTurnStartSchema>
 
 /** One thread of a project (the reference's `threadRecordSchema`, the fields OpenCode uses). */
+/** THR-17: an attempts card has 2 to 4 attempts at one task. */
+export const THREADS_MIN_ATTEMPTS = 2
+export const THREADS_MAX_ATTEMPTS = 4
+
+/**
+ * THR-17: a thread that is one of several attempts at one task: the attempts card that started it
+ * (`group`), its number and how many there are; `keptAt` once the person kept it (**Keep this one**).
+ */
+export const threadAttemptSchema = z.object({
+  group: nonEmpty,
+  index: z.number().int().min(1).max(THREADS_MAX_ATTEMPTS),
+  of: z.number().int().min(THREADS_MIN_ATTEMPTS).max(THREADS_MAX_ATTEMPTS),
+  keptAt: isoTime.optional(),
+})
+export type ThreadAttempt = z.infer<typeof threadAttemptSchema>
+
 export const threadRecordSchema = z.object({
   id: nonEmpty,
   /** A few words saying its goal; the coordinator sets it, the person can rename it. */
@@ -404,6 +421,8 @@ export const threadRecordSchema = z.object({
    * resets (Waiting for the provider limit to reset), for about a day from `since`.
    */
   retry: threadRetrySchema.optional().catch(undefined),
+  /** THR-17: one of several attempts at one task. One that cannot be read is dropped. */
+  attempt: threadAttemptSchema.optional().catch(undefined),
 })
 export type ThreadRecord = z.infer<typeof threadRecordSchema>
 
@@ -460,8 +479,30 @@ export type DecisionOption = z.infer<typeof decisionOptionSchema>
  * person's **Done editing** on a Plan card; the plan as they left it is kept on the card, so it
  * shows again after a reload and is what starts, from **Start** or from "go" in the chat.
  */
-export const CARD_DECISION_ACTIONS = ['start', 'start_plan', 'choose', 'dismiss', 'edit_plan', 'save', 'remove'] as const
+export const CARD_DECISION_ACTIONS = ['start', 'start_plan', 'choose', 'dismiss', 'edit_plan', 'save', 'remove', 'start_attempts'] as const
 export type CardDecisionAction = (typeof CARD_DECISION_ACTIONS)[number]
+
+/**
+ * THR-17: one attempt on an attempts card, as it will start: its number, the profile (an AI
+ * connection, by slug) and model it runs on, its effort, and the dollars it is expected to cost
+ * (absent when its model has no known price: "cost not known").
+ */
+export const plannedAttemptSchema = z.object({
+  index: z.number().int().min(1).max(THREADS_MAX_ATTEMPTS),
+  connection: nonEmpty.optional(),
+  connectionName: nonEmpty.optional(),
+  modelId: nonEmpty.optional(),
+  effort: z.enum(THINKING_LEVEL_IDS).optional(),
+  expectedCostUsd: z.number().min(0).optional(),
+})
+export type PlannedAttempt = z.infer<typeof plannedAttemptSchema>
+
+/** THR-17: what an attempts card's costs are estimated from: this project's threads, the person's chats, or a typical thread. */
+export const attemptsCostBasisSchema = z.object({
+  kind: z.enum(['threads', 'chats', 'typical']),
+  count: z.number().int().min(0),
+})
+export type AttemptsCostBasis = z.infer<typeof attemptsCostBasisSchema>
 
 const entry = <K extends string, S extends z.ZodRawShape>(kind: K, shape: S) =>
   z.object({ id: nonEmpty, at: isoTime, kind: z.literal(kind), ...shape })
@@ -591,6 +632,21 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     text: z.string(),
     delivery: z.enum(['steered', 'ran', 'held', 'coordinator']),
   }),
+  /**
+   * THR-17: several attempts at one task, each with what it runs on and its expected cost, the total
+   * and what the estimate is based on. Nothing starts until the person's **Start** (a `start_attempts`
+   * decision), or their go in words; each attempt is then a thread whose `attempt.group` names this card.
+   */
+  entry('attempts_card', {
+    title: nonEmpty.max(THREADS_TITLE_MAX),
+    task: z.string(),
+    /** The git folder the attempts work in, each in a worktree of its own. */
+    folder: nonEmpty,
+    mode: nonEmpty.optional(),
+    attempts: z.array(plannedAttemptSchema).min(THREADS_MIN_ATTEMPTS).max(THREADS_MAX_ATTEMPTS),
+    basis: attemptsCostBasisSchema,
+    replyTo: nonEmpty.optional(),
+  }),
   entry('pr_card', {
     threadId: nonEmpty,
     number: z.number().int().positive(),
@@ -600,7 +656,7 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
   entry('event', {
     event: z.enum([
       'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder',
-      'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat',
+      'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat', 'attempt_kept',
     ]),
     folder: z.string().optional(),
     detail: z.string().optional(),
@@ -626,6 +682,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     tokens: z.number().int().nonnegative().optional(),
     title: z.string().optional(),
     running: z.boolean().optional(),
+    /** THR-17 `attempt_kept`: the other attempts resolved (`detail`: the titles of those that could not be). */
+    others: z.number().int().min(0).optional(),
   }),
 ])
 export type ProjectChatEntry = z.infer<typeof projectChatEntrySchema>

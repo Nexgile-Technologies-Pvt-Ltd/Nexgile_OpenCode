@@ -1,7 +1,7 @@
 /** THR-03 (#144): the coordinator's start_thread and list_threads handlers. */
 
 import { describe, expect, it } from 'bun:test';
-import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleRemoveFolder, handlePlanThreads, handleProposeThreads, handleReportToProject, handleStartThread } from './threads.ts';
+import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleRemoveFolder, handlePlanThreads, handleProposeThreads, handleReportToProject, handleStartAttempts, handleStartThread } from './threads.ts';
 import type { SessionToolContext, StartThreadToolInput, ThreadsToolCallbacks } from '../context.ts';
 import { getSessionToolDefs, SESSION_TOOL_DEFS } from '../tool-defs.ts';
 
@@ -102,6 +102,32 @@ describe('threads handlers', () => {
     expect(ask.inputSchema.safeParse({ question: 'Q?', options: [{ label: 'A', consequence: '' }], recommended: 0 }).success).toBe(false);
     const plan = SESSION_TOOL_DEFS.find(d => d.name === 'plan_threads')!;
     expect(plan.inputSchema.safeParse({ operation: 'post', summary: 's', threads: [{ key: 'a', title: 'A', task: 't', waits_for: ['b'] }] }).success).toBe(true);
+  });
+
+  it('THR-17: start_attempts passes its input to the coordinator and says why it was refused', async () => {
+    const seen: unknown[] = [];
+    const ctx = {
+      threads: {
+        startAttempts: async (input: { card_id?: string }) => {
+          if (input.card_id) throw new Error('The person has not answered the attempts card yet.');
+          seen.push(input);
+          return { cardId: 'a1', message: 'posted' };
+        },
+      },
+    } as unknown as SessionToolContext;
+    const args = { title: 'CSV', task: 'Add CSV export', attempts: [{ profile: 'Work', effort: 'high' as const }, { profile: null, effort: null }] };
+    expect(JSON.parse((await handleStartAttempts(ctx, args)).content[0]!.text)).toEqual({ cardId: 'a1', message: 'posted' });
+    expect(seen).toEqual([args]);
+    const early = await handleStartAttempts(ctx, { card_id: 'a1' });
+    expect(early.isError).toBe(true);
+    expect(early.content[0]!.text).toContain('start_attempts refused: The person has not answered');
+    expect((await handleStartAttempts({} as SessionToolContext, args)).isError).toBe(true);
+
+    const def = SESSION_TOOL_DEFS.find(d => d.name === 'start_attempts')!;
+    expect(def.safeMode).toBe('block');
+    expect(def.inputSchema.safeParse(args).success).toBe(true);
+    expect(def.inputSchema.safeParse({ ...args, attempts: [{ profile: 'Work' }] }).success).toBe(false);
+    expect(def.inputSchema.safeParse({ ...args, attempts: [{}, {}, {}, {}, {}] }).success).toBe(false);
   });
 
   it('THR-03: list_threads asks for detail; change_instructions, add_folder and remove_folder reach the coordinator', async () => {

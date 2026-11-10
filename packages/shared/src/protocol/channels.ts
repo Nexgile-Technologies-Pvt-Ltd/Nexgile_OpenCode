@@ -1114,6 +1114,10 @@ export const RPC_CHANNELS = {
     SET_PAUSED: 'threads:setPaused',
     /** THR-24: Threads: Continue This Chat as a Project */
     CONTINUE_CHAT: 'threads:continueChat',
+    /** THR-17: Compare side by side: each thread's result, changes and last steps. */
+    COMPARE_THREADS: 'threads:compareThreads',
+    /** THR-17: Keep this one: the other attempts of its card are resolved, their work saved. */
+    KEEP_ATTEMPT: 'threads:keepAttempt',
   },
   pages: {
     GET: 'pages:get',

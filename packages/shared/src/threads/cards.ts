@@ -31,6 +31,8 @@ export type CardAction =
   | { action: 'save' }
   | { action: 'remove' }
   | { action: 'dismiss' }
+  /** THR-17: **Start** on an attempts card. */
+  | { action: 'start_attempts' }
 
 /** The most threads one card holds. */
 export const CARD_THREADS_MAX = 12

@@ -234,7 +234,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
 }
 
 /** One step: what kind it is, when, and its words with Show more / Show less when they were cut. */
-function StepItem({ step, workspaceId, projectSlug, threadId }: { step: ThreadStep; workspaceId: string; projectSlug: string; threadId: string }) {
+export function StepItem({ step, workspaceId, projectSlug, threadId }: { step: ThreadStep; workspaceId: string; projectSlug: string; threadId: string }) {
   const { t, i18n } = useTranslation()
   const [full, setFull] = useState<string | null>(null)
   const [shown, setShown] = useState(false)

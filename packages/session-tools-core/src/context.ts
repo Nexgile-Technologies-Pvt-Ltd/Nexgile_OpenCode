@@ -955,6 +955,21 @@ export interface PlanThreadsToolInput {
   card_id?: string;
 }
 
+/**
+ * THR-17: what `start_attempts` is asked: without `card_id`, an attempts card (2 to 4 attempts at
+ * one task, each on a profile and effort of its own; nothing starts); with `card_id`, start that
+ * card's attempts once the person said go in their own message after it.
+ */
+export interface StartAttemptsToolInput {
+  card_id?: string | null;
+  title?: string | null;
+  task?: string | null;
+  attempts?: Array<{ profile?: string | null; effort?: string | null }> | null;
+  mode?: string | null;
+  /** Without card_id: the person's message it answers. With card_id: the person's message that said go. */
+  message_id?: string | null;
+}
+
 /** THR-08: what `ask_person` is asked: one Decision card. */
 export interface AskPersonToolInput {
   question: string;
@@ -1020,6 +1035,8 @@ export interface ThreadsToolCallbacks {
   proposeThreads?(input: ProposeThreadsToolInput): Promise<CardToolResult>;
   planThreads?(input: PlanThreadsToolInput): Promise<CardToolResult>;
   askPerson?(input: AskPersonToolInput): Promise<CardToolResult>;
+  /** THR-17 */
+  startAttempts?(input: StartAttemptsToolInput): Promise<CardToolResult>;
   /** THR-20 */
   scheduleTask?(input: ScheduleTaskToolInput): Promise<ScheduleTaskToolResult>;
 }

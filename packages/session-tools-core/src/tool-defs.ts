@@ -56,7 +56,7 @@ import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleMessageProject, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleScheduleTask, handleStartThread } from './handlers/threads.ts';
+import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleMessageProject, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleScheduleTask, handleStartAttempts, handleStartThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -504,6 +504,19 @@ export const PlanThreadsSchema = z.object({
   threads: z.array(CardThreadSchema).min(1).max(12).optional().describe('post: the threads in the order they should start, each with the keys it waits for and its Done when lines'),
   message_id: z.string().optional().describe('post: the person\'s message it answers (entry="…"). start: the person\'s message that said go.'),
   card_id: z.string().optional().describe('start: the Plan card\'s id'),
+});
+
+// THR-17: several attempts at one task (the Coding Agent's start_attempts).
+export const StartAttemptsSchema = z.object({
+  card_id: z.string().nullable().optional().describe('The attempts card to start, once the person said go in their own message after it. Leave it out (or null) to post a new card from the other arguments.'),
+  title: z.string().max(80).nullable().optional().describe('A few words saying the task\'s goal (at most 80 characters); each attempt\'s title adds "(attempt N of M)". Not with card_id.'),
+  task: z.string().nullable().optional().describe('The task every attempt gets, in your words: a complete, self-contained brief. Not with card_id.'),
+  attempts: z.array(z.object({
+    profile: z.string().nullable().optional().describe('An AI connection (profile) by name or slug, as the person named it. null: the project\'s thread profile.'),
+    effort: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).nullable().optional().describe('Reasoning effort for this attempt. null: the project\'s setting.'),
+  })).min(2).max(4).nullable().optional().describe('2 to 4 attempts, in the order the card lists them. Not with card_id.'),
+  mode: z.string().nullable().optional().describe('The mode the attempts run in. Absent: code.'),
+  message_id: z.string().nullable().optional().describe('Without card_id: the person\'s message it answers (entry="…"). With card_id: the person\'s message that said go.'),
 });
 
 export const AskPersonSchema = z.object({
@@ -1109,6 +1122,7 @@ Lead with the result. Keep each field short and concrete; state only what you ch
 
   propose_threads: `Suggested threads (when the project's Start threads is Propose first, or the person asked you to propose first). operation "post": a Suggested threads card under the person's message, one row per thread (key, title, task); nothing starts until the person starts a row with its arrow or Start all. operation "start": the person said in their own message, after the card, to start some or all of them: pass the card's id, that message's id and the keys they named (none: all that are left). A suggestion starts once.`,
 
+  start_attempts: `Try several ways: 2 to 4 attempts at the same task, each a thread in its own worktree on its own AI connection (profile) or effort, so the person can compare them side by side and keep one. Use it only when the person asks for attempts ("try three ways", "compare models on this"), or when the project instructions allow attempts for this kind of task; never for ordinary work. Without card_id: posts an attempts card under the person's message with each attempt's profile, model and expected cost; nothing starts until the person taps Start on it. Tell the person the expected costs in your reply. With card_id: starts that card's attempts when the person told you to go in words (pass their message's id); refused until they have written since the card. Attempts need a git folder; they leave their work uncommitted and open no pull request.`,
   plan_threads: `A plan for a big ask: more than three threads for one message, or threads that wait for each other. operation "post": a Plan card with a one-line summary and the threads in the order they start, each with its key, title, task, the keys it waits for and its Done when lines. The person can edit it, then Start or Dismiss. operation "start": the person said go in their own message after the card: pass the card's id and that message's id. A plan starts once.`,
 
   ask_person: `Put a choice that changes the goal to the person on a Decision card: one question, two to four options (each with what it leads to) and the one you recommend. Returns at once: their choice arrives later as a card_decided event. Pass thread_id when a thread asked you to put the choice to the person: the option they choose is sent to that thread too.`,
@@ -1314,6 +1328,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'list_threads', description: TOOL_DESCRIPTIONS.list_threads, inputSchema: ListThreadsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListThreads },
   { name: 'propose_threads', description: TOOL_DESCRIPTIONS.propose_threads, inputSchema: ProposeThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handleProposeThreads },
   { name: 'plan_threads', description: TOOL_DESCRIPTIONS.plan_threads, inputSchema: PlanThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handlePlanThreads },
+  { name: 'start_attempts', description: TOOL_DESCRIPTIONS.start_attempts, inputSchema: StartAttemptsSchema, executionMode: 'registry', safeMode: 'block', handler: handleStartAttempts },
   { name: 'ask_person', description: TOOL_DESCRIPTIONS.ask_person, inputSchema: AskPersonSchema, executionMode: 'registry', safeMode: 'block', handler: handleAskPerson },
   { name: 'change_instructions', description: TOOL_DESCRIPTIONS.change_instructions, inputSchema: ChangeInstructionsSchema, executionMode: 'registry', safeMode: 'block', handler: handleChangeInstructions },
   { name: 'add_folder', description: TOOL_DESCRIPTIONS.add_folder, inputSchema: FolderToolSchema, executionMode: 'registry', safeMode: 'block', handler: handleAddFolder },
@@ -1404,6 +1419,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   list_threads: 'project',
   propose_threads: 'project',
   plan_threads: 'project',
+  start_attempts: 'project',
   ask_person: 'project',
   schedule_task: 'project',
   report_to_project: 'project',

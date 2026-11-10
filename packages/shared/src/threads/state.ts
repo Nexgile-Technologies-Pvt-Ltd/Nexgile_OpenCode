@@ -152,6 +152,8 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
     // THR-03: a Project instructions or folder card sits under the message that asked for it.
     case 'instructions_card':
     case 'folder_removal_card':
+    // THR-17: an attempts card sits under the message that asked for the attempts.
+    case 'attempts_card':
       return entry.replyTo
     case 'decision':
       return entry.cardId
@@ -164,8 +166,9 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
     case 'event':
       // THR-07: What went wrong? is offered under the thread's card, after its report.
       // THR-16: what the PR watcher saw goes under the thread's card too.
+      // THR-17: Keep this one goes under the kept attempt's card.
       // THR-10: two threads that keep messaging each other: under the card of the one that wrote last. THR-24: a thread's idle notice goes under its card too.
-      return (entry.event === 'insights_offer' || entry.event === 'pr_watch' || entry.event === 'messaging_loop' || entry.event === 'idle_wake') && entry.threadId ? `card:${entry.threadId}` : undefined
+      return (entry.event === 'insights_offer' || entry.event === 'pr_watch' || entry.event === 'messaging_loop' || entry.event === 'idle_wake' || entry.event === 'attempt_kept') && entry.threadId ? `card:${entry.threadId}` : undefined
     default:
       return undefined
   }

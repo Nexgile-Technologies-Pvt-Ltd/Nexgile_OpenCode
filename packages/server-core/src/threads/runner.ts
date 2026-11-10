@@ -1298,7 +1298,8 @@ export class ThreadRunner {
       mode: modeSlug,
       doneWhen: thread.doneWhen,
       ...(place.kind === 'worktree'
-        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) }, landing: projectLanding(config) }
+        // THR-17: an attempt leaves its work uncommitted and opens no pull request: no landing for it.
+        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) }, ...(thread.attempt ? {} : { landing: projectLanding(config) }) }
         : { plainFolder: place.plain }),
       verify: (this.host.checks?.(project).verify ?? false) && thread.doneWhen.length > 0,
       waitedFor,

@@ -875,6 +875,8 @@ export const CHANNEL_MAP = {
   'threads.moveChatToThread': invoke(RPC_CHANNELS.threads.MOVE_CHAT_TO_THREAD),
   'threads.setPaused': invoke(RPC_CHANNELS.threads.SET_PAUSED),
   'threads.continueChat': invoke(RPC_CHANNELS.threads.CONTINUE_CHAT),
+  'threads.compareThreads': invoke(RPC_CHANNELS.threads.COMPARE_THREADS),
+  'threads.keepAttempt': invoke(RPC_CHANNELS.threads.KEEP_ATTEMPT),
 
   // Pages
   getPages: invoke(RPC_CHANNELS.pages.GET),

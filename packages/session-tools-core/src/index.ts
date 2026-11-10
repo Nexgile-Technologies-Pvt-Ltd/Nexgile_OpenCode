@@ -183,6 +183,7 @@ export type {
   StartThreadToolInput,
   CardThreadToolInput,
   ProposeThreadsToolInput,
+  StartAttemptsToolInput,
   PlanThreadsToolInput,
   ScheduleTaskToolInput,
   ScheduleTaskToolRow,

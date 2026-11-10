@@ -1406,6 +1406,10 @@ export interface ElectronAPI {
     setPaused(workspaceId: string, projectIdOrSlug: string, paused: boolean): Promise<void>
     /** THR-24: Threads: Continue This Chat as a Project: a new project (no projectId) or an existing one. */
     continueChat(workspaceId: string, sessionId: string, target: { projectId?: string }): Promise<{ projectId: string; projectSlug: string; created: boolean }>
+    /** THR-17: Compare side by side: up to 4 threads' results, changes and last steps. */
+    compareThreads(workspaceId: string, projectIdOrSlug: string, threadIds: string[]): Promise<import('@nexgile/shared/threads/attempts').SideBySideColumn[]>
+    /** THR-17: Keep this one: the other attempts of its card are resolved, their work saved. */
+    keepAttempt(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
   }
 
   // Settings > Browser (BRW-01)

@@ -66,6 +66,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.MOVE_CHAT_TO_THREAD,
   RPC_CHANNELS.threads.SET_PAUSED,
   RPC_CHANNELS.threads.CONTINUE_CHAT,
+  RPC_CHANNELS.threads.COMPARE_THREADS,
+  RPC_CHANNELS.threads.KEEP_ATTEMPT,
 ] as const
 
 /** The app's own link scheme (`nexgilecode`, or the dev instance's `NEXGILE_DEEPLINK_SCHEME`). */
@@ -496,6 +498,16 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
   server.handle(RPC_CHANNELS.threads.CLEAR_SIDE_QUESTIONS, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
     const workspace = workspaceOf(workspaceId)
     getThreadsService().clearSideQuestions(workspace.id, projectIdOrSlug)
+  })
+
+  // THR-17: Compare side by side, and Keep this one.
+  server.handle(RPC_CHANNELS.threads.COMPARE_THREADS, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadIds: string[]) => {
+    const workspace = workspaceOf(workspaceId)
+    return getThreadsService().compareThreads(workspace.id, projectIdOrSlug, threadIds)
+  })
+  server.handle(RPC_CHANNELS.threads.KEEP_ATTEMPT, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
+    const workspace = workspaceOf(workspaceId)
+    return getThreadsService().keepAttempt(workspace.id, projectIdOrSlug, threadId)
   })
 
   // Check disk use: what the project's thread worktrees take on disk, measured on request.

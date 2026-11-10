@@ -19,6 +19,7 @@ export { COORDINATOR_NO_REPLY }
 import { threadState, THREAD_STATE_LABEL_KEYS } from './state.ts'
 import type { ProjectChatEntry, ThreadRecord, ThreadReport } from './types.ts'
 import { cardChatLine, cardDecisions, type CardDecision } from './cards.ts'
+import { attemptsCardChatLine } from './attempts.ts'
 import type { ThreadLanding } from './project-settings.ts'
 import { usd } from './waits.ts'
 
@@ -163,6 +164,9 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
     case 'instructions_card':
     case 'folder_removal_card':
       return `[${at}] ${oneLine(cardChatLine(entry, decisions.get(entry.id)))}`
+    // THR-17: an attempts card says whether the attempts started, and as which threads.
+    case 'attempts_card':
+      return `[${at}] ${oneLine(attemptsCardChatLine(entry, decisions.get(entry.id)))}`
     case 'decision':
       return null
     case 'thread_message': {
@@ -176,6 +180,8 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
       // THR-21: the person restarted the coordinator; what the stopped reply answered comes again.
       if (entry.event === 'folder_added') return `[${at}] app: you added the folder ${oneLine(entry.folder ?? '')} the person named`
       if (entry.event === 'coordinator_restarted') return `[${at}] app: the person restarted the coordinator; your reply in progress was lost`
+      // THR-17: the person kept one attempt; the others were resolved, their work saved.
+      if (entry.event === 'attempt_kept') return `[${at}] app: the person kept the attempt “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}”; the ${entry.others ?? 0} other attempt(s) were resolved, their work saved`
       return null
   }
 }

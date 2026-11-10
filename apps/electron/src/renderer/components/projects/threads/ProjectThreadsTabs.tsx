@@ -25,6 +25,7 @@ import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
 import { cardDecisions, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
 import { DecisionCardView, FolderRemovalCardView, InstructionsCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
 import { ThreadPane } from './ThreadPane'
+import { AttemptKeptLine, AttemptsCardView, ThreadsSideBySide } from './ProjectAttempts'
 import { ProjectChatComposer } from './ProjectChatComposer'
 import { ProjectChatMessage } from './ProjectChatMessage'
 import { ProjectSidePane, useProjectSideQuestions } from './ProjectSidePane'
@@ -155,6 +156,9 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
   // THR-09: the /btw side pane, at the right of the chat.
   const side = useProjectSideQuestions(workspaceId, projectSlug)
   const [sideOpen, setSideOpen] = useState(false)
+  // THR-17: threads compared side by side, in place of the chat.
+  const [compared, setCompared] = useState<string[] | null>(null)
+  const closeCompare = useCallback(() => setCompared(null), [])
   const onSideQuestion = useCallback((question: string) => {
     setSideOpen(true)
     if (question) void side.ask(question)
@@ -187,6 +191,19 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
     } catch (err) {
       toast.error(t('projectSettings.coordinator.restartFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
+  }
+  // THR-17: Compare side by side shows the attempts in place of the chat; a column's title opens its thread.
+  if (compared && !pane) {
+    return (
+      <ThreadsSideBySide
+        workspaceId={workspaceId}
+        projectSlug={projectSlug}
+        threadIds={compared}
+        threads={threads}
+        onClose={closeCompare}
+        onOpen={(threadId) => openPane({ threadId })}
+      />
+    )
   }
   // THR-07: a thread opened from its card, its row or What went wrong? shows in place of the chat.
   const paneThread = pane ? threads.get(pane.threadId) : undefined
@@ -241,6 +258,7 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
                 decisions={decisions}
                 onCardAction={onCardAction}
                 onOpen={(threadId, runInsights) => openPane({ threadId, ...(runInsights ? { runInsights } : {}) })}
+                onCompare={setCompared}
                 onPrAction={(action, threadId) => threadPrAction(action, workspaceId, projectSlug, threadId, t)}
                 startedFor={startedFor}
                 retryable={entry.id === retryId}
@@ -356,8 +374,10 @@ const OUTCOME_COLORS: Record<ThreadReport['outcome'], BadgeColor> = {
   stopped: 'default',
 }
 
-function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, onPrAction, threads, decisions, onCardAction, onOpen, startedFor, retryable, onRetry }: {
+function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, onPrAction, threads, decisions, onCardAction, onOpen, onCompare, startedFor, retryable, onRetry }: {
   entry: ProjectChatEntry
+  /** THR-17: Compare side by side. */
+  onCompare: (threadIds: string[]) => void
   /** THR-09: how many threads were started for each of the person's messages. */
   startedFor: ReadonlyMap<string, number>
   /** THR-09: this is the coordinator's latest failed turn, with nothing answered since: it offers Retry. */
@@ -388,6 +408,9 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       return <InstructionsCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
     case 'folder_removal_card':
       return <FolderRemovalCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
+    // THR-17: several attempts at one task.
+    case 'attempts_card':
+      return <AttemptsCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} onOpen={onOpen} onCompare={onCompare} />
     case 'decision':
       return null
     case 'user_message':
@@ -423,6 +446,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
             <span className="min-w-0 truncate font-medium">{entry.title}</span>
           )}
           {thread && <ThreadStateBadge thread={thread} />}
+          {thread?.attempt?.keptAt && <Info_Badge color="success" data-testid="attempt-kept">{t('threads.attempts.kept')}</Info_Badge>}
           {thread?.mode && thread.mode !== 'code' && (
             <Info_Badge color="muted" data-thread-mode={thread.mode}>{t('threads.card.mode', { mode: thread.mode === 'chat' ? t('threads.card.modeChat') : thread.mode })}</Info_Badge>
           )}
@@ -508,6 +532,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           </li>
         )
       }
+      if (entry.event === 'attempt_kept') return <AttemptKeptLine entry={entry} thread={thread} />
       if (entry.event === 'first_look') {
         return (
           <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="first-look">
