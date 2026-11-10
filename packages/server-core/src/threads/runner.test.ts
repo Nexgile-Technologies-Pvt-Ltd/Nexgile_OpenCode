@@ -5,6 +5,8 @@
  *
  * THR-06 (#147): Verify threads sends back a thread whose "Done when" line is not met, and a pass
  * shows Verified; Second opinion's findings go back once.
+ *
+ * THR-07 (#148): the pane's message box, Offer insights when a thread had trouble, and a thread's own profile.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
@@ -13,7 +15,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadReportCallbacks, isThreadSession } from '@nexgile/shared/agent'
-import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
+import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, orderProjectChat, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord, type ThreadReport } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
@@ -356,5 +358,62 @@ describe('checks (THR-06)', () => {
     expect(asked).toHaveLength(3) // verified again; not reviewed a second time
     expect(thread(project.slug, 'Health').secondOpinion).toMatchObject({ state: 'settled', addressed: 1 })
     expect(secondOpinionLine(thread(project.slug, 'Health').secondOpinion)).toEqual({ key: 'threads.secondOpinion.addressed', values: { count: 1, addressed: 1 } })
+  })
+})
+
+describe('the thread pane (THR-07)', () => {
+  it('adds the person\'s words to a Queued thread\'s task, steers a Working one, and a finished one carries on', async () => {
+    settings = { ...settings, maxAtOnce: 1 }
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Busy', 'Waiting'])
+    await runner.schedule('ws', project.id)
+    expect(await runner.sendFromPerson('ws', project.id, thread(project.slug, 'Waiting').id, ' Use pnpm. ')).toBe('added')
+    expect(thread(project.slug, 'Waiting').task).toBe('Do Waiting\n\nThe person added:\nUse pnpm.')
+
+    expect(await runner.sendFromPerson('ws', project.id, thread(project.slug, 'Busy').id, 'Also update the README.')).toBe('steered')
+    expect(sessions.sent.get('s1')).toBe('Also update the README.')
+
+    sessions.end('s1', 'complete', 'Done.')
+    expect(states(project.slug).Busy).toBe('finished')
+    updateThreads(root, project.slug, threads => { threads[0]!.verification = { state: 'passed', rounds: 0, at: new Date().toISOString() } })
+    expect(await runner.sendFromPerson('ws', project.id, thread(project.slug, 'Busy').id, 'One more thing: the footer.')).toBe('resumed')
+    expect(states(project.slug).Busy).toBe('working')
+    expect(thread(project.slug, 'Busy').verification).toBeUndefined()
+    expect(sessions.sent.get('s1')).toBe('One more thing: the footer.')
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Footer done.', did: 'Edited it.' })
+    sessions.end('s1', 'complete', 'Reported.')
+    expect(thread(project.slug, 'Busy').lastReport?.report.summary).toBe('Footer done.')
+    expect(readProjectChat(root, project.slug).filter(e => e.kind === 'thread_report' && e.threadId === thread(project.slug, 'Busy').id)).toHaveLength(2)
+
+    updateThreads(root, project.slug, threads => { threads[0]!.resolvedAt = new Date().toISOString() })
+    await expect(runner.sendFromPerson('ws', project.id, thread(project.slug, 'Busy').id, 'x')).rejects.toThrow('Reopen this thread')
+  })
+
+  it('offers What went wrong? under a thread that failed, only with Offer insights on', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Broken', 'Fine'])
+    await runner.schedule('ws', project.id)
+    sessions.end('s1', 'error')
+    expect(readProjectChat(root, project.slug).filter(e => e.kind === 'event')).toHaveLength(0)
+
+    updateProject(root, project.slug, { threadSettings: { offerInsights: true } })
+    addThreads(project.slug, ['Broken again'])
+    await runner.schedule('ws', project.id)
+    const broken = sessions.created.find(s => s.name === 'Broken again')!.id
+    sessions.end(broken, 'error')
+    sessions.end('s2', 'complete', 'Done.')
+    const offers = readProjectChat(root, project.slug).filter(e => e.kind === 'event' && e.event === 'insights_offer')
+    expect(offers).toEqual([expect.objectContaining({ threadId: thread(project.slug, 'Broken again').id, reason: 'failed' })])
+    // Under its card, after its report.
+    const chat = orderProjectChat(readProjectChat(root, project.slug))
+    const card = chat.findIndex(e => e.kind === 'thread_card' && e.threadId === thread(project.slug, 'Broken again').id)
+    expect(chat.slice(card + 1, card + 3).map(e => e.kind)).toEqual(['thread_report', 'event'])
+  })
+
+  it('starts a thread on its own profile and effort', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Own'], { profile: { connection: 'cheap', effort: 'high' } })
+    await runner.schedule('ws', project.id)
+    expect(sessions.created[0]).toMatchObject({ llmConnection: 'cheap', thinkingLevel: 'high' })
   })
 })

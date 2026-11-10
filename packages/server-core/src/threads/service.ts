@@ -11,13 +11,25 @@
  */
 
 import { isFolderTrusted } from '@nexgile/shared/config'
-import { loadProject, loadProjectById, loadWorkspaceProjects } from '@nexgile/shared/projects'
+import { loadProject, loadProjectById, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import type { ProjectTools } from '@nexgile/shared/projects/tools'
 import { readProjectChat, readThreadsIndex, ThreadsRecordError, updateThreads } from '@nexgile/shared/threads'
 import { summarizeProjectThreads, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
 import { needsYouKeys, newSnooze, snoozeHolds, validThreadTitle } from '@nexgile/shared/threads/overview'
 import { doneWhenChangedNote, doneWhenOverLimit, readDoneWhenLines, sameLines } from '@nexgile/shared/threads/verify'
+import {
+  applyInstructionsChange,
+  INSIGHTS_SYSTEM,
+  insightsQuestion,
+  parseInsights,
+  threadStepFullText,
+  threadSteps,
+  type StepMessage,
+  type ThreadStep,
+} from '@nexgile/shared/threads/pane'
+import { THINKING_LEVEL_IDS, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
+import type { ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
 import {
   THREADS_DONE_WHEN_MAX,
   THREADS_MAX_DONE_WHEN,
@@ -38,7 +50,7 @@ export interface ThreadsServiceHost {
   /** The workspace's folder, or null when there is no such workspace. */
   resolveWorkspaceRoot(workspaceId: string): string | null
   /** THR-03/04: the sessions the coordinator and the threads run in (absent: neither, e.g. in some tests). */
-  sessions?: CoordinatorSessions & ThreadRunnerSessions & Partial<Pick<ISessionManager, 'renameSession'>>
+  sessions?: CoordinatorSessions & ThreadRunnerSessions & Partial<Pick<ISessionManager, 'renameSession' | 'getSession' | 'setSessionThinkingLevel' | 'askSessionModel'>>
   /** The `threads.*` settings as they are now. */
   settings?: () => ThreadsSettings
   /** THR-05: where thread worktrees go (tests); default `~/.nexgile/worktrees`. */
@@ -251,6 +263,123 @@ export class ThreadsService {
     if (!changed) throw new Error(`Thread not found: ${threadId}`)
     if (!same) this.changed(workspaceId, config.id)
     return changed
+  }
+
+  // ─── The thread pane (THR-07) ─────────────────────────────────────────────
+
+  private thread(workspaceId: string, projectIdOrSlug: string, threadId: string): { project: LoadedProject; thread: ThreadRecord } {
+    const project = this.project(workspaceId, projectIdOrSlug)
+    const thread = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === threadId)
+    if (!thread) throw new Error(`Thread not found: ${threadId}`)
+    return { project, thread }
+  }
+
+  private async sessionMessages(sessionId: string | undefined): Promise<StepMessage[]> {
+    if (!sessionId || !this.host.sessions?.getSession) return []
+    const session = await this.host.sessions.getSession(sessionId)
+    return (session?.messages ?? []) as StepMessage[]
+  }
+
+  /** THR-07: a thread's steps for its pane: the latest ones, each cut at 4,000 characters. */
+  async getThreadSteps(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<{ steps: ThreadStep[]; more: boolean }> {
+    const { thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    return threadSteps(await this.sessionMessages(thread.sessionId))
+  }
+
+  /** THR-07: **Show more**: one step's whole text (null when it can no longer be read). */
+  async getThreadStep(workspaceId: string, projectIdOrSlug: string, threadId: string, stepId: string): Promise<string | null> {
+    const { thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    return threadStepFullText(await this.sessionMessages(thread.sessionId), stepId) ?? null
+  }
+
+  /** THR-07: the person's words from a thread's pane (see `ThreadRunner.sendFromPerson`). */
+  sendToThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): Promise<'steered' | 'resumed' | 'added'> {
+    if (typeof text !== 'string') throw new Error('A message needs words.')
+    return this.runner.sendFromPerson(workspaceId, projectIdOrSlug, threadId, text)
+  }
+
+  /**
+   * THR-07: **Profile of this thread**: its own connection and effort (absent: the project's).
+   * A connection applies when it starts; an effort also to its running session, from its next request.
+   */
+  setThreadProfile(workspaceId: string, projectIdOrSlug: string, threadId: string, profile: ProjectModelChoice): ThreadRecord {
+    const { project } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const { workspaceRootPath: root, config } = project
+    const connection = typeof profile?.connection === 'string' && profile.connection.trim() ? profile.connection.trim() : undefined
+    const effort = typeof profile?.effort === 'string' ? profile.effort : undefined
+    if (effort !== undefined && !(THINKING_LEVEL_IDS as readonly string[]).includes(effort)) throw new Error(`Unknown effort: ${effort}`)
+    let changed: ThreadRecord | undefined
+    updateThreads(root, config.slug, threads => {
+      const th = threads.find(t => t.id === threadId)
+      if (!th) return
+      if (th.sessionId && connection !== th.profile?.connection) throw new Error("A thread's profile is fixed once it has started.")
+      const next = { ...(connection ? { connection } : {}), ...(effort ? { effort: effort as ThinkingLevel } : {}) }
+      th.profile = Object.keys(next).length ? next : undefined
+      changed = th
+    })
+    if (changed?.sessionId && effort) this.host.sessions?.setSessionThinkingLevel?.(changed.sessionId, effort as ThinkingLevel)
+    this.changed(workspaceId, config.id)
+    return changed!
+  }
+
+  /**
+   * THR-07: **What went wrong?**: one request with no tools over what the thread left behind, on
+   * its own session's model (or the coordinator's, for a thread that never started). The answer is
+   * kept on the thread; nothing else changes.
+   */
+  async runInsights(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<ThreadRecord> {
+    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const { workspaceRootPath: root, config } = project
+    const ask = this.host.sessions?.askSessionModel
+    const sessionId = thread.sessionId ?? readThreadsIndex(root, config.slug).coordinatorSessionId
+    if (!ask || !sessionId) throw new Error('No model connection is set up for this thread.')
+    const instructions = config.details ?? ''
+    const { steps } = threadSteps(await this.sessionMessages(thread.sessionId))
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 180_000)
+    let reply: string
+    try {
+      reply = await ask.call(this.host.sessions, sessionId, {
+        systemPrompt: INSIGHTS_SYSTEM,
+        prompt: insightsQuestion({ thread, steps, instructions }),
+        signal: controller.signal,
+        purpose: 'thread-insights',
+      })
+    } finally {
+      clearTimeout(timer)
+    }
+    const insights = parseInsights(reply, instructions, new Date().toISOString())
+    if (!insights) throw new Error('The answer was not in the form asked for.')
+    let changed: ThreadRecord | undefined
+    updateThreads(root, config.slug, threads => {
+      const th = threads.find(t => t.id === threadId)
+      if (!th) return
+      th.insights = insights
+      changed = th
+    })
+    this.changed(workspaceId, config.id)
+    this.host.log?.info(`[threads] ${config.slug}: What went wrong? for ${threadId}: ${insights.points.length} point(s)${insights.instructions ? ', an instructions change' : ''}`)
+    return changed ?? { ...thread, insights }
+  }
+
+  /** THR-07: **Use this change**: the project's instructions with What went wrong?'s change made. */
+  useInsightsChange(workspaceId: string, projectIdOrSlug: string, threadId: string): ThreadRecord {
+    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const { workspaceRootPath: root, config } = project
+    const change = thread.insights?.instructions
+    if (!change) throw new Error('What went wrong? suggested no change to the instructions.')
+    const next = applyInstructionsChange(config.details ?? '', change)
+    if (next === undefined) throw new Error("The project's instructions changed since: the text this change replaces is no longer there once.")
+    updateProject(root, config.slug, { details: next })
+    let changed: ThreadRecord | undefined
+    updateThreads(root, config.slug, threads => {
+      const th = threads.find(t => t.id === threadId)
+      if (!th?.insights) return
+      th.insights.usedAt = new Date().toISOString()
+      changed = th
+    })
+    this.changed(workspaceId, config.id)
+    return changed ?? thread
   }
 
   /** THR-18: the person opened these threads, or chose Mark all as read: their unread dots go. */

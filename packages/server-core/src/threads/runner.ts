@@ -49,6 +49,7 @@ import {
   verifySentBackMessage,
 } from '@nexgile/shared/threads/verify'
 import { THREAD_VERIFY_ROUNDS } from '@nexgile/shared/threads/types'
+import { insightsReason } from '@nexgile/shared/threads/pane'
 import { countAddressed, fileStamps, folderChanges, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { projectThreadSettings, projectThreadsAtOnce, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
@@ -652,8 +653,9 @@ export class ThreadRunner {
         modeSlug,
         projectId: config.id,
         workingDirectory: place.dir,
-        ...(settings.threads.connection ? { llmConnection: settings.threads.connection } : {}),
-        ...(settings.threads.effort ? { thinkingLevel: settings.threads.effort } : {}),
+        // THR-07: its own profile and effort (Profile of this thread), else the project's.
+        ...((thread.profile?.connection ?? settings.threads.connection) ? { llmConnection: thread.profile?.connection ?? settings.threads.connection } : {}),
+        ...((thread.profile?.effort ?? settings.threads.effort) ? { thinkingLevel: thread.profile?.effort ?? settings.threads.effort } : {}),
         // Auto mode: each action that would ask is screened instead (Guarded); off: the person's own default.
         ...(threadsRunInAutoMode(settings.approvals) ? { permissionMode: 'guarded' as const } : {}),
       })
@@ -669,17 +671,7 @@ export class ThreadRunner {
     // THR-05: in git, every commit it makes carries its trailer.
     if (place.kind === 'worktree' || place.git) setThreadCommandEnv(sessionId, this.worktrees.commandEnv(config.id, thread.id))
 
-    const live: ThreadSession = { workspaceId, projectId: config.id, threadId: thread.id, folder: place.dir === 'none' ? undefined : place.dir }
-    this.bySession.set(sessionId, live)
-    this.host.setSessionTools?.(sessionId, config.tools ?? null)
-    if (settings.keepAwake) this.setAwake(sessionId, true)
-    setThreadReportCallbacks(sessionId, {
-      report: async (input) => {
-        live.report = reportFromTool(thread, input)
-        return { message: `Report recorded (${live.report.outcome}). It shows under your thread's card when your turn ends. End your turn now.` }
-      },
-    })
-    live.offActivity = this.host.sessions.onSessionActivity(sessionId, () => this.activity(sessionId))
+    this.attach(workspaceId, project, thread, sessionId, place.dir === 'none' ? undefined : place.dir)
 
     const at = new Date().toISOString()
     updateThreads(root, config.slug, threads => {
@@ -718,6 +710,77 @@ export class ThreadRunner {
         this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
       })
     return true
+  }
+
+  /** Listens to a thread's session: its report, its activity, its end. */
+  private attach(workspaceId: string, project: LoadedProject, thread: ThreadRecord, sessionId: string, folder: string | undefined): ThreadSession {
+    const { config } = project
+    this.ensureListening()
+    this.bySession.get(sessionId)?.offActivity?.()
+    const live: ThreadSession = { workspaceId, projectId: config.id, threadId: thread.id, folder }
+    this.bySession.set(sessionId, live)
+    this.host.setSessionTools?.(sessionId, config.tools ?? null)
+    if (projectThreadSettings(config).keepAwake) this.setAwake(sessionId, true)
+    setThreadReportCallbacks(sessionId, {
+      report: async (input) => {
+        live.report = reportFromTool(thread, input)
+        return { message: `Report recorded (${live.report.outcome}). It shows under your thread's card when your turn ends. End your turn now.` }
+      },
+    })
+    live.offActivity = this.host.sessions.onSessionActivity(sessionId, () => this.activity(sessionId))
+    return live
+  }
+
+  /**
+   * THR-07: the person's words from a thread's pane. A Working thread (or one that waits on the
+   * person) reads them at its next step, as any message sent mid-turn; one that reported or
+   * stopped carries on with them, Working again; one that has not started has them added to its
+   * task. New work clears what Verify threads and a second opinion found. A resolved thread takes
+   * none (Reopen it first).
+   */
+  async sendFromPerson(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): Promise<'steered' | 'resumed' | 'added'> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
+    if (!thread) throw new Error(`Thread not found: ${threadId}`)
+    if (thread.resolvedAt) throw new Error('Reopen this thread to write to it.')
+    const words = text.trim()
+    if (!words) throw new Error('A message needs words.')
+    const at = new Date().toISOString()
+    if (!thread.sessionId) {
+      updateThreads(root, config.slug, threads => {
+        const th = threads.find(t => t.id === threadId)
+        if (th) th.task = `${th.task.trimEnd()}\n\nThe person added:\n${words}`
+      })
+      this.host.changed(workspaceId, config.id)
+      return 'added'
+    }
+    const sessionId = thread.sessionId
+    const working = !!thread.running && this.bySession.has(sessionId)
+    updateThreads(root, config.slug, threads => {
+      const th = threads.find(t => t.id === threadId)
+      if (!th) return
+      th.verification = undefined
+      th.secondOpinion = undefined
+      th.lastActivityAt = at
+      if (!working) {
+        th.running = true
+        th.needsYou = undefined
+        th.stopped = undefined
+      }
+    })
+    if (!working) {
+      const live = this.attach(workspaceId, project, thread, sessionId, thread.worktree && !thread.worktreeRemovedAt ? (thread.workDir ?? thread.worktree) : thread.folder || undefined)
+      live.report = undefined
+      this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} carries on with the person's words`)
+    }
+    this.host.changed(workspaceId, config.id)
+    // A send resolves once the turn it starts ends: not awaited.
+    void this.sendToThread(root, config.slug, threadId, sessionId, words).catch((error: unknown) => {
+      if (working || !this.bySession.has(sessionId)) return
+      this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
+    })
+    return working ? 'steered' : 'resumed'
   }
 
   // ─── Running ──────────────────────────────────────────────────────────────
@@ -950,6 +1013,10 @@ export class ThreadRunner {
       this.host.setSessionTools?.(sessionId, undefined)
     }
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'thread_report', threadId, report })
+    // THR-07: with Offer insights when a thread had trouble on, What went wrong? is offered, once per report.
+    const reported = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
+    const reason = reported && projectThreadSettings(config).offerInsights ? insightsReason(reported) : undefined
+    if (reason) appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'insights_offer', threadId, reason })
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} reported ${report.outcome}`)
     this.host.changed(workspaceId, config.id)
     const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)

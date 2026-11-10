@@ -21,6 +21,7 @@
 
 import { z } from 'zod'
 import { THREAD_ISOLATIONS } from './settings.ts'
+import { projectModelChoiceSchema } from './project-settings.ts'
 
 /** The version of `threads.json`; a newer one is refused, never half-read or overwritten. */
 export const THREADS_STATE_VERSION = 1
@@ -155,6 +156,28 @@ export const threadSecondOpinionSchema = z.object({
 })
 export type ThreadSecondOpinion = z.infer<typeof threadSecondOpinionSchema>
 
+/** THR-07: at most this many points of What went wrong?. */
+export const THREAD_INSIGHTS_MAX_POINTS = 5
+
+/**
+ * THR-07: what **What went wrong?** found (the reference's `threadInsightsSchema`): points each
+ * tied to evidence from the thread, optionally the smallest change to the project's instructions
+ * (`find` exactly once in them, or '' to add `replace` at the end) and a fact worth remembering.
+ */
+export const threadInsightsSchema = z.object({
+  at: isoTime,
+  points: z.array(z.object({ text: nonEmpty, evidence: z.string() })).max(THREAD_INSIGHTS_MAX_POINTS),
+  instructions: z.object({ find: z.string(), replace: nonEmpty, why: z.string() }).optional(),
+  memory: nonEmpty.optional(),
+  /** When the person used its instructions change. */
+  usedAt: isoTime.optional(),
+})
+export type ThreadInsights = z.infer<typeof threadInsightsSchema>
+
+/** THR-07: why the project chat offers What went wrong? for a thread (Offer insights when a thread had trouble). */
+export const THREAD_INSIGHTS_REASONS = ['failed', 'blocked', 'verify_rounds'] as const
+export type ThreadInsightsReason = (typeof THREAD_INSIGHTS_REASONS)[number]
+
 /** One thread of a project (the reference's `threadRecordSchema`, the fields OpenCode uses). */
 export const threadRecordSchema = z.object({
   id: nonEmpty,
@@ -223,6 +246,14 @@ export const threadRecordSchema = z.object({
   snoozed: threadSnoozeSchema.optional().catch(undefined),
   /** THR-18: the person's color for it, a stripe on its row and card. A name not in the list is dropped. */
   color: threadColorSchema.optional().catch(undefined),
+  /**
+   * THR-07: its own profile and effort, from its pane (Profile of this thread). Absent: the
+   * project's Thread profile and effort. A connection applies when it starts (OpenCode fixes a
+   * session's connection once it has a message); an effort from its next request.
+   */
+  profile: projectModelChoiceSchema.optional().catch(undefined),
+  /** THR-07: what **What went wrong?** found, kept so its pane shows it again. */
+  insights: threadInsightsSchema.optional().catch(undefined),
 })
 export type ThreadRecord = z.infer<typeof threadRecordSchema>
 
@@ -343,14 +374,17 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
    * (`first_look`, with its folder), or a coordinator turn that failed (`coordinator_failed`).
    * THR-05: how **Update from base** went for a thread (`update_from_base`).
    * THR-21: the person restarted the coordinator (`coordinator_restarted`).
+   * THR-07: What went wrong? offered for a thread that had trouble (`insights_offer`), under its card.
    */
   entry('event', {
-    event: z.enum(['first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted']),
+    event: z.enum(['first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer']),
     folder: z.string().optional(),
     detail: z.string().optional(),
     /** THR-05 `update_from_base`: the thread it was for, and how it went. */
     threadId: nonEmpty.optional(),
     outcome: z.enum(['merged', 'up_to_date', 'conflict', 'refused', 'failed']).optional(),
+    /** THR-07 `insights_offer`: why What went wrong? is offered for the thread. */
+    reason: z.enum(THREAD_INSIGHTS_REASONS).optional(),
   }),
 ])
 export type ProjectChatEntry = z.infer<typeof projectChatEntrySchema>

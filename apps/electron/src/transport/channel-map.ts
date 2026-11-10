@@ -835,6 +835,12 @@ export const CHANNEL_MAP = {
   'threads.measureWorktrees': invoke(RPC_CHANNELS.threads.MEASURE_WORKTREES),
   'threads.setDoneWhen': invoke(RPC_CHANNELS.threads.SET_DONE_WHEN),
   'threads.cardAction': invoke(RPC_CHANNELS.threads.CARD_ACTION),
+  'threads.getThreadSteps': invoke(RPC_CHANNELS.threads.GET_THREAD_STEPS),
+  'threads.getThreadStep': invoke(RPC_CHANNELS.threads.GET_THREAD_STEP),
+  'threads.sendToThread': invoke(RPC_CHANNELS.threads.SEND_TO_THREAD),
+  'threads.setThreadProfile': invoke(RPC_CHANNELS.threads.SET_THREAD_PROFILE),
+  'threads.runInsights': invoke(RPC_CHANNELS.threads.RUN_INSIGHTS),
+  'threads.useInsightsChange': invoke(RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE),
 
   // Pages
   getPages: invoke(RPC_CHANNELS.pages.GET),

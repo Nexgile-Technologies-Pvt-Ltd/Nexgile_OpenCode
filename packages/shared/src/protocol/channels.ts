@@ -1041,6 +1041,13 @@ export const RPC_CHANNELS = {
     SET_DONE_WHEN: 'threads:setDoneWhen',
     /** THR-08: the person's action on a card: a suggestion's arrow, Start all, a plan's Start, a Decision option, or Dismiss. */
     CARD_ACTION: 'threads:cardAction',
+    /** THR-07: the thread pane (steps, Show more, its message box, Profile of this thread) and What went wrong?. */
+    GET_THREAD_STEPS: 'threads:getThreadSteps',
+    GET_THREAD_STEP: 'threads:getThreadStep',
+    SEND_TO_THREAD: 'threads:sendToThread',
+    SET_THREAD_PROFILE: 'threads:setThreadProfile',
+    RUN_INSIGHTS: 'threads:runInsights',
+    USE_INSIGHTS_CHANGE: 'threads:useInsightsChange',
   },
   pages: {
     GET: 'pages:get',

@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ArrowUp, CheckCircle2, FolderLock, FolderX, GitBranch, GitMerge, Loader2, MessagesSquare, RotateCcw, Square, Telescope } from 'lucide-react'
+import { AlertTriangle, ArrowUp, CheckCircle2, Lightbulb, FolderLock, FolderX, GitBranch, GitMerge, Loader2, MessagesSquare, RotateCcw, Square, Telescope } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge, Info_Section } from '@/components/info'
 import { Button } from '@/components/ui/button'
@@ -25,6 +25,10 @@ import { setupBlocksStart, worktreeKeptText } from '@nexgile/shared/threads/work
 import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
 import { cardDecisions, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
 import { DecisionCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
+import { ThreadPane } from './ThreadPane'
+import { useAtom } from 'jotai'
+import { projectOpenThreadAtom, type OpenThreadPane } from '@/atoms/project-page'
+import { useOpenThreadPane } from './useOpenThreadPane'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -137,11 +141,32 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
   const { t } = useTranslation()
   const { state, error, reload } = useProjectThreads(workspaceId, projectSlug, projectId)
   const onCardAction = useProjectCardAction(workspaceId, projectSlug)
+  const [panes, setPanes] = useAtom(projectOpenThreadAtom)
+  const pane = panes[projectSlug]
+  const openPane = useCallback((next: OpenThreadPane | undefined) => {
+    setPanes(prev => ({ ...prev, [projectSlug]: next }))
+    if (next) void window.electronAPI.threads.markRead(workspaceId, projectSlug, [next.threadId]).catch(() => {})
+  }, [setPanes, projectSlug, workspaceId])
   if (error) return <LoadError error={error} />
   if (!state) return null
   const threads = new Map(state.threads.map(th => [th.id, th]))
   const chat = orderProjectChat(state.chat)
   const decisions = cardDecisions(state.chat)
+  // THR-07: a thread opened from its card, its row or What went wrong? shows in place of the chat.
+  const paneThread = pane ? threads.get(pane.threadId) : undefined
+  if (paneThread) {
+    return (
+      <ThreadPane
+        key={paneThread.id}
+        workspaceId={workspaceId}
+        projectSlug={projectSlug}
+        thread={paneThread}
+        runInsights={pane?.runInsights}
+        onClose={() => openPane(undefined)}
+        onStop={(threadId) => stopThread(workspaceId, projectSlug, threadId, t)}
+      />
+    )
+  }
   return (
     <div className="space-y-3" data-testid="project-chat">
       <ThreadFolderNotice state={state} onTrusted={() => {
@@ -169,6 +194,7 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
                 threads={threads}
                 decisions={decisions}
                 onCardAction={onCardAction}
+                onOpen={(threadId, runInsights) => openPane({ threadId, ...(runInsights ? { runInsights } : {}) })}
               />
             ))}
           </ol>
@@ -313,7 +339,7 @@ const OUTCOME_COLORS: Record<ThreadReport['outcome'], BadgeColor> = {
   stopped: 'default',
 }
 
-function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, threads, decisions, onCardAction }: {
+function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, threads, decisions, onCardAction, onOpen }: {
   entry: ProjectChatEntry
   thread?: ThreadRecord
   workspaceId: string
@@ -323,6 +349,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
   threads: ReadonlyMap<string, ThreadRecord>
   decisions: ReadonlyMap<string, CardDecision[]>
   onCardAction: (cardId: string, action: CardAction) => Promise<boolean>
+  /** THR-07: open the thread's pane (and run What went wrong? there). */
+  onOpen: (threadId: string, runInsights?: boolean) => void
 }) {
   const { t } = useTranslation()
   switch (entry.kind) {
@@ -351,10 +379,26 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       )
     case 'thread_card':
       return (
-        <li className="relative rounded-md text-label inset-ring inset-ring-border" data-chat-kind="thread-card" data-thread-id={entry.threadId} data-reply-to={entry.replyTo}>
+        <li
+          className={`relative rounded-md text-label inset-ring inset-ring-border ${thread ? 'cursor-pointer hover:bg-fill-hover/50' : ''}`}
+          data-chat-kind="thread-card"
+          data-thread-id={entry.threadId}
+          data-reply-to={entry.replyTo}
+          onClick={(event) => {
+            // THR-07: a click on the card, not on one of its controls, opens the thread's pane.
+            if (!thread || (event.target as HTMLElement).closest('button, a, input, textarea, select, [role="menu"], [role="dialog"]')) return
+            onOpen(thread.id)
+          }}
+        >
           <ThreadColorStripe color={thread?.color} />
         <div className="flex items-center gap-2 px-3 py-2">
-          <span className="min-w-0 truncate font-medium">{thread?.title ?? entry.title}</span>
+          {thread ? (
+            <button type="button" className="min-w-0 truncate text-left font-medium hover:underline" onClick={() => onOpen(thread.id)} title={t('threads.card.open')} data-testid="thread-card-open">
+              {thread.title}
+            </button>
+          ) : (
+            <span className="min-w-0 truncate font-medium">{entry.title}</span>
+          )}
           {thread && <ThreadStateBadge thread={thread} />}
           {thread?.mode && thread.mode !== 'code' && (
             <Info_Badge color="muted" data-thread-mode={thread.mode}>{t('threads.card.mode', { mode: thread.mode === 'chat' ? t('threads.card.modeChat') : thread.mode })}</Info_Badge>
@@ -388,6 +432,25 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       if (entry.event === 'update_from_base') {
         return <UpdateFromBaseLine entry={entry} thread={thread} />
       }
+      if (entry.event === 'insights_offer') {
+        // THR-07: Offer insights when a thread had trouble: nothing runs until it is clicked.
+        if (!thread || !entry.reason) return null
+        return (
+          <li className="ml-4 space-y-1.5 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" data-chat-kind="insights-offer" data-thread-id={thread.id} data-reason={entry.reason}>
+            <div className="flex items-start gap-2">
+              <Lightbulb className="mt-0.5 size-4 shrink-0 text-secondary" aria-hidden="true" />
+              <div>
+                <div>{t(`threads.insightsOffer.reason.${entry.reason}`, { title: thread.title })}</div>
+                <div className="text-label-sm text-tertiary">{t('threads.insightsOffer.text')}</div>
+              </div>
+            </div>
+            <div className="flex gap-2 pl-6">
+              <Button size="sm" variant="secondary" onClick={() => onOpen(thread.id, true)} data-testid="insights-offer-run">{t('threads.insightsOffer.run')}</Button>
+              <Button size="sm" variant="ghost" onClick={() => onOpen(thread.id)}>{t('threads.insightsOffer.open')}</Button>
+            </div>
+          </li>
+        )
+      }
       if (entry.event === 'first_look') {
         return (
           <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="first-look">
@@ -417,6 +480,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
 export function ProjectThreadsTab({ workspaceId, projectSlug, projectId }: TabProps) {
   const { t } = useTranslation()
   const { state, error } = useProjectThreads(workspaceId, projectSlug, projectId)
+  const openPane = useOpenThreadPane(workspaceId, projectSlug)
   if (error) return <LoadError error={error} />
   if (!state) return null
   const threads = [...state.threads].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -430,7 +494,9 @@ export function ProjectThreadsTab({ workspaceId, projectSlug, projectId }: TabPr
             <li key={thread.id} className="relative flex min-h-11 items-center gap-2 px-3.5 py-2 text-label" data-thread-id={thread.id}>
               <ThreadColorStripe color={thread.color} />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate">{thread.title}</span>
+                <button type="button" className="truncate text-left hover:underline" onClick={() => openPane(thread.id)} title={t('threads.card.open')} data-testid="thread-row-open">
+                  {thread.title}
+                </button>
                 <ThreadWorktreeLine thread={thread} />
               </div>
               <ThreadStateBadge thread={thread} />

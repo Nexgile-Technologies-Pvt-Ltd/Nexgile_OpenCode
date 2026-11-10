@@ -47,3 +47,13 @@ export function projectForThreadsCommand(input: {
   if (!input.sessionProjectId) return null
   return input.projects.find(p => p.config.id === input.sessionProjectId)?.config.slug ?? null
 }
+
+/** THR-07: the thread a project's chat shows in its pane, by project slug (absent: the chat). */
+export interface OpenThreadPane {
+  threadId: string
+  /** Opened from What went wrong? in the chat: it runs as the pane opens. */
+  runInsights?: boolean
+}
+
+/** THR-07: the thread pane open on each project's Chat tab, by project slug. */
+export const projectOpenThreadAtom = atom<Record<string, OpenThreadPane | undefined>>({})

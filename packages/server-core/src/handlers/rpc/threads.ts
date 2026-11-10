@@ -39,6 +39,12 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.MEASURE_WORKTREES,
   RPC_CHANNELS.threads.SET_DONE_WHEN,
   RPC_CHANNELS.threads.CARD_ACTION,
+  RPC_CHANNELS.threads.GET_THREAD_STEPS,
+  RPC_CHANNELS.threads.GET_THREAD_STEP,
+  RPC_CHANNELS.threads.SEND_TO_THREAD,
+  RPC_CHANNELS.threads.SET_THREAD_PROFILE,
+  RPC_CHANNELS.threads.RUN_INSIGHTS,
+  RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
 ] as const
 
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -144,6 +150,37 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     return getThreadsService().setDoneWhen(workspace.id, projectIdOrSlug, threadId, text)
+  })
+
+  // THR-07: the thread pane and What went wrong?.
+  const service = (workspaceId: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    return { id: workspace.id, threads: getThreadsService() }
+  }
+  server.handle(RPC_CHANNELS.threads.GET_THREAD_STEPS, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
+    const { id, threads } = service(workspaceId)
+    return threads.getThreadSteps(id, projectIdOrSlug, threadId)
+  })
+  server.handle(RPC_CHANNELS.threads.GET_THREAD_STEP, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, stepId: string) => {
+    const { id, threads } = service(workspaceId)
+    return threads.getThreadStep(id, projectIdOrSlug, threadId, stepId)
+  })
+  server.handle(RPC_CHANNELS.threads.SEND_TO_THREAD, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, text: string) => {
+    const { id, threads } = service(workspaceId)
+    return threads.sendToThread(id, projectIdOrSlug, threadId, text)
+  })
+  server.handle(RPC_CHANNELS.threads.SET_THREAD_PROFILE, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, profile: { connection?: string; effort?: string }) => {
+    const { id, threads } = service(workspaceId)
+    return threads.setThreadProfile(id, projectIdOrSlug, threadId, profile as never)
+  })
+  server.handle(RPC_CHANNELS.threads.RUN_INSIGHTS, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
+    const { id, threads } = service(workspaceId)
+    return threads.runInsights(id, projectIdOrSlug, threadId)
+  })
+  server.handle(RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
+    const { id, threads } = service(workspaceId)
+    return threads.useInsightsChange(id, projectIdOrSlug, threadId)
   })
 
   // THR-18: a thread opened from the Overview, or Mark all as read.

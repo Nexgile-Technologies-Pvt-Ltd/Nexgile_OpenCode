@@ -4,6 +4,8 @@
  * that no longer holds is taken off when the page reads the project.
  *
  * THR-06 (#147): the "Done when" lines the person edits on a thread's card.
+ *
+ * THR-07 (#148): the thread pane's steps and Profile of this thread, and What went wrong?.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -157,5 +159,77 @@ describe('Done when (THR-06)', () => {
     expect(threadChecksOf({})).toEqual({ verify: false, secondOpinion: false })
     expect(threadChecksOf({ threadSettings: { verify: true } })).toEqual({ verify: true, secondOpinion: false })
     expect(threadChecksOf({ threadSettings: { verify: 'yes', secondOpinion: true } })).toEqual({ verify: false, secondOpinion: true })
+  })
+})
+
+describe('the thread pane and What went wrong? (THR-07)', () => {
+  const messages = [
+    { id: 'm1', role: 'user', content: 'You are a thread…', timestamp: 1 },
+    { id: 'm2', role: 'tool', content: '', toolName: 'Bash', toolResult: `npm ERR! missing script: test${'.'.repeat(5000)}`, isError: true, timestamp: 2 },
+  ]
+  const asked: Array<{ sessionId: string; systemPrompt: string; prompt: string }> = []
+  let answer = ''
+  const thinking: Array<[string, string]> = []
+  const withModel = () => new ThreadsService({
+    resolveWorkspaceRoot: () => root,
+    onChanged: () => { changes++ },
+    sessions: {
+      getSession: async (id: string) => (id === 's1' ? { messages } : null),
+      askSessionModel: async (sessionId: string, request: { systemPrompt: string; prompt: string }) => {
+        asked.push({ sessionId, ...request })
+        return answer
+      },
+      setSessionThinkingLevel: (id: string, level: string) => { thinking.push([id, level]) },
+    } as never,
+  })
+
+  it('gives the pane its steps, each cut at 4,000 characters, and Show more the rest', async () => {
+    const project = createProject(root, { name: 'Shop' })
+    const thread = addThread(project.slug)
+    const { steps } = await withModel().getThreadSteps('ws', project.id, thread.id)
+    expect(steps.map(s => s.kind)).toEqual(['task', 'error'])
+    expect(steps[1]!.text).toHaveLength(4_000)
+    expect(await withModel().getThreadStep('ws', project.id, thread.id, 'm2')).toHaveLength(steps[1]!.chars)
+    expect(await withModel().getThreadStep('ws', project.id, thread.id, 'nope')).toBeNull()
+  })
+
+  it('looks back over a failed thread and proposes an instruction the person can add', async () => {
+    const project = createProject(root, { name: 'Shop', details: '# Shop' })
+    const thread = addThread(project.slug, {
+      lastReport: { at: new Date().toISOString(), report: { outcome: 'failed', summary: 'npm test has no script.', asked: 'a', did: '', assumed: [], couldNotReach: [], doneWhen: [] } },
+    })
+    answer = JSON.stringify({
+      points: [{ text: 'It ran npm test, but the tests run with pnpm.', evidence: 'Step 2: npm ERR! missing script: test' }],
+      instructions: { find: '', replace: 'Run the tests with pnpm test.', why: 'npm has no test script' },
+      memory: null,
+    })
+    asked.length = 0
+    const after = await withModel().runInsights('ws', project.id, thread.id)
+    expect(asked[0]?.sessionId).toBe('s1')
+    expect(asked[0]?.prompt).toContain('## Its report: failed')
+    expect(asked[0]?.prompt).toContain('2. error (Bash): Bash npm ERR! missing script: test')
+    expect(after.insights?.instructions?.replace).toBe('Run the tests with pnpm test.')
+    expect(readThreadsIndex(root, project.slug).threads[0]!.insights?.points).toHaveLength(1)
+
+    // Use this change: the project's instructions get it; nothing changed before the click.
+    expect(JSON.parse(readFileSync(join(root, 'projects', project.slug, 'config.json'), 'utf-8')).details).toBe('# Shop')
+    withModel().useInsightsChange('ws', project.id, thread.id)
+    expect(JSON.parse(readFileSync(join(root, 'projects', project.slug, 'config.json'), 'utf-8')).details).toBe('# Shop\n\nRun the tests with pnpm test.')
+    expect(readThreadsIndex(root, project.slug).threads[0]!.insights?.usedAt).toBeDefined()
+
+    answer = 'I could not decide.'
+    await expect(withModel().runInsights('ws', project.id, thread.id)).rejects.toThrow('not in the form asked for')
+  })
+
+  it('sets a thread\'s own profile before it starts, and only its effort once it has', () => {
+    const project = createProject(root, { name: 'Shop' })
+    const queued = addThread(project.slug, { sessionId: undefined })
+    expect(withModel().setThreadProfile('ws', project.id, queued.id, { connection: 'cheap', effort: 'high' }).profile).toEqual({ connection: 'cheap', effort: 'high' })
+    const started = addThread(project.slug)
+    thinking.length = 0
+    expect(withModel().setThreadProfile('ws', project.id, started.id, { effort: 'low' }).profile).toEqual({ effort: 'low' })
+    expect(thinking).toEqual([['s1', 'low']])
+    expect(() => withModel().setThreadProfile('ws', project.id, started.id, { connection: 'cheap' })).toThrow('fixed once it has started')
+    expect(() => withModel().setThreadProfile('ws', project.id, started.id, { effort: 'huge' as never })).toThrow('Unknown effort')
   })
 })

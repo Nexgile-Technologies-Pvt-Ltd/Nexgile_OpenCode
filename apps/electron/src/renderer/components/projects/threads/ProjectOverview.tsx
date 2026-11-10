@@ -28,7 +28,7 @@ import {
   StyledDropdownMenuSubContent,
   StyledDropdownMenuSubTrigger,
 } from '@/components/ui/styled-dropdown'
-import { navigate, routes } from '@/lib/navigate'
+import { useOpenThreadPane } from './useOpenThreadPane'
 import { getFileManagerName } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
@@ -164,10 +164,9 @@ export function ProjectOverview({ workspaceId, projectSlug, projectName, state, 
       toast.error(t('threads.overview.changeFailed'), { description: cleanError(err) })
     }
   }
-  const open = (thread: ThreadRecord) => {
-    void markRead([thread.id])
-    if (thread.sessionId) navigate(routes.view.allSessions(thread.sessionId))
-  }
+  // THR-07: a row opens the thread's pane (its card's), on the Chat tab.
+  const openPane = useOpenThreadPane(workspaceId, projectSlug)
+  const open = (thread: ThreadRecord) => openPane(thread.id)
 
   if (threads.length === 0) {
     return (
@@ -315,7 +314,7 @@ function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onE
           <IconButton size="sm" aria-label={t('threads.overview.actions', { title: thread.title })} icon={<MoreHorizontal className="size-4" />} data-testid="overview-row-menu" />
         </DropdownMenuTrigger>
         <StyledDropdownMenuContent align="end">
-          <StyledDropdownMenuItem onClick={onOpen} disabled={!thread.sessionId} data-testid="overview-menu-open">
+          <StyledDropdownMenuItem onClick={onOpen} data-testid="overview-menu-open">
             <ExternalLink className="h-3.5 w-3.5" />
             <span className="flex-1">{t('threads.overview.menu.open')}</span>
           </StyledDropdownMenuItem>

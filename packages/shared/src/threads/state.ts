@@ -147,6 +147,9 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
       return entry.cardId
     case 'thread_report':
       return `card:${entry.threadId}`
+    case 'event':
+      // THR-07: What went wrong? is offered under the thread's card, after its report.
+      return entry.event === 'insights_offer' && entry.threadId ? `card:${entry.threadId}` : undefined
     default:
       return undefined
   }
