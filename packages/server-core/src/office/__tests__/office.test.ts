@@ -124,6 +124,22 @@ describe('office install', () => {
     expect(ok.ok).toBe(true)
   })
 
+  it('on Windows, says what to do when the Security Warning is declined or left unanswered', async () => {
+    const declined = await trustOfficeCertificate('C:\\ca.pem', { platform: 'win32', home: dir, run: async () => {
+      throw Object.assign(new Error('Command failed: certutil'), { stderr: '', stdout: 'CertUtil: -addstore command FAILED: 0x800704c7 (WIN32: 1223 ERROR_CANCELLED)\nCertUtil: The operation was canceled by the user.' })
+    } })
+    expect(declined.ok).toBe(false)
+    expect(declined.message).toContain('choose Yes')
+    const unanswered = await trustOfficeCertificate('C:\\ca.pem', { platform: 'win32', home: dir, run: async () => {
+      throw Object.assign(new Error('Command failed: certutil'), { killed: true, signal: 'SIGTERM', stderr: '' })
+    } })
+    expect(unanswered.ok).toBe(false)
+    expect(unanswered.message).toContain('got no answer in time')
+    expect(unanswered.command).toContain('certutil -user -addstore Root')
+    const trusted = await trustOfficeCertificate('C:\\ca.pem', { platform: 'win32', home: dir, run: async () => ({ stdout: '', stderr: '' }) })
+    expect(trusted.message).toContain('is now trusted in your Windows certificate store')
+  })
+
   it('sideloads into the Office containers on macOS', async () => {
     const manifests = writeOfficeManifests(join(dir, 'manifests'), 47318)
     const home = join(dir, 'home')

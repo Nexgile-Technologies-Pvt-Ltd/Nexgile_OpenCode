@@ -2557,6 +2557,7 @@
   "settings.office.trust": "Zertifikat vertrauen",
   "settings.office.trustButton": "Zertifikat vertrauen",
   "settings.office.trustDesc": "Office lädt Add-ins nur über HTTPS. Damit vertraust du der Zertifizierungsstelle, die Nexgile Code auf diesem Computer erstellt hat.",
+  "settings.office.trustWindowsPrompt": "Windows fragt nach einer Bestätigung: Wählen Sie im Fenster „Sicherheitswarnung“ die Option „Ja“.",
   "settings.office.workspace": "Arbeitsbereich für Chats im Aufgabenbereich",
   "settings.office.workspaceDesc": "Chats aus dem Add-in werden hier angelegt",
   "settings.office.workspaceFirst": "Erster Arbeitsbereich",

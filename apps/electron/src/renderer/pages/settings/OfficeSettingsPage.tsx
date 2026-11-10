@@ -16,6 +16,7 @@ import { Spinner } from '@nexgile/ui'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { OfficeBridgeState, OfficeHost, OfficeInstallResult } from '@nexgile/shared/office'
 
+import { isWindows } from '@/lib/platform'
 import {
   SettingsPage,
   SettingsSection,
@@ -228,6 +229,11 @@ export default function OfficeSettingsPage() {
                   {busy === 'trust' ? <Spinner /> : t('settings.office.trustButton')}
                 </Button>
               </SettingsRow>
+              {busy === 'trust' && isWindows && (
+                <p className="px-4 pb-3 text-label-sm text-secondary" role="status" data-testid="office-trust-windows-prompt">
+                  {t('settings.office.trustWindowsPrompt')}
+                </p>
+              )}
               {trustResult && <InstallMessage result={trustResult} testId="office-trust-result" />}
               {state.certificate && (
                 <div className="flex flex-col gap-1 px-4 py-3">

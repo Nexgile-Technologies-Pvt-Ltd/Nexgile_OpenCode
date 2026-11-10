@@ -2557,6 +2557,7 @@
   "settings.office.trust": "Trust the certificate",
   "settings.office.trustButton": "Trust certificate",
   "settings.office.trustDesc": "Office loads add-ins only over HTTPS. This trusts the certificate authority Nexgile Code created on this computer.",
+  "settings.office.trustWindowsPrompt": "Windows asks you to confirm: choose Yes in the Security Warning window.",
   "settings.office.workspace": "Workspace for task pane chats",
   "settings.office.workspaceDesc": "Chats started from the add-in are created here",
   "settings.office.workspaceFirst": "First workspace",

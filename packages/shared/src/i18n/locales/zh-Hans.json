@@ -2565,6 +2565,7 @@
   "settings.office.trust": "信任证书",
   "settings.office.trustButton": "信任证书",
   "settings.office.trustDesc": "Office 只通过 HTTPS 加载加载项。此操作会信任 Nexgile Code 在此电脑上创建的证书颁发机构。",
+  "settings.office.trustWindowsPrompt": "Windows 会要求你确认：请在“安全警告”窗口中选择“是”。",
   "settings.office.workspace": "任务窗格聊天所用的工作区",
   "settings.office.workspaceDesc": "从加载项发起的聊天会创建在这里",
   "settings.office.workspaceFirst": "第一个工作区",

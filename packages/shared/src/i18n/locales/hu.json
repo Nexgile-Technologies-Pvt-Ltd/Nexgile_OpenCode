@@ -2557,6 +2557,7 @@
   "settings.office.trust": "A tanúsítvány megbízhatóvá tétele",
   "settings.office.trustButton": "Tanúsítvány megbízhatóvá tétele",
   "settings.office.trustDesc": "Az Office csak HTTPS-en tölt be bővítményeket. Ez megbízhatóvá teszi a Nexgile Code által ezen a gépen létrehozott hitelesítésszolgáltatót.",
+  "settings.office.trustWindowsPrompt": "A Windows megerősítést kér: válassza az Igen gombot a Biztonsági figyelmeztetés ablakban.",
   "settings.office.workspace": "Munkaterület a munkaablak csevegéseihez",
   "settings.office.workspaceDesc": "A bővítményből indított csevegések itt jönnek létre",
   "settings.office.workspaceFirst": "Első munkaterület",

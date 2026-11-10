@@ -2565,6 +2565,7 @@
   "settings.office.trust": "証明書を信頼する",
   "settings.office.trustButton": "証明書を信頼",
   "settings.office.trustDesc": "Office は HTTPS でのみアドインを読み込みます。Nexgile Code がこのコンピューターで作成した証明機関を信頼します。",
+  "settings.office.trustWindowsPrompt": "Windows で確認を求められます。[セキュリティ警告] ウィンドウで [はい] を選んでください。",
   "settings.office.workspace": "作業ウィンドウのチャット用ワークスペース",
   "settings.office.workspaceDesc": "アドインから始めたチャットはここに作成されます",
   "settings.office.workspaceFirst": "最初のワークスペース",

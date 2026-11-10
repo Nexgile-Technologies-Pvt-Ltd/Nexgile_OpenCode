@@ -2575,6 +2575,7 @@
   "settings.office.trust": "Zaufaj certyfikatowi",
   "settings.office.trustButton": "Zaufaj certyfikatowi",
   "settings.office.trustDesc": "Office ładuje dodatki tylko przez HTTPS. To dodaje do zaufanych urząd certyfikacji utworzony przez Nexgile Code na tym komputerze.",
+  "settings.office.trustWindowsPrompt": "Windows poprosi o potwierdzenie: wybierz Tak w oknie Ostrzeżenie o zabezpieczeniach.",
   "settings.office.workspace": "Obszar roboczy dla czatów z panelu",
   "settings.office.workspaceDesc": "Czaty rozpoczęte w dodatku są tworzone tutaj",
   "settings.office.workspaceFirst": "Pierwszy obszar roboczy",

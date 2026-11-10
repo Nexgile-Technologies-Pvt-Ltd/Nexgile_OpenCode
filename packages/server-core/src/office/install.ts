@@ -77,6 +77,17 @@ export async function trustOfficeCertificate(caPath: string, env: InstallEnv = {
         command,
       }
     }
+    if (platform === 'win32') {
+      // certutil -user -addstore Root always shows Windows' Security Warning and waits for it
+      const out = `${err.stderr ?? ''}\n${(err as { stdout?: string }).stdout ?? ''}\n${err.message ?? ''}`
+      if (/cancel+ed by the user|0x800704c7/i.test(out)) {
+        return { ok: false, message: 'The certificate was not trusted: No was chosen in the Windows Security Warning. Click Trust certificate again and choose Yes.', command }
+      }
+      const killed = err as { killed?: boolean; signal?: string | null }
+      if (killed.killed || killed.signal) {
+        return { ok: false, message: 'Windows asked you to confirm the certificate and got no answer in time. Click Trust certificate again and choose Yes in the Security Warning window (it may be behind other windows), or run this command yourself:', command }
+      }
+    }
     const detail = (err.stderr || err.message || '').trim().split('\n').slice(-1)[0]
     return { ok: false, message: `Could not trust the certificate automatically${detail ? ` (${detail})` : ''}. Run this command yourself:`, command }
   }

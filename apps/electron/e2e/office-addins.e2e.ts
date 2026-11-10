@@ -65,6 +65,10 @@ async function pair(page: Page, code: string): Promise<void> {
 }
 
 test('Excel and PowerPoint add-ins connect to the app and share context across the apps (CW-18)', async ({ launch, profile }, testInfo) => {
+  // Trusting a certificate on Windows always shows Windows' Security Warning, which waits for a
+  // person to choose Yes; unattended runs can't answer it (and Chromium then rejects the task pane).
+  test.skip(process.platform === 'win32' && process.env.NEXGILE_E2E_OFFICE_TRUST !== '1',
+    'Windows asks a person to confirm the certificate: run with NEXGILE_E2E_OFFICE_TRUST=1 and choose Yes in the Security Warning')
   test.setTimeout(240_000)
   const { window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl)

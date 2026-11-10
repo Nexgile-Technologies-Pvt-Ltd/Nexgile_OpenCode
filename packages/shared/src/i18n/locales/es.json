@@ -2557,6 +2557,7 @@
   "settings.office.trust": "Confiar en el certificado",
   "settings.office.trustButton": "Confiar en el certificado",
   "settings.office.trustDesc": "Office solo carga complementos por HTTPS. Esto confía en la autoridad de certificación que Nexgile Code creó en este equipo.",
+  "settings.office.trustWindowsPrompt": "Windows te pedirá que lo confirmes: elige Sí en la ventana Advertencia de seguridad.",
   "settings.office.workspace": "Espacio de trabajo para los chats del panel",
   "settings.office.workspaceDesc": "Los chats iniciados desde el complemento se crean aquí",
   "settings.office.workspaceFirst": "Primer espacio de trabajo",
