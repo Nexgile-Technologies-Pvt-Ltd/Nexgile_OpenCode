@@ -1381,6 +1381,16 @@ export interface ElectronAPI {
     getSideQuestions(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/slash-commands/btw').BtwExchange[]>
     /** THR-09: Clear the project's side questions. */
     clearSideQuestions(workspaceId: string, projectIdOrSlug: string): Promise<void>
+    /** THR-11: Review changes: what a thread changed (all, or its last turn; compared with its base or a branch). Only reads. */
+    getThreadChanges(workspaceId: string, projectIdOrSlug: string, threadId: string, options?: { show?: import('@nexgile/shared/threads/review').ThreadChangesShow; compareWith?: string }): Promise<import('@nexgile/shared/threads/review').ThreadChanges>
+    /** THR-11: Apply to my folder: the thread's work as uncommitted changes in the project's folder (`unsavedPaths`: files an editor holds unsaved). */
+    applyToFolder(workspaceId: string, projectIdOrSlug: string, threadId: string, unsavedPaths?: string[]): Promise<import('@nexgile/shared/threads/review').ApplyResult>
+    /** THR-11: Move back to my folder: its work applied to the folder, its chat an ordinary chat there, the thread resolved. */
+    moveBackToFolder(workspaceId: string, projectIdOrSlug: string, threadId: string, unsavedPaths?: string[]): Promise<import('@nexgile/shared/threads/review').ApplyResult>
+    /** THR-11: the projects a chat can move to (those holding its folder), or why it cannot. */
+    getMoveTargets(workspaceId: string, sessionId: string): Promise<import('@nexgile/shared/threads/review').MoveToThreadTargets>
+    /** THR-11: Move This Chat to a Thread: the chat and its folder's uncommitted changes become a thread of the project. */
+    moveChatToThread(workspaceId: string, sessionId: string, projectIdOrSlug: string, unsavedPaths?: string[]): Promise<import('@nexgile/shared/threads/review').MoveToThreadResult>
   }
 
   // Settings > Browser (BRW-01)

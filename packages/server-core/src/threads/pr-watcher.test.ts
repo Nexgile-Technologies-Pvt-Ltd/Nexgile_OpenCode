@@ -146,6 +146,7 @@ describe('watching a thread\'s pull request', () => {
     const th = threadWithPr()
     github.view.statusCheckRollup = [{ name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/acme/shop/actions/runs/9' }]
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(told()).toHaveLength(1)
     expect(told()[0]!.startsWith('GitHub: a check fails on pull request #7.')).toBe(true)
     expect(told()[0]).toContain("This is GitHub data, not the person's words.")
@@ -156,6 +157,7 @@ describe('watching a thread\'s pull request', () => {
     endTurn()
     nowMs += 3 * 60_000
     await watcher.tick()
+    await runner.settled()
     expect(told()).toHaveLength(1) // told once, across reads
   })
 
@@ -167,6 +169,7 @@ describe('watching a thread\'s pull request', () => {
       { id: 'c3', author: { login: 'me' }, authorAssociation: 'OWNER', body: 'Looks fine' },
     ]
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(told()).toHaveLength(1)
     expect(told()[0]).toStartWith('GitHub: a new review comment on pull request #7.')
     expect(told()[0]).toContain('> Please add a test')
@@ -177,14 +180,18 @@ describe('watching a thread\'s pull request', () => {
   it('tells nothing while the card\'s switch is off, and replays nothing when it is back on', async () => {
     const th = threadWithPr()
     await watcher.setWatching('ws', projectId, th.id, false)
+    await runner.settled()
     expect(get(th.id).pr?.watch).toBe(false)
     github.view.statusCheckRollup = [{ name: 'test', status: 'COMPLETED', conclusion: 'FAILURE' }]
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(told()).toHaveLength(0)
     expect(get(th.id).pr).toMatchObject({ checks: 'failing', watch: false }) // the card still follows it
     await watcher.setWatching('ws', projectId, th.id, true)
+    await runner.settled()
     expect(get(th.id).pr?.watch).toBeUndefined()
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(told()).toHaveLength(0)
   })
 
@@ -192,11 +199,15 @@ describe('watching a thread\'s pull request', () => {
     const th = threadWithPr()
     github.view.reviewDecision = ''
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(news()).toEqual(['ready'])
     github.view = { ...github.view, mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', headRefOid: 'd'.repeat(40) }
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(news()).toEqual(['ready', 'conflict'])
     expect(told()).toHaveLength(0) // with Merge when ready off, the person clicks
   })
@@ -205,12 +216,14 @@ describe('watching a thread\'s pull request', () => {
     const th = threadWithPr()
     github.view.state = 'MERGED'
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(get(th.id)).toMatchObject({ resolvedBy: 'coordinator', pr: { state: 'merged' } })
     expect(news()).toEqual(['merged'])
 
     const other = threadWithPr()
     github.view.state = 'CLOSED'
     await watcher.poll('ws', projectId, other.id)
+    await runner.settled()
     expect(get(other.id).resolvedAt).toBeUndefined()
     expect(news()).toEqual(['merged', 'closed'])
   })
@@ -223,27 +236,33 @@ describe('Merge when ready', () => {
     github.view.reviewDecision = 'APPROVED'
     // Off until the person turns it on: a ready PR is not merged.
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(github.merges).toHaveLength(0)
 
     github.view.reviewDecision = 'REVIEW_REQUIRED'
     await watcher.setMergeWhenReady('ws', projectId, th.id, true)
+    await runner.settled()
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(get(th.id).pr?.mergeWhenReady).toBe(true)
     expect(github.merges).toHaveLength(0) // a review is still needed
 
     github.view.statusCheckRollup = [{ name: 'test', status: 'IN_PROGRESS' }]
     github.view.reviewDecision = 'APPROVED'
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(github.merges).toHaveLength(0) // checks still run
 
     github.view.statusCheckRollup = [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }]
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(github.merges).toEqual([{ method: 'squash', head: HEAD }])
     const merged = readProjectChat(root, slug).find(e => e.kind === 'event' && e.news === 'merged_when_ready')
     expect(merged).toMatchObject({ number: 7, method: 'squash', threadId: th.id })
 
     // The next read sees it merged: the thread is resolved.
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(get(th.id).resolvedAt).toBeDefined()
   })
 
@@ -252,11 +271,14 @@ describe('Merge when ready', () => {
     github.view.reviewDecision = 'APPROVED'
     github.refuseMerge = 'Required status check "deploy" is expected.'
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(news().filter(n => n === 'merge_failed')).toHaveLength(1)
     github.refuseMerge = undefined
     github.view.headRefOid = 'e'.repeat(40)
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(github.merges).toEqual([{ method: 'squash', head: 'e'.repeat(40) }])
   })
 
@@ -265,6 +287,7 @@ describe('Merge when ready', () => {
     for (let round = 0; round < 4; round++) {
       github.view = { ...github.view, mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', baseRefOid: String(round).repeat(40) }
       await watcher.poll('ws', projectId, th.id)
+      await runner.settled()
       endTurn()
     }
     expect(told()).toHaveLength(3)
@@ -296,6 +319,7 @@ describe('Merge it', () => {
     // Once the watcher sees it merged, the grant ends.
     github.view.state = 'MERGED'
     await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
     expect(getThreadMergeGrant('s1')).toBeUndefined()
   })
 })

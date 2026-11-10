@@ -57,3 +57,6 @@ export interface OpenThreadPane {
 
 /** THR-07: the thread pane open on each project's Chat tab, by project slug. */
 export const projectOpenThreadAtom = atom<Record<string, OpenThreadPane | undefined>>({})
+
+/** THR-11: **Move This Chat to a Thread** asked for this chat (its dialog is open); null: closed. */
+export const moveChatToThreadRequestAtom = atom<{ sessionId: string } | null>(null)

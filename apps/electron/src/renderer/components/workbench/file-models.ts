@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react'
 import type { WorkbenchTextFile } from '@nexgile/shared/protocol'
 import { monaco, languageForPath } from './monaco'
 import { setFileProblems } from '@/lib/editor-status'
+import { setUnsavedPathsProvider } from '@/lib/workbench-bridge'
 import { trackModel, untrackModel } from './language-client'
 
 export type FileEntryStatus = 'loading' | 'ready' | 'error' | 'binary' | 'tooLarge'
@@ -205,6 +206,7 @@ export const fileModels = new FileModelStore(
   (path) => window.electronAPI.workbenchReadTextFile(path),
   (...args) => window.electronAPI.workbenchWriteTextFile(...args),
 )
+setUnsavedPathsProvider(() => fileModels.dirtyPaths())
 
 /** Re-render when any file's load/dirty state changes. */
 export function useFileModelsVersion(): number {

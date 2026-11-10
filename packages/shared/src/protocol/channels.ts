@@ -1092,6 +1092,12 @@ export const RPC_CHANNELS = {
     GET_SIDE_QUESTIONS: 'threads:getSideQuestions',
     /** THR-09: Clear the project's side questions. */
     CLEAR_SIDE_QUESTIONS: 'threads:clearSideQuestions',
+    /** THR-11: Review changes, Apply to my folder, Move back to my folder, and Move This Chat to a Thread. */
+    GET_THREAD_CHANGES: 'threads:getThreadChanges',
+    APPLY_TO_FOLDER: 'threads:applyToFolder',
+    MOVE_BACK_TO_FOLDER: 'threads:moveBackToFolder',
+    GET_MOVE_TARGETS: 'threads:getMoveTargets',
+    MOVE_CHAT_TO_THREAD: 'threads:moveChatToThread',
   },
   pages: {
     GET: 'pages:get',

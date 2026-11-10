@@ -125,6 +125,15 @@ export const actions = {
     category: 'Threads',
     feature: 'threads',
   },
+  // THR-11: the chat on screen becomes a thread of the project that holds its folder
+  'threads.moveChatToThread': {
+    id: 'threads.moveChatToThread',
+    label: 'Move This Chat to a Thread',
+    description: "Turn the chat on screen into a thread of its folder's project, with the folder's uncommitted changes",
+    defaultHotkey: null,
+    category: 'Threads',
+    feature: 'threads',
+  },
   'hooks.reviewWorkspaceHooks': {
     id: 'hooks.reviewWorkspaceHooks',
     label: 'Review Workspace Hooks',

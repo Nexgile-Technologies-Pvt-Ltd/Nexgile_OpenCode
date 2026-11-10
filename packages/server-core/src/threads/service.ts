@@ -10,22 +10,21 @@
  * not take a thread, and every start goes through it (THR-04).
  */
 
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { resolve as resolvePath, sep } from 'node:path'
 import { isFolderTrusted } from '@nexgile/shared/config'
 import { loadProject, loadProjectById, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import type { ProjectTools } from '@nexgile/shared/projects/tools'
 import { randomBytes } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
 import { expandPath } from '@nexgile/shared/utils'
 import { loadProjectMemory } from '@nexgile/shared/projects'
 import type { BtwExchange } from '@nexgile/shared/slash-commands/btw'
 import { buildProjectSnapshot } from '@nexgile/shared/threads'
 import { SIDE_QUESTION_CONTEXT_MAX_CHARS } from '@nexgile/shared/threads/chat-edits'
 import { projectThreadsAtOnce } from '@nexgile/shared/threads/project-settings'
-import { projectLanding } from '@nexgile/shared/threads/pull-requests'
 import { findGitRoot } from '../services/project-folder-check'
 import { ProjectSideQuestions, type SideQuestionAsker } from './side-questions'
-import { readProjectChat, readThreadsIndex, ThreadsRecordError, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
 import {
   buildWakeLink,
   sameToken,
@@ -36,6 +35,21 @@ import {
   type WakeLink,
 } from '@nexgile/shared/threads/scheduled-tasks'
 import { resolveAutomationsConfigPath } from '@nexgile/shared/automations/resolve-config-path'
+import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, ThreadsRecordError, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
+import {
+  applyOffered,
+  moveBackState,
+  movedBackMessage,
+  movedChatMessage,
+  movedChatTask,
+  type ApplyResult,
+  type MoveToThreadResult,
+  type MoveToThreadTargets,
+  type ThreadChanges,
+  type ThreadChangesShow,
+} from '@nexgile/shared/threads/review'
+import { threadTrailer } from '@nexgile/shared/threads/worktrees'
+import { projectLanding, threadLandingReminder } from '@nexgile/shared/threads/pull-requests'
 import { summarizeProjectThreads, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
 import { needsYouKeys, newSnooze, snoozeHolds, validThreadTitle } from '@nexgile/shared/threads/overview'
 import { doneWhenChangedNote, doneWhenOverLimit, readDoneWhenLines, sameLines } from '@nexgile/shared/threads/verify'
@@ -73,7 +87,11 @@ export interface ThreadsServiceHost {
   /** The workspace's folder, or null when there is no such workspace. */
   resolveWorkspaceRoot(workspaceId: string): string | null
   /** THR-03/04: the sessions the coordinator and the threads run in (absent: neither, e.g. in some tests). */
-  sessions?: CoordinatorSessions & ThreadRunnerSessions & Partial<Pick<ISessionManager, 'renameSession' | 'getSession' | 'setSessionThinkingLevel' | 'askSessionModel'>>
+  sessions?: CoordinatorSessions & ThreadRunnerSessions & Partial<Pick<ISessionManager,
+    | 'renameSession' | 'getSession' | 'setSessionThinkingLevel' | 'askSessionModel'
+    // THR-11: Move to a thread and Move back to my folder
+    | 'getSessionSnapshot' | 'getSessionWorkingDirectory' | 'updateWorkingDirectory' | 'setSessionProjectId'
+  >>
   /** The `threads.*` settings as they are now. */
   settings?: () => ThreadsSettings
   /** THR-05: where thread worktrees go (tests); default `~/.nexgile/worktrees`. */
@@ -608,6 +626,217 @@ export class ThreadsService {
     const token = readThreadsIndex(root, config.slug).wakeTokens?.[wakeTokenKey(link.task)]
     if (!token || !sameToken(token, link.token)) return 'its token is missing or wrong'
     return null
+  }
+
+  // ─── Review changes, Apply to my folder, Move to a thread (THR-11) ────────
+
+  /** The project folder a thread works in (expanded), or '' when it has none. */
+  private threadFolder(project: LoadedProject, thread: ThreadRecord): string {
+    return expandPath((thread.folder || project.config.workingDirectory || '').trim())
+  }
+
+  /**
+   * THR-11: **Review changes**: what a thread changed. With a worktree, everything since its
+   * branch left its base (or where it met the branch picked in **Compared with**), committed or
+   * not; in the person's folder, the folder's uncommitted changes. `last_turn`: only what its last
+   * turn changed. Only reads.
+   */
+  async getThreadChanges(workspaceId: string, projectIdOrSlug: string, threadId: string, options: { show?: ThreadChangesShow; compareWith?: string } = {}): Promise<ThreadChanges> {
+    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const show: ThreadChangesShow = options.show === 'last_turn' ? 'last_turn' : 'all'
+    const compareWith = typeof options.compareWith === 'string' ? options.compareWith : undefined
+    return this.runner.review.changes({ thread, folder: this.threadFolder(project, thread), show, compareWith })
+  }
+
+  /**
+   * THR-11: **Apply to my folder**: the thread's work (its commits since it left its base, plus
+   * what it has not committed) into the project's folder as uncommitted changes. Refused, naming
+   * the files, while one has uncommitted edits there or unsaved changes in an editor
+   * (`unsavedPaths`, absolute), and while the thread works.
+   */
+  async applyToFolder(workspaceId: string, projectIdOrSlug: string, threadId: string, unsavedPaths?: readonly string[]): Promise<ApplyResult> {
+    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    if (!applyOffered(thread)) return { outcome: 'refused', reason: 'no_worktree' }
+    const result = await this.runner.review.applyToFolder({ thread, folder: this.threadFolder(project, thread), unsavedPaths })
+    this.host.log?.info(`[threads] ${project.config.slug}: Apply to my folder for ${threadId}: ${result.outcome === 'applied' ? `${result.files.length} file(s)` : `refused (${result.reason})`}`)
+    return result
+  }
+
+  /**
+   * THR-11: **Move back to my folder**: the thread's work is applied to the folder (as Apply to my
+   * folder, with its refusals), its chat leaves the project and works in the folder from then on,
+   * and the thread is resolved, marked Moved to your folder. Its branch and pull request stay.
+   */
+  async moveBackToFolder(workspaceId: string, projectIdOrSlug: string, threadId: string, unsavedPaths?: readonly string[]): Promise<ApplyResult> {
+    const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
+    const { workspaceRootPath: root, config } = project
+    const offered = moveBackState(thread)
+    if (thread.running) return { outcome: 'refused', reason: 'working' }
+    if (offered === 'worktree_removed') return { outcome: 'refused', reason: 'no_worktree' }
+    if (offered !== 'offered') return { outcome: 'refused', reason: 'not_offered' }
+    const sessions = this.host.sessions
+    const sessionId = thread.sessionId!
+    if (!sessions?.updateWorkingDirectory || !sessions.setSessionProjectId) return { outcome: 'refused', reason: 'not_offered' }
+    const folder = this.threadFolder(project, thread)
+    const applied = await this.runner.review.applyToFolder({ thread, folder, unsavedPaths })
+    if (applied.outcome !== 'applied' && applied.reason !== 'nothing') return applied
+    const files = applied.outcome === 'applied' ? applied.files : []
+    // The chat leaves the project and works in the folder.
+    this.runner.letGoOfChat(sessionId)
+    sessions.updateWorkingDirectory(sessionId, folder)
+    await sessions.setSessionProjectId(sessionId, null)
+    const at = new Date().toISOString()
+    updateThreads(root, config.slug, threads => {
+      const th = threads.find(t => t.id === threadId)
+      if (th) th.movedToFolderAt = at
+    })
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'moved_to_folder', threadId, folder, detail: files.join(', ') })
+    await this.runner.resolveThread(workspaceId, config.id, threadId, 'person')
+    // Its first line in the folder: it answers that it is ready, and nothing more runs.
+    void Promise.resolve().then(() => sessions.sendMessage(sessionId, movedBackMessage({ folder, files }))).catch((error: unknown) => {
+      this.host.log?.warn(`[threads] could not tell ${sessionId} it is back in ${folder}: ${error instanceof Error ? error.message : String(error)}`)
+    })
+    this.changed(workspaceId, config.id)
+    this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} moved back to ${folder} (${files.length} file(s))`)
+    return { outcome: 'applied', files }
+  }
+
+  /** The projects whose folder holds `folder` (the same folder, or one it is inside). */
+  private projectsHolding(root: string, folder: string): LoadedProject[] {
+    const norm = (p: string) => {
+      let out = resolvePath(p)
+      try { out = realpathSync.native(out) } catch { /* gone */ }
+      return process.platform === 'win32' ? out.toLowerCase() : out
+    }
+    const target = norm(folder)
+    return loadWorkspaceProjects(root).filter(({ config }) => {
+      const own = (config.workingDirectory ?? '').trim()
+      if (!own || config.archivedAt) return false
+      const dir = norm(expandPath(own))
+      return target === dir || target.startsWith(dir + sep)
+    })
+  }
+
+  /**
+   * THR-11: where **Move This Chat to a Thread** can take a chat: the projects that hold its folder,
+   * or why it cannot move (it works, it is a sub-task or already a project's, its folder is not in
+   * git with a commit, or on no branch).
+   */
+  async getMoveTargets(workspaceId: string, sessionId: string): Promise<MoveToThreadTargets> {
+    const root = this.host.resolveWorkspaceRoot(workspaceId)
+    if (!root) throw new Error(`Workspace not found: ${workspaceId}`)
+    const session = this.host.sessions?.getSessionSnapshot?.(sessionId)
+    if (!session) throw new Error(`Session not found: ${sessionId}`)
+    const info = session as typeof session & { parentSessionId?: string; projectId?: string; isProcessing?: boolean; hidden?: boolean }
+    if (info.parentSessionId) return { projects: [], refusal: 'subtask' }
+    if (info.hidden || this.isProjectThreadOrCoordinator(root, sessionId)) return { projects: [], refusal: 'in_project' }
+    const folder = (this.host.sessions?.getSessionWorkingDirectory?.(sessionId) ?? session.workingDirectory ?? '').trim()
+    if (!folder || folder === 'none' || !existsSync(folder)) return { projects: [], refusal: 'no_folder' }
+    const inspected = await this.runner.review.inspectFolder(folder)
+    if (!inspected.top || !inspected.hasCommits) return { projects: [], folder, refusal: 'not_git' }
+    if (!inspected.branch) return { projects: [], folder, refusal: 'no_branch' }
+    const projects = this.projectsHolding(root, folder).map(({ config }) => ({ id: config.id, slug: config.slug, name: config.name }))
+    if (projects.length === 0) return { projects, folder, branch: inspected.branch, refusal: 'no_project' }
+    if (info.isProcessing) return { projects, folder, branch: inspected.branch, refusal: 'working' }
+    return { projects, folder, branch: inspected.branch }
+  }
+
+  /** Whether a session is one of a project's threads or a project's coordinator. */
+  private isProjectThreadOrCoordinator(root: string, sessionId: string): boolean {
+    for (const { config } of loadWorkspaceProjects(root)) {
+      try {
+        const index = readThreadsIndex(root, config.slug)
+        if (index.coordinatorSessionId === sessionId) return true
+        if (index.threads.some(th => th.sessionId === sessionId && !th.movedToFolderAt)) return true
+      } catch {
+        // an unreadable threads.json holds nothing we can match
+      }
+    }
+    return false
+  }
+
+  /**
+   * THR-11: **Move This Chat to a Thread**: the chat becomes a thread of the project. The folder's
+   * uncommitted changes are saved in the repository first (`refs/nexgile/moves/<thread8>`), put
+   * into a new worktree on a branch started from the branch the folder is on, then leave the
+   * folder. The chat carries on in the worktree as the thread and reports when its work is done.
+   */
+  async moveChatToThread(workspaceId: string, sessionId: string, projectIdOrSlug: string, unsavedPaths?: readonly string[]): Promise<MoveToThreadResult> {
+    const targets = await this.getMoveTargets(workspaceId, sessionId)
+    if (targets.refusal) return { outcome: 'refused', reason: targets.refusal }
+    const project = this.project(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    if (!targets.projects.some(p => p.id === config.id)) return { outcome: 'refused', reason: 'no_project' }
+    const sessions = this.host.sessions!
+    if (!sessions.updateWorkingDirectory || !sessions.setSessionProjectId) return { outcome: 'refused', reason: 'failed', detail: 'This app cannot move a chat' }
+    const folder = targets.folder!
+    const review = this.runner.review
+    const top = (await review.topOf(folder))!
+    const threadId = newThreadsId('thr')
+    const title = (validThreadTitle(this.host.sessions?.getSessionSnapshot?.(sessionId)?.name ?? '') ?? 'Moved chat')
+    let saved: Awaited<ReturnType<typeof review.saveFolderChanges>>
+    try {
+      saved = await review.saveFolderChanges(top, threadId)
+    } catch (error) {
+      return { outcome: 'refused', reason: 'failed', detail: error instanceof Error ? error.message : String(error) }
+    }
+    const files = saved?.files ?? []
+    const unsaved = review.unsavedAmong(top, files.map(f => f.path), unsavedPaths)
+    if (unsaved.length) return { outcome: 'refused', reason: 'unsaved', files: unsaved }
+    // A worktree on a new branch from the branch the folder is on, with the changes put in.
+    let made
+    try {
+      made = await this.runner.worktrees.prepare({ projectId: config.id, threadId, title, folder, base: targets.branch })
+      if (made.kind !== 'worktree') throw new Error(`${folder} is not a git repository`)
+      if (saved) await review.restoreInto(made.worktree, saved.commit)
+    } catch (error) {
+      return { outcome: 'refused', reason: 'failed', detail: error instanceof Error ? error.message : String(error) }
+    }
+    // Then they leave the folder (saved first, so a failure here loses nothing).
+    try {
+      if (saved) await review.clearFolderChanges(top, saved.files)
+    } catch (error) {
+      this.host.log?.warn(`[threads] the moved changes stay in ${folder} too: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    const at = new Date().toISOString()
+    const record: ThreadRecord = {
+      id: threadId,
+      title,
+      task: movedChatTask(title),
+      createdAt: at,
+      lastActivityAt: at,
+      sessionId,
+      folder: config.workingDirectory?.trim() ?? folder,
+      isolation: 'worktree',
+      worktree: made.worktree,
+      workDir: made.workDir,
+      branch: made.branch,
+      base: made.base,
+      waitsFor: [],
+      doneWhen: [],
+      labels: [],
+      movedFromChat: { at, folder },
+    }
+    updateThreads(root, config.slug, threads => { threads.push(record) })
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'moved_to_thread', threadId, folder, detail: title })
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'thread_card', threadId, title })
+    await sessions.setSessionProjectId(sessionId, config.id)
+    sessions.updateWorkingDirectory(sessionId, made.workDir)
+    this.changed(workspaceId, config.id)
+    const landing = projectLanding(config)
+    await this.runner.adoptMovedChat(workspaceId, config.id, threadId, movedChatMessage({
+      projectName: config.name,
+      title,
+      worktree: made.workDir,
+      branch: made.branch,
+      base: made.base,
+      folder,
+      files: files.map(f => f.path),
+      trailer: threadTrailer(config.id, threadId),
+      landing: threadLandingReminder(landing),
+    }))
+    this.host.log?.info(`[threads] ${config.slug}: chat ${sessionId} moved to thread ${threadId} in ${made.worktree} on ${made.branch} (${files.length} file(s))`)
+    return { outcome: 'moved', projectId: config.id, projectSlug: config.slug, threadId, files: files.map(f => f.path) }
   }
 
   /** THR-18: the person opened these threads, or chose Mark all as read: their unread dots go. */

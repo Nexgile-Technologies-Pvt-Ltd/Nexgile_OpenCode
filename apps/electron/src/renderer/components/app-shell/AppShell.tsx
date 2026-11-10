@@ -181,13 +181,14 @@ import { APP_EVENTS, AGENT_EVENTS, type AutomationFilterKind, AUTOMATION_TYPE_TO
 import { useAutomations } from "@/hooks/useAutomations"
 import { useProjects } from "@/hooks/useProjects"
 import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
-import { projectForThreadsCommand, projectPageTabRequestAtom, type ProjectPageTab } from "@/atoms/project-page"
+import { moveChatToThreadRequestAtom, projectForThreadsCommand, projectPageTabRequestAtom, type ProjectPageTab } from "@/atoms/project-page"
 import { usePages } from "@/hooks/usePages"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { PanelHeader } from "./PanelHeader"
 import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { CreateProjectDialog } from "../projects/CreateProjectDialog"
+import { MoveToThreadDialog } from "../projects/threads/MoveToThreadDialog"
 import { useProjectActions } from "../projects/ProjectActions"
 import { newProjectRequestAtom } from "@/atoms/project-drafts"
 import { FeedbackDialog } from "../feedback/FeedbackDialog"
@@ -1097,6 +1098,12 @@ function AppShellContent({
   useAction('threads.openChat', () => openProjectTab('chat'), { enabled: () => threadsEnabled }, [threadsEnabled])
   useAction('threads.openThreads', () => openProjectTab('threads'), { enabled: () => threadsEnabled }, [threadsEnabled])
   useAction('threads.openOverview', () => openProjectTab('overview'), { enabled: () => threadsEnabled }, [threadsEnabled])
+  // THR-11: Move This Chat to a Thread, for the chat on screen.
+  const setMoveChatRequest = useSetAtom(moveChatToThreadRequestAtom)
+  useAction('threads.moveChatToThread', () => {
+    if (effectiveSessionId) setMoveChatRequest({ sessionId: effectiveSessionId })
+    else toast.info(t('threads.move.noChat'))
+  }, { enabled: () => threadsEnabled }, [threadsEnabled, effectiveSessionId, setMoveChatRequest, t])
 
   // Terminal toggle (Ctrl+`) - the focused session's terminal panel
   useAction('view.toggleTerminal', () => {
@@ -3234,6 +3241,9 @@ function AppShellContent({
           workingDirectory={specsWorkingDirectory}
         />
       )}
+
+      {/* THR-11: Move This Chat to a Thread (driven by moveChatToThreadRequestAtom) */}
+      <MoveToThreadDialog workspaceId={activeWorkspaceId} />
 
       {/* Send to Workspace dialog (driven by sendToWorkspaceAtom) */}
       <SendToWorkspaceDialog

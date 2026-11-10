@@ -12,12 +12,16 @@
  * coordinator can remember (**Remember this**).
  *
  * ➕ OpenCode: **Open its chat** opens the thread's session in the session view.
+ *
+ * THR-11: **Review changes** shows what the thread changed in place of its steps (Esc closes it,
+ * and never stops the thread); **More actions** has **Apply to my folder** and **Move back to my
+ * folder**.
  */
 
 import * as React from 'react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, ExternalLink, Lightbulb, Loader2, Square } from 'lucide-react'
+import { ArrowLeft, ExternalLink, FileDiff, Lightbulb, Loader2, MoreHorizontal, Square } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button } from '@/components/ui/button'
@@ -34,6 +38,15 @@ import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
 import { ThreadBudgetLine } from './ThreadWaits'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { ThreadChanges } from './ThreadChanges'
+import { useThreadFolderActions } from './thread-folder-actions'
+import { applyOffered, canReviewChanges, moveBackState } from '@nexgile/shared/threads/review'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  StyledDropdownMenuContent,
+  StyledDropdownMenuItem,
+} from '@/components/ui/styled-dropdown'
 
 const STEP_KIND_KEYS: Record<ThreadStepKind, string> = {
   task: 'threads.pane.kind.task',
@@ -92,6 +105,13 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
   const stoppable = STOPPABLE.has(state)
   const { steps, more } = useThreadSteps(workspaceId, projectSlug, thread)
   const looksBack = !!thread.lastReport || !!thread.stopped || !!thread.resolvedAt
+  const [reviewing, setReviewing] = useState(false)
+  const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId) => {
+    onClose()
+    navigate(routes.view.allSessions(sessionId))
+  })
+  const moveBack = moveBackState(thread)
+  const showMore = applyOffered(thread) || moveBack !== 'hidden'
 
   return (
     <section
@@ -119,11 +139,43 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
             {t('threads.pane.openChat')}
           </Button>
         )}
+        {canReviewChanges(thread) && (
+          <Button size="sm" variant={reviewing ? 'secondary' : 'ghost'} aria-pressed={reviewing} onClick={() => setReviewing(on => !on)} data-testid="thread-pane-review">
+            <FileDiff className="size-3.5" aria-hidden="true" />
+            {t('threads.review.open')}
+          </Button>
+        )}
         {stoppable && (
           <Button size="sm" variant="ghost" onClick={() => onStop(thread.id)} title={t('threads.pane.stopHint')} data-testid="thread-pane-stop">
             <Square className="size-3" aria-hidden="true" />
             {t('threads.pane.stop')}
           </Button>
+        )}
+        {showMore && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="ghost" aria-label={t('threads.pane.moreActions')} title={t('threads.pane.moreActions')} data-testid="thread-pane-more">
+                <MoreHorizontal className="size-3.5" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <StyledDropdownMenuContent align="end">
+              {applyOffered(thread) && (
+                <StyledDropdownMenuItem disabled={!!folderActions.busy} onClick={() => void folderActions.run('apply')} data-testid="thread-pane-apply">
+                  <span className="flex-1">{t('threads.apply.action')}</span>
+                </StyledDropdownMenuItem>
+              )}
+              {moveBack !== 'hidden' && (
+                <StyledDropdownMenuItem
+                  disabled={moveBack !== 'offered' || !!folderActions.busy}
+                  title={moveBack === 'worktree_removed' ? t('threads.moveBack.worktreeRemoved') : undefined}
+                  onClick={() => void folderActions.run('move_back')}
+                  data-testid="thread-pane-move-back"
+                >
+                  <span className="flex-1">{t('threads.moveBack.action')}</span>
+                </StyledDropdownMenuItem>
+              )}
+            </StyledDropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
       {/* THR-10: its spend, and Approve / Deny at its budget. */}
@@ -132,12 +184,21 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
           <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
         </div>
       )}
+      {folderActions.refusal && (
+        <div className="px-3 text-label text-destructive" role="alert" data-testid="thread-folder-refusal">{folderActions.refusal}</div>
+      )}
+      {thread.movedToFolderAt && (
+        <div className="px-3 text-label text-secondary" data-testid="thread-moved-to-folder">{t('threads.moveBack.paneNote')}</div>
+      )}
 
       <ThreadProfile workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />
       <div className="px-3">
         <ThreadCardChecks workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />
       </div>
 
+      {reviewing ? (
+        <ThreadChanges workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} onClose={() => setReviewing(false)} />
+      ) : (
       <div>
         <h3 className="px-3 pb-1 text-label-sm font-medium text-secondary">{t('threads.pane.steps')}</h3>
         {steps === null ? (
@@ -156,6 +217,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
           </ol>
         )}
       </div>
+      )}
 
       {looksBack && <ThreadInsightsPanel workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} runNow={runInsights} />}
 

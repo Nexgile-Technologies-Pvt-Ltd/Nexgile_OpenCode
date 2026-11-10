@@ -236,7 +236,7 @@ describe('a thread\'s budget', () => {
     expect(rec.budget).toMatchObject({ usd: 10, base: 5 })
     expect(rec.budget?.ask).toBeUndefined()
     expect(threadState(rec)).toBe('working')
-    await Promise.resolve()
+    await runner.settled()
     expect(sessions.last(sessionId)).toContain('The person approved $5.00 more for this thread: its budget is now $10.00.')
 
     // At $10 it asks again; Deny stops it.
@@ -257,7 +257,7 @@ describe('a thread\'s budget', () => {
     expect(rec.pendingNotes).toEqual(['Also fix the tests.'])
     const before = sessions.sent.get(sessionId)!.length
     await runner.answerBudget('ws', project.id, th.id, true)
-    await Promise.resolve()
+    await runner.settled()
     expect(sessions.sent.get(sessionId)!.length).toBe(before + 1)
     expect(sessions.last(sessionId)).toStartWith('Also fix the tests.')
     expect(get(project.slug, th.id).budget?.usd).toBe(15)
@@ -311,7 +311,7 @@ describe('messages between threads', () => {
     for (let i = 1; i <= 3; i++) {
       clock += 60_000
       expect((await send(b, a.id, `Question ${i}?`)).message).toContain('works again with it')
-      await Promise.resolve()
+      await runner.settled()
       expect(sessions.last(sessionA)).toContain(`Question ${i}?`)
       sessions.end(sessionA)
     }

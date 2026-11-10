@@ -862,6 +862,11 @@ export const CHANNEL_MAP = {
   'threads.stopSideQuestion': invoke(RPC_CHANNELS.threads.STOP_SIDE_QUESTION),
   'threads.getSideQuestions': invoke(RPC_CHANNELS.threads.GET_SIDE_QUESTIONS),
   'threads.clearSideQuestions': invoke(RPC_CHANNELS.threads.CLEAR_SIDE_QUESTIONS),
+  'threads.getThreadChanges': invoke(RPC_CHANNELS.threads.GET_THREAD_CHANGES),
+  'threads.applyToFolder': invoke(RPC_CHANNELS.threads.APPLY_TO_FOLDER),
+  'threads.moveBackToFolder': invoke(RPC_CHANNELS.threads.MOVE_BACK_TO_FOLDER),
+  'threads.getMoveTargets': invoke(RPC_CHANNELS.threads.GET_MOVE_TARGETS),
+  'threads.moveChatToThread': invoke(RPC_CHANNELS.threads.MOVE_CHAT_TO_THREAD),
 
   // Pages
   getPages: invoke(RPC_CHANNELS.pages.GET),

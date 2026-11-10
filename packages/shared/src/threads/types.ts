@@ -237,6 +237,17 @@ export const threadBudgetSchema = z.object({
 export const threadInboxMessageSchema = z.object({ from: nonEmpty, text: z.string(), at: isoTime })
 export type ThreadInboxMessage = z.infer<typeof threadInboxMessageSchema>
 
+/** THR-11: where a thread's turn started (see `turnStart`). */
+export const threadTurnStartSchema = z.object({
+  at: isoTime,
+  /** The commit under `refs/nexgile/turns/<thread8>`; absent when none could be kept. */
+  commit: nonEmpty.optional(),
+  /** The repository the commit is in (its worktree, or the folder). */
+  dir: nonEmpty.optional(),
+  tooLarge: z.boolean().optional(),
+})
+export type ThreadTurnStart = z.infer<typeof threadTurnStartSchema>
+
 /** One thread of a project (the reference's `threadRecordSchema`, the fields OpenCode uses). */
 export const threadRecordSchema = z.object({
   id: nonEmpty,
@@ -339,6 +350,16 @@ export const threadRecordSchema = z.object({
   startedFrom: z.array(nonEmpty).optional(),
   /** THR-10: messages from other threads held for it (it was finished and could not be run again), oldest first. */
   inbox: z.array(threadInboxMessageSchema).max(50).optional(),
+  /**
+   * THR-11: where its last turn started, for **Last turn** in Review changes: when it started and
+   * the commit `refs/nexgile/turns/<thread8>` holds of its worktree (or the folder it works in) as
+   * it stood then. `tooLarge`: its new files weighed more than 100 MB, so none was kept.
+   */
+  turnStart: threadTurnStartSchema.optional().catch(undefined),
+  /** THR-11: it was an ordinary chat in the person's folder, moved here with its changes (**Move to a thread**). */
+  movedFromChat: z.object({ at: isoTime, folder: z.string() }).optional().catch(undefined),
+  /** THR-11: **Move back to my folder**: its work and its chat went back to the person's folder. */
+  movedToFolderAt: isoTime.optional(),
 })
 export type ThreadRecord = z.infer<typeof threadRecordSchema>
 
@@ -501,6 +522,9 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
    * THR-16: what the PR watcher saw on a thread's pull request (`pr_watch`, its `news` and PR
    * `number`), under the thread's card.
    * THR-10: two threads keep messaging each other (`messaging_loop`, `threadId` and `otherThreadId`).
+   * THR-11: a chat moved into the project as a thread (`moved_to_thread`, `detail`: the chat's name),
+   * and a thread's work and chat moved back to the person's folder (`moved_to_folder`, `detail`:
+   * the files applied).
    */
   /**
    * THR-15: a thread's pull request, under its card, posted when the PR is first found (`by`:
@@ -523,7 +547,7 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     by: z.literal('person').optional(),
   }),
   entry('event', {
-    event: z.enum(['first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop']),
+    event: z.enum(['first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder']),
     folder: z.string().optional(),
     detail: z.string().optional(),
     /** THR-05 `update_from_base`: the thread it was for, and how it went. */

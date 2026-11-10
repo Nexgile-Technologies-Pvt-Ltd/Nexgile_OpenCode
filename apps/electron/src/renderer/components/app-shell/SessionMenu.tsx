@@ -33,7 +33,11 @@ import {
   FolderKanban,
   Check,
   Brain,
+  GitBranchPlus,
 } from 'lucide-react'
+import { useSetAtom } from 'jotai'
+import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
+import { moveChatToThreadRequestAtom } from '@/atoms/project-page'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { getStateColor, getStateIcon, type SessionStatusId } from '@/config/session-status-config'
 import type { SessionStatus } from '@/config/session-status-config'
@@ -112,6 +116,9 @@ export function SessionMenu({
   const _hasUnread = hasUnreadMeta(item)
 
   const actions = useSessionMenuActions({ item, onLabelsChange })
+  // THR-11: Move This Chat to a Thread (a sub-task cannot move: move the chat that started it).
+  const threadsEnabled = useThreadsEnabled()
+  const requestMove = useSetAtom(moveChatToThreadRequestAtom)
 
   // Get menu components from context (works with both DropdownMenu and ContextMenu)
   const { MenuItem, Separator, Sub, SubTrigger, SubContent } = useMenuComponents()
@@ -200,6 +207,13 @@ export function SessionMenu({
             })}
           </SubContent>
         </Sub>
+      )}
+
+      {threadsEnabled && !item.parentSessionId && (
+        <MenuItem onClick={() => requestMove({ sessionId })} data-testid="session-menu-move-to-thread">
+          <GitBranchPlus className="h-3.5 w-3.5" />
+          <span className="flex-1">{t("threads.move.menu")}</span>
+        </MenuItem>
       )}
 
       {/* Memory on/off for this session (CW-44) */}

@@ -50,6 +50,7 @@ export const ACTION_LABEL_KEYS: Record<ActionId, string> = {
   'threads.openChat': 'shortcuts.action.openProjectChat',
   'threads.openThreads': 'shortcuts.action.openProjectThreads',
   'threads.openOverview': 'shortcuts.action.openProjectOverview',
+  'threads.moveChatToThread': 'shortcuts.action.moveChatToThread',
   'hooks.reviewWorkspaceHooks': 'shortcuts.action.reviewWorkspaceHooks',
   'hooks.revokeApproval': 'shortcuts.action.revokeHookApproval',
   'view.toggleSourceControl': 'shortcuts.action.toggleSourceControl',

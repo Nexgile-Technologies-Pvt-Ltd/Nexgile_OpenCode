@@ -57,6 +57,11 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.STOP_SIDE_QUESTION,
   RPC_CHANNELS.threads.GET_SIDE_QUESTIONS,
   RPC_CHANNELS.threads.CLEAR_SIDE_QUESTIONS,
+  RPC_CHANNELS.threads.GET_THREAD_CHANGES,
+  RPC_CHANNELS.threads.APPLY_TO_FOLDER,
+  RPC_CHANNELS.threads.MOVE_BACK_TO_FOLDER,
+  RPC_CHANNELS.threads.GET_MOVE_TARGETS,
+  RPC_CHANNELS.threads.MOVE_CHAT_TO_THREAD,
 ] as const
 
 /** The app's own link scheme (`nexgilecode`, or the dev instance's `NEXGILE_DEEPLINK_SCHEME`). */
@@ -333,6 +338,34 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
     if (typeof approve !== 'boolean') throw new Error('Approve or Deny')
     return getThreadsService().runner.answerBudget(workspace.id, projectIdOrSlug, threadId, approve)
+  })
+  // THR-11: Review changes (only reads), Apply to my folder and Move back to my folder (refused,
+  // naming the files, while one has local edits or unsaved changes in an editor), and Move This
+  // Chat to a Thread.
+  const pathList = (value: unknown): string[] => Array.isArray(value) ? value.filter((p): p is string => typeof p === 'string') : []
+  server.handle(RPC_CHANNELS.threads.GET_THREAD_CHANGES, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, options?: { show?: string; compareWith?: string }) => {
+    const { id, threads } = service(workspaceId)
+    const show = options?.show === 'last_turn' ? 'last_turn' : 'all'
+    const compareWith = typeof options?.compareWith === 'string' ? options.compareWith : undefined
+    return threads.getThreadChanges(id, projectIdOrSlug, threadId, { show, compareWith })
+  })
+  server.handle(RPC_CHANNELS.threads.APPLY_TO_FOLDER, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, unsavedPaths?: unknown) => {
+    const { id, threads } = service(workspaceId)
+    return threads.applyToFolder(id, projectIdOrSlug, threadId, pathList(unsavedPaths))
+  })
+  server.handle(RPC_CHANNELS.threads.MOVE_BACK_TO_FOLDER, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, unsavedPaths?: unknown) => {
+    const { id, threads } = service(workspaceId)
+    return threads.moveBackToFolder(id, projectIdOrSlug, threadId, pathList(unsavedPaths))
+  })
+  server.handle(RPC_CHANNELS.threads.GET_MOVE_TARGETS, async (_ctx, workspaceId: string, sessionId: string) => {
+    const { id, threads } = service(workspaceId)
+    if (typeof sessionId !== 'string' || !sessionId) throw new Error('No chat named')
+    return threads.getMoveTargets(id, sessionId)
+  })
+  server.handle(RPC_CHANNELS.threads.MOVE_CHAT_TO_THREAD, async (_ctx, workspaceId: string, sessionId: string, projectIdOrSlug: string, unsavedPaths?: unknown) => {
+    const { id, threads } = service(workspaceId)
+    if (typeof sessionId !== 'string' || !sessionId) throw new Error('No chat named')
+    return threads.moveChatToThread(id, sessionId, projectIdOrSlug, pathList(unsavedPaths))
   })
 }
 

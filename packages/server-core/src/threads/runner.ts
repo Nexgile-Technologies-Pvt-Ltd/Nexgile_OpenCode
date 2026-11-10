@@ -36,6 +36,10 @@
  * worktree from their branches; one whose wait failed or was stopped waits on the person. A thread
  * writes to the coordinator, and to the threads it is linked to by waits, with `message_project`,
  * within the messaging limits. A thread with a budget stops at it and asks the person.
+ * THR-11: before each turn of a thread starts (its first message, a message from the person or
+ * the coordinator, a check round), the place it works in is kept as it stands under
+ * `refs/nexgile/turns/<thread8>`, for **Last turn** in Review changes. A chat moved to a thread
+ * (**Move to a thread**) is taken up as a thread here; **Move back to my folder** lets one go.
  */
 
 import { existsSync } from 'node:fs'
@@ -98,6 +102,7 @@ import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
 import { ThreadGitHub } from './github'
+import { ThreadReviewGit } from './review'
 
 /** What the runner needs of the session manager. */
 export type ThreadRunnerSessions = Pick<
@@ -282,6 +287,9 @@ function threadMessageText(title: string, id: string, text: string): string {
 
 export class ThreadRunner {
   private readonly bySession = new Map<string, ThreadSession>()
+  /** THR-11: turns being started (where each starts is kept before its message goes), for `settled()`. */
+  private readonly turnsStarting = new Set<Promise<void>>()
+  private readonly startingByThread = new Map<string, Promise<void>>()
   /** THR-21: the working thread sessions of projects that keep the computer awake. */
   private readonly awake = new Set<string>()
   private readonly scheduling = new Map<string, Promise<void>>()
@@ -289,6 +297,8 @@ export class ThreadRunner {
   /** THR-05: threads whose worktree's setup command runs now (`<projectId>/<threadId>`): each takes a place. */
   private readonly settingUp = new Map<string, Promise<void>>()
   readonly worktrees: ThreadWorktrees
+  /** THR-11: turn snapshots, Review changes, Apply to my folder and Move to a thread. */
+  readonly review: ThreadReviewGit
   private readonly github: ThreadGitHub
   /** THR-15: a thread's PR lookups, one after another (`<projectId>/<threadId>`). */
   private readonly prRefresh = new Map<string, Promise<ThreadRecord | undefined>>()
@@ -299,12 +309,13 @@ export class ThreadRunner {
   ) {
     this.worktrees = host.worktrees ?? new ThreadWorktrees({ log: line => host.log?.info(line) })
     this.github = host.github ?? new ThreadGitHub()
+    this.review = new ThreadReviewGit({ scratch: this.worktrees.base, hooksBase: this.worktrees.hooksBase })
   }
 
-  /** Tests: waits until no setup command runs. */
+  /** Tests: waits until no setup command runs and every turn being started has its message (THR-11). */
   async settled(): Promise<void> {
-    while (this.settingUp.size > 0 || this.prRefresh.size > 0) {
-      await Promise.all([...this.settingUp.values(), ...this.prRefresh.values()])
+    while (this.settingUp.size > 0 || this.prRefresh.size > 0 || this.turnsStarting.size > 0) {
+      await Promise.all([...this.settingUp.values(), ...this.prRefresh.values(), ...[...this.turnsStarting].map(p => p.catch(() => {}))])
     }
   }
 
@@ -396,6 +407,13 @@ export class ThreadRunner {
       th.worktreeKept = undefined
     }) ?? thread
     this.host.changed(workspaceId, project.config.id)
+    // THR-11: its Last turn snapshot goes.
+    if (current.turnStart) {
+      const folder = expandPath((current.folder || project.config.workingDirectory || '').trim())
+      const top = folder ? await this.review.topOf(folder).catch(() => null) : null
+      if (top) await this.review.dropTurnSnapshot(top, threadId).catch(() => undefined)
+      current = this.patch(project, threadId, th => { th.turnStart = undefined }) ?? current
+    }
     // THR-10: a resolved thread lets the threads that wait for it start.
     this.refreshWaiters(workspaceId, project)
     if (current.worktree && !current.worktreeRemovedAt) current = (await this.releaseWorktree(workspaceId, project, current)) ?? current
@@ -500,10 +518,10 @@ export class ThreadRunner {
     })
     this.host.log?.info(`[threads] ${config.slug}: update from base of ${threadId}: ${result.outcome}`)
     if (result.outcome === 'conflict' && thread.sessionId && this.bySession.has(thread.sessionId)) {
-      this.wake(workspaceId, project, thread, [
+      if (this.wake(workspaceId, project, thread, [
         `Update from base merged \`${thread.base}\` into your branch \`${thread.branch}\`, and it conflicts in: ${result.detail || 'some files'}.`,
         'Resolve each conflict, keeping what both sides meant, run the checks that apply, and commit the merge. Then report as before.',
-      ].join('\n'))
+      ].join('\n'))) await this.turnStarted(thread.id)
     }
     this.host.changed(workspaceId, config.id)
     return result
@@ -558,7 +576,9 @@ export class ThreadRunner {
    * Sends a thread's own chat a message: it works again and reports when the turn ends. THR-05: a
    * worktree Max Worktrees took away comes back first (set up again), at the same path its
    * chat works in, so the message never runs in a folder that is gone. THR-10: a thread at its
-   * budget does not: the message waits for the person's Approve. False: held.
+   * budget does not: the message waits for the person's Approve. False: held. THR-11: where the
+   * turn starts is kept before the message goes; `turnStarted(threadId)` resolves once it is and
+   * the message is handed over.
    */
   private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string): boolean {
     const sessionId = thread.sessionId!
@@ -575,10 +595,29 @@ export class ThreadRunner {
     this.host.changed(workspaceId, project.config.id)
     this.refreshWaiters(workspaceId, project)
     const { workspaceRootPath: root, config } = project
-    void this.worktreeBack(workspaceId, project, thread.id)
-      .then(() => this.sendToThread(root, config.slug, thread.id, sessionId, message))
-      .catch((error: unknown) => this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) }))
+    const fail = (error: unknown) => this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
+    this.trackTurnStart(thread.id, this.beforeTurn(workspaceId, project, thread.id).then(({ ready }) => {
+      void ready.then(() => this.sendToThread(root, config.slug, thread.id, sessionId, message)).catch(fail)
+    }, fail))
     return true
+  }
+
+  /**
+   * THR-11: a turn `wake` started: its promise resolves once where the turn starts is kept and its
+   * message is handed over (with its worktree coming back first, once that is under way).
+   */
+  private trackTurnStart(threadId: string, started: Promise<void>): void {
+    this.turnsStarting.add(started)
+    this.startingByThread.set(threadId, started)
+    void started.finally(() => {
+      this.turnsStarting.delete(started)
+      if (this.startingByThread.get(threadId) === started) this.startingByThread.delete(threadId)
+    })
+  }
+
+  /** THR-11: resolves once the turn `wake` last started for the thread has its message (see `trackTurnStart`). */
+  private async turnStarted(threadId: string): Promise<void> {
+    await this.startingByThread.get(threadId)
   }
 
   // ─── Waits, messages and budgets (THR-10) ─────────────────────────────────
@@ -854,6 +893,21 @@ export class ThreadRunner {
   }
 
   /**
+   * Before a thread's new turn: a worktree Max Worktrees took away comes back (THR-05), then where
+   * the turn starts is kept (THR-11). With its worktree there, both are done when this resolves;
+   * when it must come back first (its setup can take minutes), `ready` resolves once both are,
+   * and rejects when the worktree cannot come back.
+   */
+  private async beforeTurn(workspaceId: string, project: LoadedProject, threadId: string): Promise<{ ready: Promise<void> }> {
+    const thread = this.threadOf(project, threadId)
+    if (thread.worktree && thread.worktreeRemovedAt) {
+      return { ready: this.worktreeBack(workspaceId, project, threadId).then(() => this.markTurnStart(workspaceId, project, threadId)) }
+    }
+    await this.markTurnStart(workspaceId, project, threadId)
+    return { ready: Promise.resolve() }
+  }
+
+  /**
    * THR-05: a thread whose worktree was removed to make room (Max Worktrees) while it was still
    * open gets it back before it works again: room is made, it is reopened on its branch with the
    * changes saved when it went, and the setup command runs (awaited). Throws when it cannot.
@@ -902,6 +956,49 @@ export class ThreadRunner {
       this.host.changed(workspaceId, config.id)
     }
     return room.room
+  }
+
+  /**
+   * THR-11: where a turn of the thread starts: its worktree (or the folder it works in) as it
+   * stands now, kept under `refs/nexgile/turns/<thread8>` before its chat is handed the turn's
+   * message, so no edit of the turn can come before it. Never fails the turn.
+   */
+  async markTurnStart(workspaceId: string, project: LoadedProject, threadId: string): Promise<void> {
+    try {
+      const thread = this.threadOf(project, threadId)
+      const dir = thread.worktree && !thread.worktreeRemovedAt
+        ? thread.worktree
+        : expandPath((thread.folder || project.config.workingDirectory || '').trim())
+      if (!dir || dir === 'none' || !existsSync(dir)) return
+      const top = await this.review.topOf(dir)
+      if (!top) return
+      const start = await this.review.turnSnapshot(top, threadId)
+      this.patch(project, threadId, th => { th.turnStart = start })
+      this.host.changed(workspaceId, project.config.id)
+    } catch (error) {
+      this.host.log?.warn(`[threads] could not keep where ${threadId}'s turn started: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /**
+   * THR-11: a chat moved to a thread (**Move to a thread**) carries on as the thread: it is taken
+   * up as one (its report, its activity, its end) and sent `message`, Working.
+   */
+  async adoptMovedChat(workspaceId: string, projectIdOrSlug: string, threadId: string, message: string): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    if (!thread.sessionId) throw new Error('This thread has no chat')
+    if (this.wake(workspaceId, project, thread, message)) await this.turnStarted(threadId)
+  }
+
+  /**
+   * THR-11: **Move back to my folder**: the thread's chat is no longer one of the project's
+   * threads (no report tool, no thread git rules, no thread tools).
+   */
+  letGoOfChat(sessionId: string): void {
+    this.forget(sessionId)
+    setThreadReportCallbacks(sessionId, undefined)
+    setThreadCommandEnv(sessionId, undefined)
   }
 
   // ─── Starting ─────────────────────────────────────────────────────────────
@@ -1151,6 +1248,7 @@ export class ThreadRunner {
       ...(started.startedFrom?.length ? { startedFrom: started.startedFrom } : {}),
       ...(thread.budget ? { budgetUsd: thread.budget.usd } : {}),
     }), ...inboxText(thread.inbox, titles)].join('\n\n')
+    await this.markTurnStart(workspaceId, project, thread.id)
     void Promise.resolve()
       .then(() => this.host.sessions.sendMessage(sessionId, message))
       .catch((error: unknown) => {
@@ -1225,8 +1323,9 @@ export class ThreadRunner {
     }
     this.host.changed(workspaceId, config.id)
     if (!working) this.refreshWaiters(workspaceId, project)
-    // A send resolves once the turn it starts ends: not awaited.
-    void (working ? Promise.resolve() : this.worktreeBack(workspaceId, project, threadId)).then(() => this.sendToThread(root, config.slug, threadId, sessionId, words)).catch((error: unknown) => {
+    // A send resolves once the turn it starts ends: not awaited. A new turn keeps where it starts (THR-11).
+    const { ready } = working ? { ready: Promise.resolve() } : await this.beforeTurn(workspaceId, project, threadId)
+    void ready.then(() => this.sendToThread(root, config.slug, threadId, sessionId, words)).catch((error: unknown) => {
       if (working || !this.bySession.has(sessionId)) return
       this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
     })
@@ -1354,7 +1453,7 @@ export class ThreadRunner {
     const instruction = threadPrInstruction(action, pr, thread.base)!
     // THR-16: Merge it allows this one merge, of this PR, for an hour.
     if (action === 'merge_it') setThreadMergeGrant(thread.sessionId, { pr: pr.number, until: Date.now() + THREAD_MERGE_GRANT_MS })
-    this.wake(workspaceId, project, thread, instruction)
+    if (this.wake(workspaceId, project, thread, instruction)) await this.turnStarted(threadId)
     this.host.log?.info(`[threads] ${project.config.slug}: ${action} sent to thread ${threadId} for #${pr.number}`)
     return {}
   }
@@ -1494,7 +1593,8 @@ export class ThreadRunner {
           // Sent back: the thread works on (its turn ends here again). A send resolves only when
           // that turn ends, so it is not awaited while the check holds the thread.
           if (sendBack) {
-            void this.sendToThread(project.workspaceRootPath, project.config.slug, thread.id, evt.sessionId, sendBack).catch((error: unknown) => {
+            void this.markTurnStart(live.workspaceId, project, thread.id)
+              .then(() => this.sendToThread(project.workspaceRootPath, project.config.slug, thread.id, evt.sessionId, sendBack)).catch((error: unknown) => {
               if (!this.bySession.has(evt.sessionId)) return
               this.ended({ sessionId: evt.sessionId, workspaceId: live.workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
             })

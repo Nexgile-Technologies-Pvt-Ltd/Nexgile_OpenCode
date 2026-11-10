@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckCircle2, Lightbulb, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, GitPullRequest, Loader2, MessagesSquare, RotateCcw, Square, Telescope } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Lightbulb, FolderInput, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, GitPullRequest, Loader2, MessagesSquare, RotateCcw, Square, Telescope } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge, Info_Section } from '@/components/info'
 import { Button } from '@/components/ui/button'
@@ -516,6 +516,19 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           </li>
         )
       }
+      if (entry.event === 'moved_to_thread' || entry.event === 'moved_to_folder') {
+        // THR-11: a chat moved in as a thread, or a thread's work and chat moved back to the folder.
+        return (
+          <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind={entry.event === 'moved_to_thread' ? 'moved-to-thread' : 'moved-to-folder'} data-thread-id={entry.threadId}>
+            <FolderInput className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>
+              {entry.event === 'moved_to_thread'
+                ? t('threads.chat.movedToThread', { chat: entry.detail ?? '', folder: entry.folder ?? '' })
+                : t('threads.chat.movedToFolder', { title: thread?.title ?? '', folder: entry.folder ?? '' })}
+            </span>
+          </li>
+        )
+      }
       if (entry.event === 'coordinator_restarted') {
         return (
           <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="coordinator-restarted">
@@ -600,7 +613,8 @@ function ThreadRowActions({ thread, onAction }: { thread: ThreadRecord; onAction
         </Button>
       )}
       {thread.resolvedAt ? (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => run('reopenThread')} data-testid="thread-reopen">
+        // THR-11: a thread moved back to the person's folder is an ordinary chat now: no Reopen.
+        !thread.movedToFolderAt && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run('reopenThread')} data-testid="thread-reopen">
           <RotateCcw className="size-3.5" aria-hidden="true" />
           {t('threads.row.reopen')}
         </Button>

@@ -100,3 +100,23 @@ export function currentFileContextItem(info: ActiveEditorInfo | null = activeEdi
 // editor is open), so `#code` / `#current` show in the `#` menu from the start.
 registerContextProvider({ id: 'code', descriptionKey: 'workbench.context.code', resolve: () => selectionContextItem() })
 registerContextProvider({ id: 'current', descriptionKey: 'workbench.context.current', resolve: () => currentFileContextItem() })
+
+/** The files the editor holds with unsaved changes (absolute paths); set once the editor loads. */
+let unsavedPathsProvider: (() => string[]) | null = null
+
+/** Called by the editor's file models: where the unsaved files are read from. */
+export function setUnsavedPathsProvider(provider: (() => string[]) | null): void {
+  unsavedPathsProvider = provider
+}
+
+/**
+ * THR-11: the files an editor holds unsaved, for Apply to my folder and Move to a thread, which
+ * are refused while one of their files is. Empty while the editor has not loaded.
+ */
+export function unsavedEditorPaths(): string[] {
+  try {
+    return unsavedPathsProvider?.() ?? []
+  } catch {
+    return []
+  }
+}

@@ -71,14 +71,14 @@ export const THREAD_HOOK_NAMES = [
 /** The hooks that add the trailer: `prepare-commit-msg` (which `--no-verify` does not skip) and `commit-msg` (what an editor left). */
 const TRAILER_HOOKS = new Set(['prepare-commit-msg', 'commit-msg'])
 
-interface GitRun {
+export interface GitRun {
   ok: boolean
   code: number | null
   stdout: string
   stderr: string
 }
 
-function git(dir: string, args: string[], options: { timeoutMs?: number; env?: Record<string, string> } = {}): Promise<GitRun> {
+export function git(dir: string, args: string[], options: { timeoutMs?: number; env?: Record<string, string> } = {}): Promise<GitRun> {
   return new Promise((done) => {
     execFile(
       'git',
@@ -99,7 +99,7 @@ function git(dir: string, args: string[], options: { timeoutMs?: number; env?: R
   })
 }
 
-async function gitText(dir: string, args: string[], options?: { timeoutMs?: number; env?: Record<string, string> }): Promise<string> {
+export async function gitText(dir: string, args: string[], options?: { timeoutMs?: number; env?: Record<string, string> }): Promise<string> {
   const run = await git(dir, args, options)
   if (!run.ok) throw new Error(gitReason(run.stderr) || `git ${args[0]} failed`)
   return run.stdout.trim()
@@ -230,14 +230,16 @@ export class ThreadWorktrees {
   /**
    * Where a new thread works: a new worktree and branch of the repository `folder` is in, or the
    * folder itself when it is not in git. The project folder may be a subfolder of the
-   * repository: the thread then works in the same subfolder of its worktree.
+   * repository: the thread then works in the same subfolder of its worktree. `base`: the branch to
+   * start from (default: the repository's default branch, `resolveBase`).
    */
-  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null; after?: readonly string[] }): Promise<ThreadWorkplace> {
+  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null; after?: readonly string[]; base?: string }): Promise<ThreadWorkplace> {
     const repoRoot = await this.repoRootOf(request.folder)
     if (!repoRoot) return { kind: 'folder', folder: request.folder }
     const worktree = join(this.base, threadWorktreeName(basename(repoRoot), request.threadId))
     if (existsSync(worktree)) throw new Error(`${worktree} already exists`)
-    const base = request.baseBranch ? await this.namedBase(repoRoot, request.baseBranch) : await resolveBase(repoRoot)
+    // THR-11: a chat moved to a thread starts from exactly the branch the person is on (`base`).
+    const base = request.base ?? (request.baseBranch ? await this.namedBase(repoRoot, request.baseBranch) : await resolveBase(repoRoot))
     // THR-10: the branches of the threads it waited for, each checked to be there.
     const after = [...new Set(request.after ?? [])]
     for (const name of after) {

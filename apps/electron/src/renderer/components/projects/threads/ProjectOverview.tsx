@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BellOff, CheckCheck, Circle, Download, ExternalLink, MoreHorizontal, Palette, Pencil, Pin, PinOff } from 'lucide-react'
+import { ArrowDownToLine, BellOff, CheckCheck, Circle, Download, ExternalLink, FolderInput, MoreHorizontal, Palette, Pencil, Pin, PinOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge, Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -33,6 +33,9 @@ import { ProjectPullRequests } from './ProjectPullRequests'
 import { ThreadPrBadgeView } from './ThreadPrControls'
 import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { useThreadFolderActions } from './thread-folder-actions'
+import { applyOffered, moveBackState } from '@nexgile/shared/threads/review'
+import { navigate, routes } from '@/lib/navigate'
 import { getFileManagerName } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
@@ -300,6 +303,9 @@ function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onE
   const state = threadState(thread)
   const reason = waitReason(thread)
   const snoozed = isSnoozed(thread, now)
+  // THR-11: Apply to my folder and Move back to my folder; a refusal is a red line until the next try.
+  const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId) => navigate(routes.view.allSessions(sessionId)))
+  const moveBack = moveBackState(thread)
   return (
     <li
       className="relative flex min-h-11 items-start gap-2 rounded-md py-2 pl-3 pr-2 text-label inset-ring inset-ring-border"
@@ -344,6 +350,12 @@ function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onE
               ? t('threads.overview.snooze.untilTime', { time: new Date(thread.snoozed.until).toLocaleString() })
               : t('threads.overview.snooze.untilNeeded')}
           </div>
+        )}
+        {folderActions.refusal && (
+          <div className="text-label-sm text-destructive" role="alert" data-testid="overview-row-refusal">{folderActions.refusal}</div>
+        )}
+        {thread.movedToFolderAt && (
+          <div className="text-label-sm text-tertiary" data-testid="overview-row-moved">{t('threads.moveBack.moved')}</div>
         )}
         {snoozeUntil !== null && (
           <SnoozeUntilField
@@ -423,6 +435,24 @@ function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onE
             <Download className="h-3.5 w-3.5" />
             <span className="flex-1">{t('threads.overview.menu.export')}</span>
           </StyledDropdownMenuItem>
+          {(applyOffered(thread) || moveBack !== 'hidden') && <StyledDropdownMenuSeparator />}
+          {applyOffered(thread) && (
+            <StyledDropdownMenuItem disabled={!!folderActions.busy} onClick={() => void folderActions.run('apply')} data-testid="overview-menu-apply">
+              <ArrowDownToLine className="h-3.5 w-3.5" />
+              <span className="flex-1">{t('threads.apply.action')}</span>
+            </StyledDropdownMenuItem>
+          )}
+          {moveBack !== 'hidden' && (
+            <StyledDropdownMenuItem
+              disabled={moveBack !== 'offered' || !!folderActions.busy}
+              title={moveBack === 'worktree_removed' ? t('threads.moveBack.worktreeRemoved') : undefined}
+              onClick={() => void folderActions.run('move_back')}
+              data-testid="overview-menu-move-back"
+            >
+              <FolderInput className="h-3.5 w-3.5" />
+              <span className="flex-1">{t('threads.moveBack.action')}</span>
+            </StyledDropdownMenuItem>
+          )}
         </StyledDropdownMenuContent>
       </DropdownMenu>
     </li>
