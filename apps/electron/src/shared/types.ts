@@ -121,6 +121,7 @@ import type {
   McpInstalledItem,
   MarketplacesView,
 } from '@nexgile/shared/catalog/types';
+import type { SkillsMarketplacePage, SkillsMarketplaceQuery } from '@nexgile/shared/skills/marketplace/types';
 export type { CatalogEntry, CatalogInstallResult, CatalogListing, CatalogListingEntry, CatalogRegistryStatus, CatalogSettingsView, MarketplacesView };
 import type { McpInstallPreview, McpInstallResult, ProjectMcpReview } from '@nexgile/shared/mcp-config/types';
 export type { McpInstallPreview, McpInstallResult, ProjectMcpReview };
@@ -725,6 +726,10 @@ export interface ElectronAPI {
 
   // Skills
   getSkills(workspaceId: string, workingDirectory?: string): Promise<LoadedSkill[]>
+  /** The Skills Marketplace (SKL-01): Official and Community catalogs */
+  searchSkillsMarketplace(workspaceId: string, query: SkillsMarketplaceQuery): Promise<SkillsMarketplacePage>
+  /** Save (or with null, remove) the optional GitHub token the marketplace sends to GitHub */
+  setSkillsMarketplaceGithubToken(token: string | null): Promise<{ githubToken: boolean }>
   getSkillFiles?(workspaceId: string, skillSlug: string): Promise<SkillFile[]>
   deleteSkill(workspaceId: string, skillSlug: string): Promise<void>
   openSkillInEditor(workspaceId: string, skillSlug: string): Promise<void>

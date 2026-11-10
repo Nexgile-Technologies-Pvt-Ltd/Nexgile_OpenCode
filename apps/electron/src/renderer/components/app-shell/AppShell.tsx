@@ -1074,6 +1074,7 @@ function AppShellContent({
   useAction('mcp.openWorkspaceConfig', () => openMcpConfig('workspace'))
   useAction('mcp.openProjectConfig', () => openMcpConfig('project'))
   useAction('mcp.openMarketplace', () => navigate(routes.view.settings('mcp-marketplace')))
+  useAction('skills.openMarketplace', () => navigate(routes.view.settings('skills-marketplace')))
 
   // Terminal toggle (Ctrl+`) - the focused session's terminal panel
   useAction('view.toggleTerminal', () => {
@@ -2656,6 +2657,15 @@ function AppShellContent({
                         sourceFilter?.kind === 'type' ? `add-source-${sourceFilter.sourceType}` as EditContextKey : 'add-source',
                         activeWorkspace.rootPath
                       )}
+                    />
+                  )}
+                  {/* Skills Marketplace (SKL-01) */}
+                  {isSkillsNavigation(navState) && activeWorkspace && (
+                    <HeaderIconButton
+                      icon={<Store className="h-4 w-4" />}
+                      tooltip={t("skillsMarketplace.browseButton")}
+                      aria-label={t("skillsMarketplace.browseButton")}
+                      onClick={() => navigate(routes.view.settings('skills-marketplace'))}
                     />
                   )}
                   {/* Add Skill button (only for skills mode) */}

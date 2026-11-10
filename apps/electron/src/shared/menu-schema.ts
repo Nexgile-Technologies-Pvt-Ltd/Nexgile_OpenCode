@@ -417,6 +417,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   plugins: 'Puzzle',
   directory: 'Store',
   'mcp-marketplace': 'Server',
+  'skills-marketplace': 'Store',
   office: 'FileSpreadsheet',
   enterprise: 'Activity',
   account: 'BadgeCheck',

@@ -12,6 +12,7 @@ import { SendResourceToWorkspaceDialog } from './SendResourceToWorkspaceDialog'
 import { EditPopover, getEditConfig } from '@/components/ui/EditPopover'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { getFileManagerName } from '@/lib/platform'
+import { navigate, routes } from '@/lib/navigate'
 import type { LoadedSkill } from '../../../shared/types'
 
 export interface SkillsListPanelProps {
@@ -70,6 +71,10 @@ export function SkillsListPanel({
               {...getEditConfig('add-skill', workspaceRootPath)}
             />
           )}
+          {/* Skills Marketplace (SKL-01) */}
+          <Button variant="ghost" onClick={() => navigate(routes.view.settings('skills-marketplace'))}>
+            {t('skillsMarketplace.browseButton')}
+          </Button>
         </EntityListEmptyScreen>
       }
       mapItem={(skill) => ({

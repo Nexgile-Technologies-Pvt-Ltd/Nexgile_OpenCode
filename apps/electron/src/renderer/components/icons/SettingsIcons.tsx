@@ -47,6 +47,7 @@ export const PluginsIcon = ({ className }: IconProps) => <Puzzle className={clas
 export const SkillsIcon = ({ className }: IconProps) => <Zap className={className} />
 export const DirectoryIcon = ({ className }: IconProps) => <Store className={className} />
 export const McpMarketplaceIcon = ({ className }: IconProps) => <Server className={className} />
+export const SkillsMarketplaceIcon = ({ className }: IconProps) => <Store className={className} />
 export const ShortcutsIcon = ({ className }: IconProps) => <Keyboard className={className} />
 export const PreferencesIcon = ({ className }: IconProps) => <UserCircle className={className} />
 export const OfficeSettingsIcon = ({ className }: IconProps) => <FileSpreadsheet className={className} />
@@ -73,6 +74,7 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   plugins: PluginsIcon,
   directory: DirectoryIcon,
   'mcp-marketplace': McpMarketplaceIcon,
+  'skills-marketplace': SkillsMarketplaceIcon,
   shortcuts: ShortcutsIcon,
   output: OutputIcon,
   preferences: PreferencesIcon,

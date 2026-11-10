@@ -1,6 +1,7 @@
 import { join } from 'path'
 import { existsSync, readdirSync, statSync } from 'fs'
 import { RPC_CHANNELS, type SkillFile } from '@nexgile/shared/protocol'
+import type { SkillsMarketplacePage, SkillsMarketplaceQuery } from '@nexgile/shared/skills/marketplace/types'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -16,7 +17,20 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.skills.SET_LIST_BUDGET,
   RPC_CHANNELS.skills.CREATE,
   RPC_CHANNELS.skills.DELETE_AT,
+  RPC_CHANNELS.skills.MARKETPLACE_SEARCH,
+  RPC_CHANNELS.skills.MARKETPLACE_SET_GITHUB_TOKEN,
 ] as const
+
+const GITHUB_TOKEN_ID = { type: 'github_token' } as const
+
+async function readGithubToken(): Promise<string | null> {
+  try {
+    const { getCredentialManager } = await import('@nexgile/shared/credentials')
+    return (await getCredentialManager().get(GITHUB_TOKEN_ID))?.value?.trim() || null
+  } catch {
+    return null
+  }
+}
 
 /** Tell the workspace's windows that its skills (or their choices) changed. */
 async function pushSkillsChanged(server: RpcServer, workspaceId: string, workspaceRoot: string): Promise<void> {
@@ -210,5 +224,38 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
     const skillsDir = getWorkspaceSkillsPath(workspace.rootPath)
     const skillDir = join(skillsDir, skillSlug)
     await deps.platform.showItemInFolder?.(skillDir)
+  })
+
+  // Skills Marketplace (SKL-01): one page of the Official or Community tab
+  server.handle(RPC_CHANNELS.skills.MARKETPLACE_SEARCH, async (_ctx, workspaceId: string, query: SkillsMarketplaceQuery): Promise<SkillsMarketplacePage> => {
+    const tab = query?.tab === 'community' ? 'community' : 'official'
+    const { searchSkillsMarketplace, markInstalledSkills } = await import('@nexgile/shared/skills/marketplace')
+    const githubToken = await readGithubToken()
+    const result = await searchSkillsMarketplace({
+      tab,
+      query: typeof query?.query === 'string' ? query.query.slice(0, 200) : undefined,
+      cursor: typeof query?.cursor === 'string' ? query.cursor : undefined,
+      refresh: query?.refresh === true,
+      githubToken,
+    })
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    let skills = result.skills
+    if (workspace) {
+      const { loadAllSkills } = await import('@nexgile/shared/skills')
+      const workingDirectory = query?.workingDirectory && existsSync(query.workingDirectory) ? query.workingDirectory : undefined
+      const installed = loadAllSkills(workspace.rootPath, workingDirectory)
+      skills = markInstalledSkills(skills, installed.map(skill => ({ slug: skill.slug, name: skill.metadata.name, source: skill.source })))
+    }
+    return { tab, ...result, skills, githubToken: !!githubToken }
+  })
+
+  server.handle(RPC_CHANNELS.skills.MARKETPLACE_SET_GITHUB_TOKEN, async (_ctx, token: string | null) => {
+    const { getCredentialManager } = await import('@nexgile/shared/credentials')
+    const { invalidateSkillsCatalogCache } = await import('@nexgile/shared/skills/marketplace')
+    const value = typeof token === 'string' ? token.trim() : ''
+    if (value) await getCredentialManager().set(GITHUB_TOKEN_ID, { value })
+    else await getCredentialManager().delete(GITHUB_TOKEN_ID)
+    invalidateSkillsCatalogCache()
+    return { githubToken: !!value }
   })
 }

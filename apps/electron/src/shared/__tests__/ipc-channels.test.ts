@@ -499,6 +499,8 @@ const EXPECTED_CHANNELS: string[] = [
   'skills:get',
   'skills:getFiles',
   'skills:getSettings',
+  'skills:marketplaceSearch',
+  'skills:marketplaceSetGithubToken',
   'skills:openEditor',
   'skills:openFinder',
   'skills:setListBudget',

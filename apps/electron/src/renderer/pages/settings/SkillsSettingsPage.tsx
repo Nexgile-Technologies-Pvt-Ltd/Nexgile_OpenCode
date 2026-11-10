@@ -18,7 +18,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { AlertTriangle, FileText, Pencil, Plus, RefreshCw, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, FileText, Pencil, Plus, RefreshCw, Store, Trash2, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Spinner } from '@nexgile/ui'
 import {
@@ -515,6 +515,10 @@ export default function SkillsSettingsPage() {
           <RefreshCw className="size-4" />
           {t('settings.skills.refresh')}
         </Button>
+        <Button variant="secondary" size="md" onClick={() => navigate(routes.view.settings('skills-marketplace'))}>
+          <Store className="size-4" />
+          {t('skillsMarketplace.browseButton')}
+        </Button>
         <Button size="md" onClick={() => setCreating(true)} disabled={!activeWorkspaceId}>
           <Plus className="size-4" />
           {t('settings.skills.addSkill')}
@@ -598,7 +602,7 @@ export default function SkillsSettingsPage() {
               i18nKey="settings.skills.footer"
               components={{
                 MarketplaceLink: (
-                  <button type="button" className="text-accent hover:underline" onClick={() => navigate(routes.view.settings('directory'))} />
+                  <button type="button" className="text-accent hover:underline" onClick={() => navigate(routes.view.settings('skills-marketplace'))} />
                 ),
               }}
             />

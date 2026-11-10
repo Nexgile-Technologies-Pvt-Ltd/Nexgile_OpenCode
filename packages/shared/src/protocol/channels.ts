@@ -342,6 +342,10 @@ export const RPC_CHANNELS = {
     SET_LIST_BUDGET: 'skills:setListBudget',
     CREATE: 'skills:create',
     DELETE_AT: 'skills:deleteAt',
+    /** (workspaceId, SkillsMarketplaceQuery) → SkillsMarketplacePage: the Skills Marketplace (SKL-01) */
+    MARKETPLACE_SEARCH: 'skills:marketplaceSearch',
+    /** (token: string | null) → { githubToken: boolean }: the optional GitHub token for the marketplace */
+    MARKETPLACE_SET_GITHUB_TOKEN: 'skills:marketplaceSetGithubToken',
   },
   /** Plugin packages (#62): bundles of skills, sources, commands and agents */
   plugins: {

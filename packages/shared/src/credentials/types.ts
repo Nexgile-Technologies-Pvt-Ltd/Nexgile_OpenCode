@@ -15,6 +15,7 @@
  *   - browser_secret::{key}, browser_signin::{folder digest|environment|session}
  *   - project_secrets::{workspaceId}::{projectId}
  *   - mcp_server_secrets::{installId}
+ *   - github_token::global
  *
  * Note: Using "::" as delimiter to avoid conflicts with "/" in URLs or paths.
  */
@@ -54,7 +55,9 @@ export type CredentialType =
   | 'project_secrets'
   // Secret environment variables and headers of an MCP server installed from the
   // marketplace (MCP-02), one JSON map per install, keyed by the install id (in `name`)
-  | 'mcp_server_secrets';
+  | 'mcp_server_secrets'
+  // Optional GitHub token for the Skills Marketplace's GitHub requests (SKL-01): github_token::global
+  | 'github_token';
 
 /** Valid credential types for validation */
 const VALID_CREDENTIAL_TYPES: readonly CredentialType[] = [
@@ -77,6 +80,7 @@ const VALID_CREDENTIAL_TYPES: readonly CredentialType[] = [
   'browser_signin',
   'project_secrets',
   'mcp_server_secrets',
+  'github_token',
 ] as const;
 
 /** Check if a string is a valid CredentialType */

@@ -84,6 +84,14 @@ export const actions = {
     defaultHotkey: null,
     category: 'General',
   },
+  // Skills Marketplace (SKL-01): Official and Community skill catalogs
+  'skills.openMarketplace': {
+    id: 'skills.openMarketplace',
+    label: 'Browse Skills Marketplace',
+    description: 'Browse skills from Anthropic, Vercel and the community',
+    defaultHotkey: null,
+    category: 'General',
+  },
   'hooks.reviewWorkspaceHooks': {
     id: 'hooks.reviewWorkspaceHooks',
     label: 'Review Workspace Hooks',
