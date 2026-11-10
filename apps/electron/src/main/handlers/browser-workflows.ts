@@ -8,7 +8,9 @@ import type { RpcServer } from '@nexgile/server-core/transport'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getWorkspaceSkillsPath } from '@nexgile/shared/workspaces'
 import { invalidateSkillsCache } from '@nexgile/shared/skills'
+import { readFileSync } from 'fs'
 import { join } from 'path'
+import { defaultJourneyName } from '../../shared/browser-journey-test'
 import { fileURLToPath } from 'url'
 import { WorkflowRecorder, saveJourneyTest, saveWorkflowSkill } from '../browser-workflow-recorder'
 import type { HandlerDeps } from './handler-deps'
@@ -25,6 +27,34 @@ export function registerBrowserWorkflowHandlers(server: RpcServer, deps: Handler
   // The app's own pages load from its renderer folder (next to the main bundle), wherever it is installed
   const rendererDir = join(__dirname, 'renderer')
   const recorder = new WorkflowRecorder(Date.now, url => isUnderFolder(url, rendererDir))
+
+  // The agent asks the user to record a test (BRW-09, browser_request_takeover with record): the
+  // same recorder as Record test, so the Browser panel shows it recording, and the same save
+  if (deps.browserPaneManager) {
+    deps.browserPaneManager.journeyRecorder = {
+      start: (instance) => {
+        const contents = instance.pageView.webContents
+        if (contents.isDestroyed()) throw new Error('That browser tab is closed')
+        deps.platform.logger.info(`[browser-workflow] recording a test for the agent in ${instance.id}`)
+        recorder.start(instance.id, contents, 'test')
+      },
+      stop: (instance) => {
+        const status = recorder.status()
+        if (!status.recording || status.instanceId !== instance.id || status.mode !== 'test') return null
+        return recorder.stop()
+      },
+      save: (sessionId, name, steps) => {
+        const folder = deps.sessionManager?.getSessionWorkingDirectory(sessionId)
+        if (!folder) throw new Error('the chat has no folder to save the test in')
+        const start = steps.find(step => step.type === 'navigate')
+        const result = saveJourneyTest(folder, { name: name ?? defaultJourneyName(start?.type === 'navigate' ? start.url : undefined), steps })
+        deps.platform.logger.info(`[browser-workflow] saved the agent's test ${result.relative} (${result.stepCount} steps)`)
+        let code = ''
+        try { code = readFileSync(result.path, 'utf8') } catch { /* the path is named */ }
+        return { ...result, code }
+      },
+    }
+  }
 
   server.handle(RPC_CHANNELS.browserWorkflow.START, (_ctx, instanceId: string, mode?: RecordingMode) => {
     const contents = deps.browserPaneManager?.instances.get(instanceId)?.pageView.webContents

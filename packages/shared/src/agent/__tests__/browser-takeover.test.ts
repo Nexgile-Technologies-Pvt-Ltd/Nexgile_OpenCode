@@ -294,3 +294,39 @@ describe('a security check is handed over through the same takeover state', () =
     expect(b.calls).toContain('release')
   })
 })
+
+describe('browser_request_takeover with record (BRW-09)', () => {
+  it('asks for a recording by name, and Done gives the saved journey test and its code', async () => {
+    const b = browser()
+    b.setOnPoll(() => {
+      b.end('done', 'panel')
+      b.state.ended!.recording = { saved: { path: '/p/e2e/sign-in.spec.ts', relative: 'e2e/sign-in.spec.ts', variables: ['E2E_ADMIN_EMAIL', 'E2E_ADMIN_PASSWORD'], stepCount: 4, code: "test('sign in', async ({ page }) => {})\n" } }
+    })
+    const result = await executeBrowserTakeoverRequest({ reason: 'Sign in as the admin, then press Done', record: true, name: '  sign   in ', fns: b.fns })
+    const request = b.actions.find(a => a.op === 'request') as Extract<BrowserTakeoverAction, { op: 'request' }>
+    expect(request.record).toEqual({ name: 'sign in' })
+    expect(result.output).toContain('Recorded 4 steps and saved them as the journey test e2e/sign-in.spec.ts. It reads E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD from the environment, never a password.')
+    expect(result.output).toContain('run_journeys (files: ["e2e/sign-in.spec.ts"])')
+    expect(result.output).toContain("```ts\ntest('sign in', async ({ page }) => {})\n```")
+  })
+
+  it('Skip says nothing was saved; a plain request records nothing', async () => {
+    const b = browser()
+    b.setOnPoll(() => {
+      b.end('skipped', 'panel')
+      b.state.ended!.recording = { notSaved: 'the user skipped the request, so the recording was dropped' }
+    })
+    const result = await executeBrowserTakeoverRequest({ reason: 'Show me the checkout', record: true, fns: b.fns })
+    expect(result.output).toContain('No journey test was saved: the user skipped the request, so the recording was dropped.')
+
+    const plain = browser()
+    plain.setOnPoll(() => plain.end('done', 'panel'))
+    const done = await executeBrowserTakeoverRequest({ reason: 'Sign in', fns: plain.fns })
+    expect((plain.actions.find(a => a.op === 'request') as Extract<BrowserTakeoverAction, { op: 'request' }>).record).toBeUndefined()
+    expect(done.output).not.toContain('journey test')
+  })
+
+  it('the tool schema takes record and a name', () => {
+    expect(BrowserRequestTakeoverSchema.safeParse({ reason: 'Show me', record: true, name: 'checkout' }).success).toBe(true)
+  })
+})

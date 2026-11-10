@@ -73,7 +73,7 @@ export function renderJourneyGrid(result: JourneyRunResult): string {
     for (const { j, column, c } of failures) {
       lines.push(`- "${j.title}" (${j.file}) in ${column}:`)
       if (c.message) lines.push(indent(c.message))
-      const proof = [c.screenshot ? `Screenshot: ${c.screenshot}` : '', c.trace ? `Trace: ${c.trace} (npx playwright show-trace <file>)` : ''].filter(Boolean)
+      const proof = [c.screenshot ? `Screenshot: ${c.screenshot}` : '', c.trace ? `Trace: ${c.trace} (npx playwright show-trace <file>)` : '', c.video ? `Video: ${c.video}` : ''].filter(Boolean)
       if (proof.length) lines.push(`    ${proof.join(' · ')}`)
     }
   }
@@ -102,6 +102,7 @@ export function renderJourneyGrid(result: JourneyRunResult): string {
   if (result.couldNotRun.length) {
     lines.push('', 'Could not run:', ...result.couldNotRun.map(r => `- ${r.column === 'all' ? 'Nothing ran' : r.column}: ${r.reason}`))
   }
-  lines.push('', `Proof (reports, traces, screenshots): ${result.runFolder}`)
+  const proofCount = result.journeys.reduce((count, j) => count + Object.values(j.cells).filter(c => c.screenshot || c.trace || c.video).length, 0)
+  lines.push('', `Proof of every journey (its final screenshot, trace and video${proofCount ? `, ${proofCount} kept` : ''}) and the reports: ${result.runFolder}`)
   return lines.join('\n')
 }

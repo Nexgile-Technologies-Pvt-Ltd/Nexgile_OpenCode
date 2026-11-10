@@ -21,6 +21,7 @@ export {
   registerSessionScopedToolCallbacks,
   unregisterSessionScopedToolCallbacks,
   mergeSessionScopedToolCallbacks,
+  getSessionScopedToolCallbacks,
   setOfficeToolCallbacks,
   getOfficeToolCallbacks,
   setThreadReportCallbacks,

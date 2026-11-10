@@ -172,9 +172,12 @@ export function isPathInPlansDir(path: string, workspacePath: string, sessionId:
 /**
  * Convert shared ToolResult to SDK format
  */
-function convertResult(result: ToolResult): { content: Array<{ type: 'text'; text: string }>; isError?: boolean } {
+function convertResult(result: ToolResult): { content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }>; isError?: boolean } {
   return {
-    content: result.content.map(c => ({ type: 'text' as const, text: c.text })),
+    content: [
+      ...result.content.map(c => ({ type: 'text' as const, text: c.text })),
+      ...(result.images ?? []).map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType })),
+    ],
     ...(result.isError ? { isError: true } : {}),
   };
 }

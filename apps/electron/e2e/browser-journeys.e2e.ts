@@ -174,3 +174,72 @@ test('Record test saves a journey with secret references, and run_journeys rerun
   expect(JSON.stringify(llm.chatRequests)).not.toContain(SITE_ACCOUNT.password)
   expect(pageErrors).toEqual([])
 })
+
+test('the agent asks the user to record a test: Done saves it in e2e/ and the agent reads its code (BRW-09)', async ({ launch, profile }) => {
+  site = await startSiteServer()
+  const project = makeProject(profile.home)
+  const login = `${site.allowedOrigin}/login`
+  llm = await startScriptedLlmServer({
+    model: MODEL,
+    script: [
+      { toolPattern: /^read$/i, arguments: { path: join(profile.configDir, 'docs', 'browser-tools.md') } }, // 0
+      { toolPattern: /browser_tool$/, arguments: { command: ['navigate', login] } }, // 1
+      { toolPattern: /browser_request_takeover$/, arguments: { reason: 'Sign in with your account, then press Done.', record: true, name: 'agent sign in', timeoutMinutes: 5 } }, // 2
+    ],
+    finalReply: 'Recorded.',
+  })
+
+  const first = await launch()
+  await setUpCustomEndpoint(first.window, llm.baseUrl, MODEL)
+  await first.app.close()
+  const workspacesDir = join(profile.configDir, 'workspaces')
+  const { readdirSync } = await import('node:fs')
+  const [workspaceSlug] = readdirSync(workspacesDir)
+  const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+  const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
+  workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
+  writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
+
+  const { app, window, pageErrors } = await launch()
+  await trustFolder(window, project)
+  await sendMessage(window, 'Show me how you sign in, I want it as a test')
+
+  const banner = window.locator('[data-browser-takeover]')
+  if (!(await banner.isVisible({ timeout: 30_000 }).catch(() => false))) {
+    await window.getByRole('button', { name: 'Browser', exact: true }).click()
+  }
+  await expect(banner).toBeVisible({ timeout: 60_000 })
+  await expect(banner).toHaveAttribute('data-takeover-record', '')
+  await expect(banner.getByText('The agent asks you to record a test')).toBeVisible()
+  await expect(banner.getByText("What you do in the page is recorded as a test.", { exact: false })).toBeVisible()
+  // The Browser panel shows the recording as Record test's
+  const status = window.getByRole('status', { name: 'Recording a test' })
+  await expect(status).toContainText('Steps: 1', { timeout: 15_000 })
+
+  const page = await browserPage(app, login)
+  await page.getByLabel('Email').click()
+  await page.keyboard.type(SITE_ACCOUNT.email)
+  await page.getByLabel('Password').click()
+  await page.keyboard.type(SITE_ACCOUNT.password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect.poll(() => page.url(), { timeout: 15_000 }).toBe(`${site.allowedOrigin}/account`)
+  await expect(status).toContainText(/Steps: [5-9]/)
+  await banner.getByRole('button', { name: 'Done' }).click()
+
+  await expect.poll(() => llm!.toolResult(2), { timeout: 30_000 }).toBeDefined()
+  const result = llm.toolResult(2)!
+  expect(result).toContain('The user took over browser session "main" and pressed Done.')
+  expect(result).toMatch(/Recorded \d+ steps and saved them as the journey test e2e\/agent-sign-in\.spec\.ts\./)
+  expect(result).toContain('run_journeys (files: ["e2e/agent-sign-in.spec.ts"])')
+  expect(result).toContain('```ts')
+  const saved = readFileSync(join(project, 'e2e', 'agent-sign-in.spec.ts'), 'utf8')
+  expect(result).toContain(saved.trimEnd())
+  expect(saved).toMatch(/fill\(process\.env\.E2E_[A-Z_]+_PASSWORD!\)/)
+  expect(saved).not.toContain(SITE_ACCOUNT.password)
+  await expect(status).toHaveCount(0)
+  await expect(banner).toHaveCount(0)
+  await expect(window.getByText('Recorded.', { exact: true }).first()).toBeVisible({ timeout: 60_000 })
+  // The model never saw the password
+  expect(JSON.stringify(llm.chatRequests)).not.toContain(SITE_ACCOUNT.password)
+  expect(pageErrors).toEqual([])
+})

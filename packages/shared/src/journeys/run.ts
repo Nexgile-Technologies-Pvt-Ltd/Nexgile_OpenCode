@@ -13,6 +13,12 @@
  * A journey whose `toHaveScreenshot` has no baseline yet is "not checked", never failed; with
  * `update_baselines` the missing and changed baselines are written beside the journey.
  *
+ * Each run also gets the environment's network settings (`network` in the file: its sign-in
+ * challenge, trusted certificates, client certificates and proxy; passwords reach the runner as
+ * variables, never written in its config), the browsers asked for (Chromium, Firefox, WebKit:
+ * one the project's Playwright has not installed is "not checked", never failed), and keeps proof
+ * of every journey, passed or failed: its final screenshot, trace and video, in the run's folder.
+ *
  * Node-only. Every text that leaves is scrubbed of the account values the run was given.
  */
 
@@ -23,6 +29,7 @@ import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { ACCOUNT_FIELDS, nameSegment, parseSecretRef, type AccountField, type BrowserEnvironment, type ParsedBrowserProjectFile } from '../config/browser-project-file.ts'
 import { browserProjectApprovalState, readBrowserProjectFile } from '../config/browser-project-approval.ts'
 import { redactFilledValues, resolveAccountValue } from '../config/browser-test-accounts.ts'
+import { resolveEnvironmentNetwork, type EnvironmentNetwork } from '../config/browser-environment-network.ts'
 import { checkJourneyFiles } from './files.ts'
 import { readTracePageHealth, type JourneyPageHealth } from './page-health.ts'
 import { renderJourneyGrid } from './grid.ts'
@@ -30,6 +37,11 @@ import { renderJourneyGrid } from './grid.ts'
 export const JOURNEY_DEVICES = ['desktop', 'phone', 'tablet'] as const
 export type JourneyDevice = (typeof JOURNEY_DEVICES)[number]
 export const NOT_CHECKED_REASONS = ['native_desktop', 'native_mobile', 'real_person', 'other'] as const
+/** The browser engines a rerun can use, each a column: Chromium (Chrome, Edge), Firefox, WebKit (Safari's). */
+export const JOURNEY_BROWSERS = ['chromium', 'firefox', 'webkit'] as const
+export type JourneyBrowser = (typeof JOURNEY_BROWSERS)[number]
+/** At most this many pictures of passing journeys go with a rerun's result. */
+export const RUN_JOURNEYS_PICTURES_MAX = 8
 
 export const RUN_JOURNEYS_MAX_FILES = 50
 export const RUN_JOURNEYS_MAX_ENVIRONMENTS = 6
@@ -45,6 +57,7 @@ export interface RunJourneysArgs {
   files: string[]
   environments?: string[] | null
   devices?: JourneyDevice[] | null
+  browsers?: JourneyBrowser[] | null
   base_url?: string | null
   update_baselines?: boolean | null
   not_checked?: Array<{ what: string; why: string; detail?: string | null }> | null
@@ -54,8 +67,11 @@ export interface JourneyCell {
   status: 'pass' | 'fail' | 'not_checked' | 'skipped'
   /** Why it failed or was not checked */
   message?: string
+  /** The journey's final screenshot (proof of every journey, passed or failed) */
   screenshot?: string
   trace?: string
+  /** The journey's video */
+  video?: string
   health?: JourneyPageHealth
   healthNotRead?: string
 }
@@ -70,6 +86,7 @@ export interface JourneyColumn {
   key: string
   environment: string
   device: JourneyDevice
+  browser: JourneyBrowser
   baseUrl?: string
 }
 
@@ -134,7 +151,7 @@ export function journeyVariableName(account: string, field: AccountField): strin
 /** A missing baseline, as Playwright Test words it. */
 const MISSING_SNAPSHOT = /A snapshot doesn't exist at (.+?)(?:, writing actual)?\.?\s*$/m
 /** The browser this Playwright wants is not installed. */
-const BROWSER_MISSING = /Executable doesn't exist at|Please run the following command to download new browsers/
+const BROWSER_MISSING = /Executable doesn't exist at|Please run the following command to download new browsers|browserType\.launch: .*(?:not found|Host system is missing)/
 
 const ANSI = /\x1b\[[0-9;]*m/g
 
@@ -256,7 +273,49 @@ function defaultExecute(request: ExecuteRequest): Promise<ExecuteOutcome> {
   })
 }
 
-/** The rerun config of one environment: one project per device, as CommonJS. */
+/** The variables that carry an environment's network secrets to the rerun (never written in its config). */
+export const RERUN_SECRET_VARIABLES = {
+  httpUsername: 'NEXGILE_E2E_HTTP_USERNAME',
+  httpPassword: 'NEXGILE_E2E_HTTP_PASSWORD',
+  certificatePassphrase: (index: number) => `NEXGILE_E2E_CERT_PASSPHRASE_${index}`,
+} as const
+
+/** A project of the rerun: one browser on one device. Firefox has no phone or tablet mode. */
+export function journeyProjectName(browser: JourneyBrowser, device: JourneyDevice): string {
+  // Chromium keeps the bare device name, so baselines made before other browsers (`home-desktop-linux.png`) still match.
+  return browser === 'chromium' ? device : `${browser}-${device}`
+}
+
+/** The `use` lines of an environment's network settings, secrets read from the rerun's variables. */
+function networkUseLines(network: EnvironmentNetwork | undefined): string[] {
+  if (!network) return []
+  const lines: string[] = []
+  if (network.basicAuth) {
+    lines.push(`    httpCredentials: { username: process.env.${RERUN_SECRET_VARIABLES.httpUsername}, password: process.env.${RERUN_SECRET_VARIABLES.httpPassword}, origin: ${JSON.stringify(network.basicAuth.origin)}, send: 'unauthorized' },`)
+  }
+  if (network.trustCertificates) lines.push('    ignoreHTTPSErrors: true,')
+  if (network.proxy) {
+    lines.push(network.proxy === 'direct'
+      ? "    proxy: { server: 'direct://' },"
+      : `    proxy: { server: ${JSON.stringify(network.proxy)}, bypass: 'localhost,127.0.0.1,[::1],*.localhost' },`)
+  }
+  if (network.clientCertificates.length > 0) {
+    const certificates = network.clientCertificates.map((certificate, index) => {
+      const fields = [
+        `origin: ${JSON.stringify(certificate.origin)}`,
+        ...(certificate.certPath ? [`certPath: ${JSON.stringify(certificate.certPath)}`] : []),
+        ...(certificate.keyPath ? [`keyPath: ${JSON.stringify(certificate.keyPath)}`] : []),
+        ...(certificate.pfxPath ? [`pfxPath: ${JSON.stringify(certificate.pfxPath)}`] : []),
+        ...(certificate.passphrase !== undefined ? [`passphrase: process.env.${RERUN_SECRET_VARIABLES.certificatePassphrase(index)}`] : []),
+      ]
+      return `{ ${fields.join(', ')} }`
+    })
+    lines.push(`    clientCertificates: [${certificates.join(', ')}],`)
+  }
+  return lines
+}
+
+/** The rerun config of one environment: one project per browser and device, as CommonJS. */
 export function buildRerunConfig(input: {
   playwrightDir: string
   testDir: string
@@ -264,16 +323,21 @@ export function buildRerunConfig(input: {
   reportFile: string
   baseUrl?: string
   devices: readonly JourneyDevice[]
+  browsers?: readonly JourneyBrowser[]
   updateBaselines: boolean
+  network?: EnvironmentNetwork
 }): string {
-  const projects = input.devices.map((device) => {
-    const use = device === 'phone'
-      ? `{ ...devices['Pixel 7'] }`
-      : device === 'tablet'
-        ? `{ ...devices['Galaxy Tab S9'] }`
-        : `{ viewport: { width: 1280, height: 720 } }`
-    return `    { name: ${JSON.stringify(device)}, use: ${use} },`
-  })
+  const browsers = input.browsers?.length ? input.browsers : ['chromium' as const]
+  const projects = browsers.flatMap(browser => input.devices
+    .filter(device => browser !== 'firefox' || device === 'desktop')
+    .map((device) => {
+      const emulation = device === 'phone'
+        ? `...devices['Pixel 7'], `
+        : device === 'tablet'
+          ? `...devices['Galaxy Tab S9'], `
+          : 'viewport: { width: 1280, height: 720 }, '
+      return `    { name: ${JSON.stringify(journeyProjectName(browser, device))}, use: { ${emulation}browserName: ${JSON.stringify(browser)} } },`
+    }))
   return [
     '// Written by run_journeys for one rerun; the project\'s own playwright.config is not used.',
     `const { devices } = require(${JSON.stringify(input.playwrightDir)})`,
@@ -287,8 +351,11 @@ export function buildRerunConfig(input: {
     `  reporter: [['json', { outputFile: ${JSON.stringify(input.reportFile)} }]],`,
     '  use: {',
     ...(input.baseUrl ? [`    baseURL: ${JSON.stringify(input.baseUrl)},`] : []),
+    // Proof of every journey, passed or failed: its trace, final screenshot and video
     "    trace: 'on',",
-    "    screenshot: 'only-on-failure',",
+    "    screenshot: 'on',",
+    "    video: 'on',",
+    ...networkUseLines(input.network),
     '  },',
     '  projects: [',
     ...projects,
@@ -380,7 +447,9 @@ function cellsFromReport(cwd: string, testDir: string, report: { suites?: Report
       const column = columnFor(test.projectName)
       const attachments = result?.attachments ?? []
       const trace = attachments.find(a => a.name === 'trace' && a.path)?.path
-      const screenshot = attachments.find(a => a.name === 'screenshot' && a.path)?.path
+      // The last screenshot is the journey's final one (screenshot: 'on' takes it as the test ends)
+      const screenshot = attachments.filter(a => a.name === 'screenshot' && a.path).at(-1)?.path
+      const video = attachments.find(a => a.name === 'video' && a.path)?.path
       const messages = (result?.errors?.length ? result.errors : result?.error ? [result.error] : [])
         .map(e => (e.message ?? '').replace(ANSI, '').trim())
         .filter(Boolean)
@@ -394,8 +463,9 @@ function cellsFromReport(cwd: string, testDir: string, report: { suites?: Report
         cell.status = 'not_checked'
         cell.message = `no baseline yet (${paths.join(', ')}); rerun with update_baselines: true only to make one you were asked for`
       } else if (messages.some(m => BROWSER_MISSING.test(m))) {
+        const browser = browserOfProject(test.projectName)
         cell.status = 'not_checked'
-        cell.message = 'the browser this Playwright uses is not installed: the user runs npx playwright install chromium'
+        cell.message = `${browser === 'chromium' ? 'Chromium' : browser === 'firefox' ? 'Firefox' : 'WebKit'} is not installed for this project's Playwright: the user runs npx playwright install ${browser} (never install a browser yourself)`
       } else {
         cell.status = 'fail'
         cell.message = messages.join('\n\n') || `ended ${result.status}`
@@ -406,10 +476,47 @@ function cellsFromReport(cwd: string, testDir: string, report: { suites?: Report
         if (health.ok) cell.health = health.health
         else cell.healthNotRead = health.reason
       }
-      if (screenshot && cell.status === 'fail') cell.screenshot = screenshot
+      if (screenshot && cell.status !== 'skipped') cell.screenshot = screenshot
+      if (video && cell.status !== 'skipped') cell.video = video
       row.cells[column] = cell
     }
   }
+}
+
+function browserOfProject(project: string): JourneyBrowser {
+  const browser = project.split('-')[0] as JourneyBrowser
+  return (JOURNEY_BROWSERS as readonly string[]).includes(browser) ? browser : 'chromium'
+}
+
+function deviceOfProject(project: string): JourneyDevice {
+  const device = project.split('-').slice(1).join('-') || project
+  return (JOURNEY_DEVICES as readonly string[]).includes(device) ? device as JourneyDevice : 'desktop'
+}
+
+/** A passing journey's final screenshot, in one column of the grid. */
+export interface JourneyPicture {
+  title: string
+  column: string
+  file: string
+}
+
+/**
+ * The pictures a rerun hands the model (the Tester's second look): the final screenshot of each
+ * passing journey, one per column, in the order of the call's files, at most `max`.
+ */
+export function picturesOfRun(result: Pick<JourneyRunResult, 'columns' | 'journeys'>, files: readonly string[], max = RUN_JOURNEYS_PICTURES_MAX): { pictures: JourneyPicture[]; leftOut: number } {
+  const rank = (file: string) => {
+    const at = files.indexOf(file)
+    return at === -1 ? files.length : at
+  }
+  const all = result.journeys
+    .map((journey, index) => ({ journey, index }))
+    .sort((a, b) => rank(a.journey.file) - rank(b.journey.file) || a.index - b.index)
+    .flatMap(({ journey }) => result.columns.flatMap((column) => {
+      const cell = journey.cells[column.key]
+      return cell?.status === 'pass' && cell.screenshot ? [{ title: journey.title, column: column.key, file: cell.screenshot }] : []
+    }))
+  return { pictures: all.slice(0, max), leftOut: Math.max(0, all.length - max) }
 }
 
 function stamp(date: Date): string {
@@ -429,6 +536,8 @@ export async function runJourneys(args: RunJourneysArgs, context: RunJourneysCon
   if (environmentNames.length > RUN_JOURNEYS_MAX_ENVIRONMENTS) return { ok: false, error: `Rerun in at most ${RUN_JOURNEYS_MAX_ENVIRONMENTS} environments in one call.` }
   const devices = [...new Set((args.devices ?? []).filter((d): d is JourneyDevice => (JOURNEY_DEVICES as readonly string[]).includes(d)))]
   if (devices.length === 0) devices.push('desktop')
+  const browsers = [...new Set((args.browsers ?? []).filter((b): b is JourneyBrowser => (JOURNEY_BROWSERS as readonly string[]).includes(b)))]
+  if (browsers.length === 0) browsers.push('chromium')
   const baseUrl = typeof args.base_url === 'string' && /^https?:\/\//i.test(args.base_url.trim()) ? args.base_url.trim() : undefined
   if (args.base_url && typeof args.base_url === 'string' && args.base_url.trim() && args.base_url.trim() !== 'null' && !baseUrl) {
     return { ok: false, error: `base_url must be an http or https address, not "${args.base_url}".` }
@@ -460,14 +569,24 @@ export async function runJourneys(args: RunJourneysArgs, context: RunJourneysCon
     runFolder,
   }
   const values = new Map<string, string>()
-  const columnKey = (environment: string, device: JourneyDevice) => devices.length === 1 && device === 'desktop' ? environment : `${environment} · ${device}`
+  const columnKey = (environment: string, device: JourneyDevice, browser: JourneyBrowser = 'chromium') => [
+    environment,
+    ...(devices.length === 1 && device === 'desktop' ? [] : [device]),
+    ...(browsers.length === 1 && browser === 'chromium' ? [] : [browser]),
+  ].join(' · ')
 
   const playwright = findPlaywrightTest(context.cwd)
   const resolved = resolveEnvironments(environmentNames, read?.parsed ?? null, baseUrl)
   for (const environment of resolved) {
-    for (const device of devices) {
-      result.columns.push({ key: columnKey(environment.name, device), environment: environment.name, device, ...('baseUrl' in environment && environment.baseUrl ? { baseUrl: environment.baseUrl } : {}) })
+    for (const browser of browsers) {
+      for (const device of devices) {
+        if (browser === 'firefox' && device !== 'desktop') continue
+        result.columns.push({ key: columnKey(environment.name, device, browser), environment: environment.name, device, browser, ...('baseUrl' in environment && environment.baseUrl ? { baseUrl: environment.baseUrl } : {}) })
+      }
     }
+  }
+  if (browsers.includes('firefox') && devices.some(device => device !== 'desktop')) {
+    result.leftOut.push('Firefox has no phone or tablet mode: it ran on desktop only.')
   }
 
   const rows = new Map<string, JourneyRow>()
@@ -487,6 +606,18 @@ export async function runJourneys(args: RunJourneysArgs, context: RunJourneysCon
       mkdirSync(folder, { recursive: true })
       const reportFile = join(folder, 'report.json')
       const configFile = join(folder, 'playwright.config.cjs')
+      // The environment's network settings (BRW-12), only from a file the user approved
+      const network = read?.approved && environment.environment?.network
+        ? await resolveEnvironmentNetwork(environment.environment, context.cwd, async (ref) => {
+          const parsed = parseSecretRef(ref, 'network')
+          if (!parsed.ok) return undefined
+          return resolveAccountValue({ name: ref, ref: parsed.ref, field: 'password' }, { folder: context.cwd, parsed: read.parsed, generated: new Map() })
+        })
+        : undefined
+      if (network) result.missingVariables.push(...network.problems)
+      if (!read?.approved && environment.environment?.network) {
+        result.missingVariables.push(`${environment.name}'s network settings were not used: the user has not approved .nexgile/browser.json (or it changed since); they approve it in Settings > Browser.`)
+      }
       writeFileSync(configFile, buildRerunConfig({
         playwrightDir: playwright.dir,
         testDir: context.cwd,
@@ -494,7 +625,9 @@ export async function runJourneys(args: RunJourneysArgs, context: RunJourneysCon
         reportFile,
         baseUrl: environment.baseUrl,
         devices,
+        browsers,
         updateBaselines,
+        ...(network ? { network } : {}),
       }))
       const { variables, missing } = read
         ? await environmentVariables(environment.environment, { cwd: context.cwd, parsed: read.parsed, approved: read.approved }, values)
@@ -514,6 +647,16 @@ export async function runJourneys(args: RunJourneysArgs, context: RunJourneysCon
       const env: Record<string, string | undefined> = { ...process.env, ...node.env, ...variables, FORCE_COLOR: '0', PLAYWRIGHT_HTML_OPEN: 'never' }
       if (!node.env.ELECTRON_RUN_AS_NODE) delete env.ELECTRON_RUN_AS_NODE
       if (environment.baseUrl) env.BASE_URL = environment.baseUrl
+      if (network?.basicAuth) {
+        env[RERUN_SECRET_VARIABLES.httpUsername] = network.basicAuth.username
+        env[RERUN_SECRET_VARIABLES.httpPassword] = network.basicAuth.password
+        values.set(network.basicAuth.password, 'the environment\'s sign-in password')
+      }
+      network?.clientCertificates.forEach((certificate, index) => {
+        if (certificate.passphrase === undefined) return
+        env[RERUN_SECRET_VARIABLES.certificatePassphrase(index)] = certificate.passphrase
+        values.set(certificate.passphrase, 'a client certificate passphrase')
+      })
       const outcome = await (context.execute ?? defaultExecute)({
         command: node.command,
         args: [playwright.cli, 'test', '--config', configFile, ...check.files.map(fileFilter), ...grep],
@@ -535,7 +678,7 @@ export async function runJourneys(args: RunJourneysArgs, context: RunJourneysCon
         result.couldNotRun.push({ column: environment.name, reason: outcome.timedOut ? `the rerun took longer than ${RUN_JOURNEYS_TIMEOUT_MS / 60_000} minutes and was stopped.` : `Playwright Test wrote no report (exit ${outcome.code ?? 'unknown'}). ${tail}` })
         continue
       }
-      cellsFromReport(context.cwd, context.cwd, report, project => columnKey(environment.name, (JOURNEY_DEVICES as readonly string[]).includes(project) ? project as JourneyDevice : 'desktop'), rows, order)
+      cellsFromReport(context.cwd, context.cwd, report, project => columnKey(environment.name, deviceOfProject(project), browserOfProject(project)), rows, order)
       const reportErrors = (report.errors ?? []).map(e => (e.message ?? '').replace(ANSI, '').trim()).filter(Boolean)
       if (reportErrors.length) result.couldNotRun.push({ column: environment.name, reason: reportErrors.join('\n').slice(0, 2000) })
       if (outcome.timedOut) result.couldNotRun.push({ column: environment.name, reason: `the rerun took longer than ${RUN_JOURNEYS_TIMEOUT_MS / 60_000} minutes and was stopped.` })

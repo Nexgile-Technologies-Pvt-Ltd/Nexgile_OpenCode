@@ -575,6 +575,8 @@
   "browser.takeover.done": "Gotowe",
   "browser.takeover.ending": "Czas oczekiwania agenta się kończy",
   "browser.takeover.hint": "Masz mysz i klawiaturę. Naciśnij Gotowe, gdy skończysz, lub Pomiń, aby oddać stronę bez zmian.",
+  "browser.takeover.recordHint": "To, co robisz na stronie, jest nagrywane jako test. Naciśnij Gotowe, aby zapisać go w folderze e2e czatu, lub Pomiń, aby go odrzucić.",
+  "browser.takeover.recordTitle": "Agent prosi Cię o nagranie testu",
   "browser.takeover.skip": "Pomiń",
   "browser.takeover.timeLeft_few": "Agent czeka jeszcze około {{count}} minut",
   "browser.takeover.timeLeft_many": "Agent czeka jeszcze około {{count}} minut",

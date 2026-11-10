@@ -1522,9 +1522,9 @@ export type SecurityScanToolResult =
   | { ok: true; text: string }
   | { ok: false; error: string };
 
-/** What `runJourneys` gave: the grid, or why nothing could run. */
+/** What `runJourneys` gave: the grid (and pictures of passing journeys, for the Tester), or why nothing could run. */
 export type RunJourneysToolResult =
-  | { ok: true; text: string }
+  | { ok: true; text: string; images?: Array<{ data: string; mimeType: string }> }
   | { ok: false; error: string };
 
 /** What `switchMode` did: the mode's display name, or why it refused. */

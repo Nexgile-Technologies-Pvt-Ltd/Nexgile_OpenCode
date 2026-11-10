@@ -76,6 +76,7 @@ import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
 import { devServerStartCommand } from '../../dev-servers/tool.ts';
 import { isFolderTrusted } from '../../config/trusted-folders.ts';
+import { readBrowserProjectFile } from '../../config/browser-project-approval.ts';
 import {
   folderScopeBlockReason,
   folderScopePromptDescription,
@@ -855,6 +856,18 @@ export function runJourneysCommand(input: Record<string, unknown>): string {
   return `npx playwright test ${quoted.join(' ')}${input.update_baselines === true ? ' --update-snapshots=changed' : ''}${where ? ` # ${where.trim()}` : ''}`;
 }
 
+/** The environments a `run_journeys` call names that the project file marks as production. */
+export function runJourneysProductionEnvironments(input: Record<string, unknown>, folder: string | undefined): string[] {
+  const names = Array.isArray(input.environments) ? input.environments.filter((e): e is string => typeof e === 'string').map(e => e.trim()) : [];
+  if (!names.length || !folder) return [];
+  try {
+    const environments = readBrowserProjectFile(folder).parsed.environments;
+    return names.filter(name => environments.some(e => e.name === name && e.kind === 'production'));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * `run_journeys` (BRW-09) runs the project's Playwright Test, which runs the journeys' code, so it
  * is judged exactly as that Bash command would be (permission rules, mode, Ask prompts); the
@@ -864,9 +877,20 @@ function checkRunJourneysCall(ctx: PreToolUseInput): PreToolUseCheckResult {
   const command = runJourneysCommand(ctx.input);
   const description = 'Rerun saved journeys with Playwright Test';
   const shell = runPreToolUseChecks({ ...ctx, toolName: 'Bash', input: { command, description } });
+  if (shell.type === 'block') return shell;
+  // A rerun against production asks every time, in every mode (it is never remembered).
+  const production = runJourneysProductionEnvironments(ctx.input, ctx.workingDirectory ?? ctx.workspaceRootPath);
+  if (production.length) {
+    return {
+      type: 'prompt',
+      promptType: 'bash',
+      description: `${description} against production (${production.join(', ')}): ${command}`,
+      command,
+      reason: `Production environments run only journeys tagged @smoke, but they still act on the live site.`,
+    };
+  }
   switch (shell.type) {
     case 'allow':
-    case 'block':
       return shell;
     case 'modify':
       return shell.byRule ? { type: 'allow', byRule: shell.byRule } : { type: 'allow' };

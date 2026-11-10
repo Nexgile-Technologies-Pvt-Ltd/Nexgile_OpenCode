@@ -272,6 +272,12 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   const stopRecording = async () => {
     const instanceId = recording?.instanceId
     const mode = recording?.mode ?? 'workflow'
+    // A recording the agent asked for ends with Done: the agent saves it and reads the test
+    if (instanceId && infos[instanceId]?.takeover?.record) {
+      void window.electronAPI.browserPane.takeover(instanceId, 'done')
+      setRecording({ recording: false, instanceId: null, steps: [] })
+      return
+    }
     const steps = await window.electronAPI.browserWorkflow.stop()
     setRecording({ recording: false, instanceId: null, steps: [] })
     const info = instanceId ? infos[instanceId] : undefined
@@ -296,6 +302,18 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   }, [])
 
   const activeInfo = dock.active ? infos[dock.active] : undefined
+
+  // The agent asked the user to record a test (BRW-09): its recording shows here like Record test's
+  const agentRecordingSince = activeInfo?.takeover?.record ? activeInfo.takeover.since : undefined
+  React.useEffect(() => {
+    if (agentRecordingSince === undefined) return
+    let cancelled = false
+    const timer = setTimeout(() => {
+      void window.electronAPI.browserWorkflow.status().then((status) => { if (!cancelled) setRecording(status) }).catch(() => {})
+    }, 100)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [agentRecordingSince])
+
   const activeUrl = activeInfo && !isBlankPage(activeInfo.url) ? activeInfo.url : null
 
   const tabLabel = (id: string) => {

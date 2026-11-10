@@ -5,6 +5,9 @@
  * which are shared by both agent backends (ClaudeAgent, PiAgent).
  */
 import { describe, it, expect, beforeEach, mock } from 'bun:test';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // ============================================================
 // Module mocks (must be before imports of the module under test)
@@ -346,6 +349,31 @@ describe('runPreToolUseChecks', () => {
       mockEffectivePermissionMode = 'allow-all';
       const result = runPreToolUseChecks(createInput({ toolName: 'run_journeys', input: { files: ['e2e/a.spec.ts'] }, permissionMode: 'allow-all' }));
       expect(result.type).toBe('allow');
+    });
+
+    it('asks first for a production environment, even in Execute, and never offers to remember it', () => {
+      mockEffectivePermissionMode = 'allow-all';
+      const folder = mkdtempSync(join(tmpdir(), 'journeys-prod-'));
+      mkdirSync(join(folder, '.nexgile'), { recursive: true });
+      writeFileSync(join(folder, '.nexgile', 'browser.json'), JSON.stringify({
+        environments: {
+          staging: { kind: 'staging', url: 'https://staging.example.com' },
+          live: { kind: 'production', url: 'https://www.example.com' },
+        },
+      }));
+      try {
+        const staging = runPreToolUseChecks(createInput({ toolName: 'run_journeys', input: { files: ['e2e/a.spec.ts'], environments: ['staging'] }, permissionMode: 'allow-all', workingDirectory: folder }));
+        // (an untrusted temp folder may ask for its own reason; never for production)
+        expect(staging.type === 'prompt' ? staging.description : '').not.toContain('production');
+        const live = runPreToolUseChecks(createInput({ toolName: 'run_journeys', input: { files: ['e2e/a.spec.ts'], environments: ['staging', 'live'] }, permissionMode: 'allow-all', workingDirectory: folder }));
+        expect(live.type).toBe('prompt');
+        if (live.type === 'prompt') {
+          expect(live.description).toContain('against production (live)');
+          expect(live.remember).toBeUndefined();
+        }
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
     });
   });
 

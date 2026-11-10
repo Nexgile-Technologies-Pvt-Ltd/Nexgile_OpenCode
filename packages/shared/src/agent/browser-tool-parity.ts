@@ -30,7 +30,7 @@
  * | browser_evaluate               | `evaluate <expression>`                                         |
  * | browser_find                   | `find <query>`                                                  |
  * | browser_resize                 | `window-resize <width> <height>`                                |
- * | browser_emulate_media          | BRW-10 (#136): phone and tablet devices, media and offline      |
+ * | browser_emulate_media          | `emulate-media …` (BRW-10; ➕ `device <phone/tablet/desktop>`)   |
  * | browser_close                  | `close` (➕ `release`, `hide`)                                  |
  * | browser_verify_element_visible | `verify-element <role> <name>`                                  |
  * | browser_verify_text_visible    | `verify-text <text>`                                            |
@@ -44,8 +44,8 @@
  * | browser_start_video            | `start-video [gif/webm]` (BRW-08)                               |
  * | browser_stop_video             | `stop-video` (BRW-08)                                           |
  * | browser_video_chapter          | `video-chapter <title>` (BRW-08)                                |
- * | browser_start_recording        | BRW-09 (#135): Record test and journeys (➕ Record workflow)    |
- * | browser_stop_recording         | BRW-09 (#135)                                                   |
+ * | browser_start_recording        | tool `browser_request_takeover` with `record: true` (BRW-09; ➕ Record workflow) |
+ * | browser_stop_recording         | the user's Done ends it; the result names the saved e2e test    |
  * | browser_mouse_move_xy          | `mouse-move <x> <y>`                                            |
  * | browser_mouse_click_xy         | `mouse-click <x> <y> [button] [--count n] [--delay ms]`         |
  * |                                | (➕ `click-at <x> <y>`, a person-like click)                    |
@@ -110,7 +110,7 @@ export const BROWSER_TOOL_PARITY: readonly BrowserToolParityRow[] = [
   { reference: 'browser_evaluate', opencode: 'evaluate', kind: 'command' },
   { reference: 'browser_find', opencode: 'find', kind: 'command' },
   { reference: 'browser_resize', opencode: 'window-resize', kind: 'command' },
-  { reference: 'browser_emulate_media', opencode: 'BRW-10', kind: 'issue' },
+  { reference: 'browser_emulate_media', opencode: 'emulate-media', kind: 'command' },
   { reference: 'browser_close', opencode: 'close', kind: 'command' },
   { reference: 'browser_verify_element_visible', opencode: 'verify-element', kind: 'command' },
   { reference: 'browser_verify_text_visible', opencode: 'verify-text', kind: 'command' },
@@ -124,8 +124,8 @@ export const BROWSER_TOOL_PARITY: readonly BrowserToolParityRow[] = [
   { reference: 'browser_start_video', opencode: 'start-video', kind: 'command' },
   { reference: 'browser_stop_video', opencode: 'stop-video', kind: 'command' },
   { reference: 'browser_video_chapter', opencode: 'video-chapter', kind: 'command' },
-  { reference: 'browser_start_recording', opencode: 'BRW-09', kind: 'issue' },
-  { reference: 'browser_stop_recording', opencode: 'BRW-09', kind: 'issue' },
+  { reference: 'browser_start_recording', opencode: 'browser_request_takeover', kind: 'tool' },
+  { reference: 'browser_stop_recording', opencode: 'browser_request_takeover', kind: 'tool' },
   { reference: 'browser_mouse_move_xy', opencode: 'mouse-move', kind: 'command' },
   { reference: 'browser_mouse_click_xy', opencode: 'mouse-click', kind: 'command' },
   { reference: 'browser_mouse_drag_xy', opencode: 'drag', kind: 'command' },

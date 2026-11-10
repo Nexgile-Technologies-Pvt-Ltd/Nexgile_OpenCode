@@ -569,6 +569,8 @@
   "browser.takeover.done": "Listo",
   "browser.takeover.ending": "La espera del agente está terminando",
   "browser.takeover.hint": "Tienes el ratón y el teclado. Pulsa Listo cuando termines, u Omitir para devolver la página tal como está.",
+  "browser.takeover.recordHint": "Lo que hagas en la página se graba como una prueba. Pulsa Listo para guardarla en la carpeta e2e del chat, u Omitir para descartarla.",
+  "browser.takeover.recordTitle": "El agente te pide que grabes una prueba",
   "browser.takeover.skip": "Omitir",
   "browser.takeover.timeLeft_one": "El agente espera unos {{count}} minuto más",
   "browser.takeover.timeLeft_other": "El agente espera unos {{count}} minutos más",

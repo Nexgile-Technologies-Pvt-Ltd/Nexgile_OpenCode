@@ -407,6 +407,8 @@ export function createBrowserTools(options: BrowserToolsOptions) {
       {
         reason: z.string().describe('What you need the user to do in the browser and how they will know it is done, in one or two plain sentences. Shown to them as written.'),
         timeoutMinutes: z.number().optional().describe('How long to wait for them, in minutes: 1 to 30. Default 10.'),
+        record: z.boolean().optional().describe("Record what the user does in the page as a journey test (Record test): they get the page with your reason, and when they press Done their steps are saved as a Playwright test in the chat's e2e folder (passwords never recorded; the test reads E2E_ variables). The result names the file and gives its code. Skip drops it."),
+        name: z.string().optional().describe("With record: the journey's name; its file is e2e/<name>.spec.ts. Default: named after the page it starts on."),
         session: z.string().regex(BROWSER_SESSION_NAME_PATTERN).optional().describe(BROWSER_SESSION_ARG_DESCRIPTION),
       },
       async (args) => {
@@ -414,6 +416,8 @@ export function createBrowserTools(options: BrowserToolsOptions) {
           const result = await executeBrowserTakeoverRequest({
             reason: args.reason,
             timeoutMinutes: args.timeoutMinutes,
+            record: args.record,
+            name: args.name,
             browserSession: args.session,
             fns: getBrowserFns(),
           });

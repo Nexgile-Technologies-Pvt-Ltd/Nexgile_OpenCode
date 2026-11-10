@@ -181,6 +181,11 @@ export interface TextContent {
 export interface ToolResult {
   content: TextContent[];
   /**
+   * Pictures for a model that sees images, after the text (BRW-09: the final screenshot of each
+   * passing journey). Each backend adds them as image blocks.
+   */
+  images?: Array<{ data: string; mimeType: string }>;
+  /**
    * Optional structured payload for MCP clients.
    * Keep this as an object (not null) for compatibility with strict tool_result parsers.
    */

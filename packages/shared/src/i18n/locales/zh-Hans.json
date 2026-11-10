@@ -569,6 +569,8 @@
   "browser.takeover.done": "完成",
   "browser.takeover.ending": "代理的等待即将结束",
   "browser.takeover.hint": "鼠标和键盘由你控制。完成后按\"完成\"，或按\"跳过\"将页面原样交还。",
+  "browser.takeover.recordHint": "你在页面中的操作会被录制为测试。按\"完成\"将其保存到聊天的 e2e 文件夹，或按\"跳过\"将其丢弃。",
+  "browser.takeover.recordTitle": "代理请你录制一个测试",
   "browser.takeover.skip": "跳过",
   "browser.takeover.timeLeft_one": "代理还会等待约 {{count}} 分钟",
   "browser.takeover.timeLeft_other": "代理还会等待约 {{count}} 分钟",

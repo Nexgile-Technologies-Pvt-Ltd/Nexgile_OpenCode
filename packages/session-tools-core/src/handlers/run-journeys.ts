@@ -12,6 +12,7 @@ export interface RunJourneysToolArgs {
   files: string[];
   environments?: string[] | null;
   devices?: Array<'desktop' | 'phone' | 'tablet'> | null;
+  browsers?: Array<'chromium' | 'firefox' | 'webkit'> | null;
   base_url?: string | null;
   update_baselines?: boolean | null;
   not_checked?: Array<{ what: string; why: string; detail?: string | null }> | null;
@@ -23,7 +24,9 @@ export async function handleRunJourneys(ctx: SessionToolContext, args: RunJourne
   if (files.length === 0) return errorResponse('Name at least one saved journey file in files (for example e2e/sign-in.spec.ts).');
   try {
     const result = await ctx.runJourneys({ ...args, files });
-    return result.ok ? successResponse(result.text) : errorResponse(result.error);
+    if (!result.ok) return errorResponse(result.error);
+    const response = successResponse(result.text);
+    return result.images?.length ? { ...response, images: result.images } : response;
   } catch (error) {
     return errorResponse(`The rerun failed: ${error instanceof Error ? error.message : String(error)}`);
   }

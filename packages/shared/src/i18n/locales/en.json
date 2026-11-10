@@ -569,6 +569,8 @@
   "browser.takeover.done": "Done",
   "browser.takeover.ending": "The agent's wait is ending",
   "browser.takeover.hint": "You have the mouse and keyboard. Press Done when you are finished, or Skip to hand the page back as it is.",
+  "browser.takeover.recordHint": "What you do in the page is recorded as a test. Press Done to save it in the chat's e2e folder, or Skip to drop it.",
+  "browser.takeover.recordTitle": "The agent asks you to record a test",
   "browser.takeover.skip": "Skip",
   "browser.takeover.timeLeft_one": "The agent waits about {{count}} more minute",
   "browser.takeover.timeLeft_other": "The agent waits about {{count}} more minutes",

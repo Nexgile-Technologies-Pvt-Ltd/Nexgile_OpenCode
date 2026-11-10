@@ -19,6 +19,7 @@ import {
   BROWSER_TAKEOVER_STILL_DRIVING_MS,
   browserTakeoverHandBackNote,
   browserTakeoverMinutes,
+  browserTakeoverRecordingResult,
   browserTakeoverRequestResult,
   browserTakeoverWaitTimeoutError,
   normalizeBrowserTakeoverReason,
@@ -1136,6 +1137,10 @@ async function passBrowserGates(fns: BrowserPaneFns, name: string, call: Omit<Br
 export async function executeBrowserTakeoverRequest(args: {
   reason: unknown;
   timeoutMinutes?: unknown;
+  /** BRW-09: record what the user does as a journey test, saved in the chat's e2e folder on Done. */
+  record?: unknown;
+  /** The journey's name (its file is `e2e/<name>.spec.ts`); else named after the page it starts on. */
+  name?: unknown;
   browserSession?: string;
   fns: BrowserPaneFns;
 }): Promise<{ output: string }> {
@@ -1160,13 +1165,22 @@ export async function executeBrowserTakeoverRequest(args: {
   const startedAt = Date.now();
   const expiresAt = startedAt + minutes * 60_000;
   // A starts-over note for this session belongs to its next browser call, not to this one
-  let status = await fns.takeover({ op: 'request', reason, expiresAt });
+  const record = args.record === true
+    ? { ...(typeof args.name === 'string' && args.name.trim() ? { name: args.name.replace(/\s+/g, ' ').trim().slice(0, 80) } : {}) }
+    : undefined;
+  let status = await fns.takeover({ op: 'request', reason, expiresAt, ...(record ? { record } : {}) });
   while (status.exists && status.takeover?.kind === 'request' && !status.ended) {
     if (Date.now() >= (status.takeover.expiresAt ?? expiresAt)) {
       const lastInput = status.takeover.lastUserInputAt ?? 0;
       const keep = Date.now() - lastInput < BROWSER_TAKEOVER_STILL_DRIVING_MS;
-      status = await fns.takeover({ op: 'expire', keep });
-      if (keep) return { output: browserTakeoverRequestResult({ name, reason, minutes, outcome: 'still-driving' }) };
+      // A recording the user is still making is waited for, up to the longest wait (then it is saved as it is)
+      if (record && keep && Date.now() - startedAt < BROWSER_TAKEOVER_MAX_MINUTES * 60_000) {
+        await sleep(takeoverPollMs());
+        status = await fns.takeover({ op: 'status' });
+        continue;
+      }
+      status = await fns.takeover({ op: 'expire', keep: keep && !record });
+      if (keep && !record) return { output: browserTakeoverRequestResult({ name, reason, minutes, outcome: 'still-driving' }) };
       break;
     }
     await sleep(takeoverPollMs());
@@ -1180,7 +1194,8 @@ export async function executeBrowserTakeoverRequest(args: {
     // The request was replaced (the user pressed Take over meanwhile): it is theirs now
     return { output: browserTakeoverRequestResult({ name, reason, minutes, outcome: 'still-driving' }) };
   }
-  const text = browserTakeoverRequestResult({ name, reason, minutes, outcome: { end: ended.end, by: ended.by } });
+  const requestText = browserTakeoverRequestResult({ name, reason, minutes, outcome: { end: ended.end, by: ended.by } });
+  const text = record ? `${requestText}\n\n${browserTakeoverRecordingResult(ended.recording)}` : requestText;
   if (ended.end === 'skipped') return { output: text };
 
   // Done or run out: the page as it is now, and what it did while the user had it

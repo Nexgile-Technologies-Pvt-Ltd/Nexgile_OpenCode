@@ -2602,6 +2602,52 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Brow
       expect(manager.browserTakeover('sess-rq', 'admin', { op: 'consume' }).ended).toMatchObject({ end: 'skipped', by: 'panel' })
     })
 
+    it('a recording request (BRW-09) records the tab until Done saves it; Skip drops it; Stop in the panel is said', () => {
+      writeAppConfig()
+      const recorded: string[] = []
+      let steps: any[] | null = []
+      manager.journeyRecorder = {
+        start: (instance) => { recorded.push(`start ${instance.id}`); steps = [{ type: 'navigate', url: 'http://site/login', at: 0 }] },
+        stop: (instance) => { recorded.push(`stop ${instance.id}`); return steps },
+        save: (sessionId, name, saving) => ({ path: `/p/e2e/${name}.spec.ts`, relative: `e2e/${name}.spec.ts`, variables: ['E2E_USER_PASSWORD'], stepCount: saving.length, code: `// ${sessionId}` }),
+      }
+      try {
+        const expiresAt = Date.now() + 60_000
+        const status = manager.browserTakeover('sess-rec', undefined, { op: 'request', reason: 'Sign in', expiresAt, record: { name: 'sign-in' } })
+        expect(status.takeover).toMatchObject({ kind: 'request', record: { name: 'sign-in' } })
+        const id = manager.findBrowserSessionInstance('sess-rec')!.id
+        expect(recorded).toEqual([`start ${id}`])
+        expect(infoOf(id)?.takeover).toMatchObject({ record: { name: 'sign-in' } })
+
+        // Only the start page: nothing to save
+        manager.takeoverPanelAction(id, 'done')
+        expect(manager.browserTakeover('sess-rec', undefined, { op: 'consume' }).ended?.recording).toEqual({ notSaved: 'the user did nothing in the page while it recorded' })
+
+        manager.browserTakeover('sess-rec', undefined, { op: 'request', reason: 'Sign in', expiresAt, record: { name: 'sign-in' } })
+        steps = [{ type: 'navigate', url: 'http://site/login', at: 0 }, { type: 'click', target: { role: 'button', name: 'Sign in' }, at: 1 }]
+        manager.takeoverPanelAction(id, 'done')
+        expect(manager.browserTakeover('sess-rec', undefined, { op: 'consume' }).ended?.recording).toEqual({ saved: { path: '/p/e2e/sign-in.spec.ts', relative: 'e2e/sign-in.spec.ts', variables: ['E2E_USER_PASSWORD'], stepCount: 2, code: '// sess-rec' } })
+
+        manager.browserTakeover('sess-rec', undefined, { op: 'request', reason: 'Sign in', expiresAt, record: {} })
+        manager.takeoverPanelAction(id, 'skip')
+        expect(manager.browserTakeover('sess-rec', undefined, { op: 'consume' }).ended?.recording?.notSaved).toContain('skipped')
+
+        manager.browserTakeover('sess-rec', undefined, { op: 'request', reason: 'Sign in', expiresAt, record: {} })
+        steps = null
+        manager.takeoverPanelAction(id, 'done')
+        expect(manager.browserTakeover('sess-rec', undefined, { op: 'consume' }).ended?.recording?.notSaved).toContain('Stop in the Browser panel')
+
+        // A plain request records nothing
+        recorded.length = 0
+        manager.browserTakeover('sess-rec', undefined, { op: 'request', reason: 'Sign in', expiresAt })
+        manager.takeoverPanelAction(id, 'done')
+        expect(recorded).toEqual([])
+        expect(manager.browserTakeover('sess-rec', undefined, { op: 'consume' }).ended?.recording).toBeUndefined()
+      } finally {
+        manager.journeyRecorder = null
+      }
+    })
+
     it('a request that runs out ends, or stays the user\'s when they are still driving', () => {
       writeAppConfig()
       manager.browserTakeover('sess-ex', undefined, { op: 'request', reason: 'Pick a date', expiresAt: Date.now() })

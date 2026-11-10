@@ -569,6 +569,8 @@
   "browser.takeover.done": "Fertig",
   "browser.takeover.ending": "Die Wartezeit des Agenten endet",
   "browser.takeover.hint": "Sie haben Maus und Tastatur. Drücken Sie auf „Fertig“, wenn Sie fertig sind, oder auf „Überspringen“, um die Seite unverändert zurückzugeben.",
+  "browser.takeover.recordHint": "Was Sie auf der Seite tun, wird als Test aufgezeichnet. Drücken Sie auf „Fertig“, um ihn im e2e-Ordner des Chats zu speichern, oder auf „Überspringen“, um ihn zu verwerfen.",
+  "browser.takeover.recordTitle": "Der Agent bittet Sie, einen Test aufzuzeichnen",
   "browser.takeover.skip": "Überspringen",
   "browser.takeover.timeLeft_one": "Der Agent wartet noch etwa {{count}} Minute",
   "browser.takeover.timeLeft_other": "Der Agent wartet noch etwa {{count}} Minuten",

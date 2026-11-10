@@ -5,13 +5,19 @@
 export { checkJourneyFiles, journeyFolder, journeyLanguage, toJourneyPath, JOURNEY_FOLDERS, type JourneyLanguage, type JourneyFilesCheck } from './files.ts'
 export { formatPageHealth, hasPageHealthIssues, pageHealthFromTraceLines, readTracePageHealth, type JourneyPageHealth, type JourneyFailedRequest, type TracePageHealth } from './page-health.ts'
 export { renderJourneyGrid, verdictLine } from './grid.ts'
+export { attachJourneyPictures, JOURNEY_PICTURE_MODES, type JourneyPicturesAnswer } from './pictures.ts'
 export {
   buildRerunConfig,
   findNode,
   findPlaywrightTest,
+  journeyProjectName,
   journeyVariableName,
+  picturesOfRun,
   runJourneys,
+  JOURNEY_BROWSERS,
   JOURNEY_DEVICES,
+  RERUN_SECRET_VARIABLES,
+  RUN_JOURNEYS_PICTURES_MAX,
   NOT_CHECKED_REASONS,
   RUN_JOURNEYS_MAX_ENVIRONMENTS,
   RUN_JOURNEYS_MAX_FILES,
@@ -22,7 +28,9 @@ export {
   type ExecuteRequest,
   type JourneyCell,
   type JourneyColumn,
+  type JourneyBrowser,
   type JourneyDevice,
+  type JourneyPicture,
   type JourneyRow,
   type JourneyRunResult,
   type RunJourneysArgs,

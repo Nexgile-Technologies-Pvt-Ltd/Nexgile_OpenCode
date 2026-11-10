@@ -15,6 +15,7 @@
 import {
   normalizeBrowserSessionName,
   type BrowserTakeoverAction,
+  type BrowserTakeoverRecording,
   type BrowserTakeoverEnd,
   type BrowserTakeoverEndedBy,
   type BrowserTakeoverPanelAction,
@@ -26,6 +27,46 @@ import { mainLog } from '../logger'
 import type { BrowserInstance } from './types'
 import { gateCall, pauseSession, pauseStateOf, resumeSession, stepSession, unholdCall } from './pause'
 import type { BrowserPaneManager } from '../browser-pane-manager'
+
+/**
+ * Record test for the agent (BRW-09): `browser_request_takeover` with `record` records what the user
+ * does in the tab as a journey test (the same recorder as Record test in the Browser panel) and saves
+ * it in the chat's e2e folder when they press Done.
+ */
+export interface JourneyRecorderHook {
+  /** Starts a Record test recording of the tab (one that runs elsewhere stops first). */
+  start(instance: BrowserInstance): void
+  /** Stops the tab's recording and gives its steps; null when the tab is no longer recorded (stopped in the panel). */
+  stop(instance: BrowserInstance): import('../../shared/browser-workflow-types').RecordedStep[] | null
+  /** Saves the steps as a journey test in the chat's folder: the file, and its code. */
+  save(sessionId: string, name: string | undefined, steps: import('../../shared/browser-workflow-types').RecordedStep[]): { path: string; relative: string; variables: string[]; stepCount: number; code: string }
+}
+
+/** Ends the agent's recording of a takeover (BRW-09): saved on Done, dropped on Skip. */
+function finishRecording(manager: BrowserPaneManager, instance: BrowserInstance, end: BrowserTakeoverEnd, by: BrowserTakeoverEndedBy): BrowserTakeoverRecording {
+  const recorder = manager.journeyRecorder
+  if (!recorder) return { notSaved: 'this browser cannot record a test' }
+  let steps: ReturnType<JourneyRecorderHook['stop']>
+  try {
+    steps = recorder.stop(instance)
+  } catch (error) {
+    return { notSaved: `the recording could not be read (${error instanceof Error ? error.message : String(error)})` }
+  }
+  if (steps === null) return { notSaved: 'the user stopped the recording with Stop in the Browser panel (if they saved it there, the test is in the e2e folder)' }
+  if (end === 'skipped') return { notSaved: 'the user skipped the request, so the recording was dropped' }
+  if (by === 'panel-closed') return { notSaved: 'the Browser panel closed, so the recording was dropped' }
+  // A recording is its start page and at least one thing the user did
+  if (!steps.some(step => step.type !== 'navigate')) return { notSaved: 'the user did nothing in the page while it recorded' }
+  const sessionId = instance.ownerSessionId ?? instance.boundSessionId
+  if (!sessionId) return { notSaved: 'the browser belongs to no chat' }
+  try {
+    const saved = recorder.save(sessionId, instance.takeover?.record?.name, steps)
+    manager.noteStep(instance, `Recorded a test: ${saved.relative}`)
+    return { saved }
+  } catch (error) {
+    return { notSaved: error instanceof Error ? error.message : String(error) }
+  }
+}
 
 /** The browser of a chat session's browser session: the one bound to it first, else the one it last owned. */
 export function findBrowserSessionInstance(this: BrowserPaneManager, sessionId: string, browserSession?: string): BrowserInstance | undefined {
@@ -78,8 +119,9 @@ export function takeoverEndNote(end: BrowserTakeoverEnd, by: BrowserTakeoverEnde
 function endTakeover(manager: BrowserPaneManager, instance: BrowserInstance, end: BrowserTakeoverEnd, by: BrowserTakeoverEndedBy): void {
   const takeover = instance.takeover
   if (!takeover) return
+  const recording = takeover.record ? finishRecording(manager, instance, end, by) : undefined
   instance.takeover = null
-  instance.takeoverEnded = { kind: takeover.kind, end, by, reason: takeover.reason, since: takeover.since, at: Date.now() }
+  instance.takeoverEnded = { kind: takeover.kind, end, by, reason: takeover.reason, since: takeover.since, at: Date.now(), ...(recording ? { recording } : {}) }
   manager.noteStep(instance, takeoverEndNote(end, by))
   // The recording goes on now that the agent has the page again (BRW-08)
   manager.setRecordingPaused(instance, false)
@@ -135,14 +177,25 @@ export function browserTakeover(this: BrowserPaneManager, sessionId: string, bro
     const instance = this.instances.get(id)
     if (!instance) return statusOf(undefined)
     const since = instance.takeover?.since ?? Date.now()
-    if (action.op === 'request') this.noteStep(instance, `The agent asked you to take over: ${action.reason}`)
+    const wasRecording = instance.takeover?.record
+    if (action.op === 'request') this.noteStep(instance, action.record ? `The agent asked you to record a test: ${action.reason}` : `The agent asked you to take over: ${action.reason}`)
     else if (instance.takeover?.kind !== 'challenge') this.noteStep(instance, 'A security check needs you: the session is yours until you finish it')
     instance.takeover = action.op === 'request'
-      ? { kind: 'request', reason: action.reason, since, expiresAt: action.expiresAt }
-      : { kind: 'challenge', reason: action.reason, since }
+      ? { kind: 'request', reason: action.reason, since, expiresAt: action.expiresAt, ...(action.record ? { record: action.record } : {}) }
+      : { kind: 'challenge', reason: action.reason, since, ...(wasRecording ? { record: wasRecording } : {}) }
     instance.takeoverEnded = null
     releaseToUser(this, instance)
     this.setRecordingPaused(instance, true)
+    // Record test for the agent (BRW-09): what the user does from here on is recorded
+    if (action.op === 'request' && action.record && !wasRecording) {
+      if (this.journeyRecorder) {
+        try {
+          this.journeyRecorder.start(instance)
+        } catch (error) {
+          mainLog.warn(`[browser-pane] could not record a test id=${id}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+    }
     showToUser(this, instance)
     mainLog.info(`[browser-pane] the agent hands the browser to the user id=${id} kind=${instance.takeover.kind}`)
     this.emitStateChange(instance)

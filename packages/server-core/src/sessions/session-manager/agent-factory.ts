@@ -24,6 +24,7 @@ import {
   hydratePreviousPermissionMode,
   getPermissionModeDiagnostics,
   mergeSessionScopedToolCallbacks,
+  getSessionScopedToolCallbacks,
   getThreadCommandEnv,
   AbortReason,
   type BrowserPaneFns,
@@ -1232,12 +1233,17 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       runJourneysFn: async (args) => {
         const cwd = managed.workingDirectory
         if (!cwd) return { ok: false as const, error: 'This chat has no folder: journeys are rerun from the e2e folder of the chat\'s folder.' }
-        const { runJourneys } = await import('@nexgile/shared/journeys')
+        const { attachJourneyPictures, JOURNEY_PICTURE_MODES, runJourneys } = await import('@nexgile/shared/journeys')
         const outcome = await runJourneys(args, {
           cwd,
           runsDir: join(getSessionStoragePath(managed.workspace.rootPath, managed.id), 'journey-runs'),
         })
-        return outcome.ok ? { ok: true as const, text: outcome.text } : { ok: false as const, error: outcome.error }
+        if (!outcome.ok) return { ok: false as const, error: outcome.error }
+        // The Tester's second look: the final screenshot of each passing journey
+        if (!managed.modeSlug || !JOURNEY_PICTURE_MODES.has(managed.modeSlug)) return { ok: true as const, text: outcome.text }
+        const vision = getSessionScopedToolCallbacks(managed.id)?.browserModelVision?.()
+        const answer = attachJourneyPictures(outcome, { seesImages: vision ? vision.seesImages : undefined })
+        return { ok: true as const, text: answer.text, ...(answer.images ? { images: answer.images } : {}) }
       },
       // archive_session — archive/unarchive ANOTHER session by ID. Scoped to the
       // invoking session's workspace and blocked mid-turn (guard logic lives in

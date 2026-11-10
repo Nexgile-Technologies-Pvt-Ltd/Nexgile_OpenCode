@@ -190,6 +190,9 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   projectFolderResolver: ((sessionId: string | null, workspaceId: string | null) => string | null) | null = null
 
+  /** Record test for the agent (BRW-09): set by the workflow-recording handlers, which own the recorder. */
+  journeyRecorder: import('./browser-pane-manager/takeover').JourneyRecorderHook | null = null
+
   setWindowManager(windowManager: WindowManager): void {
     this.windowManager = windowManager
   }

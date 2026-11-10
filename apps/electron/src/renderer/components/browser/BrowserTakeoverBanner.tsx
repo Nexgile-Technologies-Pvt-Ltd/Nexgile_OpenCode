@@ -34,12 +34,14 @@ export function BrowserTakeoverBanner({ takeover, onDone, onSkip }: BrowserTakeo
   }, [takeover.expiresAt])
 
   const minutes = takeoverMinutesLeft(takeover, now)
+  // The agent asked for a recording (BRW-09): Done saves it as a journey test
+  const title = takeover.record ? t('browser.takeover.recordTitle') : t('browser.takeover.title')
 
   return (
-    <div role="region" aria-label={t('browser.takeover.title')} data-browser-takeover="" className="flex shrink-0 flex-col gap-1.5 border-b border-border-subtle bg-success-tint px-3 py-2.5 text-[13px]">
-      <div className="font-medium text-foreground">{t('browser.takeover.title')}</div>
+    <div role="region" aria-label={title} data-browser-takeover="" data-takeover-record={takeover.record ? '' : undefined} className="flex shrink-0 flex-col gap-1.5 border-b border-border-subtle bg-success-tint px-3 py-2.5 text-[13px]">
+      <div className="font-medium text-foreground">{title}</div>
       {takeover.reason && <div className="text-foreground" data-takeover-reason="">{takeover.reason}</div>}
-      <div className="text-secondary">{t('browser.takeover.hint')}</div>
+      <div className="text-secondary">{takeover.record ? t('browser.takeover.recordHint') : t('browser.takeover.hint')}</div>
       <div className="flex items-center gap-2 pt-0.5">
         {minutes !== null && (
           <span role="timer" className="min-w-0 flex-1 truncate text-secondary">

@@ -677,6 +677,8 @@ export async function executeSessionTool(
         const result = await executeBrowserTakeoverRequest({
           reason: args.reason,
           timeoutMinutes: args.timeoutMinutes,
+          record: args.record,
+          name: args.name,
           browserSession: typeof args.session === 'string' ? args.session : undefined,
           fns: browserFns,
         });
@@ -705,7 +707,7 @@ export async function executeSessionTool(
 
     // Convert ToolResult to subprocess response format
     const text = result.content.map(c => c.text).join('\n');
-    return { content: text, isError: !!result.isError };
+    return { content: text, isError: !!result.isError, ...(result.images?.length ? { images: result.images } : {}) };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     this.debug(`Session tool ${toolName} failed: ${msg}`);

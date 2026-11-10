@@ -30,6 +30,16 @@ export interface BrowserTakeoverState {
   expiresAt?: number
   /** The last time the user typed, clicked or scrolled in the page while they had it. */
   lastUserInputAt?: number
+  /** BRW-09: the agent asked them to record a journey test; what they do is recorded until Done. */
+  record?: { name?: string }
+}
+
+/** BRW-09: what came of a recording the agent asked for, when the user pressed Done or Skip. */
+export interface BrowserTakeoverRecording {
+  /** The journey saved in the chat's e2e folder. */
+  saved?: { path: string; relative: string; variables: string[]; stepCount: number; code: string }
+  /** Why nothing was saved: skipped, no steps, the user stopped it in the panel, no folder… */
+  notSaved?: string
 }
 
 /** How the last takeover ended, until the agent reads it. */
@@ -40,6 +50,8 @@ export interface BrowserTakeoverEnded {
   reason?: string
   since: number
   at: number
+  /** BRW-09: the request was a recording; what came of it. */
+  recording?: BrowserTakeoverRecording
 }
 
 export interface BrowserTakeoverStatus {
@@ -84,7 +96,7 @@ export type BrowserTakeoverAction =
   /** The status, and `ended` is cleared: only one result is told how it ended. */
   | { op: 'consume' }
   /** The agent asks the user to take over (`browser_request_takeover`). */
-  | { op: 'request'; reason: string; expiresAt: number }
+  | { op: 'request'; reason: string; expiresAt: number; record?: { name?: string } }
   /** A security check only the user can solve: the session is theirs until they hand it back. */
   | { op: 'challenge'; reason: string }
   /** The agent's wait for a request ran out: it ends, or (`keep`) stays the user's as if they took it. */
@@ -217,6 +229,23 @@ export function browserTakeoverRequestResult(args: {
     case 'expired':
       return `Nobody took over browser session "${name}" within ${minutesText(minutes)} (${reason}). The session is back with you; the snapshot below is current. Mark what needed the user as NOT VERIFIED unless the page shows it was done.`
   }
+}
+
+/** BRW-09: what a recording request's result adds, after the request's own text. */
+export function browserTakeoverRecordingResult(recording: BrowserTakeoverRecording | undefined): string {
+  if (!recording) return 'Nothing was recorded (this browser cannot record a test).'
+  if (recording.saved) {
+    const { relative, stepCount, variables, code } = recording.saved
+    const reads = variables.length ? ` It reads ${variables.join(', ')} from the environment, never a password.` : ''
+    return [
+      `Recorded ${stepCount} step${stepCount === 1 ? '' : 's'} and saved them as the journey test ${relative}.${reads} Name the file in your answer; rerun it with run_journeys (files: ["${relative}"]).`,
+      '',
+      '```ts',
+      code.trimEnd(),
+      '```',
+    ].join('\n')
+  }
+  return `No journey test was saved: ${recording.notSaved ?? 'nothing was recorded'}.`
 }
 
 /** What the agent's next browser call on a session is told after the user had it. */

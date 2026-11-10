@@ -12,7 +12,7 @@ import type { AddressInfo } from 'net'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import { pathToFileURL } from 'url'
-import { checkJourneyFiles, findPlaywrightTest, journeyLanguage, journeyVariableName, pageHealthFromTraceLines, runJourneys } from '../index.ts'
+import { attachJourneyPictures, buildRerunConfig, checkJourneyFiles, JOURNEY_PICTURE_MODES, RUN_JOURNEYS_PICTURES_MAX, findPlaywrightTest, journeyLanguage, journeyProjectName, journeyVariableName, pageHealthFromTraceLines, picturesOfRun, RERUN_SECRET_VARIABLES, runJourneys } from '../index.ts'
 
 const REPO = join(import.meta.dir, '..', '..', '..', '..', '..')
 
@@ -144,6 +144,14 @@ describe('run_journeys (BRW-09)', () => {
     expect(text).toContain('- the SMS code: only a real person can do it. Sign in on a real phone')
     expect(text).toContain(`Page health:\n- "home shows the shop @smoke" in local: 1 console error ("cart failed to load"), 1 failed request (GET ${origin}/api/cart 404)`)
     expect(existsSync(join(folder, 'e2e', 'visual.spec.ts-snapshots'))).toBe(false)
+    // Proof of every journey: its final screenshot and video, kept in the run folder
+    const home = cell('e2e/home.spec.ts', 'local')!
+    expect(home.screenshot && existsSync(home.screenshot)).toBe(true)
+    expect(home.video && existsSync(home.video)).toBe(true)
+    expect(cell('e2e/broken.spec.ts', 'local')?.video).toBeTruthy()
+    expect(text).toMatch(/Proof of every journey \(its final screenshot, trace and video, \d+ kept\) and the reports: /)
+    expect(text).toContain('Video: ')
+    expect(picturesOfRun(result, ['e2e/home.spec.ts']).pictures.map(p => p.column)).toEqual(['local', 'production'])
 
     // update_baselines writes the missing one; the next rerun compares against it and passes
     const update = await runJourneys({ files: ['e2e/visual.spec.ts'], base_url: origin, update_baselines: true }, { cwd: folder, runsDir })
@@ -153,6 +161,20 @@ describe('run_journeys (BRW-09)', () => {
     const again = await runJourneys({ files: ['e2e/visual.spec.ts'], base_url: origin }, { cwd: folder, runsDir })
     if (!again.ok) throw new Error(again.error)
     expect(again.result.journeys[0]?.cells.local?.status).toBe('pass')
+  }, 180_000)
+
+  it('reruns in each browser named; a browser that is not installed is not checked, never failed', async () => {
+    const folder = project({ 'e2e/home.spec.ts': JOURNEYS['e2e/home.spec.ts'] })
+    const run = await runJourneys({ files: ['e2e/home.spec.ts'], base_url: origin, browsers: ['chromium', 'firefox'] }, { cwd: folder, runsDir: join(folder, '..', `${folder.split(/[\\/]/).pop()}-runs`) })
+    if (!run.ok) throw new Error(run.error)
+    expect(run.result.columns.map(c => c.key)).toEqual(['local · chromium', 'local · firefox'])
+    const cells = run.result.journeys[0]!.cells
+    expect(cells['local · chromium']?.status).toBe('pass')
+    const firefox = cells['local · firefox']!
+    if (firefox.status !== 'pass') {
+      expect(firefox.status).toBe('not_checked')
+      expect(firefox.message).toContain('npx playwright install firefox')
+    }
   }, 180_000)
 
   it('says what could not run: no address, an unknown environment, no Playwright', async () => {
@@ -209,5 +231,86 @@ describe('run_journeys (BRW-09)', () => {
     expect(out.text).toContain('typed [E2E_ADMIN_PASSWORD] into the wrong field')
     expect(out.text).not.toContain('s3cret-Value-77')
     expect(readFileSync(join(folder, 'e2e', 'sign-in.spec.ts'), 'utf8')).toBe('')
+  })
+})
+
+describe('rerun config, proof and pictures (BRW-09)', () => {
+  const base = { playwrightDir: '/pw', testDir: '/p', outputDir: '/out', reportFile: '/out/report.json', baseUrl: 'https://staging.example.com', updateBaselines: false }
+
+  it('runs each browser on each device (Firefox on desktop only) and keeps a screenshot, trace and video of every journey', () => {
+    const config = buildRerunConfig({ ...base, devices: ['desktop', 'phone'], browsers: ['chromium', 'firefox', 'webkit'] })
+    for (const name of ['desktop', 'phone', 'firefox-desktop', 'webkit-desktop', 'webkit-phone']) expect(config).toContain(JSON.stringify(name))
+    expect(config).not.toContain('"firefox-phone"')
+    expect(config).toContain("trace: 'on'")
+    expect(config).toContain("screenshot: 'on'")
+    expect(config).toContain("video: 'on'")
+    expect(journeyProjectName('webkit', 'tablet')).toBe('webkit-tablet')
+    expect(journeyProjectName('chromium', 'tablet')).toBe('tablet')
+  })
+
+  it('applies an environment\'s network settings with its secrets read from the rerun\'s variables, never written', () => {
+    const config = buildRerunConfig({
+      ...base,
+      devices: ['desktop'],
+      network: {
+        environment: 'staging',
+        hosts: ['staging.example.com'],
+        trustCertificates: true,
+        proxy: 'http://proxy.corp:3128',
+        clientCertificates: [{ origin: 'https://mtls.example.com', pfxPath: '/p/c.pfx', passphrase: 'pfx-secret' }],
+        basicAuth: { origin: 'https://staging.example.com', username: 'tester', password: 'gate-secret' },
+        problems: [],
+      },
+    })
+    expect(config).toContain(`process.env.${RERUN_SECRET_VARIABLES.httpPassword}`)
+    expect(config).toContain(`process.env.${RERUN_SECRET_VARIABLES.certificatePassphrase(0)}`)
+    expect(config).toContain('ignoreHTTPSErrors: true')
+    expect(config).toContain('"http://proxy.corp:3128"')
+    expect(config).not.toContain('gate-secret')
+    expect(config).not.toContain('pfx-secret')
+  })
+
+  it('picks the passing journeys\' final screenshots in the order the files were named, at most the limit', () => {
+    const columns = [{ key: 'staging', environment: 'staging', device: 'desktop' as const, browser: 'chromium' as const }]
+    const cell = (status: 'pass' | 'fail', screenshot?: string) => ({ status, ...(screenshot ? { screenshot } : {}) })
+    const journeys = [
+      { file: 'e2e/b.spec.ts', title: 'b', cells: { staging: cell('pass', '/r/b.png') } },
+      { file: 'e2e/a.spec.ts', title: 'a', cells: { staging: cell('pass', '/r/a.png') } },
+      { file: 'e2e/c.spec.ts', title: 'c', cells: { staging: cell('fail', '/r/c.png') } },
+    ]
+    const { pictures, leftOut } = picturesOfRun({ columns, journeys } as never, ['e2e/a.spec.ts', 'e2e/b.spec.ts', 'e2e/c.spec.ts'])
+    expect(pictures.map(p => p.file)).toEqual(['/r/a.png', '/r/b.png'])
+    expect(leftOut).toBe(0)
+    const one = picturesOfRun({ columns, journeys } as never, ['e2e/a.spec.ts'], 1)
+    expect(one.pictures).toHaveLength(1)
+    expect(one.leftOut).toBe(1)
+  })
+})
+
+describe('the Tester\'s pictures (BRW-09)', () => {
+  const columns = [{ key: 'staging', environment: 'staging', device: 'desktop' as const, browser: 'chromium' as const }]
+  const result = (count: number) => ({
+    files: Array.from({ length: count }, (_, i) => `e2e/j${i}.spec.ts`),
+    columns,
+    journeys: Array.from({ length: count }, (_, i) => ({ file: `e2e/j${i}.spec.ts`, title: `journey ${i}`, cells: { staging: { status: 'pass' as const, screenshot: `/run/j${i}.png` } } })),
+  }) as never
+
+  it('attaches each passing journey\'s final screenshot in order, at most the limit, and names them', () => {
+    const read = (path: string) => Buffer.from(path)
+    const answer = attachJourneyPictures({ text: 'grid', result: result(RUN_JOURNEYS_PICTURES_MAX + 2) }, { readFile: read })
+    expect(answer.images).toHaveLength(RUN_JOURNEYS_PICTURES_MAX)
+    expect(answer.images![0]).toEqual({ data: Buffer.from('/run/j0.png').toString('base64'), mimeType: 'image/png' })
+    expect(answer.text).toStartWith('grid\n\nPictures of the passing journeys, attached after this text in this order')
+    expect(answer.text).toContain('1. journey 0 in staging: /run/j0.png')
+    expect(answer.text).toContain('2 more pictures of passing journeys are not shown')
+  })
+
+  it('tells a model that cannot see images, and leaves out a file it cannot read', () => {
+    const blind = attachJourneyPictures({ text: 'grid', result: result(1) }, { seesImages: false })
+    expect(blind.images).toBeUndefined()
+    expect(blind.text).toContain('your model cannot see images')
+    const unreadable = attachJourneyPictures({ text: 'grid', result: result(1) }, { readFile: () => { throw new Error('gone') } })
+    expect(unreadable).toEqual({ text: 'grid' })
+    expect(JOURNEY_PICTURE_MODES.has('tester')).toBe(true)
   })
 })

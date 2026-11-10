@@ -422,7 +422,7 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
     // Pause (BRW-04): the session bar's Step / Resume and the call that waits
     ...(instance.pause.paused || instance.pause.waiters.length > 0 ? { pause: pauseStateOf(instance) } : {}),
     ...(instance.takeover
-      ? { takeover: { kind: instance.takeover.kind, reason: instance.takeover.reason, since: instance.takeover.since, expiresAt: instance.takeover.expiresAt } }
+      ? { takeover: { kind: instance.takeover.kind, reason: instance.takeover.reason, since: instance.takeover.since, expiresAt: instance.takeover.expiresAt, ...(instance.takeover.record ? { record: instance.takeover.record } : {}) } }
       : {}),
     // The page's open dialog, file chooser or picker, shown as a card in the Browser panel (BRW-11)
     ...(pageCardState(instance).card ? { pageCard: { ...pageCardState(instance).card! } } : {}),

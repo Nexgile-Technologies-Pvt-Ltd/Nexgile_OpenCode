@@ -569,6 +569,8 @@
   "browser.takeover.done": "Kész",
   "browser.takeover.ending": "Az ügynök várakozása véget ér",
   "browser.takeover.hint": "Nálad van az egér és a billentyűzet. Ha végeztél, nyomd meg a Kész gombot, vagy a Kihagyás gombbal add vissza az oldalt úgy, ahogy van.",
+  "browser.takeover.recordHint": "Amit az oldalon csinálsz, tesztként rögzül. A Kész gombbal elmented a csevegés e2e mappájába, a Kihagyással elveted.",
+  "browser.takeover.recordTitle": "Az ügynök arra kér, hogy rögzíts egy tesztet",
   "browser.takeover.skip": "Kihagyás",
   "browser.takeover.timeLeft_one": "Az ügynök még kb. {{count}} percet vár",
   "browser.takeover.timeLeft_other": "Az ügynök még kb. {{count}} percet vár",

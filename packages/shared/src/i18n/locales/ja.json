@@ -569,6 +569,8 @@
   "browser.takeover.done": "完了",
   "browser.takeover.ending": "エージェントの待機時間が終わります",
   "browser.takeover.hint": "マウスとキーボードはあなたのものです。終わったら「完了」を、ページをそのまま返すなら「スキップ」を押してください。",
+  "browser.takeover.recordHint": "ページでの操作はテストとして記録されます。「完了」でチャットの e2e フォルダーに保存し、「スキップ」で破棄します。",
+  "browser.takeover.recordTitle": "エージェントがテストの記録を求めています",
   "browser.takeover.skip": "スキップ",
   "browser.takeover.timeLeft_one": "エージェントはあと約 {{count}} 分待ちます",
   "browser.takeover.timeLeft_other": "エージェントはあと約 {{count}} 分待ちます",
