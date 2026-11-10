@@ -3,6 +3,8 @@ import { PermissionRequest } from './structured/PermissionRequest'
 import { SupervisedReviewRequest } from './structured/SupervisedReviewRequest'
 import { CredentialRequest } from './structured/CredentialRequest'
 import { AdminApprovalRequest } from './structured/AdminApprovalRequest'
+import { ElicitationRequest } from './structured/ElicitationRequest'
+import type { McpElicitationRequest } from '@nexgile/shared/protocol'
 import type { StructuredInputState, StructuredResponse } from './structured/types'
 
 interface StructuredInputProps {
@@ -18,6 +20,7 @@ interface StructuredInputProps {
  * Routes to the appropriate component based on the input type:
  * - permission: PermissionRequest (bash command approval)
  * - credential: CredentialRequest (secure auth input)
+ * - elicitation: ElicitationRequest (an MCP server asks for input, MCP-07)
  */
 export function StructuredInput({ state, onResponse, unstyled = false }: StructuredInputProps) {
   switch (state.type) {
@@ -53,6 +56,15 @@ export function StructuredInput({ state, onResponse, unstyled = false }: Structu
           request={state.data as import('./structured/AdminApprovalRequest').AdminApprovalRequestData}
           onApprove={({ rememberForMinutes }) => onResponse({ type: 'admin_approval', approved: true, rememberForMinutes })}
           onCancel={() => onResponse({ type: 'admin_approval', approved: false })}
+          unstyled={unstyled}
+        />
+      )
+    case 'elicitation':
+      return (
+        <ElicitationRequest
+          key={(state.data as McpElicitationRequest).requestId}
+          request={state.data as McpElicitationRequest}
+          onResponse={(answer) => onResponse({ type: 'elicitation', ...answer })}
           unstyled={unstyled}
         />
       )

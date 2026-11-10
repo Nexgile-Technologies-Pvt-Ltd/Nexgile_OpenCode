@@ -439,6 +439,8 @@ export interface ElectronAPI {
 
   respondToPermission(sessionId: string, requestId: string, allowed: boolean, alwaysAllow: boolean, options?: PermissionResponseOptions): Promise<boolean>
   respondToCredential(sessionId: string, requestId: string, response: CredentialResponse): Promise<boolean>
+  /** Answer an MCP server's request for input (MCP-07); false when it is no longer waiting */
+  respondToElicitation(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').McpElicitationAnswer): Promise<boolean>
 
   // Consolidated session command handler
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'markPendingPlanExecutionDispatched' }>): Promise<boolean>

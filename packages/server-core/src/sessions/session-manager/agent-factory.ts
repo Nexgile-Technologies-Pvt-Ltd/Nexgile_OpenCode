@@ -162,6 +162,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // Local MCP servers run in the session sandbox when Settings > Sandbox says so (issue #11)
       sandbox: { sessionId: managed.id, workingDirectory: () => managed.workingDirectory },
     })
+    // An MCP server's request for input (MCP-07): hooks, then a form in the chat
+    managed.mcpPool.onElicitation = (request, signal) => this.answerMcpElicitation(managed, request, signal)
     // Withdrawn project MCP approval (MCP-03): the server stops at its next call.
     managed.mcpPool.callGuard = (slug) => {
       const sourceConfig = loadSourceConfig(managed.workspace.rootPath, slug)

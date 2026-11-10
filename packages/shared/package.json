@@ -52,6 +52,7 @@
     "./decisions/types": "./src/decisions/types.ts",
     "./decisions/settings": "./src/decisions/settings.ts",
     "./mcp": "./src/mcp/index.ts",
+    "./mcp/elicitation": "./src/mcp/elicitation.ts",
     "./sandbox": "./src/sandbox/index.ts",
     "./prompts": "./src/prompts/index.ts",
     "./sessions": "./src/sessions/index.ts",

@@ -91,6 +91,7 @@ import * as hookConfirm from './session-manager/hook-confirm'
 import * as eventStream from './session-manager/event-stream'
 import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
+import * as mcpElicitation from './session-manager/mcp-elicitation'
 import type { ComputerUseController, ComputerUseHost, ComputerUsePermissionAnswer, ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
 import { bindDevServerHost, type DevServerHost } from '@nexgile/shared/dev-servers'
 import { mergeSessionScopedToolCallbacks } from '@nexgile/shared/agent'
@@ -217,6 +218,8 @@ export class SessionManager implements ISessionManager {
   computerUseControllers = new Map<string, ComputerUseController>()
   /** Open computer-use prompts, keyed by permission request id. */
   pendingComputerUsePrompts = new Map<string, computerUse.PendingComputerUsePrompt>()
+  /** MCP servers' requests for input waiting for the user (MCP-07), by request id */
+  pendingMcpElicitations = new Map<string, mcpElicitation.PendingMcpElicitation>()
   enqueuePageThumbnailFn?: (req: { workspaceId: string; workspaceRootPath: string; slug: string }) => void
   rpcServer: RpcServer | null = null
   remoteBpms = new Map<string, RemoteBrowserPaneManager>()
@@ -396,6 +399,22 @@ export class SessionManager implements ISessionManager {
 
   denyPendingComputerUsePrompts(sessionId: string): void {
     return computerUse.denyPendingComputerUsePrompts.call(this, sessionId)
+  }
+
+  answerMcpElicitation(managed: ManagedSession, request: import('@nexgile/shared/mcp/elicitation').ElicitationRequest, signal: AbortSignal): Promise<import('@nexgile/shared/mcp/elicitation').ElicitationAnswer> {
+    return mcpElicitation.answerMcpElicitation.call(this, managed, request, signal)
+  }
+
+  askMcpElicitation(managed: ManagedSession, request: import('@nexgile/shared/mcp/elicitation').ElicitationRequest, signal: AbortSignal): Promise<import('@nexgile/shared/mcp/elicitation').ElicitationAnswer> {
+    return mcpElicitation.askMcpElicitation.call(this, managed, request, signal)
+  }
+
+  respondToMcpElicitation(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').McpElicitationAnswer): boolean {
+    return mcpElicitation.respondToMcpElicitation.call(this, sessionId, requestId, answer)
+  }
+
+  cancelPendingMcpElicitations(sessionId: string): void {
+    return mcpElicitation.cancelPendingMcpElicitations.call(this, sessionId)
   }
 
   disposeComputerUse(sessionId: string): void {

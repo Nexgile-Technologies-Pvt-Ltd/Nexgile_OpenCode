@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useMemo, useCallback } from "react"
 import { Bot, Info } from "lucide-react"
 import { useCustomAgents } from '@/hooks/useCustomAgents'
 import { toast } from "sonner"
-import { useAtom } from "jotai"
+import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import { specTypeBySessionAtom } from "@/atoms/specs"
 import type { SpecType } from "@nexgile/shared/specs/types"
 
@@ -57,6 +57,7 @@ import {
 } from "@nexgile/ui"
 import { MemoizedAuthRequestCard } from "@/components/chat/AuthRequestCard"
 import { ChatInputZone, type StructuredInputState, type StructuredResponse, type PermissionResponse, type AdminApprovalResponse } from "./input"
+import { pendingElicitationsAtom, removePendingElicitationAtom } from "@/atoms/mcp-elicitation"
 import type { RichTextInputHandle } from "@/components/ui/rich-text-input"
 import { useBackgroundTasks } from "@/hooks/useBackgroundTasks"
 import type { BackgroundTask } from "@/atoms/sessions"
@@ -1388,8 +1389,21 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     viewport.scrollTop += delta
   }, [])
 
-  // Handle structured input responses (permissions and credentials)
+  // An MCP server's request for input (MCP-07): shown after permissions and credentials
+  const pendingElicitation = useAtomValue(pendingElicitationsAtom)[session?.id ?? '']?.[0]
+  const removePendingElicitation = useSetAtom(removePendingElicitationAtom)
+
+  // Handle structured input responses (permissions, credentials, MCP requests for input)
   const handleStructuredResponse = (response: StructuredResponse) => {
+    if (response.type === 'elicitation' && pendingElicitation) {
+      const { sessionId, requestId } = pendingElicitation
+      removePendingElicitation({ sessionId, requestId })
+      void window.electronAPI.respondToElicitation(sessionId, requestId, {
+        action: response.action,
+        ...(response.content ? { content: response.content } : {}),
+      }).catch((error: unknown) => console.error('[ChatDisplay] Failed to answer the MCP request for input:', error))
+      return
+    }
     if ((response.type === 'permission' || response.type === 'admin_approval') && pendingPermission && onRespondToPermission) {
       if (response.type === 'permission') {
         const permResponse = response as PermissionResponse
@@ -1442,8 +1456,11 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (pendingCredential) {
       return { type: 'credential', data: pendingCredential }
     }
+    if (pendingElicitation) {
+      return { type: 'elicitation', data: pendingElicitation }
+    }
     return undefined
-  }, [pendingPermission, pendingCredential])
+  }, [pendingPermission, pendingCredential, pendingElicitation])
 
   // Memoize turn grouping - avoids O(n) iteration on every render/keystroke
   const allTurns = React.useMemo(() => {

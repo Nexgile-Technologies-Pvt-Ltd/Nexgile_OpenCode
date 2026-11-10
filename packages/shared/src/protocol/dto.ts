@@ -597,6 +597,10 @@ export type SessionEvent =
   | { type: 'working_directory_changed'; sessionId: string; workingDirectory: string }
   | { type: 'permission_request'; sessionId: string; request: PermissionRequest }
   | { type: 'credential_request'; sessionId: string; request: CredentialRequest }
+  /** An MCP server asks for input (MCP-07): the chat shows a form until it is answered or closed */
+  | { type: 'elicitation_request'; sessionId: string; request: McpElicitationRequest }
+  /** The form is gone: answered, or withdrawn (the server cancelled it, or the turn stopped) */
+  | { type: 'elicitation_closed'; sessionId: string; requestId: string; withdrawn: boolean }
   | { type: 'permission_mode_changed'; sessionId: string; permissionMode: PermissionMode; previousPermissionMode?: PermissionMode; transitionDisplay?: string; modeVersion?: number; changedAt?: string; changedBy?: PermissionModeState['changedBy'] }
   | { type: 'plan_submitted'; sessionId: string; message: Message }
   /** An Agent Stop hook's confirm card (E7-5): added after the turn, and sent again each time its state changes. */
@@ -813,6 +817,28 @@ export interface PermissionResponseOptions {
 export type { SharedCredentialInputMode as CredentialInputMode }
 export type CredentialRequest = SharedCredentialAuthRequest
 export type { SharedAuthRequest as AuthRequest }
+
+/** An MCP server's request for input (MCP-07), as the chat shows it. */
+export interface McpElicitationRequest {
+  requestId: string
+  sessionId: string
+  /** The source's slug (the hooks' subject) */
+  server: string
+  /** The source's display name */
+  serverName: string
+  message: string
+  mode: 'form' | 'url'
+  /** URL mode: the link the server asks to have opened */
+  url?: string
+  /** Form mode: the fields asked for, as the server's JSON Schema */
+  requestedSchema?: Record<string, unknown>
+}
+
+/** The user's answer: accept (with the form's values), decline or cancel. */
+export interface McpElicitationAnswer {
+  action: 'accept' | 'decline' | 'cancel'
+  content?: Record<string, unknown>
+}
 
 export interface CredentialResponse {
   type: 'credential'

@@ -20,7 +20,9 @@ import {
   type PoolClient,
   type PoolRequestOptions,
   type StdioLaunchWrapper,
+  type ElicitationHandler,
 } from './client.ts';
+import type { ElicitationAnswer, ElicitationRequest } from './elicitation.ts';
 import { SessionSandbox } from '../sandbox/session-sandbox.ts';
 import { readSandboxSettings, type SandboxSettings } from '../sandbox/settings.ts';
 import type { SandboxBackendInfo } from '../sandbox/backends.ts';
@@ -311,6 +313,12 @@ export class McpClientPool {
   serverSettings: (slug: string) => McpServerSettings | null = (slug) =>
     this.workspaceRootPath ? readMcpServerSettings(this.workspaceRootPath, slug) : null;
 
+  /**
+   * Answers a server's request for input (MCP-07). Set before servers connect: a
+   * server connected without it is told the client cannot be asked.
+   */
+  onElicitation?: ElicitationHandler;
+
   /** Runs stdio servers in the session sandbox when Settings > Sandbox says so (issue #11). */
   private sandboxOptions?: McpPoolSandboxOptions;
   private sandbox: SessionSandbox | null = null;
@@ -469,7 +477,12 @@ export class McpClientPool {
     this.outputLog(slug, 'info', `Connecting (${describeTransport(clientConfig)})`);
     const startedAt = Date.now();
     try {
-      await this.registerClient(slug, new CraftMcpClient(clientConfig, { logSource: slug, wrapStdio: this.wrapStdioFor(slug), managedCheckDone: true }));
+      await this.registerClient(slug, new CraftMcpClient(clientConfig, {
+        logSource: slug,
+        wrapStdio: this.wrapStdioFor(slug),
+        managedCheckDone: true,
+        ...(this.onElicitation ? { onElicitation: (request, signal) => this.answerElicitation(slug, request, signal) } : {}),
+      }));
     } catch (error) {
       this.outputLog(slug, 'error', `Connection failed: ${errorMessage(error)}`);
       notifyObserver(o => o.failed?.({ pool: this, workspaceRootPath: this.workspaceRootPath, slug, error: errorMessage(error) }));
@@ -483,6 +496,14 @@ export class McpClientPool {
       if (this.clients.get(slug) !== client) return;
       notifyObserver(o => o.features?.({ pool: this, workspaceRootPath: this.workspaceRootPath, slug, features: this.features.get(slug) }));
     });
+  }
+
+  /** A server's request for input, logged to its Output channel (the action only, never the values). */
+  private async answerElicitation(slug: string, request: ElicitationRequest, signal: AbortSignal): Promise<ElicitationAnswer> {
+    this.outputLog(slug, 'info', `Asks for input (${request.mode} mode)`);
+    const answer = this.onElicitation ? await this.onElicitation(request, signal) : { action: 'cancel' as const };
+    this.outputLog(slug, 'info', `Request for input answered: ${answer.action}`);
+    return answer;
   }
 
   /**

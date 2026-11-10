@@ -19,6 +19,7 @@ import type {
   SendMessageOptions,
   PermissionResponseOptions,
   CredentialResponse,
+  McpElicitationAnswer,
   PermissionModeState,
   UnreadSummary,
   BackgroundTaskOutput,
@@ -225,6 +226,8 @@ export interface ISessionManager {
     options?: PermissionResponseOptions,
   ): boolean
   respondToCredential(sessionId: string, requestId: string, response: CredentialResponse): Promise<boolean>
+  /** Answer an MCP server's request for input (MCP-07) */
+  respondToMcpElicitation(sessionId: string, requestId: string, answer: McpElicitationAnswer): boolean
   getSessionPermissionModeState(sessionId: string): PermissionModeState | null
 
   // ---------------------------------------------------------------------------

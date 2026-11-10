@@ -68,6 +68,7 @@ import { extractBadges } from '@/lib/mentions'
 import { SPEC_AGENT_ID } from '@nexgile/shared/agents'
 import { specTypeBySessionAtom } from '@/atoms/specs'
 import { upsertBtwExchangeAtom } from '@/atoms/editor-commands'
+import { addPendingElicitationAtom, pendingElicitationsAtom, removePendingElicitationAtom } from '@/atoms/mcp-elicitation'
 import { getDefaultStore } from 'jotai'
 import {
   ShikiThemeProvider,
@@ -1012,6 +1013,23 @@ export default function App() {
       // A `/btw` side answer streamed further or finished (MSH-19): it only updates the side pane
       if (event.type === 'btw_update') {
         store.set(upsertBtwExchangeAtom, { sessionId, exchange: event.exchange })
+        return
+      }
+
+      // An MCP server asks for input (MCP-07): a form in the session's composer until it is closed
+      if (event.type === 'elicitation_request') {
+        store.set(addPendingElicitationAtom, event.request)
+        const askingSession = store.get(sessionAtomFamily(sessionId))
+        if (askingSession && !askingSession.hidden) {
+          showSessionNotification(askingSession, t('notifications.mcpInputRequired', { server: event.request.serverName }), 'needsInput')
+        }
+        return
+      }
+      if (event.type === 'elicitation_closed') {
+        const waiting = store.get(pendingElicitationsAtom)[sessionId]?.find(r => r.requestId === event.requestId)
+        store.set(removePendingElicitationAtom, { sessionId, requestId: event.requestId })
+        // The server withdrew it (or the turn stopped) while the form was open: nothing entered was sent
+        if (event.withdrawn && waiting) toast.info(t('mcp.elicitation.withdrawn', { serverName: waiting.serverName }))
         return
       }
 

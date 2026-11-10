@@ -482,6 +482,7 @@ const EXPECTED_CHANNELS: string[] = [
   'sessions:killShell',
   'sessions:markAllRead',
   'sessions:respondToCredential',
+  'sessions:respondToElicitation',
   'sessions:respondToPermission',
   'sessions:searchContent',
   'sessions:sendMessage',

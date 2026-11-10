@@ -10,6 +10,9 @@ import { mcpServerNotAllowedMessage, type McpServerIdentity } from '../managed-s
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import { DEFAULT_REQUEST_TIMEOUT_MSEC } from '@modelcontextprotocol/sdk/shared/protocol.js';
+import { ElicitRequestSchema, ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
+import { elicitationRequestOf, type ElicitationAnswer, type ElicitationRequest } from './elicitation.ts';
 import { appendOutputLog, createLineSplitter } from '../output-logs/store.ts';
 import type {
   GetPromptResult,
@@ -132,6 +135,67 @@ export interface StdioLaunchSpec {
  */
 export type StdioLaunchWrapper = (spec: StdioLaunchSpec) => Promise<StdioLaunchSpec>;
 
+/**
+ * Answers a server's request for input (`elicitation/create`, MCP-07). `server`
+ * in the request is the name the client was given. Resolves `cancel` when the
+ * signal aborts: the server withdrew the request.
+ */
+export type ElicitationHandler = (request: ElicitationRequest, signal: AbortSignal) => Promise<ElicitationAnswer>;
+
+/** The longest timeout a timer takes (about 24.8 days): the SDK's own timeout is set this high when the call keeps its own. */
+const UNBOUNDED_REQUEST_TIMEOUT_MS = 2_147_483_647;
+
+/**
+ * A tool call's timeout, kept by the client rather than the SDK so it can stop
+ * while the server waits on the user (MCP-07, the Coding Agent's
+ * `CallDeadline`): a server asking for input is not a slow server. It runs
+ * out with the SDK's own timeout error.
+ */
+export class CallDeadline {
+  private readonly controller = new AbortController();
+  private remaining: number;
+  private startedAt = 0;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private holds = 0;
+
+  constructor(private readonly timeoutMs: number) {
+    this.remaining = timeoutMs;
+    this.start();
+  }
+
+  get signal(): AbortSignal {
+    return this.controller.signal;
+  }
+
+  /** Stops the clock until the returned release is called (holds nest). */
+  hold(): () => void {
+    if (this.holds++ === 0 && this.timer) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+      this.remaining = Math.max(0, this.remaining - (Date.now() - this.startedAt));
+    }
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (--this.holds === 0 && !this.controller.signal.aborted) this.start();
+    };
+  }
+
+  dispose(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  private start(): void {
+    this.startedAt = Date.now();
+    this.timer = setTimeout(() => {
+      this.controller.abort(new McpError(ErrorCode.RequestTimeout, 'Request timed out', { timeout: this.timeoutMs }));
+    }, this.remaining);
+    this.timer.unref?.();
+  }
+}
+
 export class CraftMcpClient implements PoolClient {
   private client: Client;
   private transport: Transport | null = null;
@@ -141,6 +205,8 @@ export class CraftMcpClient implements PoolClient {
   private readonly wrapStdio?: StdioLaunchWrapper;
   private readonly identity: McpServerIdentity;
   private readonly managedCheckDone: boolean;
+  /** Tool calls waiting on the server: their timeouts stop while it asks the user for input. */
+  private readonly inFlight = new Set<CallDeadline>();
 
   /**
    * @param options.logSource Name shown in the Output panel's MCP channel (the
@@ -152,12 +218,33 @@ export class CraftMcpClient implements PoolClient {
    * @param options.managedCheckDone The caller already checked the allow-list
    *   with the source's full identity (the MCP pool: its servers come from
    *   SourceServerBuilder, which skips sources the organization does not allow).
+   * @param options.onElicitation Answers the server's requests for input
+   *   (MCP-07). With it the client declares the elicitation capability, form
+   *   and URL mode; without it the server is told it cannot ask.
    */
-  constructor(config: McpClientConfig, options: { logSource?: string; wrapStdio?: StdioLaunchWrapper; serverName?: string; managedCheckDone?: boolean } = {}) {
-    this.client = new Client({
-      name: 'nexgile-code',
-      version: '1.0.0',
-    });
+  constructor(config: McpClientConfig, options: { logSource?: string; wrapStdio?: StdioLaunchWrapper; serverName?: string; managedCheckDone?: boolean; onElicitation?: ElicitationHandler } = {}) {
+    this.client = new Client(
+      { name: 'nexgile-code', version: '1.0.0' },
+      options.onElicitation ? { capabilities: { elicitation: { form: {}, url: {} } } } : undefined,
+    );
+    const onElicitation = options.onElicitation;
+    if (onElicitation) {
+      const server = options.serverName ?? options.logSource ?? 'MCP server';
+      this.client.setRequestHandler(ElicitRequestSchema, async (request, extra) => {
+        const parsed = elicitationRequestOf(server, request.params as Record<string, unknown>);
+        // The server is waiting on the user, not slow: no call times out meanwhile
+        const releases = [...this.inFlight].map(deadline => deadline.hold());
+        let answer: ElicitationAnswer;
+        try {
+          answer = await onElicitation(parsed, extra.signal);
+        } finally {
+          for (const release of releases) release();
+        }
+        return answer.content && answer.action !== 'decline'
+          ? { action: answer.action, content: answer.content as Record<string, string | number | boolean | string[]> }
+          : { action: answer.action };
+      });
+    }
     this.logSource = options.logSource;
     this.wrapStdio = options.wrapStdio;
     this.managedCheckDone = !!options.managedCheckDone;
@@ -261,8 +348,18 @@ export class CraftMcpClient implements PoolClient {
       await this.connect();
     }
 
-    const result = await this.client.callTool({ name, arguments: args }, undefined, toRequestOptions(options));
-    return result;
+    // The timeout is kept here, not by the SDK, so it can stop while the server asks the user for input
+    const deadline = new CallDeadline(options?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MSEC);
+    this.inFlight.add(deadline);
+    try {
+      return await this.client.callTool({ name, arguments: args }, undefined, {
+        timeout: UNBOUNDED_REQUEST_TIMEOUT_MS,
+        signal: options?.signal ? AbortSignal.any([options.signal, deadline.signal]) : deadline.signal,
+      });
+    } finally {
+      deadline.dispose();
+      this.inFlight.delete(deadline);
+    }
   }
 
   getServerCapabilities(): ServerCapabilities | undefined {

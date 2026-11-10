@@ -2,7 +2,8 @@
  * A minimal Anthropic Messages API server for end-to-end tests of the Claude
  * Agent SDK backend. When the request offers the Bash tool it asks to run
  * `command`; when the tool result comes back it replies with that result and
- * records it. Anything else gets a short text reply.
+ * records it. Anything else gets a short text reply. `toolUse` can pick another
+ * tool call first (e.g. an MCP source's tool).
  */
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -16,7 +17,12 @@ export interface FakeAnthropicServer {
   close(): Promise<void>
 }
 
-export async function startFakeAnthropicServer(command: string): Promise<FakeAnthropicServer> {
+export interface FakeAnthropicOptions {
+  /** A tool call to make instead of Bash (checked before it; never once a tool result came back). */
+  toolUse?: (body: any) => { name: string; input: Record<string, unknown> } | undefined
+}
+
+export async function startFakeAnthropicServer(command: string, options: FakeAnthropicOptions = {}): Promise<FakeAnthropicServer> {
   const results: string[] = []
   const requests: any[] = []
   let counter = 0
@@ -40,12 +46,15 @@ export async function startFakeAnthropicServer(command: string): Promise<FakeAnt
       const toolResult = Array.isArray(last?.content) ? last.content.find((c: any) => c?.type === 'tool_result') : undefined
       const offersBash = Array.isArray(body.tools) && body.tools.some((t: any) => t?.name === 'Bash')
       let block: any
+      const picked = toolResult ? undefined : options.toolUse?.(body)
       if (toolResult) {
         const text = typeof toolResult.content === 'string'
           ? toolResult.content
           : (toolResult.content ?? []).map((c: any) => c?.text ?? '').join('')
         results.push(text)
         block = { type: 'text', text: `Tool result: ${text}` }
+      } else if (picked) {
+        block = { type: 'tool_use', id: `toolu_e2e_${++counter}`, name: picked.name, input: picked.input }
       } else if (offersBash) {
         block = { type: 'tool_use', id: `toolu_e2e_${++counter}`, name: 'Bash', input: { command, description: 'Sandbox probe' } }
       } else {

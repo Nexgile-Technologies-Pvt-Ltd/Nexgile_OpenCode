@@ -51,6 +51,9 @@ export interface BackendRuntimeUpdate {
   };
 }
 import type { AutomationSystem } from '../../automations/index.ts';
+import type { HookEventName } from '../../hooks/events.ts';
+import type { HookEmitInput } from '../../hooks/session.ts';
+import type { HookEventOutcomeWithExtras } from '../../hooks/engine.ts';
 
 /**
  * Provider identifier for AI backends.
@@ -721,6 +724,12 @@ export interface AgentBackend {
 
   /** A permission card is shown: runs the session's hooks.json PermissionRequest and Notification hooks (MSH-12) */
   notePermissionRequest?(request: { requestId: string; toolName: string; command?: string; type?: string }): void;
+
+  /** Runs the session's hooks.json hooks of one event; never throws (MCP-07 runs Elicitation / ElicitationResult) */
+  emitHookEvent?(event: HookEventName, input?: HookEmitInput): Promise<HookEventOutcomeWithExtras>;
+
+  /** True when the session has a hooks.json hook of this event */
+  hasHooksJsonEvent?(event: HookEventName): boolean;
 
   /** Guarded-mode risk check (decision model): may turn an allowed call into a permission prompt, never the reverse */
   guardedModeCheck: GuardedModeCheck | null;
