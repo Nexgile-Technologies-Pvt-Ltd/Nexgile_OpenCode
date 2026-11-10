@@ -17,6 +17,7 @@ import { BROWSER_SESSION_ARG_DESCRIPTION, TOOL_DESCRIPTIONS } from '@nexgile/ses
 import type { BrowserSecurityChallenge } from '../protocol/dto.ts';
 import { BROWSER_SESSION_NAME_PATTERN, type BrowserSessionEndReason } from '../protocol/browser-sessions.ts';
 import type { BrowserTakeoverAction, BrowserTakeoverStatus } from '../protocol/browser-takeover.ts';
+import type { BrowserStepAction } from '../protocol/browser-steps.ts';
 
 // Tool result type - matches MCP CallToolResult content blocks
 type ToolResult = {
@@ -197,6 +198,11 @@ export interface BrowserPaneFns {
    * which starts the count again. Null without a browser; missing where nothing counts them.
    */
   takePageHealth?: () => Promise<string | null>;
+  /**
+   * Tell this browser session's step rail (BRW-05) that a command starts or how it ended. The
+   * start answers the step's id (null without a browser yet); missing where no panel lists steps.
+   */
+  recordStep?: (action: BrowserStepAction) => Promise<{ id: string } | null>;
 }
 
 // ============================================================================

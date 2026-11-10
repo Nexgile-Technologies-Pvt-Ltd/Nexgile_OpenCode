@@ -750,6 +750,8 @@ export const RPC_CHANNELS = {
     TAKEOVER: 'browser-pane:takeover',
     DIAGNOSTICS: 'browser-pane:diagnostics',
     CLEAR_DIAGNOSTICS: 'browser-pane:clear-diagnostics',
+    STEPS: 'browser-pane:steps',
+    OPEN_STEP_ARTIFACT: 'browser-pane:open-step-artifact',
     LIST: 'browser-pane:list',
     NAVIGATE: 'browser-pane:navigate',
     GO_BACK: 'browser-pane:go-back',

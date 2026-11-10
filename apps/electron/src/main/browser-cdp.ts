@@ -396,6 +396,11 @@ export class BrowserCDP {
   private backendNodeRefMap: Map<number, string> = new Map()
   private nextRefCounter = 0
 
+  /** The role and name the last snapshot gave an `@eN` ref, for words about it (BRW-05). */
+  describeRef(ref: string): { role: string; name: string } | undefined {
+    return this.refDetails.get(ref.startsWith('@') ? ref : `@${ref}`)
+  }
+
   constructor(webContents: WebContents) {
     this.webContents = webContents
   }

@@ -679,6 +679,8 @@ export const CHANNEL_MAP = {
   'browserPane.takeover': invoke(RPC_CHANNELS.browserPane.TAKEOVER),
   'browserPane.diagnostics': invoke(RPC_CHANNELS.browserPane.DIAGNOSTICS),
   'browserPane.clearDiagnostics': invoke(RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS),
+  'browserPane.steps': invoke(RPC_CHANNELS.browserPane.STEPS),
+  'browserPane.openStepArtifact': invoke(RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT),
   'browserPane.list': invoke(RPC_CHANNELS.browserPane.LIST),
   'browserPane.navigate': invoke(RPC_CHANNELS.browserPane.NAVIGATE),
   'browserPane.goBack': invoke(RPC_CHANNELS.browserPane.GO_BACK),

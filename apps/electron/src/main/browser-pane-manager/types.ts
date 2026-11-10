@@ -93,6 +93,13 @@ export interface BrowserInstance {
   pageHealth: import('@nexgile/shared/protocol').PageHealthTally
   /** The page's Web Vitals, for the page-health line (BRW-06). Keyed by the page's webContents id. */
   pageSpeed: import('@nexgile/shared/protocol').PageSpeedTally<number>
+  /** What the agent did in this browser, for the Browser panel's step rail (BRW-05). */
+  steps: import('@nexgile/shared/protocol').StepLog
+  /** Bumped when `steps` changes; the panel reads them again. */
+  stepsRevision: number
+  stepsEmitTimer: ReturnType<typeof setTimeout> | null
+  /** The last screenshot command's picture, until its step keeps it as a file (BRW-05). */
+  lastScreenshot: { buffer: Buffer; format: 'png' | 'jpeg' } | null
   downloads: BrowserDownloadEntry[]
   lastLaunchToken: string | null
   /** Background throttling is off: the hidden page keeps painting (agent control, or a capture). */

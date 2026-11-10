@@ -14,7 +14,7 @@
  */
 
 import { CodedError } from '@nexgile/shared/protocol'
-import type { BrowserInstanceInfo, BrowserSecurityChallenge, BrowserSessionEndReason, BrowserTakeoverAction, BrowserTakeoverStatus } from '@nexgile/shared/protocol'
+import type { BrowserInstanceInfo, BrowserSecurityChallenge, BrowserSessionEndReason, BrowserTakeoverAction, BrowserTakeoverStatus, BrowserStepAction } from '@nexgile/shared/protocol'
 import type {
   IBrowserPaneManager,
   BrowserClickResult,
@@ -230,6 +230,15 @@ export class RemoteBrowserPaneManager implements IBrowserPaneManager {
       return await this.invoke('takePageHealth', [sessionId, browserSession])
     } catch {
       // A desktop app from before page health: results end as before
+      return null
+    }
+  }
+
+  async browserStepAsync(sessionId: string, browserSession: string | undefined, action: BrowserStepAction): Promise<{ id: string } | null> {
+    try {
+      return await this.invoke('browserStep', [sessionId, browserSession, action])
+    } catch {
+      // A desktop app from before the step rail: commands run as before
       return null
     }
   }

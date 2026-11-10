@@ -1355,6 +1355,10 @@ export interface BrowserInstanceInfo {
   diagnosticsRevision?: number
   /** How many issues the page has recorded (BRW-06). */
   issueCount?: number
+  /** Bumped whenever the agent's steps in this browser change (BRW-05): the step rail reads them again. */
+  stepsRevision?: number
+  /** How many steps the step rail lists (BRW-05). */
+  stepCount?: number
 }
 
 // ---------------------------------------------------------------------------

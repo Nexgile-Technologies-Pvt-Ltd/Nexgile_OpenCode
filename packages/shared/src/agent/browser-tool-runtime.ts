@@ -30,6 +30,7 @@ import {
   type BrowserHeldCall,
   type BrowserTakeoverStatus,
 } from '../protocol/browser-takeover.ts';
+import { isBrowserStepCommand } from '../protocol/browser-steps.ts';
 
 export interface BrowserCommandImage {
   data: string;
@@ -1009,7 +1010,7 @@ async function executeBrowserCommandIn(args: {
     if (args.command.length === 0) {
       throw new Error('Missing command. Use "--help" to see supported browser_tool commands.');
     }
-    return executeSingleCommand(args);
+    return executeCommandAsStep(args);
   }
 
   // String mode: existing behavior unchanged
@@ -1027,7 +1028,34 @@ async function executeBrowserCommandIn(args: {
   }
 
   // Run the split command so a stray separator (`click @e1;`) never reaches the tokenizer.
-  return executeSingleCommand({ ...args, command: commands[0]! });
+  return executeCommandAsStep({ ...args, command: commands[0]! });
+}
+
+/**
+ * One command as a step of the Browser panel's step rail (BRW-05): the browser is told it starts
+ * and how it ended. The rail is the user's view only, so telling it never fails the command.
+ */
+async function executeCommandAsStep(args: {
+  command: string | string[];
+  fns: BrowserPaneFns;
+  sessionId: string;
+  platform?: NodeJS.Platform;
+}): Promise<BrowserCommandResult> {
+  const { fns } = args;
+  const parts = Array.isArray(args.command) ? args.command : tokenizeCommand(args.command.trim());
+  if (!fns.recordStep || !isBrowserStepCommand(parts)) return executeSingleCommand(args);
+  const startedAt = Date.now();
+  const started = await fns.recordStep({ op: 'start', command: parts }).catch(() => null);
+  const finish = (ok: boolean, error?: string) =>
+    fns.recordStep!({ op: 'finish', id: started?.id, command: parts, startedAt, ok, ...(error ? { error } : {}) }).catch(() => null);
+  try {
+    const result = await executeSingleCommand(args);
+    await finish(true);
+    return result;
+  } catch (error) {
+    await finish(false, error instanceof Error ? error.message : String(error));
+    throw error;
+  }
 }
 
 async function executeBatchCommands(args: {
@@ -1044,7 +1072,7 @@ async function executeBatchCommands(args: {
     const command = args.commands[i]!;
     let result: BrowserCommandResult;
     try {
-      result = await executeSingleCommand({ ...args, command });
+      result = await executeCommandAsStep({ ...args, command });
     } catch (error) {
       // Keep what the earlier commands did: the agent needs it, and a password fill's output line is
       // what lets the host redact the stored input. Same error object (its code survives); the

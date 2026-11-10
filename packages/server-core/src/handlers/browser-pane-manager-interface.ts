@@ -237,6 +237,12 @@ export interface IBrowserPaneManager {
    */
   takePageHealthAsync(sessionId: string, browserSession?: string): Promise<string | null>
 
+  /**
+   * A command of the agent starts or ended on one of the session's browser sessions: a step of the
+   * Browser panel's step rail (BRW-05). A start answers the step's id, null without a browser.
+   */
+  browserStepAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserStepAction): Promise<{ id: string } | null>
+
   /** Bind a browser instance to a session */
   bindSession(id: string, sessionId: string, options?: { workspaceId?: string | null }): void
 

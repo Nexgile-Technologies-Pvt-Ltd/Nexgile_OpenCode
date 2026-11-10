@@ -16,7 +16,7 @@ import * as React from 'react'
 import { useAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Circle, Cookie, Globe, Square, Link, Maximize2, Minimize2, MoreHorizontal, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
+import { Circle, Cookie, Globe, ListOrdered, Square, Link, Maximize2, Minimize2, MoreHorizontal, PictureInPicture2, Plus, RotateCw, ExternalLink, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { navigate, routes } from '@/lib/navigate'
@@ -34,8 +34,9 @@ import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { BrowserSessionBar, currentBrowserPanelSession, listBrowserPanelSessions, type BrowserPanelSession } from './BrowserSessionBar'
 import { BrowserTakeoverBanner } from './BrowserTakeoverBanner'
 import { BrowserIssuesList } from './BrowserIssuesList'
+import { BrowserStepRail } from './BrowserStepRail'
 import { openFileInWorkbench } from '@/atoms/workbench'
-import type { BrowserDiagnostic } from '@nexgile/shared/protocol'
+import type { BrowserDiagnostic, BrowserStep } from '@nexgile/shared/protocol'
 
 /** A modal backdrop (dialogs, sheets) that is open or opening */
 const OPEN_SCRIM_SELECTOR = '.bg-scrim:not([data-state="closed"])'
@@ -329,6 +330,30 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   }, [dock.active, activeIssuesRevision])
   const activeIssues = issues.id === dock.active ? issues.list : []
 
+  // The step rail (BRW-05): what the agent did in the browser on screen, read again as it changes
+  const [stepsOpen, setStepsOpen] = React.useState(false)
+  const activeStepsRevision = activeInfo?.stepsRevision ?? 0
+  const [steps, setSteps] = React.useState<{ id: string | null; list: BrowserStep[] }>({ id: null, list: [] })
+  React.useEffect(() => {
+    const id = dock.active
+    if (!id || !stepsOpen) { setSteps({ id: null, list: [] }); return }
+    let cancelled = false
+    void window.electronAPI.browserPane.steps(id).then(
+      (list) => { if (!cancelled) setSteps({ id, list }) },
+      () => { if (!cancelled) setSteps({ id, list: [] }) },
+    )
+    return () => { cancelled = true }
+  }, [dock.active, activeStepsRevision, stepsOpen])
+  const activeSteps = steps.id === dock.active ? steps.list : []
+
+  const openStepArtifact = (filePath: string) => {
+    const id = dock.active
+    if (!id) return
+    window.electronAPI.browserPane.openStepArtifact(id, filePath).catch((error: unknown) => {
+      toast.error(t('browser.steps.openFailed'), { description: error instanceof Error ? error.message : String(error) })
+    })
+  }
+
   const sendIssuesToChat = (text: string) => {
     window.dispatchEvent(new CustomEvent('craft:insert-text', { detail: { text, sessionId, append: true } }))
   }
@@ -417,6 +442,10 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
           </PaneButton>
         )}
 
+        <PaneButton label={t('browser.toolbar.steps')} onClick={() => setStepsOpen(open => !open)} disabled={!dock.active} pressed={stepsOpen}>
+          <ListOrdered className="size-[18px]" strokeWidth={1.75} />
+        </PaneButton>
+
         <DropdownMenu open={menuOpen} onOpenChange={handleMenuOpenChange}>
           <DropdownMenuTrigger asChild>
             <button
@@ -487,8 +516,13 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         />
       )}
 
-      {/* The active tab's address bar and page (native views placed here) */}
-      <div ref={areaRef} data-browser-dock="" className="min-h-0 flex-1" aria-hidden="true" />
+      <div className="flex min-h-0 flex-1">
+        {/* The active tab's address bar and page (native views placed here) */}
+        <div ref={areaRef} data-browser-dock="" className="min-h-0 min-w-0 flex-1" aria-hidden="true" />
+        {stepsOpen && dock.active && (
+          <BrowserStepRail steps={activeSteps} onOpenArtifact={openStepArtifact} onClose={() => setStepsOpen(false)} />
+        )}
+      </div>
 
       <BrowserIssuesList
         issues={activeIssues}
@@ -507,7 +541,7 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
   )
 }
 
-function PaneButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+function PaneButton({ label, onClick, disabled, pressed, children }: { label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; children: React.ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -516,7 +550,11 @@ function PaneButton({ label, onClick, disabled, children }: { label: string; onC
           onClick={onClick}
           disabled={disabled}
           aria-label={label}
-          className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:text-disabled"
+          aria-pressed={pressed}
+          className={cn(
+            'flex size-8 shrink-0 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:text-disabled',
+            pressed && 'bg-fill-selected text-foreground',
+          )}
         >
           {children}
         </button>

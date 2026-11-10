@@ -1189,6 +1189,10 @@ export interface ElectronAPI {
     diagnostics(id: string): Promise<import('@nexgile/shared/protocol').BrowserDiagnostic[]>
     /** Clear all issues of a browser's list (BRW-06) */
     clearDiagnostics(id: string): Promise<void>
+    /** What the agent did in a browser, oldest first, for the step rail (BRW-05) */
+    steps(id: string): Promise<import('@nexgile/shared/protocol').BrowserStep[]>
+    /** Open a file one of the browser's steps produced (BRW-05) */
+    openStepArtifact(id: string, filePath: string): Promise<void>
     list(): Promise<BrowserInstanceInfo[]>
     navigate(id: string, url: string): Promise<{ url: string; title: string }>
     goBack(id: string): Promise<void>

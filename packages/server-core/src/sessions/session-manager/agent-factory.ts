@@ -793,6 +793,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           takeSessionEnd: (options) => bpm.takeBrowserSessionEndAsync(sid, browserSession, options),
           takeover: (action) => bpm.browserTakeoverAsync(sid, browserSession, action),
           takePageHealth: () => bpm.takePageHealthAsync(sid, browserSession),
+          recordStep: (action) => bpm.browserStepAsync(sid, browserSession, action),
         }
       }
       sessionLog.info('[browser-pane] BPF registering browserPaneFns', { sessionId: sid })

@@ -23,6 +23,7 @@ export type BrowserCapabilityMethod =
   | 'browserTakeover'
   | 'handBackBrowserForSession'
   | 'takePageHealth'
+  | 'browserStep'
   | 'destroyInstance'
   | 'destroyForSession'
   | 'getInstance'

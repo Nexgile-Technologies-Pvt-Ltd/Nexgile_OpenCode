@@ -10,6 +10,7 @@ import { describe, it, expect, beforeEach, afterAll, mock, spyOn } from 'bun:tes
 const createdWindows: any[] = []
 let toolbarLoadFailuresRemaining = 0
 const mockShellOpenExternal = mock(async () => {})
+const mockShellOpenPath = mock(async (_path: string) => '')
 const mockIpcMainHandle = mock(() => {})
 
 // Electron assigns every webContents a unique numeric id; the manager keys popup
@@ -202,6 +203,7 @@ mock.module('electron', () => ({
   },
   shell: {
     openExternal: mockShellOpenExternal,
+    openPath: mockShellOpenPath,
   },
   session: {
     fromPartition: mock(() => ({
@@ -1488,6 +1490,99 @@ describe('BrowserPaneManager', () => {
 
   // Found 2026-10-11: screenshots of a hidden window showed an old frame. A throttled background
   // page stops painting and capturePage copies its last composited frame.
+  describe('step rail (BRW-05)', () => {
+    const onSite = (sessionId: string, browserSession?: string, url = 'http://127.0.0.1:4780/form') => {
+      const id = manager.createForSession(sessionId, browserSession ? { browserSession } : undefined)
+      const instance = (manager as any).instances.get(id)
+      instance.onInternalPage = false
+      instance.currentUrl = url
+      return { id, instance, wc: instance.pageView.webContents }
+    }
+
+    it('lists each command with its words, status, page and a thumbnail; a failed one says why', async () => {
+      const { id, instance } = onSite('sess-steps')
+      instance.cdp.describeRef = (ref: string) => (ref === '@e3' ? { role: 'button', name: 'Sign in' } : undefined)
+      const events: any[] = []
+      manager.onStateChange(info => events.push(info))
+
+      const click = manager.browserStep('sess-steps', undefined, { op: 'start', command: ['click', '@e3'] })!
+      expect(manager.getSteps(id)).toEqual([expect.objectContaining({ index: 1, label: 'Click “Sign in”', status: 'running', command: 'click' })])
+      manager.browserStep('sess-steps', undefined, { op: 'finish', id: click.id, command: ['click', '@e3'], startedAt: Date.now(), ok: true })
+      const fill = manager.browserStep('sess-steps', undefined, { op: 'start', command: ['fill', '@e9', 'hunter2'] })!
+      manager.browserStep('sess-steps', undefined, { op: 'finish', id: fill.id, command: ['fill', '@e9', 'hunter2'], startedAt: Date.now(), ok: false, error: 'Error: Element @e9 not found. Run browser_snapshot first to get current element refs.' })
+      const read = manager.browserStep('sess-steps', undefined, { op: 'start', command: ['snapshot'] })!
+      manager.browserStep('sess-steps', undefined, { op: 'finish', id: read.id, command: ['snapshot'], startedAt: Date.now(), ok: true })
+      await Bun.sleep(250)
+
+      const steps = manager.getSteps(id)
+      expect(steps.map(s => [s.index, s.label, s.status])).toEqual([
+        [1, 'Click “Sign in”', 'ok'],
+        [2, 'Fill in @e9', 'error'],
+        [3, 'Read the page', 'ok'],
+      ])
+      // A typed value is never part of a step
+      expect(JSON.stringify(steps)).not.toContain('hunter2')
+      expect(steps[0]!.url).toBe('http://127.0.0.1:4780/form')
+      expect(steps[1]!.summary).toBe('Element @e9 not found. Run browser_snapshot first to get current element refs.')
+      // A command that changes the page gets a picture of it; reading the page does not
+      expect(steps[0]!.thumbnail).toMatchObject({ data: Buffer.from('fake-jpeg').toString('base64'), width: 200, height: 150 })
+      expect(steps[2]!.thumbnail).toBeUndefined()
+      const last = events.filter(e => e.id === id).at(-1)
+      expect(last?.stepCount).toBe(3)
+      expect(last?.stepsRevision).toBeGreaterThan(0)
+    })
+
+    it('a command with no browser when it started is listed when it ends, and a screenshot links its file', async () => {
+      expect(manager.browserStep('sess-open', undefined, { op: 'start', command: ['open'] })).toBeNull()
+      const { id } = onSite('sess-open')
+      manager.browserStep('sess-open', undefined, { op: 'finish', command: ['open'], startedAt: Date.now() - 50, ok: true })
+      await manager.screenshot(id)
+      const shot = manager.browserStep('sess-open', undefined, { op: 'start', command: ['screenshot'] })!
+      // The picture of the command is the one taken while it ran
+      await manager.screenshot(id)
+      manager.browserStep('sess-open', undefined, { op: 'finish', id: shot.id, command: ['screenshot'], startedAt: Date.now(), ok: true })
+
+      const steps = manager.getSteps(id)
+      expect(steps.map(s => s.label)).toEqual(['Open the browser', 'Take a screenshot'])
+      expect(steps[0]!.durationMs).toBeGreaterThanOrEqual(50)
+      const artifact = steps[1]!.artifact!
+      expect(artifact.kind).toBe('screenshot')
+      expect(require('fs').readFileSync(artifact.path).toString()).toBe('fake-png')
+      expect(artifact.path).toContain(require('path').join('browser', 'artifacts', 'sess-open', 'screenshots'))
+
+      // Only a file one of the browser's steps lists opens
+      await manager.openStepArtifact(id, artifact.path)
+      expect(mockShellOpenPath).toHaveBeenCalledWith(artifact.path)
+      await expect(manager.openStepArtifact(id, '/etc/passwd')).rejects.toThrow('not one of the browser’s steps')
+    })
+
+    it('a named session keeps its own steps; take over and give back are notes; the remote path records steps', async () => {
+      writeAppConfig()
+      const main = onSite('sess-named')
+      const admin = onSite('sess-named', 'admin')
+      const step = manager.browserStep('sess-named', 'admin', { op: 'start', command: ['navigate', 'https://user:pw@example.com/a?q=1'] })!
+      manager.browserStep('sess-named', 'admin', { op: 'finish', id: step.id, command: ['navigate', 'https://user:pw@example.com/a?q=1'], startedAt: Date.now(), ok: true })
+      expect(manager.getSteps(main.id)).toEqual([])
+      expect(manager.getSteps(admin.id).map(s => s.label)).toEqual(['Open example.com/a'])
+
+      manager.takeoverPanelAction(admin.id, 'take-over')
+      manager.takeoverPanelAction(admin.id, 'give-back')
+      manager.browserTakeover('sess-named', 'admin', { op: 'request', reason: 'Sign in with your account', expiresAt: Date.now() + 60_000 })
+      manager.takeoverPanelAction(admin.id, 'skip')
+      expect(manager.getSteps(admin.id).filter(s => s.status === 'note').map(s => s.label)).toEqual([
+        'You took over the session',
+        'You gave the session back',
+        'The agent asked you to take over: Sign in with your account',
+        "You skipped the agent's request: the session is the agent's again",
+      ])
+
+      const remoteId = await manager.dispatchCapability({ v: 1, method: 'createForSession', args: ['s', {}], sessionId: 'remote-st', workspaceId: 'ws-r' } as any) as string
+      const remote = await manager.dispatchCapability({ v: 1, method: 'browserStep', args: ['s', undefined, { op: 'start', command: ['key', 'Enter'] }], sessionId: 'remote-st', workspaceId: 'ws-r' } as any) as { id: string }
+      expect(typeof remote.id).toBe('string')
+      expect(manager.getSteps(remoteId).map(s => s.label)).toEqual(['Press Enter'])
+    })
+  })
+
   describe('captures of a hidden page', () => {
     const image = (label: string) => {
       const img = {

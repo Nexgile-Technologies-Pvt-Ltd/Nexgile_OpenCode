@@ -391,6 +391,9 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
     browserSession: instance.browserSession,
     // The issues list (BRW-06) reads the issues again when this changes
     diagnosticsRevision: instance.diagnosticsRevision,
+    // The step rail (BRW-05) reads the steps again when this changes
+    stepsRevision: instance.stepsRevision,
+    stepCount: instance.steps.size,
     issueCount: instance.diagnostics.length,
     // Pause (BRW-04): the session bar's Step / Resume and the call that waits
     ...(instance.pause.paused || instance.pause.waiters.length > 0 ? { pause: pauseStateOf(instance) } : {}),

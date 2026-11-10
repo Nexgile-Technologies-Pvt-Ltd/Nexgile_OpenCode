@@ -201,6 +201,12 @@ export function setupSessionObservers(this: BrowserPaneManager, ses: ElectronSes
       latest.totalBytes = item.getTotalBytes()
       latest.savePath = item.getSavePath()
       latest.state = state === 'completed' ? 'completed' : state === 'cancelled' ? 'cancelled' : 'interrupted'
+      // The step rail (BRW-05) links a finished download; one that did not finish says so
+      if (latest.state === 'completed') {
+        this.noteStep(instance, `The page downloaded ${latest.filename}`, { artifact: { kind: 'download', path: latest.savePath ?? savePath } })
+      } else if (latest.state === 'interrupted') {
+        this.noteStep(instance, `A download did not finish: ${latest.filename}`)
+      }
     })
   })
 }

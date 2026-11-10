@@ -68,11 +68,12 @@ import * as sitePolicy from './browser-pane-manager/site-policy'
 import * as takeoverModule from './browser-pane-manager/takeover'
 import { createPauseRecord } from './browser-pane-manager/pause'
 import * as diagnosticsModule from './browser-pane-manager/diagnostics'
+import * as stepsModule from './browser-pane-manager/steps'
 import type { BrowserSitePolicy, CompiledSitePolicy, SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
 import type { WebContents } from 'electron'
 import { getBrowserSettings } from '@nexgile/shared/config/storage'
 import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
-import { DEFAULT_BROWSER_SESSION, PageHealthTally, PageSpeedTally, type BrowserDiagnostic, type BrowserDiagnosticFacts, namedSessionPartition, normalizeBrowserSessionName, type BrowserSessionEndReason, type BrowserTakeoverAction, type BrowserTakeoverPanelAction, type BrowserTakeoverStatus } from '@nexgile/shared/protocol'
+import { DEFAULT_BROWSER_SESSION, PageHealthTally, PageSpeedTally, type BrowserDiagnostic, type BrowserDiagnosticFacts, namedSessionPartition, normalizeBrowserSessionName, type BrowserSessionEndReason, type BrowserTakeoverAction, type BrowserTakeoverPanelAction, type BrowserTakeoverStatus, type BrowserStep, type BrowserStepAction, type StepNote } from '@nexgile/shared/protocol'
 import { registerNamedPartition } from './browser-pane-manager/named-partitions'
 
 export { BROWSER_PANE_SESSION_PARTITION } from './browser-pane-manager/constants'
@@ -331,6 +332,10 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       diagnosticsEmitTimer: null,
       pageHealth: new PageHealthTally(),
       pageSpeed: new PageSpeedTally<number>(),
+      steps: stepsModule.createStepLog(this, () => this.instances.get(instanceId), instanceId),
+      stepsRevision: 0,
+      stepsEmitTimer: null,
+      lastScreenshot: null,
       downloads: [],
       lastLaunchToken: null,
       pageWebContentsId: pageView.webContents.id,
@@ -601,12 +606,22 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     this.updateNativeOverlayState(instance)
   }
 
-  screenshot(id: string, options?: BrowserScreenshotOptions): Promise<BrowserScreenshotResult> {
-    return screenshots.screenshot.call(this, id, options)
+  async screenshot(id: string, options?: BrowserScreenshotOptions): Promise<BrowserScreenshotResult> {
+    const result = await screenshots.screenshot.call(this, id, options)
+    this.keepScreenshotForStep(id, result)
+    return result
   }
 
-  screenshotRegion(id: string, target: BrowserScreenshotRegionTarget): Promise<BrowserScreenshotResult> {
-    return screenshots.screenshotRegion.call(this, id, target)
+  async screenshotRegion(id: string, target: BrowserScreenshotRegionTarget): Promise<BrowserScreenshotResult> {
+    const result = await screenshots.screenshotRegion.call(this, id, target)
+    this.keepScreenshotForStep(id, result)
+    return result
+  }
+
+  /** The picture a screenshot command took, for its step of the step rail (BRW-05). */
+  private keepScreenshotForStep(id: string, result: BrowserScreenshotResult): void {
+    const instance = this.instances.get(id)
+    if (instance) instance.lastScreenshot = { buffer: result.imageBuffer, format: result.imageFormat }
   }
 
   capturePageWithRecovery(
@@ -849,6 +864,28 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   takePageHealth(sessionId: string, browserSession?: string): string | null {
     return diagnosticsModule.takePageHealth.call(this, sessionId, browserSession)
+  }
+
+  // --- Step rail (BRW-05) ---
+
+  browserStep(sessionId: string, browserSession: string | undefined, action: BrowserStepAction): { id: string } | null {
+    return stepsModule.browserStep.call(this, sessionId, browserSession, action)
+  }
+
+  async browserStepAsync(sessionId: string, browserSession: string | undefined, action: BrowserStepAction): Promise<{ id: string } | null> {
+    return this.browserStep(sessionId, browserSession, action)
+  }
+
+  noteStep(instance: BrowserInstance, label: string, extra?: StepNote): BrowserStep {
+    return stepsModule.noteStep.call(this, instance, label, extra)
+  }
+
+  getSteps(id: string): BrowserStep[] {
+    return stepsModule.getSteps.call(this, id)
+  }
+
+  openStepArtifact(id: string, filePath: string): Promise<void> {
+    return stepsModule.openStepArtifact.call(this, id, filePath)
   }
 
   async takePageHealthAsync(sessionId: string, browserSession?: string): Promise<string | null> {

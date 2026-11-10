@@ -66,11 +66,21 @@ function showToUser(manager: BrowserPaneManager, instance: BrowserInstance): voi
   instance.panelRequest++
 }
 
+/** The step rail's note for how a takeover ended (BRW-05), as the Coding Agent words it. */
+export function takeoverEndNote(end: BrowserTakeoverEnd, by: BrowserTakeoverEndedBy): string {
+  if (end === 'expired') return "The agent's request timed out: the session is the agent's again"
+  if (end === 'skipped') return "You skipped the agent's request: the session is the agent's again"
+  if (by === 'panel-closed') return "The Browser panel closed: the session is the agent's again"
+  if (by === 'message') return 'Your message to the agent gave the session back'
+  return 'You gave the session back'
+}
+
 function endTakeover(manager: BrowserPaneManager, instance: BrowserInstance, end: BrowserTakeoverEnd, by: BrowserTakeoverEndedBy): void {
   const takeover = instance.takeover
   if (!takeover) return
   instance.takeover = null
   instance.takeoverEnded = { kind: takeover.kind, end, by, reason: takeover.reason, since: takeover.since, at: Date.now() }
+  manager.noteStep(instance, takeoverEndNote(end, by))
   mainLog.info(`[browser-pane] takeover ended id=${instance.id} kind=${takeover.kind} end=${end} by=${by}`)
   manager.emitStateChange(instance)
 }
@@ -85,6 +95,7 @@ export function takeoverPanelAction(this: BrowserPaneManager, id: string, action
       instance.takeover = { kind: 'user', since: Date.now() }
       instance.takeoverEnded = null
       releaseToUser(this, instance)
+      this.noteStep(instance, 'You took over the session')
       mainLog.info(`[browser-pane] the user took over id=${id} session=${instance.ownerSessionId ?? 'none'} name=${instance.browserSession}`)
       this.emitStateChange(instance)
       return
@@ -118,6 +129,8 @@ export function browserTakeover(this: BrowserPaneManager, sessionId: string, bro
     const instance = this.instances.get(id)
     if (!instance) return statusOf(undefined)
     const since = instance.takeover?.since ?? Date.now()
+    if (action.op === 'request') this.noteStep(instance, `The agent asked you to take over: ${action.reason}`)
+    else if (instance.takeover?.kind !== 'challenge') this.noteStep(instance, 'A security check needs you: the session is yours until you finish it')
     instance.takeover = action.op === 'request'
       ? { kind: 'request', reason: action.reason, since, expiresAt: action.expiresAt }
       : { kind: 'challenge', reason: action.reason, since }

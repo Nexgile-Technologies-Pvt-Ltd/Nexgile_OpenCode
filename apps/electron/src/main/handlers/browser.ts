@@ -11,6 +11,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.browserPane.TAKEOVER,
   RPC_CHANNELS.browserPane.DIAGNOSTICS,
   RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS,
+  RPC_CHANNELS.browserPane.STEPS,
+  RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT,
   RPC_CHANNELS.browserPane.LIST,
   RPC_CHANNELS.browserPane.NAVIGATE,
   RPC_CHANNELS.browserPane.GO_BACK,
@@ -75,6 +77,14 @@ export function registerBrowserHandlers(server: RpcServer, deps: HandlerDeps): v
 
   server.handle(RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS, (_ctx, id: string) => {
     browserPaneManager.clearDiagnostics(id)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.STEPS, (_ctx, id: string) => {
+    return browserPaneManager.getSteps(id)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT, (_ctx, id: string, filePath: string) => {
+    return browserPaneManager.openStepArtifact(id, filePath)
   })
 
   server.handle(RPC_CHANNELS.browserPane.LIST, () => {
