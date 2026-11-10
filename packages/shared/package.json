@@ -60,6 +60,7 @@
     "./projects/environment": "./src/projects/environment.ts",
     "./projects/instructions": "./src/projects/instructions.ts",
     "./projects/tools": "./src/projects/tools.ts",
+    "./projects/icons": "./src/projects/icons.ts",
     "./memory": "./src/memory/index.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",

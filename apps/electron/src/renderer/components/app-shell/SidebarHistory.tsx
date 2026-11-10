@@ -16,7 +16,8 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import type { TFunction } from "i18next"
-import { Check, ChevronDown, CodeXml, FolderKanban, GitBranch, ListFilter, MessageCircle, MoreHorizontal, Plus } from "lucide-react"
+import { Check, ChevronDown, CodeXml, GitBranch, ListFilter, MessageCircle, MoreHorizontal, Plus } from "lucide-react"
+import { ProjectIcon } from "@/components/projects/ProjectIcon"
 import { Spinner } from "@nexgile/ui"
 import { cn } from "@/lib/utils"
 import { navigate, routes } from "@/lib/navigate"
@@ -123,6 +124,8 @@ interface HistoryGroup {
   rank?: number
   /** What "+" starts in this group; undefined = no "+" (a folder can't be preset on a new session) */
   newSession?: HistoryGroupNewSession
+  /** A project group whose project has an icon (PRJ-11): shown before the title */
+  projectIcon?: { icon: string; color?: string }
 }
 
 export interface HistoryBuildOptions {
@@ -194,7 +197,10 @@ export function buildHistory(sessions: SessionMeta[], projects: LoadedProject[],
     const project = s.projectId ? projectById.get(s.projectId) : undefined
     if (!project) return rest
     const id = historyProjectGroupId(project.config.id)
-    return groups.get(id) ?? { id, title: project.config.name, rows: [], lastActivity: 0, newSession: { project: project.config.slug } }
+    return groups.get(id) ?? {
+      id, title: project.config.name, rows: [], lastActivity: 0, newSession: { project: project.config.slug },
+      ...(project.config.icon ? { projectIcon: { icon: project.config.icon, ...(project.config.color ? { color: project.config.color } : {}) } } : {}),
+    }
   }
 
   for (const s of topLevel) {
@@ -305,6 +311,7 @@ export function SidebarHistory({
           key={group.id}
           id={group.id}
           title={group.title}
+          icon={group.projectIcon ? <ProjectIcon icon={group.projectIcon.icon} color={group.projectIcon.color} fallbackColor={null} className="size-3.5" /> : undefined}
           isExpanded={isExpanded}
           toggleExpanded={toggleExpanded}
           groupActions={groupActions}
@@ -346,6 +353,7 @@ interface GroupActions {
 function HistorySection({
   id,
   title,
+  icon,
   isExpanded,
   toggleExpanded,
   groupActions,
@@ -354,6 +362,8 @@ function HistorySection({
 }: {
   id: string
   title: string
+  /** Shown before the title (a project's icon, PRJ-11) */
+  icon?: React.ReactNode
   isExpanded: (id: string) => boolean
   toggleExpanded: (id: string) => void
   /** Group-and-sort menu + "+" on the heading (history groups; not Pinned) */
@@ -373,6 +383,7 @@ function HistorySection({
           aria-expanded={expanded}
           className="flex h-7 min-w-0 items-center gap-1 rounded-md px-2 text-label font-medium text-tertiary select-none hover:text-secondary"
         >
+          {icon}
           <span className="truncate">{title}</span>
           <ChevronDown
             aria-hidden="true"
@@ -673,13 +684,10 @@ function PinnedProjectRow({
           {...itemProps}
           onClick={onSelect}
           data-selected={isSelected}
+          data-testid="pinned-project-row"
           className={ROW_CLASS}
         >
-          <FolderKanban
-            className="size-4 shrink-0"
-            style={{ color: project.config.color ?? "var(--text-secondary)" }}
-            aria-hidden="true"
-          />
+          <ProjectIcon icon={project.config.icon} color={project.config.color} className="size-4" />
           <span className="min-w-0 flex-1 overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)]">
             {project.config.name}
           </span>

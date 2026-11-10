@@ -78,6 +78,11 @@ export interface ProjectConfig {
   colorTheme?: string;
   /** Optional accent color (hex, e.g. "#6366f1") shown on bound sessions in the SessionList */
   color?: string;
+  /**
+   * Icon (PRJ-11): one of `PROJECT_ICON_IDS` (projects/icons.ts), shown in the sidebar,
+   * on the Projects page and in the project's header. Absent = the default icon.
+   */
+  icon?: string;
   createdAt: number;
   updatedAt: number;
   /** Set when project is archived (hidden from sidebar but kept on disk) */
@@ -114,6 +119,15 @@ export interface ProjectConfig {
    */
   tools?: ProjectTools;
 }
+
+/**
+ * A change to a project's settings. `icon` and `color` take null to clear them (an
+ * undefined field does not survive the JSON round-trip of an update).
+ */
+export type ProjectConfigPatch = Partial<Omit<ProjectConfig, 'id' | 'slug' | 'createdAt' | 'icon' | 'color'>> & {
+  icon?: string | null;
+  color?: string | null;
+};
 
 /** A plain (non-secret) environment variable of a project. */
 export interface ProjectEnvVariable {

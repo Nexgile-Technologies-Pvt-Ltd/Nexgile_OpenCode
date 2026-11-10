@@ -16,12 +16,17 @@ export type {
   ProjectFolderCheck,
   ProjectFolderProblem,
   ProjectFolderProblemCode,
+  ProjectConfigPatch,
   ProjectEnvironment,
   ProjectEnvironmentInput,
   ProjectEnvVariable,
   ProjectRunKind,
   ProjectRunStatus,
 } from './types.ts';
+
+// Icons (PRJ-11)
+export { PROJECT_ICON_IDS, isProjectIconId } from './icons.ts';
+export type { ProjectIconId } from './icons.ts';
 
 // Environment (PRJ-07): variables, secrets (credential store), setup and run commands
 export {

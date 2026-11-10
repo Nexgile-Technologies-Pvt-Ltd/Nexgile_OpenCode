@@ -1307,7 +1307,7 @@ export interface ElectronAPI {
   getProjects(workspaceId: string): Promise<unknown>
   getProject(workspaceId: string, projectIdOrSlug: string): Promise<unknown | null>
   createProject(workspaceId: string, input: import('@nexgile/shared/projects/types').CreateProjectInput): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
-  updateProject(workspaceId: string, projectSlug: string, patch: Partial<Omit<import('@nexgile/shared/projects/types').ProjectConfig, 'id' | 'slug' | 'createdAt'>>): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
+  updateProject(workspaceId: string, projectSlug: string, patch: import('@nexgile/shared/projects/types').ProjectConfigPatch): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   deleteProject(workspaceId: string, projectSlug: string): Promise<void>
   archiveProject(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   unarchiveProject(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>

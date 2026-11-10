@@ -9,6 +9,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, FolderKanban, MessageSquare, Plus, Trash2 } from 'lucide-react'
+import { ProjectIcon } from '@/components/projects/ProjectIcon'
 import { cn } from '@/lib/utils'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { EntityRow } from '@/components/ui/entity-row'
@@ -122,7 +123,7 @@ function ProjectRow({ project, isSelected, isFirst, onClick, onArchive, onDelete
             onMouseDown={(e: React.MouseEvent) => {
               if (e.button === 0) onClick()
             }}
-            icon={<FolderKanban className="h-3.5 w-3.5 text-foreground/60" />}
+            icon={<ProjectIcon icon={config.icon} color={config.color} fallbackColor={null} className="h-3.5 w-3.5 text-foreground/60" />}
             title={config.name}
             subtitle={subtitle}
           />

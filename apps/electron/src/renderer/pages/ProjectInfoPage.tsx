@@ -10,7 +10,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useAtomValue } from 'jotai'
-import { Archive, ArchiveRestore, ExternalLink, FolderKanban, FolderOpen, Link2, Plus, Target, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ExternalLink, FolderOpen, Link2, Plus, Target, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useActiveWorkspace, useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
@@ -28,6 +28,8 @@ import { cn } from '@/lib/utils'
 import { PROJECT_COLOR_PALETTE } from '@/utils/project-colors'
 import { InlineColorPickerRow } from '@/components/ui/inline-color-picker-row'
 import { ProjectSchedulesSection } from '@/components/projects/ProjectSchedules'
+import { PROJECT_ICONS, ProjectIcon } from '@/components/projects/ProjectIcon'
+import { PROJECT_ICON_IDS } from '@nexgile/shared/projects/icons'
 import { ProjectMemorySection } from '@/components/projects/ProjectMemory'
 import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
 import { ProjectEnvironmentSection, ProjectRunBar } from '@/components/projects/ProjectEnvironment'
@@ -59,6 +61,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const [editWorkingDir, setEditWorkingDir] = useState('')
   const [editGoal, setEditGoal] = useState('')
   const [editColor, setEditColor] = useState<string>('')
+  const [editIcon, setEditIcon] = useState<string>('')
   const [saving, setSaving] = useState(false)
   const [newUrl, setNewUrl] = useState('')
   const [newUrlTitle, setNewUrlTitle] = useState('')
@@ -83,6 +86,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
       setEditWorkingDir(loaded.config.workingDirectory ?? '')
       setEditGoal(loaded.config.goal ?? '')
       setEditColor(loaded.config.color ?? '')
+      setEditIcon(loaded.config.icon ?? '')
     } catch (err) {
       console.error('[ProjectInfoPage] Failed to load project:', err)
       setError(err instanceof Error ? err.message : String(err))
@@ -200,7 +204,9 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
         description: editDescription.trim() || undefined,
         goal: editGoal.trim() || undefined,
         workingDirectory: editWorkingDir.trim() || undefined,
-        color: editColor.trim() || undefined,
+        // null clears a choice that was saved before (PRJ-11)
+        color: editColor.trim() || null,
+        icon: editIcon || null,
       })
       toast.success(t('projectInfo.saved'))
     } catch (err) {
@@ -209,7 +215,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     } finally {
       setSaving(false)
     }
-  }, [workspaceId, project, editName, editDescription, editGoal, editWorkingDir, editColor, t])
+  }, [workspaceId, project, editName, editDescription, editGoal, editWorkingDir, editColor, editIcon, t])
 
   // Archive / Unarchive / Delete (PRJ-04). Delete is offered only while not archived.
   const projectActions = useProjectActions(workspaceId, {
@@ -234,8 +240,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
         >
           <Info_Page.Hero
             avatar={
-              <div className="grid size-full place-items-center bg-fill-hover">
-                <FolderKanban className="size-5 text-secondary" aria-hidden />
+              <div className="grid size-full place-items-center bg-fill-hover" data-testid="project-header-icon">
+                <ProjectIcon icon={project.config.icon} color={project.config.color} className="size-5" />
               </div>
             }
             title={project.config.name}
@@ -516,6 +522,29 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                     customAriaLabel={t('projectInfo.colorCustom')}
                   />
                 </Field>
+                {/* Not a <Field>: its <label> would pass clicks on the hint to the first button */}
+                <div>
+                  <div className="mb-1.5 text-label font-medium text-foreground">{t('projectInfo.icon')}</div>
+                  <div role="radiogroup" aria-label={t('projectInfo.icon')} className="flex flex-wrap gap-1" data-testid="project-icon-picker">
+                    <IconChoice
+                      label={t('projectInfo.iconNone')}
+                      selected={!editIcon}
+                      color={editColor}
+                      onSelect={() => setEditIcon('')}
+                    />
+                    {PROJECT_ICON_IDS.map(id => (
+                      <IconChoice
+                        key={id}
+                        id={id}
+                        label={t(`projectIcon.${id}`)}
+                        selected={editIcon === id}
+                        color={editColor}
+                        onSelect={() => setEditIcon(id)}
+                      />
+                    ))}
+                  </div>
+                  <div className="mt-1 text-label-sm text-tertiary">{t('projectInfo.iconHint')}</div>
+                </div>
                 <div className="flex items-center justify-between gap-3 pt-2">
                   {canDeleteProject(project) ? (
                     <Button variant="danger" onClick={() => projectActions.requestDelete(project)}>
@@ -589,6 +618,45 @@ function TabButton({
       )}
     >
       {children}
+    </button>
+  )
+}
+
+/** One choice of the icon picker (PRJ-11): the glyph in the colour being edited. */
+function IconChoice({
+  id,
+  label,
+  selected,
+  color,
+  onSelect,
+}: {
+  /** Undefined for the default icon */
+  id?: string
+  label: string
+  selected: boolean
+  color: string
+  onSelect: () => void
+}) {
+  const Glyph = id ? PROJECT_ICONS[id as keyof typeof PROJECT_ICONS] : undefined
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      aria-label={label}
+      title={label}
+      data-icon-choice={id ?? 'default'}
+      onClick={onSelect}
+      className={cn(
+        'motion-press grid size-8 place-items-center rounded-sm border',
+        selected ? 'border-accent bg-fill-hover' : 'border-transparent hover:bg-fill-hover'
+      )}
+    >
+      {Glyph ? (
+        <Glyph className="size-4" style={{ color: color.trim() || 'var(--text-secondary)' }} aria-hidden="true" />
+      ) : (
+        <ProjectIcon color={color.trim() || null} className="size-4" />
+      )}
     </button>
   )
 }

@@ -14,7 +14,8 @@
 
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { Clock, CodeXml, CornerDownLeft, FolderKanban, MessageCircle, MessageCirclePlus, MoreHorizontal, PanelsTopLeft, Search, X } from "lucide-react"
+import { Clock, CodeXml, CornerDownLeft, MessageCircle, MessageCirclePlus, MoreHorizontal, PanelsTopLeft, Search, X } from "lucide-react"
+import { ProjectIcon } from '@/components/projects/ProjectIcon'
 import { cn } from "@/lib/utils"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Kbd } from "@/components/ui/kbd"
@@ -456,7 +457,7 @@ function ItemIcon({ item }: { item: PaletteItem }) {
     case "session":
       return item.meta.codingMode ? <CodeXml className="size-[18px]" /> : <MessageCircle className="size-[18px]" />
     case "project":
-      return <FolderKanban className="size-[18px]" style={{ color: item.project.config.color }} />
+      return <ProjectIcon icon={item.project.config.icon} color={item.project.config.color} fallbackColor={null} className="size-[18px]" />
     case "page":
       return <PanelsTopLeft className="size-[18px]" />
     case "scheduled":

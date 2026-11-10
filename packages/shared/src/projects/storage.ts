@@ -35,7 +35,9 @@ import type {
   AddProjectContextUrlInput,
   ProjectPromptContext,
   UploadProjectAssetInput,
+  ProjectConfigPatch,
 } from './types.ts';
+import { isProjectIconId } from './icons.ts';
 import type { MemoryMode } from '@nexgile/session-tools-core';
 import { listProjectLibraryFilesForPrompt } from './library.ts';
 import { assertProjectInstructionsLength, normalizeProjectGoal } from './instructions.ts';
@@ -412,7 +414,7 @@ export function createProjectWithContext(
 export function updateProject(
   workspaceRootPath: string,
   projectSlug: string,
-  patch: Partial<Omit<ProjectConfig, 'id' | 'slug' | 'createdAt'>>,
+  patch: ProjectConfigPatch,
 ): ProjectConfig {
   const existing = loadProjectConfig(workspaceRootPath, projectSlug);
   if (!existing) {
@@ -424,15 +426,21 @@ export function updateProject(
     assertProjectInstructionsLength(patch.details);
   }
   if ('goal' in patch) patch = { ...patch, goal: normalizeProjectGoal(patch.goal) };
+  if (patch.icon !== undefined && patch.icon !== null && !isProjectIconId(patch.icon)) {
+    throw new Error(`Unknown project icon: ${patch.icon}`);
+  }
 
-  const updated: ProjectConfig = {
+  const updated = {
     ...existing,
     ...patch,
     id: existing.id,
     slug: existing.slug,
     createdAt: existing.createdAt,
     updatedAt: Date.now(),
-  };
+  } as ProjectConfig & { icon?: string | null; color?: string | null };
+  // null clears (PRJ-11: the icon picker's and the colour picker's "None")
+  if (updated.icon === null) delete updated.icon;
+  if (updated.color === null) delete updated.color;
 
   saveProjectConfig(workspaceRootPath, updated);
   return updated;

@@ -11,7 +11,8 @@
 import * as React from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { ArrowUpDown, Check, FileText, FolderKanban, MoreHorizontal, Search, X } from 'lucide-react'
+import { ArrowUpDown, Check, FileText, MoreHorizontal, Search, X } from 'lucide-react'
+import { ProjectIcon } from '@/components/projects/ProjectIcon'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { projectsAtom } from '@/atoms/projects'
@@ -298,10 +299,11 @@ function ProjectCard({
           <button
             type="button"
             onClick={onOpen}
+            data-testid="project-card"
             className="flex h-16 w-full items-center gap-3 rounded-xl bg-fill-hover px-4 text-left transition-[background-color] duration-micro hover:bg-fill-pressed"
           >
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background shadow-elev-0">
-              <FolderKanban className="size-4" style={{ color: project.config.color ?? 'var(--text-secondary)' }} aria-hidden="true" />
+              <ProjectIcon icon={project.config.icon} color={project.config.color} className="size-4" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-[15px] text-foreground">{project.config.name}</span>

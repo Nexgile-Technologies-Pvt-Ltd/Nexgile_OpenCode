@@ -195,7 +195,7 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     _ctx,
     workspaceId: string,
     projectSlug: string,
-    patch: Partial<Omit<import('@nexgile/shared/projects').ProjectConfig, 'id' | 'slug' | 'createdAt'>>,
+    patch: import('@nexgile/shared/projects').ProjectConfigPatch,
   ) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
