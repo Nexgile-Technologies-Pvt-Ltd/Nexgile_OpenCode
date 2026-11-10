@@ -145,6 +145,10 @@ test('KR-22, CW-12: review a .md file, send all comments in one batch, and have 
   expect(batch).toContain('Also allow single sign-on.')
   expect(batch).toContain('> generic error')
   expect(batch).toContain('Too vague.')
+  // QA 2026-11-10 (F4): a comment batch asks for edits; it must never be tagged a question
+  // (that turn would only propose the change in Guarded or Execute mode).
+  await expect(window.getByText('Noted.').first()).toBeVisible({ timeout: 60_000 })
+  await expect(window.getByText('Question · answered without changes')).toHaveCount(0)
 
   // Edit with Claude (CW-12): select a passage, describe the change, and the agent rewrites it in the file.
   await selectInDocument(window, 'Show a generic error when sign-in fails.')

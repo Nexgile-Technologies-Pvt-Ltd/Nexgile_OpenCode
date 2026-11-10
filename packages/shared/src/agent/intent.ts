@@ -48,6 +48,9 @@ const ACTION_VERBS = new Set([
   'adjust', 'tweak', 'improve', 'optimize', 'optimise', 'simplify', 'clean', 'rearrange', 'reorder',
   'restructure', 'rework', 'redo', 'redesign', 'design', 'build', 'code', 'debug', 'handle', 'support',
   'translate', 'rewrite', 'shorten', 'expand', 'polish', 'proofread',
+  // QA 2026-11-10 (F4): "Please address these comments by editing the file." read as no request.
+  'address', 'correct', 'amend', 'reword', 'rephrase', 'incorporate', 'tidy', 'produce', 'prepare',
+  'export', 'import', 'accept', 'approve', 'reject', 'submit', 'rerun', 're-run', 'recreate', 'regenerate',
 ]);
 
 /** Verbs that only ask for information: the answer is the result. */
@@ -81,6 +84,12 @@ const SUGGESTION_REQUEST = /^(?:why don't you|why dont you|how about you|what ab
 const FILLER = /^(?:(?:hey|hi|hello|ok|okay|so|um|uh|hmm|well|alright|right|also|and|but|now|great|thanks|thank you|cool|nice|yes|yeah|yep|no|nope|please|pls|plz|quick one|btw|also,?)[\s,!.:-]+)+/;
 
 const ADVERBS = /^(?:please|pls|plz|kindly|just|quickly|also|now|then|first|next|finally|simply|carefully)\s+/;
+
+/**
+ * A lead-in before the instruction: "In the project folder, create …", "Using the Excel tools,
+ * add …", "When you're done, run …". The instruction after the comma decides.
+ */
+const LEAD_IN = /^(?:in|inside|within|on|at|using|use|with|for|from|via|by|after|before|once|when|whenever|if|under|as|to|in order to|based on|according to|following|per)\b[^,]{0,80},\s*(\S.*)$/;
 
 interface SentenceVerdict {
   intent: MessageIntent | null;
@@ -134,6 +143,12 @@ function classifyClause(raw: string, endsWithQuestionMark: boolean): SentenceVer
   if (!clause) return { intent: null, confidence: 0, signal: 'empty' };
 
   if (ACTION_PHRASES.test(clause)) return { intent: 'action', confidence: 0.9, signal: 'action_phrase' };
+
+  const leadIn = clause.match(LEAD_IN);
+  if (leadIn) {
+    const rest = classifyClause(leadIn[1]!, endsWithQuestionMark);
+    if (rest.intent) return rest;
+  }
 
   const suggestion = clause.match(SUGGESTION_REQUEST);
   if (suggestion) {
@@ -194,10 +209,14 @@ function classifyClause(raw: string, endsWithQuestionMark: boolean): SentenceVer
   return { intent: null, confidence: 0, signal: 'statement' };
 }
 
-/** Split "explain X and then fix it" into instructions; "add and remove" stays one clause. */
+/**
+ * Split "explain X and then fix it" into instructions; "add and remove" stays one clause. A label
+ * before a colon ("QA comment: please change …", "Note: …") is its own clause, so the words after
+ * it are read as the instruction. (`C:\\…` paths have no space after the colon.)
+ */
 function clauses(sentence: string): string[] {
   const object = '(?:it|this|that|them|the|a|an|my|our|those|these|all|everything)\\b';
-  const parts = sentence.split(new RegExp(`\\s*(?:;|,? and then |, then | then (?=\\w+ ${object})|,? and (?=(?:please |just |also )?\\w+ ${object})|, (?=(?:please |just |now |so )?\\w+ ${object})|,? also (?=\\w+ ))\\s*`));
+  const parts = sentence.split(new RegExp(`\\s*(?::\\s+|;|,? and then |, then | then (?=\\w+ ${object})|,? and (?=(?:please |just |also )?\\w+ ${object})|, (?=(?:please |just |now |so )?\\w+ ${object})|,? also (?=\\w+ ))\\s*`));
   return parts.map(part => part.trim()).filter(Boolean);
 }
 
@@ -207,7 +226,10 @@ export function detectMessageIntent(message: string): IntentDetection {
   if (!text) return { intent: 'unclear', confidence: 0, signal: 'empty' };
   if (text.startsWith('/')) return { intent: 'unclear', confidence: 0, signal: 'command' };
 
-  const sentences = text.match(/[^.!?\n]+[.!?]*/g) ?? [text];
+  // A sentence ends at . ! ? followed by a space, or at a line break: a dot inside a word
+  // ("create qa-report.xlsx with two rows", "edit app.ts") does not end it.
+  const sentences = text.split(/\n+|(?<=[.!?])\s+/).filter(sentence => sentence.trim());
+  if (sentences.length === 0) sentences.push(text);
   let action: SentenceVerdict | null = null;
   let question: SentenceVerdict | null = null;
   for (const sentence of sentences) {

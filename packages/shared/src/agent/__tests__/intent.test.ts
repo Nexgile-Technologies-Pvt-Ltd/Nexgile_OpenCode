@@ -102,4 +102,57 @@ describe('detectMessageIntent', () => {
     expect(detectMessageIntent('What’s wrong with this query?').intent).toBe('question');
     expect(detectMessageIntent('Let’s add a retry').intent).toBe('action');
   });
+
+  describe('QA 2026-11-10 (F4): action requests read as questions', () => {
+    const REVIEW_BATCH = [
+      'Review comments on `C:\\NexgileQA\\project\\README.md` (2 comments):',
+      '',
+      '1. On this passage:',
+      '',
+      '> Hello world',
+      '',
+      '   QA comment: please change this heading to Hello QA',
+      '',
+      '2. On this passage:',
+      '',
+      '> Why this?',
+      '',
+      '   Is this sentence needed?',
+      '',
+      'Please address these comments by editing the file.',
+    ].join('\n');
+
+    it('reads a Markdown Review comment batch as an action', () => {
+      expect(detectMessageIntent(REVIEW_BATCH).intent).toBe('action');
+    });
+
+    it('knows "address" as an action verb', () => {
+      expect(detectMessageIntent('Address the review comments').intent).toBe('action');
+      expect(detectMessageIntent('Please address these comments by editing the file.').intent).toBe('action');
+    });
+
+    it('reads the words after a label and colon as the instruction', () => {
+      expect(detectMessageIntent('QA comment: please change the title').intent).toBe('action');
+      expect(detectMessageIntent('Review comments on foo.md: please fix the typo.').intent).toBe('action');
+      expect(detectMessageIntent('Quick question: how do I add a flag?').intent).toBe('question');
+      expect(detectMessageIntent('Delete C:\\NexgileQA\\notes.md').intent).toBe('action'); // no split at a drive colon
+    });
+
+    it('does not end a sentence at a dot inside a file name', () => {
+      expect(detectMessageIntent('In the project folder, create qa-report.xlsx with two rows. Tell me which tool command you used.').intent).toBe('action');
+      expect(detectMessageIntent('Using the Excel tools, create qa-report.xlsx. Tell me which tool command you used.').intent).toBe('action');
+      expect(detectMessageIntent('Why does qa-report.xlsx have two sheets?').intent).toBe('question');
+    });
+
+    it('reads the instruction after a lead-in phrase', () => {
+      expect(detectMessageIntent('When you are done, run the tests').intent).toBe('action');
+      expect(detectMessageIntent('For the README, add an install section').intent).toBe('action');
+      expect(detectMessageIntent('In this file, why does the loop never end?').intent).toBe('question');
+      expect(detectMessageIntent('If I run the build twice, what happens?').intent).toBe('question');
+    });
+
+    it('still reads review requests that only ask for information as questions', () => {
+      expect(detectMessageIntent('Review the code and tell me what is wrong').intent).toBe('question');
+    });
+  });
 });

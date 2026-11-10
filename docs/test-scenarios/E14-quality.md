@@ -96,6 +96,7 @@ Test scenarios for issues #90 to #93. See [README.md](README.md) for how to run 
 | 93.1 | A question is answered without changes; a request to act runs; the feature can be turned off | As described | e2e intent (KR-33) |
 | 93.2 | Corner: words inside code blocks, quotes, links; a bare "?"; curly apostrophes | Ignored / weak signal / handled | unit intent.test.ts |
 | 93.3 | Corner: the user steers a question into a request to act; retry | Ceiling lifted; same answer kept on retry | unit turn-intent.test.ts › lifts the ceiling… / keeps the request's answer on a retry |
+| 93.4 | Corner (QA 2026-11-10 F4): Markdown Review comment batch, "address", "Label: please change…", a lead-in ("In the project folder, create…"), a dot in a file name (qa-report.xlsx) | Read as an action; Review requests carry the app's `intent: 'action'` hint | unit intent.test.ts, turn-intent.test.ts; e2e markdown-review |
 
 **End-to-end tests (real app)**
 

@@ -73,6 +73,15 @@ describe('smart intent detection for a turn', () => {
     expect(detectTurnIntent(managedSession({ taskRunId: 'run-1' }), 'What changed?', undefined, on)).toBeNull()
   })
 
+  it('takes the app\'s hint instead of reading the message (Markdown Review edit requests)', () => {
+    const managed = managedSession()
+    const detection = detectTurnIntent(managed, 'Review comments on `a.md`: is this needed?', { intent: 'action' }, on)
+    expect(detection).toEqual({ intent: 'action', confidence: 1, signal: 'app_hint' })
+    expect(managed.turnIntent).toEqual(detection)
+    // The setting still wins
+    expect(detectTurnIntent(managedSession(), 'Is this needed?', { intent: 'action' }, { enabled: () => false })).toBeNull()
+  })
+
   it('keeps the request\'s answer on a retry', () => {
     const managed = managedSession()
     const first = detectTurnIntent(managed, 'What does this do?', undefined, on)

@@ -653,6 +653,12 @@ export interface SendMessageOptions {
    * spec request: the server creates the spec folder and tells the agent to write it.
    */
   specType?: import('../specs/types').SpecType
+  /**
+   * Smart intent detection (#93): the app already knows how this message reads, so the
+   * classifier is skipped. Markdown Review (#25) sends its comment batches and "Edit with agent"
+   * requests as `'action'`: they ask the agent to edit the file whatever their wording.
+   */
+  intent?: 'action' | 'question'
 }
 
 // ---------------------------------------------------------------------------

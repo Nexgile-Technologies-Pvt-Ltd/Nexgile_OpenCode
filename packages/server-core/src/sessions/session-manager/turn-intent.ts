@@ -50,7 +50,10 @@ export function detectTurnIntent(
   if (!isAttendedSession(managed) || options?.hidden || message.trim().startsWith('/')) return null
   try {
     if (!enabled()) return null
-    const detection = detectMessageIntent(message)
+    // The app said how the message reads (Markdown Review sends edit requests as actions).
+    const detection: IntentDetection = options?.intent === 'action' || options?.intent === 'question'
+      ? { intent: options.intent, confidence: 1, signal: 'app_hint' }
+      : detectMessageIntent(message)
     managed.turnIntent = detection
     return detection
   } catch (e) {

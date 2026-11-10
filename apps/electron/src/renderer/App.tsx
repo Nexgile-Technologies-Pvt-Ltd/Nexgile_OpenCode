@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useWindowsTitleBarOverlaySync } from '@/components/app-shell/TitleBar'
 import { useTheme } from '@/hooks/useTheme'
 import { useSetAtom, useStore, useAtomValue, useAtom } from 'jotai'
-import type { Session, Workspace, SessionEvent, Message, FileAttachment, StoredAttachment, PermissionRequest, CredentialRequest, CredentialResponse, SetupNeeds, SessionStatus, NewChatActionParams, ContentBadge, LlmConnectionWithStatus, PermissionModeState } from '../shared/types'
+import type { Session, Workspace, SessionEvent, Message, FileAttachment, StoredAttachment, PermissionRequest, CredentialRequest, CredentialResponse, SetupNeeds, SessionStatus, NewChatActionParams, ContentBadge, LlmConnectionWithStatus, PermissionModeState, SendMessageOptions } from '../shared/types'
 import type { SessionDraft, DraftAttachmentRef } from '@nexgile/shared/config'
 import type { SessionOptions, SessionOptionUpdates } from './hooks/useSessionOptions'
 import { defaultSessionOptions, mergeSessionOptions } from './hooks/useSessionOptions'
@@ -1314,7 +1314,7 @@ export default function App() {
     window.electronAPI.sessionCommand(sessionId, { type: 'rename', name })
   }, [updateSessionById])
 
-  const handleSendMessage = useCallback(async (sessionId: string, rawMessage: string, attachments?: FileAttachment[], skillSlugs?: string[], rawExternalBadges?: ContentBadge[]) => {
+  const handleSendMessage = useCallback(async (sessionId: string, rawMessage: string, attachments?: FileAttachment[], skillSlugs?: string[], rawExternalBadges?: ContentBadge[], sendOptions?: Pick<SendMessageOptions, 'intent'>) => {
     try {
       // Step 0: Attach chat context — editor selections added with Cmd/Ctrl+L and `#code`,
       // `#current`… tokens — as collapsed `<context>` blocks at the end of the message.
@@ -1485,6 +1485,7 @@ export default function App() {
         badges: badges.length > 0 ? badges : undefined,
         optimisticMessageId: userMessage.id,
         ...(specType ? { specType } : {}),
+        ...(sendOptions?.intent ? { intent: sendOptions.intent } : {}),
       })
     } catch (error) {
       console.error('Failed to send message:', error)
@@ -1821,7 +1822,8 @@ export default function App() {
       sessionId = session.id
       navigate(routes.view.allSessions(session.id))
     }
-    await handleSendMessage(sessionId, message)
+    // Review comments and "Edit with agent" ask for edits: never let them read as questions (#93).
+    await handleSendMessage(sessionId, message, undefined, undefined, undefined, { intent: 'action' })
   }, [focusedSessionId, windowWorkspaceId, handleCreateSession, handleSendMessage, t])
   const reviewSendTarget = focusedSessionId ? 'current' : 'new'
 
