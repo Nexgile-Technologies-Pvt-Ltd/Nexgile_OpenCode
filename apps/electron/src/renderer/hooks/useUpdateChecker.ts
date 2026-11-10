@@ -126,7 +126,13 @@ export function useUpdateChecker(): UseUpdateCheckerResult {
       const info = await window.electronAPI.checkForUpdates()
       setUpdateInfo(info)
 
-      if (!info.available) {
+      if (info.downloadState === 'error') {
+        // Offline, the release server unreachable, or a download that failed its checksum:
+        // never claim the app is up to date when the check did not work.
+        toast.error(t('toast.failedToCheckUpdates'), {
+          description: info.error || 'Unknown error',
+        })
+      } else if (!info.available) {
         toast.success(t('toast.upToDate'), {
           description: t('toast.versionIsLatest', { version: info.currentVersion }),
           duration: 3000,

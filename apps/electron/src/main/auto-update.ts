@@ -275,6 +275,11 @@ autoUpdater.logger = {
 
 autoUpdater.on('checking-for-update', () => {
   mainLog.info('[auto-update] Checking for updates...')
+  // A new check starts clean: an earlier failure is no longer what the user should see
+  if (updateInfo.downloadState === 'error' || updateInfo.error) {
+    updateInfo = { ...updateInfo, downloadState: 'idle', error: undefined }
+    broadcastUpdateInfo()
+  }
 })
 
 autoUpdater.on('update-available', (info) => {

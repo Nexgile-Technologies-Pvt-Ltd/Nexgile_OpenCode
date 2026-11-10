@@ -1787,6 +1787,7 @@
   "settings.about.updateChannelFailed": "アップデートチャネルを変更できませんでした",
   "settings.about.updateChannelManaged": "組織によって設定されています（管理対象設定）。",
   "settings.about.updateChannelStable": "安定版",
+  "settings.about.updateFailed": "アップデートに失敗しました: {{error}}",
   "settings.about.updateReady": "アップデート準備完了",
   "settings.about.version": "バージョン",
   "settings.about.versionsUnavailable": "リリース一覧を読み込めませんでした",

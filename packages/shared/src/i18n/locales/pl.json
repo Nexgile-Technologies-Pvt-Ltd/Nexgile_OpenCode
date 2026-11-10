@@ -1797,6 +1797,7 @@
   "settings.about.updateChannelFailed": "Nie udało się zmienić kanału aktualizacji",
   "settings.about.updateChannelManaged": "Ustawione przez Twoją organizację (ustawienia zarządzane).",
   "settings.about.updateChannelStable": "Stabilny",
+  "settings.about.updateFailed": "Aktualizacja nie powiodła się: {{error}}",
   "settings.about.updateReady": "Aktualizacja gotowa",
   "settings.about.version": "Wersja",
   "settings.about.versionsUnavailable": "Nie udało się wczytać listy wydań",

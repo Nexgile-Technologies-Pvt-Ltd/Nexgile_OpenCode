@@ -1787,6 +1787,7 @@
   "settings.about.updateChannelFailed": "无法更改更新渠道",
   "settings.about.updateChannelManaged": "由你的组织设置（托管设置）。",
   "settings.about.updateChannelStable": "稳定版",
+  "settings.about.updateFailed": "更新失败：{{error}}",
   "settings.about.updateReady": "更新就绪",
   "settings.about.version": "版本",
   "settings.about.versionsUnavailable": "无法加载版本列表",

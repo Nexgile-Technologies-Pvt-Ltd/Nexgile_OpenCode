@@ -454,6 +454,11 @@ export default function AppSettingsPage() {
                   <span>{t("settings.about.downloading", { version: updateChecker.updateInfo.latestVersion, percent: updateChecker.downloadProgress })}</span>
                 </div>
               )}
+              {isElectron && updateChecker.updateInfo?.downloadState === 'error' && (
+                <span role="alert" className="text-label-sm text-destructive">
+                  {t("settings.about.updateFailed", { error: updateChecker.updateInfo.error || "Unknown error" })}
+                </span>
+              )}
             </div>
           </SettingsRow>
           {isElectron && (

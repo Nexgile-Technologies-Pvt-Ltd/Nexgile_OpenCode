@@ -1787,6 +1787,7 @@
   "settings.about.updateChannelFailed": "Nem sikerült módosítani a frissítési csatornát",
   "settings.about.updateChannelManaged": "A szervezeted állította be (felügyelt beállítások).",
   "settings.about.updateChannelStable": "Stabil",
+  "settings.about.updateFailed": "A frissítés nem sikerült: {{error}}",
   "settings.about.updateReady": "A frissítés készen áll",
   "settings.about.version": "Verzió",
   "settings.about.versionsUnavailable": "Nem sikerült betölteni a kiadások listáját",

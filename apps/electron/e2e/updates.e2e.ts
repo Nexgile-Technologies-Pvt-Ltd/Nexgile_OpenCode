@@ -34,6 +34,8 @@ interface ReleaseServer {
   requests: string[]
   /** Which release /releases/latest/ serves. */
   setLatest(version: string): void
+  /** Serve this release's file with one byte changed (same size, wrong sha512). */
+  corrupt(version: string): void
   close(): Promise<void>
 }
 
@@ -45,6 +47,7 @@ function releaseFile(version: string, marker: string): Buffer {
 async function startReleaseServer(versions: string[], marker: string): Promise<ReleaseServer> {
   let latest = CURRENT_VERSION
   const requests: string[] = []
+  const corrupted = new Set<string>()
   const files = new Map(versions.map(v => [v, releaseFile(v, marker)]))
 
   const feed = (version: string): string => {
@@ -82,7 +85,11 @@ async function startReleaseServer(versions: string[], marker: string): Promise<R
       res.writeHead(200, { 'content-type': 'text/yaml' })
       res.end(feed(version))
     } else {
-      const file = files.get(version)!
+      let file = files.get(version)!
+      if (corrupted.has(version)) {
+        file = Buffer.from(file)
+        file[file.length - 2] = file[file.length - 2]! ^ 0x01
+      }
       res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': String(file.length) })
       res.end(file)
     }
@@ -93,6 +100,7 @@ async function startReleaseServer(versions: string[], marker: string): Promise<R
     url: `http://127.0.0.1:${port}`,
     requests,
     setLatest: (version) => { latest = version },
+    corrupt: (version) => { corrupted.add(version) },
     close: () => new Promise(resolve => server.close(() => resolve())),
   }
 }
@@ -274,4 +282,30 @@ test('a held release is not downloaded on launch, but Check Now and newer releas
     await openSettingsPage(window, 'App')
     await expect(window.getByRole('button', { name: 'Restart to Update to v99.1.0' })).toBeVisible({ timeout: 60_000 })
   }
+})
+
+test('a download that fails its checksum is never installed, and an unreachable release server is an error, not "up to date" (KR-05)', async ({ launch, profile }) => {
+  const { releases, appImage, env } = await prepare(profile, ['99.0.0', CURRENT_VERSION])
+  const installed = readFileSync(appImage, 'utf-8')
+  const { window, pageErrors } = await launch({ env })
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openSettingsPage(window, 'App')
+
+  // A newer release whose file does not match the sha512 in the feed (tampered or truncated)
+  releases.corrupt('99.0.0')
+  releases.setLatest('99.0.0')
+  await aboutCard(window).getByRole('button', { name: 'Check Now' }).click()
+  await expect.poll(() => releases.requests, { timeout: 60_000 }).toContain(`/releases/latest/${APPIMAGE_NAME}`)
+  await expect(aboutCard(window).getByRole('alert').filter({ hasText: 'Update failed:' })).toContainText(/sha512/i, { timeout: 60_000 })
+  await expect(window.getByRole('button', { name: 'Restart to Update to v99.0.0' })).toHaveCount(0)
+  expect(readFileSync(appImage, 'utf-8')).toBe(installed)
+
+  // The release server goes away (offline): Check Now says it failed, never "You're up to date"
+  await releases.close()
+  await aboutCard(window).getByRole('button', { name: 'Check Now' }).click()
+  await expect(window.getByText('Failed to check for updates').first()).toBeVisible({ timeout: 30_000 })
+  await expect(window.getByText("You're up to date")).toHaveCount(0)
+  await expect(window.getByRole('button', { name: 'Restart to Update to v99.0.0' })).toHaveCount(0)
+  expect(readFileSync(appImage, 'utf-8')).toBe(installed)
+  expect(pageErrors).toEqual([])
 })

@@ -1787,6 +1787,7 @@
   "settings.about.updateChannelFailed": "Could not change the update channel",
   "settings.about.updateChannelManaged": "Set by your organization (managed settings).",
   "settings.about.updateChannelStable": "Stable",
+  "settings.about.updateFailed": "Update failed: {{error}}",
   "settings.about.updateReady": "Update ready",
   "settings.about.version": "Version",
   "settings.about.versionsUnavailable": "Couldn't load the list of releases",
