@@ -25,7 +25,7 @@
 
 import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import * as nodePath from 'node:path';
 import { matchIgnoreRules, parseIgnoreFile, type IgnoreRule } from './matcher.ts';
 
 /** One ignore file's content, as captured in a snapshot. */
@@ -70,16 +70,32 @@ export interface CheckPathOptions {
   isDir?: boolean;
 }
 
+/** The path functions the checker uses: `node:path` for this platform, or `path.win32` / `path.posix` (tests). */
+export type IgnorePathApi = Pick<typeof nodePath, 'isAbsolute' | 'relative' | 'resolve' | 'sep'>;
+
+/**
+ * Drop the Windows extended-length / device prefixes (`\\\\?\\C:\\…`, `\\\\.\\C:\\…`,
+ * `\\\\?\\UNC\\server\\share`), so `\\\\?\\C:\\project\\secret` is checked as
+ * `C:\\project\\secret` and cannot slip past the project root comparison.
+ */
+function stripWin32DevicePrefix(path: string, pathApi: IgnorePathApi): string {
+  if (pathApi.sep !== '\\') return path;
+  const m = /^[\\/]{2}[?.][\\/](UNC[\\/])?/i.exec(path);
+  if (!m) return path;
+  return (m[1] ? '\\\\' : '') + path.slice(m[0].length);
+}
+
 /** Expand `~`, strip a leading `@` (Pi strips it too) and resolve against `cwd`. */
-export function resolveToolPath(path: string, cwd: string): string {
-  let p = path.trim();
+export function resolveToolPath(path: string, cwd: string, pathApi: IgnorePathApi = nodePath): string {
+  const { isAbsolute, resolve } = pathApi;
+  let p = stripWin32DevicePrefix(path.trim(), pathApi);
   if (p.startsWith('@')) p = p.slice(1);
   if (p === '~') p = homedir();
   else if (p.startsWith('~/') || p.startsWith('~\\')) p = resolve(homedir(), p.slice(2));
-  return isAbsolute(p) ? resolve(p) : resolve(cwd, p);
+  return isAbsolute(p) ? resolve(p) : resolve(stripWin32DevicePrefix(cwd, pathApi), p);
 }
 
-function isInside(child: string, parent: string, nocase: boolean): boolean {
+function isInside(child: string, parent: string, nocase: boolean, sep: string): boolean {
   const c = nocase ? child.toLowerCase() : child;
   const p = nocase ? parent.toLowerCase() : parent;
   if (c === p) return true;
@@ -87,7 +103,7 @@ function isInside(child: string, parent: string, nocase: boolean): boolean {
   return c.startsWith(prefix);
 }
 
-function toPosix(path: string): string {
+function toPosix(path: string, sep: string): string {
   return path.split(sep).join('/');
 }
 
@@ -112,18 +128,29 @@ function parseCached(source: IgnoreSourceSnapshot, nocase: boolean): IgnoreRule[
   return rules;
 }
 
+export interface AgentIgnoreCheckerOptions {
+  /** Path functions; defaults to `node:path`. Tests pass `path.win32` to check Windows paths on any OS. */
+  pathApi?: IgnorePathApi;
+}
+
 export class AgentIgnoreChecker {
   readonly snapshot: AgentIgnoreSnapshot;
   readonly projectRoot: string;
+  private readonly pathApi: IgnorePathApi;
+  private readonly exemptRoots: readonly string[];
+  private readonly internalPaths: readonly string[];
   /** All rules in precedence order (global first). */
   readonly rules: readonly IgnoreRule[];
   /** Global unanchored rules: the only ones that apply outside the project root. */
   private readonly outsideRules: readonly IgnoreRule[];
   private readonly globalLabels: Set<string>;
 
-  constructor(snapshot: AgentIgnoreSnapshot) {
+  constructor(snapshot: AgentIgnoreSnapshot, options: AgentIgnoreCheckerOptions = {}) {
     this.snapshot = snapshot;
-    this.projectRoot = resolve(snapshot.projectRoot);
+    this.pathApi = options.pathApi ?? nodePath;
+    this.projectRoot = resolveToolPath(snapshot.projectRoot, '', this.pathApi);
+    this.exemptRoots = snapshot.exemptRoots.map((root) => resolveToolPath(root, '', this.pathApi));
+    this.internalPaths = snapshot.internalPaths.map((internal) => resolveToolPath(internal, '', this.pathApi));
     const rules: IgnoreRule[] = [];
     this.globalLabels = new Set();
     for (const source of snapshot.sources) {
@@ -146,13 +173,17 @@ export class AgentIgnoreChecker {
   check(path: string, options: CheckPathOptions = {}): AgentIgnoreMatch | null {
     if (!this.hasRules || typeof path !== 'string' || !path.trim()) return null;
     const nocase = this.snapshot.nocase;
-    const abs = resolveToolPath(path, options.cwd ?? this.projectRoot);
+    const { relative, sep } = this.pathApi;
+    const abs = resolveToolPath(path, options.cwd ?? this.projectRoot, this.pathApi);
     const isDir = () => options.isDir ?? statIsDir(abs);
+    const inside = (child: string, parent: string) => isInside(child, parent, nocase, sep);
 
-    if (isInside(abs, this.projectRoot, nocase)) {
-      const rel = toPosix(relative(this.projectRoot, abs));
+    if (inside(abs, this.projectRoot)) {
+      // `relative` compares case-insensitively on Windows only; the prefix check above already
+      // matched, so on a case-insensitive file system take the rest of the path as written.
+      const rel = toPosix(nocase ? abs.slice(this.projectRoot.length).replace(/^[\\/]+/, '') : relative(this.projectRoot, abs), sep);
       if (!rel) return null; // the project root itself
-      if (this.snapshot.internalPaths.some((internal) => isInside(abs, internal, nocase))) return null;
+      if (this.internalPaths.some((internal) => inside(abs, internal))) return null;
       const first = rel.split('/')[0]!;
       const protectedName = this.snapshot.protectedNames.find((name) => (nocase ? name.toLowerCase() === first.toLowerCase() : name === first));
       const rules = protectedName
@@ -161,10 +192,10 @@ export class AgentIgnoreChecker {
       return this.decide(rules, rel, isDir());
     }
 
-    if (this.snapshot.exemptRoots.some((root) => isInside(abs, root, nocase))) return null;
+    if (this.exemptRoots.some((root) => inside(abs, root))) return null;
     if (this.outsideRules.length === 0) return null;
     // Outside the project only unanchored global patterns apply, at any depth.
-    const rel = toPosix(abs).replace(/^[A-Za-z]:/, '').replace(/^\/+/, '');
+    const rel = toPosix(abs, sep).replace(/^[A-Za-z]:/, '').replace(/^\/+/, '');
     return this.decide(this.outsideRules, rel, isDir());
   }
 

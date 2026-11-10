@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import {
   AgentIgnoreChecker,
   emptyAgentIgnoreChecker,
@@ -114,6 +114,79 @@ describe('AgentIgnoreChecker', () => {
     const c = new AgentIgnoreChecker(snapshot({ nocase: true }));
     expect(c.isIgnored('Secrets/Token.txt')).toBe(true);
     expect(c.isIgnored('/WORK/PROJECT/secrets/x')).toBe(true);
+  });
+
+  it('on a case-insensitive file system takes the path below a differently-cased root as written (macOS)', () => {
+    const c = new AgentIgnoreChecker(snapshot({ nocase: true, sources: [{ label: '.nexgileignore', global: false, content: '/secret/**\n' }] }), { pathApi: posix });
+    // An anchored pattern: the path must be made relative to the root, not walked up with `..`
+    expect(c.check('/WORK/Project/Secret/key.txt')).toMatchObject({ relativePath: 'Secret/key.txt', pattern: '/secret/**' });
+    expect(c.isIgnored('/work/project/other/secret/key.txt')).toBe(false);
+  });
+
+  describe('Windows paths (path.win32, QA 2026-11-10 item 1)', () => {
+    const WIN_ROOT = 'C:\\NexgileQA\\project';
+    const win = (overrides: Partial<AgentIgnoreSnapshot> = {}) => new AgentIgnoreChecker(snapshot({
+      projectRoot: WIN_ROOT,
+      sources: [
+        { label: '~/.nexgile/nexgileignore', global: true, content: '*.pem\n' },
+        { label: '.nexgileignore', global: false, content: 'secret/**\n/config/prod.json\ndeep/**/private/\n' },
+      ],
+      exemptRoots: ['C:\\Users\\qa\\.nexgile'],
+      nocase: true,
+      ...overrides,
+    }), { pathApi: win32 });
+
+    it('blocks backslash, forward-slash and mixed paths inside the project', () => {
+      const c = win();
+      expect(c.check('C:\\NexgileQA\\project\\secret\\key.txt')).toMatchObject({ relativePath: 'secret/key.txt', pattern: 'secret/**' });
+      expect(c.isIgnored('C:/NexgileQA/project/secret/key.txt')).toBe(true);
+      expect(c.isIgnored('C:\\NexgileQA/project\\secret/nested\\deep.txt')).toBe(true);
+      expect(c.isIgnored('secret\\key.txt')).toBe(true);
+      expect(c.isIgnored('key.txt', { cwd: 'C:\\NexgileQA\\project\\secret' })).toBe(true);
+      expect(c.isIgnored('..\\secret\\key.txt', { cwd: 'C:\\NexgileQA\\project\\src' })).toBe(true);
+      expect(c.isIgnored('C:\\NexgileQA\\project\\src\\app.ts')).toBe(false);
+    });
+
+    it('ignores case in the drive letter, the root and the pattern', () => {
+      const c = win();
+      expect(c.isIgnored('c:\\nexgileqa\\PROJECT\\Secret\\Key.txt')).toBe(true);
+      expect(c.check('C:\\NEXGILEQA\\Project\\CONFIG\\Prod.JSON')).toMatchObject({ relativePath: 'CONFIG/Prod.JSON', pattern: '/config/prod.json' });
+      expect(c.isIgnored('C:\\NexgileQA\\project\\src\\CONFIG\\prod.json')).toBe(false); // anchored
+    });
+
+    it('matches nested folders at any depth', () => {
+      const c = win();
+      expect(c.isIgnored('C:\\NexgileQA\\project\\deep\\a\\b\\private\\notes.md')).toBe(true);
+      expect(c.isIgnored('C:\\NexgileQA\\project\\deep\\a\\b\\private', { isDir: true })).toBe(true);
+      expect(c.isIgnored('C:\\NexgileQA\\project\\deep\\a\\b\\public.md')).toBe(false);
+      expect(c.isIgnored('C:\\NexgileQA\\project\\certs\\nested\\server.pem')).toBe(true);
+    });
+
+    it('sees through extended-length (\\\\?\\) and device (\\\\.\\) prefixes', () => {
+      const c = win();
+      expect(c.isIgnored('\\\\?\\C:\\NexgileQA\\project\\secret\\key.txt')).toBe(true);
+      expect(c.isIgnored('\\\\.\\c:\\nexgileqa\\project\\secret\\key.txt')).toBe(true);
+      expect(c.isIgnored('//?/C:/NexgileQA/project/secret/key.txt')).toBe(true);
+    });
+
+    it('does not treat a sibling folder that shares the prefix as inside the project', () => {
+      const c = win();
+      // C:\NexgileQA\project-old is outside: only unanchored global patterns apply there
+      expect(c.isIgnored('C:\\NexgileQA\\project-old\\secret\\key.txt')).toBe(false);
+      expect(c.isIgnored('C:\\NexgileQA\\project-old\\server.pem')).toBe(true);
+    });
+
+    it('works with a UNC project root', () => {
+      const c = win({ projectRoot: '\\\\fileserver\\share\\project' });
+      expect(c.isIgnored('\\\\FILESERVER\\Share\\project\\secret\\key.txt')).toBe(true);
+      expect(c.isIgnored('\\\\?\\UNC\\fileserver\\share\\project\\secret\\key.txt')).toBe(true);
+      expect(c.isIgnored('\\\\fileserver\\share\\project\\src\\a.ts')).toBe(false);
+    });
+
+    it('never blocks the app\'s own folder outside the project', () => {
+      expect(win().isIgnored('C:\\Users\\qa\\.nexgile\\sessions\\x.pem')).toBe(false);
+      expect(win().isIgnored('c:\\users\\QA\\.NEXGILE\\sessions\\x.pem')).toBe(false);
+    });
   });
 
   it('describes the patterns per file, capped', () => {

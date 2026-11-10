@@ -6,11 +6,22 @@
 import { join } from 'node:path'
 import type { ResolvedChatContext } from '@nexgile/shared/protocol'
 import { capText, git, gitTopLevel, isDirectory, readTextFile } from './files'
+import { ignoredFilesNote, type ContextIgnore } from './ignore'
 
 export interface GitDiffOptions {
   maxDiffChars?: number
   maxUntrackedFiles?: number
   maxUntrackedFileBytes?: number
+  /** The agent ignore files: changes to excluded files are left out */
+  ignore?: ContextIgnore
+}
+
+/** Most paths given to one git command (Windows limits a command line to 32,767 characters). */
+const PATHS_PER_COMMAND = 100
+
+/** `:(literal)` so a name with `*`, `?` or `[` is taken as written. */
+function literalPathspec(path: string): string {
+  return `:(literal)${path}`
 }
 
 export async function resolveGitDiffContext(
@@ -26,25 +37,48 @@ export async function resolveGitDiffContext(
 
   const maxDiffChars = options.maxDiffChars ?? 150_000
   const hasHead = (await git(top, ['rev-parse', '--verify', '--quiet', 'HEAD'])).ok
-  const diffArgs = ['--no-color', '--no-ext-diff']
+  const ignore = options.ignore?.withRoot(top)
+  // With ignore rules, --no-renames: a file moved out of an ignored folder shows as a delete plus
+  // an add, so the ignored side can be left out on its own.
+  const diffArgs = ['--no-color', '--no-ext-diff', ...(ignore?.active ? ['--no-renames'] : [])]
+  const isIgnored = (file: string) => !!ignore?.check(join(top, file), false)
+
+  // The diff commands for this mode, each given the paths to show (none = all).
+  const diffRuns: string[][] = mode === 'staged'
+    ? [['diff', '--cached', ...diffArgs]]
+    : hasHead
+      // Against HEAD: staged and unstaged edits in one diff.
+      ? [['diff', 'HEAD', ...diffArgs]]
+      // No commit yet: everything staged, then anything changed since staging.
+      : [['diff', '--cached', ...diffArgs], ['diff', ...diffArgs]]
+  const nameRuns = diffRuns.map(args => [...args, '--name-only', '-z'])
+
+  let files: string[] = []
+  for (const args of nameRuns) files.push(...nulList((await git(top, args)).stdout))
+  files = [...new Set(files)]
+  const hiddenChanged = files.filter(isIgnored)
+  files = files.filter(file => !isIgnored(file))
 
   let diff: string
-  let files: string[]
-  if (mode === 'staged') {
-    diff = (await git(top, ['diff', '--cached', ...diffArgs])).stdout
-    files = lines((await git(top, ['diff', '--cached', '--name-only'])).stdout)
-  } else if (hasHead) {
-    // Against HEAD: staged and unstaged edits in one diff.
-    diff = (await git(top, ['diff', 'HEAD', ...diffArgs])).stdout
-    files = lines((await git(top, ['diff', 'HEAD', '--name-only'])).stdout)
+  if (hiddenChanged.length === 0) {
+    diff = (await Promise.all(diffRuns.map(async args => (await git(top, args)).stdout))).filter(Boolean).join('\n')
   } else {
-    // No commit yet: everything staged, then anything changed since staging.
-    diff = [(await git(top, ['diff', '--cached', ...diffArgs])).stdout, (await git(top, ['diff', ...diffArgs])).stdout].filter(Boolean).join('\n')
-    files = [...new Set([...lines((await git(top, ['diff', '--cached', '--name-only'])).stdout), ...lines((await git(top, ['diff', '--name-only'])).stdout)])]
+    // Only the files the ignore files allow, a batch at a time.
+    const chunks: string[] = []
+    for (const args of diffRuns) {
+      for (let i = 0; i < files.length; i += PATHS_PER_COMMAND) {
+        const out = (await git(top, [...args, '--', ...files.slice(i, i + PATHS_PER_COMMAND).map(literalPathspec)])).stdout
+        if (out) chunks.push(out)
+      }
+    }
+    diff = chunks.join('\n')
   }
 
-  const untracked = mode === 'staged' ? [] : lines((await git(top, ['ls-files', '--others', '--exclude-standard'])).stdout)
+  const untrackedAll = mode === 'staged' ? [] : nulList((await git(top, ['ls-files', '-z', '--others', '--exclude-standard'])).stdout)
+  const untracked = untrackedAll.filter(file => !isIgnored(file))
+  const hidden = hiddenChanged.length + (untrackedAll.length - untracked.length)
   if (!diff.trim() && untracked.length === 0) {
+    if (hidden > 0) throw new Error(`The only ${mode === 'staged' ? 'staged' : 'uncommitted'} changes are in files the agent ignore files exclude, so nothing was added`)
     throw new Error(mode === 'staged' ? 'Nothing is staged' : 'No uncommitted changes')
   }
 
@@ -53,12 +87,18 @@ export async function resolveGitDiffContext(
   parts.push(`Repository: ${top}${branch && branch !== 'HEAD' ? ` (branch ${branch})` : ''}`)
   parts.push(mode === 'staged' ? 'Staged changes:' : hasHead ? 'Uncommitted changes against HEAD:' : 'Changes (no commits yet):')
   if (diff.trim()) parts.push('', capText(diff.trimEnd(), maxDiffChars, 'diff'))
+  if (hidden > 0) parts.push('', ignoredFilesNote(hidden))
 
   if (untracked.length > 0) {
     const maxFiles = options.maxUntrackedFiles ?? 20
     const maxBytes = options.maxUntrackedFileBytes ?? 16 * 1024
     parts.push('', `New untracked files (${untracked.length}):`)
     for (const file of untracked.slice(0, maxFiles)) {
+      // By its real path too: an untracked link may point at an ignored file.
+      if (ignore?.checkRead(join(top, file), false)) {
+        parts.push(`+++ ${file} (left out: links to a file the agent ignore files exclude)`)
+        continue
+      }
       const read = await readTextFile(join(top, file), maxBytes)
       if (!read) {
         parts.push(`+++ ${file} (binary)`)
@@ -77,6 +117,7 @@ export async function resolveGitDiffContext(
   }
 }
 
-function lines(text: string): string[] {
-  return text.split('\n').map(line => line.trim()).filter(Boolean)
+/** Names from a `-z` (NUL-separated) git listing, as they are (no quoting). */
+function nulList(text: string): string[] {
+  return text.split('\0').filter(Boolean)
 }

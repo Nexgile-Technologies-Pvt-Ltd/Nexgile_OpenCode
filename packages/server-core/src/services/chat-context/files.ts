@@ -58,21 +58,34 @@ export interface ListedFiles {
   truncated: boolean
   /** True when .gitignore rules were applied (git ls-files) */
   gitAware: boolean
+  /** Files (and, outside git, folders) left out because `exclude` said so */
+  excluded: number
 }
+
+/** Leave a path out of a listing (the agent ignore files); gets the absolute path. */
+export type ExcludePath = (absPath: string, isDir: boolean) => boolean
 
 /**
  * Files under `dir`. Inside a git repository: tracked and untracked-but-not-ignored files
  * (`git ls-files -co --exclude-standard`); elsewhere a walk that skips build and dependency folders.
  */
-export async function listFiles(dir: string, maxFiles = 2000): Promise<ListedFiles> {
-  const fromGit = await git(dir, ['ls-files', '-co', '--exclude-standard', '--', '.'])
+export async function listFiles(dir: string, maxFiles = 2000, exclude?: ExcludePath): Promise<ListedFiles> {
+  // -z: names as they are (no C-style quoting of spaces, quotes or non-ASCII characters)
+  const fromGit = await git(dir, ['ls-files', '-z', '-co', '--exclude-standard', '--', '.'])
   if (fromGit.ok) {
-    const all = [...new Set(fromGit.stdout.split('\n').map(line => line.trim()).filter(Boolean))].sort()
-    return { files: all.slice(0, maxFiles), truncated: all.length > maxFiles, gitAware: true }
+    let all = [...new Set(fromGit.stdout.split('\0').filter(Boolean))].sort()
+    let excluded = 0
+    if (exclude) {
+      const kept = all.filter(file => !exclude(join(dir, file), false))
+      excluded = all.length - kept.length
+      all = kept
+    }
+    return { files: all.slice(0, maxFiles), truncated: all.length > maxFiles, gitAware: true, excluded }
   }
 
   const files: string[] = []
   let truncated = false
+  let excluded = 0
   async function walk(current: string, depth: number): Promise<void> {
     if (truncated || depth > 12) return
     let entries
@@ -89,14 +102,24 @@ export async function listFiles(dir: string, maxFiles = 2000): Promise<ListedFil
       }
       const full = join(current, entry.name)
       if (entry.isDirectory()) {
-        if (!SKIP_DIRS.has(entry.name)) await walk(full, depth + 1)
+        if (SKIP_DIRS.has(entry.name)) continue
+        // An ignored folder is never entered, so nothing inside it is listed or read.
+        if (exclude?.(full, true)) {
+          excluded++
+          continue
+        }
+        await walk(full, depth + 1)
       } else if (entry.isFile()) {
+        if (exclude?.(full, false)) {
+          excluded++
+          continue
+        }
         files.push(relative(dir, full).split(sep).join('/'))
       }
     }
   }
   await walk(dir, 0)
-  return { files: files.sort(), truncated, gitAware: false }
+  return { files: files.sort(), truncated, gitAware: false, excluded }
 }
 
 export interface TextFileRead {

@@ -15,8 +15,9 @@ import {
   type ChatContextSuggestRequest,
 } from '@nexgile/shared/protocol'
 import { configureCodebaseIndexes } from '@nexgile/shared/codebase-index'
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import type { RpcServer } from '@nexgile/server-core/transport'
-import { chatContextStatus, resolveChatContext, suggestChatContextArguments } from '../../services/chat-context'
+import { chatContextStatus, createContextIgnore, resolveChatContext, suggestChatContextArguments, type ContextIgnore } from '../../services/chat-context'
 import type { HandlerDeps } from '../handler-deps'
 
 export const HANDLED_CHANNELS = [
@@ -37,12 +38,29 @@ export function registerChatContextHandlers(server: RpcServer, deps: HandlerDeps
     return deps.sessionManager.getSessionWorkingDirectory(sessionId) ?? deps.sessionManager.getSessionSnapshot(sessionId)?.workingDirectory ?? undefined
   }
 
+  /**
+   * The agent ignore files for a session's `#token` context: the same project root the agent's
+   * tools use (working directory, else the workspace default), plus the session's other folders.
+   */
+  const contextIgnore = (sessionId: string | undefined, workingDirectory: string | undefined, additionalDirectories?: string[]): ContextIgnore => {
+    let workspaceRootPath: string | undefined
+    try {
+      const workspaceId = sessionId ? deps.sessionManager.getSessionSnapshot(sessionId)?.workspaceId : undefined
+      workspaceRootPath = workspaceId ? getWorkspaceByNameOrId(workspaceId)?.rootPath : undefined
+    } catch {
+      // Unknown workspace: the working directory alone is the project root
+    }
+    return createContextIgnore({ workspaceRootPath, workingDirectory, additionalDirectories })
+  }
+
   server.handle(RPC_CHANNELS.chatContext.RESOLVE, async (_ctx, request: ChatContextResolveRequest): Promise<ChatContextResolveResult> => {
     if (!request || !isKnownProvider(request.provider)) {
       return { ok: false, error: `Unknown context provider: #${String(request?.provider)}` }
     }
     const additionalDirectories = request.sessionId ? deps.sessionManager.getSessionSnapshot(request.sessionId)?.additionalDirectories : undefined
-    const result = await resolveChatContext(request, { workingDirectory: sessionDirectory(request.sessionId), additionalDirectories, sessionId: request.sessionId })
+    const workingDirectory = sessionDirectory(request.sessionId)
+    const ignore = contextIgnore(request.sessionId, workingDirectory, additionalDirectories)
+    const result = await resolveChatContext(request, { workingDirectory, additionalDirectories, sessionId: request.sessionId, ignore })
     if (!result.ok) deps.platform.logger.info?.(`[chat-context] #${request.provider} not added: ${result.error}`)
     return result
   })
@@ -62,7 +80,7 @@ export function registerChatContextHandlers(server: RpcServer, deps: HandlerDeps
     if (!request || !isKnownProvider(request.provider) || typeof request.query !== 'string') return []
     const workingDirectory = request.workingDirectory || sessionDirectory(request.sessionId)
     try {
-      return await suggestChatContextArguments(request, { workingDirectory, sessionId: request.sessionId })
+      return await suggestChatContextArguments(request, { workingDirectory, sessionId: request.sessionId, ignore: contextIgnore(request.sessionId, workingDirectory) })
     } catch {
       return []
     }

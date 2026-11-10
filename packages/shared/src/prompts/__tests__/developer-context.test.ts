@@ -56,6 +56,19 @@ describe('git developer context', () => {
     expect(block!).toContain('packages/shared/changed.txt');
   });
 
+  it('leaves files the agent ignore files exclude out of the changed-files sample', () => {
+    const { root, packageDir } = createGitFixture();
+    mkdirSync(join(root, 'secret'), { recursive: true });
+    writeFileSync(join(root, 'secret', 'key.txt'), 'QA-SECRET');
+    writeFileSync(join(packageDir, 'changed.txt'), 'dirty');
+
+    const block = formatVolatileGitDeveloperContext(packageDir, (path) => path.startsWith(join(root, 'secret')));
+
+    expect(block!).toContain('packages/shared/changed.txt');
+    expect(block!).not.toContain('secret/key.txt');
+    expect(block!).toContain('untrackedFiles: 4'); // counts stay
+  });
+
   it('lists root and selected-path context files relative to git context_root', () => {
     const { root, packageDir } = createGitFixture();
     addTrustedFolder(root); // context files load only from trusted folders (#15)

@@ -7,6 +7,7 @@
 import { basename, join } from 'node:path'
 import type { ResolvedChatContext } from '@nexgile/shared/protocol'
 import { capText, git, gitTopLevel, isDirectory, listFiles, readTextFile, redactUrlCredentials } from './files'
+import { ignoredFilesNote, type ContextIgnore } from './ignore'
 
 const README_NAMES = ['README.md', 'README', 'README.rst', 'README.txt', 'readme.md', 'Readme.md']
 const MANIFEST_NAMES = [
@@ -17,6 +18,8 @@ const MANIFEST_NAMES = [
 export interface RepositoryContextOptions {
   /** Most paths listed in the tree before it is summarized by folder */
   maxTreeFiles?: number
+  /** The agent ignore files: excluded files are neither listed nor read */
+  ignore?: ContextIgnore
 }
 
 export async function resolveRepositoryContext(
@@ -45,9 +48,11 @@ export async function resolveRepositoryContext(
     if (log) parts.push(`Recent commits:\n${log.split('\n').map(l => `  ${l}`).join('\n')}`)
   }
 
-  const listing = await listFiles(top, 50_000)
+  const ignore = options.ignore?.withRoot(top)
+  const listing = await listFiles(top, 50_000, ignore ? (path, isDir) => ignore.check(path, isDir) !== null : undefined)
   const files = listing.files
   parts.push('', `Files: ${files.length}${listing.truncated ? '+' : ''}`)
+  if (listing.excluded > 0) parts.push(ignoredFilesNote(listing.excluded))
   if (files.length <= maxTreeFiles) {
     parts.push(...files)
   } else {
@@ -64,12 +69,13 @@ export async function resolveRepositoryContext(
     parts.push(...rootFiles)
   }
 
-  const readme = README_NAMES.find(n => files.includes(n))
+  const readable = (file: string) => files.includes(file) && !ignore?.checkRead(join(top, file), false)
+  const readme = README_NAMES.find(readable)
   if (readme) {
     const read = await readTextFile(join(top, readme), 24 * 1024)
     if (read) parts.push('', `--- ${readme}${read.cut ? ' (cut)' : ''} ---`, read.text.trimEnd())
   }
-  for (const manifest of MANIFEST_NAMES.filter(n => files.includes(n))) {
+  for (const manifest of MANIFEST_NAMES.filter(readable)) {
     const read = await readTextFile(join(top, manifest), 8 * 1024)
     if (read) parts.push('', `--- ${manifest}${read.cut ? ' (cut)' : ''} ---`, read.text.trimEnd())
   }

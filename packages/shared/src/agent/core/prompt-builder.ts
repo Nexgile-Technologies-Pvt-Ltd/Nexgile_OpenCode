@@ -20,6 +20,7 @@ import {
   formatStableGitDeveloperContext,
   formatVolatileGitDeveloperContext,
 } from '../../prompts/developer-context.ts';
+import { getAgentIgnoreChecker } from '../../ignore/loader.ts';
 import { getSessionPlansPath, getSessionDataPath, getSessionPath } from '../../sessions/storage.ts';
 import type {
   PromptBuilderConfig,
@@ -247,7 +248,22 @@ export class PromptBuilder {
   }
 
   getVolatileDeveloperContext(): string | null {
-    return formatVolatileGitDeveloperContext(this.getSelectedWorkingDirectory());
+    const workingDirectory = this.getSelectedWorkingDirectory();
+    // Changed files the agent ignore files exclude are left out of the sample (E6-4).
+    let isIgnored: ((path: string) => boolean) | undefined;
+    if (workingDirectory) {
+      try {
+        const checker = getAgentIgnoreChecker({
+          ...(this.workspaceRootPath ? { workspaceRootPath: this.workspaceRootPath } : {}),
+          workingDirectory,
+          ...(this.workspaceRootPath ? {} : { projectRoot: workingDirectory }),
+        });
+        if (checker.hasRules) isIgnored = (path) => checker.isIgnored(path, { isDir: false });
+      } catch {
+        // No ignore files could be read: the sample is unfiltered, as before
+      }
+    }
+    return formatVolatileGitDeveloperContext(workingDirectory, isIgnored);
   }
 
   // ============================================================

@@ -2,9 +2,11 @@
  * `#folder <path>`: a folder's file list and the contents of its text files, within a budget.
  */
 
-import { basename, join } from 'node:path'
+import { realpathSync } from 'node:fs'
+import { basename, join, relative } from 'node:path'
 import type { ResolvedChatContext } from '@nexgile/shared/protocol'
-import { isDirectory, listFiles, readTextFile, resolveUserPath } from './files'
+import { gitTopLevel, isDirectory, listFiles, readTextFile, resolveUserPath } from './files'
+import { ignoredFilesNote, ignoredTargetMessage, type ContextIgnore } from './ignore'
 
 export interface FolderContextOptions {
   /** Most files listed */
@@ -13,6 +15,8 @@ export interface FolderContextOptions {
   maxContentChars?: number
   /** Most bytes read from one file */
   maxFileBytes?: number
+  /** The agent ignore files: excluded files are neither listed nor read */
+  ignore?: ContextIgnore
 }
 
 export async function resolveFolderContext(
@@ -28,12 +32,29 @@ export async function resolveFolderContext(
   const dir = resolveUserPath(argument, baseDir)
   if (!(await isDirectory(dir))) throw new Error(`Folder not found: ${dir}`)
 
-  const listing = await listFiles(dir, maxFiles)
+  // The folder's own repository may have its own ignore files (a folder outside the session's).
+  const top = options.ignore ? await gitTopLevel(dir) : null
+  const ignore = options.ignore && top ? options.ignore.withRoot(top) : options.ignore
+  const folderMatch = ignore?.checkRead(dir, true)
+  if (folderMatch) throw new Error(ignoredTargetMessage(`#folder ${argument.trim()}`, folderMatch))
+
+  // A folder reached through a link is checked at its real place too (`linked-secret` -> `secret`).
+  const realDir = ignore ? realPathOr(dir) : dir
+  const excluded = ignore
+    ? (path: string, isDir: boolean) => ignore.check(path, isDir) !== null
+      || (realDir !== dir && ignore.check(join(realDir, relative(dir, path)), isDir) !== null)
+    : undefined
+  const listing = await listFiles(dir, maxFiles, excluded)
+  if (listing.files.length === 0 && listing.excluded > 0) {
+    // `secret/**` excludes everything inside the folder but not the folder itself.
+    throw new Error(`Everything in #folder ${argument.trim()} is excluded by the agent ignore files, so nothing was added. Files they exclude are never sent to the model.`)
+  }
   const lines: string[] = []
   lines.push(`Folder: ${dir}`)
   lines.push(`Files: ${listing.files.length}${listing.truncated ? '+ (list cut)' : ''}${listing.gitAware ? ' (ignored files left out)' : ''}`)
   lines.push('')
   lines.push(...listing.files)
+  if (listing.excluded > 0) lines.push(ignoredFilesNote(listing.excluded))
 
   let used = 0
   const skipped: string[] = []
@@ -43,6 +64,8 @@ export async function resolveFolderContext(
       skipped.push(file)
       continue
     }
+    // By its real path too: a link in the folder may point at an ignored file.
+    if (ignore && (ignore.checkRead(join(dir, file), false) || excluded?.(join(dir, file), false))) continue
     const read = await readTextFile(join(dir, file), maxFileBytes)
     if (!read) continue // binary or unreadable
     const room = maxContentChars - used
@@ -63,5 +86,13 @@ export async function resolveFolderContext(
     label: `${name}/ (${listing.files.length}${listing.truncated ? '+' : ''} ${listing.files.length === 1 && !listing.truncated ? 'file' : 'files'})`,
     body: lines.join('\n'),
     attrs: { path: dir },
+  }
+}
+
+function realPathOr(path: string): string {
+  try {
+    return realpathSync.native(path)
+  } catch {
+    return path
   }
 }

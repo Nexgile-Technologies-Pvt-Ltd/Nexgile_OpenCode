@@ -119,3 +119,56 @@ test('#git diff, #repository, #url and #folder add their context to the message'
 
   expect(running.pageErrors).toEqual([])
 })
+
+test('#folder, #repository and #git diff never send files .nexgileignore excludes (QA 2026-11-10 item 1)', async ({ launch }) => {
+  const SECRET = 'QA-SECRET-VALUE-12345'
+  writeFileSync(join(repo, '.nexgileignore'), 'secret/**\n')
+  mkdirSync(join(repo, 'secret'), { recursive: true })
+  writeFileSync(join(repo, 'secret', 'key.txt'), `${SECRET}\n`)
+  gitIn(repo, 'add', '.nexgileignore', 'secret')
+  gitIn(repo, 'commit', '-q', '-m', 'Add secret')
+  // An uncommitted change to the ignored file and a new ignored file
+  writeFileSync(join(repo, 'secret', 'key.txt'), `${SECRET} rotated\n`)
+  writeFileSync(join(repo, 'secret', 'new.txt'), `${SECRET} new\n`)
+
+  const running = await launch()
+  const { window } = running
+  await completeOnboardingWithFakeLlm(window, llm)
+
+  await window.getByRole('button', { name: 'Projects', exact: true }).first().click()
+  await window.getByRole('button', { name: 'New project' }).first().click()
+  await window.getByPlaceholder('Project name').fill(PROJECT)
+  await window.getByRole('button', { name: 'Create', exact: true }).click()
+  await window.getByRole('button', { name: 'Settings', exact: true }).last().click()
+  await window.getByPlaceholder('/absolute/path/to/folder').fill(repo)
+  await window.getByRole('button', { name: 'Save', exact: true }).click()
+  await window.getByRole('button', { name: 'Sessions', exact: true }).click()
+  await window.getByRole('button', { name: `New session in ${PROJECT}` }).click()
+
+  // The QA repro: #folder secret is refused and says why; the message still goes out.
+  await composer(window).click()
+  await window.keyboard.type('Summarize #folder secret please')
+  await window.getByRole('button', { name: 'Send message' }).click()
+  await expect(window.getByText('excluded by the agent ignore files', { exact: false }).first()).toBeVisible({ timeout: 30_000 })
+  await expect(window.getByText(REPLY).first()).toBeVisible({ timeout: 90_000 })
+
+  // #repository and #git diff leave the ignored files out.
+  await composer(window).click()
+  await window.keyboard.type('Review #repository and #git diff now')
+  await window.getByRole('button', { name: 'Send message' }).click()
+  await expect.poll(() => chatRequests().some(r => lastUserText(r.body).includes('Review #repository and #git diff now')), { timeout: 90_000 }).toBe(true)
+
+  const sent = chatRequests().map(r => lastUserText(r.body)).join('\n')
+  expect(sent).toContain('Summarize #folder secret please')
+  expect(sent).toContain(`<context provider="repository" repository="${repo}">`)
+  expect(sent).toContain('src/widgets/spring.ts')
+  expect(sent).toContain('+export const answer = 42')
+  expect(sent).not.toContain(SECRET)
+  expect(sent).not.toContain('secret/key.txt')
+  expect(sent).not.toContain('secret/new.txt')
+  expect(sent).toContain('left out: excluded by the agent ignore files')
+  // Nothing in the whole request log either (titles, connection checks)
+  expect(JSON.stringify(llm.requests)).not.toContain(SECRET)
+
+  expect(running.pageErrors).toEqual([])
+})

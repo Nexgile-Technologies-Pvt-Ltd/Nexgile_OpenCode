@@ -49,6 +49,7 @@ Test scenarios for issues #55 to #61. See [README.md](README.md) for how to run 
 |---|---|---|---|
 | 56.1 | #git diff, #repository, #url, #folder | Each adds its context to the message | e2e context-providers |
 | 56.2 | Corner: #git diff outside a repo / #url that fails to load | Empty-provider notice / error reason | unit chat-context.test.ts |
+| 56.3 | Corner (QA 2026-11-10 item 1): a token names files the agent ignore files exclude | Refused or left out; see 48.5 | unit chat-context/ignore.test.ts, e2e context-providers |
 
 **End-to-end tests (real app)**
 

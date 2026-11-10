@@ -8,15 +8,26 @@
  * symbols from the index.
  */
 
-import { basename, dirname, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { getCodebaseIndex, type CodebaseSearchHit } from '@nexgile/shared/codebase-index'
 import type { ChatContextArgumentSuggestion, ChatContextStatus, ResolvedChatContext } from '@nexgile/shared/protocol'
+import type { ContextIgnore } from './ignore'
 
 export interface CodebaseContextOptions {
   /** Most snippets added */
   maxHits?: number
   /** Most characters of code in total */
   maxChars?: number
+  /**
+   * The agent ignore files. The index skips `.nexgileignore` matches itself, but not the global
+   * ignore file or the `agentIgnoreFiles` setting, so results are checked again here.
+   */
+  ignore?: ContextIgnore
+}
+
+/** A file of the index (path relative to `folder`) the ignore files exclude. */
+function excludedFromIndex(ignore: ContextIgnore | undefined, folder: string, path: string): boolean {
+  return !!ignore?.checkRead(join(folder, path), false)
 }
 
 const FENCE_LANGUAGE: Record<string, string> = {
@@ -79,11 +90,21 @@ export async function resolveCodebaseContext(
   if (!query) throw new Error('Write what to look for after #codebase, for example #codebase parseConfig')
 
   const index = getCodebaseIndex(folder)
-  const result = await index.search(query, {
-    maxHits: options.maxHits ?? 8,
+  const maxHits = options.maxHits ?? 8
+  const ignore = options.ignore?.active ? options.ignore : undefined
+  const searched = await index.search(query, {
+    // Room for hits the ignore files remove
+    maxHits: ignore ? maxHits * 3 : maxHits,
     maxChars: options.maxChars ?? 24_000,
     maxHitsPerFile: 2,
   })
+  const result = ignore
+    ? {
+        ...searched,
+        hits: searched.hits.filter(hit => !excludedFromIndex(ignore, folder, hit.path)).slice(0, maxHits),
+        otherFiles: searched.otherFiles.filter(file => !excludedFromIndex(ignore, folder, file)),
+      }
+    : searched
   const status = index.status()
   const coverage = `${status.fileCount.toLocaleString('en-US')} indexed files${status.truncated ? ', the folder is larger than the index limit so some files are not indexed' : ''}`
   if (result.hits.length === 0) {
@@ -120,9 +141,12 @@ export function codebaseStatus(folder: string | undefined): ChatContextStatus {
 }
 
 /** Symbols from the index matching what was typed after `#codebase`. */
-export async function suggestCodebaseArguments(folder: string | undefined, query: string, limit = 20): Promise<ChatContextArgumentSuggestion[]> {
+export async function suggestCodebaseArguments(folder: string | undefined, query: string, limit = 20, ignore?: ContextIgnore): Promise<ChatContextArgumentSuggestion[]> {
   if (!folder || !query.trim()) return []
-  const symbols = await getCodebaseIndex(folder).searchSymbols(query, limit)
+  const active = ignore?.active ? ignore : undefined
+  const symbols = (await getCodebaseIndex(folder).searchSymbols(query, active ? limit * 3 : limit))
+    .filter(symbol => !excludedFromIndex(active, folder, symbol.path))
+    .slice(0, limit)
   return symbols.map(symbol => ({
     value: symbol.name,
     label: symbol.name,

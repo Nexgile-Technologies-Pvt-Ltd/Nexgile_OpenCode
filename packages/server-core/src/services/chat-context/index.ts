@@ -20,6 +20,7 @@ import { resolveRepositoryContext } from './repository'
 import { resolveUrlContext } from './url'
 import { resolveDocsContext } from './docs'
 import { codebaseFolder, codebaseStatus, resolveCodebaseContext, suggestCodebaseArguments } from './codebase'
+import type { ContextIgnore } from './ignore'
 
 export { resolveFolderContext } from './folder'
 export { resolveGitDiffContext } from './git-diff'
@@ -27,6 +28,7 @@ export { resolveRepositoryContext } from './repository'
 export { resolveUrlContext, htmlToMarkdown } from './url'
 export { resolveDocsContext, parseDocsSpec } from './docs'
 export { resolveCodebaseContext, codebaseStatus, suggestCodebaseArguments, codebaseFolder, codebaseQueryFromMessage } from './codebase'
+export { createContextIgnore, type ContextIgnore, type ContextIgnoreInput } from './ignore'
 
 export interface ChatContextEnvironment {
   /** The session's working directory, if it has one */
@@ -35,6 +37,11 @@ export interface ChatContextEnvironment {
   additionalDirectories?: string[]
   /** The session, so providers can tell its own data folder from a project folder */
   sessionId?: string
+  /**
+   * The agent ignore files (E6-4). Providers that list or read project files leave out what they
+   * exclude, as the agent's own tools do. The RPC handler always passes it.
+   */
+  ignore?: ContextIgnore
 }
 
 export async function resolveChatContext(
@@ -45,16 +52,16 @@ export async function resolveChatContext(
     let item: ResolvedChatContext
     switch (request.provider) {
       case 'folder':
-        item = await resolveFolderContext(request.argument, await folderBase(request.argument, env))
+        item = await resolveFolderContext(request.argument, await folderBase(request.argument, env), { ignore: env.ignore })
         break
       case 'git':
-        item = await acrossSessionFolders(env, dir => resolveGitDiffContext(request.argument, dir), (items) => {
+        item = await acrossSessionFolders(env, dir => resolveGitDiffContext(request.argument, dir, { ignore: env.ignore }), (items) => {
           const mode = (request.argument ?? 'diff').toLowerCase() === 'staged' ? 'git staged' : 'git diff'
           return `${mode} (${items.length} repositories)`
         })
         break
       case 'repository':
-        item = await acrossSessionFolders(env, dir => resolveRepositoryContext(dir), (items) => `${items.length} folders`)
+        item = await acrossSessionFolders(env, dir => resolveRepositoryContext(dir, { ignore: env.ignore }), (items) => `${items.length} folders`)
         break
       case 'url':
         item = await resolveUrlContext(request.argument)
@@ -63,7 +70,7 @@ export async function resolveChatContext(
         item = await resolveDocsContext(request.argument, env.workingDirectory)
         break
       case 'codebase':
-        item = await resolveCodebaseContext(request.argument, request.message, codebaseFolder(env.workingDirectory, env.sessionId))
+        item = await resolveCodebaseContext(request.argument, request.message, codebaseFolder(env.workingDirectory, env.sessionId), { ignore: env.ignore })
         break
       default:
         return { ok: false, error: `Unknown context provider: #${String(request.provider)}` }
@@ -147,7 +154,7 @@ export async function suggestChatContextArguments(
 ): Promise<ChatContextArgumentSuggestion[]> {
   switch (request.provider) {
     case 'codebase':
-      return suggestCodebaseArguments(codebaseFolder(env.workingDirectory, env.sessionId), request.query, Math.min(Math.max(request.limit ?? 20, 1), 50))
+      return suggestCodebaseArguments(codebaseFolder(env.workingDirectory, env.sessionId), request.query, Math.min(Math.max(request.limit ?? 20, 1), 50), env.ignore)
     default:
       return []
   }
