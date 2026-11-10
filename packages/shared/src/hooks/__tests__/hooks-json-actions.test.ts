@@ -30,6 +30,7 @@ import { httpHookUrlAllowed, interpolableEnvNames, interpolateHeaderValue, subst
 import { verifierGrep, verifierPath, verifierRead } from '../verifier-tools.ts';
 import { computeHooksJsonFingerprint } from '../trust.ts';
 import { hookActionText } from '../list.ts';
+import { parseClaudeHooksObject } from '../claude-format.ts';
 
 let ROOT = '';
 
@@ -485,5 +486,57 @@ describe('per-turn request limits (MSH-13)', () => {
     expect((await session.emit('PostFileSave', saveFile('src/g.ts'))).notices).toEqual([]);
     session.resetMessageBudgets();
     expect((await session.emit('PostFileSave', saveFile('src/f.ts'))).agentContext).toHaveLength(1);
+  });
+});
+
+describe('Claude Code handlers of these types (MSH-13)', () => {
+  function claudeLoaded(document: Record<string, unknown>): LoadedHooksJsonHook[] {
+    const { hooks, issues } = parseClaudeHooksObject(document, { scope: 'project', filePath: `${ROOT}/.claude/settings.json`, platform: 'linux' });
+    expect(issues.filter(issue => issue.level === 'error')).toEqual([]);
+    return hooks;
+  }
+
+  it('a prompt handler from .claude/settings.json asks about Claude Code\'s document and its "no" denies', async () => {
+    const asked: string[] = [];
+    const ask: HookModelAsk = async request => {
+      asked.push(request.prompt);
+      return '{"ok": false, "reason": "it deletes the build folder"}';
+    };
+    const hooks = claudeLoaded({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'prompt', prompt: 'Is this safe? $ARGUMENTS' }] }] } });
+    const { session } = sessionWith(hooks, { ask });
+    const outcome = await session.emit('PreToolUse', bashCall());
+    expect(outcome.blocked).toBe(true);
+    expect(outcome.reason).toContain('it deletes the build folder');
+    // Claude Code's document: hook_event_name PreToolUse, tool_name, tool_input
+    expect(asked[0]).toContain('"tool_name":"Bash"');
+    expect(asked[0]).toContain('"tool_input":{"command":"rm -rf build"}');
+  });
+
+  it('an agent handler is a verifier: it reads files and keeps the agent working', async () => {
+    let turn = 0;
+    const ask: HookModelAsk = async () => {
+      turn++;
+      if (turn === 1) return JSON.stringify({ tool: 'read', path: 'src/app.ts' });
+      return '{"ok": false, "reason": "src/app.ts still has a TODO"}';
+    };
+    const hooks = claudeLoaded({ hooks: { Stop: [{ hooks: [{ type: 'agent', prompt: 'Is every TODO gone from src/?' }] }] } });
+    const { session } = sessionWith(hooks, { ask });
+    const outcome = await session.emit('Stop', { subject: 'completion', fields: { stop: { reason: 'completion', lastAssistantMessage: 'Done', stopHookActive: false } } });
+    expect(outcome.blocked).toBe(true);
+    expect(outcome.reason).toContain('src/app.ts still has a TODO');
+  });
+
+  it('an mcp_tool handler calls the named server\'s tool with Claude Code\'s fields filled in', async () => {
+    const calls: Array<{ server: string; tool: string; arguments: Record<string, unknown> }> = [];
+    const callMcpTool: HookMcpToolCaller = async request => {
+      calls.push({ server: request.server, tool: request.tool, arguments: request.arguments });
+      return { text: '{"decision": "block", "reason": "no deploys on Friday"}', isError: false };
+    };
+    const hooks = claudeLoaded({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'mcp_tool', server: 'policy', tool: 'check', input: { command: '${tool_input.command}' } }] }] } });
+    const { session } = sessionWith(hooks, { callMcpTool });
+    const outcome = await session.emit('PreToolUse', bashCall());
+    expect(calls).toEqual([{ server: 'policy', tool: 'check', arguments: { command: 'rm -rf build' } }]);
+    expect(outcome.blocked).toBe(true);
+    expect(outcome.reason).toContain('no deploys on Friday');
   });
 });

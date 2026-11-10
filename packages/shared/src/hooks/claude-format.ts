@@ -250,7 +250,28 @@ export function parseClaudeHooksObject(document: Record<string, unknown>, option
           return;
         }
         if (handler.type !== 'command') {
-          issue(`Handlers of type "${String(handler.type)}" are not supported here yet; skipped`, 'warning', id);
+          // A plugin's hooks run commands and nothing else: a prompt or agent handler would put the
+          // plugin's words in front of a model (as the Coding Agent's bundles)
+          if (options.origin?.plugin && !options.origin.skill) {
+            issue(`A plugin's hooks run commands only; this "${String(handler.type)}" handler is skipped`, 'warning', id);
+            return;
+          }
+          const translated = translateClaudeActionHandler(handler, { event, claudeEvent, matcherText, matcher, scope, allowOnce: options.allowOnce, warn: message => issue(message, 'warning', id), error: message => issue(message, 'error', id) });
+          if (!translated) return;
+          const parsed = parseHooksJsonHook(translated, scope);
+          if (!parsed.ok) {
+            for (const message of parsed.errors) issue(message, 'error', id);
+            return;
+          }
+          for (const message of parsed.warnings) issue(message, 'warning', id);
+          let once = false;
+          if (options.allowOnce && handler.once === true) once = true;
+          result.hooks.push({
+            scope,
+            filePath,
+            hook: { ...parsed.hook, id, ...(once ? { once: true } : {}) },
+            origin: { ...(options.origin ?? {}), format: 'claude', claudeEvent },
+          });
           return;
         }
         let once = false;
@@ -318,6 +339,73 @@ export function parseClaudeHooksObject(document: Record<string, unknown>, option
     });
   }
   return result;
+}
+
+/** Handler fields a prompt handler may carry. `model` is read and not acted on; `continueOnBlock` too. */
+const PROMPT_HANDLER_KEYS = new Set(['type', 'prompt', 'timeout', 'model', 'continueOnBlock']);
+/** Handler fields an agent handler may carry. `model` is read and not acted on. */
+const AGENT_HANDLER_KEYS = new Set(['type', 'prompt', 'timeout', 'model']);
+/** Handler fields an http handler may carry. */
+const HTTP_HANDLER_KEYS = new Set(['type', 'url', 'headers', 'allowedEnvVars', 'timeout', 'onFailure']);
+/** Handler fields an mcp_tool handler may carry. */
+const MCP_TOOL_HANDLER_KEYS = new Set(['type', 'server', 'tool', 'input', 'timeout']);
+
+/**
+ * A Claude Code handler that is not a command, as a hooks.json hook (MSH-13), or null when it is
+ * skipped (the reason is reported): `prompt` is a prompt hook, `agent` (Claude Code's multi-turn
+ * checker that answers ok) is a verifier hook, and `http` and `mcp_tool` are the hooks of those
+ * types, kept as written (the headers' `$VAR` references read through `allowedEnvVars`, the input's
+ * `${path}` placeholders filled from Claude Code's document). OpenCode's own `agent` hook is an
+ * instruction to the running agent, the same word for a different hook. `timeout` is seconds; a
+ * prompt handler takes 30 and an agent handler 60 when it sets none, as Claude Code does. `model`
+ * is ignored with a warning (Settings > AI > Model for prompt hooks decides), the hook still loading.
+ * As the Coding Agent's claudeCompat.ts (f23a485) does.
+ */
+function translateClaudeActionHandler(
+  handler: Record<string, unknown>,
+  context: {
+    event: HookEventName;
+    claudeEvent: string;
+    matcherText: string;
+    matcher: Record<string, string[]>;
+    scope: HooksJsonScope;
+    allowOnce?: boolean;
+    warn: (message: string) => void;
+    error: (message: string) => void;
+  },
+): Record<string, unknown> | null {
+  const type = handler.type;
+  const action = type === 'prompt' ? 'prompt' : type === 'agent' ? 'verifier' : type === 'http' ? 'http' : type === 'mcp_tool' ? 'mcp_tool' : null;
+  if (!action) {
+    context.warn(`Handlers of type "${String(type)}" have no counterpart here; skipped`);
+    return null;
+  }
+  const allowed = type === 'prompt' ? PROMPT_HANDLER_KEYS : type === 'agent' ? AGENT_HANDLER_KEYS : type === 'http' ? HTTP_HANDLER_KEYS : MCP_TOOL_HANDLER_KEYS;
+  const unknown = Object.keys(handler).filter(key => !allowed.has(key) && !(FALSE_OK_KEYS.has(key) && handler[key] === false) && !(key === 'once' && context.allowOnce));
+  if (unknown.length > 0) {
+    context.warn(`Handler field${unknown.length > 1 ? 's' : ''} ${unknown.map(k => `"${k}"`).join(', ')} not supported here; the handler is skipped`);
+    return null;
+  }
+  if (handler.timeout !== undefined && (typeof handler.timeout !== 'number' || !(handler.timeout > 0))) {
+    context.error('"timeout" must be a positive number of seconds');
+    return null;
+  }
+  if ((action === 'prompt' || action === 'verifier') && handler.model !== undefined) {
+    context.warn(`"model" ${JSON.stringify(handler.model)} is ignored: prompt hooks use the model of Settings > AI > Model for prompt hooks`);
+  }
+  const summary = action === 'http' ? String(handler.url ?? '') : action === 'mcp_tool' ? `${String(handler.server ?? '')} → ${String(handler.tool ?? '')}` : String(handler.prompt ?? '');
+  return {
+    id: 'claude-placeholder',
+    event: context.event,
+    type: action,
+    description: `${context.claudeEvent}${context.matcherText.trim() ? ` (${context.matcherText.trim()})` : ''}: ${type} ${summary}`.slice(0, 500),
+    ...(action === 'prompt' || action === 'verifier' ? { prompt: handler.prompt } : {}),
+    ...(action === 'http' ? { url: handler.url, ...(handler.headers !== undefined ? { headers: handler.headers } : {}), ...(handler.allowedEnvVars !== undefined ? { allowedEnvVars: handler.allowedEnvVars } : {}) } : {}),
+    ...(action === 'mcp_tool' ? { server: handler.server, tool: handler.tool, ...(handler.input !== undefined ? { input: handler.input } : {}) } : {}),
+    ...(handler.timeout !== undefined ? { timeoutMs: Math.round((handler.timeout as number) * 1000) } : {}),
+    ...(Object.keys(context.matcher).length ? { matcher: context.matcher } : {}),
+    ...(action === 'http' && handler.onFailure === 'block' ? { failureMode: 'block' } : {}),
+  };
 }
 
 /** Read one Claude Code settings file's hooks. A missing file loads nothing. */

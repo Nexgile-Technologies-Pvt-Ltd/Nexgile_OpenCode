@@ -133,7 +133,7 @@ describe('reading Claude Code hooks', () => {
           matcher: 'Bash',
           hooks: [
             { type: 'command', command: 'guard', if: 'Bash(git *)' },
-            { type: 'prompt', prompt: 'Is this safe?' },
+            { type: 'telepathy', prompt: 'Is this safe?' },
             { type: 'command', command: 'ok', async: false },
             { type: 'command', command: 'later', once: true },
           ],
@@ -143,9 +143,51 @@ describe('reading Claude Code hooks', () => {
     expect(hooks.map(h => h.hook.id)).toEqual(['claude-pretooluse-0-2']);
     expect(issues.map(i => `${i.hookId}: ${i.message}`)).toEqual([
       'claude-pretooluse-0-0: Handler field "if" not supported here; the handler is skipped',
-      'claude-pretooluse-0-1: Handlers of type "prompt" are not supported here yet; skipped',
+      'claude-pretooluse-0-1: Handlers of type "telepathy" have no counterpart here; skipped',
       'claude-pretooluse-0-3: Handler field "once" not supported here; the handler is skipped',
     ]);
+  });
+
+  it('reads prompt, agent, http and mcp_tool handlers as prompt, verifier, http and mcp_tool hooks (MSH-13)', () => {
+    const { hooks, issues } = parseClaudeHooksObject({
+      hooks: {
+        PreToolUse: [{
+          matcher: 'Bash',
+          hooks: [
+            { type: 'prompt', prompt: 'Is this command safe? $ARGUMENTS', model: 'claude-haiku', continueOnBlock: true },
+            { type: 'http', url: 'http://127.0.0.1:8080/policy', headers: { Authorization: 'Bearer $POLICY_TOKEN' }, allowedEnvVars: ['POLICY_TOKEN'], timeout: 5, onFailure: 'block' },
+            { type: 'mcp_tool', server: 'linear', tool: 'add_comment', input: { body: '${tool_input.command}' } },
+          ],
+        }],
+        Stop: [{ hooks: [{ type: 'agent', prompt: 'Did the agent leave a TODO in src/?', timeout: 90 }] }],
+      },
+    }, { scope: 'project', filePath: 's.json', platform: 'linux' });
+    expect(hooks.map(h => [h.hook.id, h.hook.type, h.hook.event])).toEqual([
+      ['claude-pretooluse-0-0', 'prompt', 'PreToolUse'],
+      ['claude-pretooluse-0-1', 'http', 'PreToolUse'],
+      ['claude-pretooluse-0-2', 'mcp_tool', 'PreToolUse'],
+      ['claude-stop-0-0', 'verifier', 'Stop'],
+    ]);
+    const [prompt, http, mcp, verifier] = hooks.map(h => h.hook);
+    expect(prompt!.prompt).toBe('Is this command safe? $ARGUMENTS');
+    expect(prompt!.timeoutMs).toBe(30_000);
+    expect(prompt!.matcher).toEqual({ tools: ['Bash'] });
+    expect(http).toMatchObject({ url: 'http://127.0.0.1:8080/policy', headers: { Authorization: 'Bearer $POLICY_TOKEN' }, allowedEnvVars: ['POLICY_TOKEN'], timeoutMs: 5_000, failureMode: 'block' });
+    expect(mcp).toMatchObject({ server: 'linear', tool: 'add_comment', input: { body: '${tool_input.command}' } });
+    expect(verifier).toMatchObject({ prompt: 'Did the agent leave a TODO in src/?', timeoutMs: 90_000 });
+    // Each reads Claude Code's document
+    expect(hooks.every(h => h.origin.format === 'claude')).toBe(true)
+    expect(issues.map(i => `${i.hookId}: ${i.message}`)).toEqual([
+      'claude-pretooluse-0-0: "model" "claude-haiku" is ignored: prompt hooks use the model of Settings > AI > Model for prompt hooks',
+    ]);
+  });
+
+  it('a plugin\'s Claude Code hooks run commands only', () => {
+    const { hooks, issues } = parseClaudeHooksObject({
+      hooks: { Stop: [{ hooks: [{ type: 'prompt', prompt: 'ok?' }, { type: 'command', command: 'x' }] }] },
+    }, { scope: 'global', filePath: 'p.json', origin: { plugin: 'acme' }, platform: 'linux' });
+    expect(hooks.map(h => h.hook.type)).toEqual(['command']);
+    expect(issues[0]!.message).toContain('A plugin\'s hooks run commands only');
   });
 
   it('a file with disableAllHooks contributes nothing', () => {
