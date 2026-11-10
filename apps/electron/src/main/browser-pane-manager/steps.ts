@@ -104,8 +104,9 @@ export function browserStep(this: BrowserPaneManager, sessionId: string, browser
   const name = command[0]?.toLowerCase()
 
   if (action.op === 'start') {
-    // A screenshot left over from an earlier command is not this command's
+    // A screenshot or file left over from an earlier command is not this command's
     instance.lastScreenshot = null
+    instance.pendingStepArtifact = null
     const step = instance.steps.start(name, captionFor(instance, command))
     return { id: step.id }
   }
@@ -115,20 +116,26 @@ export function browserStep(this: BrowserPaneManager, sessionId: string, browser
     // The command had no browser when it started (`open`), or its step was dropped
     id = instance.steps.start(name, captionFor(instance, command), Number.isFinite(action.startedAt) ? action.startedAt : Date.now()).id
   }
-  const artifact = action.ok && (name === 'screenshot' || name === 'screenshot-region') ? saveScreenshot(instance) : undefined
-  instance.steps.finish(id, {
+  const produced = instance.pendingStepArtifact ?? undefined
+  instance.pendingStepArtifact = null
+  const artifact = produced ?? (action.ok && (name === 'screenshot' || name === 'screenshot-region') ? saveScreenshot(instance) : undefined)
+  const finished = instance.steps.finish(id, {
     ok: !!action.ok,
     url: pageUrlOf(instance),
     ...(action.ok ? {} : { summary: summarizeBrowserStepFailure(action.error) }),
     ...(artifact ? { artifact } : {}),
   })
   if (name && !NO_THUMBNAIL_COMMANDS.has(name)) void captureStepThumbnail(this, instance, id)
+  // While tracing (BRW-08), the step is kept with a picture of the page
+  if (finished && instance.trace) this.traceStep(instance, finished)
   return { id }
 }
 
 /** Something happened to a browser between the agent's commands. */
 export function noteStep(this: BrowserPaneManager, instance: BrowserInstance, label: string, extra: StepNote = {}): BrowserStep {
-  return instance.steps.note(label, { url: pageUrlOf(instance), ...extra })
+  const step = instance.steps.note(label, { url: pageUrlOf(instance), ...extra })
+  if (instance.trace) this.traceStep(instance, step)
+  return step
 }
 
 /** A browser's steps for the Browser panel, oldest first. */

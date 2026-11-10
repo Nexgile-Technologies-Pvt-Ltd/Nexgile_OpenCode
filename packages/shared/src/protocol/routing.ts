@@ -259,6 +259,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS,
   RPC_CHANNELS.browserPane.STEPS,
   RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT,
+  RPC_CHANNELS.browserPane.RECORD,
   RPC_CHANNELS.browserPane.LIST,
   RPC_CHANNELS.browserPane.NAVIGATE,
   RPC_CHANNELS.browserPane.GO_BACK,

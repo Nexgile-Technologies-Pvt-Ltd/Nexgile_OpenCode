@@ -100,6 +100,14 @@ export interface BrowserInstance {
   stepsEmitTimer: ReturnType<typeof setTimeout> | null
   /** The last screenshot command's picture, until its step keeps it as a file (BRW-05). */
   lastScreenshot: { buffer: Buffer; format: 'png' | 'jpeg' } | null
+  /** The file the agent's command under way produced, for its step (BRW-08: a recording, a trace). */
+  pendingStepArtifact: import('@nexgile/shared/protocol').BrowserStepArtifact | null
+  /** A GIF or video recording of the page (BRW-08). */
+  recording: import('./recording').BrowserRecording | null
+  /** The agent's recording the user stopped in the Browser panel, until its next stop-video reads it. */
+  recordingStoppedByUser: import('@nexgile/shared/protocol').BrowserRecordingSummary | null
+  /** Tracing (BRW-08): steps with pictures, requests and console, saved as a bundle on stop. */
+  trace: import('./tracing').BrowserTrace | null
   downloads: BrowserDownloadEntry[]
   lastLaunchToken: string | null
   /** Background throttling is off: the hidden page keeps painting (agent control, or a capture). */

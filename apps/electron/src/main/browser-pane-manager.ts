@@ -71,11 +71,13 @@ import * as takeoverModule from './browser-pane-manager/takeover'
 import { createPauseRecord } from './browser-pane-manager/pause'
 import * as diagnosticsModule from './browser-pane-manager/diagnostics'
 import * as stepsModule from './browser-pane-manager/steps'
+import * as recordingModule from './browser-pane-manager/recording'
+import * as tracingModule from './browser-pane-manager/tracing'
 import type { BrowserSitePolicy, CompiledSitePolicy, SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
 import type { WebContents } from 'electron'
 import { getBrowserSettings } from '@nexgile/shared/config/storage'
 import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
-import { DEFAULT_BROWSER_SESSION, PageHealthTally, PageSpeedTally, type BrowserDiagnostic, type BrowserDiagnosticFacts, namedSessionPartition, normalizeBrowserSessionName, type BrowserSessionEndReason, type BrowserTakeoverAction, type BrowserTakeoverPanelAction, type BrowserTakeoverStatus, type BrowserStep, type BrowserStepAction, type StepNote } from '@nexgile/shared/protocol'
+import { DEFAULT_BROWSER_SESSION, PageHealthTally, PageSpeedTally, type BrowserDiagnostic, type BrowserDiagnosticFacts, namedSessionPartition, normalizeBrowserSessionName, type BrowserSessionEndReason, type BrowserTakeoverAction, type BrowserTakeoverPanelAction, type BrowserTakeoverStatus, type BrowserStep, type BrowserStepAction, type StepNote, type BrowserRecordingAction, type BrowserRecordingInfo, type BrowserRecordingResult, type BrowserRecordingSummary } from '@nexgile/shared/protocol'
 import { registerNamedPartition } from './browser-pane-manager/named-partitions'
 
 export { BROWSER_PANE_SESSION_PARTITION } from './browser-pane-manager/constants'
@@ -341,6 +343,10 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       stepsRevision: 0,
       stepsEmitTimer: null,
       lastScreenshot: null,
+      pendingStepArtifact: null,
+      recording: null,
+      recordingStoppedByUser: null,
+      trace: null,
       downloads: [],
       lastLaunchToken: null,
       pageWebContentsId: pageView.webContents.id,
@@ -934,6 +940,57 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   openStepArtifact(id: string, filePath: string): Promise<void> {
     return stepsModule.openStepArtifact.call(this, id, filePath)
+  }
+
+  // --- GIF, video and trace recording (BRW-08) ---
+
+  startRecording(instance: BrowserInstance, options: Parameters<typeof recordingModule.startRecording>[1]): Promise<BrowserRecordingInfo> {
+    return recordingModule.startRecording.call(this, instance, options)
+  }
+
+  stopRecording(instance: BrowserInstance, by: 'agent' | 'user'): Promise<BrowserRecordingSummary> | null {
+    return recordingModule.stopRecording.call(this, instance, by)
+  }
+
+  addRecordingChapter(instance: BrowserInstance, title: string, description?: string, durationMs?: number): Promise<void> {
+    return recordingModule.addRecordingChapter.call(this, instance, title, description, durationMs)
+  }
+
+  setRecordingPaused(instance: BrowserInstance, paused: boolean): void {
+    return recordingModule.setRecordingPaused.call(this, instance, paused)
+  }
+
+  browserRecording(sessionId: string, browserSession: string | undefined, action: BrowserRecordingAction): Promise<BrowserRecordingResult> {
+    return recordingModule.browserRecording.call(this, sessionId, browserSession, action)
+  }
+
+  browserRecordingAsync(sessionId: string, browserSession: string | undefined, action: BrowserRecordingAction): Promise<BrowserRecordingResult> {
+    return this.browserRecording(sessionId, browserSession, action)
+  }
+
+  /** The Browser panel's "Record a GIF of this session" and its Stop. */
+  async panelRecording(id: string, op: 'start' | 'stop'): Promise<BrowserRecordingSummary | null> {
+    const instance = this.instances.get(id)
+    if (!instance) throw new Error(`Browser instance not found: ${id}`)
+    if (op === 'start') {
+      await this.startRecording(instance, { format: 'gif', by: 'user' })
+      return null
+    }
+    const summary = await this.stopRecording(instance, 'user')
+    if (summary?.error) throw new Error(summary.error)
+    return summary ?? null
+  }
+
+  startTracing(instance: BrowserInstance): void {
+    return tracingModule.startTracing.call(this, instance)
+  }
+
+  stopTracing(instance: BrowserInstance): ReturnType<typeof tracingModule.stopTracing> {
+    return tracingModule.stopTracing.call(this, instance)
+  }
+
+  traceStep(instance: BrowserInstance, step: BrowserStep): void {
+    return tracingModule.traceStep.call(this, instance, step)
   }
 
   async takePageHealthAsync(sessionId: string, browserSession?: string): Promise<string | null> {

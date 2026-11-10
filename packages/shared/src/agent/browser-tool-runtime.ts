@@ -39,6 +39,7 @@ import {
   type BrowserPageCard,
   type BrowserPageCardStatus,
 } from '../protocol/browser-page-cards.ts';
+import type { BrowserRecordingAction } from '../protocol/browser-recording.ts';
 
 export interface BrowserCommandImage {
   data: string;
@@ -126,6 +127,11 @@ export function getBrowserToolHelp(): string {
     '  release [windowId|all]                         dismiss agent overlay (user keeps browsing)',
     '  close [windowId]                               close & destroy the browser window',
     '  hide [windowId]                                hide the window (keeps state, "open" re-shows)',
+    '  start-video [gif|webm] [--name <file>] [--fps <n>] [--size <w>x<h>]   record the page (GIF by default)',
+    '  video-chapter <title> [--description <text>] [--duration <ms>]       chapter card in the recording',
+    '  stop-video                                     save the recording; the step links the file',
+    '  start-tracing                                  keep each step with a picture, requests and console',
+    '  stop-tracing                                   save the trace (index.html viewer + trace.har)',
     '',
     'Batching (string mode, semicolon-separated, stops after navigation commands):',
     '  fill @e1 user@example.com; fill @e2 password123; click @e3',
@@ -160,6 +166,9 @@ export function getBrowserToolHelp(): string {
     '  focus',
     '  focus browser-1',
     '  windows',
+    '  start-video webm --fps 15',
+    '  video-chapter "Checkout" --description "Pays with the test card"',
+    '  stop-video',
   ].join('\n');
 }
 
@@ -2310,5 +2319,84 @@ async function executeSingleCommand(args: {
     };
   }
 
+  if (RECORDING_COMMANDS.has(cmd)) {
+    const action = parseRecordingCommand(parts);
+    if (!fns.recording) throw new Error(`${cmd} is not available here: this browser cannot record.`);
+    const result = await fns.recording(action);
+    return { output: result.text, appendReleaseHint: false };
+  }
+
   throw new Error(`Unknown browser_tool command "${cmd}". Use "--help" to see supported commands.`);
+}
+
+/** The recording commands (BRW-08), the Coding Agent's browser_start_video / browser_video_chapter / browser_stop_video. */
+export const RECORDING_COMMANDS: ReadonlySet<string> = new Set(['start-video', 'video-chapter', 'stop-video', 'start-tracing', 'stop-tracing']);
+
+/** The value after `--flag` up to the next flag, joined: `--description Signs in and opens the cart`. */
+function flagValue(parts: string[], flag: string): string | undefined {
+  const at = parts.findIndex((part) => part.toLowerCase() === flag);
+  if (at < 0) return undefined;
+  const words: string[] = [];
+  for (const part of parts.slice(at + 1)) {
+    if (/^--[a-z]/i.test(part)) break;
+    words.push(part);
+  }
+  return words.join(' ');
+}
+
+function positiveNumber(raw: string | undefined, what: string): number | undefined {
+  if (raw === undefined) return undefined;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) throw new Error(`${what} must be a positive number, not "${raw}".`);
+  return value;
+}
+
+/**
+ * `start-video [gif|webm] [--name <file>] [--fps <n>] [--size <width>x<height>]`,
+ * `video-chapter <title> [--description <text>] [--duration <ms>]`, `stop-video`,
+ * `start-tracing`, `stop-tracing`.
+ */
+export function parseRecordingCommand(parts: string[]): BrowserRecordingAction {
+  const cmd = parts[0]?.toLowerCase();
+  const rest = parts.slice(1);
+  if (cmd === 'start-video') {
+    const format = rest[0] && !rest[0].startsWith('--') ? rest[0].toLowerCase() : undefined;
+    if (format !== undefined && format !== 'gif' && format !== 'webm') {
+      throw new Error(`start-video records "gif" or "webm", not "${rest[0]}". Example: start-video webm --fps 15`);
+    }
+    const size = flagValue(rest, '--size');
+    let width: number | undefined;
+    let height: number | undefined;
+    if (size !== undefined) {
+      const match = /^(\d+)\s*[x×]\s*(\d+)$/i.exec(size.trim());
+      if (!match) throw new Error(`--size takes <width>x<height>, such as 800x600, not "${size}".`);
+      width = Number(match[1]);
+      height = Number(match[2]);
+    }
+    const name = flagValue(rest, '--name')?.trim();
+    const fps = positiveNumber(flagValue(rest, '--fps'), '--fps');
+    return {
+      op: 'start',
+      ...(format ? { format } : {}),
+      ...(name ? { name } : {}),
+      ...(fps !== undefined ? { fps } : {}),
+      ...(width !== undefined ? { width, height } : {}),
+    };
+  }
+  if (cmd === 'video-chapter') {
+    const titleWords: string[] = [];
+    for (const part of rest) {
+      if (/^--[a-z]/i.test(part)) break;
+      titleWords.push(part);
+    }
+    const title = titleWords.join(' ').trim();
+    if (!title) throw new Error('video-chapter needs a title. Example: video-chapter "Checkout" --description "Pays with the test card"');
+    const description = flagValue(rest, '--description')?.trim();
+    const durationMs = positiveNumber(flagValue(rest, '--duration'), '--duration');
+    return { op: 'chapter', title, ...(description ? { description } : {}), ...(durationMs !== undefined ? { durationMs } : {}) };
+  }
+  if (cmd === 'stop-video') return { op: 'stop' };
+  if (cmd === 'start-tracing') return { op: 'start-trace' };
+  if (cmd === 'stop-tracing') return { op: 'stop-trace' };
+  throw new Error(`"${parts[0]}" is not a recording command.`);
 }

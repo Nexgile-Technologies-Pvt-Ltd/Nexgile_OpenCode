@@ -249,6 +249,12 @@ export interface IBrowserPaneManager {
    */
   pageCardsAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserPageCardAction): Promise<import('@nexgile/shared/protocol').BrowserPageCardStatus>
 
+  /**
+   * The agent's recording commands (BRW-08): start/stop a GIF or WebM recording, add a chapter
+   * card, start/stop a trace. Answers the result's text and the file the command's step links.
+   */
+  browserRecordingAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserRecordingAction): Promise<import('@nexgile/shared/protocol').BrowserRecordingResult>
+
   /** Bind a browser instance to a session */
   bindSession(id: string, sessionId: string, options?: { workspaceId?: string | null }): void
 

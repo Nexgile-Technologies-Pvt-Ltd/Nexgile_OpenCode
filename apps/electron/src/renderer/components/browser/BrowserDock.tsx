@@ -37,6 +37,7 @@ import { BrowserIssuesList } from './BrowserIssuesList'
 import { BrowserStepRail } from './BrowserStepRail'
 import { BrowserPageCard } from './BrowserPageCard'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
+import { BrowserRecordButton } from './BrowserRecordButton'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import type { BrowserDiagnostic, BrowserPageCardAnswer, BrowserStep } from '@nexgile/shared/protocol'
 
@@ -356,6 +357,29 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     })
   }
 
+  // GIF recording from the toolbar (BRW-08); Stop also ends the agent's GIF or video
+  const [gifBusy, setGifBusy] = React.useState(false)
+  const recordGif = async (op: 'start' | 'stop') => {
+    const id = dock.active
+    if (!id || gifBusy) return
+    setGifBusy(true)
+    try {
+      const summary = await window.electronAPI.browserPane.record(id, op)
+      if (summary) {
+        toast.success(t('browser.recording.saved'), {
+          description: summary.path,
+          action: { label: t('browser.recording.open'), onClick: () => openStepArtifact(summary.path) },
+        })
+      }
+    } catch (error) {
+      toast.error(t(op === 'start' ? 'browser.recording.startFailed' : 'browser.recording.saveFailed'), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    } finally {
+      setGifBusy(false)
+    }
+  }
+
   const sendIssuesToChat = (text: string) => {
     window.dispatchEvent(new CustomEvent('craft:insert-text', { detail: { text, sessionId, append: true } }))
   }
@@ -459,6 +483,20 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
             <Circle className="size-[16px]" strokeWidth={2} />
           </PaneButton>
         )}
+
+        <BrowserRecordButton
+          recording={activeInfo?.recording}
+          disabled={!dock.active}
+          busy={gifBusy}
+          onStart={() => { void recordGif('start') }}
+          onStop={() => { void recordGif('stop') }}
+          withTooltip={(label, button) => (
+            <Tooltip>
+              <TooltipTrigger asChild>{button}</TooltipTrigger>
+              <TooltipContent side="top">{label}</TooltipContent>
+            </Tooltip>
+          )}
+        />
 
         <PaneButton label={t('browser.toolbar.steps')} onClick={() => setStepsOpen(open => !open)} disabled={!dock.active} pressed={stepsOpen}>
           <ListOrdered className="size-[18px]" strokeWidth={1.75} />

@@ -14,6 +14,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS,
   RPC_CHANNELS.browserPane.STEPS,
   RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT,
+  RPC_CHANNELS.browserPane.RECORD,
   RPC_CHANNELS.browserPane.LIST,
   RPC_CHANNELS.browserPane.NAVIGATE,
   RPC_CHANNELS.browserPane.GO_BACK,
@@ -94,6 +95,11 @@ export function registerBrowserHandlers(server: RpcServer, deps: HandlerDeps): v
 
   server.handle(RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT, (_ctx, id: string, filePath: string) => {
     return browserPaneManager.openStepArtifact(id, filePath)
+  })
+
+  server.handle(RPC_CHANNELS.browserPane.RECORD, (_ctx, id: string, op: 'start' | 'stop') => {
+    if (op !== 'start' && op !== 'stop') throw new Error(`Unknown recording action: ${String(op)}`)
+    return browserPaneManager.panelRecording(id, op)
   })
 
   server.handle(RPC_CHANNELS.browserPane.LIST, () => {

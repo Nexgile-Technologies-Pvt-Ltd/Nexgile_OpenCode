@@ -767,6 +767,7 @@ export const RPC_CHANNELS = {
     CLEAR_DIAGNOSTICS: 'browser-pane:clear-diagnostics',
     STEPS: 'browser-pane:steps',
     OPEN_STEP_ARTIFACT: 'browser-pane:open-step-artifact',
+    RECORD: 'browser-pane:record',
     LIST: 'browser-pane:list',
     NAVIGATE: 'browser-pane:navigate',
     GO_BACK: 'browser-pane:go-back',

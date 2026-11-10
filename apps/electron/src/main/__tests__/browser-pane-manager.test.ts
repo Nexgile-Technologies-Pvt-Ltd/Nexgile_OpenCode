@@ -1594,6 +1594,113 @@ describe('BrowserPaneManager', () => {
     })
   })
 
+  describe('recording and tracing (BRW-08)', () => {
+    const nodeFs = require('fs') as typeof import('fs')
+    const nodePath = require('path') as typeof import('path')
+    const onSite = (sessionId: string, url = 'http://127.0.0.1:4780/form') => {
+      const id = manager.createForSession(sessionId)
+      const instance = (manager as any).instances.get(id)
+      instance.onInternalPage = false
+      instance.currentUrl = url
+      instance.title = 'Checkout <test>'
+      return { id, instance }
+    }
+    const step = (sessionId: string, command: string[], ok = true) => {
+      const started = manager.browserStep(sessionId, undefined, { op: 'start', command })!
+      manager.browserStep(sessionId, undefined, { op: 'finish', id: started.id, command, startedAt: Date.now(), ok, ...(ok ? {} : { error: 'Element @e9 not found.' }) })
+    }
+
+    it('a trace keeps each step with a picture, the requests as HAR and the console, and the stop step links its viewer', async () => {
+      const { id, instance } = onSite('sess-trace')
+      instance.networkLogs.push({ timestamp: Date.now() - 60_000, method: 'GET', url: 'http://127.0.0.1:4780/before', status: 200, resourceType: 'document', ok: true })
+      const started = await manager.browserRecording('sess-trace', undefined, { op: 'start-trace' })
+      expect(started.text).toContain('Tracing started')
+      await expect(manager.browserRecording('sess-trace', undefined, { op: 'start-trace' })).rejects.toThrow('already on')
+
+      step('sess-trace', ['click', '@e3'])
+      step('sess-trace', ['fill', '@e9', 'x'], false)
+      manager.noteStep(instance, 'You took over the session')
+      instance.networkLogs.push({ timestamp: Date.now(), method: 'POST', url: 'http://127.0.0.1:4780/api/pay?card=test', status: 500, resourceType: 'xhr', ok: false })
+      instance.consoleLogs.push({ timestamp: Date.now(), level: 'error', message: 'Payment <failed>' })
+
+      const stopStep = manager.browserStep('sess-trace', undefined, { op: 'start', command: ['stop-tracing'] })!
+      const saved = await manager.browserRecording('sess-trace', undefined, { op: 'stop-trace' })
+      manager.browserStep('sess-trace', undefined, { op: 'finish', id: stopStep.id, command: ['stop-tracing'], startedAt: Date.now(), ok: true })
+      expect(saved.artifact?.kind).toBe('trace')
+      expect(saved.text).toContain('3 steps, 1 requests, 1 console messages')
+      const viewer = saved.artifact!.path
+      const dir = nodePath.dirname(viewer)
+      expect(dir).toContain(nodePath.join('browser', 'artifacts', 'sess-trace', 'traces'))
+
+      const har = JSON.parse(nodeFs.readFileSync(nodePath.join(dir, 'trace.har'), 'utf8'))
+      expect(har.log.version).toBe('1.2')
+      expect(har.log.entries).toHaveLength(1)
+      expect(har.log.entries[0]).toMatchObject({ request: { method: 'POST', url: 'http://127.0.0.1:4780/api/pay?card=test', queryString: [{ name: 'card', value: 'test' }] }, response: { status: 500 } })
+      const steps = JSON.parse(nodeFs.readFileSync(nodePath.join(dir, 'steps.json'), 'utf8')).steps
+      expect(steps.map((s: any) => [s.label, s.status])).toEqual([['Click @e3', 'ok'], ['Fill in @e9', 'error'], ['You took over the session', 'note']])
+      expect(steps[0].screenshot).toBe('screenshots/0001.jpg')
+      expect(nodeFs.readFileSync(nodePath.join(dir, steps[0].screenshot)).toString()).toBe('fake-jpeg')
+      expect(steps[2].screenshot).toBeUndefined()
+      expect(JSON.parse(nodeFs.readFileSync(nodePath.join(dir, 'console.json'), 'utf8'))).toEqual([expect.objectContaining({ message: 'Payment <failed>' })])
+      const html = nodeFs.readFileSync(viewer, 'utf8')
+      expect(html).toContain('Payment &lt;failed&gt;')
+      expect(html).toContain('Checkout &lt;test&gt;')
+      expect(html).not.toContain('<failed>')
+      expect(html).toContain('src="screenshots/0001.jpg"')
+
+      // "Replay the trace" on the stop-tracing step
+      const last = manager.getSteps(id).at(-1)!
+      expect(last.label).toBe('Save the trace')
+      expect(last.artifact).toEqual({ kind: 'trace', path: viewer })
+      expect(instance.trace).toBeNull()
+      expect((await manager.browserRecording('sess-trace', undefined, { op: 'stop-trace' })).text).toContain('Tracing is not on')
+    })
+
+  it('names the file by time and the page, safe for every file system', async () => {
+    const { recordingFileName, describeRecording } = await import('../browser-pane-manager/recording')
+    const at = Date.UTC(2026, 10, 10, 9, 30, 5, 123)
+    expect(recordingFileName(at, 'Checkout: pay / "now"', 'gif')).toBe('2026-11-10T09-30-05-123Z-Checkout-pay-now.gif')
+    expect(recordingFileName(at, 'demo.webm', 'webm')).toBe('2026-11-10T09-30-05-123Z-demo.webm')
+    expect(recordingFileName(at, undefined, 'gif')).toBe('2026-11-10T09-30-05-123Z.gif')
+    expect(describeRecording({ path: '/a.gif', sidecarPath: '/a.gif.json', format: 'gif', bytes: 10, durationMs: 4_250, frames: 9, width: 800, height: 600, chapters: 0 })).toBe('animated GIF, 4.3 s, 800×600')
+    expect(describeRecording({ path: '/a.webm', sidecarPath: '/a.webm.json', format: 'webm', bytes: 10, durationMs: 12_000, frames: 120, width: 1280, height: 720, chapters: 2 })).toBe('WebM video, 12.0 s, 1280×720, 2 chapters')
+  })
+
+    it('without a recording: stop says nothing was saved and a chapter is refused', async () => {
+      onSite('sess-norec')
+      expect((await manager.browserRecording('sess-norec', undefined, { op: 'stop' })).text).toContain('No recording is running in session "main"')
+      await expect(manager.browserRecording('sess-norec', undefined, { op: 'chapter', title: 'Pay' })).rejects.toThrow('Call start-video first')
+      await expect(manager.browserRecording('sess-norec', undefined, { op: 'chapter', title: '  ' })).rejects.toThrow('needs a title')
+    })
+
+    it('a recording pauses while the user has the browser and its time leaves the pause out; the panel sees it', async () => {
+      const { id, instance } = onSite('sess-pause')
+      const fakeWindow = { isDestroyed: () => false, webContents: { executeJavaScript: mock(async () => true) } }
+      instance.recording = {
+        format: 'webm', by: 'agent', startedAt: Date.now() - 5_000, pausedAt: null, pausedTotal: 0, file: '/tmp/x.webm', fps: 10,
+        window: fakeWindow, latestFrame: null, sentFrame: 'old', sentCaption: null, pumpTimer: null, sending: null, chapters: [], captions: [], stopping: null,
+      }
+      const events: any[] = []
+      manager.onStateChange(info => events.push(info))
+
+      manager.takeoverPanelAction(id, 'take-over')
+      expect(instance.recording.pausedAt).not.toBeNull()
+      expect(fakeWindow.webContents.executeJavaScript).toHaveBeenCalledWith('window.__nexgileRecorder.pause()', true)
+      expect(events.filter(e => e.id === id).at(-1)?.recording).toMatchObject({ format: 'webm', by: 'agent', paused: true })
+      await Bun.sleep(60)
+      manager.takeoverPanelAction(id, 'give-back')
+      expect(instance.recording.pausedAt).toBeNull()
+      expect(instance.recording.pausedTotal).toBeGreaterThanOrEqual(50)
+      expect(instance.recording.sentFrame).toBeNull()
+      expect(fakeWindow.webContents.executeJavaScript).toHaveBeenCalledWith('window.__nexgileRecorder.resume()', true)
+      const info = events.filter(e => e.id === id).at(-1)?.recording
+      expect(info.paused).toBe(false)
+      expect(info.elapsedMs).toBeGreaterThanOrEqual(4_900)
+      expect(info.elapsedMs).toBeLessThan(5_000 + 60)
+      instance.recording = null
+    })
+  })
+
   describe('captures of a hidden page', () => {
     const image = (label: string) => {
       const img = {

@@ -1365,6 +1365,10 @@ export interface BrowserInstanceInfo {
   stepCount?: number
   /** The page's open dialog, file chooser or field picker, shown as a card (BRW-11). */
   pageCard?: import('./browser-page-cards').BrowserPageCard
+  /** A GIF or video recording of this browser runs (BRW-08). */
+  recording?: import('./browser-recording').BrowserRecordingInfo
+  /** The agent traces this browser (BRW-08). */
+  tracing?: boolean
 }
 
 // ---------------------------------------------------------------------------

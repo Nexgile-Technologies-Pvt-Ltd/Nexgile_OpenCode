@@ -1205,6 +1205,8 @@ export interface ElectronAPI {
     steps(id: string): Promise<import('@nexgile/shared/protocol').BrowserStep[]>
     /** Open a file one of the browser's steps produced (BRW-05) */
     openStepArtifact(id: string, filePath: string): Promise<void>
+    /** Record a GIF of the browser from the panel's toolbar, or stop (any) recording and save it (BRW-08) */
+    record(id: string, op: 'start' | 'stop'): Promise<import('@nexgile/shared/protocol').BrowserRecordingSummary | null>
     list(): Promise<BrowserInstanceInfo[]>
     navigate(id: string, url: string): Promise<{ url: string; title: string }>
     goBack(id: string): Promise<void>

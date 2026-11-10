@@ -389,6 +389,23 @@ export function captionForBrowserCommand(parts: readonly string[], nameOf?: (ref
       return 'Close the browser window'
     case 'hide':
       return 'Hide the browser window'
+    case 'start-video':
+      return args[0]?.toLowerCase() === 'webm' ? 'Start a video recording' : 'Start a GIF recording'
+    case 'video-chapter': {
+      const words: string[] = []
+      for (const part of args) {
+        if (isFlag(part)) break
+        words.push(part)
+      }
+      const title = words.join(' ')
+      return title ? `Chapter ${quoted(title)}` : 'Add a chapter'
+    }
+    case 'stop-video':
+      return 'Save the recording'
+    case 'start-tracing':
+      return 'Start tracing'
+    case 'stop-tracing':
+      return 'Save the trace'
     default:
       return cmd && /^[a-z][a-z-]{0,30}$/.test(cmd) ? `Run “${cmd}”` : 'Run a browser command'
   }
@@ -408,6 +425,11 @@ export const NO_THUMBNAIL_COMMANDS: ReadonlySet<string> = new Set([
   'close',
   'hide',
   'focus',
+  'start-video',
+  'video-chapter',
+  'stop-video',
+  'start-tracing',
+  'stop-tracing',
 ])
 
 /** Commands that are no step at all: help text. */

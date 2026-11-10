@@ -37,6 +37,9 @@ export function destroyInstance(this: BrowserPaneManager, id: string): void {
     clearTimeout(instance.stepsEmitTimer)
     instance.stepsEmitTimer = null
   }
+  // A recording running in a browser that closes keeps what it has (BRW-08)
+  if (instance.recording) void this.stopRecording(instance, 'agent')?.catch(() => {})
+  instance.trace = null
   if (instance.diagnosticsEmitTimer) {
     clearTimeout(instance.diagnosticsEmitTimer)
     instance.diagnosticsEmitTimer = null

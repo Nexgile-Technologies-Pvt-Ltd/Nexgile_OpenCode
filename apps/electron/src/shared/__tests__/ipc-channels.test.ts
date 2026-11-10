@@ -76,6 +76,7 @@ const EXPECTED_CHANNELS: string[] = [
   'browser-pane:list',
   'browser-pane:navigate',
   'browser-pane:open-step-artifact',
+  'browser-pane:record',
   'browser-pane:reload',
   'browser-pane:removed',
   'browser-pane:screenshot',

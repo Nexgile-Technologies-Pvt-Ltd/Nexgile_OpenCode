@@ -19,6 +19,7 @@ import { BROWSER_SESSION_NAME_PATTERN, type BrowserSessionEndReason } from '../p
 import type { BrowserTakeoverAction, BrowserTakeoverStatus } from '../protocol/browser-takeover.ts';
 import type { BrowserStepAction } from '../protocol/browser-steps.ts';
 import type { BrowserPageCardAction, BrowserPageCardStatus } from '../protocol/browser-page-cards.ts';
+import type { BrowserRecordingAction, BrowserRecordingResult } from '../protocol/browser-recording.ts';
 
 // Tool result type - matches MCP CallToolResult content blocks
 type ToolResult = {
@@ -210,6 +211,8 @@ export interface BrowserPaneFns {
    * `upload <path…>`, `pick <value>`). Missing where pages have no cards (the user's Chrome).
    */
   pageCards?: (action: BrowserPageCardAction) => Promise<BrowserPageCardStatus>;
+  /** GIF/WebM recording, chapters and tracing (BRW-08). */
+  recording?: (action: BrowserRecordingAction) => Promise<BrowserRecordingResult>;
 }
 
 // ============================================================================
@@ -276,7 +279,11 @@ Examples:
 - \`windows\` — list current browser windows and ownership state
 - \`release [windowId|all]\` — dismiss the agent control overlay when done
 - \`close [windowId]\` — close and destroy the browser window
-- \`hide [windowId]\` — hide the window while preserving state`;
+- \`hide [windowId]\` — hide the window while preserving state
+- \`start-video [gif|webm] [--name <file>] [--fps <n>] [--size <w>x<h>]\` — record the page; a GIF draws each step's caption under the picture
+- \`video-chapter "Checkout" --description "Pays with the test card"\` — a chapter card in the recording
+- \`stop-video\` — save the recording (its path is in the result)
+- \`start-tracing\` / \`stop-tracing\` — keep every step with a picture, the requests (HAR) and the console; stop writes an index.html viewer`;
 
 // ============================================================================
 // Tool Factories

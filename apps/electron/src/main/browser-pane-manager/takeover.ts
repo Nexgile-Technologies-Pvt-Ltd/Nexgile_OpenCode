@@ -81,6 +81,8 @@ function endTakeover(manager: BrowserPaneManager, instance: BrowserInstance, end
   instance.takeover = null
   instance.takeoverEnded = { kind: takeover.kind, end, by, reason: takeover.reason, since: takeover.since, at: Date.now() }
   manager.noteStep(instance, takeoverEndNote(end, by))
+  // The recording goes on now that the agent has the page again (BRW-08)
+  manager.setRecordingPaused(instance, false)
   mainLog.info(`[browser-pane] takeover ended id=${instance.id} kind=${takeover.kind} end=${end} by=${by}`)
   manager.emitStateChange(instance)
 }
@@ -96,6 +98,8 @@ export function takeoverPanelAction(this: BrowserPaneManager, id: string, action
       instance.takeoverEnded = null
       releaseToUser(this, instance)
       this.noteStep(instance, 'You took over the session')
+      // Nothing the user does is recorded (BRW-08)
+      this.setRecordingPaused(instance, true)
       mainLog.info(`[browser-pane] the user took over id=${id} session=${instance.ownerSessionId ?? 'none'} name=${instance.browserSession}`)
       this.emitStateChange(instance)
       return
@@ -136,6 +140,7 @@ export function browserTakeover(this: BrowserPaneManager, sessionId: string, bro
       : { kind: 'challenge', reason: action.reason, since }
     instance.takeoverEnded = null
     releaseToUser(this, instance)
+    this.setRecordingPaused(instance, true)
     showToUser(this, instance)
     mainLog.info(`[browser-pane] the agent hands the browser to the user id=${id} kind=${instance.takeover.kind}`)
     this.emitStateChange(instance)

@@ -15,6 +15,7 @@ import {
 } from './constants'
 import { originOf } from './sign-in-popups'
 import { noteUserInput } from './takeover'
+import { recordingInfo } from './recording'
 import { pauseStateOf } from './pause'
 import { pageCardState } from './page-cards'
 import { PAGE_SPEED_SCRIPT, consoleDiagnostic, notePageSpeedSignal } from './diagnostics'
@@ -400,6 +401,9 @@ export function toInfo(this: BrowserPaneManager, instance: BrowserInstance): Bro
     // The step rail (BRW-05) reads the steps again when this changes
     stepsRevision: instance.stepsRevision,
     stepCount: instance.steps.size,
+    // The toolbar's recording time and Stop (BRW-08)
+    ...(instance.recording ? { recording: recordingInfo(instance.recording) } : {}),
+    ...(instance.trace ? { tracing: true } : {}),
     issueCount: instance.diagnostics.length,
     // Pause (BRW-04): the session bar's Step / Resume and the call that waits
     ...(instance.pause.paused || instance.pause.waiters.length > 0 ? { pause: pauseStateOf(instance) } : {}),

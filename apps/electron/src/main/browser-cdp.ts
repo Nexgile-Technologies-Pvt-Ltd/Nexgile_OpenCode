@@ -388,6 +388,7 @@ export class BrowserCDP {
   private attached = false
   private detachListenerRegistered = false
   private idleDetachTimer: ReturnType<typeof setTimeout> | null = null
+  private screencastListener: ((event: unknown, method: string, params: any) => void) | null = null
   // Map from "@eN" refs to backend node IDs for the current snapshot.
   private refMap: Map<string, number> = new Map()
   // Map from "@eN" refs to semantic details captured during snapshot.
@@ -431,12 +432,64 @@ export class BrowserCDP {
     if (this.idleDetachTimer) {
       clearTimeout(this.idleDetachTimer)
     }
+    // A screencast (BRW-08 recording) keeps the debugger attached until it stops
+    if (this.screencastListener) {
+      this.idleDetachTimer = null
+      return
+    }
     this.idleDetachTimer = setTimeout(() => {
       if (this.attached) {
         mainLog.info('[browser-cdp] idle detach — detaching debugger after inactivity')
         this.detach()
       }
     }, CDP_IDLE_DETACH_MS)
+  }
+
+  /**
+   * Start the page's CDP screencast (BRW-08): every frame the page paints, as a JPEG, until
+   * `stopScreencast`. Each frame is acknowledged at once, so the page keeps sending.
+   */
+  async startScreencast(
+    onFrame: (frame: { data: string; width: number; height: number }) => void,
+    options: { maxWidth: number; maxHeight: number; quality?: number },
+  ): Promise<void> {
+    await this.stopScreencast()
+    await this.ensureAttached()
+    const listener = (_event: unknown, method: string, params: any) => {
+      if (method !== 'Page.screencastFrame' || !params) return
+      void this.webContents.debugger.sendCommand('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => {})
+      onFrame({ data: String(params.data ?? ''), width: Number(params.metadata?.deviceWidth ?? 0), height: Number(params.metadata?.deviceHeight ?? 0) })
+    }
+    this.screencastListener = listener
+    this.webContents.debugger.on('message', listener as any)
+    if (this.idleDetachTimer) {
+      clearTimeout(this.idleDetachTimer)
+      this.idleDetachTimer = null
+    }
+    try {
+      await this.webContents.debugger.sendCommand('Page.startScreencast', {
+        format: 'jpeg',
+        quality: options.quality ?? 80,
+        maxWidth: Math.round(options.maxWidth),
+        maxHeight: Math.round(options.maxHeight),
+        everyNthFrame: 1,
+      })
+    } catch (error) {
+      await this.stopScreencast()
+      throw error
+    }
+  }
+
+  /** Stop the screencast; the debugger detaches when idle again. */
+  async stopScreencast(): Promise<void> {
+    const listener = this.screencastListener
+    if (!listener) return
+    this.screencastListener = null
+    this.webContents.debugger.removeListener('message', listener as any)
+    if (this.attached && !this.webContents.isDestroyed()) {
+      await this.webContents.debugger.sendCommand('Page.stopScreencast').catch(() => {})
+    }
+    this.resetIdleDetachTimer()
   }
 
   detach(): void {

@@ -14,7 +14,7 @@
  */
 
 import { CodedError } from '@nexgile/shared/protocol'
-import type { BrowserInstanceInfo, BrowserSecurityChallenge, BrowserSessionEndReason, BrowserTakeoverAction, BrowserTakeoverStatus, BrowserStepAction } from '@nexgile/shared/protocol'
+import type { BrowserInstanceInfo, BrowserSecurityChallenge, BrowserSessionEndReason, BrowserTakeoverAction, BrowserTakeoverStatus, BrowserStepAction, BrowserRecordingAction, BrowserRecordingResult } from '@nexgile/shared/protocol'
 import type {
   IBrowserPaneManager,
   BrowserClickResult,
@@ -251,6 +251,10 @@ export class RemoteBrowserPaneManager implements IBrowserPaneManager {
       if (action.op === 'status') return { exists: true, card: null }
       throw error
     }
+  }
+
+  async browserRecordingAsync(sessionId: string, browserSession: string | undefined, action: BrowserRecordingAction): Promise<BrowserRecordingResult> {
+    return this.invoke('browserRecording', [sessionId, browserSession, action])
   }
 
   bindSession(id: string, sessionId: string, _options?: { workspaceId?: string | null }): void {

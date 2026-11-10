@@ -261,6 +261,17 @@ Debug runtime issues, requests, synchronization points, and download progress.
 ### `focus [windowId]` / `windows`
 Manage and inspect browser window ownership and visibility.
 
+### Recording: `start-video`, `video-chapter`, `stop-video`, `start-tracing`, `stop-tracing`
+Record what you do when the user asks for a demo, a bug reproduction or proof that a flow works.
+
+- `start-video [gif|webm] [--name <file>] [--fps <n>] [--size <w>x<h>]` starts a recording of the page, a GIF by default. A GIF draws each step's caption ("Click “Sign in”") under the picture. Size defaults to at most 1280 × 800 (GIF 800 × 600), frames to 10 per second (GIF 4).
+- `video-chapter <title> [--description <text>] [--duration <ms>]` holds a chapter card over the page (2 s by default, at most 10 s). Add one per stage of a video.
+- `stop-video` saves the file and a `<file>.json` beside it with the chapters, captions and page. The result gives the path, and the step in the Browser panel links the file.
+- While the user has taken over the browser (or you asked them to), nothing is recorded: the recording goes on when they give it back. The user can stop your recording from the Browser panel; `stop-video` then tells you where it was saved.
+- `start-tracing` keeps every later step with a picture of the page, with the network requests and console messages. `stop-tracing` writes a folder with `index.html` (a viewer that replays the steps), `trace.har` (HAR 1.2), `steps.json`, `console.json` and the pictures. This is OpenCode's equivalent of a Playwright trace: there is no Playwright trace zip.
+
+Recordings and traces are saved under `~/.nexgile/browser/artifacts/<session>/`.
+
 ### Lifecycle commands
 - `release` — dismiss agent overlay, keep window visible for user
 - `hide` — hide window but preserve session state
