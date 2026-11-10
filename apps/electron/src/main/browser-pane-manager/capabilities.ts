@@ -75,11 +75,15 @@ export function toSnapshot(this: BrowserPaneManager, instance: BrowserInstance):
 }
 
 export function toScreenshotWire(this: BrowserPaneManager, result: BrowserScreenshotResult): ScreenshotResultWire {
-  const buf = result.imageBuffer
+  const bytes = (buf: Buffer) => new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
   return {
     imageFormat: result.imageFormat,
-    imageBytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength),
+    imageBytes: bytes(result.imageBuffer),
     metadata: result.metadata,
+    ...(result.parts ? { parts: result.parts.map(part => ({ imageFormat: part.imageFormat, imageBytes: bytes(part.imageBuffer), area: part.area })) } : {}),
+    ...(result.pageSize ? { pageSize: result.pageSize } : {}),
+    ...(result.totalParts !== undefined ? { totalParts: result.totalParts } : {}),
+    ...(result.savedPaths ? { savedPaths: result.savedPaths } : {}),
   }
 }
 

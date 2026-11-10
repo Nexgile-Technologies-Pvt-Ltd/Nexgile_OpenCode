@@ -38,6 +38,8 @@ export interface BrowserScreenshotResult {
   text: string;
   /** The picture for the model; missing for a model that cannot see images. */
   image?: { data: string; mimeType: string };
+  /** A full-page screenshot's other parts, in order after `image` (BRW-14). */
+  moreImages?: Array<{ data: string; mimeType: string }>;
   /** The picture was kept from the model. */
   textOnly: boolean;
 }
@@ -74,13 +76,24 @@ export function browserScreenshotResult(args: {
   save?: boolean;
   /** The page the screenshot shows (for `SCREEN_LOOK_NOTE`). */
   pageUrl?: string;
+  /** A full-page screenshot's other parts (BRW-14). */
+  moreImages?: BrowserScreenshotImage[];
 }): BrowserScreenshotResult {
   const seesImages = args.vision?.seesImages !== false;
+  const more = args.moreImages ?? [];
   let text = args.text;
-  if (args.sessionPath && (args.save || !seesImages)) text += savedScreenshotLines(args.sessionPath, args.image);
+  if (args.sessionPath && (args.save || !seesImages)) {
+    text += savedScreenshotLines(args.sessionPath, args.image);
+    for (const image of more) text += savedScreenshotLines(args.sessionPath, image);
+  }
   if (seesImages) {
     if (args.vision?.checksScreens && isLocalAppUrl(args.pageUrl)) text += `\n\n${SCREEN_LOOK_NOTE}`;
-    return { text, image: { data: args.image.data, mimeType: args.image.mimeType }, textOnly: false };
+    return {
+      text,
+      image: { data: args.image.data, mimeType: args.image.mimeType },
+      ...(more.length > 0 ? { moreImages: more.map(image => ({ data: image.data, mimeType: image.mimeType })) } : {}),
+      textOnly: false,
+    };
   }
   return { text: `${text}\n\n${TEXT_ONLY_SCREENSHOT}`, textOnly: true };
 }

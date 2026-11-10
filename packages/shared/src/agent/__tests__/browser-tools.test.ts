@@ -914,6 +914,37 @@ describe('createBrowserTools', () => {
       expect(text).not.toContain('Warning:')
     })
 
+    it('screenshot --full returns every part of a long page, in order, with what each shows (BRW-14)', async () => {
+      let screenshotArgs: any
+      const part = (y: number, height: number) => ({ imageBuffer: Buffer.from(`part-${y}`), imageFormat: 'jpeg' as const, area: { x: 0, y, width: 1280, height } })
+      mockFns.screenshot = async (args) => {
+        screenshotArgs = args
+        const parts = [part(0, 1500), part(1500, 1500), part(3000, 1500)]
+        return { imageBuffer: parts[0]!.imageBuffer, imageFormat: 'jpeg' as const, parts, pageSize: { width: 1280, height: 4500 }, totalParts: 3, savedPaths: ['/tmp/a-part1.jpg', '/tmp/a-part2.jpg', '/tmp/a-part3.jpg'] }
+      }
+
+      const result = await executeTool(tools, 'browser_tool', { command: 'screenshot --full --scale device --name checkout' })
+      expect(screenshotArgs).toMatchObject({ fullPage: true, scale: 'device', name: 'checkout', format: 'jpeg' })
+      const text: string = result.content[0].text
+      expect(text).toContain('Screenshot of the full page (1280x4500 px) in 3 parts, top to bottom. Each part is at most 2000 px on a side')
+      expect(text).toContain('- Part 2: x 0–1280, y 1500–3000')
+      expect(text).toContain('Scale: device pixels')
+      expect(text).toContain('Saved: /tmp/a-part3.jpg')
+      const images = result.content.filter((block: any) => block.type === 'image') as any[]
+      expect(images.map(image => Buffer.from(image.data, 'base64').toString())).toEqual(['part-0', 'part-1500', 'part-3000'])
+    })
+
+    it('screenshot --full says what a very long page left out, and refuses a bad scale (BRW-14)', async () => {
+      const parts = Array.from({ length: 8 }, (_, i) => ({ imageBuffer: Buffer.from(`p${i}`), imageFormat: 'png' as const, area: { x: 0, y: i * 2000, width: 800, height: 2000 } }))
+      mockFns.screenshot = async () => ({ imageBuffer: parts[0]!.imageBuffer, imageFormat: 'png' as const, parts, pageSize: { width: 800, height: 30000 }, totalParts: 15 })
+      const result = await executeTool(tools, 'browser_tool', { command: 'screenshot --full --png' })
+      expect(result.content[0].text).toContain('Not covered: the page below y 16000 (the page needs 15 parts; at most 8 are taken)')
+      const bad = await executeTool(tools, 'browser_tool', { command: 'screenshot --scale huge' })
+      expect(bad.content[0].text).toContain('screenshot --scale takes css or device.')
+      const noName = await executeTool(tools, 'browser_tool', { command: 'screenshot --name' })
+      expect(noName.content[0].text).toContain('screenshot --name needs a name')
+    })
+
     it('prints warnings of a plain screenshot', async () => {
       mockFns.screenshot = async () => ({
         imageBuffer: Buffer.from('fake-png-data'),

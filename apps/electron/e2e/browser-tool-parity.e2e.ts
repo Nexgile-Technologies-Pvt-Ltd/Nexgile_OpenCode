@@ -8,6 +8,7 @@
  * `unroute` gives the page the app's real answer again. Then the verify commands, a locator,
  * fill-form, hover with the mouse, a drop, and one request in full.
  */
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -160,4 +161,56 @@ test('route answers with a 500 and the session shows Mocked; accessibility, offl
   // A drop of data on an element
   expect(result(27)).toContain('Dropped text/plain data on @e7.')
   expect(result(28)).toContain('Done: "dropped:apple" is visible on the page.')
+})
+
+/** A PNG's width and height, from its header. */
+function pngSize(file: string): { width: number; height: number } {
+  const bytes = readFileSync(file)
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }
+}
+
+test('screenshot --full takes a long page in parts of at most 2000 px, and --name keeps them as files (BRW-14)', async ({ launch, profile }) => {
+  site = await startSiteServer()
+  const tall = `${site.allowedOrigin}/tall`
+  const tool = (command: string | string[]) => ({ toolPattern: /browser_tool$/, arguments: { command } })
+  llm = await startScriptedLlmServer({
+    model: MODEL,
+    script: [
+      { toolPattern: /^read$/i, arguments: { path: join(profile.configDir, 'docs', 'browser-tools.md') } },
+      /* 1 */ tool(['navigate', tall]),
+      /* 2 */ tool('screenshot --full --png --name tall-page'),
+      /* 3 */ tool('evaluate window.scrollY'),
+      /* 4 */ tool('screenshot --png --scale device'),
+    ],
+    finalReply: 'Took the page.',
+  })
+
+  const { window } = await launch()
+  await setUpCustomEndpoint(window, llm.baseUrl, MODEL)
+  await sendMessage(window, 'Take the whole tall page')
+  await expect.poll(() => llm!.toolResult(4), { timeout: 120_000 }).toBeDefined()
+
+  const full = llm.toolResult(2)!
+  // The page is the three 1500 px bands under the fixture's header
+  const size = /Screenshot of the full page \((\d+)x(\d+) px\) in 3 parts, top to bottom/.exec(full)
+  expect(size).not.toBeNull()
+  const height = Number(size![2])
+  expect(height).toBeGreaterThanOrEqual(4500)
+  expect(height).toBeLessThanOrEqual(6000)
+  const partLines = [...full.matchAll(/^- Part (\d): x 0–\d+, y (\d+)–(\d+)$/gm)].map(match => ({ top: Number(match[2]), bottom: Number(match[3]) }))
+  expect(partLines).toHaveLength(3)
+  expect(partLines[0]!.top).toBe(0)
+  expect(partLines[2]!.bottom).toBe(height)
+  for (const part of partLines) expect(part.bottom - part.top).toBeLessThanOrEqual(2000)
+  const saved = [...full.matchAll(/^Saved: (.+)$/gm)].map(match => match[1]!.trim())
+  expect(saved).toHaveLength(3)
+  for (const [index, file] of saved.entries()) {
+    expect(file).toContain(join('browser', 'artifacts'))
+    expect(file).toMatch(new RegExp(`-tall-page-part${index + 1}\\.png$`))
+    expect(existsSync(file)).toBe(true)
+    expect(pngSize(file).height).toBe(partLines[index]!.bottom - partLines[index]!.top)
+  }
+  // The page is scrolled back where it was
+  expect(llm.toolResult(3)).toContain('0')
+  expect(llm.toolResult(4)).toContain('Scale: device pixels')
 })

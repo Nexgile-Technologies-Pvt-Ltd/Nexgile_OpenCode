@@ -404,21 +404,21 @@ export class RemoteBrowserPaneManager implements IBrowserPaneManager {
   // ---------------------------------------------------------------------------
 
   private fromScreenshotWire(wire: ScreenshotResultWire): BrowserScreenshotResult {
-    const bytes = wire.imageBytes
-    // Structured clone on the WS layer may deliver this as a Uint8Array or as
+    // Structured clone on the WS layer may deliver bytes as a Uint8Array or as
     // a serialized object with `data` field — accept both.
-    let buffer: Buffer
-    if (bytes instanceof Uint8Array) {
-      buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-    } else if (bytes && typeof bytes === 'object' && 'data' in (bytes as object)) {
-      buffer = Buffer.from((bytes as { data: number[] }).data)
-    } else {
-      buffer = Buffer.from(bytes as unknown as ArrayBufferLike)
+    const toBuffer = (bytes: Uint8Array): Buffer => {
+      if (bytes instanceof Uint8Array) return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      if (bytes && typeof bytes === 'object' && 'data' in (bytes as object)) return Buffer.from((bytes as { data: number[] }).data)
+      return Buffer.from(bytes as unknown as ArrayBufferLike)
     }
     return {
-      imageBuffer: buffer,
+      imageBuffer: toBuffer(wire.imageBytes),
       imageFormat: wire.imageFormat,
       metadata: wire.metadata,
+      ...(wire.parts ? { parts: wire.parts.map(part => ({ imageBuffer: toBuffer(part.imageBytes), imageFormat: part.imageFormat, area: part.area })) } : {}),
+      ...(wire.pageSize ? { pageSize: wire.pageSize } : {}),
+      ...(wire.totalParts !== undefined ? { totalParts: wire.totalParts } : {}),
+      ...(wire.savedPaths ? { savedPaths: wire.savedPaths } : {}),
     }
   }
 }

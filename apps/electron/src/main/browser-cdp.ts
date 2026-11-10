@@ -984,6 +984,31 @@ export class BrowserCDP {
     }
   }
 
+  /** The document's whole size in CSS pixels (BRW-14: a full-page screenshot). */
+  async getPageContentSize(): Promise<{ width: number; height: number }> {
+    const metrics = await this.send('Page.getLayoutMetrics')
+    const content = metrics?.cssContentSize ?? metrics?.contentSize ?? {}
+    return { width: Math.max(1, Math.ceil(Number(content.width) || 1)), height: Math.max(1, Math.ceil(Number(content.height) || 1)) }
+  }
+
+  /**
+   * One part of the page, past the viewport when it must be (BRW-14). `clip` is in CSS pixels
+   * from the top left of the document; `scale` multiplies the device pixel ratio (1/dpr gives
+   * CSS pixels). Chrome can wait forever on a page that does not paint: the caller sets a time limit.
+   */
+  async captureClip(clip: { x: number; y: number; width: number; height: number; scale: number }, options: { format: 'png' | 'jpeg'; quality?: number }): Promise<Buffer> {
+    const result = await this.send('Page.captureScreenshot', {
+      format: options.format,
+      ...(options.format === 'jpeg' ? { quality: options.quality ?? 80 } : {}),
+      captureBeyondViewport: true,
+      fromSurface: true,
+      clip,
+    })
+    const data = typeof result?.data === 'string' ? result.data : ''
+    if (!data) throw new Error('Page.captureScreenshot returned no image')
+    return Buffer.from(data, 'base64')
+  }
+
   async renderTemporaryOverlay(params: {
     geometries: ElementGeometry[]
     includeMetadata?: boolean

@@ -722,6 +722,10 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   async screenshot(id: string, options?: BrowserScreenshotOptions): Promise<BrowserScreenshotResult> {
     const result = await screenshots.screenshot.call(this, id, options)
     this.keepScreenshotForStep(id, result)
+    if (options?.name) {
+      const instance = this.instances.get(id)
+      if (instance) result.savedPaths = screenshots.saveNamedScreenshot(instance, options.name, result)
+    }
     return result
   }
 

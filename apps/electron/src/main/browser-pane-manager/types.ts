@@ -178,6 +178,12 @@ export interface BrowserScreenshotOptions {
   annotate?: boolean
   format?: 'png' | 'jpeg'
   jpegQuality?: number
+  /** The whole scrollable page, in parts of at most 2000 px a side (BRW-14) */
+  fullPage?: boolean
+  /** 'css' (default): CSS pixels; 'device': the device's own pixels */
+  scale?: 'css' | 'device'
+  /** Keep the picture as a file named `<time>-<name>` with the browser's step files */
+  name?: string
 }
 
 export interface BrowserConsoleEntry {
@@ -310,6 +316,13 @@ export interface BrowserScreenshotResult {
     }
     targetMode?: 'coords' | 'ref' | 'selector'
   }
+  /** A full-page screenshot: every part in order, the first being `imageBuffer` (BRW-14) */
+  parts?: Array<{ imageBuffer: Buffer; imageFormat: 'png' | 'jpeg'; area: { x: number; y: number; width: number; height: number } }>
+  /** A full-page screenshot: the page's size, and how many parts the whole page needs */
+  pageSize?: { width: number; height: number }
+  totalParts?: number
+  /** The files a named screenshot was kept as */
+  savedPaths?: string[]
 }
 
 export interface LastBrowserAction {

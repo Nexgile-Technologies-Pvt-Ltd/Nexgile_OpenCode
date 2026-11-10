@@ -606,9 +606,10 @@ export async function executeSessionTool(
             sessionPath: getSessionPath(this.config.workspace.rootPath, this._sessionId),
             save: true,
             pageUrl: result.pageUrl,
+            ...(result.moreImages ? { moreImages: result.moreImages } : {}),
           });
           if (shot.textOnly && vision) callbacks?.onBrowserTextOnly?.(vision.model);
-          return { content: shot.text, isError: false, ...(shot.image ? { images: [shot.image] } : {}) };
+          return { content: shot.text, isError: false, ...(shot.image ? { images: [shot.image, ...(shot.moreImages ?? [])] } : {}) };
         }
 
         return { content, isError: false };

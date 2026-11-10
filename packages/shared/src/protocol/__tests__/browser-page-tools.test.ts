@@ -36,14 +36,14 @@ describe('accessibility report', () => {
   it('heads the report with the page, the axe-core version and the count, and notes frames', () => {
     const text = formatAccessibilityReport({
       page: '/items',
-      axeVersion: '4.10.3',
+      axeVersion: '4.14.0',
       violations: [violation('region', 'moderate'), violation('image-alt', 'critical')],
       elementCount: 2,
       incomplete: 1,
       hasFrames: true,
     })
     const lines = text.split('\n')
-    expect(lines[0]).toBe('Accessibility check of /items (axe-core 4.10.3, WCAG 2.2 A and AA): 2 rules failed on 2 elements.')
+    expect(lines[0]).toBe('Accessibility check of /items (axe-core 4.14.0, WCAG 2.2 A and AA): 2 rules failed on 2 elements.')
     expect(lines[1]).toStartWith('- image-alt (critical')
     expect(lines[2]).toStartWith('- region (moderate')
     expect(text).toContain('Frames inside the page are not checked.')
@@ -57,7 +57,7 @@ describe('accessibility report', () => {
     expect(accessibilityPageLabel('http://127.0.0.1:1/items?x=1')).toBe('/items?x=1')
     expect(accessibilityResultOf({ missing: true }, 'http://h/', undefined).ok).toBe(false)
     expect(accessibilityResultOf({ noMatch: true }, 'http://h/a', '#nope')).toEqual({ ok: false, message: 'No element on /a matches "#nope", so nothing was checked. Leave out the selector to check the whole page.' })
-    const ok = accessibilityResultOf({ version: '4.10.3', violations: [violation('label', 'critical')], elementCount: 1, incomplete: 0, hasFrames: false }, 'http://h/a', 'main')
+    const ok = accessibilityResultOf({ version: '4.14.0', violations: [violation('label', 'critical')], elementCount: 1, incomplete: 0, hasFrames: false }, 'http://h/a', 'main')
     expect(ok.ok && ok.problems).toBe(1)
     expect(ok.ok && ok.text).toStartWith('Accessibility check of "main" on /a')
     // The page script runs only the WCAG A and AA tags

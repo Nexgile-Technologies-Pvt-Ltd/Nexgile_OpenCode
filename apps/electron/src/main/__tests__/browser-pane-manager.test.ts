@@ -2784,7 +2784,7 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Brow
         if (list[0]!.code.startsWith('typeof window.axe')) return false
         if (list[0]!.code.includes('axe.run')) {
           return {
-            version: '4.10.3',
+            version: '4.14.0',
             violations: [
               { id: 'region', impact: 'moderate', help: 'All page content should be contained by landmarks', tags: ['best-practice'], nodeCount: 1, nodes: [{ target: 'h1', html: '<h1>' }] },
               { id: 'image-alt', impact: 'critical', help: 'Images must have alternative text', tags: ['wcag2a', 'wcag111'], nodeCount: 1, nodes: [{ target: 'img', html: '<img src="/x.png">' }] },
@@ -2801,7 +2801,7 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Brow
       // axe-core itself is loaded from the app, not fetched
       expect(codes.some(code => code.includes('(function (define, module, exports)') && code.length > 100_000)).toBe(true)
       const lines = result.text.split('\n')
-      expect(lines[0]).toBe('Accessibility check of /items (axe-core 4.10.3, WCAG 2.2 A and AA): 2 rules failed on 2 elements.')
+      expect(lines[0]).toBe('Accessibility check of /items (axe-core 4.14.0, WCAG 2.2 A and AA): 2 rules failed on 2 elements.')
       expect(lines[1]).toStartWith('- image-alt (critical, WCAG A, 1.1.1)')
       expect(lines[2]).toStartWith('- region (moderate)')
       expect(result.problems).toBe(2)

@@ -7,7 +7,10 @@
 
 import { BrowserWindow, screen } from 'electron'
 import { BROWSER_DEVICE_INFO, isMobileBrowserDevice } from '@nexgile/shared/protocol'
+import { mkdirSync, writeFileSync } from 'fs'
+import { join } from 'path'
 import { mainLog } from '../logger'
+import { stepArtifactDir } from './steps'
 import type { ElementGeometry } from '../browser-cdp'
 import {
   SCREENSHOT_HIDDEN_CAPTURE_ATTEMPTS,
@@ -38,6 +41,7 @@ export function suspendOverlayForCapture(this: BrowserPaneManager, instance: Bro
 
 export async function screenshot(this: BrowserPaneManager, id: string, options?: BrowserScreenshotOptions): Promise<BrowserScreenshotResult> {
   const instance = this.requireAliveInstance(id)
+  if (options?.fullPage) return fullPageScreenshot.call(this, instance, options)
 
   // Hide native agent overlay so it doesn't appear in captures
   const suspendedOverlay = this.suspendOverlayForCapture(instance)
@@ -55,6 +59,7 @@ export async function screenshot(this: BrowserPaneManager, id: string, options?:
         dpr: viewport.dpr,
         format: options?.format,
         jpegQuality: options?.jpegQuality,
+        ...(options?.scale === 'device' ? { keepDevicePixels: true } : {}),
       })
 
       // Warnings (a stale frame, a reveal) always reach the agent, metadata or not.
@@ -288,6 +293,7 @@ export async function capturePageWithRecovery(
     dpr?: number
     format?: 'png' | 'jpeg'
     jpegQuality?: number
+    keepDevicePixels?: boolean
   },
 ): Promise<{ imageBuffer: Buffer; imageFormat: 'png' | 'jpeg'; warnings: string[] }> {
   // A hidden page stops painting. Captured while its surface lingers, it gave its last frame,
@@ -313,12 +319,13 @@ export async function capturePageWhenPainted(
     dpr?: number
     format?: 'png' | 'jpeg'
     jpegQuality?: number
+    keepDevicePixels?: boolean
   },
 ): Promise<{ imageBuffer: Buffer; imageFormat: 'png' | 'jpeg'; warnings: string[] }> {
   let rescueUsed = false
   let sawDisplaySurfaceUnavailable = false
   const warnings: string[] = []
-  const imageOpts = { dpr: options.dpr, format: options.format, jpegQuality: options.jpegQuality }
+  const imageOpts = { dpr: options.dpr, format: options.format, jpegQuality: options.jpegQuality, keepDevicePixels: options.keepDevicePixels }
 
   const painting = await this.pageIsPainting(instance, SCREENSHOT_FRAME_TIMEOUT_MS)
   if (!painting) {
@@ -493,6 +500,8 @@ export async function capturePageImage(
     dpr?: number
     format?: 'png' | 'jpeg'
     jpegQuality?: number
+    /** `screenshot --scale device` (BRW-14): keep the device's pixels, not CSS pixels */
+    keepDevicePixels?: boolean
   },
 ): Promise<{ buffer: Buffer; format: 'png' | 'jpeg' } | null> {
   const captureOpts = options.useHiddenCaptureOptions
@@ -517,7 +526,9 @@ export async function capturePageImage(
   // Downscale from device pixels to CSS pixels so screenshot coordinates
   // match click-at viewport coordinates (uses Skia Lanczos via 'best')
   const dpr = options.dpr ?? 1
-  if (device) {
+  if (options.keepDevicePixels) {
+    // as captured: device pixels
+  } else if (device) {
     const target = options.rect ?? device
     const size = image.getSize()
     if (size.width !== target.width || size.height !== target.height) {
@@ -556,4 +567,163 @@ export async function waitForScreenshotReadiness(this: BrowserPaneManager, insta
   }
 
   await this.sleep(SCREENSHOT_RETRY_DELAY_MS)
+}
+
+/** The longest side of one part of a full-page screenshot: any provider takes it, at full size (BRW-14). */
+export const FULL_PAGE_PART_MAX_SIDE = 2000
+/** At most this many parts; the rest of a very long page is reported as not covered. */
+export const FULL_PAGE_MAX_PARTS = 8
+/** Time for one part: Chrome's capture past the viewport can hang on a page that stopped painting. */
+export const FULL_PAGE_PART_TIMEOUT_MS = 15_000
+
+type PageArea = { x: number; y: number; width: number; height: number }
+
+/** `width` x `height` cut into a grid of parts of at most `maxSide` a side, row by row. */
+export function splitPageIntoParts(width: number, height: number, maxSide: number): PageArea[] {
+  const columns = Math.max(1, Math.ceil(width / maxSide))
+  const rows = Math.max(1, Math.ceil(height / maxSide))
+  const partWidth = Math.ceil(width / columns)
+  const partHeight = Math.ceil(height / rows)
+  const parts: PageArea[] = []
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const x = column * partWidth
+      const y = row * partHeight
+      parts.push({ x, y, width: Math.min(partWidth, width - x), height: Math.min(partHeight, height - y) })
+    }
+  }
+  return parts
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms} ms`)), ms) }),
+  ]).finally(() => { if (timer) clearTimeout(timer) })
+}
+
+/**
+ * `screenshot --full` (BRW-14): the whole scrollable page, as the reference takes it. A page over
+ * 2000 px a side comes back in parts, in order, each at full size (one image that long is refused
+ * by providers or shrunk past reading). A desktop page is taken with Chrome's capture past the
+ * viewport. A phone or tablet stays one (its touch and mobile layout): Chrome's capture past the
+ * screen would make it a desktop for that picture, so its page is scrolled and taken one screen at
+ * a time, as is a desktop page whose capture past the viewport fails or hangs.
+ */
+async function fullPageScreenshot(this: BrowserPaneManager, instance: BrowserInstance, options: BrowserScreenshotOptions): Promise<BrowserScreenshotResult> {
+  const format = options.format ?? 'png'
+  const quality = options.jpegQuality ?? 80
+  const suspendedOverlay = this.suspendOverlayForCapture(instance)
+  const unthrottled = !instance.rendersWhileHidden
+  if (unthrottled) this.setRendersWhileHidden(instance, true)
+  const warnings: string[] = []
+  try {
+    const viewport = await instance.cdp.getViewportMetrics()
+    const size = await instance.cdp.getPageContentSize()
+    const onDevice = isMobileBrowserDevice(instance.device)
+    const ratio = options.scale === 'device' ? (onDevice ? instance.deviceScale : viewport.dpr) || 1 : 1
+    const maxSide = Math.max(1, Math.floor(FULL_PAGE_PART_MAX_SIDE / ratio))
+
+    let parts: NonNullable<BrowserScreenshotResult['parts']> | undefined
+    let totalParts = 0
+    if (!onDevice) {
+      const areas = splitPageIntoParts(size.width, size.height, maxSide)
+      totalParts = areas.length
+      try {
+        parts = []
+        for (const area of areas.slice(0, FULL_PAGE_MAX_PARTS)) {
+          const imageBuffer = await withTimeout(
+            instance.cdp.captureClip({ ...area, scale: ratio / (viewport.dpr || 1) }, { format, quality }),
+            FULL_PAGE_PART_TIMEOUT_MS,
+            'The capture of the page past its viewport',
+          )
+          parts.push({ imageBuffer, imageFormat: format, area })
+        }
+      } catch (error) {
+        mainLog.warn(`[browser-pane] full-page capture past the viewport failed id=${instance.id}: ${error instanceof Error ? error.message : String(error)}; taking it one screen at a time`)
+        parts = undefined
+      }
+    }
+
+    if (!parts) {
+      // One screen at a time: scroll, wait for the page to paint, take the viewport
+      const screens: PageArea[] = []
+      for (let y = 0; y < size.height && screens.length < FULL_PAGE_MAX_PARTS; y += viewport.height) {
+        screens.push({ x: 0, y, width: viewport.width, height: Math.min(viewport.height, size.height - y) })
+      }
+      totalParts = Math.max(1, Math.ceil(size.height / Math.max(1, viewport.height)))
+      parts = []
+      try {
+        for (const screenArea of screens) {
+          const scrolled = await instance.pageView.webContents.executeJavaScript(
+            `new Promise(resolve => { window.scrollTo(${viewport.scrollX}, ${screenArea.y}); requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.scrollY || 0))) })`,
+            true,
+          ).catch(() => screenArea.y) as number
+          const captured = await this.capturePageWhenPainted(instance, {
+            mode: 'raw',
+            errorPrefix: 'screenshot',
+            dpr: viewport.dpr,
+            format,
+            jpegQuality: quality,
+            ...(options.scale === 'device' ? { keepDevicePixels: true } : {}),
+          })
+          warnings.push(...captured.warnings)
+          // The last screen of a page stops at its end: say which part of the page it shows
+          const top = Number.isFinite(scrolled) ? Math.round(scrolled) : screenArea.y
+          parts.push({ imageBuffer: captured.imageBuffer, imageFormat: captured.imageFormat, area: { x: 0, y: top, width: viewport.width, height: Math.min(viewport.height, size.height - top) } })
+          if (top + viewport.height >= size.height) break
+        }
+      } finally {
+        await instance.pageView.webContents.executeJavaScript(`window.scrollTo(${viewport.scrollX}, ${viewport.scrollY}); true`, true).catch(() => undefined)
+      }
+      if (onDevice) warnings.push(`Taken one screen at a time, scrolled, so the page stays a ${instance.device} (its touch and mobile layout).`)
+    }
+
+    const first = parts[0]
+    if (!first) throw new Error('The full-page screenshot took no picture. Wait for the page to load (browser_tool wait network-idle), then try again.')
+    const after = await instance.cdp.getPageContentSize().catch(() => size)
+    if (after.width !== size.width || after.height !== size.height) {
+      warnings.push(`The page changed size while it was taken (${size.width}x${size.height} px, then ${after.width}x${after.height} px): what loaded as it was taken may be missing.`)
+    }
+    return {
+      imageBuffer: first.imageBuffer,
+      imageFormat: first.imageFormat,
+      parts,
+      pageSize: size,
+      totalParts,
+      metadata: warnings.length > 0 ? { mode: 'raw', warnings } : undefined,
+    }
+  } finally {
+    if (unthrottled && !instance.agentControl?.active) this.setRendersWhileHidden(instance, false)
+    this.restoreOverlayAfterCapture(instance, suspendedOverlay)
+  }
+}
+
+/** A name a screenshot file can carry: letters, digits, `.`, `_` and `-`, at most 60. */
+export function screenshotFileName(name: string): string {
+  return name.trim().replace(/\.(png|jpe?g)$/i, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60) || 'screenshot'
+}
+
+/**
+ * `screenshot --name <name>` (BRW-14): the picture kept as `<time>-<name>.<ext>` (a full page's parts
+ * as `-part<N>`) with the browser's step files, in the app's folder, never the project. Its step opens
+ * the first one. Returns the files.
+ */
+export function saveNamedScreenshot(instance: BrowserInstance, name: string, result: BrowserScreenshotResult): string[] {
+  const dir = stepArtifactDir(instance, 'screenshot')
+  mkdirSync(dir, { recursive: true })
+  const stem = `${new Date().toISOString().replace(/[:.]/g, '-')}-${screenshotFileName(name)}`
+  const ext = (format: 'png' | 'jpeg') => (format === 'jpeg' ? 'jpg' : 'png')
+  const images = result.parts && result.parts.length > 1
+    ? result.parts.map((part, index) => ({ buffer: part.imageBuffer, file: `${stem}-part${index + 1}.${ext(part.imageFormat)}` }))
+    : [{ buffer: result.imageBuffer, file: `${stem}.${ext(result.imageFormat)}` }]
+  const paths = images.map(({ buffer, file }) => {
+    const path = join(dir, file)
+    writeFileSync(path, buffer)
+    return path
+  })
+  instance.lastScreenshot = null
+  instance.pendingStepArtifact = { kind: 'screenshot', path: paths[0]! }
+  return paths
 }

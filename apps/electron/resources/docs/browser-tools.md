@@ -267,6 +267,10 @@ Convenience command: writes text to clipboard then triggers Ctrl+V (or Cmd+V on 
 ### `screenshot` / `screenshot --annotated` / `screenshot-region ...`
 Capture full-window or targeted screenshots. `--annotated` overlays `@eN` labels on interactive elements for easier ref debugging.
 
+- `screenshot --full` takes the whole scrollable page. A page over 2000 px tall or wide comes back as several images, in order (each at most 2000 px a side, so you see it at full size); the result says which part of the page each shows, and what a very long page left out (at most 8 parts). A phone or tablet stays one while it is taken: its page is scrolled and taken a screen at a time.
+- `--scale device` keeps the device's own pixels (sharper, larger); the default, `css`, gives CSS pixels, the same as `click-at` coordinates.
+- `--name <name>` (such as `--name checkout-page`) keeps the picture as `<time>-<name>.<ext>` with the browser's step files, outside the project; the result gives its path and the step opens it.
+
 A model that cannot see images (a custom endpoint's model with image input off) never gets the picture: the screenshot is saved in the session's folder for the person (the result names the file), and the result says it was not shown to you. Judge the page from `snapshot` and its page-health line then, and never say what a screenshot shows. The chat says once that screens are checked as text only.
 
 ### Checking a page you changed (Code, Debug, Dev and UI Designer modes)

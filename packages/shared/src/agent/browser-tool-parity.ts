@@ -23,7 +23,7 @@
  * | browser_handle_dialog          | tool `browser_handle_dialog` (BRW-11)                           |
  * | browser_tabs                   | `tabs [list/select <n>/close <n>]`; a new page is a `session`   |
  * | browser_wait_for               | `wait <text/selector/url/network-idle> …`                       |
- * | browser_take_screenshot        | `screenshot` (➕ `screenshot-region`, `--annotated`)            |
+ * | browser_take_screenshot        | `screenshot [--full] [--scale css|device] [--name <n>]` (➕ region, `--annotated`) |
  * | browser_console_messages       | `console [limit] [level]`                                       |
  * | browser_network_requests       | `network [limit] [status]` (numbered)                           |
  * | browser_network_request        | `network-request <n> [part]`                                    |

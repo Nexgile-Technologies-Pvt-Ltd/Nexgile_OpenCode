@@ -66,6 +66,12 @@ export interface BrowserScreenshotArgs {
   annotate?: boolean
   format?: 'png' | 'jpeg'
   jpegQuality?: number
+  /** The whole scrollable page, in parts of at most 2000 px a side (BRW-14) */
+  fullPage?: boolean
+  /** 'css' (default): CSS pixels; 'device': the device's own pixels */
+  scale?: 'css' | 'device'
+  /** Keep the picture as a file named `<time>-<name>` with the browser's step files */
+  name?: string
 }
 
 /** How a click reached the element: trusted mouse input, or DOM events (`note` says why). */
@@ -76,10 +82,24 @@ export interface BrowserClickResult {
   popup?: string
 }
 
+export interface BrowserScreenshotPart {
+  imageBuffer: Buffer
+  imageFormat: 'png' | 'jpeg'
+  /** The part of the page it shows, in CSS pixels from the top left of the document */
+  area: { x: number; y: number; width: number; height: number }
+}
+
 export interface BrowserScreenshotResult {
   imageBuffer: Buffer
   imageFormat: 'png' | 'jpeg'
   metadata?: Record<string, unknown>
+  /** A full-page screenshot: every part in order, the first being `imageBuffer` (BRW-14) */
+  parts?: BrowserScreenshotPart[]
+  /** A full-page screenshot: the page's size, and how many parts the whole page needs */
+  pageSize?: { width: number; height: number }
+  totalParts?: number
+  /** The files a named screenshot was kept as */
+  savedPaths?: string[]
 }
 
 export interface BrowserConsoleArgs {
@@ -362,12 +382,13 @@ export function createBrowserTools(options: BrowserToolsOptions) {
           if (result.image) {
             // A model that cannot see images gets the saved file's name instead of the picture (BRW-15)
             const vision = options.getModelVision?.();
-            const shot = browserScreenshotResult({ text, image: result.image, vision, sessionPath: options.sessionPath, pageUrl: result.pageUrl });
+            const shot = browserScreenshotResult({ text, image: result.image, vision, sessionPath: options.sessionPath, pageUrl: result.pageUrl, ...(result.moreImages ? { moreImages: result.moreImages } : {}) });
             if (shot.textOnly && vision) options.onTextOnly?.(vision.model);
             return {
               content: [
                 { type: 'text' as const, text: shot.text },
                 ...(shot.image ? [{ type: 'image' as const, data: shot.image.data, mimeType: shot.image.mimeType }] : []),
+                ...(shot.moreImages ?? []).map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType })),
               ],
             };
           }

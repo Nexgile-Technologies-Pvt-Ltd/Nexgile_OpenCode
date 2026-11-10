@@ -102,6 +102,13 @@ export async function startSiteServer(): Promise<SiteServer> {
         <script>throw new Error('Fixture: uncaught error on load')</script>`))
       return
     }
+    if (path === '/tall') {
+      // A page 4500 px tall in three bands (BRW-14: screenshot --full in parts)
+      res.end(page('Tall page', `
+        <style>body { margin: 0 } .band { height: 1500px }</style>
+        <div class="band" style="background:#c00"></div><div class="band" style="background:#0a0"></div><div class="band" style="background:#00c"></div>`))
+      return
+    }
     if (path === '/form') {
       // Page dialogs and pickers (BRW-11): each control sits at a fixed place, for click-at
       const at = (top: number) => `position:absolute;left:20px;top:${top}px;width:220px;height:30px`

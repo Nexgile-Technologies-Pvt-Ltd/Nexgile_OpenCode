@@ -62,6 +62,8 @@ export interface BrowserCommandResult {
   output: string;
   appendReleaseHint: boolean;
   image?: BrowserCommandImage;
+  /** A full-page screenshot's other parts, in order after `image` (BRW-14). */
+  moreImages?: BrowserCommandImage[];
   /** The call stopped waiting because the page opened a dialog (BRW-11); its output says so. */
   dialogOpened?: boolean;
   /** The page's address when a screenshot was taken, when the caller asked for it (`pageUrlWithImage`). */
@@ -122,6 +124,9 @@ export function getBrowserToolHelp(): string {
     '  get-clipboard                                  read clipboard text content',
     '  paste <text>                                   set clipboard + trigger Ctrl/Cmd+V',
     '  screenshot [--annotated|-a] [--png]            capture screenshot (JPEG default, --png for lossless)',
+    '  screenshot --full [--scale css|device] [--name <name>]',
+    '                                                 the whole scrollable page (over 2000 px: several images, in order);',
+    '                                                 --scale device keeps the device\'s pixels; --name keeps it as a file',
     '  screenshot-region <x> <y> <width> <height> [--png]',
     '  screenshot-region --ref <@eN> [--padding <px>] [--png]',
     '  screenshot-region --selector <css-selector> [--padding <px>] [--png]',
@@ -174,6 +179,7 @@ export function getBrowserToolHelp(): string {
     '  evaluate document.title',
     '  screenshot --annotated',
     '  screenshot --png',
+    '  screenshot --full --name checkout-page',
     '  screenshot-region --ref @e9 --padding 12',
     '  screenshot-region --selector div[data-testid="chart"]',
     '  console 100 warn',
@@ -484,6 +490,18 @@ function formatScreenshotTarget(target: unknown): string {
   const height = toPx(box?.height);
   if (width !== undefined && height !== undefined) line += ` ${width}x${height}`;
   return line;
+}
+
+/** The longest side of one part of a full-page screenshot (BRW-14): any provider takes it, at full size. */
+export const BROWSER_SCREENSHOT_PART_MAX_SIDE = 2000;
+
+/** The order a full-page screenshot's parts come in. */
+function describePartOrder(parts: Array<{ area: { x: number; y: number } }>): string {
+  const columns = new Set(parts.map(part => part.area.x)).size;
+  const rows = new Set(parts.map(part => part.area.y)).size;
+  if (columns === 1) return 'top to bottom';
+  if (rows === 1) return 'left to right';
+  return 'row by row, left to right then top to bottom';
 }
 
 /**
@@ -1851,9 +1869,27 @@ async function executeSingleCommand(args: {
     const annotate = parts.includes('--annotated') || parts.includes('-a');
     const usePng = parts.includes('--png');
     const format = usePng ? 'png' as const : 'jpeg' as const;
+    const fullPage = parts.includes('--full') || parts.includes('--full-page');
+    const valueOf = (flag: string): string | undefined => {
+      const at = parts.indexOf(flag);
+      return at >= 0 ? parts[at + 1] : undefined;
+    };
+    const scaleArg = valueOf('--scale');
+    if (scaleArg !== undefined && scaleArg !== 'css' && scaleArg !== 'device') {
+      throw new Error('screenshot --scale takes css or device.');
+    }
+    const nameArg = valueOf('--name');
+    if (parts.includes('--name') && (!nameArg || nameArg.startsWith('--'))) throw new Error('screenshot --name needs a name, such as --name login-page.');
+    if (fullPage && annotate) throw new Error('screenshot --full cannot be annotated: take the full page, then screenshot --annotated where you need refs.');
 
     const started = Date.now();
-    const result = await fns.screenshot({ annotate, format });
+    const result = await fns.screenshot({
+      annotate,
+      format,
+      ...(fullPage ? { fullPage: true } : {}),
+      ...(scaleArg ? { scale: scaleArg } : {}),
+      ...(nameArg ? { name: nameArg } : {}),
+    });
     const elapsedMs = Date.now() - started;
     const buf = result.imageBuffer;
     const base64 = buf.toString('base64');
@@ -1862,23 +1898,44 @@ async function executeSingleCommand(args: {
     }
 
     const ext = result.imageFormat === 'jpeg' ? 'JPG' : 'PNG';
-    const mimeType = result.imageFormat === 'jpeg' ? 'image/jpeg' as const : 'image/png' as const;
-    const lines = [
-      annotate
+    const mimeOf = (fmt: 'png' | 'jpeg') => fmt === 'jpeg' ? 'image/jpeg' as const : 'image/png' as const;
+    const shotParts = result.parts && result.parts.length > 1 ? result.parts : undefined;
+    const size = result.pageSize;
+    const lines: string[] = [];
+    if (shotParts && size) {
+      lines.push(`Screenshot of the full page (${size.width}x${size.height} px) in ${shotParts.length} parts, ${describePartOrder(shotParts)}. Each part is at most ${BROWSER_SCREENSHOT_PART_MAX_SIDE} px on a side, so you see it at full size:`);
+      shotParts.forEach(({ area }, index) => lines.push(`- Part ${index + 1}: x ${area.x}–${area.x + area.width}, y ${area.y}–${area.y + area.height}`));
+      if (result.totalParts && result.totalParts > shotParts.length) {
+        const last = shotParts[shotParts.length - 1]!.area;
+        lines.push(`Not covered: the page below y ${last.y + last.height} (the page needs ${result.totalParts} parts; at most ${shotParts.length} are taken). Scroll there and take a screenshot to see it.`);
+      }
+    } else if (fullPage && size) {
+      lines.push(`Screenshot of the full page (${size.width}x${size.height} px, ${formatBytes(buf.length)} ${ext})`);
+    } else {
+      lines.push(annotate
         ? `Annotated screenshot captured (${formatBytes(buf.length)} ${ext}) — element refs (@eN) are overlaid on interactive elements`
-        : `Screenshot captured (${formatBytes(buf.length)} ${ext})`,
-      `Capture time: ${elapsedMs}ms`,
-      ...formatScreenshotMetadata(result.metadata),
-    ];
+        : `Screenshot captured (${formatBytes(buf.length)} ${ext})`);
+    }
+    if (scaleArg === 'device') lines.push('Scale: device pixels (coordinates in it are not click-at coordinates: divide by the device pixel ratio).');
+    lines.push(`Capture time: ${elapsedMs}ms`);
+    if (result.savedPaths?.length) lines.push(...result.savedPaths.map(path => `Saved: ${path}`));
+    lines.push(...formatScreenshotMetadata(result.metadata));
 
     return {
       output: lines.join('\n'),
       appendReleaseHint: true,
       image: {
         data: base64,
-        mimeType,
+        mimeType: mimeOf(result.imageFormat),
         sizeBytes: buf.length,
       },
+      ...(shotParts ? {
+        moreImages: shotParts.slice(1).map(part => ({
+          data: part.imageBuffer.toString('base64'),
+          mimeType: mimeOf(part.imageFormat),
+          sizeBytes: part.imageBuffer.length,
+        })),
+      } : {}),
     };
   }
 
