@@ -814,6 +814,11 @@ export interface ElectronAPI {
   startMcpServer(workspaceId: string, slug: string): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
   setMcpServerEnabled(workspaceId: string, slug: string, enabled: boolean): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
   deleteMcpServer(workspaceId: string, slug: string): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
+  /** MCP Servers page (MCP-05): a server's Tools, Resources and Logs tabs and its Network Timeout. */
+  getMcpServerDetail(workspaceId: string, slug: string): Promise<import('@nexgile/shared/mcp-config/servers').McpServerDetail>
+  setMcpServerToolEnabled(workspaceId: string, slug: string, tool: string, enabled: boolean): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
+  setMcpServerToolAlwaysAllow(workspaceId: string, slug: string, tool: string, allow: boolean): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
+  setMcpServerTimeout(workspaceId: string, slug: string, seconds: number): Promise<import('@nexgile/shared/mcp-config/servers').McpServerActionResult>
   onMcpServersChanged(callback: (workspaceId: string) => void): () => void
   listCatalog(workspaceId: string, options?: { refresh?: boolean }): Promise<CatalogListing>
   installCatalogEntry(workspaceId: string, registryId: string, entryId: string, options?: { acceptScan?: string; sourceName?: string }): Promise<CatalogInstallResult>

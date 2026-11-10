@@ -12,7 +12,8 @@ import { setMcpServersEnabled } from '@nexgile/shared/config/storage'
 import { syncMcpJsonSources, getWorkspaceMcpConfigPath } from '@nexgile/shared/mcp-config'
 import { resetMcpServersEnabledCache, MCP_SERVERS_DISABLED_MESSAGE } from '@nexgile/shared/mcp-config/servers-enabled'
 import { McpClientPool } from '@nexgile/shared/mcp'
-import { loadSource, saveSourceConfig } from '@nexgile/shared/sources'
+import { loadSource, loadSourceConfig, saveSourceConfig } from '@nexgile/shared/sources'
+import { loadRawSourcePermissions } from '@nexgile/shared/agent'
 import { McpServersService } from './mcp-servers'
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../../shared/src/mcp/__tests__/fixtures')
@@ -171,4 +172,72 @@ describe('McpServersService', () => {
     expect(rowOf('docs').status).toBe('connected')
     expect(rowOf('idle').status).toBe('cached')
   }, 30_000)
+})
+
+describe('McpServersService server detail (MCP-05)', () => {
+  const toolsServer = { command: 'node', args: [join(FIXTURES, 'mcp-server-tools.mjs')] }
+
+  it('lists tools with their prompt switch and always allow, resources and the server\'s stderr', async () => {
+    writeWorkspaceMcp({ docs: docsServer, tools: toolsServer })
+    await service.start(workspace, 'docs')
+    await service.start(workspace, 'tools')
+
+    const docs = await service.detail(workspace, 'docs')
+    expect(docs.tools).toEqual([expect.objectContaining({ name: 'echo', enabledForPrompt: true, alwaysAllow: false })])
+    expect(docs.resources!.map(r => r.uri ?? r.uriTemplate)).toEqual(['docs://guides/{name}', 'docs://guides/start', 'docs://guides/style'])
+    expect(docs.timeoutSeconds).toBe(60)
+    expect(docs.settingsReadOnly).toBe(false)
+
+    const tools = await service.detail(workspace, 'tools')
+    expect(tools.tools.map(t => t.name)).toEqual(['fast', 'sleep'])
+    expect(tools.tools[0]!.inputSchema).toMatchObject({ required: ['q'] })
+    expect(tools.logs.some(l => l.message.includes('tools server ready'))).toBe(true)
+
+    // Not running: the cached tools and resources stay readable
+    await service.stop(workspace, 'docs')
+    const cached = await service.detail(workspace, 'docs')
+    expect(cached.tools.map(t => t.name)).toEqual(['echo'])
+    expect(cached.resources).toHaveLength(3)
+  }, 30_000)
+
+  it('the prompt switch and Network Timeout go to the declaring mcp.json; Always allow is a rule', async () => {
+    writeWorkspaceMcp({ tools: toolsServer })
+    expect(await service.setToolEnabled(workspace, 'tools', 'sleep', false)).toEqual({ ok: true })
+    expect(await service.setTimeoutSeconds(workspace, 'tools', 15)).toEqual({ ok: true })
+    const file = () => JSON.parse(readFileSync(getWorkspaceMcpConfigPath(workspace), 'utf-8')).mcpServers.tools
+    expect(file()).toMatchObject({ disabledTools: ['sleep'], timeout: 15 })
+    expect(loadSourceConfig(workspace, 'tools')!.mcpSettings).toEqual({ disabledTools: ['sleep'], timeoutSeconds: 15 })
+    expect((await service.setTimeoutSeconds(workspace, 'tools', 7)).ok).toBe(false)
+
+    expect(await service.setToolAlwaysAllow(workspace, 'tools', 'fast', true)).toEqual({ ok: true })
+    expect(loadRawSourcePermissions(workspace, 'tools')!.rules).toContainEqual(expect.objectContaining({ capability: 'mcp', match: 'fast', effect: 'allow' }))
+    await service.start(workspace, 'tools')
+    const detail = await service.detail(workspace, 'tools')
+    expect(detail.tools.map(t => [t.name, t.enabledForPrompt, t.alwaysAllow])).toEqual([['fast', true, true], ['sleep', false, false]])
+    expect(detail.timeoutSeconds).toBe(15)
+    // The pool offers only the included tool
+    expect(service.livePool(workspace, 'tools')!.getProxyToolDefs().map(d => d.name)).toEqual(['mcp__tools__fast'])
+
+    expect(await service.setToolEnabled(workspace, 'tools', 'sleep', true)).toEqual({ ok: true })
+    expect(file().disabledTools).toBeUndefined()
+    expect(await service.setToolAlwaysAllow(workspace, 'tools', 'fast', false)).toEqual({ ok: true })
+    expect((loadRawSourcePermissions(workspace, 'tools')?.rules ?? []).filter(r => r.match === 'fast')).toEqual([])
+  }, 30_000)
+
+  it('keeps the settings of a server no file declares in its source, and refuses a plugin\'s', async () => {
+    saveSourceConfig(workspace, {
+      id: 'own', name: 'Own', slug: 'own', enabled: true, provider: 'custom', type: 'mcp',
+      mcp: { transport: 'stdio', command: 'node', args: [join(FIXTURES, 'mcp-server-tools.mjs')], authType: 'none' },
+    })
+    expect(await service.setToolEnabled(workspace, 'own', 'fast', false)).toEqual({ ok: true })
+    expect(await service.setTimeoutSeconds(workspace, 'own', 3600)).toEqual({ ok: true })
+    expect(loadSourceConfig(workspace, 'own')!.mcpSettings).toEqual({ disabledTools: ['fast'], timeoutSeconds: 3600 })
+
+    saveSourceConfig(workspace, {
+      id: 'plugin-srv', name: 'Plugin Server', slug: 'plugin-srv', enabled: true, provider: 'plugin', type: 'mcp',
+      mcp: { transport: 'stdio', command: 'node', authType: 'none' }, plugin: 'acme-tools',
+    })
+    expect((await service.detail(workspace, 'plugin-srv')).settingsReadOnly).toBe(true)
+    expect((await service.setToolEnabled(workspace, 'plugin-srv', 'x', false)).ok).toBe(false)
+  })
 })

@@ -517,6 +517,10 @@ export const FolderSourceConfigSchema = z.object({
     disabled: z.boolean().optional(),
     alwaysAllow: z.array(z.string()).optional(),
   }).optional(),
+  mcpSettings: z.object({
+    disabledTools: z.array(z.string()).optional(),
+    timeoutSeconds: z.number().min(1).max(3600).optional(),
+  }).optional(),
   isAuthenticated: z.boolean().optional(),
   lastTestedAt: z.number().int().min(0).optional(),
   // Timestamps are optional - manually created configs may not have them

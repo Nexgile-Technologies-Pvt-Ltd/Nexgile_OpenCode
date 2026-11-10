@@ -22,6 +22,7 @@ import {
 import type { FolderSourceConfig, LoadedSource } from '../sources/types.ts'
 import { getWorkspaceSourcesPath } from '../workspaces/storage.ts'
 import { readProjectMcpState, type ProjectMcpState } from './project-files.ts'
+import { mcpSettingsOf } from './parse.ts'
 
 export interface ProjectMcpSyncResult {
   created: string[]
@@ -55,7 +56,7 @@ export function listProjectMcpSources(workspaceRoot: string): FolderSourceConfig
 }
 
 function managedFields(config: FolderSourceConfig): string {
-  return JSON.stringify({ name: config.name, tagline: config.tagline, mcp: config.mcp, projectMcp: config.projectMcp, enabled: config.enabled })
+  return JSON.stringify({ name: config.name, tagline: config.tagline, mcp: config.mcp, projectMcp: config.projectMcp, enabled: config.enabled, mcpSettings: config.mcpSettings })
 }
 
 /**
@@ -97,6 +98,7 @@ export function syncProjectMcpSources(workspaceRoot: string, projectRootInput: s
         ...(server.disabled ? { disabled: true } : {}),
         ...(server.alwaysAllow?.length ? { alwaysAllow: server.alwaysAllow } : {}),
       },
+      mcpSettings: mcpSettingsOf(server),
     }
     const changed = !current || managedFields(current) !== managedFields(next)
     if (changed) {

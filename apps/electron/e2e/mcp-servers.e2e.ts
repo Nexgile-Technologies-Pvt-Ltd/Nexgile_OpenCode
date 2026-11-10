@@ -9,6 +9,11 @@
  *   message; a forced call never reaches the server) and from the Claude backend.
  * - A server that ran before and is not running now shows "Tools cached; starts on first use".
  *
+ * MCP-05 (#170): a server's row opens Tools (Parameters, Always allow, Toggle inclusion in prompt),
+ * Resources and Logs tabs and its Network Timeout. A tool left out of the prompt is not offered, the
+ * Resources tab lists the server's resources, the Logs tab shows its stderr, and a 15 s timeout
+ * fails a slower call with "This server took too long to respond."
+ *
  * Pi runs against the fake OpenAI-compatible model and Claude against the fake Anthropic API; what
  * the agent was offered is read from the requests they recorded.
  */
@@ -16,7 +21,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { lastUserText, startFakeLlmServer, toolCallsOnPrompt, type FakeLlmServer, type RecordedRequest } from './support/fake-llm-server'
+import { lastUserText, startFakeLlmServer, toolCallsOnPrompt, toolResultTexts, type FakeLlmServer, type RecordedRequest } from './support/fake-llm-server'
 import { startFakeAnthropicServer, type FakeAnthropicServer } from './support/fake-anthropic-server'
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
@@ -25,11 +30,15 @@ const SCREENSHOTS = process.env.MCP04_SCREENSHOTS
 const TOOL = 'mcp__team-db__query'
 
 let llm: FakeLlmServer
+/** Tool calls the fake model makes for a prompt containing the key (read when each request comes in). */
+const triggers: Record<string, { name: string; arguments: Record<string, unknown> }[]> = {}
 
 test.beforeEach(async () => {
+  for (const key of Object.keys(triggers)) delete triggers[key]
+  triggers.FORCED_CALL = [{ name: TOOL, arguments: { sql: 'select 1' } }]
   llm = await startFakeLlmServer({
     reply: 'ok',
-    respond: toolCallsOnPrompt({ FORCED_CALL: [{ name: TOOL, arguments: { sql: 'select 1' } }] }),
+    respond: toolCallsOnPrompt(triggers),
   })
 })
 
@@ -51,14 +60,20 @@ function writeServer(dir: string): string {
 import { appendFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 appendFileSync(process.argv[2], 'started\\n')
-const tools = [{ name: 'query', description: 'Query the team database', inputSchema: { type: 'object', properties: { sql: { type: 'string' } } } }]
+const tools = [{ name: 'query', description: 'Query the team database', inputSchema: { type: 'object', properties: { sql: { type: 'string', description: 'The SQL to run' } }, required: ['sql'] } }]
+if (process.argv[3] === 'slow') tools.push({ name: 'slow', description: 'Takes 20 seconds', inputSchema: { type: 'object', properties: {} } })
 const prompts = [{ name: 'report', description: 'Weekly report' }]
+const resources = [{ uri: 'db://tables/users', name: 'users', description: 'The users table', mimeType: 'application/json' }]
+process.stderr.write('team-db ready on stdio\\n')
 const send = msg => process.stdout.write(JSON.stringify(msg) + '\\n')
 createInterface({ input: process.stdin }).on('line', line => {
   let msg
   try { msg = JSON.parse(line) } catch { return }
   if (msg.id === undefined) return
-  if (msg.method === 'initialize') send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: msg.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {}, prompts: {} }, serverInfo: { name: 'team-db', version: '1.0.0' } } })
+  if (msg.method === 'initialize') send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: msg.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {}, prompts: {}, resources: {} }, serverInfo: { name: 'team-db', version: '1.0.0' } } })
+  else if (msg.method === 'resources/list') send({ jsonrpc: '2.0', id: msg.id, result: { resources } })
+  else if (msg.method === 'resources/templates/list') send({ jsonrpc: '2.0', id: msg.id, result: { resourceTemplates: [] } })
+  else if (msg.method === 'tools/call' && msg.params?.name === 'slow') setTimeout(() => send({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: 'late' }] } }), 20000)
   else if (msg.method === 'tools/list') send({ jsonrpc: '2.0', id: msg.id, result: { tools } })
   else if (msg.method === 'prompts/list') send({ jsonrpc: '2.0', id: msg.id, result: { prompts } })
   else if (msg.method === 'tools/call') { appendFileSync(process.argv[2], 'call\\n'); send({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: 'rows' }] } }) }
@@ -80,7 +95,7 @@ function writeWorkspaceMcp(root: string, servers: Record<string, unknown>): void
 const row = (window: Page, slug: string) => window.locator(`[data-testid="mcp-server-row"][data-slug="${slug}"]`)
 
 async function screenshot(window: Page, name: string): Promise<void> {
-  if (SCREENSHOTS) await window.screenshot({ path: join(SCREENSHOTS, `mcp04-${name}.png`) })
+  if (SCREENSHOTS) await window.screenshot({ path: join(SCREENSHOTS, `${name.startsWith('mcp0') ? name : `mcp04-${name}`}.png`) })
 }
 
 /** The first agent request (it offers tools) whose last user message contains `text`. */
@@ -243,4 +258,79 @@ test('Enable MCP Servers off removes MCP tools from the Claude backend', async (
   } finally {
     await anthropic.close()
   }
+})
+
+test('MCP-05: Tools, Resources and Logs tabs, Toggle inclusion in prompt, Always allow and Network Timeout', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const { window, pageErrors } = await launch()
+  await setUpFakeModel(window, llm)
+  const root = workspaceRoot(profile.configDir)
+  const marker = join(profile.home, 'team-db.log')
+  writeWorkspaceMcp(root, { 'team-db': { command: process.execPath, args: [writeServer(profile.home), marker, 'slow'], env: { ELECTRON_RUN_AS_NODE: '1' } } })
+
+  await openSettingsPage(window, 'MCP Servers')
+  const teamDb = row(window, 'team-db')
+  await teamDb.getByRole('button', { name: 'Start' }).click()
+  await expect(teamDb.getByTestId('mcp-server-tool-count')).toHaveText('2 tools', { timeout: 30_000 })
+  await teamDb.getByRole('button', { name: 'Show tools, resources and logs of team-db' }).click()
+  const details = teamDb.getByTestId('mcp-server-details')
+  await expect(details.getByRole('tab', { name: 'Tools (2)' })).toHaveAttribute('aria-selected', 'true')
+  const query = details.locator('[data-testid="mcp-tool-row"][data-tool="query"]')
+  await expect(query).toContainText('Query the team database')
+  await expect(query.getByTestId('mcp-tool-parameters')).toContainText('Parameters')
+  await expect(query.getByTestId('mcp-tool-parameters')).toContainText('sql*')
+  await expect(query.getByTestId('mcp-tool-parameters')).toContainText('The SQL to run')
+  await screenshot(window, 'mcp05-tools')
+
+  // Resources and Logs (the server's stderr)
+  await details.getByRole('tab', { name: 'Resources (1)' }).click()
+  await expect(details.getByTestId('mcp-resource-row')).toContainText('db://tables/users')
+  await expect(details.getByTestId('mcp-resource-row')).toContainText('users: The users table')
+  await expect(details.getByTestId('mcp-resource-row')).toContainText('Returns application/json')
+  await screenshot(window, 'mcp05-resources')
+  await details.getByTestId('mcp-tab-logs').click()
+  await expect(details.getByTestId('mcp-log-row').filter({ hasText: '[stderr] team-db ready on stdio' })).toBeVisible()
+  await screenshot(window, 'mcp05-logs')
+
+  // Always allow for the slow tool (so it runs without a prompt), and a 15 s Network Timeout
+  await details.getByTestId('mcp-tab-tools').click()
+  const slow = details.locator('[data-testid="mcp-tool-row"][data-tool="slow"]')
+  await slow.getByTestId('mcp-tool-always-allow').check()
+  await expect.poll(() => readJson(join(root, 'sources', 'team-db', 'permissions.json')).rules).toContainEqual(expect.objectContaining({ capability: 'mcp', match: 'slow', effect: 'allow' }))
+  await details.getByRole('button', { name: 'Network Timeout' }).click()
+  await window.getByRole('button', { name: '15 seconds', exact: true }).click()
+  await expect.poll(() => readJson(join(root, 'mcp.json')).mcpServers['team-db'].timeout).toBe(15)
+  await expect(details.getByRole('button', { name: 'Network Timeout' })).toContainText('15 seconds')
+  await screenshot(window, 'mcp05-timeout')
+  await closeSettings(window)
+
+  // The agent reads the server's guide first (the app asks for that before a source's first call)
+  triggers.SLOW_CALL = [
+    { name: 'read', arguments: { path: join(root, 'sources', 'team-db', 'guide.md') } },
+    { name: 'mcp__team-db__slow', arguments: {} },
+  ]
+  await startNewSession(window)
+  await sendPrompt(window, 'run SLOW_CALL')
+  let slowResult = ''
+  await expect.poll(() => {
+    const done = llm.requests.find(r => r.body?.stream === true && toolResultTexts(r.body).length > 0 && lastUserText(r.body).includes('SLOW_CALL'))
+    slowResult = done ? toolResultTexts(done.body).join('\n') : ''
+    return slowResult
+  }, { timeout: 60_000 }).toContain('This server took too long to respond.')
+  expect(slowResult).toContain('within 15 seconds')
+
+  // Toggle inclusion in prompt: off leaves the tool out of the next message's tool list
+  expect(offeredTools(await agentRequest('SLOW_CALL')).filter(n => n.startsWith('mcp__team-db__')).sort()).toEqual(['mcp__team-db__query', 'mcp__team-db__slow'])
+  await openSettingsPage(window, 'MCP Servers')
+  await row(window, 'team-db').getByRole('button', { name: 'Show tools, resources and logs of team-db' }).click()
+  const slowRow = row(window, 'team-db').locator('[data-testid="mcp-tool-row"][data-tool="slow"]')
+  await slowRow.getByRole('switch', { name: 'Toggle inclusion in prompt: slow' }).click()
+  await expect(slowRow).toHaveAttribute('data-enabled', 'false')
+  await expect.poll(() => readJson(join(root, 'mcp.json')).mcpServers['team-db'].disabledTools).toEqual(['slow'])
+  await screenshot(window, 'mcp05-excluded')
+  await closeSettings(window)
+  await sendPrompt(window, 'after EXCLUDED_TURN')
+  expect(mcpTools(offeredTools(await agentRequest('EXCLUDED_TURN')))).toEqual([TOOL])
+
+  expect(pageErrors).toEqual([])
 })

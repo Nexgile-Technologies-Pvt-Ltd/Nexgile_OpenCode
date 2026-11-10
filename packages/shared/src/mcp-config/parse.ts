@@ -20,7 +20,15 @@ export interface McpJsonServer {
    * (MCP-03) carries it into the app, and only once the user approved that file.
    */
   alwaysAllow?: string[]
+  /** Tools left out of the prompt (Roo / Cline `disabledTools`, MCP-05). */
+  disabledTools?: string[]
+  /** Network Timeout in seconds (Roo / Cline `timeout`, MCP-05). */
+  timeout?: number
 }
+
+/** The Network Timeout range an mcp.json `timeout` may hold, in seconds (MCP-05). */
+export const MCP_TIMEOUT_MIN_SECONDS = 1
+export const MCP_TIMEOUT_MAX_SECONDS = 3600
 
 export type NormalizeResult = { ok: true; server: McpJsonServer } | { ok: false; error: string }
 
@@ -71,11 +79,26 @@ export function normalizeServerEntry(rawName: string, value: unknown): Normalize
   if (v.disabled !== undefined && typeof v.disabled !== 'boolean') return { ok: false, error: `"${name}": "disabled" must be true or false` }
   const alwaysAllow = stringList(v.alwaysAllow)
   if (alwaysAllow === null) return { ok: false, error: `"${name}": "alwaysAllow" must be a list of tool names` }
+  const disabledTools = stringList(v.disabledTools)
+  if (disabledTools === null) return { ok: false, error: `"${name}": "disabledTools" must be a list of tool names` }
+  if (v.timeout !== undefined && (typeof v.timeout !== 'number' || !Number.isFinite(v.timeout) || v.timeout < MCP_TIMEOUT_MIN_SECONDS || v.timeout > MCP_TIMEOUT_MAX_SECONDS)) {
+    return { ok: false, error: `"${name}": "timeout" must be a number of seconds from ${MCP_TIMEOUT_MIN_SECONDS} to ${MCP_TIMEOUT_MAX_SECONDS}` }
+  }
 
   const entry: PluginMcpServerEntry = command
     ? { type: 'stdio', command, ...(args ? { args } : {}), ...(env ? { env } : {}) }
     : { type: type === 'sse' ? 'sse' : 'http', url: url!, ...(headers ? { headers } : {}) }
-  return { ok: true, server: { name, entry, disabled: v.disabled === true, ...(alwaysAllow?.length ? { alwaysAllow } : {}) } }
+  return {
+    ok: true,
+    server: {
+      name,
+      entry,
+      disabled: v.disabled === true,
+      ...(alwaysAllow?.length ? { alwaysAllow } : {}),
+      ...(disabledTools?.length ? { disabledTools } : {}),
+      ...(typeof v.timeout === 'number' ? { timeout: v.timeout } : {}),
+    },
+  }
 }
 
 export interface ParsedMcpConfig {
@@ -135,3 +158,12 @@ export function ensureMcpConfigFile(path: string): string {
   return path
 }
 
+
+/** A declared server's MCP-05 settings as a source keeps them (undefined when the file sets none). */
+export function mcpSettingsOf(server: Pick<McpJsonServer, 'disabledTools' | 'timeout'>): { disabledTools?: string[]; timeoutSeconds?: number } | undefined {
+  if (!server.disabledTools?.length && server.timeout === undefined) return undefined
+  return {
+    ...(server.disabledTools?.length ? { disabledTools: server.disabledTools } : {}),
+    ...(server.timeout !== undefined ? { timeoutSeconds: server.timeout } : {}),
+  }
+}

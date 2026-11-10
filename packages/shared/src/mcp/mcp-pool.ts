@@ -42,6 +42,9 @@ import type { ContentBlock, Prompt, Resource, ResourceTemplate, Tool } from '@mo
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { isLocalMcpEnabled } from '../workspaces/storage.ts';
 import { guardLargeResult } from '../utils/large-response.ts';
+import { readMcpServerSettings } from '../mcp-config/server-settings.ts';
+import { MCP_TIMEOUT_MESSAGE } from '../mcp-config/servers.ts';
+import type { McpServerSettings } from '../sources/types.ts';
 import {
   saveBinaryResponse,
   detectExtensionFromMagic,
@@ -234,6 +237,23 @@ export function setMcpPoolObserver(observer: McpPoolObserver | null): McpPoolObs
   return previous;
 }
 
+/** The MCP SDK's own request timeout, used when nothing sets one. */
+const DEFAULT_MCP_REQUEST_TIMEOUT_MS = 60_000;
+
+/** A request the MCP SDK gave up on (`RequestTimeout`, -32001) or a transport that timed out. */
+function isTimeoutError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (code === -32001 || code === 'ETIMEDOUT') return true;
+  return /\b(timed out|timeout)\b/i.test(errorMessage(error));
+}
+
+function formatSeconds(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return seconds === 1 ? '1 second' : `${seconds} seconds`;
+  const minutes = Math.round(seconds / 60);
+  return minutes === 1 ? '1 minute' : `${minutes} minutes`;
+}
+
 function notifyObserver(run: (observer: McpPoolObserver) => void): void {
   if (!poolObserver) return;
   try {
@@ -282,6 +302,14 @@ export class McpClientPool {
    * approval was withdrawn, MCP-03) refuses the call and stops the server.
    */
   callGuard?: (slug: string) => string | null;
+
+  /**
+   * A server's MCP Servers page settings (MCP-05): tools left out of the prompt and the Network
+   * Timeout. Defaults to the source's `mcpSettings` in its workspace, read when needed so a change
+   * reaches the next listing and call.
+   */
+  serverSettings: (slug: string) => McpServerSettings | null = (slug) =>
+    this.workspaceRootPath ? readMcpServerSettings(this.workspaceRootPath, slug) : null;
 
   /** Runs stdio servers in the session sandbox when Settings > Sandbox says so (issue #11). */
   private sandboxOptions?: McpPoolSandboxOptions;
@@ -635,6 +663,18 @@ export class McpClientPool {
     return this.toolCache.get(slug) || [];
   }
 
+  /** Whether a tool is offered to the model (not left out of the prompt, MCP-05). */
+  isToolOffered(slug: string, toolName: string): boolean {
+    return !this.serverSettings(slug)?.disabledTools?.includes(toolName);
+  }
+
+  /** The tools of a source that are offered to the model (`getTools` less the excluded ones). */
+  getOfferedTools(slug: string): Tool[] {
+    const disabled = this.serverSettings(slug)?.disabledTools;
+    const tools = this.getTools(slug);
+    return disabled?.length ? tools.filter(t => !disabled.includes(t.name)) : tools;
+  }
+
   /**
    * Get all connected source slugs.
    */
@@ -668,7 +708,7 @@ export class McpClientPool {
     const seen = new Set<string>();
 
     for (const slug of targetSlugs) {
-      const tools = this.toolCache.get(slug) || [];
+      const tools = this.toolCache.has(slug) ? this.getOfferedTools(slug) : [];
       for (const tool of tools) {
         const name = proxyToolName(slug, tool.name);
         // Skip a name that collided after sanitization — keep the first, matching
@@ -725,9 +765,23 @@ export class McpClientPool {
       };
     }
 
+    // Left out of the prompt on the MCP Servers page (MCP-05): a call made anyway is refused
+    const settings = this.serverSettings(slug);
+    if (settings?.disabledTools?.includes(originalName)) {
+      this.outputLog(slug, 'warn', `Refused ${originalName}: it is left out of the prompt`);
+      return {
+        content: `The tool "${originalName}" of "${slug}" is turned off (Settings → MCP Servers → ${slug} → Tools). It cannot be called.`,
+        isError: true,
+        sourceSlug: slug,
+      };
+    }
+    // Network Timeout (MCP-05): the server's own setting unless the caller set one
+    const timeoutMs = options?.timeoutMs ?? (settings?.timeoutSeconds ? settings.timeoutSeconds * 1000 : undefined);
+    const callOptions = timeoutMs !== undefined ? { ...options, timeoutMs } : options;
+
     const callStartedAt = Date.now();
     try {
-      const result = await client.callTool(originalName, args, options) as {
+      const result = await client.callTool(originalName, args, callOptions) as {
         content?: Array<{ type: string; text?: unknown; data?: string; mimeType?: string }>;
         isError?: boolean;
       };
@@ -764,6 +818,14 @@ export class McpClientPool {
       };
     } catch (err) {
       this.outputLog(slug, 'error', `Tool ${originalName} failed after ${Date.now() - callStartedAt} ms: ${errorMessage(err)}`);
+      if (isTimeoutError(err)) {
+        const limit = timeoutMs ?? DEFAULT_MCP_REQUEST_TIMEOUT_MS;
+        return {
+          content: `${MCP_TIMEOUT_MESSAGE} MCP tool "${originalName}" (source: ${slug}) gave no answer within ${formatSeconds(limit)} (Network Timeout in Settings → MCP Servers). Details: ${errorMessage(err)}`,
+          isError: true,
+          sourceSlug: slug,
+        };
+      }
       return {
         content: `MCP tool "${originalName}" (source: ${slug}) failed: ${err instanceof Error ? err.message : String(err)}`,
         isError: true,

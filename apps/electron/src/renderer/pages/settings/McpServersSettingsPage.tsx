@@ -5,7 +5,8 @@
  * out of both backends), the Installed MCP Servers panel (count, Refresh, Add MCP, empty state
  * with Open Folder MCP Config), one row per server (status, tool and prompt counts, Start /
  * Retry, switch, Delete with a confirmation dialog) and Edit Global MCP / Edit Folder MCP /
- * Refresh MCP Servers. Servers come from the workspace's MCP sources (see
+ * Refresh MCP Servers. A server that ran opens its Tools, Resources and Logs tabs and Network
+ * Timeout (MCP-05, components/mcp/McpServerDetails.tsx). Servers come from the workspace's MCP sources (see
  * server-core/sources/mcp-servers.ts); Add MCP opens the MCP Marketplace.
  */
 
@@ -13,7 +14,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
-import { Lock, Pencil, Play, Plus, RefreshCw, RotateCw, Server, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Lock, Pencil, Play, Plus, RefreshCw, RotateCw, Server, Trash2 } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger, Spinner } from '@nexgile/ui'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button } from '@/components/ui/button'
@@ -32,6 +33,7 @@ import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { activeSessionIdAtom } from '@/atoms/sessions'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { requestProjectMcpReview } from '@/atoms/project-mcp'
+import { McpServerDetails } from '@/components/mcp/McpServerDetails'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
@@ -98,6 +100,10 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
   const [confirmDelete, setConfirmDelete] = React.useState(false)
   const lockText = readOnlyText(t, row)
   const offline = row.status === 'disabled' || row.status === 'mcp-off'
+  // Tools, Resources and Logs (MCP-05): for a server that ran (running, cached or failed)
+  const expandable = row.enabled && (row.status === 'connected' || row.status === 'cached' || row.status === 'disconnected')
+  const [expanded, setExpanded] = React.useState(false)
+  const open = expandable && expanded
 
   const run = async (action: () => Promise<{ ok: boolean; error?: string }>, failureKey: string) => {
     setBusy(true)
@@ -141,6 +147,20 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
     >
       <div className="flex items-center gap-3">
         <div className={cn('flex min-w-0 flex-1 items-center gap-2.5', offline && 'opacity-60')}>
+          {expandable ? (
+            <button
+              type="button"
+              className="-ml-1 grid size-5 shrink-0 place-items-center rounded text-tertiary hover:text-foreground"
+              aria-expanded={open}
+              aria-label={t(open ? 'mcpServers.serverRow.hideDetails' : 'mcpServers.serverRow.showDetails', { name: row.name })}
+              onClick={() => setExpanded(!expanded)}
+              data-testid="mcp-server-expand"
+            >
+              {open ? <ChevronDown className="size-3.5" aria-hidden /> : <ChevronRight className="size-3.5" aria-hidden />}
+            </button>
+          ) : (
+            <span className="-ml-1 size-5 shrink-0" aria-hidden />
+          )}
           <span className={cn('size-2 shrink-0 rounded-full', statusDotClass(row.status))} aria-hidden />
           <div className="flex min-w-0 flex-col gap-0.5">
             <div className="flex min-w-0 items-center gap-2">
@@ -226,7 +246,15 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
         </div>
       </div>
       {row.status === 'disconnected' && row.error && (
-        <p className="ml-[18px] break-words text-caption text-destructive" data-testid="mcp-server-error">{row.error}</p>
+        <p className="ml-[42px] break-words text-caption text-destructive" data-testid="mcp-server-error">{row.error}</p>
+      )}
+      {open && (
+        <McpServerDetails
+          workspaceId={workspaceId}
+          slug={row.slug}
+          readOnlyText={lockText}
+          refreshKey={`${row.status}:${row.toolCount}:${row.cachedAt ?? 0}`}
+        />
       )}
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent className="sm:max-w-md">

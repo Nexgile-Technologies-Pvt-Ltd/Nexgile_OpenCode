@@ -6,7 +6,7 @@
 
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
-import type { McpServerActionResult, McpServersView } from '@nexgile/shared/mcp-config/servers'
+import type { McpServerActionResult, McpServerDetail, McpServersView } from '@nexgile/shared/mcp-config/servers'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -20,6 +20,10 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.mcpConfig.SERVER_START,
   RPC_CHANNELS.mcpConfig.SERVER_SET_ENABLED,
   RPC_CHANNELS.mcpConfig.SERVER_DELETE,
+  RPC_CHANNELS.mcpConfig.SERVER_DETAIL,
+  RPC_CHANNELS.mcpConfig.SERVER_SET_TOOL_ENABLED,
+  RPC_CHANNELS.mcpConfig.SERVER_SET_TOOL_ALWAYS_ALLOW,
+  RPC_CHANNELS.mcpConfig.SERVER_SET_TIMEOUT,
 ] as const
 
 let service: McpServersService | null = null
@@ -33,6 +37,11 @@ function requireWorkspace(workspaceId: unknown) {
   const workspace = typeof workspaceId === 'string' ? getWorkspaceByNameOrId(workspaceId) : null
   if (!workspace) throw new Error('Workspace not found')
   return workspace
+}
+
+function requireTool(tool: unknown): string {
+  if (typeof tool !== 'string' || !tool || tool.length > 256 || /[\s*?]/.test(tool)) throw new Error('Invalid tool')
+  return tool
 }
 
 function requireSlug(slug: unknown): string {
@@ -110,6 +119,35 @@ export function registerMcpServersHandlers(server: RpcServer, deps: HandlerDeps)
     const result = await svc.deleteServer(workspace.rootPath, requireSlug(slug))
     log.info(`MCP server ${slug} deleted${result.ok ? '' : ` failed: ${result.error}`}`)
     if (result.ok) pushTyped(server, RPC_CHANNELS.sources.CHANGED, { to: 'workspace', workspaceId: workspace.id }, workspace.id, loadWorkspaceSources(workspace.rootPath))
+    return result
+  })
+
+  server.handle(RPC_CHANNELS.mcpConfig.SERVER_DETAIL, async (_ctx, workspaceId: string, slug: string): Promise<McpServerDetail> => {
+    const workspace = requireWorkspace(workspaceId)
+    return svc.detail(workspace.rootPath, requireSlug(slug))
+  })
+
+  server.handle(RPC_CHANNELS.mcpConfig.SERVER_SET_TOOL_ENABLED, async (_ctx, workspaceId: string, slug: string, tool: string, enabled: boolean): Promise<McpServerActionResult> => {
+    const workspace = requireWorkspace(workspaceId)
+    if (typeof enabled !== 'boolean') return { ok: false, error: 'enabled must be true or false' }
+    const result = await svc.setToolEnabled(workspace.rootPath, requireSlug(slug), requireTool(tool), enabled)
+    log.info(`MCP tool ${slug}/${tool}: ${enabled ? 'in' : 'left out of'} the prompt${result.ok ? '' : ` failed: ${result.error}`}`)
+    return result
+  })
+
+  server.handle(RPC_CHANNELS.mcpConfig.SERVER_SET_TOOL_ALWAYS_ALLOW, async (_ctx, workspaceId: string, slug: string, tool: string, allow: boolean): Promise<McpServerActionResult> => {
+    const workspace = requireWorkspace(workspaceId)
+    if (typeof allow !== 'boolean') return { ok: false, error: 'allow must be true or false' }
+    const result = await svc.setToolAlwaysAllow(workspace.rootPath, requireSlug(slug), requireTool(tool), allow)
+    log.info(`MCP tool ${slug}/${tool}: always allow ${allow ? 'on' : 'off'}${result.ok ? '' : ` failed: ${result.error}`}`)
+    return result
+  })
+
+  server.handle(RPC_CHANNELS.mcpConfig.SERVER_SET_TIMEOUT, async (_ctx, workspaceId: string, slug: string, seconds: number): Promise<McpServerActionResult> => {
+    const workspace = requireWorkspace(workspaceId)
+    if (typeof seconds !== 'number') return { ok: false, error: 'seconds must be a number' }
+    const result = await svc.setTimeoutSeconds(workspace.rootPath, requireSlug(slug), seconds)
+    log.info(`MCP server ${slug}: network timeout ${seconds} s${result.ok ? '' : ` failed: ${result.error}`}`)
     return result
   })
 }

@@ -42,6 +42,7 @@ import {
   type McpJsonServer,
   type NormalizeResult,
   normalizeServerEntry,
+  mcpSettingsOf,
 } from './parse.ts'
 export * from './parse.ts'
 export * from './project-files.ts'
@@ -95,7 +96,7 @@ function mcpJsonSources(workspaceRoot: string): FolderSourceConfig[] {
 
 /** The parts of a source that come from its mcp.json entry (to tell whether it changed). */
 function managedFields(config: FolderSourceConfig): string {
-  return JSON.stringify({ name: config.name, tagline: config.tagline, mcp: config.mcp, mcpJson: config.mcpJson, enabled: config.enabled })
+  return JSON.stringify({ name: config.name, tagline: config.tagline, mcp: config.mcp, mcpJson: config.mcpJson, enabled: config.enabled, mcpSettings: config.mcpSettings })
 }
 
 /**
@@ -138,6 +139,7 @@ export function syncMcpJsonSources(workspaceRoot: string, options: { userConfigP
       // Otherwise a new source starts on and an existing one keeps what the user chose in Sources.
       enabled: server.disabled ? false : current && current.mcpJson?.disabled !== true ? current.enabled : true,
       mcpJson: { scope, name, ...(server.disabled ? { disabled: true } : {}) },
+      mcpSettings: mcpSettingsOf(server),
     }
     if (current && managedFields(current) === managedFields(next)) continue
     saveSourceConfig(workspaceRoot, next)
@@ -279,6 +281,30 @@ export function setServerDisabledInMcpConfig(path: string, name: string, disable
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false
   const { disabled: _previous, ...rest } = entry as Record<string, unknown>
   servers[name] = disabled ? { ...rest, disabled: true } : rest
+  writeFileSync(path, `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`, 'utf-8')
+  return true
+}
+
+/**
+ * Set or remove fields of one server's entry in an mcp.json (MCP-05: `disabledTools`, `timeout`,
+ * `alwaysAllow`), keeping the rest of the file. `undefined` removes a field. Returns false when
+ * the file or the server is not there.
+ */
+export function updateServerEntryInMcpConfig(path: string, name: string, patch: Record<string, unknown>): boolean {
+  if (!existsSync(path)) return false
+  const text = readFileSync(path, 'utf-8')
+  const parsed = parseMcpConfig(text)
+  if (!parsed.valid) throw new Error(`${path} has errors; fix it before changing a server (${parsed.errors[0]})`)
+  const raw = text.trim() ? JSON.parse(stripJsonComments(text.replace(/^\uFEFF/, ''))) as Record<string, unknown> : {}
+  const servers = { ...((raw.mcpServers as Record<string, unknown> | undefined) ?? {}) }
+  const entry = servers[name]
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false
+  const next: Record<string, unknown> = { ...(entry as Record<string, unknown>) }
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) delete next[key]
+    else next[key] = value
+  }
+  servers[name] = next
   writeFileSync(path, `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`, 'utf-8')
   return true
 }

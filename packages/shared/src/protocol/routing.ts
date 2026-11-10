@@ -695,6 +695,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.mcpConfig.SERVER_START,
   RPC_CHANNELS.mcpConfig.SERVER_SET_ENABLED,
   RPC_CHANNELS.mcpConfig.SERVER_DELETE,
+  RPC_CHANNELS.mcpConfig.SERVER_DETAIL,
+  RPC_CHANNELS.mcpConfig.SERVER_SET_TOOL_ENABLED,
+  RPC_CHANNELS.mcpConfig.SERVER_SET_TOOL_ALWAYS_ALLOW,
+  RPC_CHANNELS.mcpConfig.SERVER_SET_TIMEOUT,
   RPC_CHANNELS.mcpConfig.SERVERS_CHANGED,
 
   // catalog — listing and installing entries into the workspace

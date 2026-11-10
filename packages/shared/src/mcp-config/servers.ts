@@ -76,3 +76,56 @@ export interface McpServersView {
 
 /** Outcome of a row or page action. */
 export type McpServerActionResult = { ok: true } | { ok: false; error: string }
+
+// ============================================================
+// Server detail (MCP-05): Tools, Resources and Logs tabs, Network Timeout
+// ============================================================
+
+/** What a timed-out tool call fails with (the reference's `serverError.timedOut`). */
+export const MCP_TIMEOUT_MESSAGE = 'This server took too long to respond.'
+
+/** Network Timeout choices in seconds: 15 s to 60 min, default 1 minute. */
+export const MCP_TIMEOUT_OPTIONS = [15, 30, 60, 300, 600, 900, 1800, 3600] as const
+export const MCP_DEFAULT_TIMEOUT_SECONDS = 60
+
+export interface McpServerTool {
+  name: string
+  description?: string
+  inputSchema?: Record<string, unknown>
+  /** Offered to the model ("Toggle inclusion in prompt"). */
+  enabledForPrompt: boolean
+  /** Runs without asking (an `allow` rule for the tool). */
+  alwaysAllow: boolean
+}
+
+export interface McpServerResource {
+  /** A resource's `uri`, or a template's `uriTemplate`. */
+  uri?: string
+  uriTemplate?: string
+  name?: string
+  description?: string
+  mimeType?: string
+}
+
+export interface McpServerLogEntry {
+  timestamp: number
+  level: 'debug' | 'info' | 'warn' | 'error'
+  message: string
+}
+
+export interface McpServerDetail {
+  slug: string
+  /** The tools of the running server, else the ones it listed when it last ran. */
+  tools: McpServerTool[]
+  /** Resource templates then resources of the running server; null while it is not running. */
+  resources: McpServerResource[] | null
+  instructions?: string
+  /** The server's output (stderr lines, connections, failures), newest first. */
+  logs: McpServerLogEntry[]
+  timeoutSeconds: number
+  /**
+   * Nothing here writes the declaring file (another tool's file, a plugin, Claude Code): the
+   * prompt switches show the file's choice but cannot change it, and the timeout is not offered.
+   */
+  settingsReadOnly: boolean
+}

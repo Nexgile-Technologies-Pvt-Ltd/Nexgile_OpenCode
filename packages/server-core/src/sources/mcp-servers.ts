@@ -26,7 +26,10 @@ import {
   removeServerFromMcpConfig,
   setServerDisabledInMcpConfig,
   syncMcpJsonSources,
+  syncProjectMcpSources,
   isSourceForProject,
+  readRawServerEntry,
+  updateServerEntryInMcpConfig,
 } from '@nexgile/shared/mcp-config'
 import {
   carryProjectMcpApproval,
@@ -36,8 +39,22 @@ import {
 } from '@nexgile/shared/mcp-config/project-files'
 import { readMarketplaceInstalls, uninstallMarketplaceServer } from '@nexgile/shared/mcp-config/marketplace'
 import { isMcpServersEnabled, MCP_SERVERS_DISABLED_MESSAGE } from '@nexgile/shared/mcp-config/servers-enabled'
-import { readMcpServerCache, writeMcpServerCache } from '@nexgile/shared/mcp-config/server-cache'
-import type { McpServerActionResult, McpServerOrigin, McpServerRow, McpServerStatus, McpServersView } from '@nexgile/shared/mcp-config/servers'
+import { readMcpServerCache, writeMcpServerCache, type CachedMcpResource } from '@nexgile/shared/mcp-config/server-cache'
+import {
+  MCP_DEFAULT_TIMEOUT_SECONDS,
+  MCP_TIMEOUT_OPTIONS,
+  type McpServerActionResult,
+  type McpServerDetail,
+  type McpServerLogEntry,
+  type McpServerOrigin,
+  type McpServerResource,
+  type McpServerRow,
+  type McpServerStatus,
+  type McpServersView,
+} from '@nexgile/shared/mcp-config/servers'
+import { resetMcpServerSettingsCache } from '@nexgile/shared/mcp-config/server-settings'
+import { loadRawSourcePermissions, setConnectorToolRule } from '@nexgile/shared/agent'
+import { getOutputLogStore } from '@nexgile/shared/output-logs'
 import { setMcpServersEnabled } from '@nexgile/shared/config/storage'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import {
@@ -46,6 +63,7 @@ import {
   loadWorkspaceSources,
   saveSourceConfig,
   type LoadedSource,
+  type McpServerSettings,
 } from '@nexgile/shared/sources'
 import { CONSOLE_LOGGER, createScopedLogger, type Logger } from '@nexgile/server-core/runtime'
 import { buildServersFromSources } from './build-servers'
@@ -405,5 +423,156 @@ export class McpServersService {
     }
     await this.reloadSessions(null)
     for (const root of this.ownPools.keys()) this.onChanged(root)
+  }
+
+  // ============================================================
+  // Server detail (MCP-05): Tools, Resources, Logs, Network Timeout
+  // ============================================================
+
+  /** Whether nothing here may change the server's settings (another tool's file, a plugin, Claude Code). */
+  private settingsReadOnly(source: LoadedSource): boolean {
+    return originOf(source).readOnly
+  }
+
+  /** The Tools, Resources and Logs tabs and the Network Timeout of one server. */
+  async detail(workspaceRootPath: string, slug: string): Promise<McpServerDetail> {
+    const source = loadSource(workspaceRootPath, slug)
+    if (!source || source.config.type !== 'mcp') throw new Error('This MCP server no longer exists.')
+    const live = this.livePool(workspaceRootPath, slug)
+    const cache = readMcpServerCache(workspaceRootPath, slug)
+    const settings = source.config.mcpSettings
+    const disabled = new Set(settings?.disabledTools ?? [])
+    const rules = (() => {
+      try { return loadRawSourcePermissions(workspaceRootPath, slug)?.rules ?? [] } catch { return [] }
+    })()
+    const allowed = (tool: string) => rules.some(r => r.capability === 'mcp' && r.match === tool && r.effect === 'allow')
+    const listed = live
+      ? live.getTools(slug).map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema as Record<string, unknown> | undefined }))
+      : cache?.tools ?? []
+    const tools = listed.map(t => ({
+      name: t.name,
+      ...(t.description ? { description: t.description } : {}),
+      ...(t.inputSchema ? { inputSchema: t.inputSchema } : {}),
+      enabledForPrompt: !disabled.has(t.name),
+      alwaysAllow: allowed(t.name),
+    }))
+
+    let resources: McpServerResource[] | null = cache?.resources ?? null
+    if (live && live.getSourceFeatures(slug) !== undefined) {
+      try {
+        const listing = await live.listResources(slug)
+        const items: CachedMcpResource[] = [
+          ...listing.resourceTemplates.map(r => ({ uriTemplate: r.uriTemplate, ...(r.name ? { name: r.name } : {}), ...(r.description ? { description: r.description } : {}), ...(r.mimeType ? { mimeType: r.mimeType } : {}) })),
+          ...listing.resources.map(r => ({ uri: r.uri, ...(r.name ? { name: r.name } : {}), ...(r.description ? { description: r.description } : {}), ...(r.mimeType ? { mimeType: r.mimeType } : {}) })),
+        ]
+        resources = items
+        writeMcpServerCache(workspaceRootPath, slug, { resources: items, cachedAt: cache?.cachedAt })
+      } catch {
+        // A server without resources (or one that refuses the list) has none to show
+        resources = []
+      }
+    }
+
+    const logs: McpServerLogEntry[] = getOutputLogStore().list('mcp')
+      .filter(e => e.source === slug)
+      .slice(-200)
+      .reverse()
+      .map(e => ({ timestamp: e.ts, level: e.level, message: e.message }))
+
+    const instructions = live?.getSourceFeatures(slug)?.instructions ?? cache?.instructions
+    return {
+      slug,
+      tools,
+      resources,
+      ...(instructions ? { instructions } : {}),
+      logs,
+      timeoutSeconds: settings?.timeoutSeconds ?? MCP_DEFAULT_TIMEOUT_SECONDS,
+      settingsReadOnly: this.settingsReadOnly(source),
+    }
+  }
+
+  /**
+   * Store a server's settings: in the mcp.json that declares it (`disabledTools`, `timeout`, as
+   * Roo and Cline write them), else in the source.
+   */
+  private writeSettings(source: LoadedSource, next: McpServerSettings): void {
+    const root = source.workspaceRootPath
+    const file = editableFileOf(source)
+    const clean: McpServerSettings = {
+      ...(next.disabledTools?.length ? { disabledTools: [...new Set(next.disabledTools)] } : {}),
+      ...(next.timeoutSeconds !== undefined ? { timeoutSeconds: next.timeoutSeconds } : {}),
+    }
+    if (file) {
+      const before = file.projectRoot ? readProjectMcpState(file.projectRoot) : null
+      updateServerEntryInMcpConfig(file.path, file.name, { disabledTools: clean.disabledTools, timeout: clean.timeoutSeconds })
+      if (before && file.projectRoot) carryProjectMcpApproval(file.projectRoot, before)
+      if (file.projectRoot) syncProjectMcpSources(root, file.projectRoot)
+      else syncMcpJsonSources(root)
+    } else {
+      saveSourceConfig(root, { ...source.config, mcpSettings: Object.keys(clean).length ? clean : undefined })
+    }
+    resetMcpServerSettingsCache()
+  }
+
+  private editableSource(workspaceRootPath: string, slug: string): LoadedSource {
+    const source = loadSource(workspaceRootPath, slug)
+    if (!source || source.config.type !== 'mcp') throw new Error('This MCP server no longer exists.')
+    if (this.settingsReadOnly(source)) throw new Error(`"${source.config.name}" is declared by ${originOf(source).detail ?? 'another tool'}: change it there.`)
+    return source
+  }
+
+  /** "Toggle inclusion in prompt": an excluded tool is not offered to the model and a call is refused. */
+  async setToolEnabled(workspaceRootPath: string, slug: string, tool: string, enabled: boolean): Promise<McpServerActionResult> {
+    try {
+      const source = this.editableSource(workspaceRootPath, slug)
+      const disabled = new Set(source.config.mcpSettings?.disabledTools ?? [])
+      if (enabled) disabled.delete(tool)
+      else disabled.add(tool)
+      this.writeSettings(source, { ...source.config.mcpSettings, disabledTools: [...disabled] })
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    } finally {
+      this.onChanged(workspaceRootPath)
+    }
+  }
+
+  /** "Always allow": an allow rule for the tool (and `alwaysAllow` in a folder's own mcp.json). */
+  async setToolAlwaysAllow(workspaceRootPath: string, slug: string, tool: string, allow: boolean): Promise<McpServerActionResult> {
+    try {
+      const source = this.editableSource(workspaceRootPath, slug)
+      const projectMcp = source.config.projectMcp
+      if (projectMcp && !projectMcp.readOnly) {
+        // The folder's file lists it, so the folder's sync keeps the rule in line with the file
+        const file = editableFileOf(source)!
+        const listed = new Set((readRawServerEntry(file.path, file.name)?.alwaysAllow as string[] | undefined) ?? [])
+        if (allow) listed.add(tool)
+        else listed.delete(tool)
+        const before = readProjectMcpState(projectMcp.projectRoot)
+        updateServerEntryInMcpConfig(file.path, file.name, { alwaysAllow: listed.size ? [...listed] : undefined })
+        carryProjectMcpApproval(projectMcp.projectRoot, before)
+        syncProjectMcpSources(workspaceRootPath, projectMcp.projectRoot)
+      }
+      setConnectorToolRule(workspaceRootPath, slug, 'mcp', tool, allow ? 'allow' : null)
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    } finally {
+      this.onChanged(workspaceRootPath)
+    }
+  }
+
+  /** Network Timeout: how long a tool call waits for the server (15 s to 60 min). */
+  async setTimeoutSeconds(workspaceRootPath: string, slug: string, seconds: number): Promise<McpServerActionResult> {
+    try {
+      if (!(MCP_TIMEOUT_OPTIONS as readonly number[]).includes(seconds)) throw new Error('Choose a timeout from 15 seconds to 60 minutes.')
+      const source = this.editableSource(workspaceRootPath, slug)
+      this.writeSettings(source, { ...source.config.mcpSettings, timeoutSeconds: seconds })
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    } finally {
+      this.onChanged(workspaceRootPath)
+    }
   }
 }

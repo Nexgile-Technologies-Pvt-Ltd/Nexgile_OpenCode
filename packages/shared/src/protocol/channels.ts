@@ -445,6 +445,10 @@ export const RPC_CHANNELS = {
     SERVER_SET_ENABLED: 'mcpConfig:serverSetEnabled',
     /** (workspaceId, slug) → McpServerActionResult: Delete */
     SERVER_DELETE: 'mcpConfig:serverDelete',
+    SERVER_DETAIL: 'mcpConfig:serverDetail',
+    SERVER_SET_TOOL_ENABLED: 'mcpConfig:serverSetToolEnabled',
+    SERVER_SET_TOOL_ALWAYS_ALLOW: 'mcpConfig:serverSetToolAlwaysAllow',
+    SERVER_SET_TIMEOUT: 'mcpConfig:serverSetTimeout',
     /** push (workspaceId): a server started, stopped, failed or changed */
     SERVERS_CHANGED: 'mcpConfig:serversChanged',
   },

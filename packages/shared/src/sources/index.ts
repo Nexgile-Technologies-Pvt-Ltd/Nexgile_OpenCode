@@ -17,6 +17,7 @@ export type {
   LocalSourceConfig,
   SourceConnectionStatus,
   FolderSourceConfig,
+  McpServerSettings,
   SourceGuide,
   LoadedSource,
   CreateSourceInput,

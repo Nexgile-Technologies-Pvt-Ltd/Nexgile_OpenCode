@@ -18,8 +18,19 @@ export interface CachedMcpTool {
   inputSchema?: Record<string, unknown>
 }
 
+/** A resource (`uri`) or resource template (`uriTemplate`) the server listed (MCP-05). */
+export interface CachedMcpResource {
+  uri?: string
+  uriTemplate?: string
+  name?: string
+  description?: string
+  mimeType?: string
+}
+
 export interface McpServerCache {
   tools: CachedMcpTool[]
+  /** Resource templates then resources, from the last time the Resources tab listed them. */
+  resources?: CachedMcpResource[]
   /** First-page counts from the server's feature probe (absent when unknown). */
   promptCount?: number
   resourceCount?: number
@@ -44,6 +55,7 @@ export function readMcpServerCache(workspaceRoot: string, slug: string): McpServ
       ...(typeof raw.resourceCount === 'number' ? { resourceCount: raw.resourceCount } : {}),
       ...(typeof raw.resourceTemplateCount === 'number' ? { resourceTemplateCount: raw.resourceTemplateCount } : {}),
       ...(typeof raw.instructions === 'string' ? { instructions: raw.instructions } : {}),
+      ...(Array.isArray(raw.resources) ? { resources: raw.resources.filter((r): r is CachedMcpResource => !!r && (typeof r.uri === 'string' || typeof r.uriTemplate === 'string')) } : {}),
       cachedAt: typeof raw.cachedAt === 'number' ? raw.cachedAt : 0,
     }
   } catch {

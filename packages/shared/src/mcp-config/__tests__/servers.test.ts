@@ -12,7 +12,9 @@ import { CONFIG_FILE } from '../../config/storage/config-file.ts'
 import { isSourceUsable } from '../../sources/storage.ts'
 import type { LoadedSource } from '../../sources/types.ts'
 import { isMcpServersEnabled, resetMcpServersEnabledCache } from '../servers-enabled.ts'
-import { setServerDisabledInMcpConfig, parseMcpConfig } from '../index.ts'
+import { setServerDisabledInMcpConfig, parseMcpConfig, syncMcpJsonSources, updateServerEntryInMcpConfig } from '../index.ts'
+import { loadSourceConfig } from '../../sources/storage.ts'
+import { readMcpServerSettings } from '../server-settings.ts'
 import { clearMcpServerCache, getMcpServerCachePath, readMcpServerCache, writeMcpServerCache } from '../server-cache.ts'
 
 let root: string
@@ -120,5 +122,32 @@ describe('MCP server tool cache', () => {
     expect(readMcpServerCache(workspace, 'docs')).toBeNull()
     clearMcpServerCache(workspace, 'docs')
     expect(existsSync(getMcpServerCachePath(workspace, 'docs'))).toBe(false)
+  })
+})
+
+describe('disabledTools and timeout in mcp.json (MCP-05)', () => {
+  it('reads them, rejects a bad timeout and carries them into the source', () => {
+    const parsed = parseMcpConfig(JSON.stringify({ mcpServers: {
+      db: { command: 'node', disabledTools: ['drop'], timeout: 15 },
+      bad: { command: 'node', timeout: 0 },
+      worse: { command: 'node', disabledTools: 'drop' },
+    } }))
+    expect(parsed.servers).toEqual([{ name: 'db', entry: { type: 'stdio', command: 'node' }, disabled: false, disabledTools: ['drop'], timeout: 15 }])
+    expect(parsed.errors).toHaveLength(2)
+
+    const workspace = join(root, 'ws')
+    mkdirSync(workspace, { recursive: true })
+    const file = join(workspace, 'mcp.json')
+    writeFileSync(file, JSON.stringify({ mcpServers: { db: { command: 'node', disabledTools: ['drop'], timeout: 15 } } }))
+    syncMcpJsonSources(workspace, { userConfigPath: join(root, 'none.json') })
+    expect(loadSourceConfig(workspace, 'db')!.mcpSettings).toEqual({ disabledTools: ['drop'], timeoutSeconds: 15 })
+    expect(readMcpServerSettings(workspace, 'db')).toEqual({ disabledTools: ['drop'], timeoutSeconds: 15 })
+
+    // Removing them from the file clears them
+    expect(updateServerEntryInMcpConfig(file, 'db', { disabledTools: undefined, timeout: undefined })).toBe(true)
+    expect(JSON.parse(readFileSync(file, 'utf-8')).mcpServers.db).toEqual({ command: 'node' })
+    syncMcpJsonSources(workspace, { userConfigPath: join(root, 'none.json') })
+    expect(loadSourceConfig(workspace, 'db')!.mcpSettings).toBeUndefined()
+    expect(updateServerEntryInMcpConfig(file, 'missing', { timeout: 30 })).toBe(false)
   })
 })

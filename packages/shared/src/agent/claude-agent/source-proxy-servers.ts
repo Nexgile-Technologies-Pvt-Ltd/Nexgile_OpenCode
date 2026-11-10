@@ -125,7 +125,8 @@ export function createSourceProxyServers(pool: McpClientPool): Record<string, To
   const servers: Record<string, ToolServer> = {};
 
   for (const slug of pool.getConnectedSlugs()) {
-    const mcpTools = pool.getTools(slug);
+    // Tools left out of the prompt on the MCP Servers page are not offered (MCP-05)
+    const mcpTools = pool.getOfferedTools(slug);
     if (mcpTools.length === 0) continue;
 
     const proxyTools = mcpTools.map(mcpTool => {

@@ -474,6 +474,14 @@ export interface ProjectMcpSourceInfo {
   alwaysAllow?: string[];
 }
 
+/** Per-server MCP settings (MCP-05). */
+export interface McpServerSettings {
+  /** Tool names left out of the prompt: never offered to the model, and a call is refused. */
+  disabledTools?: string[];
+  /** Network Timeout in seconds for a tool call (default 60). */
+  timeoutSeconds?: number;
+}
+
 export interface FolderSourceConfig {
   id: string;
   name: string;
@@ -520,6 +528,11 @@ export interface FolderSourceConfig {
   // `.mcp.json` (Claude Code), `.cursor/mcp.json` (Cursor), `.kiro/settings/mcp.json` (Kiro).
   // It never starts until the user approves that folder's files (see mcp-config/project-files.ts).
   projectMcp?: ProjectMcpSourceInfo;
+
+  // MCP server settings of the MCP Servers page (MCP-05): tools left out of the prompt and the
+  // Network Timeout. For a server an mcp.json declares, the file holds them (`disabledTools`,
+  // `timeout`) and this mirrors it; otherwise they live here.
+  mcpSettings?: McpServerSettings;
 
   // Status tracking
   isAuthenticated?: boolean;
