@@ -58,8 +58,8 @@ function thread(body: any, report: string, bash: string | undefined): FakeTurn |
   const tools = ((body.messages ?? []) as any[]).filter(m => m.role === 'tool').length
   if (all.includes('": "Items API", started by')) {
     if (role === 'user' && bash && tools === 0) {
-      // Held a moment, so the person sees the UI thread wait.
-      return { delayMs: 4_000, toolCalls: [{ name: bash, arguments: { command: "printf 'GET /items\\n' > api.txt && git add api.txt && git commit -qm 'Add the items API'" } }] }
+      // Held until the test saw the UI thread wait (a fixed delay raced the card on a slow machine).
+      return { holdUntil: apiWorks, toolCalls: [{ name: bash, arguments: { command: "printf 'GET /items\\n' > api.txt && git add api.txt && git commit -qm 'Add the items API'" } }] }
     }
     if (role === 'tool' && tools === 1) {
       return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'The items API is in api.txt: GET /items.', did: 'Added api.txt and committed it.' } }] }
@@ -80,7 +80,12 @@ function thread(body: any, report: string, bash: string | undefined): FakeTurn |
   return undefined
 }
 
+/** The API thread's first step waits until the test has seen the UI thread wait for it. */
+let releaseApi: () => void = () => {}
+let apiWorks: Promise<void> = Promise.resolve()
+
 test.beforeEach(async () => {
+  apiWorks = new Promise<void>(resolve => { releaseApi = resolve })
   llm = await startFakeLlmServer({
     reply: 'ok',
     respond: (body) => {
@@ -162,6 +167,7 @@ test('a thread that waits starts from the branch it waited for; a thread at its 
   await expect(ui.getByTestId('thread-waits')).toHaveText('Waits for “Items API”')
   await expect(ui.locator('[data-thread-state]')).toHaveAttribute('data-thread-state', 'queued')
   await screenshot(window, 'thr10-1-waits-for')
+  releaseApi()
 
   // The API finishes; the UI starts from its branch and finishes too.
   await expect(card(window, 'Items UI').locator('[data-thread-state]')).toHaveAttribute('data-thread-state', 'finished', { timeout: 60_000 })

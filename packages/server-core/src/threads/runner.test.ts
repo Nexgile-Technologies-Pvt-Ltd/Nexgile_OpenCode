@@ -259,8 +259,12 @@ describe('checks (THR-06)', () => {
       (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
     )
   }
+  // These tests wait for checks that spawn git and read files: a loaded machine (a full test run
+  // beside an app build) slowed them past bun's 5 s default once, so they get 20 s.
+  const checkIt = (name: string, fn: () => Promise<void>) => it(name, fn, 20_000)
+  // Up to 10 s: the check spawns git and reads files, which a loaded machine can slow well past 2 s.
   const until = async (done: () => boolean) => {
-    for (let i = 0; i < 200 && !done(); i++) await Bun.sleep(10)
+    for (let i = 0; i < 1_000 && !done(); i++) await Bun.sleep(10)
     expect(done()).toBe(true)
   }
   const verdicts = (...answers: string[]) => {
@@ -272,7 +276,7 @@ describe('checks (THR-06)', () => {
     return { ask, asked }
   }
 
-  it('sends back a thread whose "npm test passes" line is not met, then shows Verified once it is', async () => {
+  checkIt('sends back a thread whose "npm test passes" line is not met, then shows Verified once it is', async () => {
     const { ask, asked } = verdicts(
       '{"tool": "glob", "pattern": "**/*.test.js"}',
       '{"tool": "verdict", "ok": false, "reason": "npm test passes: sum.test.js still expects 3."}',
@@ -300,7 +304,7 @@ describe('checks (THR-06)', () => {
     expect(threadState(thread(project.slug, 'Fix tests'))).toBe('finished')
   })
 
-  it('sends a thread back at most twice, then lets it finish as Not verified', async () => {
+  checkIt('sends a thread back at most twice, then lets it finish as Not verified', async () => {
     const no = '{"tool": "verdict", "ok": false, "reason": "npm test fails."}'
     const { ask } = verdicts(no, no, no)
     runner = checkedRunner(ask)
@@ -317,7 +321,7 @@ describe('checks (THR-06)', () => {
     expect(verificationLine(thread(project.slug, 'Stubborn'))).toEqual({ key: 'threads.verify.notVerified', values: { note: 'npm test fails.' } })
   })
 
-  it('finishes a thread with no "Done when" lines unchecked, and says when the check reached no verdict', async () => {
+  checkIt('finishes a thread with no "Done when" lines unchecked, and says when the check reached no verdict', async () => {
     const { ask, asked } = verdicts('not json', 'still not json', 'nope', 'no', 'no', 'no', 'no')
     runner = checkedRunner(ask)
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
@@ -333,7 +337,7 @@ describe('checks (THR-06)', () => {
     expect(verificationLine(thread(project.slug, 'Mute check'))).toEqual({ key: 'threads.verify.unchecked', values: { note: 'the check reached no verdict.' } })
   })
 
-  it('sends second-opinion findings back once, then counts those addressed', async () => {
+  checkIt('sends second-opinion findings back once, then counts those addressed', async () => {
     execFileSync('git', ['init', '-q'], { cwd: folder })
     execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'base'], { cwd: folder })
     const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: folder, encoding: 'utf-8' }).trim()

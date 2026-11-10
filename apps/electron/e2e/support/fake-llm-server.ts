@@ -38,6 +38,8 @@ export interface FakeTurn {
   text?: string
   /** Hold the stream open this long before finishing (to observe "working" states). */
   delayMs?: number
+  /** Hold the stream open until this settles: a test lets the turn finish once it has seen a state. */
+  holdUntil?: Promise<unknown>
   /** Tool calls to make. The agent runs them and sends the results in its next request. */
   toolCalls?: FakeToolCall[]
   /** Fail the request with this HTTP status and error message instead of answering. */
@@ -126,8 +128,9 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
             res.write('data: [DONE]\n\n')
             res.end()
           }
-          if (turn.delayMs) setTimeout(finish, turn.delayMs)
-          else finish()
+          const after = () => (turn.delayMs ? setTimeout(finish, turn.delayMs) : finish())
+          if (turn.holdUntil) void turn.holdUntil.then(after, after)
+          else after()
           return
         }
         res.writeHead(200, { 'content-type': 'application/json' })

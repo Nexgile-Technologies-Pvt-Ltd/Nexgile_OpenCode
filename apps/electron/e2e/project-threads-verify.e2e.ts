@@ -20,6 +20,9 @@ const NOT_MET = 'npm test passes: sum.test.js still expects sum(1, 2) to be 4.'
 let llm: FakeLlmServer
 let checks = 0
 let reports = 0
+/** The second report waits until the test has seen the round it was sent back for. */
+let releaseSecondReport: () => void = () => {}
+let secondReport: Promise<void> = Promise.resolve()
 
 function coordinator(body: any, startThread: string): FakeTurn | undefined {
   if (lastMessageRole(body) !== 'user') return { content: 'NO_REPLY' }
@@ -46,8 +49,9 @@ function thread(body: any, report: string): FakeTurn {
         done_when: [{ line: 'npm test passes', met: true, how: 'ran npm test' }],
       },
     }],
-    // The second report waits, so the card shows the round it was sent back for.
-    delayMs: first ? 0 : 6_000,
+    // The second report waits until the test saw the round it was sent back for (a fixed delay
+    // raced the card on a slow machine).
+    ...(first ? {} : { holdUntil: secondReport }),
   }
 }
 
@@ -62,6 +66,7 @@ function check(body: any): FakeTurn {
 test.beforeEach(async () => {
   checks = 0
   reports = 0
+  secondReport = new Promise<void>(resolve => { releaseSecondReport = resolve })
   llm = await startFakeLlmServer({
     reply: 'ok',
     respond: (body) => {
@@ -147,10 +152,12 @@ test('a thread whose "npm test passes" line is not met is sent back; its card sh
   // The check said no: the thread is sent back with what is missing, and stays Working.
   await expect(thr.getByTestId('thread-verification')).toHaveText(`The check sent it back (1 of 2): ${NOT_MET}`, { timeout: 60_000 })
   await expect(thr.locator('[data-thread-state]')).toHaveText('Working')
-  const sentBack = llm.requests.filter(r => offeredToolName(r.body, /report_to_project$/) && lastUserText(r.body).includes('sent it back (1 of 2)'))
-  expect(sentBack.length).toBeGreaterThan(0)
-  expect(lastUserText(sentBack[0]!.body)).toContain(NOT_MET)
+  // The card shows the verdict as soon as it is recorded; the send-back reaches the model a moment later.
+  const sentBack = () => llm.requests.filter(r => offeredToolName(r.body, /report_to_project$/) && lastUserText(r.body).includes('sent it back (1 of 2)'))
+  await expect.poll(() => sentBack().length).toBeGreaterThan(0)
+  expect(lastUserText(sentBack()[0]!.body)).toContain(NOT_MET)
   await screenshot(window, 'thr06-1-sent-back')
+  releaseSecondReport()
 
   // It fixed it and reported again; the check said yes.
   await expect(thr.getByTestId('thread-verification')).toHaveText('Verified: its changes meet every line.', { timeout: 60_000 })
