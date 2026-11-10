@@ -1,0 +1,334 @@
+/**
+ * THR-10 (#151): waits between threads, messages between threads and a thread's budget, against
+ * real git repositories.
+ *
+ * - B waits for A, starts when A finishes, and its worktree starts from A's branch (several: the
+ *   base with each merged in; a conflict is refused with its files).
+ * - When A fails, B waits on the person; when A works again, B waits as before.
+ * - A thread at its budget stops and asks; Approve lets it spend as much again, Deny stops it, and
+ *   writing to it then asks again.
+ * - message_project goes only along waits, within the messaging limits.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { getThreadReportCallbacks } from '@nexgile/shared/agent'
+import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
+import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
+import { threadState } from '@nexgile/shared/threads/state'
+import { newBudget, threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
+import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { ThreadRunner, type ThreadRunnerSessions } from './runner'
+import { ThreadWorktrees } from './worktrees'
+
+const sh = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+
+class FakeSessions {
+  readonly created: Array<CreateSessionOptions & { id: string }> = []
+  readonly sent = new Map<string, string[]>()
+  readonly cancelled: string[] = []
+  readonly cost = new Map<string, number>()
+  private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  readonly api = {
+    createSession: async (_ws: string, options?: CreateSessionOptions) => {
+      const id = `s${this.created.length + 1}`
+      this.created.push({ ...options!, id })
+      return { id } as never
+    },
+    sendMessage: async (sessionId: string, message: string) => { this.sent.set(sessionId, [...(this.sent.get(sessionId) ?? []), message]) },
+    onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
+      this.complete.add(listener)
+      return () => { this.complete.delete(listener) }
+    },
+    onSessionActivity: () => () => {},
+    cancelProcessing: async (sessionId: string) => { this.cancelled.push(sessionId) },
+    isWaitingForPerson: () => false,
+    getSessionSnapshot: (sessionId: string) => ({ tokenUsage: { costUsd: this.cost.get(sessionId) ?? 0 } }) as never,
+  } as unknown as ThreadRunnerSessions
+  end(sessionId: string, finalText = 'Done.', reason: SessionCompletionEvent['reason'] = 'complete') {
+    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText })
+  }
+  last(sessionId: string): string {
+    return this.sent.get(sessionId)?.at(-1) ?? ''
+  }
+}
+
+let dir: string
+let repo: string
+let root: string
+let sessions: FakeSessions
+let runner: ThreadRunner
+let clock: number
+const events: Array<{ type: string; threadId: string; text: string }> = []
+
+beforeEach(() => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'thr10-')))
+  repo = join(dir, 'shop')
+  mkdirSync(repo)
+  sh(repo, ['init', '-q', '-b', 'main'])
+  sh(repo, ['config', 'user.email', 'dev@example.com'])
+  sh(repo, ['config', 'user.name', 'Dev'])
+  writeFileSync(join(repo, 'app.ts'), 'export const a = 1\n')
+  sh(repo, ['add', '.'])
+  sh(repo, ['commit', '-qm', 'init'])
+  root = join(dir, 'workspace')
+  sessions = new FakeSessions()
+  clock = Date.parse('2026-11-10T10:00:00Z')
+  events.length = 0
+  runner = new ThreadRunner(
+    {
+      sessions: sessions.api,
+      settings: () => ({ ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3 }),
+      changed: () => {},
+      isFolderTrusted: () => true,
+      worktrees: new ThreadWorktrees({ base: join(dir, 'home', 'worktrees'), hooksBase: join(dir, 'home', 'thread-hooks') }),
+      onThreadEvent: (_ws, _project, thread, type, text) => { events.push({ type, threadId: thread.id, text }) },
+      now: () => clock,
+    },
+    (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+  )
+})
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const add = (slug: string, title: string, over: Partial<ThreadRecord> = {}): ThreadRecord => {
+  const th: ThreadRecord = { id: newThreadsId('thr'), title, task: `Do ${title}`, createdAt: new Date().toISOString(), folder: repo, isolation: 'worktree', waitsFor: [], doneWhen: [], labels: [], ...over }
+  updateThreads(root, slug, threads => { threads.push(th) })
+  appendProjectChatEntry(root, slug, { id: newThreadsId('msg'), at: th.createdAt, kind: 'thread_card', threadId: th.id, title })
+  return th
+}
+const get = (slug: string, id: string) => readThreadsIndex(root, slug).threads.find(t => t.id === id)!
+
+/** The thread commits a file in its worktree. */
+function commit(th: ThreadRecord, file: string, text: string): void {
+  writeFileSync(join(th.worktree!, file), text)
+  sh(th.worktree!, ['add', file])
+  sh(th.worktree!, ['commit', '-qm', `add ${file}`])
+}
+
+describe('waits between threads', () => {
+  it('B waits for A, starts when A finishes, and its worktree starts from A\'s branch', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const a = add(project.slug, 'Items API')
+    const b = add(project.slug, 'Items UI', { waitsFor: [a.id] })
+    await runner.schedule('ws', project.id)
+    expect(threadState(get(project.slug, a.id))).toBe('working')
+    expect(threadState(get(project.slug, b.id))).toBe('queued')
+    expect(sessions.created).toHaveLength(1)
+
+    const startedA = get(project.slug, a.id)
+    commit(startedA, 'api.ts', 'export const items = []\n')
+    await getThreadReportCallbacks(startedA.sessionId!)!.report({ outcome: 'finished', summary: 'The items API is in api.ts.', did: 'Added api.ts.' })
+    sessions.end(startedA.sessionId!)
+    await runner.schedule('ws', project.id)
+
+    const startedB = get(project.slug, b.id)
+    expect(threadState(startedB)).toBe('working')
+    expect(startedB.startedFrom).toEqual([startedA.branch!])
+    expect(startedB.branch).not.toBe(startedA.branch)
+    // A's commit is in B's worktree.
+    expect(readFileSync(join(startedB.worktree!, 'api.ts'), 'utf8')).toBe('export const items = []\n')
+    const first = sessions.sent.get(startedB.sessionId!)![0]!
+    expect(first).toContain('## Threads you waited for')
+    expect(first).toContain(`"Items API" (id ${a.id}, finished, branch \`${startedA.branch}\`)`)
+    expect(first).toContain('The items API is in api.ts.')
+    expect(first).toContain(`Your branch starts from \`${startedA.branch}\``)
+    // A was told who waits for it.
+    expect(sessions.sent.get(startedA.sessionId!)![0]!).toContain(`These start once you report "finished": "Items UI" (id ${b.id})`)
+  })
+
+  it('starts from the base with each branch merged in, and refuses branches that conflict', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const a = add(project.slug, 'API')
+    const b = add(project.slug, 'Docs')
+    await runner.schedule('ws', project.id)
+    commit(get(project.slug, a.id), 'api.ts', 'api\n')
+    commit(get(project.slug, b.id), 'docs.md', 'docs\n')
+    const c = add(project.slug, 'Release', { waitsFor: [a.id, b.id] })
+    sessions.end(get(project.slug, a.id).sessionId!)
+    sessions.end(get(project.slug, b.id).sessionId!)
+    await runner.schedule('ws', project.id)
+    const started = get(project.slug, c.id)
+    expect(started.startedFrom).toEqual([get(project.slug, a.id).branch!, get(project.slug, b.id).branch!])
+    expect(existsSync(join(started.worktree!, 'api.ts'))).toBe(true)
+    expect(existsSync(join(started.worktree!, 'docs.md'))).toBe(true)
+
+    // Two threads that change the same line: the one that waits for both cannot start.
+    const x = add(project.slug, 'Left')
+    const y = add(project.slug, 'Right')
+    sessions.end(started.sessionId!)
+    await runner.schedule('ws', project.id)
+    commit(get(project.slug, x.id), 'app.ts', 'export const a = "left"\n')
+    commit(get(project.slug, y.id), 'app.ts', 'export const a = "right"\n')
+    const z = add(project.slug, 'Both', { waitsFor: [x.id, y.id] })
+    sessions.end(get(project.slug, x.id).sessionId!)
+    sessions.end(get(project.slug, y.id).sessionId!)
+    await runner.schedule('ws', project.id)
+    const refused = get(project.slug, z.id)
+    expect(threadState(refused)).toBe('failed')
+    expect(refused.lastReport?.report.summary).toContain('conflict')
+    expect(refused.lastReport?.report.summary).toContain('app.ts')
+    expect(refused.worktree).toBeUndefined()
+    // No half-made branch is left behind.
+    expect(sh(repo, ['branch', '--list', 'nexgile/thread-*'])).not.toContain('both')
+  })
+
+  it('waits on the person when a thread it waits for fails, and as before once that one works again', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const a = add(project.slug, 'Items API')
+    const b = add(project.slug, 'Items UI', { waitsFor: [a.id] })
+    await runner.schedule('ws', project.id)
+    const sessionA = get(project.slug, a.id).sessionId!
+    await getThreadReportCallbacks(sessionA)!.report({ outcome: 'failed', summary: 'The database is not there.', did: '' })
+    sessions.end(sessionA)
+    await runner.schedule('ws', project.id)
+
+    let waiting = get(project.slug, b.id)
+    expect(threadState(waiting)).toBe('needs_you')
+    expect(waiting.waitFailed).toMatchObject({ threadId: a.id, kind: 'failed', why: 'The database is not there' })
+    expect(waiting.sessionId).toBeUndefined()
+
+    // The person tells A to go on: B waits for it again.
+    expect(await runner.sendFromPerson('ws', project.id, a.id, 'Use SQLite instead.')).toBe('resumed')
+    waiting = get(project.slug, b.id)
+    expect(waiting.waitFailed).toBeUndefined()
+    expect(threadState(waiting)).toBe('queued')
+
+    // A stopped by the person: B says so.
+    await runner.stop('ws', project.id, a.id)
+    sessions.end(sessionA, '', 'interrupted')
+    await runner.schedule('ws', project.id)
+    expect(get(project.slug, b.id).waitFailed).toMatchObject({ threadId: a.id, kind: 'stopped' })
+
+    // Resolving A lets B start.
+    await runner.resolveThread('ws', project.id, a.id)
+    await runner.schedule('ws', project.id)
+    expect(threadState(get(project.slug, b.id))).toBe('working')
+  })
+})
+
+describe('a thread\'s budget', () => {
+  it('stops at its budget and asks; Approve lets it spend as much again, Deny stops it', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Refactor', { budget: newBudget(5) })
+    await runner.schedule('ws', project.id)
+    const sessionId = get(project.slug, th.id).sessionId!
+    expect(sessions.sent.get(sessionId)![0]).toContain('You have a budget of $5.00')
+
+    // Its turn ends at its budget without a report: it waits on the person.
+    sessions.cost.set(sessionId, 5.2)
+    sessions.end(sessionId, 'Halfway through.')
+    let rec = get(project.slug, th.id)
+    expect(threadState(rec)).toBe('needs_you')
+    expect(rec.budget).toMatchObject({ usd: 5, base: 5, spentUsd: 5.2, ask: { at: expect.any(String) } })
+    expect(rec.lastReport).toBeUndefined()
+    expect(events).toEqual([expect.objectContaining({ type: 'budget_reached', threadId: th.id })])
+
+    // Approve: up to $5.00 more, and it goes on.
+    rec = await runner.answerBudget('ws', project.id, th.id, true)
+    expect(rec.budget).toMatchObject({ usd: 10, base: 5 })
+    expect(rec.budget?.ask).toBeUndefined()
+    expect(threadState(rec)).toBe('working')
+    await Promise.resolve()
+    expect(sessions.last(sessionId)).toContain('The person approved $5.00 more for this thread: its budget is now $10.00.')
+
+    // At $10 it asks again; Deny stops it.
+    sessions.cost.set(sessionId, 10.4)
+    sessions.end(sessionId, 'Still going.')
+    expect(get(project.slug, th.id).budget?.ask).toBeDefined()
+    rec = await runner.answerBudget('ws', project.id, th.id, false)
+    expect(threadState(rec)).toBe('stopped')
+    expect(rec.stopped?.reason).toBe('cost_limit')
+    expect(threadStateLabelKey(rec)).toBe('threads.state.stoppedAtBudget')
+    expect(rec.lastReport?.report.summary).toBe('Stopped at its budget of $10.00.')
+    await expect(runner.answerBudget('ws', project.id, th.id, true)).rejects.toThrow('not waiting on its budget')
+
+    // Writing to it asks again; the words wait for Approve.
+    expect(await runner.sendFromPerson('ws', project.id, th.id, 'Also fix the tests.')).toBe('budget')
+    rec = get(project.slug, th.id)
+    expect(threadState(rec)).toBe('needs_you')
+    expect(rec.pendingNotes).toEqual(['Also fix the tests.'])
+    const before = sessions.sent.get(sessionId)!.length
+    await runner.answerBudget('ws', project.id, th.id, true)
+    await Promise.resolve()
+    expect(sessions.sent.get(sessionId)!.length).toBe(before + 1)
+    expect(sessions.last(sessionId)).toStartWith('Also fix the tests.')
+    expect(get(project.slug, th.id).budget?.usd).toBe(15)
+  })
+
+  it('a thread that reports within its budget finishes as usual', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Small fix', { budget: newBudget(5) })
+    await runner.schedule('ws', project.id)
+    const sessionId = get(project.slug, th.id).sessionId!
+    sessions.cost.set(sessionId, 1.2)
+    await getThreadReportCallbacks(sessionId)!.report({ outcome: 'finished', summary: 'Fixed.', did: '' })
+    sessions.end(sessionId)
+    const rec = get(project.slug, th.id)
+    expect(threadState(rec)).toBe('finished')
+    expect(rec.budget).toMatchObject({ usd: 5, spentUsd: 1.2 })
+    expect(rec.budget?.ask).toBeUndefined()
+  })
+})
+
+describe('messages between threads', () => {
+  it('go only to the coordinator and along waits, within the limits', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const a = add(project.slug, 'Items API')
+    const b = add(project.slug, 'Items UI', { waitsFor: [a.id] })
+    const other = add(project.slug, 'Other')
+    await runner.schedule('ws', project.id)
+    const send = (th: ThreadRecord, to: string, message: string) => getThreadReportCallbacks(get(project.slug, th.id).sessionId!)!.message!({ to, message })
+
+    // To the coordinator: it is told, and the chat shows the message.
+    expect((await send(a, 'coordinator', 'The schema needs a decision.')).message).toContain('Sent to the coordinator')
+    expect(events.at(-1)).toMatchObject({ type: 'thread_message', threadId: a.id, text: 'The schema needs a decision.' })
+    // Not to a thread it has no wait with.
+    await expect(send(a, other.id, 'hello')).rejects.toThrow(`You can write to "coordinator" and to the threads you wait for or that wait for you: ${b.id}`)
+
+    // B has not started: the message waits in its inbox and comes with its first message.
+    expect((await send(a, b.id, 'The endpoint is /items.')).message).toContain('once it starts')
+    expect(get(project.slug, b.id).inbox).toEqual([expect.objectContaining({ from: a.id, text: 'The endpoint is /items.' })])
+    // The same words again a moment later are not sent.
+    expect((await send(a, b.id, 'The endpoint is  /items.')).message).toContain('a moment ago')
+
+    const sessionA = get(project.slug, a.id).sessionId!
+    sessions.end(sessionA)
+    await runner.schedule('ws', project.id)
+    const sessionB = get(project.slug, b.id).sessionId!
+    expect(sessions.sent.get(sessionB)![0]).toContain(`A message from the thread "Items API" (id ${a.id})`)
+    expect(sessions.sent.get(sessionB)![0]).toContain('The endpoint is /items.')
+    expect(get(project.slug, b.id).inbox).toBeUndefined()
+
+    // A finished: B's message runs it again, at most 3 times an hour; then it waits in A's inbox.
+    for (let i = 1; i <= 3; i++) {
+      clock += 60_000
+      expect((await send(b, a.id, `Question ${i}?`)).message).toContain('works again with it')
+      await Promise.resolve()
+      expect(sessions.last(sessionA)).toContain(`Question ${i}?`)
+      sessions.end(sessionA)
+    }
+    clock += 60_000
+    expect((await send(b, a.id, 'Question 4?')).message).toContain('reads it at its next turn')
+    expect(get(project.slug, a.id).inbox?.map(m => m.text)).toEqual(['Question 4?'])
+    const kinds = readProjectChat(root, project.slug).flatMap(e => (e.kind === 'thread_message' ? [e.delivery] : []))
+    expect(kinds).toEqual(['coordinator', 'held', 'ran', 'ran', 'ran', 'held'])
+
+    // 10 to one recipient in an hour; the hour passing lets more go.
+    for (let i = 5; i <= 10; i++) {
+      clock += 60_000
+      await send(b, a.id, `Note ${i}`)
+    }
+    clock += 60_000
+    await expect(send(b, a.id, 'Note 11')).rejects.toThrow('10 times this hour')
+    clock += 60 * 60_000
+    expect((await send(b, a.id, 'Note 12')).message).toContain('Sent')
+  })
+})

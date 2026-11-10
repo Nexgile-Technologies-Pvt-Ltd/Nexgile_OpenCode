@@ -660,6 +660,7 @@ const EXPECTED_CHANNELS: string[] = [
   'theme:setWorkspaceColorTheme',
   'theme:systemChanged',
   'theme:workspaceThemeChanged',
+  'threads:answerBudget',
   'threads:cardAction',
   'threads:changed',
   'threads:checkGitHubCli',

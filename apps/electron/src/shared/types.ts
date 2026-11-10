@@ -1352,7 +1352,7 @@ export interface ElectronAPI {
     /** THR-07: Show more: one step's whole text (null when it can no longer be read). */
     getThreadStep(workspaceId: string, projectIdOrSlug: string, threadId: string, stepId: string): Promise<string | null>
     /** THR-07: the person's words from a thread's pane: read at its next step, carried on with, or added to its task. */
-    sendToThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): Promise<'steered' | 'resumed' | 'added'>
+    sendToThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): Promise<'steered' | 'resumed' | 'added' | 'budget'>
     /** THR-07: Profile of this thread: its own connection (before it starts) and effort. */
     setThreadProfile(workspaceId: string, projectIdOrSlug: string, threadId: string, profile: import('@nexgile/shared/threads/project-settings').ProjectModelChoice): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-07: What went wrong?: one request over the thread; its answer is kept on the thread. */
@@ -1365,6 +1365,8 @@ export interface ElectronAPI {
     setPrSwitch(workspaceId: string, projectIdOrSlug: string, threadId: string, name: 'watch' | 'mergeWhenReady', on: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-20: Copy wake link: the link a script opens to start a run of the project's scheduled task. */
     getWakeLink(workspaceId: string, projectIdOrSlug: string, taskId: string): Promise<string>
+    /** THR-10: Approve (spend as much again) or Deny (stop it) for a thread at its budget. */
+    answerBudget(workspaceId: string, projectIdOrSlug: string, threadId: string, approve: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
   }
 
   // Settings > Browser (BRW-01)

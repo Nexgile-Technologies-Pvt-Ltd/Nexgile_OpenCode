@@ -10,6 +10,7 @@ import {
   CODING_PROFILE_TOOLS,
   CODING_ONLY_TOOLS,
   OFFICE_TOOLS,
+  THREAD_ONLY_TOOLS,
 } from './tool-defs.ts';
 
 describe('session tool filtering helpers', () => {
@@ -115,10 +116,10 @@ describe('session tool filtering helpers', () => {
       expect(names({ profile: 'default' })).toEqual(names());
       expect(names({ profile: 'default', includeDecide: true })).toEqual(names({ includeDecide: true }));
       // Office tools are off unless Office add-ins are on; computer_use is off unless the user turned it on;
-      // report_to_project only in a session that runs a project's thread (THR-04); attempt_completion
-      // only in a sub-task started by new_task (MSH-07).
+      // report_to_project and message_project only in a session that runs a project's thread (THR-04,
+      // THR-10); attempt_completion only in a sub-task started by new_task (MSH-07).
       expect(names({ includeDecide: true, includeOffice: true, includeComputerUse: true, includeThreadReport: true, includeAttemptCompletion: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name)));
-      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && name !== 'report_to_project' && name !== 'attempt_completion'));
+      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && !THREAD_ONLY_TOOLS.has(name) && name !== 'attempt_completion'));
       expect([...CODING_ONLY_TOOLS]).toEqual(['pr_status', 'pr_bind', 'pr_unbind', 'pr_set_auto_merge']);
       for (const name of CODING_ONLY_TOOLS) {
         expect(names()).not.toContain(name);

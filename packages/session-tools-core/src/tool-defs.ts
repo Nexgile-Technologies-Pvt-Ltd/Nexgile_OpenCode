@@ -56,7 +56,7 @@ import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleScheduleTask, handleStartThread } from './handlers/threads.ts';
+import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleMessageProject, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleScheduleTask, handleStartThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -460,7 +460,8 @@ export const StartThreadSchema = z.object({
   message_id: z.string().optional().describe('The person\'s message this thread is for: the entry="…" of their <event source="person">. Its card sits under that message.'),
   done_when: z.array(z.string().min(1).max(200)).max(10).optional().describe('How its result is checked, one short line each, only from the person\'s words'),
   mode: z.string().optional().describe('The mode it runs in. Absent: code. "chat" answers or explores without changing any file.'),
-  waits_for: z.array(z.string()).max(10).optional().describe('Ids of threads of this project it waits for'),
+  waits_for: z.array(z.string()).max(10).optional().describe('Ids of threads of this project it waits for (at most 10): it starts once each has finished, its worktree from their branches'),
+  budget: z.union([z.number(), z.string()]).optional().describe('Its budget in USD, only when the person gave one ("$5" or 5): at it, it stops and asks the person to approve more'),
 });
 
 export const ListThreadsSchema = z.object({
@@ -544,6 +545,12 @@ export const ReportToProjectSchema = z.object({
     met: z.boolean().describe('Whether it holds.'),
     how: z.string().describe('How you checked it.'),
   })).optional().describe('Each "Done when" line you were given, met or not, and how you checked it.'),
+});
+
+// THR-10: a thread writes to the coordinator, or to a thread it waits for or that waits for it.
+export const MessageProjectSchema = z.object({
+  to: z.string().min(1).describe('"coordinator", or the id of a thread you wait for or that waits for you'),
+  message: z.string().min(1).max(4000).describe('Your message: short, and what the other side needs now'),
 });
 
 export const ListPagesSchema = z.object({
@@ -1098,6 +1105,8 @@ Slide numbers are 1-based.`,
 Call it when what you were asked for is done ("finished"), when you cannot go on without something the person or another thread can give, such as access, a key, a file or a decision ("blocked"), or when the task cannot be done whatever anyone gives you ("failed"). Then end your turn. Ending your turn without it reports "finished" with your last message, so call it first when you have more to say than the result, and always when you are blocked or failed.
 
 Lead with the result. Keep each field short and concrete; state only what you checked, and say how.`,
+  message_project: `Send a short message to the project's coordinator (to: "coordinator") or to a thread you wait for or that waits for you (to: its id). A thread that is working reads it at its next step; one that has finished runs again with it (at most 3 times an hour) or else finds it at its next turn. At most 10 messages an hour to each, and the same words are not sent twice within 5 minutes. Your report, not a message, is how your work ends.`,
+
   propose_threads: `Suggested threads (when the project's Start threads is Propose first, or the person asked you to propose first). operation "post": a Suggested threads card under the person's message, one row per thread (key, title, task); nothing starts until the person starts a row with its arrow or Start all. operation "start": the person said in their own message, after the card, to start some or all of them: pass the card's id, that message's id and the keys they named (none: all that are left). A suggestion starts once.`,
 
   plan_threads: `A plan for a big ask: more than three threads for one message, or threads that wait for each other. operation "post": a Plan card with a one-line summary and the threads in the order they start, each with its key, title, task, the keys it waits for and its Done when lines. The person can edit it, then Start or Dismiss. operation "start": the person said go in their own message after the card: pass the card's id and that message's id. A plan starts once.`,
@@ -1301,6 +1310,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   // Threads tools (THR-03: a project's coordinator only; offered in Coordinator mode alone, see modes/tool-groups.ts)
   { name: 'start_thread', description: TOOL_DESCRIPTIONS.start_thread, inputSchema: StartThreadSchema, executionMode: 'registry', safeMode: 'block', handler: handleStartThread },
   { name: 'report_to_project', description: TOOL_DESCRIPTIONS.report_to_project, inputSchema: ReportToProjectSchema, executionMode: 'registry', safeMode: 'allow', handler: handleReportToProject },
+  { name: 'message_project', description: TOOL_DESCRIPTIONS.message_project, inputSchema: MessageProjectSchema, executionMode: 'registry', safeMode: 'allow', handler: handleMessageProject },
   { name: 'list_threads', description: TOOL_DESCRIPTIONS.list_threads, inputSchema: ListThreadsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListThreads },
   { name: 'propose_threads', description: TOOL_DESCRIPTIONS.propose_threads, inputSchema: ProposeThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handleProposeThreads },
   { name: 'plan_threads', description: TOOL_DESCRIPTIONS.plan_threads, inputSchema: PlanThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handlePlanThreads },
@@ -1397,6 +1407,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   ask_person: 'project',
   schedule_task: 'project',
   report_to_project: 'project',
+  message_project: 'project',
   project_library_save: 'project',
   memory_read: 'always',
   // Folder instructions (steering): the agent keeps the folder's conventions current
@@ -1424,6 +1435,9 @@ export const CODING_ONLY_TOOLS: ReadonlySet<string> = new Set(['pr_status', 'pr_
 /** The Office add-in tools, offered only with `includeOffice` (see {@link SessionToolFilterOptions}). */
 export const OFFICE_TOOLS: ReadonlySet<string> = new Set(['office_list_documents', 'office_get_context', 'office_excel', 'office_powerpoint']);
 
+/** THR-04 / THR-10: tools offered only to a session that runs a project's thread (`includeThreadReport`). */
+export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project']);
+
 export interface SessionToolFilterOptions {
   /** Include the experimental send_developer_feedback tool. */
   includeDeveloperFeedback?: boolean;
@@ -1442,7 +1456,7 @@ export interface SessionToolFilterOptions {
   includeOffice?: boolean;
   /** Include `computer_use` (the "Computer use" setting). Defaults to FALSE: off unless the user turned it on. */
   includeComputerUse?: boolean;
-  /** Include `report_to_project` (THR-04). Defaults to FALSE: offered only to a session that runs a project's thread. */
+  /** Include `report_to_project` (THR-04) and `message_project` (THR-10). Defaults to FALSE: offered only to a session that runs a project's thread. */
   includeThreadReport?: boolean;
   /** Include `attempt_completion` (MSH-07). Defaults to FALSE: offered only to a sub-task started by new_task / new_parallel_tasks. */
   includeAttemptCompletion?: boolean;
@@ -1500,7 +1514,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
     if (!includeComputerUse && def.name === 'computer_use') {
       return false;
     }
-    if (!options?.includeThreadReport && def.name === 'report_to_project') {
+    if (!options?.includeThreadReport && THREAD_ONLY_TOOLS.has(def.name)) {
       return false;
     }
     if (!options?.includeAttemptCompletion && def.name === 'attempt_completion') {

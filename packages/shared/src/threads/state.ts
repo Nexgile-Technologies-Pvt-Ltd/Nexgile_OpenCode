@@ -36,16 +36,20 @@ export const THREAD_STATE_LABEL_KEYS: Record<ThreadState, string> = {
  * The state of a thread:
  * - Resolved once resolved, whatever came before;
  * - Needs you while it waits on the person (it does not take a place among Threads at once), or
- *   while its worktree's failed setup waits on Retry setup or Start anyway (THR-05);
+ *   while its worktree's failed setup waits on Retry setup or Start anyway (THR-05), at its budget
+ *   (THR-10), or while a thread it waits for failed and it has not started (THR-10);
  * - Working while its turn runs;
  * - Stopped when it stopped without a report (cleared when it works again);
  * - its report's outcome (Finished, Blocked, Failed, Stopped) once it reported;
  * - Queued while it waits for a place (no session yet);
  * - else Working (started, its first turn about to run).
  */
-export function threadState(thread: Pick<ThreadRecord, 'resolvedAt' | 'needsYou' | 'running' | 'stopped' | 'lastReport' | 'sessionId' | 'setup'>): ThreadState {
+export function threadState(thread: Pick<ThreadRecord, 'resolvedAt' | 'needsYou' | 'running' | 'stopped' | 'lastReport' | 'sessionId' | 'setup'> & Partial<Pick<ThreadRecord, 'budget' | 'waitFailed'>>): ThreadState {
   if (thread.resolvedAt) return 'resolved'
   if (thread.needsYou) return 'needs_you'
+  // THR-10: at its budget it waits on Approve / Deny; a thread it waits for failed or was stopped.
+  if (thread.budget?.ask) return 'needs_you'
+  if (thread.waitFailed && !thread.sessionId) return 'needs_you'
   // THR-05: its worktree's setup failed or ran too long: it waits on Retry setup or Start anyway.
   if (thread.setup?.state === 'failed' || thread.setup?.state === 'timed_out') return 'needs_you'
   if (thread.running) return 'working'
@@ -151,6 +155,9 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
     case 'thread_report':
     case 'pr_card':
       return `card:${entry.threadId}`
+    // THR-10: a message between threads sits under its sender's card.
+    case 'thread_message':
+      return entry.from === 'coordinator' ? undefined : `card:${entry.from}`
     case 'event':
       // THR-07: What went wrong? is offered under the thread's card, after its report.
       // THR-16: what the PR watcher saw goes under the thread's card too.

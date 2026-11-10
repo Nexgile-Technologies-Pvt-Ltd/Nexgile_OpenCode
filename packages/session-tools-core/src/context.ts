@@ -866,6 +866,8 @@ export interface StartThreadToolInput {
   mode?: string;
   /** Threads of the project it waits for. */
   waits_for?: string[];
+  /** THR-10: its budget in USD ("$5" or 5): at it, it stops and asks the person. */
+  budget?: number | string;
 }
 
 export interface StartThreadToolResult {
@@ -904,6 +906,9 @@ export interface ThreadListToolRow {
     doneWhen: Array<{ line: string; met: boolean; how: string }>;
   };
   pr?: { number: number; state: string; checks: string; review: string };
+  /** THR-10: why it did not start when a thread it waits for failed, and its budget ("$1.20 of $5.00"). */
+  didNotStart?: string;
+  budget?: string;
 }
 
 /** THR-03: what `change_instructions` is asked: the whole new text, and a line saying what changes. */
@@ -1034,6 +1039,15 @@ export interface ReportToProjectToolInput {
 export interface ThreadReportToolCallbacks {
   /** Records the thread's report; it shows under the thread's card when the turn ends. */
   report(input: ReportToProjectToolInput): Promise<{ message: string }>;
+  /** THR-10: `message_project`: a message to the coordinator or a thread it waits for (or that waits for it). */
+  message?(input: MessageProjectToolInput): Promise<{ message: string }>;
+}
+
+/** THR-10: what `message_project` is given. */
+export interface MessageProjectToolInput {
+  /** "coordinator", or the id of a thread it waits for or that waits for it. */
+  to: string;
+  message: string;
 }
 
 // ============================================================

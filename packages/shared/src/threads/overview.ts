@@ -34,7 +34,7 @@ export type OverviewThread = Pick<
   | 'unread'
   | 'pinned'
   | 'snoozed'
->
+> & Partial<Pick<ThreadRecord, 'budget' | 'waitFailed'>>
 
 export const THREAD_FILTERS = ['all', 'unread', 'needs_you', 'errors', 'snoozed'] as const
 export type ThreadFilter = (typeof THREAD_FILTERS)[number]
@@ -85,6 +85,9 @@ export function needsYouKeys(thread: OverviewThread): string[] {
   if (thread.resolvedAt) return []
   const keys: string[] = []
   if (thread.needsYou) keys.push(`ask:${thread.lastActivityAt ?? thread.createdAt}`)
+  // THR-10: at its budget, and a thread it waits for that failed or was stopped.
+  if (thread.budget?.ask) keys.push(`budget:${thread.budget.ask.at}`)
+  if (thread.waitFailed && !thread.sessionId) keys.push(`wait:${thread.waitFailed.at}`)
   if (!thread.running) {
     if (thread.stopped && thread.stopped.reason !== 'coordinator') keys.push(`stopped:${thread.stopped.at}`)
     if (thread.lastReport) keys.push(`report:${thread.lastReport.at}`)

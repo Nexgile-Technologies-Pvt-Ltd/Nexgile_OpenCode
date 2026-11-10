@@ -118,7 +118,7 @@ function samePath(a: string, b: string): boolean {
 /** Where a thread works. */
 export type ThreadWorkplace =
   | { kind: 'folder'; folder: string }
-  | { kind: 'worktree'; repoRoot: string; worktree: string; workDir: string; branch: string; base: string }
+  | { kind: 'worktree'; repoRoot: string; worktree: string; workDir: string; branch: string; base: string; startedFrom?: string[] }
 
 export type ThreadWorktreeRemoval =
   | { outcome: 'removed'; snapshotRef?: string }
@@ -232,21 +232,43 @@ export class ThreadWorktrees {
    * folder itself when it is not in git. The project folder may be a subfolder of the
    * repository: the thread then works in the same subfolder of its worktree.
    */
-  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null }): Promise<ThreadWorkplace> {
+  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null; after?: readonly string[] }): Promise<ThreadWorkplace> {
     const repoRoot = await this.repoRootOf(request.folder)
     if (!repoRoot) return { kind: 'folder', folder: request.folder }
     const worktree = join(this.base, threadWorktreeName(basename(repoRoot), request.threadId))
     if (existsSync(worktree)) throw new Error(`${worktree} already exists`)
     const base = request.baseBranch ? await this.namedBase(repoRoot, request.baseBranch) : await resolveBase(repoRoot)
+    // THR-10: the branches of the threads it waited for, each checked to be there.
+    const after = [...new Set(request.after ?? [])]
+    for (const name of after) {
+      const found = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}^{commit}`])
+      if (!found.ok) throw new Error(`The branch ${name} of a thread it waits for is not in ${repoRoot}`)
+    }
     const branch = await this.freeBranch(repoRoot, request.projectId, request.title)
     mkdirSync(this.base, { recursive: true })
+    // One thread it waited for: its branch is the start point. Several: the base, each merged in.
+    const startPoint = after.length === 1 ? `refs/heads/${after[0]}` : base
     // --no-track: the thread's branch never pushes to its base by accident.
-    const added = await git(repoRoot, [...this.noHooks(), 'worktree', 'add', '--no-track', '-b', branch, worktree, base], { timeoutMs: ADD_TIMEOUT_MS })
+    const added = await git(repoRoot, [...this.noHooks(), 'worktree', 'add', '--no-track', '-b', branch, worktree, startPoint], { timeoutMs: ADD_TIMEOUT_MS })
     if (!added.ok) throw new Error(gitReason(added.stderr) || 'git worktree add failed')
+    if (after.length > 1) {
+      for (const name of after) {
+        const merged = await git(worktree, [...this.noHooks(), 'merge', '--no-edit', '--no-ff', '-m', `Merge ${name}, which this thread waited for`, `refs/heads/${name}`], { timeoutMs: ADD_TIMEOUT_MS })
+        if (merged.ok) continue
+        const conflicted = (await git(worktree, ['diff', '--name-only', '--diff-filter=U'])).stdout.split('\n').map(f => f.trim()).filter(Boolean)
+        await git(worktree, ['merge', '--abort'])
+        await git(repoRoot, ['worktree', 'remove', '--force', worktree], { timeoutMs: ADD_TIMEOUT_MS })
+        // The branch was made a moment ago and holds nothing of the thread's yet.
+        await git(repoRoot, ['branch', '-D', branch])
+        throw new Error(conflicted.length
+          ? `The branches of the threads it waits for conflict when merged (${name}): ${conflicted.join(', ')}`
+          : `Could not merge ${name}: ${gitReason(merged.stderr) || 'git merge failed'}`)
+      }
+    }
     const locked = await git(repoRoot, ['worktree', 'lock', '--reason', threadLockReason(request.projectId, request.threadId), worktree])
     if (!locked.ok) this.log(`could not lock ${worktree}: ${gitReason(locked.stderr)}`)
     await this.copyIncluded(repoRoot, worktree)
-    return { kind: 'worktree', repoRoot, worktree, workDir: this.workDirIn(repoRoot, worktree, request.folder), branch, base }
+    return { kind: 'worktree', repoRoot, worktree, workDir: this.workDirIn(repoRoot, worktree, request.folder), branch, base, ...(after.length ? { startedFrom: after } : {}) }
   }
 
   /**

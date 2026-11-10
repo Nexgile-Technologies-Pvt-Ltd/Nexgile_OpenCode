@@ -1,0 +1,78 @@
+/**
+ * THR-10: what a thread's card, row and the project chat show about waits, messages and budgets:
+ * "Waits for “A”" or why it did not start, its spend against its budget ("$1.20 of $5.00"), the
+ * approval at its budget (Approve / Deny), and a message one thread wrote to another.
+ */
+
+import * as React from 'react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Clock, Hourglass, MessageSquareText, Wallet } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
+import { threadWaitLine, usd } from '@nexgile/shared/threads/waits'
+
+/** "Waits for “A”", or "Did not start: “A”, which it waits for, failed: …". */
+export function ThreadWaitsLine({ thread, threads }: { thread: ThreadRecord; threads: readonly ThreadRecord[] }) {
+  const { t } = useTranslation()
+  const line = threadWaitLine(thread, threads)
+  if (!line) return null
+  const failed = line.key !== 'threads.waits.waitsFor'
+  return (
+    <span className={`flex min-w-0 items-center gap-1 text-label-sm ${failed ? 'text-destructive' : 'text-tertiary'}`} data-testid="thread-waits" data-wait-failed={failed ? 'true' : undefined}>
+      <Hourglass className="size-3 shrink-0" aria-hidden="true" />
+      <span className="truncate">{line.key === 'threads.waits.waitsFor' ? t(line.key, { titles: line.titles }) : t(line.key, { title: line.title, why: line.why })}</span>
+    </span>
+  )
+}
+
+/** Its spend against its budget, and the approval while it waits at its budget. */
+export function ThreadBudgetLine({ thread, workspaceId, projectSlug }: { thread: ThreadRecord; workspaceId: string; projectSlug: string }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const budget = thread.budget
+  if (!budget) return null
+  const answer = async (approve: boolean) => {
+    setBusy(true)
+    try {
+      await window.electronAPI.threads.answerBudget(workspaceId, projectSlug, thread.id, approve)
+    } catch (err) {
+      toast.error(t('threads.budget.answerFailed'), { description: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className="flex items-center gap-1 text-label-sm text-tertiary" data-testid="thread-budget" data-budget-usd={budget.usd} data-spent-usd={budget.spentUsd ?? 0}>
+        <Wallet className="size-3 shrink-0" aria-hidden="true" />
+        {t('threads.budget.line', { spent: usd(budget.spentUsd ?? 0), budget: usd(budget.usd) })}
+      </span>
+      {budget.ask && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md bg-fill-hover px-2.5 py-2 text-label" data-testid="thread-budget-ask">
+          <Clock className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
+          <span className="min-w-0 flex-1">{t('threads.budget.ask', { more: usd(budget.base), budget: usd(budget.usd) })}</span>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void answer(true)} data-testid="thread-budget-approve">{t('threads.budget.approve')}</Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(false)} data-testid="thread-budget-deny">{t('threads.budget.deny')}</Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** A message one thread wrote to another (or to the coordinator), folded under the sender's card. */
+export function ThreadMessageLine({ entry, threads }: { entry: Extract<ProjectChatEntry, { kind: 'thread_message' }>; threads: ReadonlyMap<string, ThreadRecord> }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const name = (id: string) => (id === 'coordinator' ? t('threads.chat.coordinator') : `“${threads.get(id)?.title ?? id}”`)
+  return (
+    <li className="ml-4 px-1 py-0.5 text-label-sm text-secondary" data-chat-kind="thread-message" data-from={entry.from} data-to={entry.to} data-delivery={entry.delivery}>
+      <button type="button" className="flex min-w-0 items-center gap-1.5 text-left hover:underline" onClick={() => setOpen(v => !v)} aria-expanded={open}>
+        <MessageSquareText className="size-3.5 shrink-0" aria-hidden="true" />
+        <span className="truncate">{t(`threads.message.${entry.delivery}`, { from: name(entry.from), to: name(entry.to) })}</span>
+      </button>
+      {open && <div className="mt-1 whitespace-pre-wrap pl-5 text-label text-foreground">{entry.text}</div>}
+    </li>
+  )
+}

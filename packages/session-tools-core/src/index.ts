@@ -178,6 +178,7 @@ export type {
   // Threads tools (THR-03)
   ThreadsToolCallbacks,
   ThreadReportToolCallbacks,
+  MessageProjectToolInput,
   ReportToProjectToolInput,
   StartThreadToolInput,
   CardThreadToolInput,
@@ -411,6 +412,7 @@ export {
   CODING_PROFILE_TOOLS,
   CODING_ONLY_TOOLS,
   OFFICE_TOOLS,
+  THREAD_ONLY_TOOLS,
   // Filtered helper views
   getSessionToolDefs,
   getSessionToolNames,

@@ -25,6 +25,7 @@ import {
   type ThreadRecord,
   type ThreadsIndex,
 } from './types.ts'
+import { recentMessages, type SentMessage } from './waits.ts'
 
 export const THREADS_DIR_NAME = 'threads'
 export const THREADS_INDEX_FILE = 'threads.json'
@@ -165,4 +166,30 @@ export function writeProjectChat(workspaceRootPath: string, projectSlug: string,
   const paths = projectThreadsPaths(workspaceRootPath, projectSlug)
   mkdirSync(paths.dir, { recursive: true })
   atomicWriteFileSync(paths.chat, valid.map(e => `${JSON.stringify(e)}\n`).join(''))
+}
+
+/** THR-10: `message-limits.json`, the messages threads sent each other in the last hour. */
+export const THREAD_MESSAGE_LOG_FILE = 'message-limits.json'
+
+/** THR-10: the messages sent in the last hour (an unreadable file reads as none: the limits start again). */
+export function readThreadMessageLog(workspaceRootPath: string, projectSlug: string, now = Date.now()): SentMessage[] {
+  const file = join(getProjectThreadsPath(workspaceRootPath, projectSlug), THREAD_MESSAGE_LOG_FILE)
+  if (!existsSync(file)) return []
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf-8')) as { sent?: unknown }
+    const sent = Array.isArray(parsed.sent) ? parsed.sent : []
+    return recentMessages(sent.filter((m): m is SentMessage =>
+      !!m && typeof m === 'object' && typeof (m as SentMessage).from === 'string' && typeof (m as SentMessage).to === 'string'
+      && typeof (m as SentMessage).at === 'number' && typeof (m as SentMessage).hash === 'string'), now)
+  } catch {
+    return []
+  }
+}
+
+/** THR-10: records one message sent, dropping what is older than an hour. */
+export function recordThreadMessage(workspaceRootPath: string, projectSlug: string, message: SentMessage): void {
+  const dir = getProjectThreadsPath(workspaceRootPath, projectSlug)
+  mkdirSync(dir, { recursive: true })
+  const sent = [...readThreadMessageLog(workspaceRootPath, projectSlug, message.at), message]
+  atomicWriteFileSync(join(dir, THREAD_MESSAGE_LOG_FILE), `${JSON.stringify({ version: 1, sent }, null, 2)}\n`)
 }

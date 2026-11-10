@@ -29,9 +29,11 @@ import { THINKING_LEVELS } from '@nexgile/shared/agent/thinking-levels'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import type { ThreadStep, ThreadStepKind } from '@nexgile/shared/threads/pane'
 import type { ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
-import { threadState, THREAD_STATE_LABEL_KEYS } from '@nexgile/shared/threads/state'
+import { threadState } from '@nexgile/shared/threads/state'
 import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
+import { ThreadBudgetLine } from './ThreadWaits'
+import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 
 const STEP_KIND_KEYS: Record<ThreadStepKind, string> = {
   task: 'threads.pane.kind.task',
@@ -110,7 +112,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
           <ArrowLeft className="size-4" aria-hidden="true" />
         </Button>
         <h2 id={titleId} className="min-w-0 flex-1 truncate text-label font-semibold">{thread.title}</h2>
-        <Info_Badge color={STATE_COLORS[state]} dot data-thread-state={state}>{t(THREAD_STATE_LABEL_KEYS[state])}</Info_Badge>
+        <Info_Badge color={STATE_COLORS[state]} dot data-thread-state={state}>{t(threadStateLabelKey(thread))}</Info_Badge>
         {thread.sessionId && (
           <Button size="sm" variant="ghost" onClick={() => navigate(routes.view.allSessions(thread.sessionId!))} data-testid="thread-pane-open-chat">
             <ExternalLink className="size-3.5" aria-hidden="true" />
@@ -124,6 +126,12 @@ export function ThreadPane({ workspaceId, projectSlug, thread, runInsights, onCl
           </Button>
         )}
       </div>
+      {/* THR-10: its spend, and Approve / Deny at its budget. */}
+      {thread.budget && (
+        <div className="px-1">
+          <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
+        </div>
+      )}
 
       <ThreadProfile workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />
       <div className="px-3">
@@ -263,7 +271,7 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread }: { workspaceId: s
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
-  const [sent, setSent] = useState<'steered' | 'resumed' | 'added' | null>(null)
+  const [sent, setSent] = useState<'steered' | 'resumed' | 'added' | 'budget' | null>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
   const resolved = !!thread.resolvedAt
   const send = async () => {

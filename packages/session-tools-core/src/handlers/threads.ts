@@ -2,6 +2,7 @@
  * Threads tool handlers (THR-03): `start_thread` and `list_threads`, the project tools of a
  * Threads coordinator; THR-04: `report_to_project`, a thread's report. The thread records live behind the injected `ctx.threads` callbacks
  * (server-core `threads/coordinator.ts`), bound to the project whose coordinator chat calls them;
+ * THR-10: `message_project`, a thread's message to the coordinator or a linked thread;
  * this package stays free of @nexgile/shared, as for pages.
  */
 
@@ -11,6 +12,7 @@ import type {
   ChangeInstructionsToolInput,
   FolderToolInput,
   ListThreadsToolInput,
+  MessageProjectToolInput,
   PlanThreadsToolInput,
   ProposeThreadsToolInput,
   ReportToProjectToolInput,
@@ -54,6 +56,18 @@ export async function handleReportToProject(ctx: SessionToolContext, args: Repor
     return successResponse(result.message);
   } catch (error) {
     return errorResponse(`report_to_project refused: ${toError(error)}`);
+  }
+}
+
+/** THR-10: `message_project`: a thread writes to the coordinator, or to a thread it waits for or that waits for it. */
+export async function handleMessageProject(ctx: SessionToolContext, args: MessageProjectToolInput): Promise<ToolResult> {
+  const send = ctx.threadReport?.message;
+  if (!send) return errorResponse('message_project is only available to a thread of a project.');
+  try {
+    const result = await send.call(ctx.threadReport, args);
+    return successResponse(result.message);
+  } catch (error) {
+    return errorResponse(`message_project refused: ${toError(error)}`);
   }
 }
 

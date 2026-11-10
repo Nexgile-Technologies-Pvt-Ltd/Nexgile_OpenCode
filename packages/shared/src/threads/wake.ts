@@ -20,6 +20,7 @@ import { threadState, THREAD_STATE_LABEL_KEYS } from './state.ts'
 import type { ProjectChatEntry, ThreadRecord, ThreadReport } from './types.ts'
 import { cardChatLine, cardDecisions, type CardDecision } from './cards.ts'
 import type { ThreadLanding } from './project-settings.ts'
+import { usd } from './waits.ts'
 
 /** How much of each part a wake carries at most (characters). */
 export const WAKE_LIMITS = {
@@ -129,6 +130,9 @@ function threadTable(threads: readonly ThreadRecord[]): string {
     const parts = [`id=${th.id}`, `title="${oneLine(th.title)}"`, `state=${stateWord(th)}`]
     if (th.folder) parts.push(`folder=${oneLine(th.folder)}`)
     if (th.mode && th.mode !== 'code') parts.push(`mode=${th.mode}`)
+    if (th.waitsFor.length) parts.push(`waits_for=${th.waitsFor.join(',')}`)
+    if (th.waitFailed) parts.push(`did not start: ${oneLine(cutText(th.waitFailed.why, 200))}`)
+    if (th.budget) parts.push(`budget=${usd(th.budget.spentUsd ?? 0)} of ${usd(th.budget.usd)}${th.budget.ask ? ' (waits on the person to approve more)' : ''}`)
     if (th.pr) parts.push(`pr=#${th.pr.number} (${th.pr.state}${th.pr.checks !== 'none' ? `, checks ${th.pr.checks}` : ''})`)
     if (th.lastReport) parts.push(`last report: ${oneLine(cutText(th.lastReport.report.summary, 300))}`)
     return `- ${parts.join(' ')}`
@@ -159,6 +163,10 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
       return `[${at}] ${oneLine(cardChatLine(entry, decisions.get(entry.id)))}`
     case 'decision':
       return null
+    case 'thread_message': {
+      const name = (id: string) => (id === 'coordinator' ? 'you' : `thread “${oneLine(titles.get(id) ?? id)}”`)
+      return `[${at}] ${name(entry.from)} wrote to ${name(entry.to)} (${entry.delivery}): ${oneLine(cutText(entry.text, 300))}`
+    }
     case 'pr_card':
       return `[${at}] thread “${oneLine(titles.get(entry.threadId) ?? entry.threadId)}” has pull request #${entry.number}: ${oneLine(entry.url)}`
     case 'event':

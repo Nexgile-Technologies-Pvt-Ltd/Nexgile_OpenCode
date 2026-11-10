@@ -219,6 +219,24 @@ export type ThreadInsights = z.infer<typeof threadInsightsSchema>
 export const THREAD_INSIGHTS_REASONS = ['failed', 'blocked', 'verify_rounds', 'changes_requested'] as const
 export type ThreadInsightsReason = (typeof THREAD_INSIGHTS_REASONS)[number]
 
+/** THR-10: a thread's budget (the reference's "A thread's budget"). */
+export const threadBudgetSchema = z.object({
+  /** What it may spend now, in USD. */
+  usd: z.number().positive(),
+  /** The budget it was given first: each Approve adds this much again. */
+  base: z.number().positive(),
+  /** What its session has spent, in USD. */
+  spentUsd: z.number().min(0).optional(),
+  /** It reached its budget and waits on the person's Approve or Deny. */
+  ask: z.object({ at: isoTime }).optional(),
+  /** The person said Deny: it stays stopped until Approve. */
+  deniedAt: isoTime.optional(),
+})
+
+/** THR-10: a message from another thread (or the coordinator) waiting for a thread's next turn. */
+export const threadInboxMessageSchema = z.object({ from: nonEmpty, text: z.string(), at: isoTime })
+export type ThreadInboxMessage = z.infer<typeof threadInboxMessageSchema>
+
 /** One thread of a project (the reference's `threadRecordSchema`, the fields OpenCode uses). */
 export const threadRecordSchema = z.object({
   id: nonEmpty,
@@ -309,6 +327,18 @@ export const threadRecordSchema = z.object({
     name: z.string(),
     trigger: z.enum(['schedule', 'run_now', 'wake_link']),
   }).optional().catch(undefined),
+  /**
+   * THR-10: its budget in USD (`usd`, raised by each **Approve** by `base`, the budget it was given)
+   * and what it has spent (its session's cost). `ask`: it reached its budget and waits on Approve /
+   * Deny (Needs you); `deniedAt`: the person said Deny (Stopped at its budget).
+   */
+  budget: threadBudgetSchema.optional().catch(undefined),
+  /** THR-10: a thread it waits for failed or was stopped: it waits on the person until that one works again. */
+  waitFailed: z.object({ threadId: nonEmpty, kind: z.enum(['failed', 'stopped', 'budget']).optional(), why: z.string(), at: isoTime }).optional(),
+  /** THR-10: the branches of the threads it waited for that its worktree started from. */
+  startedFrom: z.array(nonEmpty).optional(),
+  /** THR-10: messages from other threads held for it (it was finished and could not be run again), oldest first. */
+  inbox: z.array(threadInboxMessageSchema).max(50).optional(),
 })
 export type ThreadRecord = z.infer<typeof threadRecordSchema>
 
@@ -475,6 +505,16 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
    * THR-15: a thread's pull request, under its card, posted when the PR is first found (`by`:
    * the person's **Create PR** opened it). Its state and buttons are drawn from the thread's `pr`.
    */
+  /**
+   * THR-10: a message one thread wrote to another with `message_project`, under the sender's card.
+   * `delivery`: told it mid-turn (`steered`), ran it again (`ran`), or kept it for its next turn (`held`).
+   */
+  entry('thread_message', {
+    from: nonEmpty,
+    to: nonEmpty,
+    text: z.string(),
+    delivery: z.enum(['steered', 'ran', 'held', 'coordinator']),
+  }),
   entry('pr_card', {
     threadId: nonEmpty,
     number: z.number().int().positive(),

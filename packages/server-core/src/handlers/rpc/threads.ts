@@ -49,6 +49,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.PR_ACTION,
   RPC_CHANNELS.threads.SET_PR_SWITCH,
   RPC_CHANNELS.threads.GET_WAKE_LINK,
+  RPC_CHANNELS.threads.ANSWER_BUDGET,
 ] as const
 
 /** The app's own link scheme (`nexgilecode`, or the dev instance's `NEXGILE_DEEPLINK_SCHEME`). */
@@ -314,6 +315,15 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (name === 'watch') return watcher.setWatching(workspace.id, projectIdOrSlug, threadId, on)
     if (name === 'mergeWhenReady') return watcher.setMergeWhenReady(workspace.id, projectIdOrSlug, threadId, on)
     throw new Error(`Not a pull request switch: ${String(name)}`)
+  })
+
+  // THR-10: only the person's answer moves a budget.
+  server.handle(RPC_CHANNELS.threads.ANSWER_BUDGET, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, approve: unknown) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
+    if (typeof approve !== 'boolean') throw new Error('Approve or Deny')
+    return getThreadsService().runner.answerBudget(workspace.id, projectIdOrSlug, threadId, approve)
   })
 }
 

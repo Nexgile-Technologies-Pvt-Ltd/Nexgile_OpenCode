@@ -160,6 +160,10 @@ export class ThreadsService {
           onReport: (workspaceId, project, thread, report) => {
             this.coordinatorIfStarted?.threadReported(workspaceId, project.config.id, thread, report)
           },
+          // THR-10: a thread's message to the coordinator, or its budget reached, wakes the coordinator.
+          onThreadEvent: (workspaceId, project, thread, type, text) => {
+            this.coordinator.threadEvent(workspaceId, project.config.id, thread, type, text)
+          },
           // THR-05: a worktree's setup command runs with the project's variables, secrets and PORT,
           // as Run setup does on the project page.
           setupEnv: async (workspaceId, project) => {
@@ -372,7 +376,7 @@ export class ThreadsService {
   }
 
   /** THR-07: the person's words from a thread's pane (see `ThreadRunner.sendFromPerson`). */
-  sendToThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): Promise<'steered' | 'resumed' | 'added'> {
+  sendToThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): Promise<'steered' | 'resumed' | 'added' | 'budget'> {
     if (typeof text !== 'string') throw new Error('A message needs words.')
     return this.runner.sendFromPerson(workspaceId, projectIdOrSlug, threadId, text)
   }

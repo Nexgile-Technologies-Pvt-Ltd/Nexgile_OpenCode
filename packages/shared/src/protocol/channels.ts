@@ -1074,6 +1074,8 @@ export const RPC_CHANNELS = {
     SET_PR_SWITCH: 'threads:setPrSwitch',
     /** THR-20: Copy wake link of a project's scheduled task. */
     GET_WAKE_LINK: 'threads:getWakeLink',
+    /** THR-10: the person's Approve or Deny for a thread at its budget. */
+    ANSWER_BUDGET: 'threads:answerBudget',
   },
   pages: {
     GET: 'pages:get',

@@ -31,6 +31,8 @@ import { projectOpenThreadAtom, type OpenThreadPane } from '@/atoms/project-page
 import { useOpenThreadPane } from './useOpenThreadPane'
 import { threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { PrCard, PrWatchLine, ThreadPrButtons, threadPrAction } from './ThreadPrControls'
+import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWaits'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -115,8 +117,8 @@ function ThreadStateBadge({ thread }: { thread: ThreadRecord }) {
   const { t } = useTranslation()
   const state = threadState(thread)
   return (
-    <Info_Badge color={THREAD_STATE_COLORS[state]} dot data-thread-state={state}>
-      {t(THREAD_STATE_LABEL_KEYS[state])}
+    <Info_Badge color={THREAD_STATE_COLORS[state]} dot data-thread-state={state} data-stop-reason={thread.stopped?.reason}>
+      {t(threadStateLabelKey(thread))}
     </Info_Badge>
   )
 }
@@ -389,6 +391,13 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           )}
         </div>
         {thread && <ThreadSetupLine thread={thread} onAction={(action) => onAction(action, thread.id)} />}
+        {/* THR-10: what it waits for, and its budget (with Approve / Deny at it). */}
+        {thread && (
+          <div className="flex flex-col gap-1 px-3 pb-2 empty:hidden">
+            <ThreadWaitsLine thread={thread} threads={[...threads.values()]} />
+            <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
+          </div>
+        )}
         {thread && (
           <div className="px-3 pb-2">
             <ThreadCardChecks workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />
@@ -402,6 +411,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         )}
         </li>
       )
+    case 'thread_message':
+      return <ThreadMessageLine entry={entry} threads={threads} />
     case 'pr_card':
       return <PrCard entry={entry} thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} onAction={(action) => onPrAction(action, entry.threadId)} />
     case 'thread_report':
@@ -495,6 +506,8 @@ export function ProjectThreadsTab({ workspaceId, projectSlug, projectId }: TabPr
                   {thread.title}
                 </button>
                 <ThreadWorktreeLine thread={thread} />
+                <ThreadWaitsLine thread={thread} threads={state.threads} />
+                <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
                 {thread.pr && (
                   <span className="flex items-center gap-1 text-label-sm text-tertiary" data-thread-pr={thread.pr.number} data-pr-state={thread.pr.state}>
                     <GitPullRequest className="size-3 shrink-0" aria-hidden="true" />

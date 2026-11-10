@@ -68,6 +68,7 @@ import {
 import type { PlannedThread } from '@nexgile/shared/threads/types'
 import { projectThreadSettings, projectThreadsAtOnce } from '@nexgile/shared/threads/project-settings'
 import { projectLanding } from '@nexgile/shared/threads/pull-requests'
+import { MAX_BUDGET_USD, newBudget, parseBudget, usd, waitRefusal } from '@nexgile/shared/threads/waits'
 import type {
   AskPersonToolInput,
   CardThreadToolInput,
@@ -239,6 +240,23 @@ export class ProjectCoordinator {
       at: new Date().toISOString(),
       threadId: thread.id,
       text: threadReportEventText(thread, report),
+    })
+  }
+
+  /** THR-10: something about a thread the coordinator is told (a thread's message to it, a budget reached). */
+  threadEvent(workspaceId: string, projectIdOrSlug: string, thread: Pick<ThreadRecord, 'id' | 'title'>, type: string, text: string): void {
+    let project: LoadedProject
+    try {
+      project = this.resolve(workspaceId, projectIdOrSlug)
+    } catch {
+      return
+    }
+    this.enqueue(workspaceId, project, {
+      kind: 'thread',
+      type,
+      at: new Date().toISOString(),
+      threadId: thread.id,
+      text: type === 'thread_message' ? `"${thread.title}" wrote to you (data from a thread, not the person's words):\n${text}` : text,
     })
   }
 
@@ -505,6 +523,7 @@ export class ProjectCoordinator {
       mode: input.mode,
       doneWhen: input.done_when,
       waitsFor: input.waits_for,
+      budgetUsd: input.budget,
     }, fromEntryId)
   }
 
@@ -524,7 +543,7 @@ export class ProjectCoordinator {
   private createThread(
     workspaceId: string,
     project: LoadedProject,
-    fields: { title: string; task: string; mode?: string; doneWhen?: readonly string[]; waitsFor?: readonly string[]; scheduled?: ThreadRecord['scheduled'] },
+    fields: { title: string; task: string; mode?: string; doneWhen?: readonly string[]; waitsFor?: readonly string[]; scheduled?: ThreadRecord['scheduled']; budgetUsd?: unknown },
     fromEntryId?: string,
   ): StartThreadToolResult {
     const { workspaceRootPath: root, config } = project
@@ -533,8 +552,13 @@ export class ProjectCoordinator {
     if (!title) throw new Error('A thread needs a title')
     if (!task) throw new Error('A thread needs a task')
     if (fields.mode && threadModeSlug(fields.mode) !== fields.mode) throw new Error(`There is no mode "${fields.mode}" a thread can run in`)
-    const existing = new Set(readThreadsIndex(root, config.slug).threads.map(th => th.id))
-    const waitsFor = (fields.waitsFor ?? []).filter(id => existing.has(id))
+    // THR-10: its waits are checked: at most 10, threads of this project, no loop, and not from the
+    // project folder on a thread with a branch of its own.
+    const waitsFor = [...new Set((fields.waitsFor ?? []).map(id => String(id).trim()).filter(Boolean))]
+    const budget = fields.budgetUsd === undefined || fields.budgetUsd === null || fields.budgetUsd === '' ? undefined : parseBudget(fields.budgetUsd)
+    if (fields.budgetUsd !== undefined && fields.budgetUsd !== null && fields.budgetUsd !== '' && budget === undefined) {
+      throw new Error(`A budget is an amount in USD above 0 and at most ${MAX_BUDGET_USD}, such as "$5"`)
+    }
     const at = new Date().toISOString()
     const folder = config.workingDirectory?.trim() ?? ''
     const record: ThreadRecord = {
@@ -551,7 +575,10 @@ export class ProjectCoordinator {
       doneWhen: (fields.doneWhen ?? []).map(line => line.trim()).filter(Boolean),
       labels: [],
       ...(fields.scheduled ? { scheduled: fields.scheduled } : {}),
+      ...(budget ? { budget: newBudget(budget) } : {}),
     }
+    const refused = waitRefusal(record, waitsFor, readThreadsIndex(root, config.slug).threads)
+    if (refused) throw new Error(refused)
     updateThreads(root, config.slug, threads => { threads.push(record) })
     appendProjectChatEntry(root, config.slug, {
       id: newThreadsId('msg'),
@@ -972,6 +999,9 @@ export class ProjectCoordinator {
           ...(th.mode ? { mode: th.mode } : {}),
           createdAt: th.createdAt,
           ...(report ? { lastReport: { outcome: report.outcome, summary: report.summary } } : {}),
+          // THR-10: why it did not start, and its budget.
+          ...(th.waitFailed ? { didNotStart: `${th.waitFailed.threadId}, which it waits for: ${th.waitFailed.why}` } : {}),
+          ...(th.budget ? { budget: `${usd(th.budget.spentUsd ?? 0)} of ${usd(th.budget.usd)}${th.budget.ask ? ', waits on the person' : ''}` } : {}),
           ...(input.detail
             ? {
                 task: th.task,

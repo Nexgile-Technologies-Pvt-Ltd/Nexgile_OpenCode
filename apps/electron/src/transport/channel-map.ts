@@ -853,6 +853,7 @@ export const CHANNEL_MAP = {
   'threads.prAction': invoke(RPC_CHANNELS.threads.PR_ACTION),
   'threads.setPrSwitch': invoke(RPC_CHANNELS.threads.SET_PR_SWITCH),
   'threads.getWakeLink': invoke(RPC_CHANNELS.threads.GET_WAKE_LINK),
+  'threads.answerBudget': invoke(RPC_CHANNELS.threads.ANSWER_BUDGET),
 
   // Pages
   getPages: invoke(RPC_CHANNELS.pages.GET),

@@ -31,6 +31,8 @@ import {
 import { useOpenThreadPane } from './useOpenThreadPane'
 import { ProjectPullRequests } from './ProjectPullRequests'
 import { ThreadPrBadgeView } from './ThreadPrControls'
+import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
+import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { getFileManagerName } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
@@ -256,6 +258,9 @@ export function ProjectOverview({ workspaceId, projectSlug, projectName, state, 
                     onOpen={() => open(thread)}
                     onMarks={(patch) => setMarks(thread, patch)}
                     onExport={() => void exportThread({ thread, projectName, t })}
+                    workspaceId={workspaceId}
+                    projectSlug={projectSlug}
+                    threads={state.threads}
                   />
                 ))}
               </ul>
@@ -281,9 +286,13 @@ interface RowProps {
   onOpen: () => void
   onMarks: (patch: ThreadMarksPatch) => Promise<boolean>
   onExport: () => void
+  /** THR-10: for its waits line and its budget's Approve / Deny. */
+  workspaceId: string
+  projectSlug: string
+  threads: readonly ThreadRecord[]
 }
 
-function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onExport }: RowProps) {
+function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onExport, workspaceId, projectSlug, threads }: RowProps) {
   const { t } = useTranslation()
   const ago = useAgo()
   const [renaming, setRenaming] = useState(false)
@@ -327,6 +336,8 @@ function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onE
           </div>
         )}
         {reason && <div className="line-clamp-2 text-label-sm text-secondary" data-testid="overview-row-reason">{reason}</div>}
+        <ThreadWaitsLine thread={thread} threads={threads} />
+        <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />
         {(showSnooze || snoozed) && thread.snoozed && (
           <div className="text-label-sm text-tertiary" data-testid="overview-row-snoozed">
             {thread.snoozed.until
@@ -344,7 +355,7 @@ function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onE
           />
         )}
       </div>
-      <Info_Badge color={stateColor} dot data-thread-state={state}>{t(THREAD_STATE_LABEL_KEYS[state])}</Info_Badge>
+      <Info_Badge color={stateColor} dot data-thread-state={state}>{t(threadStateLabelKey(thread))}</Info_Badge>
       <span className="mt-0.5 shrink-0 text-label-sm tabular-nums text-tertiary" title={new Date(lastChangedAt(thread)).toLocaleString()}>
         {ago(lastChangedAt(thread), now)}
       </span>
