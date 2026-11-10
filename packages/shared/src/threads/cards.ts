@@ -16,14 +16,20 @@ export type SuggestedThreadsCard = Extract<ProjectChatEntry, { kind: 'suggested_
 export type PlanCard = Extract<ProjectChatEntry, { kind: 'plan_card' }>
 export type DecisionCard = Extract<ProjectChatEntry, { kind: 'decision_card' }>
 export type CardDecision = Extract<ProjectChatEntry, { kind: 'decision' }>
-export type ProjectCard = SuggestedThreadsCard | PlanCard | DecisionCard
+/** THR-03: the coordinator's Project instructions card and folder removal card. */
+export type InstructionsCard = Extract<ProjectChatEntry, { kind: 'instructions_card' }>
+export type FolderRemovalCard = Extract<ProjectChatEntry, { kind: 'folder_removal_card' }>
+export type ProjectCard = SuggestedThreadsCard | PlanCard | DecisionCard | InstructionsCard | FolderRemovalCard
 
 /** What the person did on a card, from the project page. */
 export type CardAction =
   | { action: 'start'; key: string }
   | { action: 'start_all' }
   | { action: 'start_plan'; threads?: PlannedThread[] }
+  | { action: 'edit_plan'; threads: PlannedThread[] }
   | { action: 'choose'; option: number }
+  | { action: 'save' }
+  | { action: 'remove' }
   | { action: 'dismiss' }
 
 /** The most threads one card holds. */
@@ -35,6 +41,7 @@ export const PLAN_THREADS_OVER = 3
 /** Whether a chat entry is one of the coordinator's cards. */
 export function isProjectCard(entry: ProjectChatEntry): entry is ProjectCard {
   return entry.kind === 'suggested_threads' || entry.kind === 'plan_card' || entry.kind === 'decision_card'
+    || entry.kind === 'instructions_card' || entry.kind === 'folder_removal_card'
 }
 
 /** Every card's decisions, in the order they were made, by card id. */
@@ -70,7 +77,24 @@ export function suggestionsStatus(card: SuggestedThreadsCard, decisions: readonl
 
 /** The decision that ended a Plan or Decision card (started, chosen or dismissed), if any: a card is decided once. */
 export function cardOutcome(decisions: readonly CardDecision[] = []): CardDecision | undefined {
-  return decisions.find(d => d.action === 'start_plan' || d.action === 'choose' || d.action === 'dismiss')
+  return decisions.find(d => d.action === 'start_plan' || d.action === 'choose' || d.action === 'dismiss' || d.action === 'save' || d.action === 'remove')
+}
+
+/**
+ * A plan's threads as they stand now: as the person last left them with **Done editing**
+ * (`edit_plan`), else as the coordinator posted them. What the card shows and what starts.
+ */
+export function planThreadsNow(card: PlanCard, decisions: readonly CardDecision[] = []): PlannedThread[] {
+  for (let i = decisions.length - 1; i >= 0; i--) {
+    const d = decisions[i]!
+    if (d.action === 'edit_plan' && d.threads?.length) return d.threads
+  }
+  return card.threads
+}
+
+/** Whether the person edited a plan (Done editing) since the coordinator posted it. */
+export function planEdited(decisions: readonly CardDecision[] = []): boolean {
+  return decisions.some(d => d.action === 'edit_plan')
 }
 
 /** The keys on a card used twice, a wait on a key the card lacks, or a thread waiting for itself, in words; else null. */
@@ -181,8 +205,12 @@ export function cardChatLine(card: ProjectCard, decisions: readonly CardDecision
     }
     case 'plan_card': {
       const outcome = cardOutcome(decisions)
+      const threads = planThreadsNow(card, decisions)
       const state = !outcome ? 'waiting for the person to Start' : outcome.action === 'dismiss' ? 'dismissed by the person' : `started by the person${outcome.threadIds?.length ? ` as ${outcome.threadIds.join(', ')}` : ''}`
-      return `your plan card (id=${card.id}), ${card.threads.length} threads, ${state}: ${card.summary}`
+      const edited = planEdited(decisions)
+        ? `; the person edited it, and it now reads: ${threads.map(th => `“${th.title}” (key=${th.key}${th.waitsFor?.length ? `, waits for ${th.waitsFor.join(', ')}` : ''})`).join('; ')}`
+        : ''
+      return `your plan card (id=${card.id}), ${threads.length} threads, ${state}: ${card.summary}${edited}`
     }
     case 'decision_card': {
       const outcome = cardOutcome(decisions)
@@ -190,5 +218,52 @@ export function cardChatLine(card: ProjectCard, decisions: readonly CardDecision
       const state = option ? `the person chose "${option.label}"` : outcome ? 'the person dismissed it' : 'not answered yet'
       return `your decision card (id=${card.id})${card.threadId ? ` for thread ${card.threadId}` : ''}: "${card.question}", ${state}`
     }
+    case 'instructions_card': {
+      const outcome = cardOutcome(decisions)
+      const state = outcome?.action === 'save' ? 'saved by the person' : outcome ? 'dismissed by the person (the instructions stayed as they were)' : 'waiting for the person to Save'
+      return `your Project instructions card (id=${card.id}): ${card.why || 'a new text'}, ${state}`
+    }
+    case 'folder_removal_card': {
+      const outcome = cardOutcome(decisions)
+      const state = outcome?.action === 'remove' ? 'removed by the person' : outcome ? 'dismissed by the person (the folder stays)' : 'waiting for the person to Remove'
+      return `your card to remove the folder ${card.folder} (id=${card.id}), ${state}`
+    }
   }
+}
+
+/** THR-03: the coordinator's note about what the person did on its instructions or folder card: data, never their words. */
+export function settingCardDecidedEventText(card: InstructionsCard | FolderRemovalCard, decision: CardDecision): string {
+  if (card.kind === 'instructions_card') {
+    return decision.action === 'save'
+      ? `The person saved your Project instructions card (card ${card.id}): the project instructions are now its text. New threads get them; threads already working keep theirs.`
+      : `The person dismissed your Project instructions card (card ${card.id}): the instructions stay as they were. Do not post it again unless they ask.`
+  }
+  return decision.action === 'remove'
+    ? `The person removed the folder ${card.folder} from the project (card ${card.id}). No thread was stopped; new work is no longer offered it.`
+    : `The person kept the folder ${card.folder} (card ${card.id} dismissed). Do not ask again unless they bring it up.`
+}
+
+/**
+ * THR-03: whether the person named `folder` in their own words: its full path, or its `~` form,
+ * appears in `text` as a path of its own (not inside a longer one). `home` is the person's home folder.
+ */
+export function personNamedFolder(text: string, folder: string, home: string): boolean {
+  const trim = (p: string) => p.replace(/[\\/]+$/, '')
+  const full = trim(folder)
+  const forms = new Set([full])
+  if (home && (full === trim(home) || full.startsWith(`${trim(home)}/`) || full.startsWith(`${trim(home)}\\`))) forms.add(`~${full.slice(trim(home).length)}`)
+  for (const form of forms) {
+    if (!form) continue
+    let from = 0
+    for (;;) {
+      const at = text.indexOf(form, from)
+      if (at < 0) break
+      const before = at === 0 ? '' : text[at - 1]!
+      const after = text.slice(at + form.length)
+      const endsWell = /^[\\/]?(?:$|[\s"'`)]|[.,;:!?](?:$|[\s"'`)]))/.test(after)
+      if ((before === '' || /[\s"'`(]/.test(before)) && endsWell) return true
+      from = at + 1
+    }
+  }
+  return false
 }

@@ -57,6 +57,8 @@ export interface ThreadsServiceHost {
   worktrees?: ThreadWorktrees
   /** A project's chat or threads changed: the page reloads them. */
   onChanged(event: ProjectThreadsChangedEvent): void
+  /** A project's own settings changed here (its instructions or folder): the app reloads the project. */
+  onProjectChanged?(workspaceId: string): void
   /** THR-21: keeps the computer awake while it is told true; absent where the host cannot. */
   keepAwake?: (on: boolean) => void
   /** THR-21: pins (undefined: releases) the project tools a thread's session uses. */
@@ -92,6 +94,7 @@ export class ThreadsService {
           sessions,
           settings: () => this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS,
           changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
+          projectChanged: (workspaceId) => this.host.onProjectChanged?.(workspaceId),
           isFolderTrusted,
           // THR-04: a started thread runs as soon as it has a place.
           onThreadStarted: (workspaceId, project) => { void this.runner.schedule(workspaceId, project.config.id) },
@@ -371,6 +374,7 @@ export class ThreadsService {
     const next = applyInstructionsChange(config.details ?? '', change)
     if (next === undefined) throw new Error("The project's instructions changed since: the text this change replaces is no longer there once.")
     updateProject(root, config.slug, { details: next })
+    this.host.onProjectChanged?.(workspaceId)
     let changed: ThreadRecord | undefined
     updateThreads(root, config.slug, threads => {
       const th = threads.find(t => t.id === threadId)

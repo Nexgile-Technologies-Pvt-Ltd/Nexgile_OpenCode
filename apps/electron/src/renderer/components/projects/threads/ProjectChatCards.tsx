@@ -7,9 +7,14 @@
  *   left; **Dismiss** starts nothing. A start that fails says why, and the arrows stay.
  * - **Plan** for a big ask: the threads in the order they start, "Waits for …" and each one's Done
  *   when lines. **Edit** changes titles, tasks and Done when lines or takes a thread off the plan
- *   (the waits on it go too), **Done editing** ends; **Start** starts the plan as shown; **Dismiss**.
+ *   (the waits on it go too); **Done editing** keeps the plan as edited on the card (it shows so
+ *   after a reload, and "go" in the chat starts it so); **Start** starts the plan as shown; **Dismiss**.
  * - **Decision**: one question, two to four options, one **Recommended**. The card then shows what
  *   the person chose and when; an option chosen for a thread also goes to that thread.
+ * - THR-03 **Project instructions**: the whole new text the coordinator proposes; **Save** writes it,
+ *   **Dismiss** leaves the instructions as they were.
+ * - THR-03 **Remove folder**: the folder and the threads still working there; **Remove** takes it
+ *   off the project (no thread is stopped), **Dismiss** keeps it.
  *
  * What the person does is recorded on the server (`threads:cardAction`); the cards read it back
  * from the chat's `decision` entries.
@@ -18,7 +23,7 @@
 import * as React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, Check, ClipboardList, HelpCircle, ListChecks, Pencil, Trash2, X } from 'lucide-react'
+import { ArrowRight, Check, ClipboardList, FileText, FolderMinus, HelpCircle, ListChecks, Pencil, Save, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button } from '@/components/ui/button'
@@ -27,11 +32,15 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import {
   cardOutcome,
+  planEdited,
+  planThreadsNow,
   startablePlan,
   suggestionsStatus,
   type CardAction,
   type CardDecision,
   type DecisionCard,
+  type FolderRemovalCard,
+  type InstructionsCard,
   type PlanCard,
   type SuggestedThreadsCard,
 } from '@nexgile/shared/threads/cards'
@@ -138,8 +147,22 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
   const [draft, setDraft] = useState<PlannedThread[] | null>(null)
   const [editing, setEditing] = useState(false)
   const outcome = cardOutcome(decisions)
-  const shown = draft ?? card.threads
+  // The plan as the person last kept it (Done editing), else as the coordinator posted it.
+  const saved = planThreadsNow(card, decisions)
+  const shown = draft ?? saved
   const startable = startablePlan(shown)
+  /** **Done editing**: the edited plan is kept on the card; one that cannot start stays in edit. */
+  const doneEditing = async () => {
+    if (!draft) {
+      setEditing(false)
+      return
+    }
+    if (!startable) return
+    if (await run({ action: 'edit_plan', threads: startable })) {
+      setDraft(null)
+      setEditing(false)
+    }
+  }
   const titles = new Map(shown.map(th => [th.key, th.title]))
 
   const change = (key: string, patch: Partial<PlannedThread>) => {
@@ -153,6 +176,7 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
   return (
     <CardFrame kind="plan-card" icon={<ClipboardList className="size-3.5" aria-hidden="true" />} title={t('threads.cards.plan.title')} testId="plan-card">
       {card.summary && <div className="whitespace-pre-wrap">{card.summary}</div>}
+      {planEdited(decisions) && !draft && <div className="text-label-sm text-tertiary" data-testid="plan-edited">{t('threads.cards.plan.edited')}</div>}
       <ol className="space-y-2" aria-label={t('threads.cards.plan.title')}>
         {shown.map((thread, index) => {
           const waits = (thread.waitsFor ?? []).map(key => titles.get(key)).filter((title): title is string => !!title)
@@ -219,7 +243,7 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
             <Button size="sm" variant="secondary" disabled={busy || !startable || editing} onClick={() => { if (startable) void run({ action: 'start_plan', threads: startable }) }}>
               {t('threads.cards.plan.start')}
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(!editing)}>
+            <Button size="sm" variant="ghost" disabled={busy || (editing && !!draft && !startable)} onClick={() => { if (editing) void doneEditing(); else setEditing(true) }}>
               {editing ? <Check className="size-3.5" aria-hidden="true" /> : <Pencil className="size-3.5" aria-hidden="true" />}
               {editing ? t('threads.cards.plan.doneEditing') : t('threads.cards.plan.edit')}
             </Button>
@@ -284,6 +308,77 @@ export function DecisionCardView({ card, decisions, threads, onAction }: CardPro
         </div>
       ) : (
         <div>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>
+            <X className="size-3.5" aria-hidden="true" />
+            {t('threads.cards.dismiss')}
+          </Button>
+        </div>
+      )}
+    </CardFrame>
+  )
+}
+
+/** THR-03 **Project instructions**: the proposed text; Save or Dismiss, then what the person did and when. */
+export function InstructionsCardView({ card, decisions, onAction }: CardProps<InstructionsCard>) {
+  const { t } = useTranslation()
+  const when = useWhen()
+  const { busy, run } = useCardAction(card.id, onAction)
+  const outcome = cardOutcome(decisions)
+  return (
+    <CardFrame kind="instructions-card" icon={<FileText className="size-3.5" aria-hidden="true" />} title={t('threads.cards.instructions.title')} testId="instructions-card">
+      {card.why && <div className="font-medium">{card.why}</div>}
+      <div className="max-h-64 overflow-auto whitespace-pre-wrap rounded-sm bg-foreground/[0.03] px-2.5 py-2 text-label-sm" data-testid="instructions-card-text">
+        {card.text || <span className="text-tertiary">{t('threads.cards.instructions.empty')}</span>}
+      </div>
+      {outcome ? (
+        <div className="text-label-sm text-tertiary" data-testid={outcome.action === 'save' ? 'instructions-saved' : 'card-dismissed'}>
+          {outcome.action === 'save' ? t('threads.cards.instructions.saved', { time: when(outcome.at) }) : t('threads.cards.dismissed', { time: when(outcome.at) })}
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run({ action: 'save' }) }} data-testid="instructions-card-save">
+            <Save className="size-3.5" aria-hidden="true" />
+            {t('threads.cards.instructions.save')}
+          </Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>
+            <X className="size-3.5" aria-hidden="true" />
+            {t('threads.cards.dismiss')}
+          </Button>
+        </div>
+      )}
+    </CardFrame>
+  )
+}
+
+/** THR-03 **Remove folder**: the folder and the threads still working there; Remove or Dismiss. */
+export function FolderRemovalCardView({ card, decisions, threads, onAction }: CardProps<FolderRemovalCard>) {
+  const { t } = useTranslation()
+  const when = useWhen()
+  const { busy, run } = useCardAction(card.id, onAction)
+  const outcome = cardOutcome(decisions)
+  return (
+    <CardFrame kind="folder-removal-card" icon={<FolderMinus className="size-3.5" aria-hidden="true" />} title={t('threads.cards.folderRemoval.title')} testId="folder-removal-card">
+      <div className="font-mono text-label-sm break-all">{card.folder}</div>
+      {card.threadIds.length > 0 ? (
+        <div className="text-label-sm text-secondary">
+          <div>{t('threads.cards.folderRemoval.working', { count: card.threadIds.length })}</div>
+          <ul className="list-disc pl-5">
+            {card.threadIds.map(id => <li key={id}>{threads.get(id)?.title ?? id}</li>)}
+          </ul>
+        </div>
+      ) : (
+        <div className="text-label-sm text-secondary">{t('threads.cards.folderRemoval.noneWorking')}</div>
+      )}
+      {outcome ? (
+        <div className="text-label-sm text-tertiary" data-testid={outcome.action === 'remove' ? 'folder-removed' : 'card-dismissed'}>
+          {outcome.action === 'remove' ? t('threads.cards.folderRemoval.removed', { time: when(outcome.at) }) : t('threads.cards.dismissed', { time: when(outcome.at) })}
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run({ action: 'remove' }) }} data-testid="folder-removal-remove">
+            <Trash2 className="size-3.5" aria-hidden="true" />
+            {t('threads.cards.folderRemoval.remove')}
+          </Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run({ action: 'dismiss' }) }}>
             <X className="size-3.5" aria-hidden="true" />
             {t('threads.cards.dismiss')}

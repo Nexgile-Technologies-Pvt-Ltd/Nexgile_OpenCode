@@ -55,7 +55,7 @@ import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleAskPerson, handleListThreads, handlePlanThreads, handleProposeThreads, handleReportToProject, handleStartThread } from './handlers/threads.ts';
+import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleStartThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -438,7 +438,21 @@ export const StartThreadSchema = z.object({
   waits_for: z.array(z.string()).max(10).optional().describe('Ids of threads of this project it waits for'),
 });
 
-export const ListThreadsSchema = z.object({});
+export const ListThreadsSchema = z.object({
+  detail: z.boolean().optional().describe('true: each thread\'s task (what you asked it), and from its last report what it did, assumed, could not reach and waits on, with its Done when lines'),
+});
+
+// THR-03: what the coordinator can change when the person asks: the instructions and the folder.
+export const ChangeInstructionsSchema = z.object({
+  text: z.string().max(16_000).describe('The whole new text of the project instructions (at most 16,000 characters), not only the change'),
+  why: z.string().min(1).max(300).describe('One line saying what changes'),
+  message_id: z.string().optional().describe('The person\'s message that asked for it (entry="…")'),
+});
+
+export const FolderToolSchema = z.object({
+  path: z.string().min(1).max(4096).describe('add_folder: the full path (or its ~ form) exactly as the person wrote it in their own message. remove_folder: the folder as the project lists it.'),
+  message_id: z.string().optional().describe('The person\'s message that asked for it (entry="…")'),
+});
 
 // THR-08: the coordinator's cards: Suggested threads, the Plan for a big ask, and Decision cards.
 const CardThreadSchema = z.object({
@@ -1024,7 +1038,13 @@ Lead with the result. Keep each field short and concrete; state only what you ch
 
   ask_person: `Put a choice that changes the goal to the person on a Decision card: one question, two to four options (each with what it leads to) and the one you recommend. Returns at once: their choice arrives later as a card_decided event. Pass thread_id when a thread asked you to put the choice to the person: the option they choose is sent to that thread too.`,
 
-  list_threads: `List this project's threads, newest first: id, title, state (working, queued, needs_you, finished, blocked, failed, stopped, resolved), folder, mode and the last report's outcome and summary.`,
+  list_threads: `List this project's threads, newest first: id, title, state (working, queued, needs_you, finished, blocked, failed, stopped, resolved), folder, mode and the last report's outcome and summary. With detail true, also what you asked each thread (its task), its Done when lines, its branch and pull request, and from its last report what it did, assumed, could not reach and waits on: use it for "where is every thread" and "sum up where we are".`,
+
+  change_instructions: `Change the project instructions, only when the person asked: posts a Project instructions card with the whole new text. Nothing is saved until the person clicks Save; Dismiss leaves them as they were, and you hear which. New threads get the new instructions; threads already working keep theirs.`,
+
+  add_folder: `Set the project's folder, only to a folder the person named by its full path (or its ~ form) in one of their own messages in the project chat: pass it exactly as they wrote it. It is added at once, with no card. For any other folder, ask the person for its full path. A project has one folder for now: when it already has one, say so and send the person to Project settings > Folders.`,
+
+  remove_folder: `Remove the project's folder, when the person asked: posts a card naming the threads still working there. Nothing is removed until the person clicks Remove, and removing it stops none of those threads; you hear what they chose.`,
 
   list_pages: `List the workspace's Pages — persistent, agent-authored HTML mini dashboards/documents rendered in the app's Pages section (sidebar) and exportable by the user as an offline HTML file or a PDF.
 
@@ -1206,6 +1226,9 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'propose_threads', description: TOOL_DESCRIPTIONS.propose_threads, inputSchema: ProposeThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handleProposeThreads },
   { name: 'plan_threads', description: TOOL_DESCRIPTIONS.plan_threads, inputSchema: PlanThreadsSchema, executionMode: 'registry', safeMode: 'block', handler: handlePlanThreads },
   { name: 'ask_person', description: TOOL_DESCRIPTIONS.ask_person, inputSchema: AskPersonSchema, executionMode: 'registry', safeMode: 'block', handler: handleAskPerson },
+  { name: 'change_instructions', description: TOOL_DESCRIPTIONS.change_instructions, inputSchema: ChangeInstructionsSchema, executionMode: 'registry', safeMode: 'block', handler: handleChangeInstructions },
+  { name: 'add_folder', description: TOOL_DESCRIPTIONS.add_folder, inputSchema: FolderToolSchema, executionMode: 'registry', safeMode: 'block', handler: handleAddFolder },
+  { name: 'remove_folder', description: TOOL_DESCRIPTIONS.remove_folder, inputSchema: FolderToolSchema, executionMode: 'registry', safeMode: 'block', handler: handleRemoveFolder },
   // Pages tools (registry — use the grouped ctx.pages callbacks from SessionManager)
   { name: 'list_pages', description: TOOL_DESCRIPTIONS.list_pages, inputSchema: ListPagesSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListPages },
   { name: 'get_page', description: TOOL_DESCRIPTIONS.get_page, inputSchema: GetPageSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleGetPage },

@@ -862,6 +862,11 @@ export interface StartThreadToolResult {
   message: string;
 }
 
+/** What `list_threads` is asked: with `detail`, each thread's task and its last report in full (THR-03). */
+export interface ListThreadsToolInput {
+  detail?: boolean;
+}
+
 export interface ThreadListToolRow {
   id: string;
   title: string;
@@ -870,6 +875,35 @@ export interface ThreadListToolRow {
   mode?: string;
   createdAt: string;
   lastReport?: { outcome: string; summary: string };
+  /** detail: what it was asked (its task in your words), and from its last report what it did, assumed, could not reach and waits on. */
+  task?: string;
+  branch?: string;
+  waitsFor?: string[];
+  doneWhen?: string[];
+  report?: {
+    outcome: string;
+    summary: string;
+    asked: string;
+    did: string;
+    assumed: string[];
+    couldNotReach: string[];
+    waitsOn?: string;
+    doneWhen: Array<{ line: string; met: boolean; how: string }>;
+  };
+  pr?: { number: number; state: string; checks: string; review: string };
+}
+
+/** THR-03: what `change_instructions` is asked: the whole new text, and a line saying what changes. */
+export interface ChangeInstructionsToolInput {
+  text: string;
+  why: string;
+  message_id?: string;
+}
+
+/** THR-03: what `add_folder` / `remove_folder` are asked. */
+export interface FolderToolInput {
+  path: string;
+  message_id?: string;
 }
 
 /** THR-08: a thread on a Suggested threads or Plan card, by its key on the card. */
@@ -923,7 +957,11 @@ export interface CardToolResult {
 
 export interface ThreadsToolCallbacks {
   startThread(input: StartThreadToolInput): Promise<StartThreadToolResult>;
-  listThreads(): Promise<ThreadListToolRow[]>;
+  listThreads(input?: ListThreadsToolInput): Promise<ThreadListToolRow[]>;
+  /** THR-03: what the coordinator can change when asked: the instructions (a card), and the folder. */
+  changeInstructions?(input: ChangeInstructionsToolInput): Promise<CardToolResult>;
+  addFolder?(input: FolderToolInput): Promise<CardToolResult>;
+  removeFolder?(input: FolderToolInput): Promise<CardToolResult>;
   /** THR-08 */
   proposeThreads?(input: ProposeThreadsToolInput): Promise<CardToolResult>;
   planThreads?(input: PlanThreadsToolInput): Promise<CardToolResult>;

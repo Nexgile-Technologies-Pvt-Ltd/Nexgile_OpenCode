@@ -59,6 +59,14 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     onChanged: (event) => {
       pushTyped(server, RPC_CHANNELS.threads.CHANGED, { to: 'workspace', workspaceId: event.workspaceId }, event)
     },
+    // THR-03/07: the coordinator or Use this change changed a project's instructions or folder.
+    onProjectChanged: (workspaceId) => {
+      const workspace = getWorkspaceByNameOrId(workspaceId)
+      if (!workspace) return
+      void import('@nexgile/shared/projects').then(({ loadWorkspaceProjects }) => {
+        pushTyped(server, RPC_CHANNELS.projects.CHANGED, { to: 'workspace', workspaceId }, workspaceId, loadWorkspaceProjects(workspace.rootPath))
+      }).catch(() => { /* the page reloads on its next read */ })
+    },
     // THR-21: Keep the computer awake while threads work (the desktop app's power manager), and a
     // thread's session keeps the project's Tools as they were when it started.
     keepAwake: (on) => sessionRuntimeHooks.keepThreadsAwake?.(on),

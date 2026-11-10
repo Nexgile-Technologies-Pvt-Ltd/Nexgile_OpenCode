@@ -1,7 +1,7 @@
 /** THR-03 (#144): the coordinator's start_thread and list_threads handlers. */
 
 import { describe, expect, it } from 'bun:test';
-import { handleAskPerson, handleListThreads, handlePlanThreads, handleProposeThreads, handleReportToProject, handleStartThread } from './threads.ts';
+import { handleAddFolder, handleAskPerson, handleChangeInstructions, handleListThreads, handleRemoveFolder, handlePlanThreads, handleProposeThreads, handleReportToProject, handleStartThread } from './threads.ts';
 import type { SessionToolContext, StartThreadToolInput, ThreadsToolCallbacks } from '../context.ts';
 import { getSessionToolDefs, SESSION_TOOL_DEFS } from '../tool-defs.ts';
 
@@ -102,5 +102,30 @@ describe('threads handlers', () => {
     expect(ask.inputSchema.safeParse({ question: 'Q?', options: [{ label: 'A', consequence: '' }], recommended: 0 }).success).toBe(false);
     const plan = SESSION_TOOL_DEFS.find(d => d.name === 'plan_threads')!;
     expect(plan.inputSchema.safeParse({ operation: 'post', summary: 's', threads: [{ key: 'a', title: 'A', task: 't', waits_for: ['b'] }] }).success).toBe(true);
+  });
+
+  it('THR-03: list_threads asks for detail; change_instructions, add_folder and remove_folder reach the coordinator', async () => {
+    const seen: unknown[] = [];
+    const ctx = {
+      threads: {
+        listThreads: async (input: unknown) => { seen.push(['list', input]); return []; },
+        changeInstructions: async (input: unknown) => { seen.push(['instructions', input]); return { cardId: 'i1', message: 'posted' }; },
+        addFolder: async () => { throw new Error('Only a folder the person named by its full path in their own message can be added'); },
+        removeFolder: async (input: unknown) => { seen.push(['remove', input]); return { cardId: 'f1', message: 'posted' }; },
+      },
+    } as unknown as SessionToolContext;
+    await handleListThreads(ctx, { detail: true });
+    await handleChangeInstructions(ctx, { text: 'New', why: 'Adds a rule' });
+    const refused = await handleAddFolder(ctx, { path: '/somewhere' });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]!.text).toContain('add_folder refused: Only a folder the person named');
+    await handleRemoveFolder(ctx, { path: '/shop' });
+    expect(seen).toEqual([['list', { detail: true }], ['instructions', { text: 'New', why: 'Adds a rule' }], ['remove', { path: '/shop' }]]);
+    expect((await handleChangeInstructions({} as SessionToolContext, { text: 'x', why: 'y' })).isError).toBe(true);
+
+    const change = SESSION_TOOL_DEFS.find(d => d.name === 'change_instructions')!;
+    expect(change.safeMode).toBe('block');
+    expect(change.inputSchema.safeParse({ text: 'x'.repeat(16_001), why: 'y' }).success).toBe(false);
+    expect(SESSION_TOOL_DEFS.find(d => d.name === 'list_threads')!.inputSchema.safeParse({ detail: true }).success).toBe(true);
   });
 });

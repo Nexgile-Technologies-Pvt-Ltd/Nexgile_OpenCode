@@ -1395,11 +1395,15 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // call: only a session the coordinator is running has them (Coordinator mode offers them).
       threads: {
         startThread: async (input) => (await coordinatorToolsFor(managed.id)).startThread(input),
-        listThreads: async () => (await coordinatorToolsFor(managed.id)).listThreads(),
+        listThreads: async (input) => (await coordinatorToolsFor(managed.id)).listThreads(input),
         // THR-08: Suggested threads, the Plan for a big ask, and Decision cards.
         proposeThreads: async (input) => (await coordinatorToolsFor(managed.id)).proposeThreads!(input),
         planThreads: async (input) => (await coordinatorToolsFor(managed.id)).planThreads!(input),
         askPerson: async (input) => (await coordinatorToolsFor(managed.id)).askPerson!(input),
+        // THR-03: what the coordinator can change when asked: the instructions and the folder.
+        changeInstructions: async (input) => (await coordinatorToolsFor(managed.id)).changeInstructions!(input),
+        addFolder: async (input) => (await coordinatorToolsFor(managed.id)).addFolder!(input),
+        removeFolder: async (input) => (await coordinatorToolsFor(managed.id)).removeFolder!(input),
       },
       // Plugins (plugin_validate) — the "create plugin" flow (#62): validate the folder the agent
       // wrote under {workspace}/plugins/{name}, register it (create its sources) and tell the UI.

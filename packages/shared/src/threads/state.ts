@@ -142,6 +142,9 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
     // THR-08: Suggested threads and a plan sit under the message they answer; a decision under its card.
     case 'suggested_threads':
     case 'plan_card':
+    // THR-03: a Project instructions or folder card sits under the message that asked for it.
+    case 'instructions_card':
+    case 'folder_removal_card':
       return entry.replyTo
     case 'decision':
       return entry.cardId

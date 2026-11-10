@@ -8,6 +8,9 @@
 import type {
   AskPersonToolInput,
   CardToolResult,
+  ChangeInstructionsToolInput,
+  FolderToolInput,
+  ListThreadsToolInput,
   PlanThreadsToolInput,
   ProposeThreadsToolInput,
   ReportToProjectToolInput,
@@ -33,10 +36,10 @@ export async function handleStartThread(ctx: SessionToolContext, args: StartThre
   }
 }
 
-export async function handleListThreads(ctx: SessionToolContext, _args: Record<string, never>): Promise<ToolResult> {
+export async function handleListThreads(ctx: SessionToolContext, args: ListThreadsToolInput): Promise<ToolResult> {
   if (!ctx.threads) return errorResponse(THREADS_UNAVAILABLE);
   try {
-    const threads = await ctx.threads.listThreads();
+    const threads = await ctx.threads.listThreads(args?.detail ? { detail: true } : {});
     return successResponse(JSON.stringify({ total: threads.length, threads }, null, 2));
   } catch (error) {
     return errorResponse(`Failed to list threads: ${toError(error)}`);
@@ -78,4 +81,22 @@ export async function handlePlanThreads(ctx: SessionToolContext, args: PlanThrea
 export async function handleAskPerson(ctx: SessionToolContext, args: AskPersonToolInput): Promise<ToolResult> {
   const tools = ctx.threads;
   return cardTool('ask_person', tools?.askPerson ? () => tools.askPerson!(args) : undefined);
+}
+
+/** THR-03: `change_instructions`: a Project instructions card the person saves or dismisses. */
+export async function handleChangeInstructions(ctx: SessionToolContext, args: ChangeInstructionsToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('change_instructions', tools?.changeInstructions ? () => tools.changeInstructions!(args) : undefined);
+}
+
+/** THR-03: `add_folder`: the folder the person named in their own message becomes the project's. */
+export async function handleAddFolder(ctx: SessionToolContext, args: FolderToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('add_folder', tools?.addFolder ? () => tools.addFolder!(args) : undefined);
+}
+
+/** THR-03: `remove_folder`: a card naming the threads still working there; the person removes it. */
+export async function handleRemoveFolder(ctx: SessionToolContext, args: FolderToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('remove_folder', tools?.removeFolder ? () => tools.removeFolder!(args) : undefined);
 }

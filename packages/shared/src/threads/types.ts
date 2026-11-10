@@ -319,8 +319,12 @@ export type PlannedThread = z.infer<typeof plannedThreadSchema>
 export const decisionOptionSchema = z.object({ label: nonEmpty, consequence: z.string() })
 export type DecisionOption = z.infer<typeof decisionOptionSchema>
 
-/** THR-08: what the person did on a card (the reference's decision actions). */
-export const CARD_DECISION_ACTIONS = ['start', 'start_plan', 'choose', 'dismiss'] as const
+/**
+ * THR-08: what the person did on a card (the reference's decision actions). `edit_plan`: the
+ * person's **Done editing** on a Plan card; the plan as they left it is kept on the card, so it
+ * shows again after a reload and is what starts, from **Start** or from "go" in the chat.
+ */
+export const CARD_DECISION_ACTIONS = ['start', 'start_plan', 'choose', 'dismiss', 'edit_plan', 'save', 'remove'] as const
 export type CardDecisionAction = (typeof CARD_DECISION_ACTIONS)[number]
 
 const entry = <K extends string, S extends z.ZodRawShape>(kind: K, shape: S) =>
@@ -382,10 +386,32 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     threadId: nonEmpty.optional(),
   }),
   /**
+   * THR-03: the coordinator's **Project instructions** card: the whole new text of the project's
+   * instructions, asked for by the person. Nothing is saved until they click **Save**; **Dismiss**
+   * leaves the instructions as they were. `why`: one line saying what changes.
+   */
+  entry('instructions_card', {
+    text: z.string().max(16_000),
+    why: z.string(),
+    replyTo: nonEmpty.optional(),
+  }),
+  /**
+   * THR-03: the coordinator's card for removing one of the project's folders: it names the threads
+   * still working in it. Nothing is removed until the person clicks **Remove**, and removing the
+   * folder stops none of them.
+   */
+  entry('folder_removal_card', {
+    folder: nonEmpty,
+    threadIds: z.array(nonEmpty),
+    replyTo: nonEmpty.optional(),
+  }),
+  /**
    * THR-08: what the person did on a card, recorded when they did it (`at`): a suggestion started
    * (`start`, its `itemKey`), a plan started (`start_plan`), an option chosen (`choose`, its index),
-   * or the card dismissed. `text`: their own message, when they said it in words. `threadIds`: the
-   * threads it started. Shown on its card, never as a line of its own.
+   * or the card dismissed; THR-03: an instructions card saved (`save`), a folder removed (`remove`).
+   * `text`: their own message, when they said it in words. `threadIds`: the
+   * threads it started. `threads`: a plan as the person edited it (`edit_plan`). Shown on its
+   * card, never as a line of its own.
    */
   entry('decision', {
     cardId: nonEmpty,
@@ -394,6 +420,7 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     option: z.number().int().min(0).optional(),
     text: z.string().optional(),
     threadIds: z.array(nonEmpty).optional(),
+    threads: z.array(plannedThreadSchema).min(1).optional(),
   }),
   /**
    * THR-03: a line from the app the person sees (the page words it from `event`): the first look
@@ -401,6 +428,7 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
    * THR-05: how **Update from base** went for a thread (`update_from_base`).
    * THR-21: the person restarted the coordinator (`coordinator_restarted`).
    * THR-07: What went wrong? offered for a thread that had trouble (`insights_offer`), under its card.
+   * THR-03: the coordinator added the folder the person named (`folder_added`, with its `folder`).
    */
   /**
    * THR-15: a thread's pull request, under its card, posted when the PR is first found (`by`:
@@ -413,7 +441,7 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     by: z.literal('person').optional(),
   }),
   entry('event', {
-    event: z.enum(['first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer']),
+    event: z.enum(['first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added']),
     folder: z.string().optional(),
     detail: z.string().optional(),
     /** THR-05 `update_from_base`: the thread it was for, and how it went. */

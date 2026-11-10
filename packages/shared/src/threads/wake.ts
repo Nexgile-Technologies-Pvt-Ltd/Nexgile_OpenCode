@@ -153,6 +153,9 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
     case 'suggested_threads':
     case 'plan_card':
     case 'decision_card':
+    // THR-03: the Project instructions card and the folder removal card.
+    case 'instructions_card':
+    case 'folder_removal_card':
       return `[${at}] ${oneLine(cardChatLine(entry, decisions.get(entry.id)))}`
     case 'decision':
       return null
@@ -161,6 +164,7 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
     case 'event':
       if (entry.event === 'first_look') return `[${at}] app: taking a first look at ${oneLine(entry.folder ?? '')}`
       // THR-21: the person restarted the coordinator; what the stopped reply answered comes again.
+      if (entry.event === 'folder_added') return `[${at}] app: you added the folder ${oneLine(entry.folder ?? '')} the person named`
       if (entry.event === 'coordinator_restarted') return `[${at}] app: the person restarted the coordinator; your reply in progress was lost`
       return null
   }

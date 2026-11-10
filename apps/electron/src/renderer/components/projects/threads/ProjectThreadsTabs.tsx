@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ArrowUp, CheckCircle2, Lightbulb, FolderLock, FolderX, GitBranch, GitMerge, GitPullRequest, Loader2, MessagesSquare, RotateCcw, Square, Telescope } from 'lucide-react'
+import { AlertTriangle, ArrowUp, CheckCircle2, Lightbulb, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, GitPullRequest, Loader2, MessagesSquare, RotateCcw, Square, Telescope } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge, Info_Section } from '@/components/info'
 import { Button } from '@/components/ui/button'
@@ -24,7 +24,7 @@ import { ProjectOverview, ThreadColorStripe } from './ProjectOverview'
 import { setupBlocksStart, worktreeKeptText } from '@nexgile/shared/threads/worktrees'
 import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
 import { cardDecisions, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
-import { DecisionCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
+import { DecisionCardView, FolderRemovalCardView, InstructionsCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
 import { ThreadPane } from './ThreadPane'
 import { useAtom } from 'jotai'
 import { projectOpenThreadAtom, type OpenThreadPane } from '@/atoms/project-page'
@@ -429,6 +429,10 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       return <PlanCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
     case 'decision_card':
       return <DecisionCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
+    case 'instructions_card':
+      return <InstructionsCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
+    case 'folder_removal_card':
+      return <FolderRemovalCardView card={entry} decisions={decisions.get(entry.id) ?? []} threads={threads} onAction={onCardAction} />
     case 'decision':
       return null
     case 'user_message':
@@ -532,6 +536,14 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="first-look">
             <Telescope className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>{t('threads.chat.firstLook', { folder: entry.folder ?? '' })}</span>
+          </li>
+        )
+      }
+      if (entry.event === 'folder_added') {
+        return (
+          <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="folder-added">
+            <FolderPlus className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>{t('threads.chat.folderAdded', { folder: entry.folder ?? '' })}</span>
           </li>
         )
       }

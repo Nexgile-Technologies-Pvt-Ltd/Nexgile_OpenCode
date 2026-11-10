@@ -15,8 +15,10 @@
  */
 
 import { existsSync, readdirSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { expandPath } from '@nexgile/shared/utils'
-import { loadProjectMemory } from '@nexgile/shared/projects'
+import { loadProjectMemory, updateProject } from '@nexgile/shared/projects'
+import { PROJECT_INSTRUCTIONS_MAX } from '@nexgile/shared/projects/instructions'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import {
@@ -47,6 +49,9 @@ import {
   cardThreadsProblem,
   PLAN_THREADS_OVER,
   planOrder,
+  personNamedFolder,
+  planThreadsNow,
+  settingCardDecidedEventText,
   startablePlan,
   suggestionsStatus,
   threadDecisionText,
@@ -54,6 +59,8 @@ import {
   type CardAction,
   type CardDecision,
   type DecisionCard,
+  type FolderRemovalCard,
+  type InstructionsCard,
   type PlanCard,
   type SuggestedThreadsCard,
 } from '@nexgile/shared/threads/cards'
@@ -64,6 +71,9 @@ import type {
   AskPersonToolInput,
   CardThreadToolInput,
   CardToolResult,
+  ChangeInstructionsToolInput,
+  FolderToolInput,
+  ListThreadsToolInput,
   PlanThreadsToolInput,
   ProposeThreadsToolInput,
   StartThreadToolInput,
@@ -85,6 +95,8 @@ export interface CoordinatorHost {
   settings(): ThreadsSettings
   /** The project's chat or threads changed. */
   changed(workspaceId: string, projectId: string): void
+  /** THR-03: the project's own settings changed (its instructions or folder): the app reloads it. */
+  projectChanged?(workspaceId: string): void
   /** Whether a folder is trusted (threads work only there; the coordinator reads only there). */
   isFolderTrusted(folder: string): boolean
   /** A thread was started (THR-04 runs it). */
@@ -260,7 +272,10 @@ export class ProjectCoordinator {
     if (!binding) return null
     return {
       startThread: async (input) => this.startThread(binding, input),
-      listThreads: async () => this.listThreads(binding),
+      listThreads: async (input) => this.listThreads(binding, input),
+      changeInstructions: async (input) => this.changeInstructions(binding, input),
+      addFolder: async (input) => this.addFolder(binding, input),
+      removeFolder: async (input) => this.removeFolder(binding, input),
       proposeThreads: async (input) => this.proposeThreads(binding, input),
       planThreads: async (input) => this.planThreads(binding, input),
       askPerson: async (input) => this.askPerson(binding, input),
@@ -535,7 +550,11 @@ export class ProjectCoordinator {
         }
         break
       case 'plan_card':
-        if (action.action === 'start_plan') return this.startPlan(workspaceId, project, card, action.threads ?? card.threads)
+        if (action.action === 'start_plan') return this.startPlan(workspaceId, project, card, action.threads ?? planThreadsNow(card, this.decisionsOf(project, card.id)))
+        if (action.action === 'edit_plan') {
+          this.editPlan(workspaceId, project, card, action.threads)
+          return []
+        }
         if (action.action === 'dismiss') {
           this.refuseDecided(project, card.id, 'This plan was started or dismissed already.')
           this.recordDecision(workspaceId, project, { cardId, action: 'dismiss' })
@@ -548,13 +567,25 @@ export class ProjectCoordinator {
           return []
         }
         break
+      case 'instructions_card':
+        if (action.action === 'save' || action.action === 'dismiss') {
+          this.decideSetting(workspaceId, project, card, action.action)
+          return []
+        }
+        break
+      case 'folder_removal_card':
+        if (action.action === 'remove' || action.action === 'dismiss') {
+          this.decideSetting(workspaceId, project, card, action.action)
+          return []
+        }
+        break
     }
     throw new Error(`"${action.action}" is not an action of this card`)
   }
 
-  private cardOf(project: LoadedProject, cardId: string): SuggestedThreadsCard | PlanCard | DecisionCard {
+  private cardOf(project: LoadedProject, cardId: string): SuggestedThreadsCard | PlanCard | DecisionCard | InstructionsCard | FolderRemovalCard {
     const card = readProjectChat(project.workspaceRootPath, project.config.slug).find(e => e.id === cardId)
-    if (!card || (card.kind !== 'suggested_threads' && card.kind !== 'plan_card' && card.kind !== 'decision_card')) {
+    if (!card || (card.kind !== 'suggested_threads' && card.kind !== 'plan_card' && card.kind !== 'decision_card' && card.kind !== 'instructions_card' && card.kind !== 'folder_removal_card')) {
       throw new Error(`There is no card ${cardId} in this project's chat`)
     }
     return card
@@ -581,8 +612,11 @@ export class ProjectCoordinator {
 
   /** The person's own message that tells the coordinator to act on a card: written after it, not deleted. */
   private personsWords(project: LoadedProject, card: { id: string; at: string }, messageId: string | undefined): string {
-    const message = messageId ? readProjectChat(project.workspaceRootPath, project.config.slug).find(e => e.id === messageId) : undefined
-    if (message?.kind !== 'user_message' || message.deletedAt || message.at < card.at) {
+    // Written after the card: by its place in the chat, since both can carry the same millisecond.
+    const chat = readProjectChat(project.workspaceRootPath, project.config.slug)
+    const at = messageId ? chat.findIndex(e => e.id === messageId) : -1
+    const message = at >= 0 ? chat[at] : undefined
+    if (message?.kind !== 'user_message' || message.deletedAt || at < chat.findIndex(e => e.id === card.id)) {
       throw new Error(`message_id must be the person's own message written after card ${card.id}`)
     }
     return message.text
@@ -610,6 +644,20 @@ export class ProjectCoordinator {
     }
     if (failed.length > 0) throw new Error(`${started.length} of ${wanted.length} started; not started: ${failed.join('; ')}.`)
     return started
+  }
+
+  /**
+   * **Done editing** on a Plan card: the plan as the person left it is kept on the card (an
+   * `edit_plan` decision), so it shows again after a reload and is what Start, or "go" in the chat,
+   * starts. Refused once the plan was started or dismissed, or when it could not start as it stands.
+   */
+  private editPlan(workspaceId: string, project: LoadedProject, card: PlanCard, threads: readonly PlannedThread[] | undefined): void {
+    this.refuseDecided(project, card.id, 'This plan was started or dismissed already.')
+    const plan = startablePlan(Array.isArray(threads) ? threads : [])
+    if (!plan) throw new Error('Each thread of the plan needs a title and a task.')
+    if (plan.some(th => !card.threads.some(posted => posted.key === th.key))) throw new Error('A plan keeps the threads the coordinator posted; it can only take them off.')
+    planOrder(plan)
+    this.recordDecision(workspaceId, project, { cardId: card.id, action: 'edit_plan', threads: plan })
   }
 
   /** Starts a plan as the person left it, once: each thread waits for the ones it names, by id. */
@@ -649,6 +697,32 @@ export class ProjectCoordinator {
       type: CARD_DECIDED_EVENT,
       at: decision.at,
       text: cardDecidedEventText(card, decision, relayed),
+    })
+  }
+
+  /**
+   * THR-03: **Save** on a Project instructions card writes its text as the project's instructions;
+   * **Remove** on a folder card takes the folder off the project (no thread is stopped). Dismiss
+   * changes nothing. Decided once; the coordinator hears which.
+   */
+  private decideSetting(workspaceId: string, project: LoadedProject, card: InstructionsCard | FolderRemovalCard, action: 'save' | 'remove' | 'dismiss'): void {
+    this.refuseDecided(project, card.id, card.kind === 'instructions_card' ? 'These instructions were saved or dismissed already.' : 'This folder was removed or kept already.')
+    const { workspaceRootPath: root, config } = project
+    if (action === 'save' && card.kind === 'instructions_card') {
+      updateProject(root, config.slug, { details: card.text })
+      this.host.projectChanged?.(workspaceId)
+    } else if (action === 'remove' && card.kind === 'folder_removal_card') {
+      if (config.workingDirectory?.trim() && sameFolder(config.workingDirectory, card.folder)) {
+        updateProject(root, config.slug, { workingDirectory: undefined })
+        this.host.projectChanged?.(workspaceId)
+      }
+    }
+    const decision = this.recordDecision(workspaceId, project, { cardId: card.id, action })
+    this.enqueue(workspaceId, project, {
+      kind: 'system',
+      type: CARD_DECIDED_EVENT,
+      at: decision.at,
+      text: settingCardDecidedEventText(card, decision),
     })
   }
 
@@ -705,7 +779,8 @@ export class ProjectCoordinator {
       const card = this.cardOf(project, input.card_id ?? '')
       if (card.kind !== 'plan_card') throw new Error(`Card ${card.id} is no plan card`)
       const text = this.personsWords(project, card, input.message_id)
-      const started = this.startPlan(binding.workspaceId, project, card, card.threads, text)
+      // The plan as the person last edited it on the card, not as it was posted.
+      const started = this.startPlan(binding.workspaceId, project, card, planThreadsNow(card, this.decisionsOf(project, card.id)), text)
       return { cardId: card.id, started, message: `The plan started: ${started.map(th => `"${th.title}" (${th.state})`).join(', ')}.` }
     }
     const threads = this.cardThreads(input.threads, true)
@@ -749,18 +824,131 @@ export class ProjectCoordinator {
     return { cardId: card.id, message: `Decision card ${card.id} posted. Do not ask the same question in your reply, and do not wait: the person's choice arrives as a ${CARD_DECIDED_EVENT} event.` }
   }
 
-  private listThreads(binding: Binding): ThreadListToolRow[] {
+  /** THR-03 `change_instructions`: a Project instructions card with the whole new text; nothing changes until Save. */
+  private changeInstructions(binding: Binding, input: ChangeInstructionsToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const text = String(input.text ?? '').trim()
+    const why = String(input.why ?? '').replace(/\s+/g, ' ').trim()
+    if (!why) throw new Error('Say in one line (why) what changes')
+    if (text.length > PROJECT_INSTRUCTIONS_MAX) throw new Error(`The instructions are at most ${PROJECT_INSTRUCTIONS_MAX.toLocaleString('en-US')} characters; this text has ${text.length.toLocaleString('en-US')}`)
+    if (text === (project.config.details ?? '').trim()) throw new Error('That is the text the instructions have now: nothing would change')
+    const replyTo = this.cardReplyTo(project, binding, input.message_id)
+    const card = appendProjectChatEntry(project.workspaceRootPath, project.config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'instructions_card',
+      text,
+      why,
+      ...(replyTo ? { replyTo } : {}),
+    })
+    this.host.changed(binding.workspaceId, project.config.id)
+    return { cardId: card.id, message: `Project instructions card ${card.id} posted. Nothing is saved until the person clicks Save: say so in your reply, and do not repeat the text. Their choice arrives as a ${CARD_DECIDED_EVENT} event.` }
+  }
+
+  /**
+   * THR-03 `add_folder`: only a folder the person named by its full path (or `~` form) in one of
+   * their own messages, that exists and is a folder. A project has one folder: with one already,
+   * the person changes it in Project settings > Folders.
+   */
+  private addFolder(binding: Binding, input: FolderToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const { workspaceRootPath: root, config } = project
+    const asked = String(input.path ?? '').trim()
+    if (!asked) throw new Error('Pass the folder exactly as the person wrote it')
+    const folder = expandPath(asked).replace(/[\\/]+$/, '') || asked
+    const home = homedir()
+    const named = readProjectChat(root, config.slug).some(e => e.kind === 'user_message' && !e.deletedAt
+      && (personNamedFolder(e.text, folder, home) || personNamedFolder(e.text, asked, home)))
+    if (!named) throw new Error('Only a folder the person named by its full path in their own message can be added: ask them for its full path')
+    let isFolder = false
+    try { isFolder = statSync(folder).isDirectory() } catch { /* missing */ }
+    if (!isFolder) throw new Error(`There is no folder ${folder}: ask the person to check the path`)
+    const current = config.workingDirectory?.trim()
+    if (current && sameFolder(current, folder)) return { message: `${folder} is the project's folder already.` }
+    if (current) throw new Error(`The project's folder is ${current}, and a project has one folder for now: tell the person to change it in Project settings > Folders`)
+    updateProject(root, config.slug, { workingDirectory: folder })
+    this.host.projectChanged?.(binding.workspaceId)
+    appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'event',
+      event: 'folder_added',
+      folder,
+    })
+    this.host.changed(binding.workspaceId, config.id)
+    const trusted = this.host.isFolderTrusted(folder)
+    return { message: `${folder} is now the project's folder.${trusted ? '' : ' It is not trusted yet: threads start there once the person trusts it on the project page.'}` }
+  }
+
+  /** THR-03 `remove_folder`: a card naming the threads still working there; nothing is removed until Remove. */
+  private removeFolder(binding: Binding, input: FolderToolInput): CardToolResult {
+    const project = this.resolve(binding.workspaceId, binding.projectId)
+    const { workspaceRootPath: root, config } = project
+    const current = config.workingDirectory?.trim()
+    if (!current) throw new Error('The project has no folder')
+    const asked = expandPath(String(input.path ?? '').trim())
+    if (!sameFolder(current, asked)) throw new Error(`The project's folder is ${current}; there is no folder ${asked || '(none given)'} to remove`)
+    const working = readThreadsIndex(root, config.slug).threads
+      .filter(th => threadState(th) === 'working' && (!th.folder || sameFolder(th.folder, current) || th.folder.startsWith(current)))
+      .map(th => th.id)
+    const replyTo = this.cardReplyTo(project, binding, input.message_id)
+    const card = appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'folder_removal_card',
+      folder: current,
+      threadIds: working,
+      ...(replyTo ? { replyTo } : {}),
+    })
+    this.host.changed(binding.workspaceId, config.id)
+    return { cardId: card.id, message: `Card ${card.id} posted to remove ${current}${working.length ? `; it names ${working.length} working thread(s), which keep working` : ''}. Nothing is removed until the person clicks Remove. Their choice arrives as a ${CARD_DECIDED_EVENT} event.` }
+  }
+
+  /** `list_threads`: newest first; with `detail`, what each was asked and its last report in full (THR-03 "where is every thread"). */
+  private listThreads(binding: Binding, input: ListThreadsToolInput = {}): ThreadListToolRow[] {
     const project = this.resolve(binding.workspaceId, binding.projectId)
     return [...readThreadsIndex(project.workspaceRootPath, project.config.slug).threads]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map(th => ({
-        id: th.id,
-        title: th.title,
-        state: threadState(th),
-        folder: th.folder,
-        ...(th.mode ? { mode: th.mode } : {}),
-        createdAt: th.createdAt,
-        ...(th.lastReport ? { lastReport: { outcome: th.lastReport.report.outcome, summary: th.lastReport.report.summary } } : {}),
-      }))
+      .map(th => {
+        const report = th.lastReport?.report
+        return {
+          id: th.id,
+          title: th.title,
+          state: threadState(th),
+          folder: th.folder,
+          ...(th.mode ? { mode: th.mode } : {}),
+          createdAt: th.createdAt,
+          ...(report ? { lastReport: { outcome: report.outcome, summary: report.summary } } : {}),
+          ...(input.detail
+            ? {
+                task: th.task,
+                ...(th.branch ? { branch: th.branch } : {}),
+                ...(th.waitsFor?.length ? { waitsFor: th.waitsFor } : {}),
+                ...(th.doneWhen?.length ? { doneWhen: th.doneWhen } : {}),
+                ...(report
+                  ? {
+                      report: {
+                        outcome: report.outcome,
+                        summary: report.summary,
+                        asked: report.asked,
+                        did: report.did,
+                        assumed: report.assumed,
+                        couldNotReach: report.couldNotReach,
+                        ...(report.waitsOn ? { waitsOn: report.waitsOn } : {}),
+                        doneWhen: report.doneWhen,
+                      },
+                    }
+                  : {}),
+                ...(th.pr ? { pr: { number: th.pr.number, state: th.pr.state, checks: th.pr.checks, review: th.pr.review } } : {}),
+              }
+            : {}),
+        }
+      })
   }
+}
+
+/** Two paths name the same folder (trailing separators aside). */
+function sameFolder(a: string, b: string): boolean {
+  const norm = (p: string) => expandPath(p.trim()).replace(/[\\/]+$/, '')
+  return norm(a) === norm(b)
 }

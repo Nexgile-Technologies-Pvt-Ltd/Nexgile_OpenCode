@@ -227,6 +227,59 @@ describe('A plan for a big ask', () => {
     expect(waitsMet(docs, finished)).toBe(true)
   })
 
+  it('Done editing keeps the edited plan on the card, and "go" in the chat starts it as edited', async () => {
+    const project = newProject()
+    let cardId = ''
+    let wakeAfterEdit = ''
+    sessions.script = async (tools, wake) => {
+      if (!cardId) {
+        cardId = (await tools.planThreads!({ operation: 'post', summary: 'Items', threads: five })).cardId!
+        return 'Plan ready.'
+      }
+      wakeAfterEdit = wake
+      const go = ofKind(project.slug, 'user_message').at(-1)!
+      await tools.planThreads!({ operation: 'start', card_id: cardId, message_id: go.id })
+      return 'Started.'
+    }
+    coordinator.postMessage('ws', project.slug, 'Build the items feature')
+    await coordinator.idle('ws', project.id)
+    const [plan] = ofKind(project.slug, 'plan_card')
+    // Done editing: UI taken off, the API thread renamed. Nothing starts yet.
+    const edited = plan!.threads.filter(t => t.key !== 'ui').map(t => (t.key === 'api' ? { ...t, title: 'Items API' } : t))
+    expect(coordinator.cardAction('ws', project.slug, plan!.id, { action: 'edit_plan', threads: edited })).toEqual([])
+    expect(threadsOf(project.slug)).toEqual([])
+    expect(ofKind(project.slug, 'decision')[0]).toMatchObject({ cardId: plan!.id, action: 'edit_plan' })
+    // Read back (as after a reload): the card shows the plan as edited.
+    const { planThreadsNow, cardDecisions } = await import('@nexgile/shared/threads/cards')
+    expect(planThreadsNow(plan!, cardDecisions(chat(project.slug)).get(plan!.id)).map(t => t.title)).toEqual(['Items API', 'Docs', 'CI', 'Lint'])
+
+    // "go" in the chat starts the plan the person left, not the one posted.
+    coordinator.postMessage('ws', project.slug, 'go')
+    await coordinator.idle('ws', project.id)
+    expect(wakeAfterEdit).toContain('the person edited it')
+    expect(threadsOf(project.slug).map(t => t.title).sort()).toEqual(['CI', 'Docs', 'Items API', 'Lint'])
+    const api = threadsOf(project.slug).find(t => t.title === 'Items API')!
+    expect(threadsOf(project.slug).find(t => t.title === 'Docs')!.waitsFor).toEqual([api.id])
+    // Once started, the plan can no longer be edited.
+    expect(() => coordinator.cardAction('ws', project.slug, plan!.id, { action: 'edit_plan', threads: edited })).toThrow('already')
+  })
+
+  it('refuses an edited plan that cannot start, or one with threads the coordinator did not post', async () => {
+    const project = newProject()
+    sessions.script = async (tools) => {
+      await tools.planThreads!({ operation: 'post', summary: 'Items', threads: five })
+      return 'Plan ready.'
+    }
+    coordinator.postMessage('ws', project.slug, 'Build the items feature')
+    await coordinator.idle('ws', project.id)
+    const [plan] = ofKind(project.slug, 'plan_card')
+    const blank = plan!.threads.map(t => (t.key === 'ci' ? { ...t, task: '  ' } : t))
+    expect(() => coordinator.cardAction('ws', project.slug, plan!.id, { action: 'edit_plan', threads: blank })).toThrow('title and a task')
+    const extra = [...plan!.threads, { key: 'new', title: 'New', task: 'x' }]
+    expect(() => coordinator.cardAction('ws', project.slug, plan!.id, { action: 'edit_plan', threads: extra })).toThrow('only take them off')
+    expect(ofKind(project.slug, 'decision')).toEqual([])
+  })
+
   it('refuses a plan whose waits go in a circle', async () => {
     const project = newProject()
     let refused = ''
@@ -293,5 +346,134 @@ describe('Decision cards', () => {
     await coordinator.idle('ws', project.id)
     expect(messaged).toEqual([])
     expect(sessions.wakes.at(-1)).toContain('dismissed it without choosing')
+  })
+})
+
+describe('THR-03: the instructions and the folder, when the person asks', () => {
+  it('posts the new instructions as a card; Save writes them, and the coordinator hears it', async () => {
+    const project = newProject()
+    sessions.script = async (tools, wake) => {
+      if (wake.includes('Always write tests')) return 'NO_REPLY'
+      const result = await tools.changeInstructions!({ text: 'Always write tests.', why: 'Adds a rule about tests' })
+      expect(result.message).toContain('Nothing is saved until the person clicks Save')
+      return 'Here is the change: Save it to keep it.'
+    }
+    const message = coordinator.postMessage('ws', project.slug, 'Add a rule: always write tests')
+    await coordinator.idle('ws', project.id)
+    const [card] = ofKind(project.slug, 'instructions_card')
+    expect(card).toMatchObject({ text: 'Always write tests.', why: 'Adds a rule about tests', replyTo: message.id })
+    // Nothing is saved until Save.
+    expect(loadProject(root, project.slug)!.config.details ?? '').toBe('')
+    // The card sits under the person's message.
+    const order = orderProjectChat(chat(project.slug)).map(e => e.id)
+    expect(order.indexOf(card!.id)).toBeGreaterThan(order.indexOf(message.id))
+
+    coordinator.cardAction('ws', project.slug, card!.id, { action: 'save' })
+    await coordinator.idle('ws', project.id)
+    expect(loadProject(root, project.slug)!.config.details).toBe('Always write tests.')
+    expect(sessions.wakes.at(-1)).toContain('The person saved your Project instructions card')
+    expect(sessions.wakes.at(-1)).toContain('saved by the person')
+    expect(() => coordinator.cardAction('ws', project.slug, card!.id, { action: 'dismiss' })).toThrow('saved or dismissed already')
+  })
+
+  it('Dismiss leaves the instructions as they were; a text over the limit or the same text is refused', async () => {
+    const project = updateProject(root, newProject().slug, { details: 'Keep it short.' })
+    const refusals: string[] = []
+    sessions.script = async (tools, wake) => {
+      if (wake.includes('dismissed your Project instructions card')) return 'NO_REPLY'
+      await tools.changeInstructions!({ text: 'x'.repeat(16_001), why: 'Too long' }).catch((e: Error) => { refusals.push(e.message) })
+      await tools.changeInstructions!({ text: 'Keep it short.', why: 'Same' }).catch((e: Error) => { refusals.push(e.message) })
+      await tools.changeInstructions!({ text: 'Keep it very short.', why: 'Shorter' })
+      return 'ok'
+    }
+    coordinator.postMessage('ws', project.slug, 'Make the instructions shorter')
+    await coordinator.idle('ws', project.id)
+    expect(refusals[0]).toContain('at most 16,000 characters')
+    expect(refusals[1]).toContain('nothing would change')
+    const [card] = ofKind(project.slug, 'instructions_card')
+    coordinator.cardAction('ws', project.slug, card!.id, { action: 'dismiss' })
+    await coordinator.idle('ws', project.id)
+    expect(loadProject(root, project.slug)!.config.details).toBe('Keep it short.')
+    expect(sessions.wakes.at(-1)).toContain('the instructions stay as they were')
+  })
+
+  it('adds only a folder the person named by its full path, and only when the project has none', async () => {
+    const project = createProject(root, { name: 'Empty' })
+    const site = join(dir, 'site')
+    mkdirSync(site, { recursive: true })
+    const refusals: string[] = []
+    sessions.script = async (tools) => {
+      await tools.addFolder!({ path: join(dir, 'shop') }).catch((e: Error) => { refusals.push(e.message) })
+      await tools.addFolder!({ path: join(dir, 'missing') }).catch((e: Error) => { refusals.push(e.message) })
+      const added = await tools.addFolder!({ path: site })
+      expect(added.message).toContain('is now the project\'s folder')
+      await tools.addFolder!({ path: join(dir, 'shop') }).catch((e: Error) => { refusals.push(e.message) })
+      return 'Added.'
+    }
+    coordinator.postMessage('ws', project.slug, `Add ${site} and ${join(dir, 'missing')} please (also ${join(dir, 'shop')}x)`)
+    await coordinator.idle('ws', project.id)
+    // Not named as a path of its own (only inside a longer one), missing, then one folder only.
+    expect(refusals[0]).toContain('named by its full path')
+    expect(refusals[1]).toContain('There is no folder')
+    expect(loadProject(root, project.slug)!.config.workingDirectory).toBe(site)
+    expect(ofKind(project.slug, 'event').find(e => e.event === 'folder_added')).toMatchObject({ folder: site })
+    expect(refusals.at(-1)).toContain('named by its full path')
+  })
+
+  it('remove_folder posts a card naming the working threads; Remove takes the folder off and stops nothing', async () => {
+    const project = newProject()
+    const folder = join(dir, 'shop')
+    let cardMessage = ''
+    sessions.script = async (tools, wake) => {
+      if (wake.includes('removed the folder')) return 'NO_REPLY'
+      const th = await tools.startThread({ title: 'Checkout', task: 'Build checkout' })
+      const { updateThreads } = await import('@nexgile/shared/threads')
+      updateThreads(root, project.slug, threads => { const one = threads.find(t => t.id === th.threadId)!; one.running = true })
+      await tools.removeFolder!({ path: `${dir}/elsewhere` }).catch((e: Error) => { cardMessage = e.message })
+      expect(cardMessage).toContain('there is no folder')
+      cardMessage = (await tools.removeFolder!({ path: `${folder}/` })).message
+      return 'Remove it on the card.'
+    }
+    coordinator.postMessage('ws', project.slug, 'Remove the shop folder')
+    await coordinator.idle('ws', project.id)
+    const [card] = ofKind(project.slug, 'folder_removal_card')
+    expect(card).toMatchObject({ folder })
+    expect(card!.threadIds).toHaveLength(1)
+    expect(cardMessage).toContain('1 working thread(s), which keep working')
+    expect(loadProject(root, project.slug)!.config.workingDirectory).toBe(folder)
+
+    coordinator.cardAction('ws', project.slug, card!.id, { action: 'remove' })
+    await coordinator.idle('ws', project.id)
+    expect(loadProject(root, project.slug)!.config.workingDirectory).toBeUndefined()
+    expect(threadsOf(project.slug)[0]!.running).toBe(true)
+    expect(sessions.wakes.at(-1)).toContain(`The person removed the folder ${folder}`)
+  })
+
+  it('list_threads with detail gives each thread\'s task and its last report in full', async () => {
+    const project = newProject()
+    let rows: Awaited<ReturnType<ThreadsToolCallbacks['listThreads']>> = []
+    let plain: typeof rows = []
+    sessions.script = async (tools) => {
+      const th = await tools.startThread({ title: 'Checkout', task: 'Build checkout', done_when: ['Tests pass'] })
+      const { updateThreads } = await import('@nexgile/shared/threads')
+      updateThreads(root, project.slug, threads => {
+        const one = threads.find(t => t.id === th.threadId)!
+        one.lastReport = {
+          at: new Date().toISOString(),
+          report: { outcome: 'blocked', summary: 'Needs a key', asked: 'Build checkout', did: 'Wrote the form', assumed: ['Stripe'], couldNotReach: ['The Stripe key'], waitsOn: 'A test key', doneWhen: [{ line: 'Tests pass', met: false, how: 'not run' }] },
+        } as never
+      })
+      plain = await tools.listThreads()
+      rows = await tools.listThreads({ detail: true })
+      return 'ok'
+    }
+    coordinator.postMessage('ws', project.slug, 'Where is every thread?')
+    await coordinator.idle('ws', project.id)
+    expect(plain[0]).not.toHaveProperty('report')
+    expect(rows[0]).toMatchObject({
+      task: 'Build checkout',
+      doneWhen: ['Tests pass'],
+      report: { asked: 'Build checkout', did: 'Wrote the form', assumed: ['Stripe'], couldNotReach: ['The Stripe key'], waitsOn: 'A test key' },
+    })
   })
 })
