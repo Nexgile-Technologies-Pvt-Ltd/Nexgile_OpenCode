@@ -12,8 +12,7 @@
  * (`always-ask.ts`) and folder confinement.
  */
 
-/// <reference path="../bash-parser.d.ts" />
-import bashParser from 'bash-parser';
+import { parseBash } from '../bash-parse.ts';
 
 export interface ShellRedirect {
   /** `>`, `>>`, `<`, `>|`, `&>` ... */
@@ -135,7 +134,7 @@ function expandNestedScript(cmd: ShellCommand, out: ShellCommand[], depth: numbe
 function collectInner(script: string, depth: number): ShellCommand[] {
   const out: ShellCommand[] = [];
   try {
-    walk(bashParser(script), out, depth);
+    walk(parseBash(script), out, depth);
   } catch {
     out.push(...tokenizeFallback(script));
   }
@@ -160,7 +159,10 @@ function tokenizeFallback(command: string): ShellCommand[] {
     if (match[0].trim() === '' && !match[1]) break;
     if (match[1]) { flush(); continue; }
     if (match[2]) { pendingRedirect = match[2].replace(/^\d+/, ''); continue; }
-    const word = match[3] ?? match[4] ?? match[5] ?? '';
+    // Bash quote removal: inside "..." a backslash quotes only $ ` " \ ; outside quotes any character
+    const word = match[3]
+      ?? (match[4] !== undefined ? match[4].replace(/\\([$`"\\])/g, '$1') : undefined)
+      ?? (match[5] ?? '').replace(/\\(.)/g, '$1');
     if (pendingRedirect) {
       redirects.push({ op: pendingRedirect, target: word });
       pendingRedirect = null;

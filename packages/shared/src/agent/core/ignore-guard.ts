@@ -14,7 +14,7 @@
  *   `cat *` expanded by the shell, `cd` before the access) are not detected.
  */
 
-import bashParser from 'bash-parser';
+import { parseBash } from '../bash-parse.ts';
 import { existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
@@ -63,7 +63,7 @@ export function globLiteralPrefix(pattern: string): string | null {
 export function getBashPathArguments(command: string, cwd: string): string[] {
   const words: string[] = [];
   try {
-    collectWords(bashParser(command) as unknown as ShellAstNode, words, false);
+    collectWords(parseBash(command) as unknown as ShellAstNode, words, false);
   } catch {
     // Unparseable: fall back to a plain tokenization
     const tokenRegex = /'([^']+)'|"([^"]+)"|([^\s'";|&()<>]+)/g;

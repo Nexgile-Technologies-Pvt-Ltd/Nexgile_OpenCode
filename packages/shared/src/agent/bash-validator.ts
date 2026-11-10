@@ -14,8 +14,7 @@
  * - CommandExpansion: $(...) substitution
  */
 
-/// <reference path="./bash-parser.d.ts" />
-import bashParser from 'bash-parser';
+import { parseBash } from './bash-parse.ts';
 import { debug } from '../utils/debug.ts';
 import type { CompiledBashPattern } from './mode-types.ts';
 
@@ -401,7 +400,7 @@ export function validateBashCommand(
   // Parse the command into an AST
   let ast: ScriptNode;
   try {
-    ast = bashParser(command) as ScriptNode;
+    ast = parseBash(command) as ScriptNode;
   } catch (error) {
     debug('[BashValidator] Parse error:', error);
     return {
@@ -434,7 +433,7 @@ export function validateBashCommand(
 export function parseSimpleCommand(command: string): string[] | null {
   let ast: ScriptNode;
   try {
-    ast = bashParser(command) as ScriptNode;
+    ast = parseBash(command) as ScriptNode;
   } catch {
     return null;
   }

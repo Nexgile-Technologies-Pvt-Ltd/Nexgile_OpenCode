@@ -24,6 +24,6 @@ declare module 'bash-parser' {
    * @param command - The bash command string to parse
    * @returns AST root node (Script type)
    */
-  function bashParser(command: string): unknown;
+  function bashParser(command: string, options?: { insertLOC?: boolean; mode?: string }): unknown;
   export default bashParser;
 }

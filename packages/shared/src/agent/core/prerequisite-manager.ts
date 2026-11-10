@@ -10,8 +10,7 @@
  * - Reset state on context compaction
  */
 
-/// <reference path="../bash-parser.d.ts" />
-import bashParser from 'bash-parser';
+import { parseBash } from '../bash-parse.ts';
 import { existsSync } from 'node:fs';
 import { basename, isAbsolute, resolve, join } from 'node:path';
 import { expandPath } from './path-processor.ts';
@@ -167,7 +166,7 @@ function getBashReadPaths(command: string): string[] {
   if (!MENTIONS_FILE_READER.test(command) || command.includes('<<')) return [];
   const paths: string[] = [];
   try {
-    collectReads(bashParser(command) as ShellNode, paths);
+    collectReads(parseBash(command) as ShellNode, paths);
   } catch {
     return []; // unparseable: count nothing
   }
