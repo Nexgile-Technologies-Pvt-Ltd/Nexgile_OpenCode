@@ -240,6 +240,8 @@ export {
   type PDFPreviewOverlayProps,
   ActivityCardsOverlay,
   type ActivityCardsOverlayProps,
+  HTMLPreviewOverlay,
+  type HTMLPreviewOverlayProps,
 } from './components/overlay'
 
 // File classification (for link interceptor)

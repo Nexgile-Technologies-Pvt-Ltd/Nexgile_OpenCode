@@ -98,7 +98,8 @@ test('modes: Code by default, Chat offers no edit or command tools, Plan writes 
   // The picker lists the modes with their descriptions; hidden modes are never listed
   await modeChip(window).click()
   const picker = window.getByRole('listbox', { name: 'Mode' })
-  await expect(picker.getByRole('option', { name: /^Code\b/ })).toContainText('Write, modify, and refactor code')
+  // By slug: Code Architect and Code Reviewer (MSH-03) also start with "Code"
+  await expect(picker.locator('[data-mode-option="code"]')).toContainText('Write, modify, and refactor code')
   await expect(picker.getByRole('option', { name: /^Chat\b/ })).toContainText('Get answers and explanations')
   await expect(picker.getByRole('option', { name: /^Plan\b/ })).toBeVisible()
   await window.keyboard.press('Escape')

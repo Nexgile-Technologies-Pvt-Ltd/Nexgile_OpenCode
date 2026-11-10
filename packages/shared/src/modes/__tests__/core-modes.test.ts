@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import fixture from './fixtures/coding-agent-modes.json';
 import {
   CORE_BUILTIN_MODES,
+  SPECIALIST_MODES,
   claudeDisallowedToolsForMode,
   getAllModes,
   getModeBySlug,
@@ -35,11 +36,13 @@ function codingAgentText(text: string | undefined): string | undefined {
 const CORE_SLUGS = ['plan', 'spec', 'code', 'chat', 'debug', 'spec-bootstrap', 'spec-sync', 'orchestrator', 'tester', 'reviewer', 'shipper', 'explore', 'coordinator', 'greenfield'];
 
 describe('core built-in modes (MSH-02)', () => {
-  it('lists Plan, Spec, Code, Chat, Debug, Spec Bootstrap, Spec Sync, Orchestrator, Tester, Reviewer, Shipper, then this app\'s own modes', () => {
-    expect(listedModes(getAllModes()).map(m => m.name)).toEqual([
+  it('lists Plan, Spec, Code, Chat, Debug, Spec Bootstrap, Spec Sync, Orchestrator, Tester, Reviewer, Shipper, then the specialist modes, then this app\'s own modes', () => {
+    const names = listedModes(getAllModes()).map(m => m.name);
+    expect(names.slice(0, 11)).toEqual([
       'Plan', 'Spec', 'Code', 'Chat', 'Debug', 'Spec Bootstrap', 'Spec Sync', 'Orchestrator', 'Tester', 'Reviewer', 'Shipper',
-      'Bug Fix', 'Quick Spec',
     ]);
+    expect(names.slice(11, 32)).toEqual(SPECIALIST_MODES.map(m => m.name));
+    expect(names.slice(32)).toEqual(['Bug Fix', 'Quick Spec']);
   });
 
   it('puts custom modes after the built-in ones', () => {

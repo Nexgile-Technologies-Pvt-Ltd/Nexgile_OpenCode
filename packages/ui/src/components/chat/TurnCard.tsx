@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next'
 import type { ToolDisplayMeta, AnnotationV1 } from '@nexgile/core'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import { motion, AnimatePresence } from 'motion/react'
-import { FileDiff, ListTodo } from 'lucide-react'
+import { FileDiff, ListTodo, MonitorPlay } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { uiPreviewFiles, uiPreviewName } from './ui-preview-files'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { TWEEN } from '../../motion/presets'
 import { Markdown, RunCommandProvider, useRunCommand } from '../markdown'
@@ -204,6 +205,8 @@ export interface TurnCardProps {
   onAcceptPlanWithCompact?: () => void
   /** Answer a plan_exit card (MSH-02) by its plan message id */
   onPlanExitChoice?: (messageId: string, choice: PlanExitChoice) => void | Promise<void>
+  /** Open a UI preview file the turn wrote (MSH-03, UI Designer mode), rendered */
+  onOpenUiPreview?: (path: string) => void
   /** Whether this is the last response in the session (shows Accept Plan button only for last response) */
   isLastResponse?: boolean
   /** Session folder path for stripping from file paths in tool display */
@@ -1566,6 +1569,7 @@ export const TurnCard = React.memo(function TurnCard({
   onAcceptPlan,
   onAcceptPlanWithCompact,
   onPlanExitChoice,
+  onOpenUiPreview,
   isLastResponse,
   sessionFolderPath,
   displayMode = 'detailed',
@@ -1774,6 +1778,9 @@ export const TurnCard = React.memo(function TurnCard({
   const hasSuccessfulFileEdits = activities.some(a =>
     (a.toolName === 'Edit' || a.toolName === 'Write') && a.status !== 'error' && !a.error)
 
+  // UI Designer's preview files, each with a Preview button once the turn is done (MSH-03)
+  const previewFiles = isComplete && onOpenUiPreview ? uiPreviewFiles(activities) : []
+
   // A turn is a quiet work log + the answer, 10px apart (spec §7.4, mockup `.turn`)
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
@@ -1878,6 +1885,24 @@ export const TurnCard = React.memo(function TurnCard({
       {/* Non-animated version for regular app use */}
       {!animateResponse && response && !isBuffering && (
         <div className="select-text">{renderResponse(response)}</div>
+      )}
+
+      {previewFiles.length > 0 && (
+        <div role="group" aria-label={t('chat.uiPreview.label')} className="flex flex-wrap gap-1.5">
+          {previewFiles.map(path => (
+            <button
+              key={path}
+              type="button"
+              data-ui-preview={path}
+              title={path}
+              onClick={() => onOpenUiPreview?.(path)}
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[8px] text-[13px] text-foreground/70 bg-foreground/[0.04] hover:bg-foreground/[0.08] hover:text-foreground transition-colors cursor-pointer"
+            >
+              <MonitorPlay className="w-3.5 h-3.5" />
+              {t('chat.uiPreview.open', { name: uiPreviewName(path) })}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   )

@@ -2,7 +2,8 @@
  * The Coding Agent's core built-in modes (MSH-02), end to end:
  *
  * - The picker lists Plan, Spec, Code, Chat, Debug, Spec Bootstrap, Spec Sync, Orchestrator,
- *   Tester, Reviewer, Shipper, then this app's Bug Fix and Quick Spec; Explore, Coordinator and
+ *   Tester, Reviewer, Shipper, then the specialist modes (MSH-03), then this app's Bug Fix and
+ *   Quick Spec; Explore, Coordinator and
  *   Greenfield are never listed, and switch_mode refuses them.
  * - switch_mode to Code continues the task in Code with Code's tools.
  * - Tester writes e2e/login.spec.ts and is refused src/app.ts.
@@ -118,12 +119,14 @@ test('core modes: picker order, hidden modes, Tester, Shipper and plan_exit', as
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
   await setPermission(window, 'Execute')
 
-  // The picker: the eleven core modes in the Coding Agent's order, then Bug Fix and Quick Spec
+  // The picker: the eleven core modes in the Coding Agent's order, then its 21 specialist modes
+  // (MSH-03), then Bug Fix and Quick Spec
   await modeChip(window).click()
   const options = window.getByRole('listbox', { name: 'Mode' }).locator('[data-mode-option]')
-  await expect(options).toHaveCount(13)
+  await expect(options).toHaveCount(34)
   const listed = await options.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-mode-option')))
-  expect(listed).toEqual(['plan', 'spec', 'code', 'chat', 'debug', 'spec-bootstrap', 'spec-sync', 'orchestrator', 'tester', 'reviewer', 'shipper', 'bugfix', 'quick-spec'])
+  expect(listed.slice(0, 11)).toEqual(['plan', 'spec', 'code', 'chat', 'debug', 'spec-bootstrap', 'spec-sync', 'orchestrator', 'tester', 'reviewer', 'shipper'])
+  expect(listed.slice(32)).toEqual(['bugfix', 'quick-spec'])
   await expect(options.filter({ hasText: 'Shipper' })).toContainText('Stage, commit, and push approved changes to a feature branch')
   await expect(options.last()).toBeVisible()
   await window.keyboard.press('Escape')

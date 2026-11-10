@@ -26,6 +26,7 @@ import {
   GenericOverlay,
   JSONPreviewOverlay,
   DocumentFormattedMarkdownOverlay,
+  HTMLPreviewOverlay,
   detectLanguage,
   type ActivityItem,
   type FileChange,
@@ -1019,6 +1020,22 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     }
   }, [session, appShellContext, t])
 
+  // UI Designer's preview files (MSH-03): the Preview button under a turn opens the file rendered.
+  // The overlay's sandbox runs no scripts, so the preview shows its default state.
+  const [uiPreview, setUiPreview] = useState<{ path: string; html: string } | null>(null)
+  const handleOpenUiPreview = useCallback(async (path: string) => {
+    const isAbsolute = path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')
+    const base = session?.workingDirectory?.replace(/[\\/]+$/, '')
+    const filePath = isAbsolute || !base ? path : `${base}/${path}`
+    try {
+      setUiPreview({ path: filePath, html: await window.electronAPI.readFile(filePath) })
+    } catch (error) {
+      toast.error(t('chat.uiPreview.failed'), {
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [session?.workingDirectory, t])
+
   // Agent picker: switch the session's agent (applies from the next turn)
   const customAgentsForSession = useCustomAgents(session?.agentId ? session.workspaceId : null, session?.workingDirectory)
   const handleAgentChange = useCallback(async (agentId: string | null) => {
@@ -1862,6 +1879,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           }))
                         }}
                         onPlanExitChoice={handlePlanExitChoice}
+                        onOpenUiPreview={handleOpenUiPreview}
                         onAcceptPlanWithCompact={() => {
                           const planMessage = session?.messages.findLast(m => m.role === 'plan')
                           const planPath = planMessage?.planPath
@@ -2053,6 +2071,17 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       {/* ================================================================== */}
       {/* Preview Overlays - Rendered outside the main chat flow            */}
       {/* ================================================================== */}
+
+      {/* UI preview file, rendered (MSH-03) */}
+      {uiPreview && (
+        <HTMLPreviewOverlay
+          isOpen={true}
+          onClose={() => setUiPreview(null)}
+          html={uiPreview.html}
+          title={uiPreview.path.split(/[\\/]/).pop()}
+          theme={isDark ? 'dark' : 'light'}
+        />
+      )}
 
       {/* Activity details overlay */}
       {overlayState?.type === 'activity' && useStackedActivityOverlay && (

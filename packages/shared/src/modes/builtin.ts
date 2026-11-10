@@ -1,14 +1,15 @@
 /**
- * Built-in modes (MSH-01, MSH-02). The core modes are copied verbatim from the Coding
- * Agent (`CORE_BUILTIN_MODES` in `packages/types/src/mode.ts`), with their prompts in
- * ./prompts/, so the roles, tool groups and file restrictions match it exactly
+ * Built-in modes (MSH-01, MSH-02, MSH-03). The core modes are copied verbatim from the
+ * Coding Agent (`CORE_BUILTIN_MODES` in `packages/types/src/mode.ts`), with their prompts
+ * in ./prompts/, and its 21 specialist modes (`BUILTIN_PROJECT_MODES`) are in
+ * ./specialist-modes.ts, so the roles, tool groups and file restrictions match it exactly
  * (`__tests__/fixtures/coding-agent-modes.json` pins that). Tool names in the
  * instructions are the Coding Agent's; `MODE_TOOL_NAMES_NOTE` (./prompt.ts) maps them
  * to this app's tools.
  *
  * Picker order: Plan, Spec, Code, Chat, Debug, Spec Bootstrap, Spec Sync, Orchestrator,
- * Tester, Reviewer, Shipper; then this app's own Bug Fix and Quick Spec modes; then
- * custom modes. Explore, Coordinator and Greenfield are hidden: never listed, and
+ * Tester, Reviewer, Shipper; then the 21 specialist modes in the Coding Agent's order
+ * (Refactor … Dev); then this app's own Bug Fix and Quick Spec modes; then custom modes. Explore, Coordinator and Greenfield are hidden: never listed, and
  * `switch_mode` refuses them.
  *
  * Pure data: safe to import from the renderer (the composer's mode picker).
@@ -25,6 +26,7 @@ import { SPEC_ARCHITECT_PROMPT } from './prompts/spec-architect-prompt.ts';
 import { SPEC_SYNC_PROMPT } from './prompts/spec-sync-prompt.ts';
 import { SPEC_WORKFLOW_PROMPT } from './prompts/spec-workflow-prompt.ts';
 import { TESTER_PROMPT } from './prompts/tester-prompt.ts';
+import { SPECIALIST_MODES } from './specialist-modes.ts';
 
 /** The mode every new session starts in (the picker lists Plan first, but sessions default to Code). */
 export const DEFAULT_MODE_SLUG = 'code';
@@ -315,7 +317,7 @@ export const SPEC_WRITING_MODE_AGENT: Readonly<Record<string, string>> = {
 export const PLANNING_MODE_SLUGS: ReadonlySet<string> = new Set(['plan']);
 
 /** Every built-in mode, in picker order (hidden ones are left out of the picker by `listedModes`). */
-export const DEFAULT_MODES: readonly ModeConfig[] = [...CORE_BUILTIN_MODES, ...OPENCODE_MODES];
+export const DEFAULT_MODES: readonly ModeConfig[] = [...CORE_BUILTIN_MODES, ...SPECIALIST_MODES, ...OPENCODE_MODES];
 
 /**
  * Built-in slugs that were renamed, old to new. Every place that reads a stored slug
