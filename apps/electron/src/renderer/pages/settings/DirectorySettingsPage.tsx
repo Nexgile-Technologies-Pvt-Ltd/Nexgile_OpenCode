@@ -523,10 +523,17 @@ export default function DirectorySettingsPage() {
             title={t('settings.directory.browse')}
             description={t('settings.directory.browseDesc')}
             action={(
-              <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={refreshing}>
-                {refreshing ? <Spinner className="text-sm" /> : <RefreshCw aria-hidden />}
-                {t('settings.directory.refresh')}
-              </Button>
+              <div className="flex items-center gap-2">
+                {/* NAM-04: MCP servers are found in the MCP Marketplace; the Directory is for plugins */}
+                <Button variant="ghost" size="sm" onClick={() => navigate(routes.view.settings('mcp-marketplace'))}>
+                  <Store aria-hidden />
+                  {t('mcpMarketplace.browseButton')}
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={refreshing}>
+                  {refreshing ? <Spinner className="text-sm" /> : <RefreshCw aria-hidden />}
+                  {t('settings.directory.refresh')}
+                </Button>
+              </div>
             )}
           >
             <div className="mb-3 flex flex-wrap items-center gap-2">

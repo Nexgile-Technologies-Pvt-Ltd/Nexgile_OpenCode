@@ -81,6 +81,8 @@ export function SourcesListPanel({
 
   const emptyMessage = React.useMemo(() => {
     if (sourceFilter?.kind === 'type') {
+      // NAM-04: MCP sources are "MCP servers"; API and local ones stay "sources"
+      if (sourceFilter.sourceType === 'mcp') return t('sourcesList.noMcpServers')
       const filterLabelKey = SOURCE_TYPE_FILTER_LABEL_KEYS[sourceFilter.sourceType]
       const filterLabel = filterLabelKey ? t(filterLabelKey) : sourceFilter.sourceType
       return t('sourcesList.noSourcesOfType', { type: filterLabel })

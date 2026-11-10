@@ -147,7 +147,7 @@ test('installs, updates and uninstalls marketplace servers, with secrets kept ou
     writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
     const projectMcp = join(repoPath, '.nexgile', 'mcp.json')
 
-    await runCommand(window, 'Add MCP Servers')
+    await runCommand(window, 'Open MCP Marketplace')
     await expect(window.getByRole('heading', { name: 'Add MCP Servers' })).toBeVisible()
     await expect(window.getByRole('radio', { name: 'Marketplace' })).toHaveAttribute('aria-checked', 'true')
     await window.getByLabel('Search MCP servers').fill('e2e')

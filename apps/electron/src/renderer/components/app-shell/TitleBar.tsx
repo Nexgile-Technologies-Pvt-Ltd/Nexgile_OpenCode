@@ -393,7 +393,7 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, editorOpen, onTo
             <Globe className="size-4" strokeWidth={1.75} />
           </TopBarButton>
         </TooltipTrigger>
-        <TooltipContent side="bottom">{t("browser.togglePane")}</TooltipContent>
+        <TooltipContent side="bottom">{t("browser.panelName")}</TooltipContent>
       </Tooltip>
     </div>
   )

@@ -3,7 +3,7 @@
  *
  * KR-110: servers in the user's mcp.json (~/.nexgile/mcp.json) and the workspace's mcp.json
  * (Kiro / Claude Code format) become workspace sources and follow edits while the app runs;
- * "Open User MCP Config" / "Open Workspace MCP Config" in the command palette open them in the
+ * "Edit Global MCP" / "Open Workspace MCP Config" in the command palette open them in the
  * editor (creating them when missing).
  *
  * KR-116: a nexgilecode://mcp/install link shows a confirmation dialog with what the server runs
@@ -132,7 +132,9 @@ test('installs MCP servers from nexgilecode:// links after confirmation', async 
   await openLink(app, installLink('acme-files', { url: 'https://files.acme.example/mcp' }))
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText(/installing replaces it/)).toBeVisible()
-  await dialog.getByRole('radio', { name: /All workspaces/ }).check()
+  // NAM-04: the two files are "Global" (the user mcp.json) and "This workspace"
+  await expect(dialog.getByRole('radio', { name: /^This workspace/ })).toBeVisible()
+  await dialog.getByRole('radio', { name: /^Global/ }).check()
   await expect(dialog.getByText(/installing replaces it/)).toBeHidden()
   await dialog.getByRole('button', { name: 'Install' }).click()
   await expect(dialog).toBeHidden()
@@ -160,7 +162,7 @@ test('opens the mcp.json files from the palette and follows edits to them', asyn
   await screenshot(window, 'workspace-config')
 
   writeFileSync(userFile, JSON.stringify({ mcpServers: { 'user-fetch': { command: 'uvx', args: ['mcp-server-fetch'] } } }, null, 2))
-  await runCommand(window, 'Open User MCP Config')
+  await runCommand(window, 'Edit Global MCP')
   await expect.poll(() => editorText(window)).toContain('user-fetch')
 
   // The user file's server became a source.

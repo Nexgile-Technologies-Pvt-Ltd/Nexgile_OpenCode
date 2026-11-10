@@ -1,5 +1,5 @@
 /**
- * BrowserDock — the session's browser pane, docked beside the transcript (desktop).
+ * BrowserDock — the session's Browser panel, docked beside the transcript (desktop).
  *
  * Tab row: the pane's tabs (the first is the session's own browser — the one its agent drives —
  * "+" opens another; a browser session the agent named gets a tab too), then ··· (reload, copy link, open in the default browser), open in a
@@ -598,7 +598,7 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
     >
       {/* Tab row */}
       <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border-subtle px-2">
-        <div role="tablist" aria-label={t('browser.togglePane')} className="flex min-w-0 items-center gap-0.5 overflow-hidden">
+        <div role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 items-center gap-0.5 overflow-hidden">
           {dock.tabs.map(id => {
             const active = id === dock.active
             const favicon = infos[id]?.favicon
@@ -729,7 +729,7 @@ export function BrowserDock({ sessionId, onClose }: BrowserDockProps) {
         </DropdownMenu>
         {/* Settings > Browser "Offer a visible browser window" off: every session stays in this panel */}
         {browserSettings?.settings.window !== false && (
-          <PaneButton label={t('browser.popOut')} onClick={() => { void popOut() }} disabled={!dock.active}>
+          <PaneButton label={t('browser.popOut')} tooltip={t('browser.popOutHint')} onClick={() => { void popOut() }} disabled={!dock.active}>
             <PictureInPicture2 className="size-[18px]" strokeWidth={1.75} />
           </PaneButton>
         )}
@@ -871,7 +871,7 @@ function PaneButton({ label, tooltip, onClick, disabled, pressed, children }: { 
         </button>
       </TooltipTrigger>
       {/* Above: below the row, the native browser views would cover it */}
-      <TooltipContent side="top" className={tooltip ? 'max-w-[280px]' : undefined}>{tooltip ? <><span className="font-medium">{label}</span><br />{tooltip}</> : label}</TooltipContent>
+      <TooltipContent side="top" className={tooltip ? 'max-w-[280px]' : undefined}>{tooltip ? <span className="flex flex-col"><span className="font-medium">{label}</span><span>{tooltip}</span></span> : label}</TooltipContent>
     </Tooltip>
   )
 }

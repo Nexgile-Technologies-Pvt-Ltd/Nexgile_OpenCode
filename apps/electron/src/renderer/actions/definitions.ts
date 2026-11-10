@@ -56,7 +56,7 @@ export const actions = {
   // mcp.json files (#69): command palette only
   'mcp.openUserConfig': {
     id: 'mcp.openUserConfig',
-    label: 'Open User MCP Config',
+    label: 'Edit Global MCP',
     description: 'Open ~/.nexgile/mcp.json (MCP servers for every workspace) in the editor',
     defaultHotkey: null,
     category: 'General',
@@ -87,7 +87,7 @@ export const actions = {
   // MCP marketplace (MCP-01): servers from the MCP Registry and Smithery
   'mcp.openMarketplace': {
     id: 'mcp.openMarketplace',
-    label: 'Add MCP Servers',
+    label: 'Open MCP Marketplace',
     description: 'Browse the MCP Registry and Smithery and add servers without editing JSON',
     defaultHotkey: null,
     category: 'General',

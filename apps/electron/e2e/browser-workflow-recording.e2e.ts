@@ -179,7 +179,7 @@ test('Record works after the tab it pointed at was closed while the pane was shu
   expect(first).not.toBe('')
 
   // The pane is shut, and meanwhile its tab's browser goes away (the agent closed it)
-  await window.getByRole('button', { name: 'Close browser', exact: true }).click()
+  await window.getByRole('button', { name: 'Close Browser panel', exact: true }).click()
   await expect(window.getByRole('button', { name: 'Record workflow' })).toHaveCount(0)
   await window.evaluate(async (id) => { await (globalThis as any).electronAPI.browserPane.destroy(id) }, first)
 

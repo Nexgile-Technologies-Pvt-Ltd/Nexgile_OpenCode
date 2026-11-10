@@ -2272,8 +2272,11 @@ function AppShellContent({
   // Get title based on navigation state
   const listTitle = React.useMemo(() => {
     // Sources navigator
+    // NAM-04: the MCP kind of source is "MCP Servers"; API and local sources stay "Sources"
     if (isSourcesNavigation(navState)) {
-      return t("sidebar.sources")
+      return navState.filter?.kind === 'type' && navState.filter.sourceType === 'mcp'
+        ? t("sidebar.mcps")
+        : t("sidebar.sources")
     }
 
     // Skills navigator

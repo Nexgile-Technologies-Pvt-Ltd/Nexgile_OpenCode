@@ -140,7 +140,7 @@ test('browses the MCP Registry and Smithery with search, categories, paging and 
     await setUpFakeModel(window, llm)
 
     // The Sources list (MCP filter) opens the marketplace.
-    await runCommand(window, 'Add MCP Servers')
+    await runCommand(window, 'Open MCP Marketplace')
     await expect(window.getByRole('heading', { name: 'Add MCP Servers' })).toBeVisible()
     await expect(window.getByText('Browse trusted MCP servers and install them without editing JSON.')).toBeVisible()
 
