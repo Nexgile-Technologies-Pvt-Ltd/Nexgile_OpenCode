@@ -83,6 +83,7 @@
     "./threads/pr-watch": "./src/threads/pr-watch.ts",
     "./threads/scheduled-tasks": "./src/threads/scheduled-tasks.ts",
     "./threads/waits": "./src/threads/waits.ts",
+    "./threads/chat-edits": "./src/threads/chat-edits.ts",
     "./memory": "./src/memory/index.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",

@@ -1078,6 +1078,20 @@ export const RPC_CHANNELS = {
     GET_WAKE_LINK: 'threads:getWakeLink',
     /** THR-10: the person's Approve or Deny for a thread at its budget. */
     ANSWER_BUDGET: 'threads:answerBudget',
+    /** THR-09: Edit one of the person's messages in the project chat. */
+    EDIT_MESSAGE: 'threads:editMessage',
+    /** THR-09: Delete one of the person's messages in the project chat. */
+    DELETE_MESSAGE: 'threads:deleteMessage',
+    /** THR-09: Retry on a coordinator turn that failed. */
+    RETRY_COORDINATOR: 'threads:retryCoordinator',
+    /** THR-09: a /btw side question about the project. */
+    ASK_SIDE_QUESTION: 'threads:askSideQuestion',
+    /** THR-09: Stop a side answer. */
+    STOP_SIDE_QUESTION: 'threads:stopSideQuestion',
+    /** THR-09: the project's earlier side questions. */
+    GET_SIDE_QUESTIONS: 'threads:getSideQuestions',
+    /** THR-09: Clear the project's side questions. */
+    CLEAR_SIDE_QUESTIONS: 'threads:clearSideQuestions',
   },
   pages: {
     GET: 'pages:get',

@@ -557,6 +557,11 @@ export interface ProjectThreadsState {
   folder: string | null
   /** THR-03: the coordinator is answering (a turn of its chat runs). */
   coordinatorWorking?: boolean
+  /**
+   * THR-09: the coordinator has worked on one turn for over 5 minutes: the chat shows "The
+   * coordinator hasn't responded in over 5 minutes" with **Restart**.
+   */
+  coordinatorSilent?: boolean
 }
 
 /**

@@ -1367,6 +1367,20 @@ export interface ElectronAPI {
     getWakeLink(workspaceId: string, projectIdOrSlug: string, taskId: string): Promise<string>
     /** THR-10: Approve (spend as much again) or Deny (stop it) for a thread at its budget. */
     answerBudget(workspaceId: string, projectIdOrSlug: string, threadId: string, approve: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-09: Edit one of the person's messages: the coordinator reads it again, marked edited (null: nothing changed). */
+    editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: string[]): Promise<import('@nexgile/shared/threads/types').ProjectChatEntry | null>
+    /** THR-09: Delete one of the person's messages. */
+    deleteMessage(workspaceId: string, projectIdOrSlug: string, entryId: string): Promise<void>
+    /** THR-09: Retry on "The coordinator could not answer". */
+    retryCoordinator(workspaceId: string, projectIdOrSlug: string): Promise<void>
+    /** THR-09: a /btw side question about the project; resolves with its finished exchange. */
+    askSideQuestion(workspaceId: string, projectIdOrSlug: string, question: string, exchangeId: string): Promise<import('@nexgile/shared/slash-commands/btw').BtwExchange>
+    /** THR-09: Stop a side answer still running. */
+    stopSideQuestion(workspaceId: string, projectIdOrSlug: string, exchangeId: string): Promise<void>
+    /** THR-09: the project's earlier side questions. */
+    getSideQuestions(workspaceId: string, projectIdOrSlug: string): Promise<import('@nexgile/shared/slash-commands/btw').BtwExchange[]>
+    /** THR-09: Clear the project's side questions. */
+    clearSideQuestions(workspaceId: string, projectIdOrSlug: string): Promise<void>
   }
 
   // Settings > Browser (BRW-01)

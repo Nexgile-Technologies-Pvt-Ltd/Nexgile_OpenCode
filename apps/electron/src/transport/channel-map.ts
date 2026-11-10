@@ -854,6 +854,13 @@ export const CHANNEL_MAP = {
   'threads.setPrSwitch': invoke(RPC_CHANNELS.threads.SET_PR_SWITCH),
   'threads.getWakeLink': invoke(RPC_CHANNELS.threads.GET_WAKE_LINK),
   'threads.answerBudget': invoke(RPC_CHANNELS.threads.ANSWER_BUDGET),
+  'threads.editMessage': invoke(RPC_CHANNELS.threads.EDIT_MESSAGE),
+  'threads.deleteMessage': invoke(RPC_CHANNELS.threads.DELETE_MESSAGE),
+  'threads.retryCoordinator': invoke(RPC_CHANNELS.threads.RETRY_COORDINATOR),
+  'threads.askSideQuestion': invoke(RPC_CHANNELS.threads.ASK_SIDE_QUESTION),
+  'threads.stopSideQuestion': invoke(RPC_CHANNELS.threads.STOP_SIDE_QUESTION),
+  'threads.getSideQuestions': invoke(RPC_CHANNELS.threads.GET_SIDE_QUESTIONS),
+  'threads.clearSideQuestions': invoke(RPC_CHANNELS.threads.CLEAR_SIDE_QUESTIONS),
 
   // Pages
   getPages: invoke(RPC_CHANNELS.pages.GET),

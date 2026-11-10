@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckCircle2, FileText, Lightbulb, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, GitPullRequest, Loader2, MessagesSquare, RotateCcw, Square, Telescope, Terminal } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Lightbulb, FolderLock, FolderPlus, FolderX, GitBranch, GitMerge, GitPullRequest, Loader2, MessagesSquare, RotateCcw, Square, Telescope } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge, Info_Section } from '@/components/info'
 import { Button } from '@/components/ui/button'
@@ -25,7 +25,9 @@ import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
 import { cardDecisions, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
 import { DecisionCardView, FolderRemovalCardView, InstructionsCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
 import { ThreadPane } from './ThreadPane'
-import { ProjectChatComposer, fileName } from './ProjectChatComposer'
+import { ProjectChatComposer } from './ProjectChatComposer'
+import { ProjectChatMessage } from './ProjectChatMessage'
+import { ProjectSidePane, useProjectSideQuestions } from './ProjectSidePane'
 import { useAtom } from 'jotai'
 import { projectOpenThreadAtom, type OpenThreadPane } from '@/atoms/project-page'
 import { useOpenThreadPane } from './useOpenThreadPane'
@@ -147,6 +149,13 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
   const onCardAction = useProjectCardAction(workspaceId, projectSlug)
   const [panes, setPanes] = useAtom(projectOpenThreadAtom)
   const pane = panes[projectSlug]
+  // THR-09: the /btw side pane, at the right of the chat.
+  const side = useProjectSideQuestions(workspaceId, projectSlug)
+  const [sideOpen, setSideOpen] = useState(false)
+  const onSideQuestion = useCallback((question: string) => {
+    setSideOpen(true)
+    if (question) void side.ask(question)
+  }, [side.ask])
   const openPane = useCallback((next: OpenThreadPane | undefined) => {
     setPanes(prev => ({ ...prev, [projectSlug]: next }))
     if (next) void window.electronAPI.threads.markRead(workspaceId, projectSlug, [next.threadId]).catch(() => {})
@@ -156,10 +165,30 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
   const threads = new Map(state.threads.map(th => [th.id, th]))
   const chat = orderProjectChat(state.chat)
   const decisions = cardDecisions(state.chat)
+  const startedFor = new Map<string, number>()
+  for (const entry of state.chat) if (entry.kind === 'thread_card' && entry.replyTo) startedFor.set(entry.replyTo, (startedFor.get(entry.replyTo) ?? 0) + 1)
+  // THR-09: Retry on the coordinator's latest failed turn, while nothing has answered since.
+  const lastFailed = [...state.chat].reverse().find(e => e.kind === 'event' && e.event === 'coordinator_failed')
+  const answeredSince = lastFailed ? state.chat.slice(state.chat.indexOf(lastFailed) + 1).some(e => e.kind === 'coordinator_message' || e.kind === 'thread_card') : true
+  const retryId = !state.coordinatorWorking && lastFailed && !answeredSince ? lastFailed.id : undefined
+  const retry = async () => {
+    try {
+      await window.electronAPI.threads.retryCoordinator(workspaceId, projectSlug)
+    } catch (err) {
+      toast.error(t('threads.chat.retryFailed'), { description: err instanceof Error ? err.message : String(err) })
+    }
+  }
+  const restart = async () => {
+    try {
+      await window.electronAPI.threads.restartCoordinator(workspaceId, projectSlug)
+    } catch (err) {
+      toast.error(t('projectSettings.coordinator.restartFailed'), { description: err instanceof Error ? err.message : String(err) })
+    }
+  }
   // THR-07: a thread opened from its card, its row or What went wrong? shows in place of the chat.
   const paneThread = pane ? threads.get(pane.threadId) : undefined
   if (paneThread) {
-    return (
+    const threadPane = (
       <ThreadPane
         key={paneThread.id}
         workspaceId={workspaceId}
@@ -170,9 +199,18 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
         onStop={(threadId) => stopThread(workspaceId, projectSlug, threadId, t)}
       />
     )
+    // The side pane stays while threads are opened.
+    if (!sideOpen) return threadPane
+    return (
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+        <div className="min-w-0 flex-1">{threadPane}</div>
+        <ProjectSidePane side={side} onClose={() => setSideOpen(false)} />
+      </div>
+    )
   }
   return (
-    <div className="space-y-3" data-testid="project-chat">
+    <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+    <div className="min-w-0 flex-1 space-y-3" data-testid="project-chat">
       <ThreadFolderNotice state={state} onTrusted={() => {
         void reload()
         // Queued threads start now that the folder is trusted (THR-04).
@@ -200,9 +238,23 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
                 onCardAction={onCardAction}
                 onOpen={(threadId, runInsights) => openPane({ threadId, ...(runInsights ? { runInsights } : {}) })}
                 onPrAction={(action, threadId) => threadPrAction(action, workspaceId, projectSlug, threadId, t)}
+                startedFor={startedFor}
+                retryable={entry.id === retryId}
+                onRetry={() => void retry()}
               />
             ))}
           </ol>
+        )}
+        {/* THR-09: one turn over 5 minutes: Restart (Project settings > General has it too). */}
+        {state.coordinatorSilent && (
+          <div className="mx-3.5 mb-3 flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" role="status" data-testid="project-chat-silent">
+            <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden="true" />
+            <span className="flex-1">{t('threads.chat.silent')}</span>
+            <Button size="sm" variant="secondary" onClick={() => void restart()} data-testid="project-chat-restart">
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              {t('threads.chat.restart')}
+            </Button>
+          </div>
         )}
         {state.coordinatorWorking && (
           <div className="flex items-center gap-2 px-3.5 pb-3 text-label text-tertiary" data-testid="project-chat-working" role="status">
@@ -211,7 +263,9 @@ export function ProjectChatTab({ workspaceId, projectSlug, projectId }: TabProps
           </div>
         )}
       </Info_Section>
-      <ProjectChatComposer workspaceId={workspaceId} projectSlug={projectSlug} folder={state.folder} folderTrusted={state.folderTrusted} />
+      <ProjectChatComposer workspaceId={workspaceId} projectSlug={projectSlug} folder={state.folder} folderTrusted={state.folderTrusted} onSideQuestion={onSideQuestion} />
+    </div>
+    {sideOpen && <ProjectSidePane side={side} onClose={() => setSideOpen(false)} />}
     </div>
   )
 }
@@ -298,8 +352,13 @@ const OUTCOME_COLORS: Record<ThreadReport['outcome'], BadgeColor> = {
   stopped: 'default',
 }
 
-function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, onPrAction, threads, decisions, onCardAction, onOpen }: {
+function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, onPrAction, threads, decisions, onCardAction, onOpen, startedFor, retryable, onRetry }: {
   entry: ProjectChatEntry
+  /** THR-09: how many threads were started for each of the person's messages. */
+  startedFor: ReadonlyMap<string, number>
+  /** THR-09: this is the coordinator's latest failed turn, with nothing answered since: it offers Retry. */
+  retryable: boolean
+  onRetry: () => void
   thread?: ThreadRecord
   workspaceId: string
   projectSlug: string
@@ -328,28 +387,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
     case 'decision':
       return null
     case 'user_message':
-      return (
-        <li className="ml-auto max-w-[85%] rounded-lg bg-fill-hover px-3 py-2 text-label" data-chat-kind="user" data-entry-id={entry.id}>
-          <div className="text-label-sm text-tertiary">{t('threads.chat.you')}</div>
-          <div className="whitespace-pre-wrap">{entry.deletedAt ? t('threads.chat.deleted') : entry.text}</div>
-          {!entry.deletedAt && entry.command && (
-            <div className="mt-1 flex items-center gap-1 text-label-sm text-secondary" data-testid="chat-message-command">
-              <Terminal className="size-3.5 shrink-0" aria-hidden="true" />
-              <span>{t('threads.chat.ranCommand', { name: entry.command.name })}</span>
-            </div>
-          )}
-          {!entry.deletedAt && entry.files.length > 0 && (
-            <ul className="mt-1 flex flex-wrap gap-1" aria-label={t('threads.chat.attachedFiles')} data-testid="chat-message-files">
-              {entry.files.map(file => (
-                <li key={file} className="flex max-w-60 items-center gap-1 rounded-md bg-background px-1.5 py-0.5 text-label-sm" title={file}>
-                  <FileText className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                  <span className="min-w-0 truncate">{fileName(file)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </li>
-      )
+      // THR-09: the time it was sent, Edit and Delete.
+      return <ProjectChatMessage entry={entry} workspaceId={workspaceId} projectSlug={projectSlug} threadsStarted={startedFor.get(entry.id) ?? 0} />
     case 'coordinator_message':
       return (
         <li className="max-w-[85%] px-1 py-1 text-label" data-chat-kind="coordinator" data-reply-to={entry.replyTo}>
@@ -478,7 +517,14 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       return (
         <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="coordinator-failed">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-          <span>{t('threads.chat.coordinatorFailed', { detail: entry.detail ?? '' })}</span>
+          <span className="flex-1">{t('threads.chat.coordinatorFailed', { detail: entry.detail ?? '' })}</span>
+          {/* THR-09: Retry sends what the failed turn carried again. */}
+          {retryable && (
+            <Button size="sm" variant="secondary" onClick={onRetry} data-testid="coordinator-retry">
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              {t('threads.chat.retry')}
+            </Button>
+          )}
         </li>
       )
   }

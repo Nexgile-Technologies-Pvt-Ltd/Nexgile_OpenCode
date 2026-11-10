@@ -17,6 +17,7 @@ import { INLINE_MENU_ITEM, INLINE_MENU_ITEM_SELECTED, INLINE_MENU_LIST, INLINE_M
 import { useSlashMenuSources } from '@/hooks/useSlashMenuSources'
 import { cn } from '@/lib/utils'
 import type { SlashInvocation } from '@nexgile/shared/plugins/types'
+import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
 import type { LoadedSkill, LoadedSource } from '../../../../shared/types'
 
 const NO_SKILLS: LoadedSkill[] = []
@@ -41,11 +42,13 @@ export function commandMatches(text: string, commands: readonly SlashInvocation[
   return [...starts, ...contains]
 }
 
-export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted }: {
+export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion }: {
   workspaceId: string
   projectSlug: string
   folder: string | null
   folderTrusted: boolean | null
+  /** THR-09: `/btw <question>` is asked in the side pane (a bare `/btw` opens it); it never reaches the coordinator. */
+  onSideQuestion?: (question: string) => void
 }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
@@ -58,7 +61,15 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   const basePath = folder && folderTrusted ? folder : undefined
   const mention = useInlineMention({ inputRef, skills: NO_SKILLS, sources: NO_SOURCES, basePath, onSelect: () => {}, workspaceId })
   const { invocations } = useSlashMenuSources(workspaceId, basePath, folderTrusted ?? undefined)
-  const commands = commandsDismissed ? null : commandMatches(text, invocations)
+  const matched = commandsDismissed ? null : commandMatches(text, invocations)
+  // THR-09: `/btw` is offered first while what is typed could be it.
+  const btwTyped = !commandsDismissed && !!onSideQuestion && /^\/([\w.-]*)$/.exec(text)?.[1] !== undefined && 'btw'.startsWith(text.slice(1).toLowerCase())
+  const commands = matched || btwTyped
+    ? [
+        ...(btwTyped ? [{ name: 'btw', kind: 'file', description: t('threads.side.command'), argumentHint: t('threads.side.commandHint') } as unknown as SlashInvocation] : []),
+        ...(matched ?? []).filter(c => c.name !== 'btw'),
+      ]
+    : null
   const commandsOpen = !!commands && commands.length > 0
 
   const change = (value: string, cursor: number) => {
@@ -95,6 +106,14 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   const send = async () => {
     const message = text.trim()
     if (!message || sending) return
+    // THR-09: a side question goes to the side pane; the attached files stay with the draft.
+    const question = parseBtwQuestion(message)
+    if (question !== undefined && onSideQuestion) {
+      onSideQuestion(question)
+      setText('')
+      setCommandsDismissed(false)
+      return
+    }
     setSending(true)
     try {
       await window.electronAPI.threads.sendMessage(workspaceId, projectSlug, message, files)

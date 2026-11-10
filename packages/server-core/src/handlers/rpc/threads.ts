@@ -50,6 +50,13 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.SET_PR_SWITCH,
   RPC_CHANNELS.threads.GET_WAKE_LINK,
   RPC_CHANNELS.threads.ANSWER_BUDGET,
+  RPC_CHANNELS.threads.EDIT_MESSAGE,
+  RPC_CHANNELS.threads.DELETE_MESSAGE,
+  RPC_CHANNELS.threads.RETRY_COORDINATOR,
+  RPC_CHANNELS.threads.ASK_SIDE_QUESTION,
+  RPC_CHANNELS.threads.STOP_SIDE_QUESTION,
+  RPC_CHANNELS.threads.GET_SIDE_QUESTIONS,
+  RPC_CHANNELS.threads.CLEAR_SIDE_QUESTIONS,
 ] as const
 
 /** The app's own link scheme (`nexgilecode`, or the dev instance's `NEXGILE_DEEPLINK_SCHEME`). */
@@ -119,6 +126,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     // thread's session keeps the project's Tools as they were when it started.
     keepAwake: (on) => sessionRuntimeHooks.keepThreadsAwake?.(on),
     setSessionTools: setThreadSessionTools,
+    // THR-09: tests shorten "hasn't responded in over 5 minutes".
+    ...(Number(process.env.NEXGILE_COORDINATOR_SILENT_MS) > 0 ? { coordinatorSilentMs: Number(process.env.NEXGILE_COORDINATOR_SILENT_MS) } : {}),
     log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
   }))
 
@@ -383,6 +392,41 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
   server.handle(RPC_CHANNELS.threads.RESTART_COORDINATOR, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
     const workspace = workspaceOf(workspaceId)
     await getThreadsService().coordinator.restart(workspace.id, projectIdOrSlug)
+  })
+
+  // THR-09: Edit and Delete of the person's own messages; nothing is rewound.
+  server.handle(RPC_CHANNELS.threads.EDIT_MESSAGE, async (_ctx, workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: unknown) => {
+    const workspace = workspaceOf(workspaceId)
+    if (typeof text !== 'string') throw new Error('An edit needs the message\'s words')
+    const kept = Array.isArray(files) ? files.filter((f): f is string => typeof f === 'string') : undefined
+    return getThreadsService().coordinator.editMessage(workspace.id, projectIdOrSlug, entryId, text, kept)
+  })
+  server.handle(RPC_CHANNELS.threads.DELETE_MESSAGE, async (_ctx, workspaceId: string, projectIdOrSlug: string, entryId: string) => {
+    const workspace = workspaceOf(workspaceId)
+    getThreadsService().coordinator.deleteMessage(workspace.id, projectIdOrSlug, entryId)
+  })
+  // THR-09: Retry on a coordinator turn that failed.
+  server.handle(RPC_CHANNELS.threads.RETRY_COORDINATOR, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+    const workspace = workspaceOf(workspaceId)
+    getThreadsService().coordinator.retry(workspace.id, projectIdOrSlug)
+  })
+  // THR-09: /btw side questions about the project, in the side pane; they change nothing.
+  server.handle(RPC_CHANNELS.threads.ASK_SIDE_QUESTION, async (_ctx, workspaceId: string, projectIdOrSlug: string, question: string, exchangeId: string) => {
+    const workspace = workspaceOf(workspaceId)
+    if (typeof question !== 'string' || typeof exchangeId !== 'string' || !exchangeId) throw new Error('A side question needs its words and an id')
+    return getThreadsService().askSideQuestion(workspace.id, projectIdOrSlug, question, exchangeId)
+  })
+  server.handle(RPC_CHANNELS.threads.STOP_SIDE_QUESTION, async (_ctx, workspaceId: string, _projectIdOrSlug: string, exchangeId: string) => {
+    workspaceOf(workspaceId)
+    getThreadsService().stopSideQuestion(exchangeId)
+  })
+  server.handle(RPC_CHANNELS.threads.GET_SIDE_QUESTIONS, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+    const workspace = workspaceOf(workspaceId)
+    return getThreadsService().getSideQuestions(workspace.id, projectIdOrSlug)
+  })
+  server.handle(RPC_CHANNELS.threads.CLEAR_SIDE_QUESTIONS, async (_ctx, workspaceId: string, projectIdOrSlug: string) => {
+    const workspace = workspaceOf(workspaceId)
+    getThreadsService().clearSideQuestions(workspace.id, projectIdOrSlug)
   })
 
   // Check disk use: what the project's thread worktrees take on disk, measured on request.

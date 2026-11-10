@@ -153,3 +153,46 @@ export async function askHookProfile(request: HookProfileRequest): Promise<strin
     agent.destroy()
   }
 }
+
+/**
+ * THR-09: one plain request on the workspace's default connection and its main model (the
+ * "window's provider and model"), with no session: a project's `/btw` side question. A temporary
+ * headless agent, destroyed afterwards.
+ */
+export async function askWorkspaceModel(request: {
+  workspaceRootPath: string
+  systemPrompt: string
+  prompt: string
+  signal?: AbortSignal
+  purpose?: string
+}): Promise<{ text: string; model?: string; inputTokens?: number; outputTokens?: number; costUsd?: number }> {
+  const workspace = getWorkspaces().find(w => w.rootPath === request.workspaceRootPath)
+  if (!workspace) throw new Error('The project\'s workspace was not found')
+  const workspaceDefault = loadWorkspaceConfig(workspace.rootPath)?.defaults?.defaultLlmConnection
+  const connection = resolveSessionConnection(undefined, workspaceDefault)
+  if (!connection) throw new Error('No model connection is set up')
+  const model = connection.defaultModel
+  const agent = createBackendFromConnection(connection.slug, {
+    workspace,
+    ...(model ? { model } : {}),
+    ...(model ? { miniModel: getUtilityModel(connection, model) ?? model } : {}),
+    session: {
+      id: `${request.purpose ?? 'workspace-model'}-${Date.now().toString(36)}`,
+      workspaceRootPath: workspace.rootPath,
+      llmConnection: connection.slug,
+      createdAt: Date.now(),
+      lastUsedAt: Date.now(),
+    },
+    isHeadless: true,
+  }, buildBackendHostRuntimeContext()) as AgentInstance
+  try {
+    await agent.postInit()
+    const result = await agent.queryLlm(
+      { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}) },
+      request.signal ? { signal: request.signal } : undefined,
+    )
+    return result
+  } finally {
+    agent.destroy()
+  }
+}

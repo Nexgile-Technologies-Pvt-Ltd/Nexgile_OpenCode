@@ -238,6 +238,25 @@ export function buildCoordinatorWake(input: CoordinatorWakeInput): string {
   ].join('')
 }
 
+/**
+ * THR-09: the project as a `/btw` side question reads it: the same parts as a wake (project,
+ * instructions, memory, threads, the end of the chat) and no events, within `maxChars` (the end of
+ * the chat is shortened first).
+ */
+export function buildProjectSnapshot(input: Omit<CoordinatorWakeInput, 'events'>, maxChars = Number.POSITIVE_INFINITY): string {
+  let chat = [...input.chat]
+  for (;;) {
+    const snapshot = buildCoordinatorWake({ ...input, chat, events: [] })
+      .replace(`<${T.events}>\n</${T.events}>\n`, '')
+      .replace(`<${T.wake}>\n`, '')
+      .replace(`</${T.wake}>`, '')
+      .trim()
+    if (snapshot.length <= maxChars) return snapshot
+    if (chat.length === 0) return snapshot.slice(0, maxChars)
+    chat = chat.slice(Math.ceil(chat.length / 2))
+  }
+}
+
 /** The coordinator's note on a project's first open (the reference's `firstOpenEvent`): data, never the person's words. */
 export function firstOpenEventText(folder: string): string {
   return [

@@ -15,7 +15,16 @@ import { loadProject, loadProjectById, loadWorkspaceProjects, updateProject } fr
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import type { ProjectTools } from '@nexgile/shared/projects/tools'
 import { randomBytes } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { expandPath } from '@nexgile/shared/utils'
+import { loadProjectMemory } from '@nexgile/shared/projects'
+import type { BtwExchange } from '@nexgile/shared/slash-commands/btw'
+import { buildProjectSnapshot } from '@nexgile/shared/threads'
+import { SIDE_QUESTION_CONTEXT_MAX_CHARS } from '@nexgile/shared/threads/chat-edits'
+import { projectThreadsAtOnce } from '@nexgile/shared/threads/project-settings'
+import { projectLanding } from '@nexgile/shared/threads/pull-requests'
+import { findGitRoot } from '../services/project-folder-check'
+import { ProjectSideQuestions, type SideQuestionAsker } from './side-questions'
 import { readProjectChat, readThreadsIndex, ThreadsRecordError, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
 import {
   buildWakeLink,
@@ -81,6 +90,10 @@ export interface ThreadsServiceHost {
   keepAwake?: (on: boolean) => void
   /** THR-21: pins (undefined: releases) the project tools a thread's session uses. */
   setSessionTools?: (sessionId: string, tools: ProjectTools | null | undefined) => void
+  /** THR-09: a `/btw` side question's model call (tests); default the workspace's default connection. */
+  askSideQuestion?: SideQuestionAsker
+  /** THR-09: how long one coordinator turn runs before the chat offers Restart (tests); default 5 min. */
+  coordinatorSilentMs?: number
   log?: { info(message: string): void; warn(message: string): void }
 }
 
@@ -138,6 +151,7 @@ export class ThreadsService {
           onThreadStarted: (workspaceId, project) => { void this.runner.schedule(workspaceId, project.config.id) },
           // THR-08: the person's choice on a Decision card a thread asked for.
           messageThread: (workspaceId, project, threadId, text) => this.runner.messageThread(workspaceId, project.config.id, threadId, text),
+          ...(this.host.coordinatorSilentMs ? { silentMs: this.host.coordinatorSilentMs } : {}),
           log: this.host.log,
         },
         (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
@@ -251,7 +265,69 @@ export class ThreadsService {
       folder,
       folderTrusted: folder ? isFolderTrusted(folder) : null,
       coordinatorWorking: this.coordinatorInstance?.isWorking(config.id) ?? false,
+      coordinatorSilent: this.coordinatorInstance?.isSilent(config.id) ?? false,
     }
+  }
+
+  // ─── /btw side questions (THR-09) ─────────────────────────────────────────
+
+  private sideQuestionsInstance: ProjectSideQuestions | null = null
+
+  private get sideQuestions(): ProjectSideQuestions {
+    this.sideQuestionsInstance ??= new ProjectSideQuestions(
+      this.host.askSideQuestion ?? (async (request) => {
+        const { askWorkspaceModel } = await import('../sessions/session-manager/mini-completion')
+        return askWorkspaceModel({ ...request, purpose: 'project-btw' })
+      }),
+      this.host.log,
+    )
+    return this.sideQuestionsInstance
+  }
+
+  /**
+   * THR-09: a `/btw` side question about the project, answered from the project as the coordinator
+   * sees it now. It changes nothing and reaches neither the coordinator nor a thread.
+   */
+  askSideQuestion(workspaceId: string, projectIdOrSlug: string, question: string, exchangeId: string): Promise<BtwExchange> {
+    const project = this.project(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
+    const settings = this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS
+    const snapshot = buildProjectSnapshot({
+      project: {
+        name: config.name,
+        goal: config.goal,
+        folder,
+        folderIsGit: folder ? existsSync(folder) && findGitRoot(folder) !== null : false,
+        folderTrusted: folder ? isFolderTrusted(folder) : null,
+        openPullRequests: config.threadsOpenPullRequests !== false,
+        landing: projectLanding(config).landing,
+        maxAtOnce: projectThreadsAtOnce(config, settings.maxAtOnce),
+        startPolicy: projectThreadSettings(config).startPolicy,
+      },
+      instructions: config.details ?? '',
+      memory: loadProjectMemory(root, config.slug, 1500) ?? '',
+      threads: readThreadsIndex(root, config.slug).threads,
+      chat: readProjectChat(root, config.slug),
+    }, SIDE_QUESTION_CONTEXT_MAX_CHARS)
+    return this.sideQuestions.answer(root, config.slug, snapshot, question, exchangeId)
+  }
+
+  /** THR-09: the project's earlier side questions (the last 20, at most 30 days old). */
+  getSideQuestions(workspaceId: string, projectIdOrSlug: string): BtwExchange[] {
+    const { workspaceRootPath: root, config } = this.project(workspaceId, projectIdOrSlug)
+    return this.sideQuestions.history(root, config.slug)
+  }
+
+  /** THR-09: **Stop** a side answer still running. */
+  stopSideQuestion(exchangeId: string): void {
+    this.sideQuestions.stop(exchangeId)
+  }
+
+  /** THR-09: **Clear** the project's side questions. */
+  clearSideQuestions(workspaceId: string, projectIdOrSlug: string): void {
+    const { workspaceRootPath: root, config } = this.project(workspaceId, projectIdOrSlug)
+    this.sideQuestions.clear(root, config.slug)
   }
 
   /**

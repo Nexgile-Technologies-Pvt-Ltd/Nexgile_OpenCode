@@ -25,6 +25,13 @@ import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import {
   appendProjectChatEntry,
   buildCoordinatorWake,
+  deleteChatMessage,
+  editChatMessage,
+  MESSAGE_DELETED_EVENT,
+  messageDeletedEventText,
+  parseBtwQuestion,
+  unansweredMessages,
+  writeProjectChat,
   CARD_DECIDED_EVENT,
   COORDINATOR_NO_REPLY,
   FIRST_OPEN_EVENT,
@@ -107,8 +114,10 @@ export interface CoordinatorHost {
   /** THR-08: the person's choice on a Decision card a thread asked for goes to that thread. */
   messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string): void
   log?: { info(message: string): void; warn(message: string): void }
-  /** No progress for this long fails the turn (default 5 min). */
+  /** No progress for this long fails the turn (default 15 min). */
   idleMs?: number
+  /** THR-09: a turn running this long shows "hasn't responded in over 5 minutes" with Restart (default 5 min). */
+  silentMs?: number
   /** A turn runs at most this long (default 30 min). */
   maxMs?: number
 }
@@ -128,7 +137,20 @@ interface Binding {
   replyTo?: string
 }
 
-const DEFAULT_IDLE_MS = 5 * 60_000
+const DEFAULT_IDLE_MS = 15 * 60_000
+/** THR-09: "The coordinator hasn't responded in over 5 minutes". */
+export const COORDINATOR_SILENT_MS = 5 * 60_000
+
+/** The turn running now for a project: its session, what it answers, and what changed meanwhile. */
+interface CurrentTurn {
+  sessionId?: string
+  events: CoordinatorWakeEvent[]
+  restarted?: boolean
+  /** THR-09: it has run over `silentMs`. */
+  silent?: boolean
+  /** THR-09: the person's messages it carries that they deleted while it ran. */
+  deleted: Set<string>
+}
 const DEFAULT_MAX_MS = 30 * 60_000
 
 /** A folder this process can list. */
@@ -147,7 +169,9 @@ export class ProjectCoordinator {
   private readonly running = new Map<string, Promise<void>>()
   private readonly bindings = new Map<string, Binding>()
   /** THR-21: the turn running now, per project: its session and what it answers. */
-  private readonly current = new Map<string, { sessionId?: string; events: CoordinatorWakeEvent[]; restarted?: boolean }>()
+  private readonly current = new Map<string, CurrentTurn>()
+  /** THR-09: what a failed turn carried, per project, for **Retry**. */
+  private readonly failed = new Map<string, CoordinatorWakeEvent[]>()
 
   constructor(
     private readonly host: CoordinatorHost,
@@ -158,6 +182,12 @@ export class ProjectCoordinator {
   /** Whether the project's coordinator is answering. */
   isWorking(projectId: string): boolean {
     for (const key of this.running.keys()) if (key.endsWith(`:${projectId}`)) return true
+    return false
+  }
+
+  /** THR-09: the project's coordinator has worked on one turn for over 5 minutes. */
+  isSilent(projectId: string): boolean {
+    for (const [key, turn] of this.current) if (key.endsWith(`:${projectId}`) && turn.silent) return true
     return false
   }
 
@@ -176,6 +206,8 @@ export class ProjectCoordinator {
     const { workspaceRootPath: root, config } = project
     const trimmed = text.trim()
     if (!trimmed) throw new Error('The message is empty')
+    // THR-09: a side question is asked in the side pane and never reaches the coordinator.
+    if (parseBtwQuestion(trimmed) !== undefined) throw new Error('A /btw side question is asked in the side pane, not sent to the coordinator.')
     const command = this.commandOf(project, trimmed)
     const entry = appendProjectChatEntry(root, config.slug, {
       id: newThreadsId('msg'),
@@ -196,6 +228,75 @@ export class ProjectCoordinator {
     this.host.changed(workspaceId, config.id)
     if (entry.kind === 'user_message') this.enqueue(workspaceId, project, { kind: 'person', entry })
     return entry
+  }
+
+  /**
+   * THR-09 **Edit**: one of the person's messages, with new words (and some of its files). It
+   * stays in its place, marked edited, and the coordinator reads it again; nothing is rewound.
+   * Returns it as edited, or null when the edit changed nothing.
+   */
+  editMessage(workspaceId: string, projectIdOrSlug: string, entryId: string, text: string, files?: readonly string[]): ProjectChatEntry | null {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const command = this.commandOf(project, text.trim())
+    const result = editChatMessage(readProjectChat(root, config.slug), entryId, { text, ...(files ? { files } : {}) }, new Date().toISOString(), command)
+    if (!result) return null
+    writeProjectChat(root, config.slug, result.entries)
+    this.host.changed(workspaceId, config.id)
+    const key = `${workspaceId}:${config.id}`
+    const waiting = this.pending.get(key)
+    const at = waiting?.findIndex(e => e.kind === 'person' && e.entry.id === entryId) ?? -1
+    if (waiting && at >= 0) waiting[at] = { kind: 'person', entry: result.edited }
+    else this.enqueue(workspaceId, project, { kind: 'person', entry: result.edited })
+    this.host.log?.info(`[threads] ${config.slug}: the person edited message ${entryId}`)
+    return result.edited
+  }
+
+  /**
+   * THR-09 **Delete**: one of the person's messages goes from the chat (its place says so). One
+   * the coordinator has not read yet never reaches it; one the running turn read is followed by a
+   * note that it was deleted, and the reply does not go under it. Threads started for it go on.
+   */
+  deleteMessage(workspaceId: string, projectIdOrSlug: string, entryId: string): void {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const result = deleteChatMessage(readProjectChat(root, config.slug), entryId, new Date().toISOString())
+    if (!result) return
+    writeProjectChat(root, config.slug, result.entries)
+    const key = `${workspaceId}:${config.id}`
+    const waiting = this.pending.get(key)
+    if (waiting) {
+      const left = waiting.filter(e => !(e.kind === 'person' && e.entry.id === entryId))
+      if (left.length > 0) this.pending.set(key, left)
+      else this.pending.delete(key)
+    }
+    const turn = this.current.get(key)
+    if (turn?.events.some(e => e.kind === 'person' && e.entry.id === entryId)) {
+      turn.deleted.add(entryId)
+      this.enqueue(workspaceId, project, { kind: 'system', type: MESSAGE_DELETED_EVENT, at: result.deleted.deletedAt!, text: messageDeletedEventText(entryId) })
+    }
+    this.host.log?.info(`[threads] ${config.slug}: the person deleted message ${entryId}`)
+    this.host.changed(workspaceId, config.id)
+  }
+
+  /**
+   * THR-09 **Retry** on "The coordinator could not answer": a new turn with what the failed one
+   * carried, or (after the app restarted) the person's messages it has not answered.
+   */
+  retry(workspaceId: string, projectIdOrSlug: string): void {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const key = `${workspaceId}:${config.id}`
+    if (this.running.has(key)) return
+    const carried = this.failed.get(key)
+    this.failed.delete(key)
+    const chat = readProjectChat(root, config.slug)
+    const alive = new Map(chat.flatMap(e => (e.kind === 'user_message' && !e.deletedAt ? [[e.id, e] as const] : [])))
+    const events: CoordinatorWakeEvent[] = carried
+      ? carried.flatMap((e): CoordinatorWakeEvent[] => (e.kind !== 'person' ? [e] : alive.has(e.entry.id) ? [{ kind: 'person', entry: alive.get(e.entry.id)! }] : []))
+      : unansweredMessages(chat).map(entry => ({ kind: 'person' as const, entry }))
+    if (events.length === 0) throw new Error('The coordinator has nothing left to answer: send a message to go on.')
+    for (const event of events) this.enqueue(workspaceId, project, event)
   }
 
   /**
@@ -368,8 +469,14 @@ export class ProjectCoordinator {
     const persons = events.filter((e): e is Extract<CoordinatorWakeEvent, { kind: 'person' }> => e.kind === 'person')
     const replyTo = persons.at(-1)?.entry.id
     const key = `${workspaceId}:${config.id}`
-    const turn: { sessionId?: string; events: CoordinatorWakeEvent[]; restarted?: boolean } = { events }
+    const turn: CurrentTurn = { events, deleted: new Set() }
     this.current.set(key, turn)
+    this.failed.delete(key)
+    // THR-09: over 5 minutes on one turn, the chat offers Restart.
+    const silentTimer = setTimeout(() => {
+      turn.silent = true
+      this.host.changed(workspaceId, config.id)
+    }, this.host.silentMs ?? COORDINATOR_SILENT_MS)
     try {
       const sessionId = await this.ensureSession(workspaceId, project)
       turn.sessionId = sessionId
@@ -398,12 +505,14 @@ export class ProjectCoordinator {
       const reply = (await this.waitForReply(sessionId, () => this.host.sessions.sendMessage(sessionId, wake))).trim()
       if (turn.restarted) throw new Error('restarted')
       if (reply && reply !== COORDINATOR_NO_REPLY) {
+        // A message the person deleted meanwhile takes no reply under it.
+        const answers = persons.filter(e => !turn.deleted.has(e.entry.id)).at(-1)?.entry.id
         appendProjectChatEntry(root, config.slug, {
           id: newThreadsId('msg'),
           at: new Date().toISOString(),
           kind: 'coordinator_message',
           text: reply,
-          ...(replyTo ? { replyTo } : {}),
+          ...(answers ? { replyTo: answers } : {}),
         })
       }
     } catch (error) {
@@ -414,6 +523,8 @@ export class ProjectCoordinator {
       }
       const detail = error instanceof Error ? error.message : String(error)
       this.host.log?.warn(`[threads] coordinator of ${config.slug} failed: ${detail}`)
+      // THR-09: Retry sends what it carried again.
+      this.failed.set(key, events.filter(e => !(e.kind === 'person' && turn.deleted.has(e.entry.id))))
       appendProjectChatEntry(root, config.slug, {
         id: newThreadsId('msg'),
         at: new Date().toISOString(),
@@ -422,6 +533,7 @@ export class ProjectCoordinator {
         detail,
       })
     } finally {
+      clearTimeout(silentTimer)
       if (this.current.get(key) === turn) this.current.delete(key)
     }
     this.host.changed(workspaceId, config.id)
