@@ -821,6 +821,8 @@ export const CHANNEL_MAP = {
   'threads.sendMessage': invoke(RPC_CHANNELS.threads.SEND_MESSAGE),
   'threads.openProject': invoke(RPC_CHANNELS.threads.OPEN_PROJECT),
   'threads.stopThread': invoke(RPC_CHANNELS.threads.STOP_THREAD),
+  'threads.setThreadMarks': invoke(RPC_CHANNELS.threads.SET_THREAD_MARKS),
+  'threads.markRead': invoke(RPC_CHANNELS.threads.MARK_READ),
 
   // Pages
   getPages: invoke(RPC_CHANNELS.pages.GET),

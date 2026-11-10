@@ -9,6 +9,7 @@
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getThreadsSettings, getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
+import type { ThreadMarksPatch } from '@nexgile/shared/threads/types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { configureThreadsService, getThreadsService } from '../../threads/service'
@@ -22,6 +23,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.SEND_MESSAGE,
   RPC_CHANNELS.threads.OPEN_PROJECT,
   RPC_CHANNELS.threads.STOP_THREAD,
+  RPC_CHANNELS.threads.SET_THREAD_MARKS,
+  RPC_CHANNELS.threads.MARK_READ,
 ] as const
 
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -96,5 +99,22 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     await getThreadsService().runner.stop(workspace.id, projectIdOrSlug, threadId)
+  })
+
+  // THR-18: the person's Rename…, Pin, Color and Snooze on a thread's Overview row. Only the page
+  // sends these; the coordinator has no tool that sets them.
+  server.handle(RPC_CHANNELS.threads.SET_THREAD_MARKS, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, patch: ThreadMarksPatch | null) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (!patch || typeof patch !== 'object') throw new Error('Nothing to change')
+    return getThreadsService().setThreadMarks(workspace.id, projectIdOrSlug, threadId, patch)
+  })
+
+  // THR-18: a thread opened from the Overview, or Mark all as read.
+  server.handle(RPC_CHANNELS.threads.MARK_READ, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadIds: string[]) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    const ids = Array.isArray(threadIds) ? threadIds.filter((id): id is string => typeof id === 'string') : []
+    getThreadsService().markThreadsRead(workspace.id, projectIdOrSlug, ids)
   })
 }

@@ -101,7 +101,7 @@ test('Chat, Threads and Overview show with Threads on, and hide with their comma
   await expect(window.getByTestId('project-threads')).toContainText('Health endpoint')
   await screenshot(window, 'thr01-2-threads-tab')
   await tab(window, 'Overview').click()
-  await expect(window.getByTestId('project-overview')).toContainText('Finished: 1')
+  await expect(window.locator('[data-overview-group="finished"]')).toContainText('Health endpoint')
 
   // The command palette has the Threads commands, and one opens the project's tab.
   await window.keyboard.press(`${MOD}+Shift+P`)

@@ -7,7 +7,7 @@
  * THR-01 lays the ground: the chat as it is recorded, each thread with its state, and the
  * Overview's counts. THR-03 adds the message box: each message wakes the project's coordinator,
  * which answers in the chat or starts threads whose cards sit under the message. Running threads
- * (THR-04) and the full Overview (THR-18) build on these.
+ * (THR-04) and the full Overview (THR-18, `ProjectOverview.tsx`) build on these.
  */
 
 import * as React from 'react'
@@ -19,7 +19,8 @@ import { Info_Alert, Info_Badge, Info_Section } from '@/components/info'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChatEntry, ProjectThreadsState, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
-import { THREAD_STATES, THREAD_STATE_LABEL_KEYS, countThreadStates, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
+import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
+import { ProjectOverview, ThreadColorStripe } from './ProjectOverview'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -123,6 +124,8 @@ interface TabProps {
   workspaceId: string
   projectSlug: string
   projectId: string
+  /** The project's name (THR-18: an exported thread names its project). */
+  projectName?: string
 }
 
 /** The project chat: the person's messages, the coordinator's answers, and each thread's card and report. */
@@ -252,7 +255,8 @@ function ChatEntry({ entry, thread, onStop }: { entry: ProjectChatEntry; thread?
       )
     case 'thread_card':
       return (
-        <li className="flex items-center gap-2 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" data-chat-kind="thread-card" data-thread-id={entry.threadId} data-reply-to={entry.replyTo}>
+        <li className="relative flex items-center gap-2 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" data-chat-kind="thread-card" data-thread-id={entry.threadId} data-reply-to={entry.replyTo}>
+          <ThreadColorStripe color={thread?.color} />
           <span className="min-w-0 truncate font-medium">{thread?.title ?? entry.title}</span>
           {thread && <ThreadStateBadge thread={thread} />}
           {thread?.mode && thread.mode !== 'code' && (
@@ -307,7 +311,8 @@ export function ProjectThreadsTab({ workspaceId, projectSlug, projectId }: TabPr
       ) : (
         <ul className="divide-y divide-separator" data-testid="project-threads">
           {threads.map(thread => (
-            <li key={thread.id} className="flex min-h-11 items-center gap-2 px-3.5 py-2 text-label" data-thread-id={thread.id}>
+            <li key={thread.id} className="relative flex min-h-11 items-center gap-2 px-3.5 py-2 text-label" data-thread-id={thread.id}>
+              <ThreadColorStripe color={thread.color} />
               <span className="min-w-0 flex-1 truncate">{thread.title}</span>
               <ThreadStateBadge thread={thread} />
             </li>
@@ -318,28 +323,21 @@ export function ProjectThreadsTab({ workspaceId, projectSlug, projectId }: TabPr
   )
 }
 
-/** Where the project's threads are: how many in each state. THR-18 builds the full Overview. */
-export function ProjectOverviewTab({ workspaceId, projectSlug, projectId }: TabProps) {
-  const { t } = useTranslation()
+/**
+ * The Overview (THR-18): the project's threads grouped by state, needs-you first, with filters,
+ * unread dots, and each row's Rename…, Pin, Snooze, Color and Export….
+ */
+export function ProjectOverviewTab({ workspaceId, projectSlug, projectId, projectName }: TabProps) {
   const { state, error } = useProjectThreads(workspaceId, projectSlug, projectId)
   if (error) return <LoadError error={error} />
   if (!state) return null
-  const counts = countThreadStates(state.threads)
   return (
-    <Info_Section title={t('threads.tab.overview')}>
-      {state.threads.length === 0 ? (
-        <div className="px-3.5 py-6 text-label text-tertiary" data-testid="project-overview-empty">{t('threads.overview.empty')}</div>
-      ) : (
-        <ul className="flex flex-wrap gap-2 px-3.5 py-3" data-testid="project-overview">
-          {THREAD_STATES.filter(s => counts[s] > 0).map(s => (
-            <li key={s}>
-              <Info_Badge color={THREAD_STATE_COLORS[s]} dot>
-                {t('threads.overview.count', { count: counts[s], state: t(THREAD_STATE_LABEL_KEYS[s]) })}
-              </Info_Badge>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Info_Section>
+    <ProjectOverview
+      workspaceId={workspaceId}
+      projectSlug={projectSlug}
+      projectName={projectName ?? projectSlug}
+      state={state}
+      stateColors={THREAD_STATE_COLORS}
+    />
   )
 }

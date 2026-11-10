@@ -13,10 +13,18 @@
 import { isFolderTrusted } from '@nexgile/shared/config'
 import { loadProject, loadProjectById, loadWorkspaceProjects } from '@nexgile/shared/projects'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
-import { readProjectChat, readThreadsIndex, ThreadsRecordError } from '@nexgile/shared/threads'
+import { readProjectChat, readThreadsIndex, ThreadsRecordError, updateThreads } from '@nexgile/shared/threads'
 import { summarizeProjectThreads, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
-import type { ProjectThreadsChangedEvent, ProjectThreadsState } from '@nexgile/shared/threads/types'
+import { needsYouKeys, newSnooze, snoozeHolds, validThreadTitle } from '@nexgile/shared/threads/overview'
+import {
+  THREAD_COLORS,
+  type ProjectThreadsChangedEvent,
+  type ProjectThreadsState,
+  type ThreadMarksPatch,
+  type ThreadRecord,
+} from '@nexgile/shared/threads/types'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
+import type { ISessionManager } from '../handlers/session-manager-interface'
 import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
 
@@ -24,7 +32,7 @@ export interface ThreadsServiceHost {
   /** The workspace's folder, or null when there is no such workspace. */
   resolveWorkspaceRoot(workspaceId: string): string | null
   /** THR-03/04: the sessions the coordinator and the threads run in (absent: neither, e.g. in some tests). */
-  sessions?: CoordinatorSessions & ThreadRunnerSessions
+  sessions?: CoordinatorSessions & ThreadRunnerSessions & Partial<Pick<ISessionManager, 'renameSession'>>
   /** The `threads.*` settings as they are now. */
   settings?: () => ThreadsSettings
   /** A project's chat or threads changed: the page reloads them. */
@@ -107,11 +115,86 @@ export class ThreadsService {
       projectId: config.id,
       projectSlug: config.slug,
       chat: readProjectChat(root, config.slug),
-      threads: readThreadsIndex(root, config.slug).threads,
+      threads: this.wakeSnoozed(root, config.slug),
       folder,
       folderTrusted: folder ? isFolderTrusted(folder) : null,
       coordinatorWorking: this.coordinatorInstance?.isWorking(config.id) ?? false,
     }
+  }
+
+  /**
+   * THR-18: the project's threads, with each snooze that no longer holds taken off (its time
+   * passed, or the thread needs the person for something new), so answering a woken thread does
+   * not hide it again.
+   */
+  private wakeSnoozed(root: string, slug: string): ThreadRecord[] {
+    const threads = readThreadsIndex(root, slug).threads
+    const now = Date.now()
+    const woken = threads.filter(th => th.snoozed && !snoozeHolds(th.snoozed, needsYouKeys(th), now)).map(th => th.id)
+    if (woken.length === 0) return threads
+    return updateThreads(root, slug, all => {
+      for (const th of all) if (woken.includes(th.id)) th.snoozed = undefined
+    })
+  }
+
+  /**
+   * THR-18: the person renames, pins, colors or snoozes a thread from its Overview row. Only the
+   * project page calls this; the coordinator has no tool that sets them. Returns the thread.
+   */
+  setThreadMarks(workspaceId: string, projectIdOrSlug: string, threadId: string, patch: ThreadMarksPatch): ThreadRecord {
+    const { workspaceRootPath: root, config } = this.project(workspaceId, projectIdOrSlug)
+    let title: string | undefined
+    if (patch.title !== undefined) {
+      const valid = typeof patch.title === 'string' ? validThreadTitle(patch.title) : null
+      if (!valid) throw new Error("A thread's title needs 1 to 80 characters.")
+      title = valid
+    }
+    if (patch.color != null && !(THREAD_COLORS as readonly string[]).includes(patch.color)) {
+      throw new Error(`Unknown color: ${String(patch.color)}`)
+    }
+    const now = Date.now()
+    const until = patch.snooze?.until
+    if (until !== undefined) {
+      const at = Date.parse(until)
+      if (!Number.isFinite(at)) throw new Error(`Not a time: ${until}`)
+      if (at <= now) throw new Error('Pick a time later than now.')
+    }
+    let changed: ThreadRecord | undefined
+    updateThreads(root, config.slug, threads => {
+      const th = threads.find(t => t.id === threadId)
+      if (!th) return
+      if (title !== undefined) th.title = title
+      if (patch.pinned !== undefined) th.pinned = patch.pinned || undefined
+      if (patch.color !== undefined) th.color = patch.color ?? undefined
+      if (patch.snooze !== undefined) {
+        th.snoozed = patch.snooze === null
+          ? undefined
+          : newSnooze(new Date(now).toISOString(), until !== undefined ? new Date(Date.parse(until)).toISOString() : undefined, needsYouKeys(th))
+      }
+      changed = th
+    })
+    if (!changed) throw new Error(`Thread not found: ${threadId}`)
+    // The thread's chat takes the new title too.
+    const sessionId = changed.sessionId
+    if (title !== undefined && sessionId && this.host.sessions?.renameSession) {
+      void this.host.sessions.renameSession(sessionId, title).catch((error: unknown) => {
+        this.host.log?.warn(`[threads] could not rename session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }
+    this.changed(workspaceId, config.id)
+    return changed
+  }
+
+  /** THR-18: the person opened these threads, or chose Mark all as read: their unread dots go. */
+  markThreadsRead(workspaceId: string, projectIdOrSlug: string, threadIds: readonly string[]): void {
+    const { workspaceRootPath: root, config } = this.project(workspaceId, projectIdOrSlug)
+    const ids = new Set(threadIds)
+    const unread = readThreadsIndex(root, config.slug).threads.some(th => th.unread && ids.has(th.id))
+    if (!unread) return
+    updateThreads(root, config.slug, threads => {
+      for (const th of threads) if (ids.has(th.id)) th.unread = undefined
+    })
+    this.changed(workspaceId, config.id)
   }
 
   /**

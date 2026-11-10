@@ -354,6 +354,8 @@ export class ThreadRunner {
       th.lastActivityAt = at
       th.lastReport = { at, report }
       th.stopped = stopped ? { reason: stopped, at } : undefined
+      // THR-18: reported since the person last opened it (a dot on its Overview row).
+      th.unread = true
     })
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'thread_report', threadId, report })
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} reported ${report.outcome}`)

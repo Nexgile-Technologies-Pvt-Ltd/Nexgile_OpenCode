@@ -361,7 +361,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             <ProjectThreadsTab workspaceId={workspaceId} projectSlug={project.config.slug} projectId={project.config.id} />
           )}
           {threadsEnabled && workspaceId && tab === 'overview' && (
-            <ProjectOverviewTab workspaceId={workspaceId} projectSlug={project.config.slug} projectId={project.config.id} />
+            <ProjectOverviewTab workspaceId={workspaceId} projectSlug={project.config.slug} projectId={project.config.id} projectName={project.config.name} />
           )}
 
           {/* Sessions tab */}

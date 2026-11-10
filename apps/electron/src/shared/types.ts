@@ -1302,6 +1302,10 @@ export interface ElectronAPI {
     openProject(workspaceId: string, projectIdOrSlug: string): Promise<{ firstLook: boolean }>
     /** THR-04: stop a thread (a Working one is interrupted, a Queued one leaves the queue). */
     stopThread(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void>
+    /** THR-18: the person's Rename, Pin, Color or Snooze on a thread's Overview row. */
+    setThreadMarks(workspaceId: string, projectIdOrSlug: string, threadId: string, patch: import('@nexgile/shared/threads/types').ThreadMarksPatch): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** THR-18: the person opened these threads, or chose Mark all as read. */
+    markRead(workspaceId: string, projectIdOrSlug: string, threadIds: string[]): Promise<void>
   }
 
   // Settings > Browser (BRW-01)

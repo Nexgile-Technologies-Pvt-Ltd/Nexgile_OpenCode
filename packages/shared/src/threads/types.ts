@@ -62,6 +62,27 @@ export type ThreadReport = z.infer<typeof threadReportSchema>
 export const threadStopReasonSchema = z.enum(['person', 'coordinator', 'app_closed', 'cost_limit', 'error'])
 export type ThreadStopReason = z.infer<typeof threadStopReasonSchema>
 
+/**
+ * THR-18: the colors a thread can be marked with from its Overview row, by name (the reference's
+ * `THREAD_COLORS`): a stripe on its row and its card that follows the theme.
+ */
+export const THREAD_COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'] as const
+export const threadColorSchema = z.enum(THREAD_COLORS)
+export type ThreadColor = z.infer<typeof threadColorSchema>
+
+/**
+ * THR-18: a thread the person snoozed from its Overview row (the reference's `threadSnoozeSchema`).
+ * Its row leaves the default view, under **Snoozed**, until `until` passes (absent: until it needs
+ * you) or, whatever was chosen, until it needs the person for something new. `seen` holds what it
+ * already needed the person for when snoozed (`needsYouKeys`), which does not bring it back.
+ */
+export const threadSnoozeSchema = z.object({
+  at: isoTime,
+  until: isoTime.optional(),
+  seen: z.array(nonEmpty).max(20).optional(),
+})
+export type ThreadSnooze = z.infer<typeof threadSnoozeSchema>
+
 /** One thread of a project (the reference's `threadRecordSchema`, the fields OpenCode uses). */
 export const threadRecordSchema = z.object({
   id: nonEmpty,
@@ -97,6 +118,14 @@ export const threadRecordSchema = z.object({
   /** Resolved: by the person, by the coordinator, or after 7 idle days. */
   resolvedAt: isoTime.optional(),
   resolvedBy: z.enum(['person', 'coordinator', 'auto']).optional(),
+  /** THR-18: reported since the person last opened it (a dot on its Overview row). */
+  unread: z.boolean().optional(),
+  /** THR-18: pinned by the person: it sorts first in the Overview, under Pinned. */
+  pinned: z.boolean().optional(),
+  /** THR-18: snoozed by the person from its Overview row. One that cannot be read is dropped. */
+  snoozed: threadSnoozeSchema.optional().catch(undefined),
+  /** THR-18: the person's color for it, a stripe on its row and card. A name not in the list is dropped. */
+  color: threadColorSchema.optional().catch(undefined),
 })
 export type ThreadRecord = z.infer<typeof threadRecordSchema>
 
@@ -178,6 +207,18 @@ export interface ProjectThreadsState {
   folder: string | null
   /** THR-03: the coordinator is answering (a turn of its chat runs). */
   coordinatorWorking?: boolean
+}
+
+/**
+ * THR-18: what the person changes on a thread from its Overview row (never the coordinator):
+ * its title (**Rename…**), **Pin** / **Unpin**, **Color** (null: None), and **Snooze** (`until`
+ * an ISO time, or absent: until it needs you; null: **Unsnooze**).
+ */
+export interface ThreadMarksPatch {
+  title?: string
+  pinned?: boolean
+  color?: ThreadColor | null
+  snooze?: { until?: string } | null
 }
 
 /** Pushed on `threads:changed` when a project's chat or threads change. */

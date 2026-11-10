@@ -198,6 +198,15 @@ describe('ThreadRunner', () => {
     expect(states(project.slug).Last).toBe('stopped')
     expect(readProjectChat(root, project.slug).filter(e => e.kind === 'thread_report')).toHaveLength(2)
   })
+
+  it('marks a thread that reported unread (THR-18)', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Reports'])
+    await runner.schedule('ws', project.id)
+    expect(thread(project.slug, 'Reports').unread).toBeUndefined()
+    sessions.end('s1', 'complete', 'Done.')
+    expect(thread(project.slug, 'Reports').unread).toBe(true)
+  })
 })
 
 describe('reports', () => {

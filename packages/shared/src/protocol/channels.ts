@@ -1020,6 +1020,10 @@ export const RPC_CHANNELS = {
     OPEN_PROJECT: 'threads:openProject',
     /** THR-04: Stop on a thread's card. */
     STOP_THREAD: 'threads:stopThread',
+    /** THR-18: the person's Rename, Pin, Color and Snooze on an Overview row. */
+    SET_THREAD_MARKS: 'threads:setThreadMarks',
+    /** THR-18: a thread opened, or Mark all as read. */
+    MARK_READ: 'threads:markRead',
   },
   pages: {
     GET: 'pages:get',
