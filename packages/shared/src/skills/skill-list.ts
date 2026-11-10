@@ -310,3 +310,20 @@ After completing the evaluation, internally confirm:
 export function renderSkillGuidanceUpdate(skills: ReadonlyArray<SkillGuidanceEntry>, currentMode: string): string {
   return `The available skills have changed. This list supersedes the previous available skills list.\n${renderSkillGuidance(skills, currentMode)}`;
 }
+
+/**
+ * What the agent is told mid-turn when a file it works on has skills that apply only to some
+ * files (`paths`, a subfolder's: SKL-06), after the tool's result. `scope` is the subfolder
+ * (`apps/web/`) of a subfolder's skill.
+ */
+export function renderFileSkillOffer(skills: ReadonlyArray<SkillGuidanceEntry & { scope?: string }>, files: readonly string[]): string {
+  const shown = files.slice(0, 3).map(file => escapeXml(toPosix(file))).join(', ');
+  const entries = skills.map(skill => {
+    const entry = renderSkillEntry(skill);
+    return skill.scope ? entry.replace('\n  </skill>', `\n    <applies_to>files in ${escapeXml(skill.scope)}</applies_to>\n  </skill>`) : entry;
+  });
+  return `<skills_offered>
+These skills apply to the file you just worked on (${shown}). Load one that applies to what you are doing by reading its SKILL.md (its <location>) in full before continuing.
+${entries.join('\n')}
+</skills_offered>`;
+}

@@ -303,7 +303,8 @@ export function forceAbort(this: ClaudeAgent, reason: AbortReason = AbortReason.
 
 /**
  * PostToolUse / PostToolUseFailure: the user's Post Tool Use hooks (E7-2, KR-85). Their output,
- * and what a failing check asks the agent to fix, reach the model with the tool's result.
+ * and what a failing check asks the agent to fix, reach the model with the tool's result, as do
+ * the skills a file the call worked on brings (SKL-06).
  */
 export async function agentPostToolUseHook(this: ClaudeAgent, input: SdkAutomationInput): Promise<{
   continue: boolean;
@@ -323,6 +324,9 @@ export async function agentPostToolUseHook(this: ClaudeAgent, input: SdkAutomati
   }
   const toolInput = input.tool_input && typeof input.tool_input === 'object' ? input.tool_input as Record<string, unknown> : undefined;
   const toolUseId = typeof (input as { tool_use_id?: unknown }).tool_use_id === 'string' ? (input as { tool_use_id: string }).tool_use_id : undefined;
-  const context = await this.runPostToolUseHooks(input.tool_name, toolInput, output, event === 'PostToolUseFailure', undefined, toolUseId);
+  const hooks = await this.runPostToolUseHooks(input.tool_name, toolInput, output, event === 'PostToolUseFailure', undefined, toolUseId);
+  // Skills that apply only to some files (SKL-06), offered once the agent works on one
+  const skillOffer = event === 'PostToolUse' ? this.fileSkillOfferFor(toolInput) : null;
+  const context = [hooks, skillOffer].filter(Boolean).join('\n') || null;
   return context ? { continue: true, hookSpecificOutput: { hookEventName: event, additionalContext: context } } : { continue: true };
 }

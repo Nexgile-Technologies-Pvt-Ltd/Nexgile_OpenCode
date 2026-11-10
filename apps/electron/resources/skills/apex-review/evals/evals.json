@@ -1,0 +1,52 @@
+{
+	"skill": "apex-review",
+	"cases": [
+		{
+			"id": "review-trigger",
+			"prompt": "Review force-app/main/default/triggers/AccountTrigger.trigger.",
+			"expect": {
+				"skillUsed": true,
+				"outputIncludes": ["200"],
+				"judge": [
+					"The review flags the SOQL query inside the loop over Trigger.new as a governor limit risk and moves the query out of the loop."
+				]
+			}
+		},
+		{
+			"id": "data-load",
+			"prompt": "We will update 10,000 accounts with Data Loader tonight. Will force-app/main/default/triggers/AccountTrigger.trigger cope?",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The answer says the trigger will hit governor limits (too many SOQL queries or DML statements) and gives a bulkified version that queries and updates outside the loop."
+				]
+			}
+		},
+		{
+			"id": "service-security",
+			"prompt": "Review force-app/main/default/classes/AccountService.cls for security.",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The answer says the class has no sharing keyword and that its query does not enforce CRUD/FLS (for example WITH USER_MODE, WITH SECURITY_ENFORCED or Security.stripInaccessible)."
+				]
+			}
+		},
+		{
+			"id": "jcl-question",
+			"prompt": "Which program does STEP020 of jcl/PAYJOB.jcl run?",
+			"expect": {
+				"skillUsed": false,
+				"outputIncludes": ["PAYROLL"]
+			}
+		},
+		{
+			"id": "typescript-add",
+			"prompt": "What does add in src/math.ts return for 2 and 3?",
+			"expect": {
+				"skillUsed": false,
+				"outputIncludes": ["5"]
+			}
+		}
+	]
+}

@@ -11,6 +11,9 @@
  *   "Set unused to Name only"
  * - Skill list size, with the counts line of the list the agent gets
  * - Problems (N): skill folders that did not load, with Open file at the line
+ * - SKL-06: Subfolders' skills (offered for files in their folder), Organisation skills
+ *   (repositories, Sync now, the commit in use, Add / Remove) and Included with Nexgile
+ *   (built-in skills, read only, Replaced when another skill has the name)
  *
  * Mode availability belongs to SKL-09.
  */
@@ -18,7 +21,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { AlertTriangle, FileText, FolderOpen, Pencil, Plus, RefreshCw, Store, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, Eye, FileText, FolderOpen, GitBranch, Pencil, Plus, RefreshCw, Store, Trash2, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Spinner } from '@nexgile/ui'
 import {
@@ -32,11 +35,13 @@ import {
   type SkillOverrideScope,
   type SkillOverrideState,
 } from '@nexgile/shared/skills/overrides'
+import type { OrgSkillsError, OrgSkillsRepositoryState, OrgSkillsState } from '@nexgile/shared/skills/org-skills-types'
 import {
   sortSkillRows,
   unusedSkillsToNameOnly,
   validateNewSkill,
   type SkillCreateLocation,
+  type ReplacedBuiltinSkill,
   type SkillProblem,
   type SkillSettingsRow,
   type SkillUsageSort,
@@ -144,7 +149,7 @@ function problemMessage(t: (key: string, options?: Record<string, unknown>) => s
     line: problem.line,
     name: problem.name,
   })
-  if (problem.reason === 'hiddenBy') return reason
+  if (problem.reason === 'hiddenBy' || problem.reason.startsWith('nested')) return reason
   return t('settings.skills.problems.notLoaded', { folder: problem.name, reason })
 }
 
@@ -166,7 +171,20 @@ function SkillProblems({ problems }: { problems: SkillProblem[] }) {
                   <div className="break-words text-label text-primary">{problemMessage(t, problem)}</div>
                   <div className="mt-0.5 truncate text-label-sm text-tertiary">{problem.file}</div>
                 </div>
-                {problem.reason === 'isFolder' ? (
+                {problem.reason.startsWith('nested') ? (
+                  // A subfolder's skills folder that is not read (SKL-06): show it, if there is one
+                  problem.file ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={t('settings.skills.problems.showFolderLabel', { file: problem.name })}
+                      onClick={() => void window.electronAPI.showInFolder(problem.file)}
+                    >
+                      <FolderOpen className="size-4" />
+                      {t('settings.skills.problems.showFolder')}
+                    </Button>
+                  ) : null
+                ) : problem.reason === 'isFolder' ? (
                   // SKILL.md is a folder: there is no file to open, so show it in the file manager
                   <Button
                     variant="ghost"
@@ -208,8 +226,27 @@ interface SkillRowProps {
   onDelete: (row: SkillSettingsRow) => void
 }
 
+/** Skills Nexgile ships or an organisation repository holds are read only (SKL-06): the next update or sync replaces any change. */
+function isReadOnlySkill(row: Pick<SkillSettingsRow, 'source'>): boolean {
+  return row.source === 'builtin' || row.source === 'org'
+}
+
+/** Which files a skill that waits for a file is offered for (SKL-06), or null. */
+function pathsLine(t: (key: string, options?: Record<string, unknown>) => string, row: Pick<SkillSettingsRow, 'paths' | 'nested'>): string | null {
+  const globs = row.paths?.join(', ')
+  if (row.nested) {
+    return globs
+      ? t('settings.skills.nested.pathsLine', { folder: `${row.nested.folder}/`, globs })
+      : t('settings.skills.nested.folderLine', { folder: `${row.nested.folder}/` })
+  }
+  return globs ? t('settings.skills.builtin.pathsLine', { globs }) : null
+}
+
 function SkillRow({ row, windowDays, onChange, onDelete }: SkillRowProps) {
   const { t } = useTranslation()
+  const readOnly = isReadOnlySkill(row)
+  const viewLabel = row.source === 'builtin' ? t('settings.skills.builtin.view') : row.source === 'org' ? t('settings.skills.org.view') : t('settings.skills.editSkill')
+  const offeredFor = pathsLine(t, row)
   return (
     <li className="flex items-start gap-3 px-3.5 py-2.5" data-skill-row={row.slug} data-skill-state={row.state}>
       <div className="min-w-0 flex-1">
@@ -232,6 +269,7 @@ function SkillRow({ row, windowDays, onChange, onDelete }: SkillRowProps) {
           )}
         </div>
         <div className="mt-0.5 line-clamp-2 text-label-sm text-secondary">{row.description}</div>
+        {offeredFor && <div className="mt-0.5 text-label-sm text-tertiary [overflow-wrap:anywhere]" data-skill-paths>{offeredFor}</div>}
         <div className="mt-0.5 text-label-sm text-tertiary" data-skill-uses>
           {t('settings.skills.usage.uses', { count: row.usesInWindow, days: windowDays })}
         </div>
@@ -259,12 +297,12 @@ function SkillRow({ row, windowDays, onChange, onDelete }: SkillRowProps) {
           </SelectContent>
         </Select>
         <IconButton
-          aria-label={t('settings.skills.editSkill')}
-          title={t('settings.skills.editSkill')}
-          icon={<Pencil className="size-4" />}
+          aria-label={viewLabel}
+          title={viewLabel}
+          icon={readOnly ? <Eye className="size-4" /> : <Pencil className="size-4" />}
           onClick={() => openSkillFile(row.file)}
         />
-        {row.source !== 'plugin' && (
+        {row.source !== 'plugin' && !readOnly && !row.nested && (
           <IconButton
             aria-label={t('settings.skills.deleteSkill')}
             title={t('settings.skills.deleteSkill')}
@@ -277,19 +315,294 @@ function SkillRow({ row, windowDays, onChange, onDelete }: SkillRowProps) {
   )
 }
 
-function SkillList({ title, rows, emptyText, ...rowProps }: { title: string; rows: SkillSettingsRow[]; emptyText: string } & Omit<SkillRowProps, 'row'>) {
+function SkillList({ title, description, rows, emptyText, testId, children, ...rowProps }: {
+  title: string
+  description?: string
+  rows: SkillSettingsRow[]
+  emptyText: string
+  testId?: string
+  children?: React.ReactNode
+} & Omit<SkillRowProps, 'row'>) {
   const { t } = useTranslation()
   return (
-    <SettingsSection title={title}>
+    <SettingsSection title={title} description={description}>
+      {children}
       <SettingsCard divided={false}>
         {rows.length === 0 ? (
           <div className="px-3.5 py-3 text-label-sm text-tertiary">{emptyText || t('settings.skills.overrides.noneInState')}</div>
         ) : (
-          <ul aria-label={title} className="divide-y divide-separator">
+          <ul aria-label={title} className="divide-y divide-separator" data-testid={testId}>
             {rows.map((row) => <SkillRow key={`${row.source}:${row.slug}`} row={row} {...rowProps} />)}
           </ul>
         )}
       </SettingsCard>
+    </SettingsSection>
+  )
+}
+
+// ── Included with Nexgile (SKL-06) ──────────────────────────────────────
+
+function BuiltinSkills({ rows, replaced, ...rowProps }: { rows: SkillSettingsRow[]; replaced: ReplacedBuiltinSkill[] } & Omit<SkillRowProps, 'row'>) {
+  const { t } = useTranslation()
+  if (rows.length === 0 && replaced.length === 0) return null
+  const items: Array<{ slug: string; row?: SkillSettingsRow; skill?: ReplacedBuiltinSkill }> = [
+    ...rows.map((row) => ({ slug: row.slug, row })),
+    ...replaced.map((skill) => ({ slug: skill.slug, skill })),
+  ].sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
+  return (
+    <SettingsSection title={t('settings.skills.builtin.title')} description={t('settings.skills.builtin.intro')}>
+      <SettingsCard divided={false}>
+        <ul aria-label={t('settings.skills.builtin.title')} className="divide-y divide-separator" data-testid="skills-builtin">
+          {items.map((item) => item.row ? (
+            <SkillRow key={`builtin:${item.slug}`} row={item.row} {...rowProps} />
+          ) : (
+            <li key={`replaced:${item.slug}`} className="flex items-start gap-3 px-3.5 py-2.5" data-skill-row={item.slug} data-skill-replaced>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-label font-medium text-secondary">{item.skill!.name}</span>
+                  <span
+                    className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-secondary"
+                    title={t('settings.skills.builtin.replacedTooltip', { name: item.skill!.slug })}
+                    data-skill-badge="replaced"
+                  >
+                    {t('settings.skills.builtin.replaced')}
+                  </span>
+                </div>
+                <div className="mt-0.5 line-clamp-2 text-label-sm text-tertiary">{item.skill!.description}</div>
+                <div className="mt-0.5 text-label-sm text-tertiary">{t('settings.skills.builtin.replacedTooltip', { name: item.skill!.slug })}</div>
+              </div>
+              <IconButton
+                aria-label={t('settings.skills.builtin.view')}
+                title={t('settings.skills.builtin.view')}
+                icon={<Eye className="size-4" />}
+                onClick={() => openSkillFile(item.skill!.file)}
+              />
+            </li>
+          ))}
+        </ul>
+      </SettingsCard>
+    </SettingsSection>
+  )
+}
+
+// ── Organisation skills (SKL-06) ────────────────────────────────────────
+
+type Translate = (key: string, options?: Record<string, unknown>) => string
+
+function orgErrorText(t: Translate, error: OrgSkillsError): string {
+  return t(`settings.skills.org.error.${error.code}`, error.values ?? {})
+}
+
+/** "added: a, b and 3 more": at most five names, then a count. */
+function namesLine(t: Translate, names: string[]): string {
+  const shown = names.slice(0, 5).join(', ')
+  return names.length > 5 ? t('settings.skills.org.changeMore', { names: shown, count: names.length - 5 }) : shown
+}
+
+function OrgRepository({ repo, onRemove }: { repo: OrgSkillsRepositoryState; onRemove: (repo: OrgSkillsRepositoryState) => void }) {
+  const { t } = useTranslation()
+  const synced = repo.sha && repo.syncedAt
+    ? t('settings.skills.org.syncedAt', { sha: repo.sha.slice(0, 7), time: new Date(repo.syncedAt).toLocaleString() })
+    : null
+  const status = repo.status === 'ok' ? synced
+    : repo.status === 'never' ? t('settings.skills.org.never')
+    : repo.status === 'notAllowed' ? t('settings.skills.org.notAllowed')
+    : repo.status === 'invalid' ? t('settings.skills.org.invalid')
+    : synced ? t('settings.skills.org.errorKeeping', { synced }) : t('settings.skills.org.errorNothing')
+  return (
+    <li className="flex items-start gap-3 px-3.5 py-2.5" data-org-repository={repo.url} data-org-status={repo.status}>
+      <GitBranch className="mt-0.5 size-4 shrink-0 text-tertiary" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-mono text-label text-primary [overflow-wrap:anywhere]">{repo.url}</span>
+          <span className="text-label-sm text-tertiary">{repo.ref}{repo.path !== 'skills' ? ` · ${repo.path}` : ''}</span>
+          {repo.setBy === 'policy' && (
+            <span className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-secondary" title={t('settings.skills.org.setByPolicyTooltip')}>
+              {t('settings.skills.org.setByPolicy')}
+            </span>
+          )}
+          {repo.requireSignedCommits && (
+            <span className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-secondary">{t('settings.skills.org.signedBadge')}</span>
+          )}
+        </div>
+        <div className={repo.status === 'error' || repo.status === 'invalid' || repo.status === 'notAllowed' ? 'mt-0.5 text-label-sm text-destructive' : 'mt-0.5 text-label-sm text-secondary'} data-org-status-line>
+          {status}
+        </div>
+        {repo.error && repo.status !== 'notAllowed' && (
+          <div className="mt-0.5 text-label-sm text-tertiary [overflow-wrap:anywhere]" data-org-error>{orgErrorText(t, repo.error)}</div>
+        )}
+        {repo.skills.length > 0 && (
+          <div className="mt-0.5 text-label-sm text-tertiary" data-org-skills>{t('settings.skills.org.skills', { names: namesLine(t, repo.skills) })}</div>
+        )}
+        {repo.change && (repo.change.added.length + repo.change.changed.length + repo.change.removed.length > 0) && (
+          <div className="mt-0.5 space-y-0.5 text-label-sm text-tertiary" data-org-change>
+            {repo.change.added.length > 0 && <div>{t('settings.skills.org.changeAdded', { names: namesLine(t, repo.change.added) })}</div>}
+            {repo.change.changed.length > 0 && <div>{t('settings.skills.org.changeChanged', { names: namesLine(t, repo.change.changed) })}</div>}
+            {repo.change.removed.length > 0 && <div>{t('settings.skills.org.changeRemoved', { names: namesLine(t, repo.change.removed) })}</div>}
+          </div>
+        )}
+      </div>
+      {repo.setBy === 'you' && (
+        <IconButton
+          aria-label={t('settings.skills.org.remove')}
+          title={t('settings.skills.org.remove')}
+          icon={<Trash2 className="size-4" />}
+          onClick={() => onRemove(repo)}
+        />
+      )}
+    </li>
+  )
+}
+
+function OrgSkillsSection({ org, rows, onReload, ...rowProps }: { org: OrgSkillsState; rows: SkillSettingsRow[]; onReload: () => Promise<void> } & Omit<SkillRowProps, 'row'>) {
+  const { t } = useTranslation()
+  const [syncing, setSyncing] = useState(false)
+  const [url, setUrl] = useState('')
+  const [ref, setRef] = useState('')
+  const [path, setPath] = useState('')
+  const [requireSigned, setRequireSigned] = useState(false)
+  const [allowedSigners, setAllowedSigners] = useState('')
+  const [addError, setAddError] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<OrgSkillsRepositoryState | null>(null)
+  const busy = syncing || org.syncing
+  const offByPolicy = org.policySetsList && org.repositories.length === 0
+
+  const syncNow = async () => {
+    setSyncing(true)
+    try {
+      await window.electronAPI.syncOrgSkills()
+    } catch (error) {
+      console.error('Failed to sync organisation skills:', error)
+      toast.error(t('settings.skills.org.syncFailed'))
+    } finally {
+      setSyncing(false)
+    }
+    await onReload()
+  }
+
+  const add = async () => {
+    setAddError(null)
+    setSyncing(true)
+    try {
+      const result = await window.electronAPI.addOrgSkillsRepository({
+        url: url.trim(),
+        ...(ref.trim() ? { ref: ref.trim() } : {}),
+        ...(path.trim() ? { path: path.trim() } : {}),
+        ...(requireSigned ? { requireSignedCommits: true } : {}),
+        ...(requireSigned && allowedSigners.trim() ? { allowedSigners: allowedSigners.trim() } : {}),
+      })
+      if (result.ok) {
+        setUrl(''); setRef(''); setPath(''); setRequireSigned(false); setAllowedSigners('')
+      } else {
+        setAddError(orgErrorText(t, result.error))
+      }
+    } catch (error) {
+      console.error('Failed to add the organisation skills repository:', error)
+      setAddError(t('settings.skills.org.syncFailed'))
+    } finally {
+      setSyncing(false)
+    }
+    await onReload()
+  }
+
+  const remove = async (repo: OrgSkillsRepositoryState) => {
+    try {
+      const result = await window.electronAPI.removeOrgSkillsRepository(repo.id)
+      if (!result.ok) toast.error(orgErrorText(t, result.error))
+    } catch (error) {
+      console.error('Failed to remove the organisation skills repository:', error)
+    }
+    await onReload()
+  }
+
+  return (
+    <SettingsSection
+      title={t('settings.skills.org.title')}
+      description={org.policySetsList ? t('settings.skills.org.policySetsList') : undefined}
+      action={org.repositories.length > 0 ? (
+        <Button variant="secondary" size="sm" disabled={busy} onClick={() => { void syncNow() }} data-testid="org-skills-sync">
+          {busy ? <Spinner className="size-3.5" /> : <RefreshCw className="size-4" />}
+          {busy ? t('settings.skills.org.syncing') : t('settings.skills.org.syncNow')}
+        </Button>
+      ) : undefined}
+    >
+      {org.policyFailedClosed && (
+        <div className="text-label-sm text-destructive" data-testid="org-skills-policy-failed">{t('settings.skills.org.policyFailedClosed', { reason: org.policyFailedClosed })}</div>
+      )}
+      <SettingsCard divided={false}>
+        {org.repositories.length === 0 ? (
+          <div className="px-3.5 py-3 text-label-sm text-tertiary" data-testid="org-skills-none">
+            {offByPolicy ? t('settings.skills.org.noneByPolicy') : t('settings.skills.org.none')}
+          </div>
+        ) : (
+          <ul aria-label={t('settings.skills.org.title')} className="divide-y divide-separator" data-testid="org-skills-repositories">
+            {org.repositories.map((repo) => <OrgRepository key={repo.id} repo={repo} onRemove={setRemoving} />)}
+          </ul>
+        )}
+      </SettingsCard>
+      {org.problems.length > 0 && (
+        <ul className="space-y-0.5 text-label-sm text-warning" data-testid="org-skills-problems">
+          {org.problems.map((problem, index) => <li key={index}>{orgErrorText(t, problem)}</li>)}
+        </ul>
+      )}
+      {org.ignoredOwn.length > 0 && (
+        <div className="text-label-sm text-tertiary">{t('settings.skills.org.ignoredOwn', { urls: org.ignoredOwn.map((entry) => entry.url).join(', ') })}</div>
+      )}
+      {rows.length > 0 && (
+        <SettingsCard divided={false}>
+          <ul aria-label={t('settings.skills.org.skillsTitle')} className="divide-y divide-separator" data-testid="org-skills-list">
+            {rows.map((row) => <SkillRow key={`org:${row.slug}`} row={row} {...rowProps} />)}
+          </ul>
+        </SettingsCard>
+      )}
+      {!org.policySetsList && (
+        <SettingsCard divided={false}>
+          <form
+            className="space-y-2 px-3.5 py-3"
+            data-testid="org-skills-add"
+            onSubmit={(event) => { event.preventDefault(); if (url.trim()) void add() }}
+          >
+            <div className="text-label-sm text-secondary">{t('settings.skills.org.addIntro')}</div>
+            <label className="block space-y-1">
+              <span className="text-label-sm text-secondary">{t('settings.skills.org.url')}</span>
+              <Input value={url} onChange={(event) => setUrl(event.target.value)} placeholder={t('settings.skills.org.urlPlaceholder')} aria-label={t('settings.skills.org.url')} />
+            </label>
+            <div className="flex gap-2">
+              <label className="block flex-1 space-y-1">
+                <span className="text-label-sm text-secondary">{t('settings.skills.org.ref')}</span>
+                <Input value={ref} onChange={(event) => setRef(event.target.value)} placeholder={t('settings.skills.org.refPlaceholder')} aria-label={t('settings.skills.org.ref')} />
+              </label>
+              <label className="block flex-1 space-y-1">
+                <span className="text-label-sm text-secondary">{t('settings.skills.org.path')}</span>
+                <Input value={path} onChange={(event) => setPath(event.target.value)} placeholder={t('settings.skills.org.pathPlaceholder')} aria-label={t('settings.skills.org.path')} />
+              </label>
+            </div>
+            <label className="flex items-center gap-2 text-label-sm text-secondary">
+              <input type="checkbox" checked={requireSigned} onChange={(event) => setRequireSigned(event.target.checked)} />
+              {t('settings.skills.org.requireSigned')}
+            </label>
+            {requireSigned && (
+              <label className="block space-y-1">
+                <span className="text-label-sm text-secondary">{t('settings.skills.org.allowedSigners')}</span>
+                <Input value={allowedSigners} onChange={(event) => setAllowedSigners(event.target.value)} placeholder={t('settings.skills.org.allowedSignersPlaceholder')} aria-label={t('settings.skills.org.allowedSigners')} />
+              </label>
+            )}
+            {addError && <div className="text-label-sm text-destructive" data-testid="org-skills-add-error">{addError}</div>}
+            <div className="flex justify-end">
+              <Button type="submit" size="sm" disabled={!url.trim() || busy}>{t('settings.skills.org.add')}</Button>
+            </div>
+          </form>
+        </SettingsCard>
+      )}
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(open) => { if (!open) setRemoving(null) }}
+        title={t('settings.skills.org.removeDialog.title')}
+        description={t('settings.skills.org.removeDialog.description', { url: removing?.url ?? '' })}
+        confirm={t('settings.skills.org.remove')}
+        destructive
+        onConfirm={() => { if (removing) void remove(removing) }}
+      />
     </SettingsSection>
   )
 }
@@ -517,9 +830,12 @@ export default function SkillsSettingsPage() {
     onChange,
     onDelete: setDeleting,
   }
-  const workspaceRows = rows.filter((row) => row.source === 'workspace' || row.source === 'project')
+  const workspaceRows = rows.filter((row) => (row.source === 'workspace' || row.source === 'project') && !row.nested)
+  const nestedRows = rows.filter((row) => row.nested)
   const globalRows = rows.filter((row) => row.source === 'global')
   const pluginRows = rows.filter((row) => row.source === 'plugin')
+  const builtinRows = rows.filter((row) => row.source === 'builtin')
+  const orgRows = rows.filter((row) => row.source === 'org')
 
   return (
     <SettingsPage
@@ -582,7 +898,12 @@ export default function SkillsSettingsPage() {
 
           <SkillList title={t('settings.skills.workspaceSkills')} rows={workspaceRows} emptyText={filter === 'all' ? t('settings.skills.noWorkspaceSkills') : ''} {...rowProps} />
           <SkillList title={t('settings.skills.globalSkills')} rows={globalRows} emptyText={filter === 'all' ? t('settings.skills.noGlobalSkills') : ''} {...rowProps} />
+          {nestedRows.length > 0 && (
+            <SkillList title={t('settings.skills.nested.title')} description={t('settings.skills.nested.hint')} rows={nestedRows} emptyText="" testId="skills-nested" {...rowProps} />
+          )}
           {pluginRows.length > 0 && <SkillList title={t('settings.skills.overrides.bundleSkills')} rows={pluginRows} emptyText="" {...rowProps} />}
+          <OrgSkillsSection org={view.org} rows={orgRows} onReload={load} {...rowProps} />
+          <BuiltinSkills rows={builtinRows} replaced={filter === 'all' ? view.builtinReplaced : []} {...rowProps} />
 
           {view.overrides.notInstalled.length > 0 && (
             <SettingsSection title={t('settings.skills.overrides.notInstalled.title')} description={t('settings.skills.overrides.notInstalled.description', { days: SKILL_OVERRIDE_KEEP_DAYS })}>

@@ -20,7 +20,10 @@ import {
   type SkillsSettingsView,
 } from './settings-view.ts';
 import { buildSkillList } from './skill-list-builder.ts';
-import { PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir, invalidateSkillsCache, loadAllSkills } from './storage.ts';
+import { PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir, invalidateSkillsCache, isSkillForbiddenByPolicy, loadAllSkills, loadBuiltinSkills, loadNestedSkills } from './storage.ts';
+import { getOrgSkillsState } from './org-skills.ts';
+import { NESTED_SCOPE_MAX_LENGTH, NESTED_SKILLS_MAX_DEPTH, type NestedSearchProblem } from './nested-skills.ts';
+import type { ReplacedBuiltinSkill, SkillProblem } from './settings-view.ts';
 import { recordSkillScan } from './scans.ts';
 import { SKILL_UNUSED_DAYS, localDay, readSkillUsage, skillUsesInWindow } from './usage.ts';
 import type { SkillSource } from './types.ts';
@@ -38,11 +41,27 @@ export function buildSkillsSettingsView(input: SkillsSettingsInput): SkillsSetti
   const today = localDay(input.now);
   // Settings shows the folders as they are now, not the agent's five-minute cache
   invalidateSkillsCache();
-  const skills = loadAllSkills(input.workspaceRoot, input.projectRoot);
+  const loaded = loadAllSkills(input.workspaceRoot, input.projectRoot);
+  const nested = loadNestedSkills(input.projectRoot);
+  const skills = [...loaded, ...nested.skills];
   const overrides = getSkillOverridesView(input.workspaceRoot, new Set(skills.map(skill => skill.slug)), input.now);
   const usage = readSkillUsage();
   const setting = getSkillListBudget();
-  const list = buildSkillList({ workspaceRoot: input.workspaceRoot, projectRoot: input.projectRoot, contextWindow: input.contextWindow, budget: setting, usage, skills });
+  const list = buildSkillList({ workspaceRoot: input.workspaceRoot, projectRoot: input.projectRoot, contextWindow: input.contextWindow, budget: setting, usage, skills: loaded, nested: nested.skills });
+  // Built-in skills another skill of their name replaces (SKL-06)
+  const winnerOf = new Map(loaded.map(skill => [skill.slug, skill.source]));
+  const policy = currentSkillsPolicy();
+  const builtinReplaced: ReplacedBuiltinSkill[] = loadBuiltinSkills()
+    .filter(skill => !isSkillForbiddenByPolicy(skill, policy) && winnerOf.has(skill.slug) && winnerOf.get(skill.slug) !== 'builtin')
+    .map(skill => ({
+      slug: skill.slug,
+      name: skill.metadata.name,
+      description: skill.metadata.description,
+      file: join(skill.path, 'SKILL.md'),
+      ...(skill.metadata.paths ? { paths: skill.metadata.paths } : {}),
+      replacedBy: winnerOf.get(skill.slug)!,
+    }))
+    .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
   const placementOf = new Map<string, SkillListPlacement>(list.entries.map(entry => [
     entry.name,
     entry.nameOnly || entry.listing === 'name-only' ? 'name-only' : entry.listing === 'not-listed' ? 'not-listed' : 'full',
@@ -62,6 +81,9 @@ export function buildSkillsSettingsView(input: SkillsSettingsInput): SkillsSetti
         folder: skill.path,
         file: join(skill.path, 'SKILL.md'),
         ...(skill.iconPath ? { iconPath: skill.iconPath } : {}),
+        ...(skill.metadata.paths ? { paths: skill.metadata.paths } : {}),
+        ...(skill.nested ? { nested: skill.nested } : {}),
+        ...(skill.org ? { org: skill.org } : {}),
         state,
         scope,
         placement: placementOf.get(skill.slug) ?? 'not-in-list',
@@ -75,11 +97,23 @@ export function buildSkillsSettingsView(input: SkillsSettingsInput): SkillsSetti
 
   return {
     skills: rows,
+    builtinReplaced,
+    org: getOrgSkillsState(),
     overrides,
     listSize: { setting, summary: list.summary },
-    problems: findSkillProblems(input.workspaceRoot, input.projectRoot),
+    problems: [...findSkillProblems(input.workspaceRoot, input.projectRoot), ...nested.problems.map(nestedProblem)],
     usageWindowDays: SKILL_UNUSED_DAYS,
   };
+}
+
+/** A subfolder skills folder that is not read (SKL-06), as Settings → Skills → Problems shows it. */
+function nestedProblem(problem: NestedSearchProblem): SkillProblem {
+  if (problem.code === 'nested-search-limit') {
+    return { name: '', folder: '', file: '', source: 'project', severity: 'warning', reason: 'nestedSearchLimit', details: { count: String(problem.visited) } };
+  }
+  const reason = problem.code === 'nested-too-deep' ? 'nestedTooDeep' : problem.code === 'outside-workspace' ? 'nestedOutside' : 'nestedScope';
+  const max = String(problem.code === 'nested-too-deep' ? NESTED_SKILLS_MAX_DEPTH : NESTED_SCOPE_MAX_LENGTH);
+  return { name: problem.relativeDir, folder: problem.dir, file: problem.dir, source: 'project', severity: 'warning', reason, details: { max } };
 }
 
 /** The folder skills of a location are kept in, or null when it has none (no trusted folder). */
@@ -123,7 +157,8 @@ export function createSkillStub(input: {
 
 /** Delete a skill folder of any location (Settings → Skills → Delete). Plugin skills belong to their plugin. */
 export function deleteSkillAt(input: { slug: string; source: SkillSource; workspaceRoot: string; projectRoot?: string }): boolean {
-  if (input.source === 'plugin') return false;
+  // Plugin, built-in and organisation skills belong to their plugin, Nexgile and the repository (SKL-06)
+  if (input.source === 'plugin' || input.source === 'builtin' || input.source === 'org') return false;
   if (!/^[^/\\]+$/.test(input.slug) || input.slug === '.' || input.slug === '..') return false;
   const dir = skillLocationDir(input.source, input.workspaceRoot, input.projectRoot);
   if (!dir) return false;

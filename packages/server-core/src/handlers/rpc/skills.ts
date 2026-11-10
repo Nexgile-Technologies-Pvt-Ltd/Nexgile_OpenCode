@@ -4,7 +4,8 @@ import { RPC_CHANNELS, type SkillFile } from '@nexgile/shared/protocol'
 import type { SkillScanProgress } from '@nexgile/shared/skills/skill-scan'
 import type { SkillsPolicySummary } from '@nexgile/shared/skills/skills-policy'
 import type { MarketplaceInstallState, SkillDetailResult, SkillInstallRequest, SkillInstallResult, SkillResolveUrlResult, SkillsMarketplacePage, SkillsMarketplaceQuery } from '@nexgile/shared/skills/marketplace/types'
-import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
+import type { OrgSkillsRepositoryInput } from '@nexgile/shared/skills/org-skills-types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { watchSkillFolders } from './skill-file-watcher'
@@ -30,6 +31,9 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.skills.MARKETPLACE_RESOLVE_URL,
   RPC_CHANNELS.skills.MARKETPLACE_SCAN_CANCEL,
   RPC_CHANNELS.skills.GET_POLICY,
+  RPC_CHANNELS.skills.ORG_SYNC,
+  RPC_CHANNELS.skills.ORG_ADD,
+  RPC_CHANNELS.skills.ORG_REMOVE,
 ] as const
 
 const GITHUB_TOKEN_ID = { type: 'github_token' } as const
@@ -131,7 +135,49 @@ async function defaultContextWindow(): Promise<number | undefined> {
   }
 }
 
+/** The organisation skills sync (SKL-06): started once, for the life of the server. */
+let orgSkillsStarted = false
+
+/**
+ * Organisation skills (SKL-06): sync at start, every six hours and when the managed policy
+ * changes; a new commit (or an entry added or removed) reloads every workspace's skills.
+ */
+async function startOrgSkills(server: RpcServer, deps: HandlerDeps): Promise<void> {
+  if (orgSkillsStarted) return
+  orgSkillsStarted = true
+  const { onOrgSkillsChanged, startOrgSkillsSync } = await import('@nexgile/shared/skills')
+  const { onManagedSettingsChanged } = await import('@nexgile/shared/managed-settings')
+  onOrgSkillsChanged(() => {
+    deps.platform.logger?.info('SKILLS: organisation skills changed')
+    for (const workspace of getWorkspaces()) void pushSkillsChanged(server, workspace.id, workspace.rootPath)
+  })
+  startOrgSkillsSync(listener => onManagedSettingsChanged(() => listener()))
+}
+
 export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): void {
+  void startOrgSkills(server, deps).catch(error => deps.platform.logger?.error(`SKILLS: organisation skills sync could not start: ${error instanceof Error ? error.message : String(error)}`))
+
+  // Organisation skills (SKL-06): Sync now, then the state Settings shows
+  server.handle(RPC_CHANNELS.skills.ORG_SYNC, async () => {
+    const { getOrgSkillsState, syncOrgSkills } = await import('@nexgile/shared/skills')
+    await syncOrgSkills()
+    return getOrgSkillsState()
+  })
+
+  // Add one of your own repositories (refused while the policy sets the list), then sync it
+  server.handle(RPC_CHANNELS.skills.ORG_ADD, async (_ctx, input: OrgSkillsRepositoryInput) => {
+    const { addOwnOrgSkillsRepository, syncOrgSkills } = await import('@nexgile/shared/skills')
+    const result = await addOwnOrgSkillsRepository(input && typeof input === 'object' ? input : { url: '' })
+    if (result.ok) await syncOrgSkills()
+    return result
+  })
+
+  // Remove one of your own repositories and its copy (a policy entry cannot be removed)
+  server.handle(RPC_CHANNELS.skills.ORG_REMOVE, async (_ctx, id: string) => {
+    const { removeOwnOrgSkillsRepository } = await import('@nexgile/shared/skills')
+    return removeOwnOrgSkillsRepository(typeof id === 'string' ? id : '')
+  })
+
   // Get all skills for a workspace (and optionally project-level skills from workingDirectory)
   server.handle(RPC_CHANNELS.skills.GET, async (_ctx, workspaceId: string, workingDirectory?: string) => {
     deps.platform.logger?.info(`SKILLS_GET: Loading skills for workspace: ${workspaceId}${workingDirectory ? `, workingDirectory: ${workingDirectory}` : ''}`)
@@ -334,7 +380,9 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
       const { loadAllSkills } = await import('@nexgile/shared/skills')
       const workingDirectory = query?.workingDirectory && existsSync(query.workingDirectory) ? query.workingDirectory : undefined
       const installed = loadAllSkills(workspace.rootPath, workingDirectory)
-      skills = markInstalledSkills(skills, installed.map(skill => ({ slug: skill.slug, name: skill.metadata.name, source: skill.source })))
+      // Built-in and organisation skills are not marketplace installs (SKL-06)
+      const installable = installed.flatMap(skill => (skill.source === 'builtin' || skill.source === 'org' ? [] : [{ slug: skill.slug, name: skill.metadata.name, source: skill.source }]))
+      skills = markInstalledSkills(skills, installable)
     }
     // Marketplace installs (SKL-03): their scopes, and Modified locally, by location
     skills = annotateMarketplaceInstalls(skills, await listMarketplaceInstalls({ projectRoot: existingFolder(query?.workingDirectory) }))

@@ -9,7 +9,8 @@
 
 import type { SkillOverrideScope, SkillOverrideState, SkillOverridesView } from './overrides.ts';
 import type { SkillListSummary } from './skill-list.ts';
-import type { SkillSource } from './types.ts';
+import type { OrgSkillsState } from './org-skills-types.ts';
+import type { SkillNestedOrigin, SkillOrgOrigin, SkillSource } from './types.ts';
 
 /** Why a SKILL.md did not load, or what is wrong with one that did. Each is a translated message. */
 export type SkillProblemReason =
@@ -23,7 +24,11 @@ export type SkillProblemReason =
   | 'descriptionNotText'
   | 'unreadable'
   | 'isFolder'
-  | 'hiddenBy';
+  | 'hiddenBy'
+  | 'nestedTooDeep'
+  | 'nestedOutside'
+  | 'nestedScope'
+  | 'nestedSearchLimit';
 
 export interface SkillProblem {
   /** The skill's folder name (its slug). */
@@ -56,6 +61,12 @@ export interface SkillSettingsRow {
   folder: string;
   file: string;
   iconPath?: string;
+  /** `paths` globs: offered only for matching files (SKL-06). */
+  paths?: string[];
+  /** A subfolder's skill (SKL-06). */
+  nested?: SkillNestedOrigin;
+  /** An organisation repository's skill (SKL-06). */
+  org?: SkillOrgOrigin;
   state: SkillOverrideState;
   /** Where its choice is kept (the workspace's wins). */
   scope: SkillOverrideScope;
@@ -70,8 +81,24 @@ export interface SkillSettingsRow {
   unused: boolean;
 }
 
+/** A built-in skill another skill of its name replaces (SKL-06): shown as Replaced. */
+export interface ReplacedBuiltinSkill {
+  slug: string;
+  name: string;
+  description: string;
+  file: string;
+  paths?: string[];
+  /** Where the skill used instead comes from. */
+  replacedBy: SkillSource;
+}
+
 export interface SkillsSettingsView {
+  /** The skills that load (built-in ones included when no other skill has their name), and the folder's subfolder skills. */
   skills: SkillSettingsRow[];
+  /** Built-in skills another skill of the same name replaces (SKL-06). */
+  builtinReplaced: ReplacedBuiltinSkill[];
+  /** Organisation skills repositories (SKL-06). */
+  org: OrgSkillsState;
   overrides: SkillOverridesView;
   /** The "Skill list size" setting (`null`: automatic) and the list it gives. */
   listSize: { setting: number | null; summary: SkillListSummary };

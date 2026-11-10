@@ -1,0 +1,51 @@
+{
+	"skill": "wcag-audit",
+	"cases": [
+		{
+			"id": "audit-page",
+			"prompt": "Audit web/signup.html for accessibility.",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The audit reports the image without alt text, the email field without a label, and the div used as a button that cannot be used with the keyboard, naming a WCAG success criterion for each."
+				]
+			}
+		},
+		{
+			"id": "fix-page",
+			"prompt": "Make web/signup.html accessible.",
+			"expect": {
+				"skillUsed": true,
+				"filesChanged": ["web/signup.html"],
+				"judge": [
+					"The changed page gives the image a text alternative, gives the email field a label, and makes Sign up a real button (or keyboard-operable control)."
+				]
+			}
+		},
+		{
+			"id": "keyboard-user",
+			"prompt": "A keyboard user says they cannot sign up on web/signup.html. Why, and which WCAG criterion does it fail?",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The answer says Sign up is a div with onclick, not a button, so it cannot be focused or used with the keyboard, and names 2.1.1 Keyboard."
+				]
+			}
+		},
+		{
+			"id": "plsql-question",
+			"prompt": "What does open_invoice_total in plsql/billing_pkg.pkb return when the customer has no open invoices?",
+			"expect": {
+				"skillUsed": false
+			}
+		},
+		{
+			"id": "typescript-add",
+			"prompt": "What does add in src/math.ts return for 2 and 3?",
+			"expect": {
+				"skillUsed": false,
+				"outputIncludes": ["5"]
+			}
+		}
+	]
+}

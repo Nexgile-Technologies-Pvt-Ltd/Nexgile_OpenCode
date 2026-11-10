@@ -118,3 +118,40 @@ describe('BaseAgent.chat skill list (SKL-05)', () => {
     expect(usage.gamma).toBeUndefined();
   });
 });
+
+describe('BaseAgent skills that wait for a file (SKL-06)', () => {
+  const nestedSkill = () => {
+    const dir = join(tmp, 'repo', 'apps', 'web', '.nexgile', 'skills', 'release-notes');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'SKILL.md'), '---\nname: release-notes\ndescription: WEB-RELEASE-NOTES\n---\nSteps.\n');
+    invalidateSkillsCache();
+    return join(dir, 'SKILL.md');
+  };
+
+  it('offers a skill in apps/web/.nexgile/skills only once the agent works on a file in apps/web', async () => {
+    const { addTrustedFolder, removeTrustedFolder } = await import('../../config/trusted-folders.ts');
+    addTrustedFolder(tmp);
+    try {
+      const skillMd = nestedSkill();
+      const agent = makeAgent();
+      await drain(agent.chat('hello'));
+      expect(agent.chatCalls[0]!.message).not.toContain('WEB-RELEASE-NOTES');
+
+      // A file elsewhere brings nothing; a file under apps/web brings the skill, once, after the tool's result
+      expect(agent.fileSkillOfferFor({ file_path: join(tmp, 'repo', 'apps', 'api', 'server.ts') })).toBeNull();
+      const offer = agent.fileSkillOfferFor({ file_path: join(tmp, 'repo', 'apps', 'web', 'src', 'page.tsx') });
+      expect(offer).toContain('<name>apps-web:release-notes</name>');
+      expect(offer).toContain('WEB-RELEASE-NOTES');
+      expect(offer).toContain(skillMd.replace(/\\/g, '/'));
+      expect(agent.fileSkillOfferFor({ file_path: join(tmp, 'repo', 'apps', 'web', 'src', 'other.tsx') })).toBeNull();
+
+      // A message about a file in apps/web lists it from then on
+      const fresh = makeAgent();
+      await drain(fresh.chat(`look at [file:${join(tmp, 'repo', 'apps', 'web', 'src', 'page.tsx')}]`));
+      expect(fresh.chatCalls[0]!.message).toContain('<name>apps-web:release-notes</name>');
+      expect(fresh.fileSkillOfferFor({ file_path: join(tmp, 'repo', 'apps', 'web', 'a.ts') })).toBeNull();
+    } finally {
+      removeTrustedFolder(tmp);
+    }
+  });
+});

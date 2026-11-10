@@ -754,6 +754,10 @@ export interface ElectronAPI {
   onSkillScanProgress(callback: (event: SkillScanProgressEvent) => void): () => void
   /** The organisation's skills policy, with what it keeps out of this folder (SKL-04) */
   getSkillsPolicy(workspaceId: string, workingDirectory?: string): Promise<SkillsPolicySummary>
+  /** Organisation skills (SKL-06): sync now, add one of your own repositories, remove one */
+  syncOrgSkills(): Promise<import('@nexgile/shared/skills/org-skills-types').OrgSkillsState>
+  addOrgSkillsRepository(input: import('@nexgile/shared/skills/org-skills-types').OrgSkillsRepositoryInput): Promise<{ ok: true; id: string } | { ok: false; error: import('@nexgile/shared/skills/org-skills-types').OrgSkillsError }>
+  removeOrgSkillsRepository(id: string): Promise<{ ok: true } | { ok: false; error: import('@nexgile/shared/skills/org-skills-types').OrgSkillsError }>
   getSkillFiles?(workspaceId: string, skillSlug: string): Promise<SkillFile[]>
   deleteSkill(workspaceId: string, skillSlug: string): Promise<void>
   openSkillInEditor(workspaceId: string, skillSlug: string): Promise<void>

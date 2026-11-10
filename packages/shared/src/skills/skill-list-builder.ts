@@ -1,7 +1,7 @@
 /**
  * The skill list as one workspace and folder have it (SKL-05): the skills that load there, less
  * the ones switched off for the session's project, Slash only (or `disable-model-invocation: true`)
- * or Off, with Name only skills
+ * or Off, and the ones that wait for a file (`paths`, a subfolder's: SKL-06), with Name only skills
  * marked, fitted to the "Skill list size". The agent sends it with messages (base-agent.ts),
  * and Settings → Skills shows its counts line from the same function, so the two agree.
  */
@@ -17,7 +17,8 @@ import {
   type SkillGuidanceEntry,
   type SkillListSummary,
 } from './skill-list.ts';
-import { loadAllSkills } from './storage.ts';
+import { filesSkillAppliesTo, offeredByFile } from './skill-paths.ts';
+import { loadAllSkills, loadNestedSkills } from './storage.ts';
 import type { LoadedSkill } from './types.ts';
 import { readSkillUsage, skillUseCounts, type SkillUsage } from './usage.ts';
 
@@ -35,6 +36,13 @@ export interface SkillListInput {
   usage?: SkillUsage;
   /** The skills that load; left out to load them. */
   skills?: LoadedSkill[];
+  /** The folder's subfolder skills (SKL-06); left out to load them. */
+  nested?: LoadedSkill[];
+  /**
+   * The files the agent works on (absolute): mentioned, attached, read or edited (SKL-06). A skill
+   * with `paths`, or a subfolder's, is listed only once one of them applies to it.
+   */
+  involvedFiles?: readonly string[];
 }
 
 export interface BuiltSkillList {
@@ -48,7 +56,8 @@ export interface BuiltSkillList {
 }
 
 export function buildSkillList(input: SkillListInput): BuiltSkillList {
-  const skills = (input.skills ?? loadAllSkills(input.workspaceRoot, input.projectRoot))
+  const nested = input.nested ?? loadNestedSkills(input.projectRoot).skills;
+  const skills = [...(input.skills ?? loadAllSkills(input.workspaceRoot, input.projectRoot)), ...nested]
     .filter(skill => input.isSkillAllowed?.(skill.slug) ?? true)
     .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
   const stateOf = skillOverrideResolver(input.workspaceRoot);
@@ -61,6 +70,8 @@ export function buildSkillList(input: SkillListInput): BuiltSkillList {
     skillFiles.set(path, skill.slug);
     // Slash only, by the user's choice or by the skill's own `disable-model-invocation: true`
     if (!isSkillListedForModel(state) || skill.metadata.disableModelInvocation) continue;
+    // `paths` and subfolder skills (SKL-06): only once the agent works on a file they apply to
+    if (offeredByFile(skill) && filesSkillAppliesTo(skill, input.involvedFiles ?? [], input.projectRoot).length === 0) continue;
     entries.push({
       name: skill.slug,
       description: skill.metadata.description,
@@ -71,4 +82,39 @@ export function buildSkillList(input: SkillListInput): BuiltSkillList {
   const budget = resolveSkillListBudget(input.budget === undefined ? getSkillListBudget() : input.budget, input.contextWindow);
   const fitted = fitSkillList(entries, skillUseCounts(input.usage ?? readSkillUsage()), budget);
   return { entries: fitted, summary: { ...countSkillList(fitted), budget }, skillFiles, stateOf };
+}
+
+/**
+ * The skills that wait for a file (`paths`, a subfolder's: SKL-06) and apply to one of `files`,
+ * for the agent's mid-turn offer: those the project allows and the person left On or Name only,
+ * less those in `alreadyOffered` (by name). Each says the files it applies to.
+ */
+export function fileSkillsToOffer(input: {
+  workspaceRoot: string;
+  projectRoot?: string;
+  isSkillAllowed?: (slug: string) => boolean;
+  files: readonly string[];
+  alreadyOffered: ReadonlySet<string>;
+}): Array<SkillGuidanceEntry & { scope?: string; files: string[] }> {
+  if (!input.projectRoot || input.files.length === 0) return [];
+  const stateOf = skillOverrideResolver(input.workspaceRoot);
+  const offers: Array<SkillGuidanceEntry & { scope?: string; files: string[] }> = [];
+  const candidates = [...loadAllSkills(input.workspaceRoot, input.projectRoot), ...loadNestedSkills(input.projectRoot).skills]
+    .filter(skill => offeredByFile(skill) && !input.alreadyOffered.has(skill.slug) && (input.isSkillAllowed?.(skill.slug) ?? true))
+    .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+  for (const skill of candidates) {
+    const state = stateOf(skill.slug);
+    if (!isSkillListedForModel(state) || skill.metadata.disableModelInvocation) continue;
+    const files = filesSkillAppliesTo(skill, input.files, input.projectRoot);
+    if (files.length === 0) continue;
+    offers.push({
+      name: skill.slug,
+      description: skill.metadata.description,
+      path: join(skill.path, 'SKILL.md'),
+      ...(state === 'name-only' ? { nameOnly: true as const } : {}),
+      ...(skill.nested ? { scope: `${skill.nested.folder}/` } : {}),
+      files,
+    });
+  }
+  return offers;
 }

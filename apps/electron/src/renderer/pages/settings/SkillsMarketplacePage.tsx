@@ -40,7 +40,7 @@ import { SCOPE_LABEL_KEYS, SkillDetailView, SkillsErrorNotice } from './SkillDet
 import { INSTALL_SCOPE_LABEL_KEYS, InstallBadges, SkillInstallActions, type SkillOp, type SkillOpOptions, type SkillOpStatus } from './SkillInstallActions'
 import { SkillScanProgressLine, newScanRequestId } from './SkillScanCard'
 import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
-import { SOURCE_NAMES } from '@nexgile/shared/skills/marketplace/types'
+import { SOURCE_NAMES, type MarketplaceSkillInstallScope } from '@nexgile/shared/skills/marketplace/types'
 import type {
   MarketplaceInstallScope,
   MarketplaceInstallState,
@@ -190,7 +190,7 @@ function SkillRow({ skill, onOpen }: { skill: MarketplaceSkill; onOpen: () => vo
   )
 }
 
-function InstalledRow({ skill }: { skill: LoadedSkill }) {
+function InstalledRow({ skill }: { skill: LoadedSkill & { source: MarketplaceSkillInstallScope } }) {
   const { t } = useTranslation()
   return (
     <button
@@ -444,7 +444,12 @@ export default function SkillsMarketplacePage() {
   const sessionMeta = useAtomValue(sessionMetaMapAtom)
   // The session's folder: what a Project install targets
   const workingDirectory = activeSessionWorkingDirectory ?? (sessionId ? sessionMeta.get(sessionId)?.workingDirectory : undefined)
-  const installedSkills = useAtomValue(skillsAtom)
+  const allSkills = useAtomValue(skillsAtom)
+  // Built-in and organisation skills (SKL-06) are not installed: Settings → Skills lists them
+  const installedSkills = React.useMemo(
+    () => allSkills.filter((skill): skill is LoadedSkill & { source: MarketplaceSkillInstallScope } => skill.source !== 'builtin' && skill.source !== 'org'),
+    [allSkills],
+  )
   const online = useOnline()
   const [tab, setTab] = React.useState<Tab>('official')
   const [query, setQuery] = React.useState('')

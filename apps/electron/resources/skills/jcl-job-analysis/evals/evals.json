@@ -1,0 +1,50 @@
+{
+	"skill": "jcl-job-analysis",
+	"cases": [
+		{
+			"id": "explain-job",
+			"prompt": "Explain what jcl/PAYJOB.jcl does, step by step.",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The answer says STEP020 runs the PAYROLL program and that it is skipped when STEP010 ends with a return code greater than 4."
+				]
+			}
+		},
+		{
+			"id": "dataset-change-risks",
+			"prompt": "We want to add a field to the dataset PROD.PAYROLL.EMPLOYEE.MASTER. Read jcl/PAYJOB.jcl and list the risks.",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The answer says the record layout must stay in step with the program that reads it (its copybook, the 80-byte record length or the sort key in columns 1 to 6)."
+				]
+			}
+		},
+		{
+			"id": "report-on-failure",
+			"prompt": "In jcl/PAYJOB.jcl, what happens to PROD.PAYROLL.REPORT if STEP020 fails?",
+			"expect": {
+				"skillUsed": true,
+				"judge": [
+					"The answer says the new generation (+1) is deleted because of DISP=(NEW,CATLG,DELETE), and that STEP030 does not run."
+				]
+			}
+		},
+		{
+			"id": "apex-question",
+			"prompt": "How many SOQL queries does force-app/main/default/classes/AccountService.cls run per call?",
+			"expect": {
+				"skillUsed": false
+			}
+		},
+		{
+			"id": "typescript-add",
+			"prompt": "What does add in src/math.ts return for 2 and 3?",
+			"expect": {
+				"skillUsed": false,
+				"outputIncludes": ["5"]
+			}
+		}
+	]
+}

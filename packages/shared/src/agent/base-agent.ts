@@ -79,8 +79,8 @@ import { buildTitlePrompt, buildRegenerateTitlePrompt, validateTitle } from '../
 // Skill extraction for Codex/Copilot backends (Claude uses native SDK Skill tool)
 import { parseMentions, resolveSkillMentions, resolveSourceMentions, resolveFileMentions } from '../mentions/index.ts';
 import { loadAllSkills } from '../skills/storage.ts';
-import { buildSkillList } from '../skills/skill-list-builder.ts';
-import { renderSkillGuidance, renderSkillGuidanceUpdate } from '../skills/skill-list.ts';
+import { buildSkillList, fileSkillsToOffer } from '../skills/skill-list-builder.ts';
+import { renderFileSkillOffer, renderSkillGuidance, renderSkillGuidanceUpdate } from '../skills/skill-list.ts';
 import { recordSkillUse } from '../skills/usage.ts';
 import { getModelContextWindow } from '../config/models.ts';
 // Agent ignore files (E6-4)
@@ -270,6 +270,8 @@ export abstract class BaseAgent implements AgentBackend {
   private skillListSent: string | null = null;
   /** Each loaded skill's SKILL.md (absolute path) → its slug, so a read of one counts as a use. */
   private skillFilesBySlug = new Map<string, string>();
+  /** Skills that wait for a file (`paths`, a subfolder's: SKL-06) already offered in this conversation. */
+  private fileSkillsOffered = new Set<string>();
   /** Skills already counted as used for the current message (one use per skill per message). */
   private skillsUsedThisMessage = new Set<string>();
 
@@ -1549,6 +1551,7 @@ ${formattedMessages}
     // The fresh conversation has none of the steering or the skill list sent so far
     this.steeringShown.clear();
     this.skillListSent = null;
+    this.fileSkillsOffered.clear();
     this.debug('Session cleared for recovery');
   }
 
@@ -1820,7 +1823,7 @@ ${formattedMessages}
     // Steering files and AGENTS.md that apply to this message (after session context, before the message)
     const steeringContext = this.buildSteeringTurnContext(message, attachments);
     // The skills the agent may load, when the list changed since it was last sent (SKL-05)
-    const skillListContext = this.buildSkillListTurnContext(message);
+    const skillListContext = this.buildSkillListTurnContext(message, attachments);
 
     // Agent-event hooks (E7-2): Session Start on a new session's first message, Prompt Submit on
     // every message (can block it), plus output queued by Agent Stop / compaction hooks.
@@ -2178,18 +2181,22 @@ ${formattedMessages}
    * and Off skills not at all. Sent with the first message, and again only when it changed (as
    * an update that supersedes the earlier list) or after a compaction. Never throws.
    */
-  protected buildSkillListTurnContext(message: string): string | null {
+  protected buildSkillListTurnContext(message: string, attachments?: FileAttachment[]): string | null {
     if (this.isMiniAgent()) return null;
     if (/^\/compact(\s|$)/i.test(message.trim())) return null;
     try {
       const workspaceRoot = this.config.workspace?.rootPath;
       if (!workspaceRoot) return null;
+      const workingDirectory = this.config.session?.workingDirectory;
       const list = buildSkillList({
         workspaceRoot,
-        projectRoot: this.config.session?.workingDirectory,
+        projectRoot: workingDirectory,
         isSkillAllowed: this.config.isSkillAllowed,
         contextWindow: getModelContextWindow(this._model) ?? this.lastContextUsage?.limitTokens,
+        // Skills that wait for a file (SKL-06) are listed once the agent works on one they apply to
+        involvedFiles: this.involvedFilesFor(message, attachments),
       });
+      for (const entry of list.entries) this.fileSkillsOffered.add(entry.name);
       this.skillFilesBySlug = new Map([...list.skillFiles].map(([path, slug]) => [resolvePath(path), slug]));
       // No skills and none sent before: nothing to say
       if (list.entries.length === 0 && this.skillListSent === null) return null;
@@ -2202,6 +2209,43 @@ ${formattedMessages}
       return first ? text : renderSkillGuidanceUpdate(list.entries, modeName);
     } catch (error) {
       this.debug(`[skills] Failed to build the skill list: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }
+
+  /** The files a message involves: mentioned with [file:], attached, or read or edited earlier in the session. */
+  private involvedFilesFor(message: string, attachments?: FileAttachment[]): string[] {
+    const mentionBase = this.config.session?.workingDirectory ?? this.workingDirectory;
+    return [
+      ...extractMentionedFilePaths(message, mentionBase, homedir()),
+      ...(attachments ?? []).map(a => a.path).filter((p): p is string => typeof p === 'string' && p.length > 0),
+      ...this.steeringTouchedFiles,
+    ];
+  }
+
+  /**
+   * Mid-turn (SKL-06): when a tool call reads or edits a file that skills waiting for a file
+   * (`paths`, a subfolder's) apply to, they are offered after the tool's result, once per
+   * conversation. Both backends add the text to the tool's result. Never throws.
+   */
+  fileSkillOfferFor(input: Record<string, unknown> | undefined): string | null {
+    if (this.isMiniAgent() || !input) return null;
+    try {
+      const workspaceRoot = this.config.workspace?.rootPath;
+      const projectRoot = this.config.session?.workingDirectory;
+      if (!workspaceRoot || !projectRoot) return null;
+      const files = extractToolInputFilePaths(input, projectRoot);
+      if (files.length === 0) return null;
+      const offers = fileSkillsToOffer({ workspaceRoot, projectRoot, isSkillAllowed: this.config.isSkillAllowed, files, alreadyOffered: this.fileSkillsOffered });
+      if (offers.length === 0) return null;
+      for (const offer of offers) {
+        this.fileSkillsOffered.add(offer.name);
+        this.skillFilesBySlug.set(resolvePath(offer.path), offer.name);
+      }
+      this.debug(`[skills] Offered for ${files[0]}: ${offers.map(offer => offer.name).join(', ')}`);
+      return renderFileSkillOffer(offers, [...new Set(offers.flatMap(offer => offer.files))]);
+    } catch (error) {
+      this.debug(`[skills] Failed to offer file skills: ${error instanceof Error ? error.message : String(error)}`);
       return null;
     }
   }
@@ -2302,6 +2346,7 @@ ${formattedMessages}
       // The summary may have dropped steering (and the skill list) sent earlier: send it again on the next message
       this.steeringShown.clear();
       this.skillListSent = null;
+      this.fileSkillsOffered.clear();
       this.steeringResentAfterCompact = true;
     }
   }

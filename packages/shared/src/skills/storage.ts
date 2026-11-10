@@ -23,6 +23,10 @@ import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
 import { recordSkillScan } from './scans.ts';
 import { currentSkillsPolicy, skillsPolicyFingerprint } from './policy-state.ts';
 import type { SkillsPolicyDecision } from './skills-policy.ts';
+import { readSkillPaths } from './skill-paths.ts';
+import { builtinSkillsDir, isBuiltinSkillUsable } from './builtin-skills.ts';
+import { listOrgSkillFolders } from './org-skills.ts';
+import { findNestedSkillFolders, listNestedSkillDirectories, nestedSkillName, type NestedSearchProblem } from './nested-skills.ts';
 import {
   validateIconValue,
   findIconFile,
@@ -107,12 +111,15 @@ function parseSkillFile(content: string): { metadata: SkillMetadata; body: strin
     // Validate and extract optional icon field
     // Only accepts emoji or URL - rejects inline SVG and relative paths
     const icon = validateIconValue(parsed.data.icon, 'Skills');
+    // `paths` (SKL-06): a value that cannot be used is ignored (the skill is then listed for every file)
+    const paths = readSkillPaths(parsed.data.paths).paths;
 
     return {
       metadata: {
         name: parsed.data.name as string,
         description: parsed.data.description as string,
         globs: parsed.data.globs as string[] | undefined,
+        ...(paths ? { paths } : {}),
         alwaysAllow: parsed.data.alwaysAllow as string[] | undefined,
         icon,
         requiredSources: normalizeRequiredSources(parsed.data.requiredSources),
@@ -247,6 +254,83 @@ export function loadWorkspaceSkills(workspaceRoot: string): LoadedSkill[] {
   return loadSkillsFromDir(skillsDir, 'workspace');
 }
 
+/**
+ * The skills Nexgile ships (SKL-06): source `builtin`, below every other skill of their name.
+ * A built-in skill about a tool OpenCode does not offer is left out (`BUILTIN_SKILL_NEEDS_TOOL`).
+ */
+export function loadBuiltinSkills(): LoadedSkill[] {
+  const dir = builtinSkillsDir();
+  if (!dir) return [];
+  return loadSkillsFromDir(dir, 'builtin').filter(skill => isBuiltinSkillUsable(skill.slug));
+}
+
+/**
+ * Organisation skills (SKL-06): the copies synced from the organisation's repositories, in the
+ * order the list gives (the first wins a name), each with the repository and commit it comes from.
+ */
+export function loadOrgSkills(): LoadedSkill[] {
+  const skills: LoadedSkill[] = [];
+  const seen = new Set<string>();
+  try {
+    for (const folder of listOrgSkillFolders().folders) {
+      for (const skill of loadSkillsFromDir(folder.dir, 'org')) {
+        if (seen.has(skill.slug)) continue;
+        seen.add(skill.slug);
+        skills.push({ ...skill, org: folder.org });
+      }
+    }
+  } catch {
+    // Organisation skills that cannot be read are none
+  }
+  return skills;
+}
+
+/** A folder's subfolder skills, with the problems the search found (SKL-06). */
+export interface NestedSkillsLoad {
+  skills: LoadedSkill[];
+  problems: NestedSearchProblem[];
+}
+
+const nestedCache = new Map<string, { load: NestedSkillsLoad; ts: number }>();
+
+/**
+ * The skills a folder's subfolders keep (`apps/web/.nexgile/skills/<name>`), called
+ * `<scope>:<name>` (SKL-06). Only from a trusted folder whose skills the policy allows. They are
+ * not in `loadAllSkills`: the agent is offered one when it works on a file under its subfolder
+ * (skill-paths.ts). Within a subfolder `.nexgile/skills` wins a name over `.agents/skills`.
+ * Cached as `loadAllSkills` is.
+ */
+export function loadNestedSkills(projectRoot: string | undefined): NestedSkillsLoad {
+  const none: NestedSkillsLoad = { skills: [], problems: [] };
+  if (!projectRoot || !isFolderTrusted(projectRoot)) return none;
+  const policy = currentSkillsPolicy();
+  if (!policy.allowProjectSkills) return none;
+  const cacheKey = `${projectRoot}::${skillsPolicyFingerprint()}`;
+  const cached = nestedCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < SKILLS_CACHE_TTL) return cached.load;
+
+  const search = findNestedSkillFolders(projectRoot);
+  const problems: NestedSearchProblem[] = [...search.problems];
+  const byName = new Map<string, LoadedSkill>();
+  for (const folder of search.folders) {
+    for (const entry of listNestedSkillDirectories(projectRoot, folder.dir)) {
+      if (!entry.inside) {
+        problems.push({ code: 'outside-workspace', dir: entry.skillDir, relativeDir: `${folder.relativeFolder}/${entry.name}` });
+        continue;
+      }
+      const name = nestedSkillName(folder.scope, entry.name);
+      // Folders come by subfolder, then by precedence: the first of a name wins
+      if (byName.has(name)) continue;
+      const skill = loadSkillFromDir(folder.dir, entry.name, 'project');
+      if (!skill || isSkillForbiddenByPolicy(skill, policy)) continue;
+      byName.set(name, { ...skill, slug: name, nested: { folder: folder.relativeFolder, scope: folder.scope } });
+    }
+  }
+  const load = { skills: [...byName.values()], problems };
+  nestedCache.set(cacheKey, { load, ts: Date.now() });
+  return load;
+}
+
 // ── Skills cache ────────────────────────────────────────────────────────
 // loadAllSkills reads from up to 3 directories on every call (~100ms).
 // The result rarely changes during a session, so we cache it per
@@ -263,12 +347,14 @@ const SKILLS_CACHE_TTL = 5 * 60_000; // 5 minutes
 /** Invalidate the skills cache (call on working dir change or skill file events). */
 export function invalidateSkillsCache(): void {
   skillsCache.clear();
+  nestedCache.clear();
 }
 
 /**
- * Load all skills from all sources (plugins, global, workspace, project)
+ * Load all skills from all sources (built-in, plugins, global, workspace, project, organisation)
  * Skills with the same slug are overridden by higher-priority sources.
- * Priority: plugin (lowest) < global < workspace < project (highest)
+ * Priority: builtin (lowest) < plugin < global < workspace < project < org (highest).
+ * Subfolders' skills are not here: see loadNestedSkills.
  *
  * Results are cached per (workspaceRoot, projectRoot) pair. Call
  * invalidateSkillsCache() on working directory changes or skill file events.
@@ -282,7 +368,7 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
   // The skills policy (SKL-04): no project skills, forbidden names. A changed policy is a new list.
   const policy = currentSkillsPolicy();
   if (projectRoot && !policy.allowProjectSkills) projectRoot = undefined;
-  const cacheKey = `${workspaceRoot}::${projectRoot ?? ''}::${skillsPolicyFingerprint()}`;
+  const cacheKey = `all::${workspaceRoot}::${projectRoot ?? ''}::${skillsPolicyFingerprint()}`;
   const now = Date.now();
   const cached = skillsCache.get(cacheKey);
   if (cached && now - cached.ts < SKILLS_CACHE_TTL) {
@@ -291,7 +377,12 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
 
   const skillsBySlug = new Map<string, LoadedSkill>();
 
-  // 0. Plugin skills (lowest priority): {workspace}/plugins/{name}/skills/
+  // Built-in skills (lowest priority, SKL-06): shipped with Nexgile, read only
+  for (const skill of loadBuiltinSkills()) {
+    skillsBySlug.set(skill.slug, skill);
+  }
+
+  // 0. Plugin skills: {workspace}/plugins/{name}/skills/
   for (const skill of loadPluginSkills(workspaceRoot)) {
     skillsBySlug.set(skill.slug, skill);
   }
@@ -308,13 +399,18 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
     skillsBySlug.set(skill.slug, skill);
   }
 
-  // 3. Project skills (highest priority): {projectRoot}/.agents/skills/, then {projectRoot}/.nexgile/skills/ (wins a name)
+  // 3. Project skills: {projectRoot}/.agents/skills/, then {projectRoot}/.nexgile/skills/ (wins a name)
   if (projectRoot) {
     for (const dir of projectSkillsDirs(projectRoot)) {
       for (const skill of loadSkillsFromDir(dir, 'project')) {
         skillsBySlug.set(skill.slug, skill);
       }
     }
+  }
+
+  // 4. Organisation skills (highest priority, SKL-06): the first repository listed wins a name
+  for (const skill of [...loadOrgSkills()].reverse()) {
+    skillsBySlug.set(skill.slug, skill);
   }
 
   const result = Array.from(skillsBySlug.values()).filter(skill => !isSkillForbiddenByPolicy(skill, policy));
@@ -333,7 +429,11 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
 export function loadSkillBySlug(workspaceRoot: string, slug: string, projectRoot?: string): LoadedSkill | null {
   const policy = currentSkillsPolicy();
   const allowed = (skill: LoadedSkill | null) => (skill && !isSkillForbiddenByPolicy(skill, policy) ? skill : null);
-  // Highest priority: project-level (only from a trusted folder, issue #15; not when the skills policy says no, SKL-04)
+  // Highest priority: an organisation repository's (SKL-06)
+  const orgSkill = loadOrgSkills().find(skill => skill.slug === slug);
+  if (orgSkill) return allowed(orgSkill);
+
+  // Then project-level (only from a trusted folder, issue #15; not when the skills policy says no, SKL-04)
   if (projectRoot && policy.allowProjectSkills && isFolderTrusted(projectRoot)) {
     for (const dir of [...projectSkillsDirs(projectRoot)].reverse()) {
       const skill = loadSkillFromDir(dir, slug, 'project');
@@ -351,8 +451,12 @@ export function loadSkillBySlug(workspaceRoot: string, slug: string, projectRoot
     if (globalSkill) return allowed(globalSkill);
   }
 
-  // Lowest priority: enabled plugins
-  return allowed(loadPluginSkills(workspaceRoot).find(skill => skill.slug === slug) ?? null);
+  // Then enabled plugins
+  const pluginSkill = loadPluginSkills(workspaceRoot).find(skill => skill.slug === slug);
+  if (pluginSkill) return allowed(pluginSkill);
+
+  // Lowest priority: the skills Nexgile ships (SKL-06)
+  return allowed(loadBuiltinSkills().find(skill => skill.slug === slug) ?? null);
 }
 
 /**

@@ -280,7 +280,9 @@ export async function handlePreToolUseRequest(
       return false;
     }
     const postToolHooks = this.hasAgentHooksFor('postToolUse', toolName);
-    const joined = [hooksJsonContext, context].filter(Boolean).join('\n');
+    // Skills that apply only to some files (SKL-06): offered after the result of a call that works on one
+    const skillOffer = this.fileSkillOfferFor(finalInput);
+    const joined = [hooksJsonContext, context, skillOffer].filter(Boolean).join('\n');
     if (toolCallId) {
       this.preToolHooksRunByCallId.set(toolCallId, { context: joined || null, postToolHooks });
       if (this.preToolHooksRunByCallId.size > 500) {

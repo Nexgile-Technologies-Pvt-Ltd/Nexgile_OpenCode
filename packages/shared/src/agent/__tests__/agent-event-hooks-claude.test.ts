@@ -7,13 +7,14 @@ import { agentPostToolUseHook } from '../claude-agent/turn-control.ts';
 
 type Call = { toolName: string; input: unknown; output: string; isError: boolean };
 
-function fakeAgent(context: string | null) {
+function fakeAgent(context: string | null, skillOffer: string | null = null) {
   const calls: Call[] = [];
   const agent = {
     runPostToolUseHooks: async (toolName: string, input: unknown, output: string, isError: boolean) => {
       calls.push({ toolName, input, output, isError });
       return context;
     },
+    fileSkillOfferFor: () => skillOffer,
   };
   return { agent, calls };
 }
@@ -28,6 +29,17 @@ describe('agentPostToolUseHook (KR-85, Claude)', () => {
     expect(result).toEqual({
       continue: true,
       hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: '<hook_output hook="lint" trigger="postToolUse">\nok\n</hook_output>' },
+    });
+  });
+
+  it('adds the skills a touched file brings after the hooks\' output (SKL-06)', async () => {
+    const { agent } = fakeAgent('hook says ok', '<skills_offered>\nweb\n</skills_offered>');
+    const result = await agentPostToolUseHook.call(agent as never, {
+      hook_event_name: 'PostToolUse', tool_name: 'Read', tool_input: { file_path: 'apps/web/a.ts' }, tool_response: 'x',
+    });
+    expect(result).toEqual({
+      continue: true,
+      hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: 'hook says ok\n<skills_offered>\nweb\n</skills_offered>' },
     });
   });
 

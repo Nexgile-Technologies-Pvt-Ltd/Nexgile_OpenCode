@@ -365,6 +365,12 @@ export const RPC_CHANNELS = {
     MARKETPLACE_SCAN_PROGRESS: 'skills:marketplaceScanProgress',
     /** (workspaceId, workingDirectory?) → SkillsPolicySummary: the organisation's skills policy (SKL-04) */
     GET_POLICY: 'skills:getPolicy',
+    /** () → OrgSkillsState: sync the organisation skills repositories now (SKL-06) */
+    ORG_SYNC: 'skills:orgSync',
+    /** (OrgSkillsRepositoryInput) → { ok: true; id } | { ok: false; error }: add one of your own and sync it */
+    ORG_ADD: 'skills:orgAdd',
+    /** (id) → { ok: true } | { ok: false; error }: remove one of your own and its copy */
+    ORG_REMOVE: 'skills:orgRemove',
   },
   /** Plugin packages (#62): bundles of skills, sources, commands and agents */
   plugins: {

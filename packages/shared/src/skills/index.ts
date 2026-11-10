@@ -25,7 +25,31 @@ export {
   skillNeedsIconDownload,
   downloadSkillIcon,
   isSkillForbiddenByPolicy,
+  loadBuiltinSkills,
+  loadOrgSkills,
+  loadNestedSkills,
+  type NestedSkillsLoad,
 } from './storage.ts';
+export { BUILTIN_SKILL_NEEDS_TOOL, builtinSkillsDir, isBuiltinSkillUsable, setBuiltinSkillsDirForTests } from './builtin-skills.ts';
+export * from './skill-paths.ts';
+export { NESTED_SKILL_SOURCES, NESTED_SKILLS_MAX_DEPTH, NESTED_SKILLS_MAX_FOLDERS, findNestedSkillFolders, nestedSkillName, nestedSkillScope } from './nested-skills.ts';
+export * from './org-skills-types.ts';
+export {
+  ORG_SKILLS_DEFAULT_PATH,
+  ORG_SKILLS_DEFAULT_REF,
+  ORG_SKILLS_SYNC_INTERVAL_MS,
+  addOwnOrgSkillsRepository,
+  getOrgSkillsState,
+  isOrgSkillsSyncing,
+  listOrgSkillFolders,
+  onOrgSkillsChanged,
+  orgSkillsRoot,
+  removeOwnOrgSkillsRepository,
+  setOrgSkillsEnvironmentForTests,
+  startOrgSkillsSync,
+  syncOrgSkills,
+  type OrgSkillsEnvironment,
+} from './org-skills.ts';
 export * from './skills-policy.ts';
 export * from './skill-scan.ts';
 export { currentSkillsPolicy, currentSkillsPolicyState, skillsPolicyFingerprint } from './policy-state.ts';
@@ -63,5 +87,5 @@ export {
   skillOverrideResolver,
 } from './override-store.ts';
 export { findSkillProblems, checkSkillFileContent, skillDirsFor } from './problems.ts';
-export { buildSkillList, type BuiltSkillList, type SkillListInput } from './skill-list-builder.ts';
+export { buildSkillList, fileSkillsToOffer, type BuiltSkillList, type SkillListInput } from './skill-list-builder.ts';
 export { buildSkillsSettingsView, createSkillStub, deleteSkillAt, skillLocationDir, type SkillsSettingsInput } from './settings-data.ts';

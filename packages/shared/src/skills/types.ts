@@ -15,6 +15,11 @@ export interface SkillMetadata {
   description: string;
   /** Optional file patterns that trigger this skill */
   globs?: string[];
+  /**
+   * `paths` (SKL-06): globs of the files the skill applies to, relative to the folder. Such a
+   * skill is left out of the agent's skill list until it works on a matching file.
+   */
+  paths?: string[];
   /** Optional tools to always allow when skill is active */
   alwaysAllow?: string[];
   /**
@@ -38,8 +43,32 @@ export interface SkillMetadata {
   disableModelInvocation?: boolean;
 }
 
-/** Source of a loaded skill ('plugin': bundled in an installed plugin, see plugins/types.ts) */
-export type SkillSource = 'global' | 'workspace' | 'project' | 'plugin';
+/**
+ * Source of a loaded skill ('plugin': bundled in an installed plugin, see plugins/types.ts;
+ * 'builtin': shipped with Nexgile, below every other; 'org': an organisation skills repository,
+ * above every other, SKL-06)
+ */
+export type SkillSource = 'global' | 'workspace' | 'project' | 'plugin' | 'builtin' | 'org';
+
+/** Where an organisation skill comes from (SKL-06): its repository and the commit in use. */
+export interface SkillOrgOrigin {
+  /** The entry's id (a hash of URL, ref and folder). */
+  id: string;
+  /** The repository URL, without credentials. */
+  repository: string;
+  ref: string;
+  sha: string;
+  /** When the commit was last synced (ms since the epoch). */
+  syncedAt: number;
+}
+
+/** A subfolder's skill (SKL-06): `apps/web/.nexgile/skills/<name>`, called `<scope>:<name>`. */
+export interface SkillNestedOrigin {
+  /** The subfolder, relative to the folder, `/`-separated (`apps/web`). */
+  folder: string;
+  /** Its skills' scope (`apps-web`). */
+  scope: string;
+}
 
 /**
  * Plugin name for project-level and global skills.
@@ -68,6 +97,10 @@ export interface LoadedSkill {
   source: SkillSource;
   /** Plugin that provides this skill (source 'plugin' only) */
   pluginName?: string;
+  /** The organisation repository it comes from (source 'org' only) */
+  org?: SkillOrgOrigin;
+  /** A subfolder's skill: offered only for files under its folder */
+  nested?: SkillNestedOrigin;
   /**
    * Settings → Skills' choice for it (SKL-05), set by the server on the skills it sends the app
    * (`annotateSkillOverrides`). Missing means On. Off skills are not offered in the composer.
