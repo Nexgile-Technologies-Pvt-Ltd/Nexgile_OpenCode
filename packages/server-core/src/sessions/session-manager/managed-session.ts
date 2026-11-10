@@ -326,6 +326,8 @@ export interface ManagedSession {
   // Per-session env overrides for SDK subprocess (e.g., ANTHROPIC_BASE_URL).
   // Stored on managed session so it persists across agent recreations (auth-retry, etc.)
   envOverrides?: Record<string, string>
+  /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */
+  projectEnv?: Record<string, string>
   // Runtime-affecting backend config signature captured when the live agent was created/refreshed.
   backendRuntimeSignature?: string
   /**

@@ -206,3 +206,18 @@ describe('createDevServerHost', () => {
     }
   })
 })
+
+describe('project environment (PRJ-07)', () => {
+  it('gives a dev server the variables it is started with, over the inherited ones', async () => {
+    const t = setup()
+    try {
+      await t.host.start('s1', { command: 'npm run dev', env: { API_TOKEN: 'abc', PATH_EXTRA: '1' } })
+      const env = t.spawned[0]!.options.env as Record<string, string>
+      expect(env.API_TOKEN).toBe('abc')
+      expect(env.PATH).toBe('/usr/bin')
+      expect(env.NEXGILE_SESSION_ID).toBe('s1')
+    } finally {
+      t.cleanup()
+    }
+  })
+})

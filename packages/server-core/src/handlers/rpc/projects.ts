@@ -18,6 +18,12 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.projects.ADD_URL,
   RPC_CHANNELS.projects.REMOVE_URL,
   RPC_CHANNELS.projects.CHECK_FOLDER,
+  RPC_CHANNELS.projects.SAVE_ENVIRONMENT,
+  RPC_CHANNELS.projects.SET_SECRET,
+  RPC_CHANNELS.projects.DELETE_SECRET,
+  RPC_CHANNELS.projects.RUN,
+  RPC_CHANNELS.projects.RUN_STATUS,
+  RPC_CHANNELS.projects.STOP_RUN,
   RPC_CHANNELS.projects.LIBRARY_LIST,
   RPC_CHANNELS.projects.LIBRARY_ADD_FILES,
   RPC_CHANNELS.projects.LIBRARY_ADD_FOLDER,
@@ -93,6 +99,96 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     return checkProjectFolder(path)
   })
 
+  // ── Environment (PRJ-07) ────────────────────────────────────────────────────────────
+  // Variables and commands live in config.json; a secret's value goes only to the
+  // credential store (its name to config.json) and is never sent back or logged.
+
+  async function projectFor(workspaceId: string, projectSlug: string) {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    const { loadProject } = await import('@nexgile/shared/projects')
+    const project = loadProject(workspace.rootPath, projectSlug)
+    if (!project) throw new Error(`Project not found: ${projectSlug}`)
+    return { workspace, project }
+  }
+
+  server.handle(RPC_CHANNELS.projects.SAVE_ENVIRONMENT, async (
+    _ctx,
+    workspaceId: string,
+    projectSlug: string,
+    input: import('@nexgile/shared/projects').ProjectEnvironmentInput,
+  ) => {
+    const { workspace, project } = await projectFor(workspaceId, projectSlug)
+    const { normalizeProjectEnvironment, updateProject } = await import('@nexgile/shared/projects')
+    const environment = normalizeProjectEnvironment(input, project.config.environment?.secretNames ?? [])
+    const updated = updateProject(workspace.rootPath, projectSlug, { environment })
+    await broadcastChanged(workspaceId, workspace.rootPath)
+    log.info(`Saved the environment of project ${projectSlug} (${environment.variables?.length ?? 0} variable(s))`)
+    return updated
+  })
+
+  server.handle(RPC_CHANNELS.projects.SET_SECRET, async (_ctx, workspaceId: string, projectSlug: string, name: string, value: string) => {
+    const { workspace, project } = await projectFor(workspaceId, projectSlug)
+    const { setProjectSecret, updateProject, withSecretName } = await import('@nexgile/shared/projects')
+    const { getCredentialManager } = await import('@nexgile/shared/credentials')
+    // Checks the name (and that no variable has it) before anything is stored
+    const environment = withSecretName(project.config.environment, name)
+    await setProjectSecret(getCredentialManager(), workspace.id, project.config.id, name, value)
+    const updated = updateProject(workspace.rootPath, projectSlug, { environment })
+    await broadcastChanged(workspaceId, workspace.rootPath)
+    log.info(`Stored a secret for project ${projectSlug}`)
+    return updated
+  })
+
+  server.handle(RPC_CHANNELS.projects.DELETE_SECRET, async (_ctx, workspaceId: string, projectSlug: string, name: string) => {
+    const { workspace, project } = await projectFor(workspaceId, projectSlug)
+    const { deleteProjectSecret, updateProject, withoutSecretName } = await import('@nexgile/shared/projects')
+    const { getCredentialManager } = await import('@nexgile/shared/credentials')
+    await deleteProjectSecret(getCredentialManager(), workspace.id, project.config.id, name)
+    const updated = updateProject(workspace.rootPath, projectSlug, { environment: withoutSecretName(project.config.environment, name) })
+    await broadcastChanged(workspaceId, workspace.rootPath)
+    log.info(`Removed a secret from project ${projectSlug}`)
+    return updated
+  })
+
+  // ── Run / Run setup (PRJ-07) ────────────────────────────────────────────────────────
+
+  function runHost() {
+    const host = deps.sessionManager.devServerHost
+    if (!host) throw new Error('Running commands needs the desktop app')
+    return host
+  }
+
+  server.handle(RPC_CHANNELS.projects.RUN, async (_ctx, workspaceId: string, projectSlug: string, kind: import('@nexgile/shared/projects').ProjectRunKind) => {
+    const { workspace, project } = await projectFor(workspaceId, projectSlug)
+    if (project.config.archivedAt) throw new Error('Unarchive the project to run it')
+    const { getProjectSecrets, projectRunEnv } = await import('@nexgile/shared/projects')
+    const { getCredentialManager } = await import('@nexgile/shared/credentials')
+    const secrets = (project.config.environment?.secretNames?.length ?? 0) > 0
+      ? await getProjectSecrets(getCredentialManager(), workspace.id, project.config.id)
+      : {}
+    const { startProjectRun } = await import('../../services/project-run')
+    const status = await startProjectRun(runHost(), project.config, kind === 'setup' ? 'setup' : 'run', projectRunEnv(project.config, secrets))
+    log.info(`Started the ${kind === 'setup' ? 'setup' : 'run'} command of project ${projectSlug}`)
+    return status
+  })
+
+  server.handle(RPC_CHANNELS.projects.RUN_STATUS, async (_ctx, workspaceId: string, projectSlug: string) => {
+    const host = deps.sessionManager.devServerHost
+    if (!host) return []
+    const { project } = await projectFor(workspaceId, projectSlug)
+    const { getProjectRunStatus } = await import('../../services/project-run')
+    return getProjectRunStatus(host, project.config)
+  })
+
+  server.handle(RPC_CHANNELS.projects.STOP_RUN, async (_ctx, workspaceId: string, projectSlug: string) => {
+    const host = deps.sessionManager.devServerHost
+    if (!host) return 0
+    const { project } = await projectFor(workspaceId, projectSlug)
+    const { stopProjectRun } = await import('../../services/project-run')
+    return stopProjectRun(host, project.config)
+  })
+
   // Update project (partial patch). Slug stays stable.
   server.handle(RPC_CHANNELS.projects.UPDATE, async (
     _ctx,
@@ -103,7 +199,9 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const { updateProject } = await import('@nexgile/shared/projects')
-    const updated = updateProject(workspace.rootPath, projectSlug, patch)
+    // The environment changes only through SAVE_ENVIRONMENT / SET_SECRET (checked there)
+    const { environment: _environment, ...rest } = patch ?? {}
+    const updated = updateProject(workspace.rootPath, projectSlug, rest)
     await broadcastChanged(workspaceId, workspace.rootPath)
     return updated
   })
@@ -134,6 +232,18 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     const touched = await unbindProjectFromSessions(workspace.rootPath, project.config.id)
     const { unbindProjectFromPages } = await import('@nexgile/shared/pages')
     const touchedPages = unbindProjectFromPages(workspace.rootPath, project.config.id)
+    // Its secrets leave the credential store, and a running app is stopped (PRJ-07)
+    try {
+      const { deleteAllProjectSecrets } = await import('@nexgile/shared/projects')
+      const { getCredentialManager } = await import('@nexgile/shared/credentials')
+      await deleteAllProjectSecrets(getCredentialManager(), workspace.id, project.config.id)
+    } catch (error) {
+      log.warn(`Could not remove the secrets of project ${projectSlug}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    if (deps.sessionManager.devServerHost) {
+      const { stopProjectRun } = await import('../../services/project-run')
+      await stopProjectRun(deps.sessionManager.devServerHost, project.config).catch(() => 0)
+    }
     deleteProject(workspace.rootPath, projectSlug)
     await broadcastChanged(workspaceId, workspace.rootPath)
     log.info(`Deleted project ${projectSlug} (unbound ${touched} sessions, ${touchedPages} pages; removed ${removedSchedules} scheduled tasks)`)

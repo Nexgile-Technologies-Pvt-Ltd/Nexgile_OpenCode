@@ -57,6 +57,7 @@
     "./checkpoints": "./src/checkpoints/index.ts",
     "./projects": "./src/projects/index.ts",
     "./projects/types": "./src/projects/types.ts",
+    "./projects/environment": "./src/projects/environment.ts",
     "./memory": "./src/memory/index.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",

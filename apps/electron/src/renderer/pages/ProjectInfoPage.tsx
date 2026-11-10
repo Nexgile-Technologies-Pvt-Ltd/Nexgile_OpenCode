@@ -30,6 +30,7 @@ import { InlineColorPickerRow } from '@/components/ui/inline-color-picker-row'
 import { ProjectSchedulesSection } from '@/components/projects/ProjectSchedules'
 import { ProjectMemorySection } from '@/components/projects/ProjectMemory'
 import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
+import { ProjectEnvironmentSection, ProjectRunBar } from '@/components/projects/ProjectEnvironment'
 import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
 import type { LoadedProject, ProjectContextUrl } from '@nexgile/shared/projects/types'
@@ -244,6 +245,9 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
               <Info_Alert.Description>{t('projectArchive.bannerBody')}</Info_Alert.Description>
             </Info_Alert>
           )}
+
+          {/* Run / Run setup (PRJ-07): only when the project has a run or setup command */}
+          {workspaceId && !archived && <ProjectRunBar workspaceId={workspaceId} project={project} />}
 
           {/* Tab bar */}
           <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5">
@@ -461,6 +465,9 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
               </div>
             </Info_Section>
           )}
+
+          {/* Settings tab: Environment (PRJ-07) */}
+          {tab === 'settings' && workspaceId && <ProjectEnvironmentSection workspaceId={workspaceId} project={project} />}
 
           {/* Metadata read-out for quick reference */}
           <Info_Section title={t('projectInfo.metadata')}>

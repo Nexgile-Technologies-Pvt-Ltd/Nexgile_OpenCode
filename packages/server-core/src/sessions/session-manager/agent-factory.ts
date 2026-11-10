@@ -173,7 +173,27 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
 
     // Per-session env overrides
     const miniModel = connection ? getUtilityModel(connection, managed.model) : undefined
+    // A project's variables and secrets (PRJ-07) reach every command its sessions run
+    // (Bash, scripts, dev servers): the agent's subprocess inherits them. Reserved names
+    // can't be set by a project, so the app's own entries below always win. Values are
+    // never logged.
+    let projectEnv: Record<string, string> = {}
+    if (managed.projectId) {
+      try {
+        const { loadProjectById, loadProjectEnv } = await import('@nexgile/shared/projects')
+        const project = loadProjectById(managed.workspace.rootPath, managed.projectId)
+        if (project?.config.environment) {
+          const { getCredentialManager } = await import('@nexgile/shared/credentials')
+          projectEnv = await loadProjectEnv(getCredentialManager(), managed.workspace.id, project.config)
+          sessionLog.info(`Project environment for ${managed.id}: ${Object.keys(projectEnv).length} variable(s)`)
+        }
+      } catch (error) {
+        sessionLog.warn(`Could not load the project environment for ${managed.id}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    managed.projectEnv = projectEnv
     const envOverrides: Record<string, string> = {
+      ...projectEnv,
       NEXGILE_WORKSPACE_PATH: managed.workspace.rootPath,
       // Pass mini model to SDK subprocess so built-in tools like WebFetch
       // use the correct model for summarization (instead of hardcoded Haiku)

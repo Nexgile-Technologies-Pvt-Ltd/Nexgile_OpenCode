@@ -1320,6 +1320,13 @@ export interface ElectronAPI {
   removeProjectUrl(workspaceId: string, projectSlug: string, idOrUrl: string): Promise<boolean>
   /** "Before you start": can the folder be read, and does Git run there when it is a repository (PRJ-01). */
   checkProjectFolder(workspaceId: string, path: string): Promise<import('@nexgile/shared/projects/types').ProjectFolderCheck>
+  // Environment (PRJ-07): secret values go in, never come back out
+  saveProjectEnvironment(workspaceId: string, projectSlug: string, input: import('@nexgile/shared/projects/types').ProjectEnvironmentInput): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
+  setProjectSecret(workspaceId: string, projectSlug: string, name: string, value: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
+  deleteProjectSecret(workspaceId: string, projectSlug: string, name: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
+  runProject(workspaceId: string, projectSlug: string, kind: import('@nexgile/shared/projects/types').ProjectRunKind): Promise<import('@nexgile/shared/projects/types').ProjectRunStatus>
+  getProjectRunStatus(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects/types').ProjectRunStatus[]>
+  stopProjectRun(workspaceId: string, projectSlug: string): Promise<number>
   onProjectsChanged(callback: (workspaceId: string, projects: unknown) => void): () => void
 
   // Pages (workspace-scoped mini dashboards)

@@ -49,6 +49,7 @@ export async function disposeManagedAgentRuntime(this: SessionManager, managed: 
   managed.poolServer = undefined
   managed.mcpPool = undefined
   managed.envOverrides = undefined
+  managed.projectEnv = undefined
   managed.agentReady = undefined
   managed.agentReadyResolve = undefined
   managed.backendRuntimeSignature = undefined

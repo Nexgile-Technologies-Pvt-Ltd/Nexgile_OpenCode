@@ -134,9 +134,11 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
     return folder
   }
 
-  const buildSpawn = async (sessionId: string, command: string, cwd: string): Promise<TaskSpawn> => {
+  const buildSpawn = async (sessionId: string, command: string, cwd: string, extraEnv: Record<string, string> = {}): Promise<TaskSpawn> => {
     const baseEnv = options.env ?? process.env
-    const env = buildShellEnv(baseEnv, { appVersion: options.appVersion, sessionId })
+    // A project's variables and secrets (PRJ-07) win over the inherited ones; names the app
+    // relies on (PATH, HOME, NEXGILE_*) can't be project variables
+    const env = { ...buildShellEnv(baseEnv, { appVersion: options.appVersion, sessionId }), ...extraEnv }
     let profile: TerminalProfile | null = null
     try {
       profile = options.profile?.() ?? null
@@ -179,7 +181,7 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
       if (existing) {
         return { server: toDevServerInfo(existing), reused: true, output: await outputOf(existing, START_OUTPUT_LINES) }
       }
-      const spawn = await buildSpawn(sessionId, command, cwd)
+      const spawn = await buildSpawn(sessionId, command, cwd, request.env)
       const started = manager.startTask(sessionId, command, cwd, spawn)
       await manager.waitForOutputToSettle(started.terminalId, options.settle)
       const output = await outputOf(started, START_OUTPUT_LINES)

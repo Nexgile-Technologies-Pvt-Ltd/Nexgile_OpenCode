@@ -93,6 +93,52 @@ export interface ProjectConfig {
    * Absent = on.
    */
   useAccountMemory?: boolean;
+  /**
+   * Environment (PRJ-07): variables every command of the project's sessions gets, the
+   * names of its secrets (their values live in the credential store, never here), and
+   * the setup and run commands with the base port. Secrets and variables share one
+   * namespace.
+   */
+  environment?: ProjectEnvironment;
+}
+
+/** A plain (non-secret) environment variable of a project. */
+export interface ProjectEnvVariable {
+  name: string;
+  value: string;
+}
+
+/** A project's environment (PRJ-07). See {@link ProjectConfig.environment}. */
+export interface ProjectEnvironment {
+  variables?: ProjectEnvVariable[];
+  /** Names only: the values are kept in the credential store. */
+  secretNames?: string[];
+  /** Run once to prepare the folder (install dependencies, …): **Run setup**. */
+  setupCommand?: string;
+  /** Starts the app: **Run** on the project page. */
+  runCommand?: string;
+  /** Port the app should listen on: given to the setup and run commands as PORT. */
+  basePort?: number;
+}
+
+/** What the Environment form saves (secrets are set one by one, by name). */
+export type ProjectEnvironmentInput = Omit<ProjectEnvironment, 'secretNames'>;
+
+/** **Run** / **Run setup** on the project page (PRJ-07). */
+export type ProjectRunKind = 'run' | 'setup';
+
+/** The state of a project's run or setup command. */
+export interface ProjectRunStatus {
+  kind: ProjectRunKind;
+  command: string;
+  cwd: string;
+  running: boolean;
+  exitCode: number | null;
+  startedAt: number;
+  /** The app's address, read from its output (else from the base port while it runs). */
+  address?: string;
+  /** The last lines of output. */
+  output: string;
 }
 
 /**

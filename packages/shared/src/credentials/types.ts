@@ -13,6 +13,7 @@
  *   - source_bearer::{workspaceId}::{sourceId}
  *   - decision_api_key::{provider}
  *   - browser_secret::{key}, browser_signin::{folder digest|environment|session}
+ *   - project_secrets::{workspaceId}::{projectId}
  *
  * Note: Using "::" as delimiter to avoid conflicts with "/" in URLs or paths.
  */
@@ -46,7 +47,10 @@ export type CredentialType =
   // Browser test accounts: the value of a `secret:<key>` ref of .nexgile/browser.json, keyed by the key via `name` (BRW-01)
   | 'browser_secret'
   // Browser saved sign-ins: one environment's cookies and site storage, keyed via `name` (BRW-01)
-  | 'browser_signin';
+  | 'browser_signin'
+  // A project's secret environment variables (PRJ-07), one JSON map per project,
+  // keyed by workspaceId + projectId (in `name`)
+  | 'project_secrets';
 
 /** Valid credential types for validation */
 const VALID_CREDENTIAL_TYPES: readonly CredentialType[] = [
@@ -67,6 +71,7 @@ const VALID_CREDENTIAL_TYPES: readonly CredentialType[] = [
   'nexgile_account',
   'browser_secret',
   'browser_signin',
+  'project_secrets',
 ] as const;
 
 /** Check if a string is a valid CredentialType */
@@ -168,6 +173,10 @@ function isMessagingCredential(type: CredentialType): boolean {
 }
 
 /** Check if type is a page publication credential (workspaceId + pageId via `name`) */
+function isProjectSecretsCredential(type: CredentialType): boolean {
+  return type === 'project_secrets';
+}
+
 function isPageCredential(type: CredentialType): boolean {
   return type === 'page_publish_token';
 }
@@ -233,6 +242,14 @@ export function credentialIdToAccount(id: CredentialId): string {
   // Page-scoped format:
   // page_publish_token::{workspaceId}::{pageId}
   if (isPageCredential(id.type) && id.workspaceId && id.name) {
+    parts.push(id.workspaceId);
+    parts.push(id.name);
+    return parts.join(CREDENTIAL_DELIMITER);
+  }
+
+  // Project-secrets format:
+  // project_secrets::{workspaceId}::{projectId}
+  if (isProjectSecretsCredential(id.type) && id.workspaceId && id.name) {
     parts.push(id.workspaceId);
     parts.push(id.name);
     return parts.join(CREDENTIAL_DELIMITER);
@@ -316,6 +333,12 @@ export function accountToCredentialId(account: string): CredentialId | null {
   // Page-scoped format:
   // page_publish_token::{workspaceId}::{pageId}
   if (isPageCredential(type) && parts.length === 3) {
+    return { type, workspaceId: parts[1], name: parts[2] };
+  }
+
+  // Project-secrets format:
+  // project_secrets::{workspaceId}::{projectId}
+  if (isProjectSecretsCredential(type) && parts.length === 3) {
     return { type, workspaceId: parts[1], name: parts[2] };
   }
 

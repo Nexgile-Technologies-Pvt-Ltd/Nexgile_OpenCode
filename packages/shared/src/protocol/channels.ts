@@ -894,6 +894,14 @@ export const RPC_CHANNELS = {
     ADD_URL: 'projects:addUrl',
     REMOVE_URL: 'projects:removeUrl',
     CHECK_FOLDER: 'projects:checkFolder',
+    /** Environment (PRJ-07): variables and commands; secrets one by one (values never come back). */
+    SAVE_ENVIRONMENT: 'projects:saveEnvironment',
+    SET_SECRET: 'projects:setSecret',
+    DELETE_SECRET: 'projects:deleteSecret',
+    /** Run / Run setup on the project page (PRJ-07). */
+    RUN: 'projects:run',
+    RUN_STATUS: 'projects:runStatus',
+    STOP_RUN: 'projects:stopRun',
     /** Library (PRJ-05): Context → Files. */
     LIBRARY_LIST: 'projects:libraryList',
     LIBRARY_ADD_FILES: 'projects:libraryAddFiles',

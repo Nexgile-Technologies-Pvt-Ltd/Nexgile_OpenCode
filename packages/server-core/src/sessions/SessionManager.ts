@@ -366,7 +366,13 @@ export class SessionManager implements ISessionManager {
   registerDevServerFns(managed: ManagedSession): void {
     const host = this.devServerHost
     if (!host) return
-    mergeSessionScopedToolCallbacks(managed.id, { devServerFns: bindDevServerHost(host, managed.id) })
+    const fns = bindDevServerHost(host, managed.id)
+    // A project session's dev servers get the project's variables and secrets (PRJ-07)
+    const start = fns.start
+    fns.start = request => start(managed.projectEnv && Object.keys(managed.projectEnv).length > 0
+      ? { ...request, env: { ...managed.projectEnv, ...request.env } }
+      : request)
+    mergeSessionScopedToolCallbacks(managed.id, { devServerFns: fns })
   }
 
   registerComputerUseFns(managed: ManagedSession): void {

@@ -16,7 +16,33 @@ export type {
   ProjectFolderCheck,
   ProjectFolderProblem,
   ProjectFolderProblemCode,
+  ProjectEnvironment,
+  ProjectEnvironmentInput,
+  ProjectEnvVariable,
+  ProjectRunKind,
+  ProjectRunStatus,
 } from './types.ts';
+
+// Environment (PRJ-07): variables, secrets (credential store), setup and run commands
+export {
+  PROJECT_ENV_NAME_PATTERN,
+  MAX_PROJECT_ENV_ENTRIES,
+  projectEnvNameProblem,
+  assertProjectEnvName,
+  normalizeProjectEnvironment,
+  withSecretName,
+  withoutSecretName,
+  projectSecretsCredentialId,
+  getProjectSecrets,
+  setProjectSecret,
+  deleteProjectSecret,
+  deleteAllProjectSecrets,
+  buildProjectEnv,
+  projectRunEnv,
+  loadProjectEnv,
+  findServerAddress,
+} from './environment.ts';
+export type { ProjectSecretStore } from './environment.ts';
 
 export {
   // Path utilities

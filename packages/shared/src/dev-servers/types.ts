@@ -63,6 +63,8 @@ export interface DevServerStartRequest {
   command: string;
   /** Folder to run in; default: the session's working directory */
   cwd?: string;
+  /** Extra variables (a project's environment, PRJ-07); the app's own shell variables still apply */
+  env?: Record<string, string>;
 }
 
 export interface DevServerStartResult {

@@ -33,6 +33,9 @@ import type { EventSink } from '../transport'
 export type WorkflowCommandHandler = (input: { sessionId: string; workspaceId: string; message: string }) => Promise<{ ok: boolean; message: string }>
 
 export interface ISessionManager {
+  /** The desktop app's dev-server host (named terminals); null when headless. Also runs a project's Run command (PRJ-07). */
+  devServerHost?: import('@nexgile/shared/dev-servers').DevServerHost | null
+
   // ---------------------------------------------------------------------------
   // Lifecycle
   // ---------------------------------------------------------------------------
