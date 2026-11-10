@@ -6,7 +6,8 @@
  * - "Answer it in Chat mode" runs the thread in Chat.
  *
  * The fake model plays the coordinator (it calls start_thread) and each thread (it calls
- * report_to_project, or holds its turn open until it is stopped).
+ * report_to_project, or holds its turn open until it is stopped). The coordinator starts at most
+ * three threads for one message (THR-08), so the 4th comes from a second message.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -30,9 +31,9 @@ function coordinator(body: any, startThread: string): FakeTurn | undefined {
   if (lastMessageRole(body) !== 'user') return { content: 'NO_REPLY' }
   const event = wokenFor(body)
   if (lastUserText(body).includes('source="thread"') && !event) return { content: 'NO_REPLY' }
-  if (event.includes('Four jobs')) {
-    return { toolCalls: WORK.map(title => ({ name: startThread, arguments: { title, task: `Work on "${title}".` } })) }
-  }
+  const start = (titles: readonly string[]): FakeTurn => ({ toolCalls: titles.map(title => ({ name: startThread, arguments: { title, task: `Work on "${title}".` } })) })
+  if (event.includes('Three jobs')) return start(WORK.slice(0, 3))
+  if (event.includes('One more job')) return start(WORK.slice(3))
   if (event.includes('Answer it in Chat mode')) {
     return { toolCalls: [{ name: startThread, arguments: { title: 'Read the README', task: 'Say what the README says. Change nothing.', mode: 'chat' } }] }
   }
@@ -52,7 +53,7 @@ function thread(body: any, report: string): FakeTurn | undefined {
     if (afterTool) return { content: 'Reported.' }
     return {
       toolCalls: [{ name: report, arguments: { outcome, summary, did: `Looked into "${title}".`, ...(outcome === 'blocked' ? { waits_on: 'The STRIPE_KEY secret' } : {}) } }],
-      delayMs: title === 'Fourth' ? 0 : 12_000,
+      delayMs: title === 'Fourth' ? 0 : 20_000,
     }
   }
   if (brief.includes('"Read the README"')) return { content: 'The README says: # shop.' }
@@ -123,7 +124,10 @@ test('with Threads at once 3 the 4th thread is Queued and starts when one stops;
   await completeOnboardingWithFakeLlm(window, llm)
   await readyProject(app, window, profile.home)
 
-  await send(window, 'Four jobs, please.')
+  await send(window, 'Three jobs, please.')
+  await expect(window.locator('[data-chat-kind="thread-card"]')).toHaveCount(3)
+  for (const title of ['Stop me', 'Blocked one', 'Failed one']) await expect(card(window, title).locator('[data-thread-state]')).toHaveText('Working')
+  await send(window, 'One more job, please.')
   await expect(window.locator('[data-chat-kind="thread-card"]')).toHaveCount(4)
   for (const title of ['Stop me', 'Blocked one', 'Failed one']) await expect(card(window, title).locator('[data-thread-state]')).toHaveText('Working')
   await expect(card(window, 'Fourth').locator('[data-thread-state]')).toHaveText('Queued')
