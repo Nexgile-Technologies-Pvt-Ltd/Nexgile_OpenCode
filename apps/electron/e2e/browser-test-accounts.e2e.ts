@@ -6,8 +6,16 @@
  * the value, and nothing the model or the stored chat holds contains it. The sign-in bar offers to
  * keep the sign-in; saved, Settings > Browser lists it, and the agent's next chat opens the same
  * browser session already signed in. Forget removes it from the keychain.
+ *
+ * The file's `network` settings apply in the browser: basic auth answers the staging gate's
+ * challenge (password from `.env`), and a "corp" environment goes through its proxy, which also
+ * tunnels to a self-signed HTTPS site the environment trusts.
  */
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createServer, type IncomingMessage, type Server } from 'node:http'
+import { createServer as createHttpsServer } from 'node:https'
+import { connect, type AddressInfo, type Socket } from 'node:net'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -179,4 +187,124 @@ test('the agent signs in by name, the sign-in is kept, and the next chat starts 
   })
   expect(listed).toEqual([])
   expect(pageErrors).toEqual([])
+})
+
+/** Starts `server` on a free loopback port; returns the port. */
+async function listen(server: Server | ReturnType<typeof createHttpsServer>): Promise<number> {
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  return (server.address() as AddressInfo).port
+}
+
+test('an environment\'s basic auth, proxy and trusted certificates apply in the browser (BRW-12)', async ({ launch, profile }) => {
+  const servers: Array<Server | ReturnType<typeof createHttpsServer>> = []
+  try {
+    // A staging gate that asks for a password (HTTP basic)
+    const expected = `Basic ${Buffer.from('tester:gate-pass-91').toString('base64')}`
+    const gateAuthorizations: string[] = []
+    const gate = createServer((req, res) => {
+      const auth = req.headers.authorization ?? ''
+      gateAuthorizations.push(auth)
+      if (auth !== expected) {
+        res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="staging"', 'content-type': 'text/plain' })
+        res.end('Unauthorized')
+        return
+      }
+      res.writeHead(200, { 'content-type': 'text/html' })
+      res.end('<title>Gate</title><p id="who">past the gate</p>')
+    })
+    servers.push(gate)
+    const gateOrigin = `http://127.0.0.1:${await listen(gate)}`
+
+    // A self-signed HTTPS site, reached as secure.test through the proxy
+    const certDir = join(profile.home, 'certs')
+    mkdirSync(certDir, { recursive: true })
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(certDir, 'key.pem'), '-out', join(certDir, 'cert.pem'), '-days', '2', '-subj', '/CN=secure.test'], { stdio: 'ignore' })
+    const secure = createHttpsServer({ key: readFileSync(join(certDir, 'key.pem')), cert: readFileSync(join(certDir, 'cert.pem')) }, (_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html' })
+      res.end('<title>Secure</title><p>self-signed ok</p>')
+    })
+    servers.push(secure)
+    const securePort = await listen(secure)
+
+    // The corp proxy: answers http://corp.test itself, tunnels secure.test to the HTTPS site
+    const proxied: string[] = []
+    const proxy = createServer((req: IncomingMessage, res) => {
+      proxied.push(`GET ${req.url}`)
+      res.writeHead(200, { 'content-type': 'text/html' })
+      res.end('<title>Corp</title><p>via the corp proxy</p>')
+    })
+    proxy.on('connect', (req: IncomingMessage, client: Socket) => {
+      proxied.push(`CONNECT ${req.url}`)
+      const upstream = connect(securePort, '127.0.0.1', () => {
+        client.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+        upstream.pipe(client)
+        client.pipe(upstream)
+      })
+      upstream.on('error', () => client.destroy())
+      client.on('error', () => upstream.destroy())
+    })
+    servers.push(proxy)
+    const proxyPort = await listen(proxy)
+
+    const project = join(profile.home, 'projects', 'gated')
+    mkdirSync(join(project, '.nexgile'), { recursive: true })
+    writeFileSync(join(project, '.nexgile', 'browser.json'), JSON.stringify({
+      environments: {
+        staging: { kind: 'staging', url: gateOrigin, network: { basicAuth: { username: 'tester', password: 'env:STAGING_GATE_PASSWORD' } } },
+        corp: { kind: 'dev', url: 'http://corp.test', sites: ['https://secure.test'], network: { proxy: `http://127.0.0.1:${proxyPort}`, trustCertificates: true } },
+      },
+    }, null, 2))
+    writeFileSync(join(project, '.env'), 'STAGING_GATE_PASSWORD=gate-pass-91\n')
+
+    const tool = (command: string | string[]) => ({ toolPattern: /browser_tool$/, arguments: { command } })
+    llm = await startScriptedLlmServer({
+      model: MODEL,
+      script: [
+        { toolPattern: /^read$/i, arguments: { path: join(profile.configDir, 'docs', 'browser-tools.md') } },
+        tool(['navigate', `${gateOrigin}/`]), // 1
+        tool(['evaluate', 'document.body.innerText']), // 2
+        tool(['navigate', 'http://corp.test/']), // 3
+        tool(['evaluate', 'document.body.innerText']), // 4
+        tool(['navigate', 'https://secure.test/']), // 5
+        tool(['evaluate', 'document.body.innerText']), // 6
+      ],
+      finalReply: 'Checked the environments.',
+    })
+
+    const first = await launch()
+    await setUpCustomEndpoint(first.window, llm.baseUrl, MODEL)
+    await first.app.close()
+    const workspacesDir = join(profile.configDir, 'workspaces')
+    const [workspaceSlug] = readdirSync(workspacesDir)
+    const workspaceConfigPath = join(workspacesDir, workspaceSlug!, 'config.json')
+    const workspaceConfig = JSON.parse(readFileSync(workspaceConfigPath, 'utf-8'))
+    workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
+    writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
+
+    const { window, pageErrors } = await launch()
+    const dialog = window.getByRole('dialog')
+    await trustFolder(window, project)
+    await openSettingsPage(window, 'Browser')
+    await dialog.getByRole('button', { name: 'Review and approve' }).click()
+    await dialog.getByRole('button', { name: 'Approve', exact: true }).click()
+    await closeSettings(window)
+
+    await sendMessage(window, 'Open the staging and corp environments')
+    await expect.poll(() => llm!.toolResult(6), { timeout: 120_000 }).toBeDefined()
+
+    // Basic auth: the challenge was answered with the password from .env, and only the gate got it
+    expect(llm.toolResult(2)).toContain('past the gate')
+    expect(gateAuthorizations).toContain(expected)
+    // Proxy: corp.test (no such host) was reached through the environment's proxy
+    expect(llm.toolResult(4)).toContain('via the corp proxy')
+    expect(proxied).toContain('GET http://corp.test/')
+    // Trusted certificates: the self-signed site of the environment opened
+    expect(proxied.some(line => line.startsWith('CONNECT secure.test:443'))).toBe(true)
+    expect(llm.toolResult(6)).toContain('self-signed ok')
+    // The model never saw the password
+    expect(JSON.stringify(llm.chatRequests)).not.toContain('gate-pass-91')
+    expect(pageErrors).toEqual([])
+  } finally {
+    for (const server of servers) server.close()
+  }
 })

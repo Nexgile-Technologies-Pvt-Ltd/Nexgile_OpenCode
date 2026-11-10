@@ -22,6 +22,7 @@ import { pageCardState } from './page-cards'
 import { signInInfo } from './sign-ins'
 import { PAGE_SPEED_SCRIPT, consoleDiagnostic, notePageSpeedSignal } from './diagnostics'
 import type { BrowserInstance, BrowserConsoleEntry } from './types'
+import { setupEnvironmentNetwork } from './environment-network'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 import { WORKFLOW_SIGNAL_PREFIX } from '../browser-workflow-recorder/capture-script'
 
@@ -41,6 +42,9 @@ export function setupWindowListeners(this: BrowserPaneManager, instance: Browser
   const pageWc = instance.pageView.webContents
   const toolbarWc = instance.toolbarView.webContents
   const overlayWc = instance.nativeOverlayView.webContents
+
+  // The approved environment's sign-in challenge, certificates and proxy (BRW-12)
+  setupEnvironmentNetwork.call(this, instance)
 
   instance.window.on('close', (event) => {
     const explicitDestroy = this.destroyingIds.has(instance.id)

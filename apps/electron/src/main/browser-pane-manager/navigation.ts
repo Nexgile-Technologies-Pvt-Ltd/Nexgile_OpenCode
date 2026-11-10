@@ -9,6 +9,7 @@ import { mainLog } from '../logger'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 import { ERR_BLOCKED_BY_CLIENT, SitePolicyBlockedError } from './site-policy'
 import { noteUnloadRetry } from './page-cards'
+import { prepareEnvironmentNetwork } from './environment-network'
 
 export async function navigate(this: BrowserPaneManager, id: string, url: string): Promise<{ url: string; title: string; notes?: string[] }> {
   const instance = this.requireAliveInstance(id)
@@ -42,7 +43,10 @@ export async function navigate(this: BrowserPaneManager, id: string, url: string
   const timeoutMs = 30_000
   let timeoutHandle: ReturnType<typeof setTimeout> | null = null
 
-  // The saved sign-in of the page's environment goes in first (BRW-12)
+  // The environment's proxy and client certificates, then its saved sign-in (BRW-12)
+  await prepareEnvironmentNetwork.call(this, instance, normalizedUrl).catch((error: unknown) => {
+    mainLog.warn(`[browser-pane] environment network not applied id=${id}: ${error instanceof Error ? error.message : String(error)}`)
+  })
   const notes = await this.prepareSignInNavigation(instance, normalizedUrl).catch(() => [] as string[])
 
   try {

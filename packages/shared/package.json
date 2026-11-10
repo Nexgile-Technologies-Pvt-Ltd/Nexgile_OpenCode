@@ -44,6 +44,7 @@
     "./config/browser-project-approval": "./src/config/browser-project-approval.ts",
     "./config/browser-credentials": "./src/config/browser-credentials.ts",
     "./config/browser-test-accounts": "./src/config/browser-test-accounts.ts",
+    "./config/browser-environment-network": "./src/config/browser-environment-network.ts",
     "./config/mcp-env-expansion": "./src/config/mcp-env-expansion.ts",
     "./computer-use": "./src/computer-use/index.ts",
     "./dev-servers": "./src/dev-servers/index.ts",
