@@ -27,11 +27,15 @@
  * up with the GitHub CLI and kept on its record; a PR seen for the first time gets a card under
  * the thread's card. The card's buttons (`prAction`) send the thread an instruction as the
  * person's message, or open a PR from its pushed branch (**Create PR**).
+ *
+ * THR-16: what the PR watcher reads on GitHub reaches the thread as GitHub's data
+ * (`notifyFromGitHub`), never as the person's words; **Merge it** allows the thread's session one
+ * `gh pr merge` of that PR for an hour (`setThreadMergeGrant`), the only way a thread merges.
  */
 
 import { existsSync } from 'node:fs'
 import { expandPath } from '@nexgile/shared/utils'
-import { setThreadCommandEnv, setThreadReportCallbacks } from '@nexgile/shared/agent'
+import { setThreadCommandEnv, setThreadMergeGrant, setThreadReportCallbacks } from '@nexgile/shared/agent'
 import { getModeBySlug, COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import {
@@ -66,6 +70,7 @@ import {
   type ThreadPrButton,
 } from '@nexgile/shared/threads/pull-requests'
 import { insightsReason } from '@nexgile/shared/threads/pane'
+import { THREAD_MERGE_GRANT_MS } from '@nexgile/shared/threads/pr-watch'
 import { countAddressed, fileStamps, folderChanges, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { projectThreadSettings, projectThreadsAtOnce, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
@@ -130,6 +135,8 @@ export interface ThreadRunnerHost {
   setupEnv?(workspaceId: string, project: LoadedProject): Promise<Record<string, string>>
   /** THR-15: the GitHub CLI, for a thread's pull request (default: `gh` on the PATH). */
   github?: ThreadGitHub
+  /** THR-16: a thread has a pull request new to it: the PR watcher reads it soon. */
+  prFound?(workspaceId: string, project: LoadedProject, threadId: string): void
 }
 
 /** THR-15: what a PR button did: **Review PR** gives the address the page opens. */
@@ -864,6 +871,10 @@ export class ThreadRunner {
   // ─── Pull requests (THR-15) ───────────────────────────────────────────────
 
   /** Where `gh` runs for a thread: its worktree, else its project's folder (another checkout of the repository). */
+  prPlaceOf(project: LoadedProject, thread: ThreadRecord): string | undefined {
+    return this.prPlace(project, thread)
+  }
+
   private prPlace(project: LoadedProject, thread: ThreadRecord): string | undefined {
     if (thread.worktree && !thread.worktreeRemovedAt && existsSync(thread.worktree)) return thread.worktree
     const folder = (thread.folder || project.config.workingDirectory || '').trim()
@@ -920,7 +931,9 @@ export class ThreadRunner {
       isNew = th.pr?.number !== found.number
       // THR-07: a review that now asks for changes (it did not before) is trouble worth a look.
       changesRequested = found.review === 'changes_requested' && (isNew || th.pr?.review !== 'changes_requested')
-      th.pr = { ...found, title: found.title ?? th.pr?.title ?? th.title }
+      // THR-16: the person's switches on the PR card stay while it is the same PR.
+      const kept = !isNew && th.pr ? { ...(th.pr.watch === false ? { watch: false as const } : {}), ...(th.pr.mergeWhenReady ? { mergeWhenReady: true as const } : {}) } : {}
+      th.pr = { ...found, title: found.title ?? th.pr?.title ?? th.title, ...kept }
       th.pushed = true
     })
     if (changesRequested && projectThreadSettings(config).offerInsights) {
@@ -937,6 +950,7 @@ export class ThreadRunner {
         ...(by ? { by } : {}),
       })
       this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} has pull request #${found.number}`)
+      this.host.prFound?.(workspaceId, project, threadId)
     }
     this.host.changed(workspaceId, config.id)
     return saved
@@ -973,9 +987,45 @@ export class ThreadRunner {
     if (!THREAD_PR_INSTRUCTIONS.includes(action) || !pr) return {}
     if (!thread.sessionId) throw new Error('This thread has no chat to send the instruction to.')
     const instruction = threadPrInstruction(action, pr, thread.base)!
+    // THR-16: Merge it allows this one merge, of this PR, for an hour.
+    if (action === 'merge_it') setThreadMergeGrant(thread.sessionId, { pr: pr.number, until: Date.now() + THREAD_MERGE_GRANT_MS })
     this.wake(workspaceId, project, thread, instruction)
     this.host.log?.info(`[threads] ${project.config.slug}: ${action} sent to thread ${threadId} for #${pr.number}`)
     return {}
+  }
+
+  /**
+   * THR-16: GitHub's news about a thread's PR (a failing check, a review comment, a conflict under
+   * Merge when ready), from the PR watcher. The words start "GitHub:" and say they are GitHub's
+   * data, not the person's. A Working thread reads them at its next step; an idle one runs again
+   * with them. A resolved thread, or one with no chat, is told nothing. True when it was told.
+   */
+  notifyFromGitHub(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): boolean {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    if (thread.resolvedAt || !thread.sessionId) return false
+    const sessionId = thread.sessionId
+    if (thread.running && this.bySession.has(sessionId)) {
+      void Promise.resolve().then(() => this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
+        this.host.log?.warn(`[threads] could not tell thread ${threadId} GitHub's news: ${error instanceof Error ? error.message : String(error)}`)
+      })
+      return true
+    }
+    const live = this.bySession.get(sessionId)
+    if (live) live.report = undefined
+    this.patch(project, threadId, th => {
+      th.verification = undefined
+      th.secondOpinion = undefined
+      th.needsYou = undefined
+    })
+    this.wake(workspaceId, project, thread, text)
+    this.host.log?.info(`[threads] ${project.config.slug}: thread ${threadId} runs again with GitHub's news`)
+    return true
+  }
+
+  /** THR-16: a thread's PR was merged or closed: a Merge it grant for it ends early. */
+  endMergeGrant(sessionId: string | undefined): void {
+    if (sessionId) setThreadMergeGrant(sessionId, undefined)
   }
 
   // ─── Running ──────────────────────────────────────────────────────────────

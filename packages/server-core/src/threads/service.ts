@@ -45,6 +45,8 @@ import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
 import { ThreadRunner, type ThreadChecks, type ThreadRunnerSessions } from './runner'
 import type { ThreadWorktrees } from './worktrees'
+import { ThreadGitHub } from './github'
+import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
 
 export interface ThreadsServiceHost {
   /** The workspace's folder, or null when there is no such workspace. */
@@ -55,6 +57,10 @@ export interface ThreadsServiceHost {
   settings?: () => ThreadsSettings
   /** THR-05: where thread worktrees go (tests); default `~/.nexgile/worktrees`. */
   worktrees?: ThreadWorktrees
+  /** THR-15/16: the GitHub CLI (tests); default `gh` on the PATH. */
+  github?: ThreadGitHub
+  /** THR-16: the PR watcher's ticks (tests). */
+  prWatchTimers?: PrWatcherTimers
   /** A project's chat or threads changed: the page reloads them. */
   onChanged(event: ProjectThreadsChangedEvent): void
   /** A project's own settings changed here (its instructions or folder): the app reloads the project. */
@@ -81,8 +87,14 @@ export type ThreadFolderRefusal = { reason: 'no_folder' } | { reason: 'untrusted
 export class ThreadsService {
   private coordinatorInstance: ProjectCoordinator | null = null
   private runnerInstance: ThreadRunner | null = null
+  private prWatcherInstance: ThreadPrWatcher | null = null
+  private readonly githubCli: ThreadGitHub
+  /** THR-16: the projects the app has open (their page opened them since it started), watched for PRs. */
+  private readonly openProjects = new Map<string, { workspaceId: string; projectId: string }>()
 
-  constructor(readonly host: ThreadsServiceHost) {}
+  constructor(readonly host: ThreadsServiceHost) {
+    this.githubCli = host.github ?? new ThreadGitHub()
+  }
 
   /** The projects' coordinators (THR-03). Throws when this host runs no sessions. */
   get coordinator(): ProjectCoordinator {
@@ -132,6 +144,12 @@ export class ThreadsService {
             return projectRunEnv(project.config, secrets)
           },
           worktrees: this.host.worktrees,
+          github: this.githubCli,
+          // THR-16: a thread's new PR is read by the watcher at once.
+          prFound: (workspaceId, project, threadId) => {
+            this.watchProject(workspaceId, project.config.id)
+            void this.prWatcher.poll(workspaceId, project.config.id, threadId)
+          },
           keepAwake: (on) => this.host.keepAwake?.(on),
           setSessionTools: (sessionId, tools) => this.host.setSessionTools?.(sessionId, tools),
           // THR-06: Verify threads / Second opinion before review, from the project's settings.
@@ -142,6 +160,38 @@ export class ThreadsService {
       )
     }
     return this.runnerInstance
+  }
+
+  /**
+   * THR-16: watches the open PRs of the threads of the projects the app has open: failing checks
+   * and review comments go to the thread as GitHub's data, Merge when ready merges.
+   */
+  get prWatcher(): ThreadPrWatcher {
+    if (!this.prWatcherInstance) {
+      this.prWatcherInstance = new ThreadPrWatcher(
+        {
+          projects: () => [...this.openProjects.values()],
+          resolve: (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
+          pollMinutes: () => (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).prPollMinutes,
+          place: (project, thread) => this.runner.prPlaceOf(project, thread),
+          notifyThread: (workspaceId, projectId, threadId, text) => this.runner.notifyFromGitHub(workspaceId, projectId, threadId, text),
+          resolveThread: (workspaceId, projectId, threadId) => this.runner.resolveThread(workspaceId, projectId, threadId, 'coordinator'),
+          endMergeGrant: (thread) => this.runner.endMergeGrant(thread.sessionId),
+          changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
+          log: this.host.log,
+        },
+        this.githubCli,
+        this.host.prWatchTimers,
+      )
+    }
+    return this.prWatcherInstance
+  }
+
+  /** THR-16: the app has the project open (its page opened it): its threads' PRs are watched from now on. */
+  watchProject(workspaceId: string, projectId: string): void {
+    const key = `${workspaceId}/${projectId}`
+    if (!this.openProjects.has(key)) this.openProjects.set(key, { workspaceId, projectId })
+    this.prWatcher.start()
   }
 
   /** The coordinator, only once something made it (its tools look it up per call). */

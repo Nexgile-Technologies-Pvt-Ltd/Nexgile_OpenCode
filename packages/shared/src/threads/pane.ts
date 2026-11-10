@@ -15,6 +15,7 @@
  */
 
 import { cutText } from './wake.ts'
+import { GITHUB_MESSAGE_PREFIX } from './pr-watch.ts'
 import {
   THREAD_INSIGHTS_MAX_POINTS,
   THREAD_VERIFY_ROUNDS,
@@ -37,7 +38,7 @@ export const THREAD_STEP_FULL_MAX_CHARS = 200_000
  * what the app sent it (a check that sent it back, a second opinion, a changed "Done when"), its
  * own answer, a tool it ran, an error, a note.
  */
-export type ThreadStepKind = 'task' | 'user' | 'project' | 'assistant' | 'tool' | 'error' | 'notice'
+export type ThreadStepKind = 'task' | 'user' | 'project' | 'github' | 'assistant' | 'tool' | 'error' | 'notice'
 
 export interface ThreadStep {
   id: string
@@ -86,6 +87,8 @@ function stepKind(message: StepMessage, first: boolean): ThreadStepKind | undefi
   switch (message.role) {
     case 'user':
       if (first) return 'task'
+      // THR-16: what the PR watcher tells a thread is GitHub's data, never the person's words.
+      if (message.content.startsWith(GITHUB_MESSAGE_PREFIX)) return 'github'
       return APP_MESSAGE_STARTS.some(start => message.content.startsWith(start)) ? 'project' : 'user'
     case 'assistant':
       return message.content.trim() ? 'assistant' : undefined
@@ -153,13 +156,14 @@ const STEP_SUMMARY_CHARS: Record<ThreadStepKind, number> = {
   task: 0,
   user: 800,
   project: 800,
+  github: 800,
   error: 600,
   notice: 400,
   assistant: 300,
   tool: 160,
 }
 /** Kept first when the summary is cut: what went wrong shows in these. */
-const TELLING: ReadonlySet<ThreadStepKind> = new Set(['user', 'project', 'error', 'notice'])
+const TELLING: ReadonlySet<ThreadStepKind> = new Set(['user', 'project', 'github', 'error', 'notice'])
 const POINT_MAX = 400
 const MEMORY_MAX = 500
 const INSTRUCTIONS_TEXT_MAX = 4_000

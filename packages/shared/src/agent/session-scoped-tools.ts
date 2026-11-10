@@ -83,6 +83,8 @@ export {
   isDelegatedTaskSession,
   setThreadCommandEnv,
   getThreadCommandEnv,
+  setThreadMergeGrant,
+  getThreadMergeGrant,
 } from './session-scoped-tool-callback-registry.ts';
 
 // Local imports for use within this file's factory function

@@ -1353,6 +1353,8 @@ export interface ElectronAPI {
     useInsightsChange(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-15: a button on a thread's PR card; Review PR returns the address to open. */
     prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: import('@nexgile/shared/threads/pull-requests').ThreadPrButton): Promise<{ openUrl?: string; pr?: import('@nexgile/shared/threads/types').ThreadPr }>
+    /** THR-16: a PR card's switch: `watch` (Tell the thread about failing checks and review comments) or `mergeWhenReady`. */
+    setPrSwitch(workspaceId: string, projectIdOrSlug: string, threadId: string, name: 'watch' | 'mergeWhenReady', on: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
   }
 
   // Settings > Browser (BRW-01)

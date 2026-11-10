@@ -245,6 +245,21 @@ export function getThreadCommandEnv(sessionId: string): Record<string, string> |
   return threadCommandEnvs.get(sessionId);
 }
 
+// THR-16: the person's **Merge it** on a thread's PR allows its session one `gh pr merge` of that
+// PR for an hour (`threadMergeRefusal`); a thread session without one never merges.
+const threadMergeGrants = new Map<string, import('../threads/pr-watch.ts').ThreadMergeGrant>();
+
+/** Set (or, with undefined, clear) the Merge it grant of a thread's session. */
+export function setThreadMergeGrant(sessionId: string, grant: import('../threads/pr-watch.ts').ThreadMergeGrant | undefined): void {
+  if (grant) threadMergeGrants.set(sessionId, grant);
+  else threadMergeGrants.delete(sessionId);
+}
+
+/** The Merge it grant of a thread's session, if any (it may have run out). */
+export function getThreadMergeGrant(sessionId: string): import('../threads/pr-watch.ts').ThreadMergeGrant | undefined {
+  return threadMergeGrants.get(sessionId);
+}
+
 // The desktop app's Office bridge is app-wide (one set of connected documents for every session).
 let officeToolCallbacks: import('@nexgile/session-tools-core').OfficeToolCallbacks | undefined;
 

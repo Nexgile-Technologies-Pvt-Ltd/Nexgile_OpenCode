@@ -31,6 +31,8 @@ export {
   isDelegatedTaskSession,
   setThreadCommandEnv,
   getThreadCommandEnv,
+  setThreadMergeGrant,
+  getThreadMergeGrant,
   // Types
   type SessionScopedToolCallbacks,
   type BrowserPaneFns,

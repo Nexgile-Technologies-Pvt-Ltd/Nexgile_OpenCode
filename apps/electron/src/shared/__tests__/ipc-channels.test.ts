@@ -677,6 +677,7 @@ const EXPECTED_CHANNELS: string[] = [
   'threads:sendMessage',
   'threads:sendToThread',
   'threads:setDoneWhen',
+  'threads:setPrSwitch',
   'threads:setSettings',
   'threads:setThreadMarks',
   'threads:setThreadProfile',

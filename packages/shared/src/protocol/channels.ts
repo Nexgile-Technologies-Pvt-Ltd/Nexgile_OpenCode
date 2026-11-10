@@ -1062,6 +1062,8 @@ export const RPC_CHANNELS = {
     USE_INSIGHTS_CHANGE: 'threads:useInsightsChange',
     /** THR-15: a button on a thread's PR card (Resolve conflicts, Fix CI, Address comments, Merge it, Review PR, Create PR). */
     PR_ACTION: 'threads:prAction',
+    /** THR-16: a PR card's switch: Tell the thread about failing checks and review comments, or Merge when ready. */
+    SET_PR_SWITCH: 'threads:setPrSwitch',
   },
   pages: {
     GET: 'pages:get',

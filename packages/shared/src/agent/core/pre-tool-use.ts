@@ -86,6 +86,8 @@ import { checkSpecWriteGate } from '../../specs/workflow-store.ts';
 import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom-agents/tool-policy.ts';
 import { evaluateSessionModeToolUse } from '../../modes/policy.ts';
 import { delegationApprovalPrompt } from './delegation-approval.ts';
+import { threadMergeRefusal } from '../../threads/pr-watch.ts';
+import { getThreadMergeGrant, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
 import { mcpServerNamesOf } from '../../sources/server-names.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
@@ -975,7 +977,19 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   }
 
   // ============================================================
-  // 1d. MODE SWITCH AND DELEGATION APPROVAL (MSH-07): switch_mode, new_task and
+  // 1d. THREADS (THR-16): a thread never merges a pull request on its own. `gh pr merge` runs only
+  // within an hour of the person's Merge it on that PR; a merge through `gh api` never does.
+  // ============================================================
+  if (isThreadSession(sessionId) && typeof input.command === 'string') {
+    const mergeRefusal = threadMergeRefusal(input.command, getThreadMergeGrant(sessionId), Date.now());
+    if (mergeRefusal) {
+      onDebug?.(`Thread: blocking ${toolName} — ${mergeRefusal}`);
+      return { type: 'block', reason: mergeRefusal };
+    }
+  }
+
+  // ============================================================
+  // 1e. MODE SWITCH AND DELEGATION APPROVAL (MSH-07): switch_mode, new_task and
   // new_parallel_tasks ask in Explore and Ask, and run at once in Guarded and Execute.
   // ============================================================
   const delegationPrompt = delegationApprovalPrompt(toolName, input, effectivePermissionMode, key => permissionManager.isCommandWhitelisted(key));

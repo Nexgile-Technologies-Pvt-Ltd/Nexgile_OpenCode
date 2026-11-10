@@ -29,6 +29,8 @@ import {
   StyledDropdownMenuSubTrigger,
 } from '@/components/ui/styled-dropdown'
 import { useOpenThreadPane } from './useOpenThreadPane'
+import { ProjectPullRequests } from './ProjectPullRequests'
+import { ThreadPrBadgeView } from './ThreadPrControls'
 import { getFileManagerName } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
@@ -134,6 +136,8 @@ interface OverviewProps {
 export function ProjectOverview({ workspaceId, projectSlug, projectName, state, stateColors }: OverviewProps) {
   const { t } = useTranslation()
   const [filter, setFilter] = useState<ThreadFilter>('all')
+  // THR-16: the Pull requests tab appears once a thread has a pull request.
+  const [view, setView] = useState<'threads' | 'pull_requests'>('threads')
   const [now, setNow] = useState(() => Date.now())
   // A snooze's time passing brings its row back without waiting for the next change.
   useEffect(() => {
@@ -176,6 +180,34 @@ export function ProjectOverview({ workspaceId, projectSlug, projectName, state, 
     )
   }
 
+  const hasPullRequests = threads.some(thread => !!thread.pr)
+  const viewTabs = hasPullRequests ? (
+    <div className="flex gap-1 px-3.5 pt-3" role="tablist" aria-label={t('threads.tab.overview')} data-testid="overview-views">
+      {(['threads', 'pull_requests'] as const).map(v => (
+        <Button
+          key={v}
+          size="sm"
+          variant={view === v ? 'secondary' : 'ghost'}
+          role="tab"
+          aria-selected={view === v}
+          onClick={() => setView(v)}
+          data-overview-view={v}
+        >
+          {t(v === 'threads' ? 'threads.overview.view.threads' : 'threads.overview.view.pullRequests')}
+        </Button>
+      ))}
+    </div>
+  ) : null
+
+  if (hasPullRequests && view === 'pull_requests') {
+    return (
+      <Info_Section title={t('threads.tab.overview')}>
+        {viewTabs}
+        <ProjectPullRequests workspaceId={workspaceId} projectSlug={projectSlug} state={state} />
+      </Info_Section>
+    )
+  }
+
   return (
     <Info_Section
       title={t('threads.tab.overview')}
@@ -186,6 +218,7 @@ export function ProjectOverview({ workspaceId, projectSlug, projectName, state, 
         </Button>
       ) : undefined}
     >
+      {viewTabs}
       <div className="flex flex-wrap gap-1 px-3.5 pt-3" role="group" aria-label={t('threads.overview.filters.label')} data-testid="overview-filters">
         {THREAD_FILTERS.map(f => (
           <Button
@@ -285,6 +318,12 @@ function OverviewRow({ thread, now, showSnooze, stateColor, onOpen, onMarks, onE
             <button type="button" className="min-w-0 truncate text-left font-medium hover:underline" onClick={onOpen} data-testid="overview-row-title">
               {thread.title}
             </button>
+          </div>
+        )}
+        {/* THR-16: its pull request's state as a badge. */}
+        {thread.pr && (
+          <div className="flex flex-wrap gap-1" data-testid="overview-row-pr">
+            <ThreadPrBadgeView pr={thread.pr} />
           </div>
         )}
         {reason && <div className="line-clamp-2 text-label-sm text-secondary" data-testid="overview-row-reason">{reason}</div>}

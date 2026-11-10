@@ -47,6 +47,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
   RPC_CHANNELS.threads.PR_ACTION,
+  RPC_CHANNELS.threads.SET_PR_SWITCH,
 ] as const
 
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -123,6 +124,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const service = getThreadsService()
     const result = service.coordinator.firstOpen(workspace.id, projectIdOrSlug)
+    // THR-16: the app has this project open now: its threads' pull requests are watched.
+    service.watchProject(workspace.id, service.project(workspace.id, projectIdOrSlug).config.id)
     // THR-04: Queued threads start once they have a place (after a restart, or once the folder is trusted).
     void service.runner.schedule(workspace.id, projectIdOrSlug)
     return result
@@ -223,6 +226,18 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
     if (!isThreadPrButton(action)) throw new Error(`Not a pull request button: ${String(action)}`)
     return getThreadsService().runner.prAction(workspace.id, projectIdOrSlug, threadId, action)
+  })
+
+  // THR-16: a PR card's switch. Only the page sends these: Merge when ready is the person's choice.
+  server.handle(RPC_CHANNELS.threads.SET_PR_SWITCH, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, name: unknown, on: unknown) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
+    if (typeof on !== 'boolean') throw new Error('A switch is on or off')
+    const watcher = getThreadsService().prWatcher
+    if (name === 'watch') return watcher.setWatching(workspace.id, projectIdOrSlug, threadId, on)
+    if (name === 'mergeWhenReady') return watcher.setMergeWhenReady(workspace.id, projectIdOrSlug, threadId, on)
+    throw new Error(`Not a pull request switch: ${String(name)}`)
   })
 }
 

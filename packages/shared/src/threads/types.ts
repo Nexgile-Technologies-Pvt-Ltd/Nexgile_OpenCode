@@ -175,8 +175,27 @@ export const threadPrSchema = z.object({
   /** Whether it merges into its base cleanly; absent or `unknown` while GitHub works it out. */
   mergeable: z.enum(['mergeable', 'conflicting', 'unknown']).optional(),
   at: isoTime,
+  /**
+   * THR-16: the PR card's switch **Tell the thread about failing checks and review comments**,
+   * turned off by the person (absent: on). The card still follows the PR.
+   */
+  watch: z.literal(false).optional(),
+  /** THR-16: the PR card's switch **Merge when ready**, turned on by the person (absent: off). */
+  mergeWhenReady: z.literal(true).optional(),
 })
 export type ThreadPr = z.infer<typeof threadPrSchema>
+
+/** THR-16: how `gh pr merge` merges: `--merge`, `--squash` or `--rebase`. */
+export const THREAD_MERGE_METHODS = ['merge', 'squash', 'rebase'] as const
+export type ThreadMergeMethod = (typeof THREAD_MERGE_METHODS)[number]
+
+/**
+ * THR-16: what the PR watcher says under a thread's card, once each: ready for review, a conflict
+ * with its base, merged (the thread is resolved), closed without merging, and Merge when ready's
+ * merge, its failure, and its repairs of a conflict or a branch behind its base (at most 3 a day).
+ */
+export const THREAD_PR_NEWS = ['ready', 'conflict', 'merged', 'closed', 'merged_when_ready', 'merge_failed', 'repairing_conflict', 'repairing_behind', 'repair_stopped'] as const
+export type ThreadPrNews = (typeof THREAD_PR_NEWS)[number]
 
 /** THR-07: at most this many points of What went wrong?. */
 export const THREAD_INSIGHTS_MAX_POINTS = 5
@@ -429,6 +448,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
    * THR-21: the person restarted the coordinator (`coordinator_restarted`).
    * THR-07: What went wrong? offered for a thread that had trouble (`insights_offer`), under its card.
    * THR-03: the coordinator added the folder the person named (`folder_added`, with its `folder`).
+   * THR-16: what the PR watcher saw on a thread's pull request (`pr_watch`, its `news` and PR
+   * `number`), under the thread's card.
    */
   /**
    * THR-15: a thread's pull request, under its card, posted when the PR is first found (`by`:
@@ -441,7 +462,7 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     by: z.literal('person').optional(),
   }),
   entry('event', {
-    event: z.enum(['first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added']),
+    event: z.enum(['first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'insights_offer', 'folder_added', 'pr_watch']),
     folder: z.string().optional(),
     detail: z.string().optional(),
     /** THR-05 `update_from_base`: the thread it was for, and how it went. */
@@ -449,6 +470,11 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     outcome: z.enum(['merged', 'up_to_date', 'conflict', 'refused', 'failed']).optional(),
     /** THR-07 `insights_offer`: why What went wrong? is offered for the thread. */
     reason: z.enum(THREAD_INSIGHTS_REASONS).optional(),
+    /** THR-16 `pr_watch`: what is new on the thread's pull request, and which one. */
+    news: z.enum(THREAD_PR_NEWS).optional(),
+    number: z.number().int().positive().optional(),
+    /** THR-16 `merged_when_ready`: how it was merged. */
+    method: z.enum(THREAD_MERGE_METHODS).optional(),
   }),
 ])
 export type ProjectChatEntry = z.infer<typeof projectChatEntrySchema>

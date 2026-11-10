@@ -8,11 +8,27 @@
  * - `prCreate`: `gh pr create --head --base --title --body-file -`, the body on stdin; a branch that
  *   has an open PR already gets that one back.
  * - `branchOnRemote`: `git ls-remote --exit-code --heads origin refs/heads/<branch>`.
+ *
+ * THR-16, for the PR watcher: `prView` (`gh pr view <n> -R <repo> --json …`), `prInlineComments`
+ * (`gh api repos/<repo>/pulls/<n>/comments`, every page), `viewerLogin` (`gh api user`),
+ * `mergeMethod` (what GitHub's Merge button offers the person: `gh repo view --json …`) and
+ * `prMerge` (`gh pr merge <n> -R <repo> --<method> --match-head-commit <head>`, so a push after
+ * the PR was read is never merged unread). Each names the PR's own host and repository, never the
+ * worktree's checkout.
  */
 
 import { spawn } from 'node:child_process'
 import { prRepoOf } from '@nexgile/shared/threads/pull-requests'
-import type { ThreadPr } from '@nexgile/shared/threads/types'
+import {
+  PR_VIEW_FIELDS,
+  PR_VIEW_OPTIONAL_FIELDS,
+  parseInlineComments,
+  parsePrView,
+  pickMergeMethod,
+  type PrInlineComment,
+  type PrView,
+} from '@nexgile/shared/threads/pr-watch'
+import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
 
 export interface CommandResult {
   code: number | null
@@ -119,7 +135,30 @@ function failure(result: CommandResult, what: string): GitHubCliError {
   return new GitHubCliError(`${what}: ${said || `exit ${result.code}`}`)
 }
 
+/** A PR as `gh` reaches it: its number, `owner/name` and address. */
+export type PrAddress = Pick<ThreadPr, 'number' | 'repo' | 'url'>
+
+const OWNER_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
+
+/**
+ * Where `gh` reads a PR: `-R owner/name` on github.com, `-R host/owner/name` and `--hostname host`
+ * on GitHub Enterprise, the host taken from the PR's own address so a call never goes elsewhere.
+ */
+export function prTarget(pr: PrAddress): { repo: string; ownerName: string; hostArgs: string[] } {
+  const host = /^https:\/\/([^/\s]+)\//.exec(pr.url)?.[1]?.toLowerCase()
+  if (!host || !OWNER_NAME.test(pr.repo) || !Number.isInteger(pr.number) || pr.number <= 0) {
+    throw new GitHubCliError(`"${pr.repo}" #${pr.number} is not a pull request gh can read.`)
+  }
+  return host === 'github.com'
+    ? { repo: pr.repo, ownerName: pr.repo, hostArgs: [] }
+    : { repo: `${host}/${pr.repo}`, ownerName: pr.repo, hostArgs: ['--hostname', host] }
+}
+
 export class ThreadGitHub {
+  /** Fields this `gh` does not know: asked for once, then left out (an older `gh`). */
+  private readonly unknownFields = new Set<string>()
+
   constructor(
     private readonly run: CommandRunner = runCommand,
     private readonly now: () => Date = () => new Date(),
@@ -166,5 +205,66 @@ export class ThreadGitHub {
     if (result.code === 0) return result.stdout.trim().length > 0
     if (result.code === 2) return false
     throw failure(result, `Could not tell whether ${branch} is on its remote`)
+  }
+
+  // ─── THR-16: watching and merging ───────────────────────────────────────
+
+  /** `gh pr view <n> -R <repo> --json …`: state, checks, reviews, comments and mergeability. */
+  async prView(cwd: string, pr: PrAddress): Promise<PrView> {
+    const target = prTarget(pr)
+    for (;;) {
+      const fields = PR_VIEW_FIELDS.filter(field => !this.unknownFields.has(field))
+      const result = await this.run(this.binary, ['pr', 'view', String(pr.number), '-R', target.repo, '--json', fields.join(',')], { cwd, timeoutMs: VIEW_MS })
+      if (result.code === 0) return parsePrView(result.stdout)
+      const unknown = /Unknown JSON field: "?(\w+)"?/i.exec(result.stderr)?.[1]
+      if (!unknown || !PR_VIEW_OPTIONAL_FIELDS.includes(unknown) || this.unknownFields.has(unknown)) throw failure(result, `Could not read pull request #${pr.number}`)
+      this.unknownFields.add(unknown)
+    }
+  }
+
+  /** The PR's inline review comments, every page (a `gh` older than `--slurp` reads the first hundred). */
+  async prInlineComments(cwd: string, pr: PrAddress): Promise<PrInlineComment[]> {
+    const target = prTarget(pr)
+    const endpoint = `repos/${target.ownerName}/pulls/${pr.number}/comments?per_page=100`
+    const read = (args: string[]) => this.run(this.binary, ['api', ...target.hostArgs, ...args, endpoint], { cwd, timeoutMs: VIEW_MS })
+    let result = await read(['--paginate', '--slurp'])
+    if (result.code !== 0 && /unknown flag:? .*slurp/i.test(result.stderr)) result = await read([])
+    if (result.code !== 0) throw failure(result, `Could not read the review comments of #${pr.number}`)
+    return parseInlineComments(result.stdout)
+  }
+
+  /** The login `gh` is signed in as on the PR's host: the person. */
+  async viewerLogin(cwd: string, pr: PrAddress): Promise<string> {
+    const target = prTarget(pr)
+    const result = await this.run(this.binary, ['api', ...target.hostArgs, 'user', '--jq', '.login'], { cwd, timeoutMs: VIEW_MS })
+    const login = result.stdout.trim()
+    if (result.code !== 0 || !/^[\w-]+(?:\[bot\])?$/.test(login)) throw failure(result, 'Could not tell who the GitHub CLI is signed in as')
+    return login
+  }
+
+  /** The merge method GitHub's Merge button offers the person, else the first the repository allows. */
+  async mergeMethod(cwd: string, pr: PrAddress): Promise<ThreadMergeMethod> {
+    const target = prTarget(pr)
+    const result = await this.run(this.binary, ['repo', 'view', target.repo, '--json', 'viewerDefaultMergeMethod,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed'], { cwd, timeoutMs: VIEW_MS })
+    if (result.code !== 0) throw failure(result, `Could not read how ${pr.repo} merges pull requests`)
+    let repo: unknown
+    try {
+      repo = JSON.parse(result.stdout)
+    } catch {
+      throw new GitHubCliError(`Could not read how ${pr.repo} merges pull requests.`)
+    }
+    const method = repo && typeof repo === 'object' ? pickMergeMethod(repo as Record<string, unknown>) : undefined
+    if (!method) throw new GitHubCliError(`${pr.repo} allows no merge method that gh can use.`)
+    return method
+  }
+
+  /** **Merge when ready**'s merge, at the head commit that was read. The branch is left on the remote. */
+  async prMerge(cwd: string, pr: PrAddress, options: { method: ThreadMergeMethod; head: string }): Promise<void> {
+    const target = prTarget(pr)
+    if (!['merge', 'squash', 'rebase'].includes(options.method) || !SHA.test(options.head)) {
+      throw new GitHubCliError(`#${pr.number} cannot be merged at "${options.head}" with "${options.method}".`)
+    }
+    const result = await this.run(this.binary, ['pr', 'merge', String(pr.number), '-R', target.repo, `--${options.method}`, '--match-head-commit', options.head], { cwd, timeoutMs: CREATE_MS })
+    if (result.code !== 0) throw failure(result, `Pull request #${pr.number} was not merged`)
   }
 }

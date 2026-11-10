@@ -29,7 +29,8 @@ import { ThreadPane } from './ThreadPane'
 import { useAtom } from 'jotai'
 import { projectOpenThreadAtom, type OpenThreadPane } from '@/atoms/project-page'
 import { useOpenThreadPane } from './useOpenThreadPane'
-import { THREAD_PR_BUTTON_KEYS, threadPrButtons, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
+import { threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
+import { PrCard, PrWatchLine, ThreadPrButtons, threadPrAction } from './ThreadPrControls'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -271,71 +272,6 @@ async function threadAction(action: ThreadAction, workspaceId: string, projectSl
 }
 
 /**
- * THR-15: a button of a thread's pull request. **Review PR** opens the address the app gives back
- * (only a PR's https address); the others act in the app.
- */
-async function threadPrAction(action: ThreadPrButton, workspaceId: string, projectSlug: string, threadId: string, t: (key: string) => string): Promise<void> {
-  try {
-    const result = await window.electronAPI.threads.prAction(workspaceId, projectSlug, threadId, action)
-    if (result.openUrl) await window.electronAPI.openUrl(result.openUrl)
-  } catch (err) {
-    toast.error(t('threads.pr.actionFailed'), { description: err instanceof Error ? err.message : String(err) })
-  }
-}
-
-/** THR-15: the buttons a thread's PR shows now (`threadPrButtons`); one runs at a time. */
-function ThreadPrButtons({ thread, onAction }: { thread: ThreadRecord; onAction: (action: ThreadPrButton) => void | Promise<void> }) {
-  const { t } = useTranslation()
-  const [busy, setBusy] = useState<ThreadPrButton | null>(null)
-  const buttons = threadPrButtons({ state: threadState(thread), pr: thread.pr, branch: thread.branch, pushed: thread.pushed })
-  if (buttons.length === 0) return null
-  const run = (action: ThreadPrButton) => {
-    setBusy(action)
-    void Promise.resolve(onAction(action)).finally(() => setBusy(null))
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-1.5" data-testid="thread-pr-buttons">
-      {buttons.map(action => (
-        <Button
-          key={action}
-          size="sm"
-          variant={action === 'merge_it' || action === 'create_pr' ? 'secondary' : 'ghost'}
-          disabled={busy !== null}
-          title={t(THREAD_PR_BUTTON_KEYS[action].hint)}
-          onClick={() => run(action)}
-          data-pr-action={action}
-        >
-          {busy === action && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}
-          {t(THREAD_PR_BUTTON_KEYS[action].label)}
-        </Button>
-      ))}
-    </div>
-  )
-}
-
-/**
- * THR-15: a thread's pull request under its card. The entry names the PR; its state and buttons
- * come from the thread's record as it is now, so the card follows the PR each time it is read.
- */
-function PrCard({ entry, thread, onAction }: { entry: Extract<ProjectChatEntry, { kind: 'pr_card' }>; thread?: ThreadRecord; onAction: (action: ThreadPrButton) => void | Promise<void> }) {
-  const { t } = useTranslation()
-  const pr = thread?.pr?.number === entry.number ? thread.pr : undefined
-  return (
-    <li className="ml-4 space-y-1.5 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" data-chat-kind="pr-card" data-thread-id={entry.threadId} data-pr-number={entry.number} data-pr-state={pr?.state}>
-      <div className="flex min-w-0 items-center gap-2">
-        <GitPullRequest className="size-4 shrink-0 text-secondary" aria-hidden="true" />
-        <span className="font-medium">{t('threads.pr.title', { pr: entry.number })}</span>
-        {pr?.title && <span className="min-w-0 truncate text-secondary">{pr.title}</span>}
-      </div>
-      {pr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusKeys(pr).map(key => t(key)).join(' · ')}</div>}
-      {entry.by === 'person' && <div className="text-label-sm text-tertiary">{t('threads.pr.openedByYou')}</div>}
-      {!thread && <div className="text-label-sm text-tertiary">{t('threads.pr.gone')}</div>}
-      {thread && pr && <ThreadPrButtons thread={thread} onAction={onAction} />}
-    </li>
-  )
-}
-
-/**
  * THR-05: a thread's worktree setup on its card: running, or failed with Retry setup and Start
  * anyway (and the end of its output).
  */
@@ -497,7 +433,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         </li>
       )
     case 'pr_card':
-      return <PrCard entry={entry} thread={thread} onAction={(action) => onPrAction(action, entry.threadId)} />
+      return <PrCard entry={entry} thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} onAction={(action) => onPrAction(action, entry.threadId)} />
     case 'thread_report':
       return (
         <li className="ml-4 space-y-1 rounded-md bg-fill-hover px-3 py-2 text-label" data-chat-kind="thread-report" data-thread-id={entry.threadId} data-outcome={entry.report.outcome}>
@@ -509,6 +445,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         </li>
       )
     case 'event':
+      if (entry.event === 'pr_watch') return <PrWatchLine entry={entry} thread={thread} />
       if (entry.event === 'update_from_base') {
         return <UpdateFromBaseLine entry={entry} thread={thread} />
       }

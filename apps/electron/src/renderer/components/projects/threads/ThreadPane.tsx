@@ -37,6 +37,7 @@ const STEP_KIND_KEYS: Record<ThreadStepKind, string> = {
   task: 'threads.pane.kind.task',
   user: 'threads.pane.kind.user',
   project: 'threads.pane.kind.project',
+  github: 'threads.pane.kind.github',
   assistant: 'threads.pane.kind.assistant',
   tool: 'threads.pane.kind.tool',
   error: 'threads.pane.kind.error',
