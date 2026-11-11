@@ -289,9 +289,9 @@ describe('migrateLegacyConfigDir end-to-end with the real storage code', () => {
     const legacy = join(home, '.craft-agent');
     const seeded = run('seed', { NEXGILE_CONFIG_DIR: legacy });
     expect(seeded.configDir).toBe(legacy);
-    expect(seeded.workspaceRootPath).toBe(join(legacy, 'workspaces', 'e2e-ws'));
+    expect(seeded.workspaceRootPath).toBe(join(legacy, 'workspaces', 'e2e-ws', '.nexgile'));
     expect(JSON.parse(readFileSync(join(legacy, 'config.json'), 'utf-8')).workspaces[0].rootPath).toBe(
-      '~/.craft-agent/workspaces/e2e-ws',
+      '~/.craft-agent/workspaces/e2e-ws/.nexgile',
     );
     const legacyBefore = snapshotTree(legacy);
 
@@ -299,7 +299,7 @@ describe('migrateLegacyConfigDir end-to-end with the real storage code', () => {
 
     expect(verified.configDir).toBe(join(home, '.nexgile'));
     expect(verified.migration.status).toBe('migrated');
-    expect(verified.workspaceRootPath).toBe(join(home, '.nexgile', 'workspaces', 'e2e-ws'));
+    expect(verified.workspaceRootPath).toBe(join(home, '.nexgile', 'workspaces', 'e2e-ws', '.nexgile'));
     expect(verified.sessionIds).toEqual([seeded.sessionId]);
     expect(verified.credentialValue).toBe('sk-e2e-secret');
     expect(snapshotTree(legacy)).toEqual(legacyBefore);
