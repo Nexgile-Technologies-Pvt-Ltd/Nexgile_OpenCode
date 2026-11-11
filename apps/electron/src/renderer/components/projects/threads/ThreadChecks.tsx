@@ -5,7 +5,8 @@
  * the second opinion found. A report's "Done when" lines, met or not, show under the report.
  *
  * The lines read as a checklist: a dashed circle until the thread's last report says a line is met
- * (a check) or not (a cross), with how many are met beside the title. On a card in the project chat
+ * (a check) or not (a cross), the loader's mark (still) on those not met while it works, with how
+ * many are met beside the title. On a card in the project chat
  * the list folds under its title; a thread's pane shows it in a card of its own.
  */
 
@@ -79,8 +80,6 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = fa
           <ListChecks className="size-3.5 shrink-0" aria-hidden="true" />
           <span>{t('threads.doneWhen.title')}</span>
           {lines.length > 0 && <span className="font-normal tabular-nums text-tertiary" data-testid="done-when-count">{met}/{lines.length}</span>}
-          {/* While it works, a spinner says the lines are being worked on (each is checked when it reports). */}
-          {thread.running && <Loader2 className="size-3 shrink-0 animate-spin text-accent" aria-hidden="true" data-testid="done-when-working" />}
           <ChevronDown className={cn('size-3.5 shrink-0 text-tertiary transition-transform', !shown && '-rotate-90')} aria-hidden="true" />
         </button>
         {!editing && shown && (
@@ -137,7 +136,10 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = fa
                   ? <CircleCheck className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden="true" />
                   : done === false
                     ? <CircleX className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-hidden="true" />
-                    : <CircleDashed className="mt-0.5 size-3.5 shrink-0 text-tertiary" aria-hidden="true" />}
+                    // While it works, a line not yet met is in progress: the loader's mark, still (not turning).
+                    : thread.running
+                      ? <Loader2 className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden="true" data-testid="done-when-working" />
+                      : <CircleDashed className="mt-0.5 size-3.5 shrink-0 text-tertiary" aria-hidden="true" />}
                 <span className={done === true ? 'text-secondary' : 'text-foreground'}>{line}</span>
               </li>
             )
