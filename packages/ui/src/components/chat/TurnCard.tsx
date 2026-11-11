@@ -124,6 +124,8 @@ export interface ActivityItem {
   depth?: number     // Nesting level (0 = root, 1 = child, etc.)
   // Status activities (e.g., compacting)
   statusType?: string  // e.g., 'compacting'
+  /** A skill's or command's `!` commands (SKL-07): the "Ran 2 commands for git-context" row */
+  skillCommandsRan?: import('@nexgile/core').SkillCommandsRan
   // Background task fields
   taskId?: string         // For background Task tools
   shellId?: string        // For background Bash shells

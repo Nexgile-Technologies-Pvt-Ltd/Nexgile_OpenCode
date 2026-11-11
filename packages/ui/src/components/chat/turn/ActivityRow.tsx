@@ -8,6 +8,7 @@ import type { ActivityItem } from '../TurnCard'
 import { formatDuration } from '../turn-utils'
 import { ResultGlyph, ToolIcon } from './ActivityIcons'
 import { ComputerUseScreenshot } from './ComputerUseScreenshot'
+import { SkillCommandsRanRow } from './SkillCommandsRanRow'
 import { extractComputerUseScreenshotPath, isComputerUseToolName } from '@nexgile/shared/computer-use/types'
 import {
   computeEditWriteDiffStats,
@@ -113,6 +114,11 @@ export function ActivityRow({
         <span className="min-w-0 flex-1 truncate">{displayContent}</span>
       </RowShell>
     )
+  }
+
+  // A skill's or command's `!` commands (SKL-07): opens to each command and its output
+  if (activity.type === 'status' && activity.skillCommandsRan) {
+    return <SkillCommandsRanRow ran={activity.skillCommandsRan} className={className} style={style} />
   }
 
   // Status activities (e.g., compacting) - system-level line

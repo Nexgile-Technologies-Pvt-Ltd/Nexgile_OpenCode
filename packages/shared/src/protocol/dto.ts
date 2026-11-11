@@ -610,6 +610,7 @@ export type SessionEvent =
   | { type: 'hook_confirm'; sessionId: string; message: Message }
   /** A skill suggested from the session's work (SKL-08): added after the task, and sent again each time it is answered. */
   | { type: 'skill_proposal'; sessionId: string; message: Message }
+  | { type: 'skill_commands_ran'; sessionId: string; message: Message }
   | { type: 'sources_changed'; sessionId: string; enabledSourceSlugs: string[] }
   | { type: 'coding_mode_changed'; sessionId: string; codingMode: boolean }
   | { type: 'agent_changed'; sessionId: string; agentId: string | null }

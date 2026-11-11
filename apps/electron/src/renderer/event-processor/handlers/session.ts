@@ -29,6 +29,7 @@ import type {
   PlanSubmittedEvent,
   HookConfirmEvent,
   SkillProposalEvent,
+  SkillCommandsRanEvent,
   StatusEvent,
   RetryEvent,
   InfoEvent,
@@ -1003,7 +1004,7 @@ export function handleCredentialRequest(
  */
 export function handleHookConfirm(
   state: SessionState,
-  event: HookConfirmEvent | SkillProposalEvent
+  event: HookConfirmEvent | SkillProposalEvent | SkillCommandsRanEvent
 ): ProcessResult {
   const { session, streaming } = state
   const index = session.messages.findIndex(m => m.id === event.message.id)

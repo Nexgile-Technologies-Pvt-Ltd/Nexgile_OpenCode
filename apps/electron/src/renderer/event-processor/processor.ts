@@ -231,6 +231,8 @@ export function processEvent(
     case 'hook_confirm':
     // A skill suggestion's card (SKL-08) is added and replaced the same way
     case 'skill_proposal':
+    // A skill's commands' row (SKL-07) too
+    case 'skill_commands_ran':
       return handleHookConfirm(state, event)
 
     case 'user_message':

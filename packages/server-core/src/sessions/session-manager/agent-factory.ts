@@ -857,7 +857,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       toolName: string;
       command?: string;
       description: string;
-      type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review';
+      type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands';
       appName?: string;
       reason?: string;
       impact?: string;
@@ -870,10 +870,14 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       denyRule?: import('@nexgile/shared/agent/modes').PermissionRule;
       reviewToolCallIds?: string[];
       reviewFiles?: string[];
+      skillCommands?: string[];
+      skillCommandsOf?: 'skill' | 'command';
+      skillName?: string;
     }) => {
       sessionLog.info(`Permission request for session ${managed.id}:`, request.command)
       // hooks.json PermissionRequest / Notification hooks (MSH-12) run beside the card
-      if (request.type !== 'supervised_review') {
+      // A folder's skill commands card (SKL-07) is the person's alone: no hook answers it
+      if (request.type !== 'supervised_review' && request.type !== 'skill_commands') {
         managed.agent?.notePermissionRequest?.({ requestId: request.requestId, toolName: request.toolName, ...(request.command ? { command: request.command } : {}), ...(request.type ? { type: request.type } : {}) })
       }
       let brokerMetadata: {
@@ -953,7 +957,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // was stopped or deleted, or the agent was rebuilt; the agent side is then denied so nothing
       // waits on it. A new turn alone does not drop it: keep-alive background agents still wait.
       // A Supervised-mode review (#35) is not a tool call: no risk badges.
-      if (request.type === 'admin_approval' || request.type === 'supervised_review' || !this.decisionFeatureActive('riskBadges')) {
+      if (request.type === 'admin_approval' || request.type === 'supervised_review' || request.type === 'skill_commands' || !this.decisionFeatureActive('riskBadges')) {
         emitPrompt()
       } else {
         const askedIn = { agent: managed.agent, stopEpoch: managed.stopEpoch ?? 0 }
@@ -1015,6 +1019,20 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     // A browser screenshot the model could not see (BRW-15): the chat says so once
     managed.agent.onBrowserTextOnly = (model) => {
       noteBrowserTextOnly.call(this, managed, model)
+    }
+
+    // A skill's or command's `!` commands (SKL-07): the "Ran 2 commands for git-context" row
+    managed.agent.onSkillCommandsRan = (ran) => {
+      const message: Message = {
+        id: `skillcommands-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        role: 'info',
+        content: `Ran ${ran.entries.filter(entry => entry.notRun === undefined).length} of ${ran.entries.length} commands for ${ran.of === 'command' ? '/' : ''}${ran.name}`,
+        timestamp: this.monotonic(),
+        skillCommandsRan: ran,
+      }
+      managed.messages.push(message)
+      this.persistSession(managed)
+      this.sendEvent({ type: 'skill_commands_ran', sessionId: managed.id, message }, managed.workspace.id)
     }
 
     // Wire up onPlanSubmitted to add plan message to conversation

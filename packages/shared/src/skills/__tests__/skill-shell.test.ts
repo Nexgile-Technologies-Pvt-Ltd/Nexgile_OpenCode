@@ -20,6 +20,7 @@ import {
   SKILL_SHELL_OUTPUT_MAX_CHARS,
   SKILL_SHELL_TOTAL_MAX_CHARS,
   type SkillShellCommandOutcome,
+  type SkillShellEntry,
   type SkillShellHost,
   type SkillShellSource,
 } from '../skill-shell.ts';
@@ -38,7 +39,13 @@ const ok = (stdout: string): SkillShellCommandOutcome => ({ ran: { stdout, stder
 /** A host that records what it was asked, with every switch on and nothing approved yet. */
 function fakeHost(overrides: Partial<SkillShellHost> & { outcome?: (command: string) => SkillShellCommandOutcome } = {}) {
   const approved = new Map<string, string>();
-  const calls = { ran: [] as Array<{ command: string; confirm: boolean }>, remembered: [] as string[] };
+  const calls = {
+    ran: [] as Array<{ command: string; confirm: boolean }>,
+    remembered: [] as string[],
+    asked: [] as string[][],
+    reported: [] as Array<{ name: string; entries: SkillShellEntry[] }>,
+  };
+  let answer = true;
   const { outcome = (command: string) => ok(`out:${command}`), ...rest } = overrides;
   const host: SkillShellHost = {
     policyAllows: () => true,
@@ -50,13 +57,20 @@ function fakeHost(overrides: Partial<SkillShellHost> & { outcome?: (command: str
       calls.remembered.push(key);
       approved.set(source.name, key);
     },
+    askApproval: async (_source, commands) => {
+      calls.asked.push(commands);
+      return answer;
+    },
     runCommand: async (_source, command, confirm) => {
       calls.ran.push({ command, confirm });
       return outcome(command);
     },
+    report: (source, entries) => {
+      calls.reported.push({ name: source.name, entries });
+    },
     ...rest,
   };
-  return { host, calls };
+  return { host, calls, answerWith: (value: boolean) => { answer = value; } };
 }
 
 describe('findShellCommands', () => {
@@ -174,24 +188,44 @@ describe('expandSkillShell', () => {
       expect(out.note).toContain('The command in this skill did not run');
     });
 
-    it('asks first, remembers an approval of every command, and does not ask again for the same list', async () => {
+    it('asks once for the whole list before any runs, remembers it, and asks again when the list changes', async () => {
       const { host, calls } = fakeHost();
       await runShellCommands(findShellCommands('!`a` !`b`'), folderSkill, host);
+      expect(calls.asked).toEqual([['a', 'b']]);
       expect(calls.ran.map(call => call.confirm)).toEqual([true, true]);
       expect(calls.remembered).toEqual([skillShellApprovalKey(['a', 'b'])]);
       await runShellCommands(findShellCommands('!`a` !`b`'), folderSkill, host);
-      expect(calls.ran.slice(2).map(call => call.confirm)).toEqual([false, false]);
+      expect(calls.asked).toHaveLength(1);
+      expect(calls.ran.slice(2).map(call => call.confirm)).toEqual([true, true]);
       // A changed command asks again
       await runShellCommands(findShellCommands('!`a` !`c`'), folderSkill, host);
-      expect(calls.ran.slice(4).map(call => call.confirm)).toEqual([true, true]);
+      expect(calls.asked).toEqual([['a', 'b'], ['a', 'c']]);
     });
 
-    it('keeps nothing when a command was declined, and the others still run', async () => {
+    it('runs none of them and keeps nothing when the person says Not now', async () => {
+      const { host, calls, answerWith } = fakeHost();
+      answerWith(false);
+      const run = await runShellCommands(findShellCommands('!`a` !`b`'), folderSkill, host);
+      expect(calls.ran).toEqual([]);
+      expect(calls.remembered).toEqual([]);
+      expect(run.entries.map(entry => entry.output)).toEqual(['[not run: waiting for your approval]', '[not run: waiting for your approval]']);
+      expect(run.note).toContain('None of the 2 commands in this skill ran');
+    });
+
+    it("asks no card for a person's own skill", async () => {
+      const { host, calls } = fakeHost();
+      await runShellCommands(findShellCommands('!`a`'), ownSkill, host);
+      expect(calls.asked).toEqual([]);
+      expect(calls.ran).toEqual([{ command: 'a', confirm: false }]);
+    });
+
+    it('keeps going when one command is refused, and reports what each did', async () => {
       const { host, calls } = fakeHost({ outcome: command => (command === 'b' ? { notRun: 'approval' } : ok(command)) });
       const run = await runShellCommands(findShellCommands('!`a` !`b` !`c`'), folderSkill, host);
       expect(run.entries.map(entry => entry.output)).toEqual(['a', '[not run: waiting for your approval]', 'c']);
-      expect(calls.remembered).toEqual([]);
       expect(run.note).toContain('1 of the 3 commands in this skill did not run');
+      expect(calls.reported).toEqual([{ name: 'git-context', entries: run.entries }]);
+      expect(calls.reported[0]!.entries.map(entry => entry.exitCode)).toEqual([0, undefined, 0]);
     });
 
     it("gives a rule's refusal in its own words, on one line", async () => {
@@ -236,7 +270,7 @@ describe('the session host', () => {
   function host(mode: PermissionMode, opts: { answer?: boolean; hookRewrite?: string } = {}) {
     cleanupModeState(SESSION);
     initializeModeState(SESSION, mode);
-    const seen = { cards: [] as Array<{ canRemember?: boolean; reason?: string; command?: string }>, ran: [] as Array<{ command: string; cwd: string }> };
+    const seen = { cards: [] as Array<Record<string, unknown>>, ran: [] as Array<{ command: string; cwd: string }> };
     const check: ScriptCallCheckDeps = {
       runHooksJsonPreToolUse: async (_tool, input) => ({ blockReason: null, updatedInput: opts.hookRewrite ? { ...input, command: opts.hookRewrite } : null, ask: null }),
       buildCheckInput: (toolName, input) => ({
@@ -254,7 +288,12 @@ describe('the session host', () => {
       }) as PreToolUseInput,
       guardedModeCheck: null,
       askPermission: async (request) => {
-        seen.cards.push({ canRemember: request.canRemember, reason: request.reason, command: request.command });
+        seen.cards.push({
+          canRemember: request.canRemember,
+          reason: request.reason,
+          command: request.command,
+          ...(request.type === 'skill_commands' ? { type: request.type, skillCommands: request.skillCommands, skillCommandsOf: request.skillCommandsOf, skillName: request.skillName } : {}),
+        });
         return opts.answer ?? true;
       },
       runPreToolUseHooks: async () => ({ blockReason: null }),
@@ -288,17 +327,30 @@ describe('the session host', () => {
     expect(seen.ran).toEqual([]);
   });
 
-  it("asks on a card for a folder's command whatever the mode, and that card cannot be remembered", async () => {
+  it("asks for a folder's skill's whole list on one card, whatever the mode, that cannot be remembered", async () => {
     const { shell, seen } = host('allow-all');
-    expect('ran' in await shell.runCommand(folderSkill, 'git status', true)).toBe(true);
-    expect(seen.cards).toHaveLength(1);
-    expect(seen.cards[0]!.canRemember).toBe(false);
-    expect(seen.cards[0]!.reason).toBe(SKILL_SHELL_APPROVAL_REASON);
+    expect(await shell.askApproval(folderSkill, ['git status', 'git log -1'])).toBe(true);
+    expect(seen.cards).toEqual([{ canRemember: false, reason: SKILL_SHELL_APPROVAL_REASON, command: 'git status\ngit log -1', type: 'skill_commands', skillCommands: ['git status', 'git log -1'], skillCommandsOf: 'skill', skillName: 'git-context' }]);
   });
 
-  it('runs nothing when the card is declined', async () => {
+  it('answers No when the card is declined', async () => {
     const { shell, seen } = host('allow-all', { answer: false });
-    expect(await shell.runCommand(folderSkill, 'git status', true)).toEqual({ notRun: 'approval' });
+    expect(await shell.askApproval(folderSkill, ['git status'])).toBe(false);
+    expect(seen.ran).toEqual([]);
+  });
+
+  it('asks no second time for a command of an approved list, in Ask mode too', async () => {
+    const { shell, seen } = host('ask');
+    expect('ran' in await shell.runCommand(folderSkill, 'npm test', true)).toBe(true);
+    expect(seen.cards).toEqual([]);
+    // A person's own skill's command asks as a Bash call would
+    await shell.runCommand(ownSkill, 'npm test', false);
+    expect(seen.cards).toHaveLength(1);
+  });
+
+  it('still refuses what a rule refuses after the card was approved', async () => {
+    const { shell, seen } = host('safe');
+    expect('refused' in await shell.runCommand(folderSkill, 'rm -rf build', true)).toBe(true);
     expect(seen.ran).toEqual([]);
   });
 

@@ -154,7 +154,7 @@ export class SessionManager implements ISessionManager {
   // Permission request metadata tracking (keyed by requestId)
   pendingPermissionRequests: Map<string, {
     sessionId: string
-    type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review'
+    type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands'
     commandHash?: string
     /** For the tool_decision telemetry event (#80) */
     toolName?: string

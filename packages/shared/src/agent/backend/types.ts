@@ -70,7 +70,7 @@ export type AgentProvider = ModelProvider;
 /**
  * Permission prompt types for different tool categories.
  */
-export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review';
+export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands';
 
 /**
  * Permission request callback signature.
@@ -99,6 +99,10 @@ export type PermissionCallback = (request: {
   reviewToolCallIds?: string[];
   /** Supervised-mode review (#35): files with changes waiting for review. */
   reviewFiles?: string[];
+  /** A folder's skill or command asks to run these `!` commands (SKL-07). */
+  skillCommands?: string[];
+  skillCommandsOf?: 'skill' | 'command';
+  skillName?: string;
 }) => void;
 
 /**
@@ -755,6 +759,9 @@ export interface AgentBackend {
 
   /** A browser screenshot was kept from the model because it cannot see images (BRW-15) */
   onBrowserTextOnly?: ((model: string) => void) | null;
+
+  /** A skill's or command's `!` commands ran, or some did not (SKL-07): the chat's "Ran N commands for X" row */
+  onSkillCommandsRan?: ((ran: import('@nexgile/core/types').SkillCommandsRan) => void) | null;
 
   /** Whether the session's model sees images (BRW-15); missing: it does */
   modelSeesImages?(): boolean;

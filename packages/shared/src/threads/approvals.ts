@@ -52,6 +52,8 @@ export function threadAskLine(ask: ThreadAsk): { key: string; detail: string } {
       return { key: 'threads.ask.line.use', detail: cut(ask.tool) }
     case 'supervised_review':
       return { key: 'threads.ask.line.review', detail: cut(ask.description ?? ask.tool) }
+    case 'skill_commands':
+      return { key: 'threads.ask.line.run', detail: cut(ask.command ?? ask.tool) }
     default:
       return { key: 'threads.ask.line.other', detail: cut(ask.description || ask.command || ask.tool) }
   }
@@ -59,7 +61,8 @@ export function threadAskLine(ask: ThreadAsk): { key: string; detail: string } {
 
 /** Whether **Allow for this thread** may answer this ask (it never answers the always-ask kinds). */
 export function askCoveredByAllowForThread(ask: Pick<ThreadAsk, 'kind' | 'alwaysAsk'>): boolean {
-  return ask.kind !== 'admin_approval' && ask.kind !== 'supervised_review' && !ask.alwaysAsk
+  // A folder's skill commands (SKL-07) are approved only by the person, on their own card
+  return ask.kind !== 'admin_approval' && ask.kind !== 'supervised_review' && ask.kind !== 'skill_commands' && !ask.alwaysAsk
 }
 
 /** Whether two lists of asks say the same (so a record is written only on a change). */

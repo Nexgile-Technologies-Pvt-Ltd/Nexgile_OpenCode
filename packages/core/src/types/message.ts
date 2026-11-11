@@ -325,6 +325,26 @@ export interface SkillProposalCard {
   error?: string;
 }
 
+/**
+ * What a skill's or command's `!` commands did (SKL-07): the "Ran 2 commands for git-context"
+ * row in the chat (an `info` message with `skillCommandsRan`), which opens to each command, its
+ * exit code and its output.
+ */
+export interface SkillCommandsRan {
+  of: 'skill' | 'command';
+  /** The skill's name, or the command's (without `/`). */
+  name: string;
+  entries: Array<{
+    command: string;
+    /** What took its place in the text (its output, cut as the model saw it). */
+    output?: string;
+    /** Its exit code; `timeout` when it was stopped at the limit. */
+    exitCode?: number | 'timeout';
+    /** Set when it did not run, with why. */
+    notRun?: string;
+  }>;
+}
+
 export interface Message {
   id: string;
   role: MessageRole;
@@ -411,6 +431,8 @@ export interface Message {
   hookConfirm?: HookConfirmState;
   /** A skill suggested from the session's work (role 'info'; SKL-08). */
   skillProposal?: SkillProposalCard;
+  /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
+  skillCommandsRan?: SkillCommandsRan;
   // Auth-request-specific fields (for role='auth-request')
   authRequestId?: string;         // Unique ID for the auth request
   authRequestType?: AuthRequestType;
@@ -499,6 +521,8 @@ export interface StoredMessage {
   hookConfirm?: HookConfirmState;
   /** A skill suggested from the session's work (role 'info'; SKL-08). */
   skillProposal?: SkillProposalCard;
+  /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
+  skillCommandsRan?: SkillCommandsRan;
   // Auth-request-specific fields (for role='auth-request')
   authRequestId?: string;
   authRequestType?: AuthRequestType;
@@ -612,7 +636,7 @@ export interface TypedError {
 /**
  * Permission request type categories
  */
-export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'computer_use' | 'supervised_review';
+export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'computer_use' | 'supervised_review' | 'skill_commands';
 
 /**
  * What a permission prompt's action does, as judged by the decision model
@@ -665,6 +689,13 @@ export interface PermissionRequest {
    */
   reviewToolCallIds?: string[];
   reviewFiles?: string[];
+  /**
+   * A folder's skill or command asks to run its `!` commands (`type: 'skill_commands'`, SKL-07):
+   * the exact list, whose it is, and its name. Only the person answers this card.
+   */
+  skillCommands?: string[];
+  skillCommandsOf?: 'skill' | 'command';
+  skillName?: string;
 }
 
 /** A deny rule suggested by a permission prompt (see `PermissionRequest.denyRule`). */

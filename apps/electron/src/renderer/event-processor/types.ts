@@ -272,6 +272,13 @@ export interface SkillProposalEvent {
   message: Message
 }
 
+/** What a skill's or command's `!` commands did (SKL-07): the chat's "Ran N commands for X" row */
+export interface SkillCommandsRanEvent {
+  type: 'skill_commands_ran'
+  sessionId: string
+  message: Message
+}
+
 export interface PlanSubmittedEvent {
   type: 'plan_submitted'
   sessionId: string
@@ -630,6 +637,7 @@ export type AgentEvent =
   | PlanSubmittedEvent
   | HookConfirmEvent
   | SkillProposalEvent
+  | SkillCommandsRanEvent
   | StatusEvent
   | InfoEvent
   | InterruptedEvent

@@ -100,10 +100,18 @@ export interface SkillShellHost {
   isApproved(source: SkillShellSource, key: string): boolean;
   remember(source: SkillShellSource, key: string): void;
   /**
-   * Run one command: the decision a Bash call goes through, then the run. `confirm` asks on an
-   * approval card whatever the permission mode (a folder's commands not yet approved).
+   * Ask the person, on one card listing every command, whether a folder's skill or command may
+   * run them ("Run these commands for this skill" / "Not now"). Only the person answers it.
    */
-  runCommand(source: SkillShellSource, command: string, confirm: boolean): Promise<SkillShellCommandOutcome>;
+  askApproval(source: SkillShellSource, commands: string[]): Promise<boolean>;
+  /**
+   * Run one command: the decision a Bash call goes through, then the run. `approved` says the
+   * person approved this exact list on the card, so the command asks no second time (rules,
+   * hooks and the always-ask class still apply).
+   */
+  runCommand(source: SkillShellSource, command: string, approved: boolean): Promise<SkillShellCommandOutcome>;
+  /** What the commands did, for the chat's "Ran N commands for X" row. */
+  report?(source: SkillShellSource, entries: SkillShellEntry[]): void;
 }
 
 /** One command as the model's text shows it. */
@@ -429,37 +437,40 @@ export async function runShellCommands(spans: readonly SkillShellSpan[], source:
   const kind = host.shellKind();
   const commands = spans.map(span => fillSkillDir(span.command, source.dir, kind));
   let entries: SkillShellEntry[] | undefined;
-  let confirm = false;
-  let key: string | undefined;
+  let approved = false;
   if (!host.policyAllows()) entries = noneRun(commands, 'policy');
   else if (!host.settingOn()) entries = noneRun(commands, 'setting');
+  // An untrusted folder never runs them, and no card asks
   else if (source.repository && !host.folderTrusted()) entries = noneRun(commands, 'untrusted');
   else if (source.repository) {
-    key = skillShellApprovalKey(commands);
-    confirm = !host.isApproved(source, key);
+    // One card for the whole list, before any runs; a changed list asks again
+    const key = skillShellApprovalKey(commands);
+    approved = host.isApproved(source, key);
+    if (!approved && commands.length > 0) {
+      approved = await host.askApproval(source, commands);
+      if (approved) host.remember(source, key);
+      else entries = noneRun(commands, 'approval');
+    }
   }
 
   if (!entries) {
     entries = [];
     let budget = SKILL_SHELL_TOTAL_MAX_CHARS;
-    let allApproved = true;
     for (const command of commands) {
-      const outcome = await host.runCommand(source, command, confirm);
+      const outcome = await host.runCommand(source, command, approved);
       if ('ran' in outcome) {
         const formatted = formatOutcome(outcome.ran, budget);
         budget -= formatted.used;
         entries.push({ command, output: formatted.text, exitCode: formatted.code });
       } else if ('notRun' in outcome) {
-        allApproved = false;
         entries.push({ command, output: notRunMark(outcome.notRun), notRun: SKILL_SHELL_NOT_RUN_TEXT[outcome.notRun] });
       } else {
-        allApproved = false;
         entries.push({ command, output: notRunMark(outcome), notRun: oneLine(outcome.refused) });
       }
     }
-    if (confirm && key && allApproved) host.remember(source, key);
   }
 
+  if (entries.length > 0) host.report?.(source, entries);
   const missing = entries.filter(entry => entry.notRun !== undefined).length;
   return { entries, ...(missing > 0 ? { note: missingNote(source, missing, entries.length) } : {}) };
 }

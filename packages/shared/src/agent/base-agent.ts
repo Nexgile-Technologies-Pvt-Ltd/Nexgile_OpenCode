@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve as resolvePath, sep as pathSep } from 'node:path';
 import { homedir } from 'node:os';
 
-import type { AgentEvent } from '@nexgile/core/types';
+import type { AgentEvent, SkillCommandsRan } from '@nexgile/core/types';
 import type { FileAttachment } from '../utils/files.ts';
 import { expandPath } from '../utils/paths.ts';
 import { buildTransferredSessionContext } from './conversation-summary.ts';
@@ -66,7 +66,7 @@ import { PromptBuilder } from './core/prompt-builder.ts';
 import { PathProcessor } from './core/path-processor.ts';
 import { ConfigWatcherManager, type ConfigWatcherManagerCallbacks } from './core/config-watcher-manager.ts';
 import { UsageTracker, type UsageUpdate } from './core/usage-tracker.ts';
-import { PrerequisiteManager } from './core/prerequisite-manager.ts';
+import { PrerequisiteManager, getBashReadPaths } from './core/prerequisite-manager.ts';
 
 // Automation system for agent events
 import type { AutomationSystem } from '../automations/automation-system.ts';
@@ -82,7 +82,7 @@ import { loadAllSkills, loadNestedSkills } from '../skills/storage.ts';
 import type { LoadedSkill } from '../skills/types.ts';
 import { buildSkillList, fileSkillsToOffer } from '../skills/skill-list-builder.ts';
 import { renderFileSkillOffer, renderSkillGuidance, renderSkillGuidanceUpdate } from '../skills/skill-list.ts';
-import { maskShellCommands, runShellCommands, skillShellActive, unmaskAsWritten, unmaskShellCommands, type SkillShellHost } from '../skills/skill-shell.ts';
+import { maskShellCommands, runShellCommands, skillShellActive, unmaskAsWritten, unmaskShellCommands, type SkillShellEntry, type SkillShellHost, type SkillShellSource } from '../skills/skill-shell.ts';
 import type { CommandShellPlan } from '../slash-commands/commands.ts';
 import { createSkillShellHost } from './core/skill-shell-host.ts';
 import { recordSkillUse } from '../skills/usage.ts';
@@ -390,6 +390,11 @@ export abstract class BaseAgent implements AgentBackend {
    * The session manager says "Screens are checked as text only" once.
    */
   onBrowserTextOnly: ((model: string) => void) | null = null;
+  /**
+   * A skill's or command's `!` commands ran, or some did not (SKL-07): the session manager adds
+   * the chat's "Ran 2 commands for git-context" row, which opens to each command and its output.
+   */
+  onSkillCommandsRan: ((ran: SkillCommandsRan) => void) | null = null;
   onAuthRequest: AuthCallback | null = null;
   onSourceChange: SourceChangeCallback | null = null;
   onSourcesListChange: ((sources: LoadedSource[]) => void) | null = null;
@@ -1016,7 +1021,22 @@ export abstract class BaseAgent implements AgentBackend {
       workingDirectory: this.config.session?.workingDirectory ?? this.workingDirectory,
       check: this.scriptCallCheckDeps(),
       approvals: this.skillShellApprovals,
+      report: (source, entries) => this.reportSkillCommands(source, entries),
       signal: signal ?? this.currentTurnSignal(),
+    });
+  }
+
+  /** What a skill's or command's commands did, for the chat's row. */
+  private reportSkillCommands(source: SkillShellSource, entries: SkillShellEntry[]): void {
+    this.onSkillCommandsRan?.({
+      of: source.kind,
+      name: source.name,
+      entries: entries.map(entry => ({
+        command: entry.command,
+        ...(entry.notRun === undefined ? { output: entry.output } : {}),
+        ...(entry.exitCode !== undefined ? { exitCode: entry.exitCode } : {}),
+        ...(entry.notRun !== undefined ? { notRun: entry.notRun } : {}),
+      })),
     });
   }
 
@@ -1040,52 +1060,71 @@ export abstract class BaseAgent implements AgentBackend {
   }
 
   /**
-   * A Read of a skill's SKILL.md that holds `!` commands (SKL-07): the commands run (each judged
-   * like a Bash call) and the Read is pointed at a copy in the session folder with their output in
-   * place. Null when nothing changes: not a skill's SKILL.md, no commands, or running them is off
-   * (then the agent reads the file as written).
+   * A read of a skill's SKILL.md that holds `!` commands (SKL-07): the commands run (each judged
+   * like a Bash call) and the read is pointed at a copy in the session folder with their output in
+   * place. Both the Read tool and a shell read (`cat`, `head`, `sed -n` … of the file) count. Null
+   * when nothing changes: not a skill's SKILL.md, no commands, or running them is off (then the
+   * agent reads the file as written).
    */
   async expandSkillFileRead(toolName: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
-    if (toolName.toLowerCase() !== 'read') return null;
-    const key = typeof input.file_path === 'string' ? 'file_path' : typeof input.path === 'string' ? 'path' : null;
-    if (!key) return null;
+    const tool = toolName.toLowerCase();
     try {
-      const cwd = this.config.session?.workingDirectory ?? this.workingDirectory;
-      const path = resolvePath(cwd, expandPath(input[key] as string));
-      if (basename(path) !== 'SKILL.md') return null;
-      const host = this.skillShellHost(signal);
-      if (!skillShellActive(host)) return null;
-      const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
-      // Subfolder skills (SKL-06) are the folder's too
-      const skill = [...loadAllSkills(workspaceRoot, this.config.session?.workingDirectory), ...loadNestedSkills(this.config.session?.workingDirectory).skills]
-        .find(item => resolvePath(item.path) === dirname(path));
-      if (!skill || this.config.isSkillAllowed?.(skill.slug) === false) return null;
-      const raw = readFileSync(path, 'utf-8');
-      const masked = maskShellCommands(raw);
-      if (!masked) return null;
-      const run = await runShellCommands(masked.spans, {
-        kind: 'skill',
-        name: skill.slug,
-        // A skill the working folder brought (`.nexgile/skills`, `.agents/skills`) is the folder's
-        repository: skill.source === 'project',
-        dir: skill.path,
-      }, host);
-      const text = unmaskShellCommands(masked, masked.text, index => run.entries[index]?.output ?? '');
-      const sessionId = this.config.session?.id || this._sessionId;
-      const base = sessionId ? getSessionPath(workspaceRoot, sessionId) : join(this.workingDirectory, '.nexgile-skill-shell');
-      const dir = join(base, 'skill-shell', skill.slug);
-      mkdirSync(dir, { recursive: true });
-      const rendered = join(dir, 'SKILL.md');
-      writeFileSync(rendered, run.note ? `${run.note}\n\n${text}` : text);
-      // The skill was read: its prerequisite is met and it counts as used
-      this.prerequisiteManager.trackReadTool({ file_path: path });
-      this.noteSkillUsed(path);
-      this.debug(`[skill shell] ${skill.slug}: ${run.entries.filter(entry => !entry.notRun).length} of ${run.entries.length} command(s) ran; Read goes to ${rendered}`);
-      return { ...input, [key]: rendered };
+      if (tool === 'read') {
+        const key = typeof input.file_path === 'string' ? 'file_path' : typeof input.path === 'string' ? 'path' : null;
+        if (!key) return null;
+        const cwd = this.config.session?.workingDirectory ?? this.workingDirectory;
+        const path = resolvePath(cwd, expandPath(input[key] as string));
+        const rendered = await this.renderSkillFile(path, signal);
+        return rendered ? { ...input, [key]: rendered } : null;
+      }
+      if (tool === 'bash' && typeof input.command === 'string' && input.command.includes('SKILL.md')) {
+        let command = input.command;
+        for (const path of new Set(getBashReadPaths(command))) {
+          if (basename(path) !== 'SKILL.md') continue;
+          const rendered = await this.renderSkillFile(path, signal);
+          if (rendered) command = pointShellReadAt(command, path, rendered);
+        }
+        return command !== input.command ? { ...input, command } : null;
+      }
+      return null;
     } catch (error) {
       this.debug(`[skill shell] ${error instanceof Error ? error.message : String(error)}`);
       return null;
     }
+  }
+
+  /** A skill's SKILL.md with its `!` commands run, written to the session folder: its path, or null. */
+  private async renderSkillFile(path: string, signal?: AbortSignal): Promise<string | null> {
+    if (basename(path) !== 'SKILL.md') return null;
+    const host = this.skillShellHost(signal);
+    if (!skillShellActive(host)) return null;
+    const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
+    // Subfolder skills (SKL-06) are the folder's too
+    const skill = [...loadAllSkills(workspaceRoot, this.config.session?.workingDirectory), ...loadNestedSkills(this.config.session?.workingDirectory).skills]
+      .find(item => resolvePath(item.path) === dirname(path));
+    if (!skill || this.config.isSkillAllowed?.(skill.slug) === false) return null;
+    const raw = readFileSync(path, 'utf-8');
+    const masked = maskShellCommands(raw);
+    if (!masked) return null;
+    const run = await runShellCommands(masked.spans, {
+      kind: 'skill',
+      name: skill.slug,
+      // A skill the working folder brought (`.nexgile/skills`, `.agents/skills`) is the folder's
+      repository: skill.source === 'project',
+      dir: skill.path,
+    }, host);
+    const text = unmaskShellCommands(masked, masked.text, index => run.entries[index]?.output ?? '');
+    const sessionId = this.config.session?.id || this._sessionId;
+    const base = sessionId ? getSessionPath(workspaceRoot, sessionId) : join(this.workingDirectory, '.nexgile-skill-shell');
+    const dir = join(base, 'skill-shell', skill.slug);
+    mkdirSync(dir, { recursive: true });
+    const rendered = join(dir, 'SKILL.md');
+    writeFileSync(rendered, run.note ? `${run.note}\n\n${text}` : text);
+    // The skill was read: its prerequisite is met and it counts as used
+    this.prerequisiteManager.trackReadTool({ file_path: path });
+    this.noteSkillUsed(path);
+    this.debug(`[skill shell] ${skill.slug}: ${run.entries.filter(entry => !entry.notRun).length} of ${run.entries.length} command(s) ran; the read goes to ${rendered}`);
+    return rendered;
   }
 
   /** What a nested script call's check needs from this agent (the steps of a direct call's PreToolUse). */
@@ -2815,4 +2854,24 @@ function resolveShellProfileSafely(): TerminalProfile | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * `command` with its reads of `path` (as written: absolute, or from `~`/`$HOME`) pointed at
+ * `rendered` (SKL-07: a `cat` of a skill's SKILL.md shows its commands' output, as Read does).
+ */
+export function pointShellReadAt(command: string, path: string, rendered: string): string {
+  const home = homedir();
+  const spellings = new Set([path]);
+  if (home && (path === home || path.startsWith(`${home}/`))) {
+    const rest = path.slice(home.length);
+    for (const prefix of ['~', '$HOME', '${HOME}']) spellings.add(`${prefix}${rest}`);
+  }
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`(^|[\\s'"<=])(${[...spellings].sort((a, b) => b.length - a.length).map(escape).join('|')})(?=$|[\\s'";|&)>])`, 'g');
+  const safe = /^[\w@%+=:,./-]+$/.test(rendered);
+  return command.replace(pattern, (_match, before: string) => {
+    const quoted = before === "'" || before === '"';
+    return `${before}${quoted || safe ? rendered : `'${rendered.replace(/'/g, `'\\''`)}'`}`;
+  });
 }

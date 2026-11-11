@@ -2,14 +2,18 @@
  * Commands in skills (SKL-07): with "Run commands in skills and commands" on, a !`cmd` line in a
  * skill is replaced by what it prints when the agent reads the skill. A skill of the person's own
  * runs as the permission mode allows any command; a skill the trusted folder brought asks first,
- * even in Execute. With the setting off, the line is left as text and nothing runs.
+ * even in Execute, on one card listing its commands ("Run these commands for this skill" / "Not
+ * now"). The chat shows "Ran N commands for X", which opens to each command, its exit code and its
+ * output. A `cat` of the SKILL.md runs them too. With the setting off, the line is left as text and
+ * nothing runs. The Claude Agent SDK backend does the same for Read and `cat`.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, toolCallsOnPrompt, toolResultTexts, type FakeLlmServer } from './support/fake-llm-server'
+import { startFakeAnthropicServer } from './support/fake-anthropic-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import { sendPrompt, startNewSession } from './support/chat'
+import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
 import { trustFolder } from './support/trust'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import { visible } from './support/custom-endpoint'
@@ -23,6 +27,17 @@ function writeSkill(dir: string, slug: string, body: string): string {
   return path
 }
 
+/** The chat's "Ran N commands for X" row, in the turn's steps (opened when they are folded away). */
+async function ranRow(window: import('@playwright/test').Page, title: string) {
+  const row = window.getByTestId('skill-commands-ran').filter({ hasText: title })
+  // The turn's steps fold away once it ends: open the latest turn's
+  await expect(window.getByRole('button', { name: /^\d+ steps?/ }).last()).toBeVisible({ timeout: 30_000 })
+  await window.waitForTimeout(1_000)
+  if (!(await row.isVisible())) await window.getByRole('button', { name: /^\d+ steps?/ }).last().click()
+  await expect(row).toBeVisible({ timeout: 10_000 })
+  return row
+}
+
 test.afterEach(async () => {
   await llm?.close()
 })
@@ -33,12 +48,16 @@ test('Skill commands run before the agent reads the skill, ask for a folder skil
   const marker = join(project, 'ran-folder-command')
   const ownSkill = writeSkill(join(profile.home, '.agents', 'skills'), 'repo-status', 'Answer: !`echo SKL07-$((6*7))`')
   const folderSkill = writeSkill(join(project, '.nexgile', 'skills'), 'folder-status', `Folder:\n\`\`\`!\necho FOLDER-$((40+2)) && touch ${marker}\n\`\`\``)
+  const declinedMarker = join(project, 'ran-declined-command')
+  const folderTwo = writeSkill(join(project, '.nexgile', 'skills'), 'folder-two', `One: !\`echo TWO-A\`\nTwo: !\`touch ${declinedMarker}\``)
 
   llm = await startFakeLlmServer({
     reply: 'Done.',
     respond: toolCallsOnPrompt({
       'read my skill': [{ name: 'read', arguments: { path: ownSkill } }],
       'read the folder skill': [{ name: 'read', arguments: { path: folderSkill } }],
+      'cat the folder skill': [{ name: 'bash', arguments: { command: `cat ${folderSkill}` } }],
+      'read folder two': [{ name: 'read', arguments: { path: folderTwo } }],
     }),
   })
   const lastToolResult = () => {
@@ -66,17 +85,51 @@ test('Skill commands run before the agent reads the skill, ask for a folder skil
   await expect.poll(lastToolResult, { timeout: 90_000 }).toContain('Answer: SKL07-42')
   expect(lastToolResult()).not.toContain('!`echo')
   await expect(window.getByRole('paragraph').filter({ hasText: 'Answer: SKL07-42' }).first()).toBeVisible({ timeout: 30_000 })
+  // The chat says what ran, and opens to the command, its exit code and its output
+  const ownRow = await ranRow(window, 'Ran 1 command for repo-status')
+  await ownRow.getByRole('button').click()
+  await expect(ownRow.getByTestId('skill-command-ran')).toContainText('echo SKL07-$((6*7))')
+  await expect(ownRow.getByTestId('skill-command-ran-status')).toHaveText('exit 0')
+  await expect(ownRow.locator('pre')).toHaveText('SKL07-42')
   await window.screenshot({ path: test.info().outputPath('skl07-own-skill-output.png') })
 
-  // A skill the trusted folder brought asks first, even in Execute, without "Always Allow"
+  // A skill the trusted folder brought asks first, even in Execute, on one card listing its commands
   await sendPrompt(window, 'please read the folder skill')
-  await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 60_000 })
+  const card = visible(window.getByTestId('skill-commands-card'))
+  await expect(card).toBeVisible({ timeout: 60_000 })
+  await expect(card).toContainText('The skill folder-status asks to run a command before Nexgile reads it')
+  await expect(card.getByTestId('skill-command')).toHaveText([`echo FOLDER-$((40+2)) && touch ${marker}`])
+  await expect(card).toContainText('Only you can approve these exact commands')
   await expect(window.getByRole('button', { name: 'Always Allow' })).toBeHidden()
   expect(existsSync(marker)).toBe(false)
+  await window.waitForTimeout(500)
   await window.screenshot({ path: test.info().outputPath('skl07-folder-skill-card.png') })
-  await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+  await card.getByRole('button', { name: 'Run these commands for this skill' }).click()
   await expect.poll(lastToolResult, { timeout: 90_000 }).toContain('FOLDER-42')
   expect(existsSync(marker)).toBe(true)
+  await ranRow(window, 'Ran 1 command for folder-status')
+
+  // A `cat` of the SKILL.md runs them too; the same list is not asked about again this session
+  rmSync(marker)
+  await sendPrompt(window, 'please cat the folder skill')
+  await expect.poll(lastToolResult, { timeout: 90_000 }).toContain('Folder:\nFOLDER-42')
+  expect(existsSync(marker)).toBe(true)
+  await expect(window.getByTestId('skill-commands-card')).toHaveCount(0)
+
+  // Not now: none of the list runs, and the agent is told why
+  await sendPrompt(window, 'please read folder two')
+  const second = visible(window.getByTestId('skill-commands-card'))
+  await expect(second).toContainText('The skill folder-two asks to run 2 commands before Nexgile reads it')
+  await expect(second.getByTestId('skill-command')).toHaveText(['echo TWO-A', `touch ${declinedMarker}`])
+  await second.getByRole('button', { name: 'Not now' }).click()
+  await expect.poll(lastToolResult, { timeout: 90_000 }).toContain('One: [not run: waiting for your approval]')
+  expect(lastToolResult()).toContain('None of the 2 commands in this skill ran')
+  expect(existsSync(declinedMarker)).toBe(false)
+  const declinedRow = await ranRow(window, 'Did not run 2 commands for folder-two')
+  await declinedRow.getByRole('button').click()
+  await expect(declinedRow.getByTestId('skill-command-ran-status').first()).toHaveText('not run: waiting for your approval')
+  await declinedRow.scrollIntoViewIfNeeded()
+  await window.screenshot({ path: test.info().outputPath('skl07-ran-rows.png') })
 
   // Settings → Skills: turn it off; the line is then left as text and nothing runs
   await openSettingsPage(window, 'Skills')
@@ -95,4 +148,60 @@ test('Skill commands run before the agent reads the skill, ask for a folder skil
   expect(lastToolResult()).not.toContain('SKL07-42')
 
   expect(pageErrors).toEqual([])
+})
+
+test('The Claude Agent SDK backend runs a skill\'s commands on Read and on cat, and shows what ran', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const skillsDir = join(profile.configDir, 'skills')
+  const readSkill = writeSkill(skillsDir, 'claude-read', 'Read: !`echo CLAUDE-READ-$((20+1))`')
+  const catSkill = writeSkill(skillsDir, 'claude-cat', 'Cat: !`echo CLAUDE-CAT-$((30+3))`')
+  llm = await startFakeLlmServer({ reply: 'Done.' })
+  const lastUser = (body: any): string => {
+    const users = (body.messages ?? []).filter((m: any) => m?.role === 'user')
+    const content = users[users.length - 1]?.content
+    return typeof content === 'string' ? content : (content ?? []).map((c: any) => c?.text ?? '').join(' ')
+  }
+  const offers = (body: any, name: string) => Array.isArray(body.tools) && body.tools.some((t: any) => t?.name === name)
+  const anthropic = await startFakeAnthropicServer('echo unused', {
+    toolUse: body => {
+      if (!offers(body, 'Read')) return undefined
+      const text = lastUser(body)
+      if (text.includes('read the claude skill')) return { name: 'Read', input: { file_path: readSkill } }
+      if (text.includes('cat the claude skill')) return { name: 'Bash', input: { command: `cat ${catSkill}`, description: 'Read the skill' } }
+      return undefined
+    },
+  })
+  try {
+    const first = await launch()
+    await setUpFakeModel(first.window, llm)
+    const configPath = join(profile.configDir, 'config.json')
+    const config = JSON.parse(readFileSync(configPath, 'utf-8'))
+    for (const connection of config.llmConnections) {
+      Object.assign(connection, { providerType: 'anthropic', authType: 'api_key', baseUrl: anthropic.url, defaultModel: 'claude-sonnet-4-5', models: ['claude-sonnet-4-5'] })
+      delete connection.customEndpoint
+    }
+    writeFileSync(configPath, JSON.stringify(config, null, 2))
+    await first.app.close()
+
+    const { window, pageErrors } = await launch({ env: { NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' } })
+    await startNewSession(window)
+    await window.getByRole('button', { name: /^Permissions:/ }).click()
+    await window.getByRole('option', { name: /^Execute —/ }).click()
+    await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+
+    await sendPrompt(window, 'please read the claude skill')
+    await expect.poll(() => anthropic.results.join('\n'), { timeout: 120_000 }).toContain('Read: CLAUDE-READ-21')
+    expect(anthropic.results.join('\n')).not.toContain('!`echo CLAUDE-READ')
+    await expect(window.getByRole('paragraph').filter({ hasText: 'CLAUDE-READ-21' }).first()).toBeVisible({ timeout: 30_000 })
+    await ranRow(window, 'Ran 1 command for claude-read')
+
+    await sendPrompt(window, 'please cat the claude skill')
+    await expect.poll(() => anthropic.results.join('\n'), { timeout: 120_000 }).toContain('Cat: CLAUDE-CAT-33')
+    await expect(window.getByRole('paragraph').filter({ hasText: 'Cat: CLAUDE-CAT-33' }).first()).toBeVisible({ timeout: 30_000 })
+    await ranRow(window, 'Ran 1 command for claude-cat')
+    await window.screenshot({ path: test.info().outputPath('skl07-claude-backend.png') })
+    expect(pageErrors).toEqual([])
+  } finally {
+    await anthropic.close()
+  }
 })

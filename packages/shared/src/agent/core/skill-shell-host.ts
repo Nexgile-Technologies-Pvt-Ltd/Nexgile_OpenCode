@@ -4,14 +4,16 @@
  *
  * Each command is judged exactly as a Bash call of the agent would be (`checkScriptedToolCall`:
  * hooks.json, the permission pipeline with the session's mode and rules, the Guarded check, the
- * approval card, the user's Pre Tool Use hooks). A folder's command not yet approved in this
- * session asks on the card whatever the mode, and that card cannot be remembered.
+ * approval card, the user's Pre Tool Use hooks). A folder's skill or command first asks once, on
+ * one card listing its exact commands ("Run these commands for this skill" / "Not now"), whatever
+ * the mode; only the person answers it. Once approved, its commands ask no second time, but a
+ * rule or hook that refuses one, or the always-ask class, still applies.
  */
 
 import { isFolderTrusted } from '../../config/trusted-folders.ts';
 import { getSkillShellEnabled } from '../../config/storage/preferences.ts';
 import { currentSkillsPolicy } from '../../skills/policy-state.ts';
-import { shellKindOf, type SkillShellCommandOutcome, type SkillShellHost, type SkillShellSource } from '../../skills/skill-shell.ts';
+import { shellKindOf, type SkillShellCommandOutcome, type SkillShellEntry, type SkillShellHost, type SkillShellSource } from '../../skills/skill-shell.ts';
 import { runSkillShellProcess } from '../../skills/skill-shell-process.ts';
 import { checkScriptedToolCall, type ScriptCallCheckDeps } from '../tool-script/check-call.ts';
 
@@ -24,6 +26,8 @@ export interface SkillShellHostDeps {
   check: ScriptCallCheckDeps;
   /** This session's approved folder lists (`kind:name:key`) */
   approvals: Set<string>;
+  /** The chat's "Ran N commands for X" row */
+  report?: (source: SkillShellSource, entries: SkillShellEntry[]) => void;
   signal?: AbortSignal;
   /** Test seams */
   policyAllows?: () => boolean;
@@ -45,16 +49,33 @@ export function createSkillShellHost(deps: SkillShellHostDeps): SkillShellHost {
     remember: (source, key) => {
       deps.approvals.add(approvalId(source, key));
     },
-    async runCommand(source, command, confirm): Promise<SkillShellCommandOutcome> {
-      // A folder's commands ask first, whatever the mode, and the answer is not kept as a rule
-      const check: ScriptCallCheckDeps = confirm
+    async askApproval(source, commands) {
+      const what = source.kind === 'skill' ? `The skill ${source.name}` : `The command /${source.name}`;
+      try {
+        return await deps.check.askPermission({
+          toolName: 'Bash',
+          command: commands.join('\n'),
+          description: `${what} asks to run ${commands.length === 1 ? 'a command' : `${commands.length} commands`} before the agent reads it`,
+          type: 'skill_commands',
+          reason: SKILL_SHELL_APPROVAL_REASON,
+          skillCommands: commands,
+          skillCommandsOf: source.kind,
+          skillName: source.name,
+          canRemember: false,
+        }, undefined, signal);
+      } catch {
+        return false;
+      }
+    },
+    async runCommand(source, command, approved): Promise<SkillShellCommandOutcome> {
+      // The person approved this exact list on its card: a prompt for one of them is answered by
+      // that, except the always-ask class and admin prompts, which ask again
+      const check: ScriptCallCheckDeps = approved && source.repository
         ? {
             ...deps.check,
-            runHooksJsonPreToolUse: async (toolName, input, callSignal) => ({
-              ...(await deps.check.runHooksJsonPreToolUse(toolName, input, callSignal)),
-              ask: { reason: SKILL_SHELL_APPROVAL_REASON },
-            }),
-            askPermission: (request, _remember, callSignal) => deps.check.askPermission({ ...request, canRemember: false }, undefined, callSignal),
+            askPermission: (request, remember, callSignal) => request.alwaysAsk || request.type === 'admin_approval'
+              ? deps.check.askPermission({ ...request, canRemember: false }, remember, callSignal)
+              : Promise.resolve(true),
           }
         : deps.check;
       const what = source.kind === 'skill' ? `the skill ${source.name}` : `the /${source.name} command`;
@@ -67,6 +88,13 @@ export function createSkillShellHost(deps: SkillShellHostDeps): SkillShellHost {
       const judged = typeof decision.input?.command === 'string' ? decision.input.command : command;
       const ran = await (deps.run ?? runSkillShellProcess)({ command: judged, cwd: deps.workingDirectory, signal });
       return { ran };
+    },
+    report: (source, entries) => {
+      try {
+        deps.report?.(source, entries);
+      } catch {
+        // The row is a notice: the text still reaches the model
+      }
     },
   };
 }

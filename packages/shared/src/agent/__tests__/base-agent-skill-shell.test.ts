@@ -5,6 +5,9 @@ import { join } from 'path';
 import { invalidateSkillsCache } from '../../skills/storage.ts';
 import type { SkillShellHost, SkillShellSource } from '../../skills/skill-shell.ts';
 import { TestAgent, createMockBackendConfig, createMockSession, createMockWorkspace } from './test-utils.ts';
+import { pointShellReadAt } from '../base-agent.ts';
+import { createSkillShellHost } from '../core/skill-shell-host.ts';
+import type { SkillCommandsRan } from '@nexgile/core/types';
 
 // SKL-07: a Read of a skill's SKILL.md is pointed at a copy with its `!` commands' output in place.
 
@@ -25,6 +28,7 @@ function makeAgent(host: Partial<SkillShellHost> = {}) {
     shellKind: () => 'posix',
     isApproved: () => false,
     remember: () => {},
+    askApproval: async () => true,
     runCommand: async (source, command, confirm) => {
       ran.push({ source, command, confirm });
       return { ran: { stdout: `out of ${command}\n`, stderr: '', exitCode: 0 } };
@@ -82,5 +86,57 @@ describe('BaseAgent.expandSkillFileRead (SKL-07)', () => {
     expect(ran).toEqual([]);
     writeFileSync(skillFile, '---\nname: status\ndescription: Shows the status\n---\nNo commands.\n');
     expect(await makeAgent().agent.expandSkillFileRead('Read', { file_path: skillFile })).toBeNull();
+  });
+
+  it("points a shell read (cat, head) of a skill's SKILL.md at the copy, and leaves other commands alone", async () => {
+    const { agent, ran } = makeAgent();
+    const rewritten = await agent.expandSkillFileRead('Bash', { command: `cat ${skillFile}`, description: 'Read the skill' });
+    expect(rewritten).not.toBeNull();
+    expect(rewritten!.description).toBe('Read the skill');
+    const copy = (rewritten!.command as string).slice('cat '.length);
+    expect(copy).toEndWith(join('skill-shell', 'status', 'SKILL.md'));
+    expect(readFileSync(copy, 'utf-8')).toContain('Branch: out of git branch --show-current\n');
+    expect(ran).toHaveLength(1);
+    // Pi's tool is `bash`; a quoted path and a pipe into head are reads too
+    const piped = await makeAgent().agent.expandSkillFileRead('bash', { command: `cat "${skillFile}" | head -40` });
+    expect(piped!.command).toMatch(/^cat ".*skill-shell\/status\/SKILL\.md" \| head -40$/);
+    // Searching it, or writing it elsewhere, does not show it
+    expect(await makeAgent().agent.expandSkillFileRead('Bash', { command: `grep name ${skillFile}` })).toBeNull();
+    expect(await makeAgent().agent.expandSkillFileRead('Bash', { command: `cat ${skillFile} > /tmp/x` })).toBeNull();
+  });
+
+  it('reports what the commands did for the chat row', async () => {
+    const tmpAgent = new TestAgent(createMockBackendConfig({
+      workspace: createMockWorkspace({ rootPath: workspaceRoot }),
+      session: createMockSession({ workspaceRootPath: workspaceRoot, workingDirectory: join(tmp, 'repo') }),
+    }));
+    const rows: SkillCommandsRan[] = [];
+    tmpAgent.onSkillCommandsRan = row => rows.push(row);
+    const self = tmpAgent as unknown as { reportSkillCommands: (source: SkillShellSource, entries: unknown[]) => void };
+    const check = { askPermission: async () => true } as never;
+    const host = createSkillShellHost({ workingDirectory: tmp, check, approvals: new Set(), report: (source, entries) => self.reportSkillCommands(source, entries) });
+    host.report!({ kind: 'skill', name: 'status', repository: false }, [
+      { command: 'git status', output: 'clean', exitCode: 0 },
+      { command: 'sleep 99', output: '[timed out]', exitCode: 'timeout' },
+      { command: 'rm -rf /', output: '[not run: Blocked]', notRun: 'Blocked' },
+    ]);
+    expect(rows).toEqual([{ of: 'skill', name: 'status', entries: [
+      { command: 'git status', output: 'clean', exitCode: 0 },
+      { command: 'sleep 99', output: '[timed out]', exitCode: 'timeout' },
+      { command: 'rm -rf /', notRun: 'Blocked' },
+    ] }]);
+  });
+});
+
+describe('pointShellReadAt', () => {
+  it('replaces the path as written (absolute, ~, $HOME, quoted) and quotes a path that needs it', () => {
+    const home = require('os').homedir() as string;
+    const path = `${home}/.nexgile/skills/x/SKILL.md`;
+    expect(pointShellReadAt(`cat ${path}`, path, '/s/SKILL.md')).toBe('cat /s/SKILL.md');
+    expect(pointShellReadAt('cat ~/.nexgile/skills/x/SKILL.md', path, '/s/SKILL.md')).toBe('cat /s/SKILL.md');
+    expect(pointShellReadAt('head -5 "$HOME/.nexgile/skills/x/SKILL.md"', path, '/s/SKILL.md')).toBe('head -5 "/s/SKILL.md"');
+    expect(pointShellReadAt(`cat ${path}`, path, '/my dir/SKILL.md')).toBe("cat '/my dir/SKILL.md'");
+    // Never part of a longer path
+    expect(pointShellReadAt(`cat /other${path}`, path, '/s/SKILL.md')).toBe(`cat /other${path}`);
   });
 });

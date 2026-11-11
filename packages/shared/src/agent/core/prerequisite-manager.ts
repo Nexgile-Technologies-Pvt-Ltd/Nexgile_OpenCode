@@ -161,7 +161,7 @@ interface ShellNode {
  * (cat, head, sed -n …). Searching or counting a file (grep, wc), even through a
  * pipe, does not show it, and neither does sending the output to a file.
  */
-function getBashReadPaths(command: string): string[] {
+export function getBashReadPaths(command: string): string[] {
   // bash-parser parses heredoc bodies as commands, so their lines would look like reads.
   if (!MENTIONS_FILE_READER.test(command) || command.includes('<<')) return [];
   const paths: string[] = [];

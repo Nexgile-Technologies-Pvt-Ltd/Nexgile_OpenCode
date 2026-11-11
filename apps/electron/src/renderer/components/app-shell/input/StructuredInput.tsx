@@ -1,6 +1,7 @@
 import type { PermissionRequest as PermissionRequestType, CredentialRequest as CredentialRequestType } from '../../../../shared/types'
 import { PermissionRequest } from './structured/PermissionRequest'
 import { SupervisedReviewRequest } from './structured/SupervisedReviewRequest'
+import { SkillCommandsRequest } from './structured/SkillCommandsRequest'
 import { CredentialRequest } from './structured/CredentialRequest'
 import { AdminApprovalRequest } from './structured/AdminApprovalRequest'
 import { ElicitationRequest } from './structured/ElicitationRequest'
@@ -29,6 +30,16 @@ export function StructuredInput({ state, onResponse, unstyled = false }: Structu
       if ((state.data as PermissionRequestType).type === 'supervised_review') {
         return (
           <SupervisedReviewRequest
+            request={state.data as PermissionRequestType}
+            onResponse={onResponse}
+            unstyled={unstyled}
+          />
+        )
+      }
+      // A folder's skill or command asks to run its `!` commands (SKL-07)
+      if ((state.data as PermissionRequestType).type === 'skill_commands') {
+        return (
+          <SkillCommandsRequest
             request={state.data as PermissionRequestType}
             onResponse={onResponse}
             unstyled={unstyled}

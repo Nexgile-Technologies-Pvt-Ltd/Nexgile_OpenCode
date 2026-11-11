@@ -55,6 +55,7 @@ export type {
   HookConfirmChoice,
   HookConfirmState,
   SkillProposalCard,
+  SkillCommandsRan,
   // Auth-related types
   CredentialInputMode,
   AuthRequestType,

@@ -481,6 +481,33 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
       continue
     }
 
+    // A skill's or command's `!` commands (SKL-07): a row in the current turn, not a turn of its own
+    if (message.role === 'info' && message.skillCommandsRan) {
+      if (!currentTurn) {
+        currentTurn = {
+          type: 'assistant',
+          turnId: message.id,
+          activities: [],
+          response: undefined,
+          intent: undefined,
+          isStreaming: true,
+          isComplete: false,
+          timestamp: message.timestamp,
+        }
+      }
+      currentTurn.activities.push({
+        id: message.id,
+        type: 'status',
+        status: 'completed',
+        content: message.content,
+        timestamp: message.timestamp,
+        statusType: 'skill_commands',
+        skillCommandsRan: message.skillCommandsRan,
+        depth: 0,
+      })
+      continue
+    }
+
     // Info messages with compaction_complete update the matching status activity
     if (message.role === 'info' && message.statusType === 'compaction_complete') {
       if (currentTurn) {
