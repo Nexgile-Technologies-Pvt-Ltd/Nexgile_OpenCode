@@ -108,9 +108,14 @@ afterAll(() => {
 
 class FakeStore implements McpSecretStore {
   values = new Map<string, StoredCredential>();
+  /** Like the real store, writing takes a while (a keychain or a file) */
+  slow = false;
   key(id: CredentialId) { return `${id.type}::${id.name ?? ''}`; }
   async get(id: CredentialId) { return this.values.get(this.key(id)) ?? null; }
-  async set(id: CredentialId, credential: StoredCredential) { this.values.set(this.key(id), credential); }
+  async set(id: CredentialId, credential: StoredCredential) {
+    if (this.slow) await new Promise(resolve => setTimeout(resolve, 20));
+    this.values.set(this.key(id), credential);
+  }
   async delete(id: CredentialId) { return this.values.delete(this.key(id)); }
 }
 
@@ -337,5 +342,29 @@ describe('uninstall and the Installed list', () => {
     removeServerFromMcpConfig(userPath, global.serverName);
     listed = await listMcpInstalled({ projectRoot, configDir });
     expect(listed.map(i => i.install.id)).toEqual([project.id]);
+  });
+});
+
+describe('MCP-02 test scenario run (2026-11-11)', () => {
+  it('MCP-02-31: two installs at once both end up installed', async () => {
+    store.slow = true;
+    const [weather, tickets] = await Promise.all([
+      installMcpFromCatalog({ ...WEATHER, scope: 'global', values: { WEATHER_API_KEY: 'k1' } }, context()),
+      installMcpFromCatalog({ ...TICKETS, scope: 'global', values: { 'X-Api-Key': 'k2' } }, context()),
+    ]);
+    expect(weather.ok && tickets.ok).toBe(true);
+    expect(readMcpConfig(getUserMcpConfigPath(configDir)).servers.map(s => s.name).sort()).toEqual(['tickets', 'weather']);
+    expect(readMarketplaceInstalls(configDir).map(i => i.serverName).sort()).toEqual(['tickets', 'weather']);
+    expect((await listMcpInstalled({ projectRoot, configDir })).length).toBe(2);
+  });
+
+  it('MCP-02-17: an install the file refuses leaves the file and the credential store as they were', async () => {
+    const path = getUserMcpConfigPath(configDir);
+    writeFileSync(path, '{ "mcpServers": { broken');
+    const outcome = await installMcpFromCatalog({ ...WEATHER, scope: 'global', values: { WEATHER_API_KEY: 'sk-1' } }, context());
+    expect(outcome.ok).toBe(false);
+    expect(readFileSync(path, 'utf-8')).toBe('{ "mcpServers": { broken');
+    expect(store.values.size).toBe(0);
+    expect(readMarketplaceInstalls(configDir)).toEqual([]);
   });
 });
