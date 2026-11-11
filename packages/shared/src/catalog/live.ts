@@ -355,8 +355,14 @@ function mergeLivePages(pages: LivePage[], next: string | null): LivePage {
   return { entries: [...new Map(pages.flatMap(p => p.entries).map(e => [e.id, e])).values()], next };
 }
 
+/** The MCP Registry refuses a shorter search (HTTP 422: "search must contain at least 3 characters") */
+const OFFICIAL_MIN_SEARCH_LENGTH = 3;
+
 async function fetchOfficialPage(query: string, cursor: string | null): Promise<LivePage> {
-  return withSearchTerms(query, cursor, fetchOfficialListingPage, mergeLivePages);
+  // Words the registry refuses ("ai", "db") are left out of its requests: one of them failed the whole
+  // search. The results are still filtered by the whole query (searchLiveRegistries).
+  const searchable = normalizeSearchText(query).split(' ').filter(word => word.length >= OFFICIAL_MIN_SEARCH_LENGTH).join(' ');
+  return withSearchTerms(searchable, cursor, fetchOfficialListingPage, mergeLivePages);
 }
 
 async function fetchOfficialListingPage(query: string, cursor: string | null): Promise<LivePage> {

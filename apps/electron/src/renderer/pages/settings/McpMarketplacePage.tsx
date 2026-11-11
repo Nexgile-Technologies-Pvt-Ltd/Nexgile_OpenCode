@@ -12,6 +12,11 @@
  *
  * Installed tab: only the servers installed from the marketplace, with Update
  * and Uninstall (removed from the file they were installed to).
+ *
+ * Part of the MCP Servers section (`parent: 'mcp'` in settings-registry): it has
+ * no row in the settings navigator, MCP Servers stays selected while it shows
+ * (Add MCP opens it, Back returns to the server list), and its route stays for
+ * the links and the command that open it.
  */
 
 import { normalizeSearchText, searchItems } from '@nexgile/shared/search'
@@ -345,10 +350,13 @@ function StatusBanner({ page, offline, onRetry, retrying, hasEntries }: { page: 
   const status = offline ? 'offline' : page?.status ?? 'ok'
   if (status === 'ok') return null
   const failed = (page?.sources ?? []).filter((s: McpMarketplaceSourceStatus) => s.state !== 'ok')
-  // A registry failing while results show means the list is short, not that the store is offline
+  // A registry failing while results show means the list is short, not that the store is offline.
+  // An empty list says the MCP Registry could not be reached only when it is one that failed: with it
+  // answering and only another registry (Smithery) down, the search simply found nothing there.
+  const registryFailed = failed.some((s: McpMarketplaceSourceStatus) => s.id === 'mcp-registry')
   const message = status === 'offline'
     ? t('mcpMarketplace.errors.offline')
-    : status === 'unavailable' || !hasEntries
+    : status === 'unavailable' || (!hasEntries && registryFailed)
       ? t('mcpMarketplace.errors.unavailable')
       : t('mcpMarketplace.errors.degraded')
   return (

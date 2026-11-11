@@ -9,7 +9,8 @@
  * Timeout (MCP-05, components/mcp/McpServerDetails.tsx); a failed one says why in plain words,
  * with Show details and Authenticate (MCP-06, components/mcp/McpServerError.tsx). Under the switch:
  * Call MCP tools as code, Load tools when needed and Enable MCP Server Creation (MCP-09). Servers come from the workspace's MCP sources (see
- * server-core/sources/mcp-servers.ts); Add MCP opens the MCP Marketplace.
+ * server-core/sources/mcp-servers.ts); Add MCP opens the MCP Marketplace inside this section
+ * (MCP Servers stays selected in the settings navigator; the marketplace has no row of its own).
  */
 
 import * as React from 'react'

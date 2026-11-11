@@ -10,6 +10,7 @@
  * - one registry down shows the degraded message; no answer at all shows the offline message and Retry;
  * - entries the organization blocks (managed-catalog.json) never show;
  * - Install (MCP-02) adds the server to the user mcp.json, and Back to MCP servers lists it.
+ * - The marketplace is part of MCP Servers: no Settings row of its own, Add MCP opens it with MCP Servers selected.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -19,6 +20,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { setUpFakeModel } from './support/chat'
+import { openSettingsPage } from './support/settings-dialog'
 
 let llm: FakeLlmServer
 
@@ -274,6 +276,50 @@ test('keeps multiword matches and ranks names ahead of metadata during a search 
     await window.getByRole('button', { name: 'Clear filters' }).click()
     await expect(input).toHaveValue('')
     await expect(row(window, 'Maxwell Directory')).toBeVisible()
+  } finally {
+    await registries.stop()
+  }
+})
+
+test('the marketplace is part of MCP Servers: no settings row of its own, Add MCP opens it with MCP Servers selected', async ({ launch }) => {
+  test.setTimeout(120_000)
+  const registries = await startFakeRegistries()
+  try {
+    const { window } = await launch({
+      env: { NEXGILE_MCP_REGISTRY_URL: registries.url, NEXGILE_SMITHERY_REGISTRY_URL: registries.url },
+    })
+    await setUpFakeModel(window, llm)
+    await openSettingsPage(window, 'MCP Servers')
+    const dialog = window.getByRole('dialog')
+    const nav = dialog.getByRole('navigation', { name: 'Settings' })
+    const mcpServers = nav.getByRole('button', { name: 'MCP Servers', exact: true })
+    const serversHeading = dialog.getByRole('heading', { name: 'MCP Servers', exact: true })
+    const marketplaceHeading = dialog.getByRole('heading', { name: 'Add MCP Servers', exact: true })
+    await expect(serversHeading).toBeVisible()
+    await expect(nav.getByRole('button', { name: 'MCP Marketplace', exact: true })).toHaveCount(0)
+    await expect(mcpServers).toHaveAttribute('aria-current', 'page')
+
+    // Add MCP shows the marketplace in the MCP Servers section
+    await dialog.getByRole('button', { name: 'Add MCP', exact: true }).first().click()
+    await expect(marketplaceHeading).toBeVisible()
+    await expect(row(window, 'Context7')).toBeVisible()
+    await expect(mcpServers).toHaveAttribute('aria-current', 'page')
+    await expect(nav.getByRole('button', { name: 'MCP Marketplace', exact: true })).toHaveCount(0)
+    if (shots) await window.screenshot({ path: join(shots, 'mcp01-in-mcp-servers.png') })
+
+    // Back to MCP servers, and the MCP Servers row itself, return to the server list
+    await dialog.getByRole('button', { name: 'Back to MCP servers' }).click()
+    await expect(serversHeading).toBeVisible()
+    await dialog.getByRole('button', { name: 'Add MCP', exact: true }).first().click()
+    await expect(marketplaceHeading).toBeVisible()
+    await mcpServers.click()
+    await expect(serversHeading).toBeVisible()
+    await expect(marketplaceHeading).toHaveCount(0)
+
+    // Searching Settings for the marketplace finds MCP Servers
+    await nav.getByRole('textbox', { name: 'Search' }).fill('marketplace')
+    await expect(mcpServers).toBeVisible()
+    await expect(nav.getByRole('button', { name: 'MCP Marketplace', exact: true })).toHaveCount(0)
   } finally {
     await registries.stop()
   }
