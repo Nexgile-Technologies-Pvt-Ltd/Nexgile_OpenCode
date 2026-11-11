@@ -36,6 +36,7 @@ import { hookDefinitionToEntry, hooksJsonToHookDefinition } from './legacy-conve
 import { ensureHooksMigrated, writeFileAtomic } from './migration.ts';
 import { hooksJsonPathFor } from './starter.ts';
 import {
+  HOOK_TRIGGER_EVENT_NAMES,
   type HookDefinitionInput,
   type HookFileScope,
   type HookLoadIssue,
@@ -317,7 +318,8 @@ export function describeHookRunRecord(record: HookRunRecord, options: { verbose?
       : record.taskId
         ? ` for task ${record.taskId}${record.specName ? ` of spec ${record.specName}` : ''}`
         : '';
-  const head = `${record.trigger} hook${where} (${record.source === 'manual' ? 'run manually' : 'event'})`;
+  // The hooks.json event name (NAM-03): "UserPromptSubmit hook", not the form's old "promptSubmit"
+  const head = `${HOOK_TRIGGER_EVENT_NAMES[record.trigger] ?? record.trigger} hook${where} (${record.source === 'manual' ? 'run manually' : 'event'})`;
   if (record.actionType === 'agent') {
     if (record.error) return { level: 'error', message: `${head}: agent action failed: ${record.error}` };
     if (!record.sessionId && record.trigger === 'preTaskExecution') return { level: 'info', message: `${head}: added to the task's prompt` };
