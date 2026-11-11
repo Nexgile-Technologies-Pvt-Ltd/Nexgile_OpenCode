@@ -32,6 +32,7 @@ import { applySkillMigration, planSkillMigration } from '@nexgile/shared/slash-c
 import type { SessionGoalHandler } from '@nexgile/shared/agent/goal-check'
 import type { Message } from '@nexgile/core/types'
 import { createWorktree } from '../../services/coding-repos/worktree'
+import { findGitRoot } from '../../services/project-folder-check'
 import { acquireSessionMiniAgent } from './mini-completion'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
@@ -207,9 +208,21 @@ function topLevelEntries(dir: string | undefined): string[] {
   }
 }
 
+/**
+ * Why `/batch` cannot run in this folder, or null. Each task gets its own git worktree, so the
+ * session's folder must be in a git repository; say so before asking the model for a plan
+ * (MSH-09-11), not after it.
+ */
+export function batchFolderProblem(workingDirectory: string | undefined): string | null {
+  if (!workingDirectory) return 'The session has no project folder: choose a git repository first'
+  if (!findGitRoot(workingDirectory)) return `/batch needs a git repository: ${workingDirectory} is not in one, so there is nowhere to make a worktree for each task. Run \`git init\` there, or choose a repository as the project folder.`
+  return null
+}
+
 async function startBatch(this: SessionManager, managed: ManagedSession, plan: BatchPlan, taskIds: readonly string[]): Promise<BatchStartResult> {
   const result: BatchStartResult = { started: [], failed: [] }
-  if (!managed.workingDirectory) throw new Error('The session has no project folder: choose a git repository first')
+  const problem = batchFolderProblem(managed.workingDirectory)
+  if (problem || !managed.workingDirectory) throw new Error(problem ?? 'The session has no project folder')
   const wanted = new Set(taskIds)
   for (const task of plan.tasks) {
     if (!wanted.has(task.id)) continue
@@ -289,6 +302,8 @@ export async function runEditorCommand<K extends EditorCommandRequest['kind']>(
     case 'batchPlan': {
       const description = req.description.trim()
       if (!description) throw new Error('Describe the change after /batch')
+      const problem = batchFolderProblem(managed.workingDirectory)
+      if (problem) throw new Error(problem)
       const answer = await querySessionModel(managed, 'batch-plan', {
         prompt: buildBatchPlannerPrompt(description, { workingDirectory: managed.workingDirectory, files: topLevelEntries(managed.workingDirectory) }),
         systemPrompt: BATCH_PLANNER_SYSTEM_PROMPT,
