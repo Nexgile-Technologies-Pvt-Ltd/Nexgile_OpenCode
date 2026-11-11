@@ -297,6 +297,34 @@ export interface HookConfirmState {
   answeredAt?: number;
 }
 
+/**
+ * A skill suggested from the session's work (SKL-08): after a task, a new skill or a
+ * change to one the task loaded, as a draft SKILL.md. Shown as a card (an `info`
+ * message with `skillProposal`); nothing is written before the person's Save.
+ */
+export interface SkillProposalCard {
+  id: string;
+  kind: 'new' | 'update';
+  /** The skill's name (its folder). */
+  name: string;
+  description: string;
+  /** The whole SKILL.md Save writes. */
+  draft: string;
+  /** Where Save may write: a folder's skills, the workspace's, or the person's own. */
+  saveTo: Array<'project' | 'workspace' | 'global'>;
+  /** The working folder of the session it came from: "this folder" for Save. */
+  folder?: string;
+  /** For an update: the SKILL.md it changes, and its sha256 when the update was drafted. */
+  target?: { path: string; scope: 'project' | 'workspace' | 'global'; sha256: string };
+  createdAt: number;
+  /** pending: waiting for the person; saved / dismissed / turnedOff: answered; failed: Save did not work (it can be tried again). */
+  status: 'pending' | 'saved' | 'dismissed' | 'turnedOff' | 'failed';
+  /** The SKILL.md Save wrote. */
+  savedPath?: string;
+  /** Why the last Save did not work, in the person's words. */
+  error?: string;
+}
+
 export interface Message {
   id: string;
   role: MessageRole;
@@ -381,6 +409,8 @@ export interface Message {
   planDecision?: 'implement' | 'refine' | 'fresh';
   /** An Agent Stop hook asking the user before it runs (role 'info'; E7-5). */
   hookConfirm?: HookConfirmState;
+  /** A skill suggested from the session's work (role 'info'; SKL-08). */
+  skillProposal?: SkillProposalCard;
   // Auth-request-specific fields (for role='auth-request')
   authRequestId?: string;         // Unique ID for the auth request
   authRequestType?: AuthRequestType;
@@ -467,6 +497,8 @@ export interface StoredMessage {
   planExit?: boolean;
   planDecision?: 'implement' | 'refine' | 'fresh';
   hookConfirm?: HookConfirmState;
+  /** A skill suggested from the session's work (role 'info'; SKL-08). */
+  skillProposal?: SkillProposalCard;
   // Auth-request-specific fields (for role='auth-request')
   authRequestId?: string;
   authRequestType?: AuthRequestType;

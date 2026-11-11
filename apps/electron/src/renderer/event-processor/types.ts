@@ -265,6 +265,13 @@ export interface HookConfirmEvent {
   message: Message
 }
 
+/** A skill suggested from the session's work (SKL-08): added, then replaced as it is answered */
+export interface SkillProposalEvent {
+  type: 'skill_proposal'
+  sessionId: string
+  message: Message
+}
+
 export interface PlanSubmittedEvent {
   type: 'plan_submitted'
   sessionId: string
@@ -622,6 +629,7 @@ export type AgentEvent =
   | NameChangedEvent
   | PlanSubmittedEvent
   | HookConfirmEvent
+  | SkillProposalEvent
   | StatusEvent
   | InfoEvent
   | InterruptedEvent

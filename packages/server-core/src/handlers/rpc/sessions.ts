@@ -377,6 +377,17 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
           throw new Error(`Invalid hook confirm answer: ${String(command.value)}. Expected an option value or null`)
         }
         return sessionManager.respondHookConfirm(sessionId, command.messageId, command.value)
+      case 'skillProposalAction':
+        if (typeof command.messageId !== 'string' || !command.messageId) {
+          throw new Error('skillProposalAction needs the card message id')
+        }
+        if (!['review', 'save', 'dismiss', 'turnOff'].includes(command.action)) {
+          throw new Error(`Invalid skill suggestion action: ${String(command.action)}`)
+        }
+        if (command.scope !== undefined && !['project', 'workspace', 'global'].includes(command.scope)) {
+          throw new Error(`Invalid place to save a skill: ${String(command.scope)}`)
+        }
+        return sessionManager.respondSkillProposal(sessionId, command.messageId, command.action, command.scope)
       case 'continueInNewSession':
         return sessionManager.continueSessionInNewSession(sessionId, command.codingMode === true)
       case 'updateWorkingDirectory':

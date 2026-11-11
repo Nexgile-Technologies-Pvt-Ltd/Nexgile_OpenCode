@@ -161,6 +161,8 @@
     "./skills/mode-availability": "./src/skills/mode-availability.ts",
     "./skills/skill-mcp": "./src/skills/skill-mcp.ts",
     "./skills/skill-mcp-types": "./src/skills/skill-mcp-types.ts",
+    "./skills/proposals": "./src/skills/proposals/index.ts",
+    "./skills/proposals/types": "./src/skills/proposals/types.ts",
     "./skills/marketplace": "./src/skills/marketplace/index.ts",
     "./skills/marketplace/types": "./src/skills/marketplace/types.ts",
     "./skills/skills-policy": "./src/skills/skills-policy.ts",

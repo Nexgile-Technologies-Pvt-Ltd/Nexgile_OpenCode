@@ -114,6 +114,8 @@ export {
   getRunSlashCommandEnabled,
   getSkillShellEnabled,
   setSkillShellEnabled,
+  getSkillSuggestionsEnabled,
+  setSkillSuggestionsEnabled,
   setRunSlashCommandEnabled,
   getDefaultTerminalProfileId,
   setDefaultTerminalProfileId,

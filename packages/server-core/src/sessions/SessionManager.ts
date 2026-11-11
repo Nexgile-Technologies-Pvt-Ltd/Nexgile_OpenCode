@@ -43,7 +43,8 @@ import type {
 } from '@nexgile/shared/protocol'
 import type { CheckpointFileEntry, TurnBaseline } from '@nexgile/shared/checkpoints'
 
-import type { HookConfirmState, Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
+import type { HookConfirmState, Message, SkillProposalCard, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
+import type { SkillProposalAction, SkillProposalReview, SkillProposalScope } from '@nexgile/shared/skills/proposals/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { AutoLabelMatch } from '@nexgile/shared/labels/auto'
 import { candidatesUsedBy } from '../decisions/suggestions'
@@ -88,6 +89,7 @@ import * as handoff from './session-manager/handoff'
 import * as pullRequests from './session-manager/pull-requests'
 import * as processEventModule from './session-manager/process-event'
 import * as hookConfirm from './session-manager/hook-confirm'
+import * as skillProposals from './session-manager/skill-proposals'
 import * as eventStream from './session-manager/event-stream'
 import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
@@ -1227,6 +1229,16 @@ export class SessionManager implements ISessionManager {
   /** Answer an Agent Stop hook's confirm card (E7-5): an option's value, or null to skip. */
   respondHookConfirm(sessionId: string, messageId: string, value: string | null): Promise<HookConfirmState | null> {
     return hookConfirm.respondHookConfirm.call(this, sessionId, messageId, value)
+  }
+
+  /** Suggest skills from my work (SKL-08): judge a completed turn, adding a card when there is a suggestion. */
+  proposeSkillAfterTurn(managed: ManagedSession): Promise<SkillProposalCard | undefined> {
+    return skillProposals.proposeSkillAfterTurn.call(this, managed)
+  }
+
+  /** A skill suggestion card's button (SKL-08). */
+  respondSkillProposal(sessionId: string, messageId: string, action: SkillProposalAction, scope?: SkillProposalScope): Promise<SkillProposalCard | SkillProposalReview> {
+    return skillProposals.respondSkillProposal.call(this, sessionId, messageId, action, scope)
   }
 
   generateTitle(managed: ManagedSession, userMessage: string): Promise<void> {

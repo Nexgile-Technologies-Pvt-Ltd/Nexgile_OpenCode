@@ -115,6 +115,36 @@ function SkillShellCommands({ view, onSaved }: { view: SkillsSettingsView; onSav
   )
 }
 
+// ── Suggest skills from my work (SKL-08) ───────────────────────────────
+
+function SkillSuggestions({ view, onSaved }: { view: SkillsSettingsView; onSaved: () => void }) {
+  const { t } = useTranslation()
+  const enabled = view.suggestions?.enabled ?? true
+  const [checked, setChecked] = useState(enabled)
+  useEffect(() => { setChecked(enabled) }, [enabled])
+  const change = async (next: boolean) => {
+    setChecked(next)
+    try {
+      await window.electronAPI.setSkillSuggestionsEnabled(next)
+      onSaved()
+    } catch (error) {
+      console.error('Failed to save skill suggestions:', error)
+      setChecked(!next)
+      toast.error(t('settings.skills.saveFailed'))
+    }
+  }
+  return (
+    <SettingsCard>
+      <SettingsToggle
+        label={t('settings.skills.suggestFromWork.label')}
+        description={t('settings.skills.suggestFromWork.description')}
+        checked={checked}
+        onCheckedChange={(next) => { void change(next) }}
+      />
+    </SettingsCard>
+  )
+}
+
 // ── Skill list size ─────────────────────────────────────────────────────
 
 function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: () => void }) {
@@ -1120,6 +1150,8 @@ export default function SkillsSettingsPage() {
           <SkillListSize view={view} onSaved={() => { void load() }} />
 
           <SkillShellCommands view={view} onSaved={() => { void load() }} />
+
+          <SkillSuggestions view={view} onSaved={() => { void load() }} />
 
           <div className="text-label-sm text-tertiary">
             <Trans

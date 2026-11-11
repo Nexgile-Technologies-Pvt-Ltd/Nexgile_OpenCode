@@ -229,6 +229,8 @@ export function processEvent(
       return handlePlanSubmitted(state, event)
 
     case 'hook_confirm':
+    // A skill suggestion's card (SKL-08) is added and replaced the same way
+    case 'skill_proposal':
       return handleHookConfirm(state, event)
 
     case 'user_message':

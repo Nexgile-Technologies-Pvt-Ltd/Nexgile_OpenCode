@@ -335,6 +335,7 @@ export const CHANNEL_MAP = {
   setSkillOverride: invoke(RPC_CHANNELS.skills.SET_OVERRIDE),
   setSkillListBudget: invoke(RPC_CHANNELS.skills.SET_LIST_BUDGET),
   setSkillShellEnabled: invoke(RPC_CHANNELS.skills.SET_SHELL_ENABLED),
+  setSkillSuggestionsEnabled: invoke(RPC_CHANNELS.skills.SET_SUGGESTIONS_ENABLED),
   createSkill: invoke(RPC_CHANNELS.skills.CREATE),
   deleteSkillAt: invoke(RPC_CHANNELS.skills.DELETE_AT),
   setSkillModes: invoke(RPC_CHANNELS.skills.SET_MODES),

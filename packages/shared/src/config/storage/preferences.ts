@@ -662,6 +662,21 @@ export function setSkillShellEnabled(enabled: boolean): void {
   saveConfig(config);
 }
 
+/**
+ * Settings → Skills → Suggest skills from my work (SKL-08): after a task, the agent may
+ * suggest a new skill, or a fix to one it used, for the person to review. Unset reads as on.
+ */
+export function getSkillSuggestionsEnabled(): boolean {
+  return loadStoredConfig()?.skillSuggestionsEnabled !== false;
+}
+
+export function setSkillSuggestionsEnabled(enabled: boolean): void {
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save the skill suggestions setting: config.json is not initialized');
+  config.skillSuggestionsEnabled = !!enabled;
+  saveConfig(config);
+}
+
 /** The default terminal profile (#32), or null for "Automatic". An unknown stored id counts as Automatic. */
 export function getDefaultTerminalProfileId(): TerminalProfileId | null {
   const stored = loadStoredConfig()?.defaultTerminalProfile;

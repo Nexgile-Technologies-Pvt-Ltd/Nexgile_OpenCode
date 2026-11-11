@@ -6,7 +6,7 @@
 import { currentSkillsPolicy } from './policy-state.ts';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { getSkillListBudget, getSkillShellEnabled } from '../config/storage/preferences.ts';
+import { getSkillListBudget, getSkillShellEnabled, getSkillSuggestionsEnabled } from '../config/storage/preferences.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
 import { skillOverrideOf, isSkillRunnable } from './overrides.ts';
@@ -108,6 +108,7 @@ export function buildSkillsSettingsView(input: SkillsSettingsInput): SkillsSetti
     problems: [...findSkillProblems(input.workspaceRoot, input.projectRoot), ...nested.problems.map(nestedProblem)],
     usageWindowDays: SKILL_UNUSED_DAYS,
     shellCommands: { enabled: getSkillShellEnabled(), policyAllows: currentSkillsPolicy().allowSkillShell },
+    suggestions: { enabled: getSkillSuggestionsEnabled() },
   };
 }
 

@@ -77,6 +77,7 @@ import { MarkdownReviewOverlay } from "@/components/markdown-review/MarkdownRevi
 import { isMarkdownReviewPath } from "@/lib/markdown-review"
 import { resolveBranchNewPanelOption } from "./branching"
 import { HookConfirmCard } from "./chat-display/HookConfirmCard"
+import { SkillProposalCard } from "./chat-display/SkillProposalCard"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
 import { ProcessingIndicator } from "./chat-display/ProcessingIndicator"
 import { ScrollOnMount } from "./chat-display/ScrollOnMount"
@@ -1729,6 +1730,21 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           isAnyMatch={isAnyMatch}
                         >
                           <HookConfirmCard message={turn.message} sessionId={session?.id} />
+                        </TurnFrame>
+                      )
+                    }
+
+                    // A skill suggested from the session's work (SKL-08)
+                    if (turn.type === 'system' && turn.message.skillProposal) {
+                      return (
+                        <TurnFrame
+                          key={turnKey}
+                          turnKey={turnKey}
+                          registerRef={registerTurnRef}
+                          isCurrentMatch={isCurrentMatch}
+                          isAnyMatch={isAnyMatch}
+                        >
+                          <SkillProposalCard message={turn.message} sessionId={session?.id} />
                         </TurnFrame>
                       )
                     }

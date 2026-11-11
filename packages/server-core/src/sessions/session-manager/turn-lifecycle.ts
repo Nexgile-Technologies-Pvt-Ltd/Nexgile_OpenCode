@@ -363,6 +363,8 @@ export async function onProcessingStopped(
         && !managed.hidden && managed.systemPromptPreset !== 'mini' && !managed.taskRunId && !managed.taskSlug) {
       void this.applyTurnOutcome(managed, currentFinalMessageId)
       if (!managed.triggeredBy) void this.refreshTitleIfDrifted(managed)
+      // Suggest skills from my work (SKL-08): after the task, never awaited by it
+      void this.proposeSkillAfterTurn(managed)
     }
   }
 

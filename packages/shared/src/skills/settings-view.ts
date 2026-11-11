@@ -111,6 +111,8 @@ export interface SkillsSettingsView {
   usageWindowDays: number;
   /** "Run commands in skills and commands" (SKL-07): the setting, and whether the skills policy allows it */
   shellCommands?: { enabled: boolean; policyAllows: boolean };
+  /** Suggest skills from my work (SKL-08): on unless the person turned it off. */
+  suggestions?: { enabled: boolean };
 }
 
 export type SkillUsageSort = 'name' | 'most-used' | 'least-used';

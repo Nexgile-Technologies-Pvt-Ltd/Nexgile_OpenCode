@@ -54,6 +54,7 @@ export type {
   AgentEvent,
   HookConfirmChoice,
   HookConfirmState,
+  SkillProposalCard,
   // Auth-related types
   CredentialInputMode,
   AuthRequestType,

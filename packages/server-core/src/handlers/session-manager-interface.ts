@@ -7,7 +7,8 @@
  */
 
 import type { Workspace, WorkspaceInfo, ActiveSessionInfo } from '@nexgile/core/types'
-import type { StoredAttachment, AnnotationV1, HookConfirmState } from '@nexgile/core/types'
+import type { StoredAttachment, AnnotationV1, HookConfirmState, SkillProposalCard } from '@nexgile/core/types'
+import type { SkillProposalReview } from '@nexgile/shared/skills/proposals/types'
 import type { PermissionMode } from '@nexgile/shared/agent/mode-types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { AuthResult } from '@nexgile/shared/agent'
@@ -126,6 +127,8 @@ export interface ISessionManager {
   wakeIdleSessionWithNotice(sessionId: string, text: string): boolean
   /** Answer an Agent Stop hook's confirm card (E7-5): an option's value, or null to skip. */
   respondHookConfirm(sessionId: string, messageId: string, value: string | null): Promise<HookConfirmState | null>
+  /** A skill suggestion's buttons (SKL-08). Review returns what to show; the others the card's new state. */
+  respondSkillProposal(sessionId: string, messageId: string, action: 'review' | 'save' | 'dismiss' | 'turnOff', scope?: 'project' | 'workspace' | 'global'): Promise<SkillProposalCard | SkillProposalReview>
   updateWorkingDirectory(sessionId: string, path: string): void
   /** Multi-root (E2-10): the session's extra folders besides its working directory. Returns those kept. */
   setSessionAdditionalDirectories(sessionId: string, dirs: string[]): string[]

@@ -21,6 +21,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.skills.SET_OVERRIDE,
   RPC_CHANNELS.skills.SET_LIST_BUDGET,
   RPC_CHANNELS.skills.SET_SHELL_ENABLED,
+  RPC_CHANNELS.skills.SET_SUGGESTIONS_ENABLED,
   RPC_CHANNELS.skills.CREATE,
   RPC_CHANNELS.skills.DELETE_AT,
   RPC_CHANNELS.skills.SET_MODES,
@@ -281,6 +282,13 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
     if (typeof enabled !== 'boolean') throw new Error('Invalid value')
     const { setSkillShellEnabled } = await import('@nexgile/shared/config/storage')
     setSkillShellEnabled(enabled)
+  })
+
+  // SKL-08: "Suggest skills from my work" (on unless turned off)
+  server.handle(RPC_CHANNELS.skills.SET_SUGGESTIONS_ENABLED, async (_ctx, enabled: boolean) => {
+    if (typeof enabled !== 'boolean') throw new Error('Invalid value')
+    const { setSkillSuggestionsEnabled } = await import('@nexgile/shared/config/storage')
+    setSkillSuggestionsEnabled(enabled)
   })
 
   // Add Skill → Write it myself: a skill folder with a stub SKILL.md
