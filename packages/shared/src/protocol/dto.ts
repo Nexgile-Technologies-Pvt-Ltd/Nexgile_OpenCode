@@ -1321,6 +1321,8 @@ export interface HookTrustItem {
   /** hooks.json hooks: the event name (`PreToolUse`, …). */
   event?: string
   state: import('../hooks/trust').HookApprovalState
+  /** Approved once, changed since: it waits for a new review (MSH-17, the reference's "stale"). */
+  changed?: boolean
   filePath: string
   enabled: boolean
   /** Set for a workspace agent's hook (its id is `agent:<agent id>/<hook id>`; hooks.json hooks: `hooks.json:<id>`). */

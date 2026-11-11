@@ -37,6 +37,7 @@ import {
   createAgentHookRunRecord,
   forgetProjectHookApproval,
   getApprovalStateByFingerprint,
+  hasChangedSinceApproval,
   revokeProjectHookApprovals,
   setProjectHooksNever,
   createHookId,
@@ -130,10 +131,14 @@ function buildHookTrust(projectRoot: string): HookTrustResult {
     folderTrusted,
     never: areProjectHooksNever(projectRoot),
     // Hook files, the hooks of workspace agents and hooks.json hooks
-    hooks: listApprovableProjectHooks(projectRoot).map(({ fingerprint, ...item }) => ({
-      ...item,
-      state: getApprovalStateByFingerprint(projectRoot, item.id, () => fingerprint),
-    })),
+    hooks: listApprovableProjectHooks(projectRoot).map(({ fingerprint, ...item }) => {
+      const state = getApprovalStateByFingerprint(projectRoot, item.id, () => fingerprint)
+      return {
+        ...item,
+        state,
+        ...(state === 'pending' && hasChangedSinceApproval(projectRoot, item.id, () => fingerprint) ? { changed: true } : {}),
+      }
+    }),
   }
 }
 

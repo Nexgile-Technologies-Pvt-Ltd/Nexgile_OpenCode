@@ -54,10 +54,11 @@ function displayArg(arg: string): string {
   return arg === '' || /[\s"'\\]/.test(arg) ? JSON.stringify(arg) : arg
 }
 
-export function HookStateBadge({ state }: { state: HookTrustItem['state'] }) {
+export function HookStateBadge({ state, changed }: { state: HookTrustItem['state']; changed?: boolean }) {
   const { t } = useTranslation()
   if (state === 'approved') return <Info_Badge color="success" className="shrink-0">{t('hooks.review.stateApproved')}</Info_Badge>
   if (state === 'never') return <Info_Badge color="destructive" className="shrink-0">{t('hooks.review.stateNever')}</Info_Badge>
+  if (changed) return <Info_Badge color="warning" className="shrink-0">{t('hooks.review.stateChanged')}</Info_Badge>
   return <Info_Badge color="warning" className="shrink-0">{t('hooks.review.statePending')}</Info_Badge>
 }
 
@@ -108,7 +109,7 @@ export function HookReviewDialog({ open, onOpenChange, workspaceId, workingDirec
                   <div className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 truncate font-mono text-label text-foreground" title={hook.filePath}>{hook.id}</span>
                     {!hook.enabled && <Info_Badge className="shrink-0">{t('hooks.review.off')}</Info_Badge>}
-                    <HookStateBadge state={hook.state} />
+                    <HookStateBadge state={hook.state} changed={hook.changed} />
                   </div>
                   <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-label-sm">
                     {hook.agentName && (

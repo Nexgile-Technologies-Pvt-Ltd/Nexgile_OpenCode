@@ -51,11 +51,13 @@ export const meta: DetailsPageMeta = {
 /** The select's value for "the task's own profile". */
 const TASK_PROFILE = '-'
 
-type TrustState = 'trusted' | 'untrusted' | 'folder' | 'blocked' | 'none'
+type TrustState = 'trusted' | 'untrusted' | 'stale' | 'folder' | 'blocked' | 'none'
 
 const TRUST_PRESENTATION: Record<TrustState, { icon: typeof ShieldCheck; className: string; labelKey: string; canReview: boolean; canRevoke: boolean; box?: string }> = {
   trusted: { icon: ShieldCheck, className: 'text-success', labelKey: 'settings.hooks.trust.trusted', canReview: true, canRevoke: true },
   untrusted: { icon: ShieldAlert, className: 'text-warning', labelKey: 'settings.hooks.trust.untrusted', canReview: true, canRevoke: false, box: 'rounded-md border border-warning/40 bg-warning/5 p-3' },
+  // Approved once, changed since (the reference's "stale"): waits for a new review
+  stale: { icon: ShieldAlert, className: 'text-warning', labelKey: 'settings.hooks.trust.stale', canReview: true, canRevoke: true, box: 'rounded-md border border-warning/40 bg-warning/5 p-3' },
   folder: { icon: ShieldAlert, className: 'text-warning', labelKey: 'settings.hooks.trust.folderNotTrusted', canReview: true, canRevoke: false, box: 'rounded-md border border-warning/40 bg-warning/5 p-3' },
   blocked: { icon: ShieldX, className: 'text-destructive', labelKey: 'settings.hooks.trust.blocked', canReview: false, canRevoke: true, box: 'rounded-md border border-destructive/40 bg-destructive/5 p-3' },
   none: { icon: CircleSlash, className: 'text-tertiary', labelKey: 'settings.hooks.trust.none', canReview: false, canRevoke: false },
@@ -181,7 +183,10 @@ export default function HooksSettingsPage() {
       ? 'folder'
       : trustData.never || trustData.hooks.every(h => h.state === 'never')
         ? 'blocked'
-        : trustData.hooks.some(h => h.state !== 'approved') ? 'untrusted' : 'trusted'
+        : !trustData.hooks.some(h => h.state !== 'approved')
+          ? 'trusted'
+          // Some approval was given here before: a changed or added hook makes it stale
+          : trustData.hooks.some(h => h.changed || h.state === 'approved') ? 'stale' : 'untrusted'
   const trust = TRUST_PRESENTATION[trustState]
   const TrustIcon = trust.icon
 

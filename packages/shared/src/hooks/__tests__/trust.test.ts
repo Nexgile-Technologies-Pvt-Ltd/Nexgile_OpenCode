@@ -24,6 +24,7 @@ import {
   getHookApprovalsPath,
   getHookApprovalState,
   getHooksJsonApprovalState,
+  hasChangedSinceApproval,
   revokeProjectHookApprovals,
   scriptPathsInCommand,
   setProjectHooksNever,
@@ -269,6 +270,23 @@ describe('hooks.json hooks (MSH-12 format)', () => {
     expect(getHooksJsonApprovalState(root, gate())).toBe('approved');
     writeFileSync(join(root, 'scripts', 'gate.sh'), 'exit 0 # changed\n');
     expect(getHooksJsonApprovalState(root, gate())).toBe('pending');
+  });
+
+  it('a hook changed since its approval is "changed", unlike one never approved (MSH-17 stale)', () => {
+    const root = clone({ '.nexgile/hooks.json': hooksJson(['scripts/gate.sh']), 'scripts/gate.sh': 'exit 0\n' });
+    const fingerprint = () => listApprovableProjectHooks(root).find(h => h.id === 'hooks.json:gate')!.fingerprint;
+    expect(hasChangedSinceApproval(root, 'hooks.json:gate', fingerprint)).toBe(false);
+    approveListedProjectHooks(root, ['hooks.json:gate']);
+    expect(hasChangedSinceApproval(root, 'hooks.json:gate', fingerprint)).toBe(false);
+    writeFileSync(join(root, '.nexgile', 'hooks.json'), hooksJson(['scripts/gate.sh', '--changed']));
+    expect(hasChangedSinceApproval(root, 'hooks.json:gate', fingerprint)).toBe(true);
+    // Never wins: nothing is "changed" in a folder set to Never
+    setProjectHooksNever(root);
+    expect(hasChangedSinceApproval(root, 'hooks.json:gate', fingerprint)).toBe(false);
+    // Revoked: no record left, so it is new again
+    approveListedProjectHooks(root, ['hooks.json:gate']);
+    revokeProjectHookApprovals(root);
+    expect(hasChangedSinceApproval(root, 'hooks.json:gate', fingerprint)).toBe(false);
   });
 
   it('a hook that writes its own log keeps its approval', () => {

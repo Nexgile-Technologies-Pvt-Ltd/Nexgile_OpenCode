@@ -333,6 +333,18 @@ export function getApprovalStateByFingerprint(projectRoot: string, id: string, f
   return record.fingerprint === fingerprint() ? 'approved' : 'pending';
 }
 
+/**
+ * Whether a hook was approved once and has changed since (its command, arguments or
+ * a script it runs): the reference's "stale" state (MSH-17). It does not run until it
+ * is reviewed again, like a hook never approved.
+ */
+export function hasChangedSinceApproval(projectRoot: string, id: string, fingerprint: () => string): boolean {
+  const decisions = folderDecisions(readApprovals(), projectRoot);
+  if (!decisions || decisions.never) return false;
+  const record = decisions.hooks?.[id];
+  return !!record && record.fingerprint !== fingerprint();
+}
+
 /** Whether the folder's project hooks were turned off with Never. */
 export function areProjectHooksNever(projectRoot: string): boolean {
   return !!folderDecisions(readApprovals(), projectRoot)?.never;

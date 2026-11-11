@@ -133,6 +133,17 @@ test('Enable hooks stops every hook, and Create project hooks, Review and Revoke
   await expect(banner).toHaveAttribute('data-trust-state', 'trusted', { timeout: 30_000 })
   await expect(projectHooks.locator('[data-hook-setting-row="hello"]').getByTestId('hook-setting-inactive')).toHaveCount(0)
 
+  // A hook changed since it was approved: stale until reviewed again (the reference's "stale")
+  writeFileSync(projectFile, readFileSync(projectFile, 'utf-8').replace("console.log('Project hooks are active.')", "console.log('changed')"))
+  await dialog.getByRole('button', { name: 'Refresh' }).first().click()
+  await expect(banner).toHaveAttribute('data-trust-state', 'stale', { timeout: 30_000 })
+  await expect(banner).toContainText('The hooks changed since you approved them. They will not run until you review them again.')
+  await expect(projectHooks.locator('[data-hook-setting-row="hello"]').getByTestId('hook-setting-inactive')).toBeVisible()
+  await banner.getByRole('button', { name: 'Review' }).click()
+  await expect(review.getByText('Changed since approved')).toBeVisible()
+  await review.getByRole('button', { name: 'Approve' }).click()
+  await expect(banner).toHaveAttribute('data-trust-state', 'trusted', { timeout: 30_000 })
+
   // Revoke approval: back to needing review
   await banner.getByRole('button', { name: 'Revoke approval' }).click()
   await expect(banner).toHaveAttribute('data-trust-state', 'untrusted', { timeout: 30_000 })
